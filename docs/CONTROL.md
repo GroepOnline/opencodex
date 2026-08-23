@@ -86,8 +86,7 @@ work no matter what a workflow reports.
 | V11 | `auth.json` and `codex-accounts.json` are absent from the production host while `config.json` still references accounts by id. The two enabled OAuth providers — `google-antigravity` (pool enabled, round-robin, zero accounts) and `github-copilot` — therefore have no credentials. The default provider is key-based `deepseek`, which is why `/healthz` stays green while multi-account pooling is inert. |
 | V12 | `usage.jsonl` is 83% synthetic test fixtures, all 174 rows lack an `account` field, and `durationMs` contains absolute timestamps. Recording is wired and working, but no latency, success-rate or per-account figure derived from it is trustworthy. |
 | V13 | Account runtime state (cooldown, rate-limit, round-robin cursor, re-auth flags) lives only in module-level maps, so `Restart=always` makes a rate-limited account look healthy again. |
+| V14 | Secrets are split across three mechanisms (systemd `LoadCredential`, `service.env`, and six keys inline in `config.json`), and `/etc/chef/opencodex/config.json` is a second on-disk copy of the secret-bearing store. |
 
 Until V1 and V2 are fixed, **the only proven way to change production is a deliberate,
 human-verified procedure on the host** — not the deploy workflow.
-
-| V14 | Secrets are split across three mechanisms (systemd `LoadCredential`, `service.env`, and six keys inline in `config.json`), and `/etc/chef/opencodex/config.json` is a second on-disk copy of the secret-bearing store. |
