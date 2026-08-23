@@ -20,7 +20,7 @@ Last verified: 2026-08-23.
 | Listener | `100.109.39.86:10100` — tailscale address only, **not** loopback |
 | Health endpoint | `http://100.109.39.86:10100/healthz` |
 | Datastore | no database; JSON files under `/home/chef/.opencodex/` |
-| Secrets | `/etc/chef/opencodex/service.env`; API auth token via systemd `LoadCredential` |
+| Secrets | `/etc/chef/opencodex/service.env` (11 provider keys); API auth token via systemd `LoadCredential`; **6 further provider keys still inline in `config.json`** |
 | Release branch | `main` — the only releasable and deployable branch |
 | Release workflow | [`publish-on-tag.yml`](../.github/workflows/publish-on-tag.yml) — npm publish + GitHub Release |
 | Deploy workflow | [`deploy.yml`](../.github/workflows/deploy.yml) — self-hosted `deploy` runner |
@@ -89,3 +89,5 @@ work no matter what a workflow reports.
 
 Until V1 and V2 are fixed, **the only proven way to change production is a deliberate,
 human-verified procedure on the host** — not the deploy workflow.
+
+| V14 | Secrets are split across three mechanisms (systemd `LoadCredential`, `service.env`, and six keys inline in `config.json`), and `/etc/chef/opencodex/config.json` is a second on-disk copy of the secret-bearing store. |
