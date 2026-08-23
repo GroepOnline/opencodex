@@ -83,8 +83,9 @@ work no matter what a workflow reports.
 | V3 | `main` carries `release: v1.2.2` and `package.json` 1.2.2, but no `v1.2.2` tag exists. npm and production sit on v1.2.1 while `main` is 16 commits ahead. `deploy.yml` has never run. |
 | V5 | `deploy.yml` and several docs still name `chef-control-01`, which is decommissioned and offline. |
 | V6 | Host Node is v18.19.1; the Vite GUI build requires >=20.19 or >=22.12, so `build:gui` fails on the deploy host. The live GUI was last fixed by a manual in-place rebuild. |
-| V11 | `auth.json` and `codex-accounts.json` are absent from the production host while `config.json` still references accounts by id. The OAuth account layer has no persisted credentials on live. |
-| V12 | `usage.jsonl` is 83% synthetic test fixtures and its `durationMs` field contains absolute timestamps, so no latency or success-rate figure derived from it is trustworthy. |
+| V11 | `auth.json` and `codex-accounts.json` are absent from the production host while `config.json` still references accounts by id. The two enabled OAuth providers — `google-antigravity` (pool enabled, round-robin, zero accounts) and `github-copilot` — therefore have no credentials. The default provider is key-based `deepseek`, which is why `/healthz` stays green while multi-account pooling is inert. |
+| V12 | `usage.jsonl` is 83% synthetic test fixtures, all 174 rows lack an `account` field, and `durationMs` contains absolute timestamps. Recording is wired and working, but no latency, success-rate or per-account figure derived from it is trustworthy. |
+| V13 | Account runtime state (cooldown, rate-limit, round-robin cursor, re-auth flags) lives only in module-level maps, so `Restart=always` makes a rate-limited account look healthy again. |
 
 Until V1 and V2 are fixed, **the only proven way to change production is a deliberate,
 human-verified procedure on the host** — not the deploy workflow.
