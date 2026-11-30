@@ -1,4 +1,15 @@
 /**
+ * Systemd start limiting for the generated unit.
+ *
+ * `Restart=always` alone retries forever, so a unit that can never bind (port held by
+ * a tunnel, a forwarded gateway, a stale listener) spins every `RestartSec` with no
+ * ceiling and no failure event — the 2026-11-30 weg54 loop ran for days that way.
+ * Bounded restart windows turn that into a stopped unit plus one journal entry.
+ */
+const SERVICE_START_LIMIT_INTERVAL_SEC = 300;
+const SERVICE_START_LIMIT_BURST = 5;
+
+/**
  * `ocx service` — run the proxy as a background service that auto-starts on login and
  * auto-restarts on crash. macOS → launchd; Windows → Task Scheduler; Linux → systemd user unit.
  * The service sets OCX_SERVICE=1 so the proxy's shutdown handler does NOT restore native
@@ -418,6 +429,9 @@ function buildServiceShellCommand(
   port = resolveServiceListenPort(),
 ): string {
   const tokenFile = serviceApiTokenFilePath();
+  // Plain `-c`, never `-lc`: a login shell sources the user's ~/.profile, and one
+  // bashism there (`[[ … ]]`, `source …`) makes dash fail on every start.  The unit
+  // already pins an absolute bun/cli path plus PATH= below, so nothing is gained.
   return `if [ -f ${shellQuote(tokenFile)} ]; then OPENCODEX_API_AUTH_TOKEN="$(cat ${shellQuote(tokenFile)})"; export OPENCODEX_API_AUTH_TOKEN; fi; exec ${shellQuote(bun)} ${shellQuote(cli)} start --port ${port}`;
 }
 
@@ -1994,10 +2008,12 @@ export function buildUnit(): string {
 Description=OpenCodex Proxy Server
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=${SERVICE_START_LIMIT_INTERVAL_SEC}
+StartLimitBurst=${SERVICE_START_LIMIT_BURST}
 
 [Service]
 Type=simple
-ExecStart=${systemdQuote("/bin/sh")} -lc ${systemdQuote(buildServiceShellCommand(bun, cli))}
+ExecStart=${systemdQuote("/bin/sh")} -c ${systemdQuote(buildServiceShellCommand(bun, cli))}
 Restart=always
 RestartSec=5
 ${envLines}

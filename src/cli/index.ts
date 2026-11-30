@@ -52,8 +52,10 @@ import {
 import {
   findAvailablePort,
   isAddrInUse,
+  portConflictGuidance,
   PortUnavailableError,
   shouldPersistSelectedPort,
+  shouldWaitForPinnedPort,
   waitForPortAvailable,
 } from "../server/ports";
 import {
@@ -70,7 +72,7 @@ import {
   resolveGatewayMode,
   superviseExternalGateway,
 } from "../server/gateway-mode";
-import { stopProxy } from "../lib/process-control";
+import { isProcessAlive, stopProxy } from "../lib/process-control";
 import { loadServiceTokenFromFile } from "../lib/service-secrets";
 import { warnInlineProviderSecrets } from "../providers/credential-source";
 import {
@@ -203,6 +205,30 @@ async function chooseListenPort(requestedPort?: number): Promise<number> {
   // Explicit `--port` (service wrappers / update restart): wait for the pinned port
   // to free without killing any listener (healthy ocx / foreign). Never hop.
   if (hardPin && preferred > 0) {
+    // A live gateway this host does not own (a tunnel or forwarded endpoint) never
+    // frees the port, so the 30s wait would only rebuild the restart cadence. Name
+    // the owner and stop; the unit's start limit then trips on the first attempt.
+    const upstream = await probeExternalGateway({
+      port: preferred,
+      hostname,
+      timeoutMs: 1200,
+    });
+    const ownPid = readPid();
+    const ownPidAlive = ownPid !== null && isProcessAlive(ownPid);
+    if (
+      !shouldWaitForPinnedPort({ upstreamAnswers: upstream.ok, ownPidAlive })
+    ) {
+      console.error(
+        `❌ ${portConflictGuidance({
+          port: preferred,
+          hostname,
+          upstreamAnswers: true,
+          ownPidAlive,
+          detail: upstream.detail,
+        })}`,
+      );
+      process.exit(1);
+    }
     const { reclaimListenPort } = await import("../server/port-reclaim");
     await reclaimListenPort(preferred, hostname, {
       timeoutMs: 30_000,

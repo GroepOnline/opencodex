@@ -123,6 +123,55 @@ export async function findAvailablePort(
   });
 }
 
+export type PinnedPortConflict = {
+  /** A live opencodex gateway answers `/healthz` on the port. */
+  upstreamAnswers: boolean;
+  /** The PID file points at a live process, i.e. the listener is (or was) ours. */
+  ownPidAlive: boolean;
+};
+
+/**
+ * Whether a hard-pinned start should keep waiting for its port.
+ *
+ * Waiting is only useful while the holder might still go away by itself — our own
+ * proxy draining for an update restart. A live gateway that answers `/healthz` while
+ * our PID file names nothing live is a forwarded/foreign endpoint: it will never
+ * free, so waiting 30s per attempt only builds a silent restart cadence.
+ */
+export function shouldWaitForPinnedPort(conflict: PinnedPortConflict): boolean {
+  return !conflict.upstreamAnswers || conflict.ownPidAlive;
+}
+
+export type PortConflictGuidance = {
+  port: number;
+  hostname: string;
+  upstreamAnswers: boolean;
+  ownPidAlive: boolean;
+  /** Probe detail for the live gateway, e.g. `http://…/healthz ok v1.5.8`. */
+  detail?: string;
+};
+
+/** The one explanation a pinned start prints before refusing to bind. */
+export function portConflictGuidance(conflict: PortConflictGuidance): string {
+  const host =
+    !conflict.hostname ||
+    conflict.hostname === "0.0.0.0" ||
+    conflict.hostname === "::"
+      ? "127.0.0.1"
+      : conflict.hostname;
+  const target = `http://${host}:${conflict.port}`;
+  if (!conflict.upstreamAnswers || conflict.ownPidAlive) {
+    return `Port ${conflict.port} on ${conflict.hostname} is still busy`;
+  }
+  return [
+    `${target} already serves an opencodex gateway this host does not own${conflict.detail ? ` (${conflict.detail})` : ""}.`,
+    "   Waiting cannot free it: a tunnel, socket unit, or another box publishes that port.",
+    "   This host is a client, not the gateway:",
+    '     - set `gatewayMode` to "external" in config.json (or OCX_GATEWAY_MODE=external), then `ocx stop`,',
+    "     - or give this host its own port with `ocx start --port <free port>` if it really should serve.",
+  ].join("\n");
+}
+
 export function shouldPersistSelectedPort(
   configPort: number | undefined,
   selectedPort: number,
