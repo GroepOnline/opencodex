@@ -23,6 +23,26 @@ into Claude only for the managed loopback route, never an arbitrary provider URL
 Use the npm/Node entrypoint in untrusted project directories. Direct Bun execution
 cannot reconstruct which variables existed before Bun loaded project environment files.
 
+## Host role: `gatewayMode`
+
+`gatewayMode` decides whether this host **runs** the gateway or only **consumes** one.
+
+| Value               | Behaviour                                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"local"` (default) | Binds `port` and serves the gateway on this host.                                                                                                                                      |
+| `"external"`        | Never binds. `ocx start` verifies the upstream `/healthz` and exits (interactive) or supervises it quietly (service-managed). `ocx service install` refuses to install a gateway unit. |
+
+`OCX_GATEWAY_MODE` overrides the config value, so a service unit can pin one host's role
+without touching the shared config file. Invalid values are reported and ignored — they never
+reset providers.
+
+Use `"external"` on every host whose `127.0.0.1:<port>` is published by a tunnel, socket unit, or
+another box. Without it, an enabled gateway service and the tunnel race for the same port: the
+service can never bind, restart-loops on `EADDRINUSE`, and every client still looks healthy
+because the forwarded gateway answers `/healthz`. `ocx service install` also refuses when the port
+already answers as an opencodex gateway that this host's PID file does not own; a deliberate
+takeover needs `OCX_SERVICE_INSTALL_FORCE=1`.
+
 ## Optional Sentry environment variables
 
 Server: `OCX_SENTRY_DSN` (fallback `SENTRY_DSN`),

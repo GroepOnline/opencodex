@@ -66,6 +66,10 @@ import {
 } from "./lib/win-paths";
 import { recordOwnedConfigPath } from "./lib/config-ownership";
 import { maybeShowStarPrompt } from "./cli/star-prompt";
+import {
+  probeExternalGateway,
+  resolveGatewayMode,
+} from "./server/gateway-mode";
 
 const LABEL = "com.opencodex.proxy";
 const TASK = "opencodex-proxy";
@@ -2661,6 +2665,53 @@ function printServiceUsage(): never {
   process.exit(1);
 }
 
+/**
+ * Refuse to install a gateway on a host that already consumes one.
+ *
+ * Two refusals, both learned from the 2026-11-30 weg54 restart loop:
+ *  1. `gatewayMode=external` — this host is a client. Installing a gateway unit here
+ *     can only fight the tunnel that owns the port.
+ *  2. The port already answers as an opencodex gateway that is not our PID — i.e. a
+ *     forwarded/remote endpoint or another user's proxy. Installing would bake a unit
+ *     that can never bind, so it would restart forever while every client stays green.
+ * `OCX_SERVICE_INSTALL_FORCE=1` overrides the second check (deliberate takeovers only).
+ */
+async function assertGatewayInstallAllowed(): Promise<void> {
+  const config = loadConfig();
+  const role = resolveGatewayMode(config);
+  if (role.mode === "external") {
+    console.error(
+      [
+        "❌ gatewayMode=external — this host consumes a gateway, it does not run one.",
+        "   Installing a service unit here would try to bind a port the upstream already owns.",
+        "   Point clients at the upstream gateway (tunnel/socket unit), or set gatewayMode to",
+        '   "local" in config.json if this host should own the port.',
+      ].join("\n"),
+    );
+    process.exit(1);
+  }
+  if (process.env["OCX_SERVICE_INSTALL_FORCE"] === "1") return;
+  const port = config.port ?? 10100;
+  const probe = await probeExternalGateway({
+    port,
+    hostname: config.hostname,
+    timeoutMs: 1200,
+  });
+  if (!probe.ok) return;
+  const pid = readPid();
+  if (pid !== null && isProcessAlive(pid)) return;
+  console.error(
+    [
+      `❌ port ${port} already serves an opencodex gateway this process does not own (${probe.detail}).`,
+      "   A service unit installed now would restart-loop on EADDRINUSE while the forwarded",
+      "   gateway keeps answering health checks — the failure stays invisible.",
+      '   Fix: set gatewayMode to "external" in config.json (client-only host), or pick another',
+      "   port. Deliberate takeover: OCX_SERVICE_INSTALL_FORCE=1 ocx service install",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
 export async function serviceCommand(
   ...args: (string | undefined)[]
 ): Promise<void> {
@@ -2707,6 +2758,7 @@ export async function serviceCommand(
   }
   switch (command) {
     case "install":
+      await assertGatewayInstallAllowed();
       assertServiceEnvironmentMatchesInstall();
       assertServiceAuthEnvironment();
       await ops.install();
