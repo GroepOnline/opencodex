@@ -1,0 +1,26 @@
+tests/provider-registry-wiro.test.ts
+  s_0f6d2c6c408237::t_f8f4c574563e73 1-59
+  s_0f6d2c6c408237::t_41d28f090d23cd 60-62
+docs-site/src/content/docs/guides/providers.md
+  s_0f6d2c6c408237::t_be7bf241182b64 11-14,36-40,83-91,192-221,268-273,327-340,345-346,348-349
+src/providers/registry.ts
+  s_0f6d2c6c408237::t_22feae112fd380 2325-2361
+tests/provider-registry-parity.test.ts
+  s_0f6d2c6c408237::t_e7fed262fd3014 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b20e48db8003662908f944020da2122e1081b109",
+  "prompts": {},
+  "sessions": {
+    "s_0f6d2c6c408237": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a22ca3-bf35-720f-9563-4944273052c8",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "MisterWanted <chef-gh@chefgroep.nl>"
+    }
+  }
+}
