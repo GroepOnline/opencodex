@@ -47,8 +47,22 @@ describe("generated systemd unit", () => {
   test("bounds restart attempts so an unbindable unit cannot spin forever", () => {
     const unit = buildUnit();
     const unitSection = section(unit, "Unit");
-    expect(unitSection).toMatch(/^StartLimitIntervalSec=\d+$/m);
-    expect(unitSection).toMatch(/^StartLimitBurst=\d+$/m);
+    // Both knobs must be POSITIVE: systemd reads 0 as "start limiting disabled",
+    // which is exactly the unbounded spin this test exists to prevent.
+    const interval = unitSection.match(/^StartLimitIntervalSec=(\d+)$/m)?.[1];
+    const burst = unitSection.match(/^StartLimitBurst=(\d+)$/m)?.[1];
+    expect(interval).toBeDefined();
+    expect(burst).toBeDefined();
+    expect(Number(interval)).toBeGreaterThan(0);
+    expect(Number(burst)).toBeGreaterThan(0);
+    // ...and reachable: a burst that cannot happen inside the interval, or a
+    // RestartSec longer than the whole window, would leave the limit disabled in
+    // everything but name.
+    const restartSec = Number(
+      section(unit, "Service").match(/^RestartSec=(\d+)$/m)?.[1],
+    );
+    expect(restartSec).toBeGreaterThan(0);
+    expect(Number(burst) * restartSec).toBeLessThanOrEqual(Number(interval));
   });
 
   test("keeps a restart interval that still absorbs a slow drain", () => {

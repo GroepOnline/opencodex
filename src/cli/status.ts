@@ -12,6 +12,7 @@ import { redactSecretString, redactUserPath } from "../lib/redact";
 import { collectOrcaCodexHomeDiagnostic, type OrcaCodexHomeDiagnostic } from "../codex/home";
 import { grokFenceEndpointDrift, readGrokStatus } from "../grok/status";
 import { collectProviderSecurityStatusAsync, type ProviderSecurityStatusReport } from "../provider-security/status";
+import { resolveGatewayMode } from "../server/gateway-mode";
 
 type HealthCheck = {
   ok: boolean;
@@ -49,6 +50,9 @@ export type CliStatusJson = {
   codexAutostart: boolean;
   startup: StartupHealth;
   defaultProvider: string | null;
+  /** Host role: "local" runs the gateway here, "external" consumes one elsewhere. */
+  gatewayMode: "local" | "external";
+  gatewayModeSource: "env" | "config" | "default";
   config: {
     source: "default" | "file" | "fallback";
     error: string | null;
@@ -166,6 +170,7 @@ async function checkProxyHealth(target: ListenTarget): Promise<HealthCheck> {
 export async function collectStatus(): Promise<CliStatusView> {
   const configDiagnostics = readConfigDiagnostics();
   const config = configDiagnostics.config;
+  const gatewayResolution = resolveGatewayMode(config);
   // Prefer identity-verified liveness (runtime-port + /healthz) over ocx.pid alone (#618).
   // Pass the already-resolved diagnostics config so findLiveProxy does not re-load and
   // warn on malformed config.json (status --json must stay stderr-clean).
@@ -327,6 +332,8 @@ export async function collectStatus(): Promise<CliStatusView> {
       codexAutostart: codexAutoStartEnabled(config),
       startup,
       defaultProvider: typeof config.defaultProvider === "string" ? config.defaultProvider : null,
+      gatewayMode: gatewayResolution.mode,
+      gatewayModeSource: gatewayResolution.source,
       config: {
         source: configDiagnostics.source,
         error: configDiagnostics.error,

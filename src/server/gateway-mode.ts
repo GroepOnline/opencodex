@@ -18,6 +18,8 @@
  * Default stays "local": every ordinary install keeps running its own gateway.
  */
 
+import { isOpencodexHealthz, probeHostname, type HealthzIdentity } from "./proxy-liveness";
+
 export type GatewayMode = "local" | "external";
 
 export const GATEWAY_MODE_ENV = "OCX_GATEWAY_MODE";
@@ -62,11 +64,10 @@ export function resolveGatewayMode(
 }
 
 export function gatewayHealthUrl(port: number, hostname?: string): string {
-  const host =
-    !hostname || hostname === "0.0.0.0" || hostname === "::"
-      ? "127.0.0.1"
-      : hostname;
-  return `http://${host}:${port}/healthz`;
+  // Same host normalization every other probe in the repo uses: wildcards map to
+  // loopback and an IPv6 literal is bracketed, so `hostname: "::1"` does not
+  // compose the unparseable `http://::1:10100/healthz`.
+  return `http://${probeHostname(hostname)}:${port}/healthz`;
 }
 
 export interface ExternalGatewayProbe {
@@ -103,8 +104,16 @@ export async function probeExternalGateway(
     const body: unknown = await response.json();
     const record =
       body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-    if (record["service"] !== "opencodex" || record["status"] !== "ok") {
+    // Legacy identity counts: a pre-marker gateway (e.g. one still running right
+    // after `ocx update`) is the upstream, not a foreign service.
+    if (!isOpencodexHealthz(record as HealthzIdentity)) {
       return { ok: false, detail: `${url} is not an opencodex gateway` };
+    }
+    if (record["status"] !== "ok") {
+      return {
+        ok: false,
+        detail: `${url} reports status ${JSON.stringify(record["status"] ?? "unknown")}`,
+      };
     }
     const version =
       typeof record["version"] === "string" ? record["version"] : undefined;
@@ -155,6 +164,7 @@ export interface ExternalSupervisorOptions {
     options: ProbeExternalGatewayOptions,
   ) => Promise<ExternalGatewayProbe>;
   log?: (line: string) => void;
+  /** Defaults to a timer that resolves early when `signal` aborts. */
   sleep?: (milliseconds: number) => Promise<void>;
   signal?: AbortSignal;
   /** Stop after N checks (tests). Omit to run until the signal aborts. */
@@ -176,8 +186,7 @@ export async function superviseExternalGateway(
   const log = options.log ?? ((line: string) => console.log(line));
   const sleep =
     options.sleep ??
-    ((milliseconds: number) =>
-      new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+    ((milliseconds: number) => sleepUnlessAborted(milliseconds, options.signal));
   const maxChecks = options.maxChecks ?? Number.POSITIVE_INFINITY;
   let lastUp: boolean | undefined;
   let checks = 0;
@@ -198,9 +207,39 @@ export async function superviseExternalGateway(
       lastUp = result.ok;
     }
     checks += 1;
-    if (checks >= maxChecks) break;
+    // A stop request must not wait out the probe cadence: check after the probe
+    // and let the sleep itself wake on abort.
+    if (checks >= maxChecks || options.signal?.aborted) break;
     await sleep(intervalMs);
   }
+}
+
+/**
+ * `setTimeout` that settles as soon as `signal` aborts instead of holding the
+ * caller for the rest of the interval. Resolves — never rejects — so the
+ * supervisor's loop condition stays the single place that decides to stop.
+ */
+function sleepUnlessAborted(
+  milliseconds: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!signal) {
+    return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+  }
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    timer = setTimeout(done, milliseconds);
+    signal.addEventListener("abort", done, { once: true });
+    // An abort that landed between the check above and the listener registration
+    // would otherwise never wake us.
+    if (signal.aborted) done();
+  });
 }
 
 /** One-line summary for `ocx status` / `ocx doctor`. */

@@ -151,14 +151,19 @@ export type PortConflictGuidance = {
   detail?: string;
 };
 
+/** Wildcards map to loopback; an IPv6 literal needs brackets inside a URL. */
+function normalizeUrlHost(hostname: string | undefined): string {
+  const trimmed = (hostname ?? "").trim();
+  if (!trimmed || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]") {
+    return "127.0.0.1";
+  }
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) return trimmed;
+  return trimmed.includes(":") ? `[${trimmed}]` : trimmed;
+}
+
 /** The one explanation a pinned start prints before refusing to bind. */
 export function portConflictGuidance(conflict: PortConflictGuidance): string {
-  const host =
-    !conflict.hostname ||
-    conflict.hostname === "0.0.0.0" ||
-    conflict.hostname === "::"
-      ? "127.0.0.1"
-      : conflict.hostname;
+  const host = normalizeUrlHost(conflict.hostname);
   const target = `http://${host}:${conflict.port}`;
   if (!conflict.upstreamAnswers || conflict.ownPidAlive) {
     return `Port ${conflict.port} on ${conflict.hostname} is still busy`;

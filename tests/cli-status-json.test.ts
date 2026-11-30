@@ -88,6 +88,8 @@ describe("CLI status JSON", () => {
           commands?: unknown;
         };
         defaultProvider?: unknown;
+        gatewayMode?: unknown;
+        gatewayModeSource?: unknown;
         config?: { source?: unknown; error?: unknown };
         service?: { summary?: unknown };
         codexShim?: { summary?: unknown };
@@ -140,6 +142,10 @@ describe("CLI status JSON", () => {
       expect(typeof parsed.startup?.serviceSupported).toBe("boolean");
       expect(typeof parsed.startup?.commands).toBe("object");
       expect(parsed.defaultProvider).toBe("openai");
+      // Host role is part of the machine-readable surface, not just the human block:
+      // scripts and the dashboard decide whether this host should be binding at all.
+      expect(parsed.gatewayMode).toBe("local");
+      expect(parsed.gatewayModeSource).toBe("default");
       expect(parsed.config?.source).toBe("file");
       expect(parsed.config?.error).toBeNull();
       expect(typeof parsed.service?.summary).toBe("string");

@@ -74,6 +74,15 @@ describe("resolveGatewayMode", () => {
 });
 
 describe("gatewayHealthUrl", () => {
+  test("brackets an IPv6 literal instead of composing an unparseable URL", () => {
+    expect(gatewayHealthUrl(10100, "::1")).toBe("http://[::1]:10100/healthz");
+    expect(gatewayHealthUrl(10100, "[::1]")).toBe("http://[::1]:10100/healthz");
+    // Still untouched: an IPv4 address and a DNS name need no brackets.
+    expect(gatewayHealthUrl(10100, "127.0.0.1")).toBe(
+      "http://127.0.0.1:10100/healthz",
+    );
+  });
+
   test("maps wildcard binds to loopback", () => {
     expect(gatewayHealthUrl(10100)).toBe("http://127.0.0.1:10100/healthz");
     expect(gatewayHealthUrl(10100, "0.0.0.0")).toBe(
@@ -114,6 +123,24 @@ describe("probeExternalGateway", () => {
     });
     expect(probe.ok).toBe(false);
     expect(probe.detail).toContain("not an opencodex gateway");
+  });
+
+  test("accepts a legacy gateway that predates the service marker", async () => {
+    const probe = await probeExternalGateway({
+      port: 10100,
+      fetchImpl: jsonFetch({ status: "ok", version: "1.4.0", uptime: 90 }),
+    });
+    expect(probe.ok).toBe(true);
+    expect(probe.version).toBe("1.4.0");
+  });
+
+  test("a gateway that is up but not ok is reported as such", async () => {
+    const probe = await probeExternalGateway({
+      port: 10100,
+      fetchImpl: jsonFetch({ status: "degraded", service: "opencodex" }),
+    });
+    expect(probe.ok).toBe(false);
+    expect(probe.detail).toContain('reports status "degraded"');
   });
 
   test("non-2xx answers are not our gateway", async () => {
@@ -170,11 +197,50 @@ describe("superviseExternalGateway", () => {
       maxChecks: results.length,
       probe: async () => results[index++] ?? okProbe,
       log: (line) => lines.push(line),
-      sleep: async () => {},
+      // The loop is driven by maxChecks here; a stub keeps it instant.
+      sleep: async () => {
+        /* no wait between checks */
+      },
     });
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("no opencodex gateway answers");
     expect(lines[1]).toContain("Not binding a local listener");
+  });
+
+  test("logs the recovery transition too, once", async () => {
+    const results = [okProbe, okProbe, downProbe, downProbe];
+    let index = 0;
+    const lines: string[] = [];
+    await superviseExternalGateway({
+      port: 10100,
+      maxChecks: results.length,
+      probe: async () => results[index++] ?? downProbe,
+      log: (line) => lines.push(line),
+      sleep: async () => {},
+    });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("Not binding a local listener");
+    expect(lines[1]).toContain("no opencodex gateway answers");
+  });
+
+  test("a stop request does not wait out the probe interval", async () => {
+    const abort = new AbortController();
+    // The real default sleep, so this exercises the abortable timer rather than a stub.
+    const run = superviseExternalGateway({
+      port: 10100,
+      intervalMs: 60_000,
+      probe: async () => okProbe,
+      log: () => {},
+      signal: abort.signal,
+    });
+    setTimeout(() => abort.abort(), 10);
+    const settled = await Promise.race([
+      run.then(() => "stopped" as const),
+      new Promise<"timeout">((resolve) =>
+        setTimeout(() => resolve("timeout"), 2_000),
+      ),
+    ]);
+    expect(settled).toBe("stopped");
   });
 
   test("stops when the signal aborts", async () => {

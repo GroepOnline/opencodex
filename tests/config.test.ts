@@ -294,6 +294,37 @@ describe("opencodex config defaults", () => {
     }
   });
 
+  test("an invalid gatewayMode keeps running the local gateway and says so", () => {
+    const base = {
+      port: 10100,
+      providers: {
+        openai: {
+          adapter: "openai-responses",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+          authMode: "forward",
+        },
+      },
+      defaultProvider: "openai",
+    };
+    writeConfig({ ...base, gatewayMode: "externla" });
+    const diagnostics = readConfigDiagnostics();
+    // Degrading (not rejecting) keeps providers: a typo must never trip
+    // backup-and-defaults, but it must not stay invisible either — "local" here
+    // means this host binds the port its upstream may already own.
+    expect(diagnostics.source).toBe("file");
+    expect(diagnostics.config.gatewayMode).toBeUndefined();
+    expect(diagnostics.config.providers.openai).toBeDefined();
+    expect(
+      diagnostics.warnings?.some(warning => warning.includes("gatewayMode")),
+    ).toBe(true);
+
+    writeConfig({ ...base, gatewayMode: "external" });
+    expect(readConfigDiagnostics()).toMatchObject({
+      config: { gatewayMode: "external" },
+      source: "file",
+    });
+  });
+
   test("multi-agent guidance is default-on and false is the only off state", () => {
     expect(getDefaultConfig().multiAgentGuidanceEnabled).toBe(true);
     expect(multiAgentGuidanceEnabled({})).toBe(true);
