@@ -1,0 +1,40 @@
+docs-site/src/content/docs/reference/cli.md
+  h_1ef368c051bbc1 73-74
+docs-site/src/content/docs/reference/configuration.md
+  h_1ef368c051bbc1 38
+src/cli/index.ts
+  h_1ef368c051bbc1 149-150,154-155,468,555,1048-1062,1163,1192-1202
+src/cli/status.ts
+  h_1ef368c051bbc1 15-16,93-96,182-183,186,197-200,204-206,300-302,322,330
+src/codex/autostart-health.ts
+  h_1ef368c051bbc1 5,14,31,80,94,123,130,152
+src/lib/winsw.ts
+  h_1ef368c051bbc1 25,97,103,112
+src/server/ports.ts
+  h_1ef368c051bbc1 128-130,142,148-149,168
+src/server/startup-health-cache.ts
+  h_1ef368c051bbc1 9,25,33,36,53,81,94
+src/service.ts
+  h_1ef368c051bbc1 2736-2746,2768
+tests/autostart-health.test.ts
+  h_1ef368c051bbc1 196-212
+tests/cli-gateway-mode.test.ts
+  h_1ef368c051bbc1 11,44,143-212
+tests/cli-status-json.test.ts
+  h_1ef368c051bbc1 28-29,32,38-47
+tests/ports.test.ts
+  h_1ef368c051bbc1 223,226,232,238,248-249,261-262,272-273
+tests/winsw.test.ts
+  h_1ef368c051bbc1 55-68,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a76d6b2047ec2c28e367ed3fde79bb2a4d2312f",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
