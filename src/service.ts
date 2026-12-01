@@ -1,4 +1,15 @@
 /**
+ * Systemd start limiting for the generated unit.
+ *
+ * `Restart=always` alone retries forever, so a unit that can never bind (port held by
+ * a tunnel, a forwarded gateway, a stale listener) spins every `RestartSec` with no
+ * ceiling and no failure event — the 2026-11-30 weg54 loop ran for days that way.
+ * Bounded restart windows turn that into a stopped unit plus one journal entry.
+ */
+const SERVICE_START_LIMIT_INTERVAL_SEC = 300;
+const SERVICE_START_LIMIT_BURST = 5;
+
+/**
  * `ocx service` — run the proxy as a background service that auto-starts on login and
  * auto-restarts on crash. macOS → launchd; Windows → Task Scheduler; Linux → systemd user unit.
  * The service sets OCX_SERVICE=1 so the proxy's shutdown handler does NOT restore native
@@ -22,6 +33,7 @@ import {
   expandUserPath,
   getConfigDir,
   readPid,
+  readRuntimePort,
   removePid,
   removeRuntimePort,
 } from "./config";
@@ -66,6 +78,12 @@ import {
 } from "./lib/win-paths";
 import { recordOwnedConfigPath } from "./lib/config-ownership";
 import { maybeShowStarPrompt } from "./cli/star-prompt";
+import {
+  probeExternalGateway,
+  resolveGatewayMode,
+  type ExternalGatewayProbe,
+  type GatewayMode,
+} from "./server/gateway-mode";
 
 const LABEL = "com.opencodex.proxy";
 const TASK = "opencodex-proxy";
@@ -335,14 +353,32 @@ function writeServiceApiTokenFile(): string | null {
   return path;
 }
 
+/**
+ * A valid `OCX_GATEWAY_MODE` from the installing shell has to survive into the unit.
+ *
+ * `ocx service install` resolves the role from the environment (env wins over config),
+ * but systemd, launchd and WinSW each start with a fresh environment: without this
+ * line the service re-reads `config.json`, gets the other role, and supervises
+ * instead of binding the port the install just accepted. Only an explicit env
+ * override is persisted — a config-only value keeps controlling the mode there.
+ */
+function persistedGatewayModeOverride(): GatewayMode | undefined {
+  const role = resolveGatewayMode(loadConfig());
+  return role.source === "env" ? role.mode : undefined;
+}
+
 export function buildPlist(): string {
   const { bun, cli } = cliEntry();
   const log = logPath();
   const path = process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin";
   const codexHome = process.env.CODEX_HOME?.trim();
   const opencodexHome = process.env.OPENCODEX_HOME?.trim();
+  const gatewayMode = persistedGatewayModeOverride();
   const envLines = [
     `    <key>OCX_SERVICE</key><string>1</string>`,
+    gatewayMode
+      ? `    <key>OCX_GATEWAY_MODE</key><string>${gatewayMode}</string>`
+      : null,
     `    <key>PATH</key><string>${plistString(path)}</string>`,
     codexHome
       ? `    <key>CODEX_HOME</key><string>${plistString(codexHome)}</string>`
@@ -362,7 +398,7 @@ export function buildPlist(): string {
   <key>ProgramArguments</key>
   <array>
     <string>/bin/sh</string>
-    <string>-lc</string>
+    <string>-c</string>
     <string>${plistString(command)}</string>
   </array>
   <key>RunAtLoad</key><true/>
@@ -414,6 +450,10 @@ function buildServiceShellCommand(
   port = resolveServiceListenPort(),
 ): string {
   const tokenFile = serviceApiTokenFilePath();
+  // Plain `-c`, never `-lc` — for the systemd unit *and* the launchd plist below:
+  // a login shell sources the user's ~/.profile, and one bashism there (`[[ … ]]`,
+  // `source …`) makes dash fail on every start. Both units already pin an absolute
+  // bun/cli path plus PATH=, so nothing is gained by loading a profile.
   return `if [ -f ${shellQuote(tokenFile)} ]; then OPENCODEX_API_AUTH_TOKEN="$(cat ${shellQuote(tokenFile)})"; export OPENCODEX_API_AUTH_TOKEN; fi; exec ${shellQuote(bun)} ${shellQuote(cli)} start --port ${port}`;
 }
 
@@ -1225,6 +1265,7 @@ export function buildWindowsServiceScript(
     // it to UTF-8 is safe (no leak into user shells) and lets cmd parse UTF-8 remnants.
     "chcp 65001 >nul",
     windowsBatchSet("OCX_SERVICE", "1"),
+    windowsBatchSet("OCX_GATEWAY_MODE", persistedGatewayModeOverride()),
     windowsBatchSet("PATH", path, "pathList"),
     windowsBatchSet("CODEX_HOME", process.env.CODEX_HOME?.trim(), "path"),
     windowsBatchSet(
@@ -1247,6 +1288,7 @@ export function buildWindowsServiceScript(
     'set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,PATH,OCX_API_TOKEN_FILE"',
     'if defined CODEX_HOME set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,CODEX_HOME"',
     'if defined OPENCODEX_HOME set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,OPENCODEX_HOME"',
+    'if defined OCX_GATEWAY_MODE set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,OCX_GATEWAY_MODE"',
     'if defined OPENCODEX_API_AUTH_TOKEN set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,OPENCODEX_API_AUTH_TOKEN"',
     ":loop",
     '>>"%OCX_SERVICE_LOG%" echo [%DATE% %TIME%] opencodex service wrapper start',
@@ -1648,6 +1690,7 @@ function installWindows(): void {
     } catch (err) {
       throw new Error(
         `Cannot remove the native service before switching to Task Scheduler: ${err instanceof Error ? err.message : String(err)}. Remove it manually with 'sc delete ${WINSW_SERVICE_ID}' or retry.`,
+        { cause: err },
       );
     }
     if (statusWinswRaw() !== "nonexistent") {
@@ -1778,6 +1821,7 @@ async function installWindowsNative(): Promise<void> {
     } catch (err) {
       throw new Error(
         `Cannot remove the Task Scheduler backend before switching to native: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
     // Verify removal — schtasks /delete can silently fail if UAC or policy blocks it.
@@ -1980,6 +2024,7 @@ export function buildUnit(): string {
   );
   const envLines = [
     systemdEnvironmentAssignment("OCX_SERVICE", "1"),
+    systemdEnvironmentAssignment("OCX_GATEWAY_MODE", persistedGatewayModeOverride()),
     systemdEnvironmentAssignment("PATH", path),
     codexHome,
     opencodexHome,
@@ -1990,10 +2035,12 @@ export function buildUnit(): string {
 Description=OpenCodex Proxy Server
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=${SERVICE_START_LIMIT_INTERVAL_SEC}
+StartLimitBurst=${SERVICE_START_LIMIT_BURST}
 
 [Service]
 Type=simple
-ExecStart=${systemdQuote("/bin/sh")} -lc ${systemdQuote(buildServiceShellCommand(bun, cli))}
+ExecStart=${systemdQuote("/bin/sh")} -c ${systemdQuote(buildServiceShellCommand(bun, cli))}
 Restart=always
 RestartSec=5
 ${envLines}
@@ -2661,6 +2708,82 @@ function printServiceUsage(): never {
   process.exit(1);
 }
 
+/**
+ * The port-ownership half of {@link assertGatewayInstallAllowed}, as a pure decision:
+ * the IO (probe, PID files, `process.exit`) stays in the caller so this is testable.
+ *
+ * Refuses when the port already answers as an opencodex gateway that this host's own
+ * runtime record does not own — a forwarded endpoint, socket unit, or another user's
+ * proxy. Installing over it bakes a unit that can never bind and restart-loops while
+ * every client stays green.
+ */
+export function gatewayInstallRefusal(gate: {
+  port: number;
+  probe: ExternalGatewayProbe;
+  ownPidAlive: boolean;
+  /** Port the live PID records as listening; null when it recorded none. */
+  ownRuntimePort: number | null;
+}): string | null {
+  if (!gate.probe.ok) return null;
+  if (gate.ownPidAlive && gate.ownRuntimePort === gate.port) return null;
+  return [
+    `❌ port ${gate.port} already serves an opencodex gateway this process does not own (${gate.probe.detail}).`,
+    "   A service unit installed now would restart-loop on EADDRINUSE while the forwarded",
+    "   gateway keeps answering health checks — the failure stays invisible.",
+    '   Fix: set gatewayMode to "external" in config.json (client-only host), or pick another',
+    "   port. Deliberate takeover: OCX_SERVICE_INSTALL_FORCE=1 ocx service install",
+  ].join("\n");
+}
+
+/**
+ * Refuse to install a gateway on a host that already consumes one.
+ *
+ * Two refusals, both learned from the 2026-11-30 weg54 restart loop:
+ *  1. `gatewayMode=external` — this host is a client. Installing a gateway unit here
+ *     can only fight the tunnel that owns the port.
+ *  2. The port already answers as an opencodex gateway that is not our PID — i.e. a
+ *     forwarded/remote endpoint or another user's proxy. Installing would bake a unit
+ *     that can never bind, so it would restart forever while every client stays green.
+ * `OCX_SERVICE_INSTALL_FORCE=1` overrides the second check (deliberate takeovers only).
+ */
+async function assertGatewayInstallAllowed(): Promise<void> {
+  const config = loadConfig();
+  const role = resolveGatewayMode(config);
+  if (role.mode === "external") {
+    console.error(
+      [
+        "❌ gatewayMode=external — this host consumes a gateway, it does not run one.",
+        "   Installing a service unit here would try to bind a port the upstream already owns.",
+        "   Point clients at the upstream gateway (tunnel/socket unit), or set gatewayMode to",
+        '   "local" in config.json if this host should own the port.',
+      ].join("\n"),
+    );
+    process.exit(1);
+  }
+  if (process.env["OCX_SERVICE_INSTALL_FORCE"] === "1") return;
+  // Probe the port the unit will bake, not the raw config value: `port: 0` means
+  // "ephemeral" for an interactive start but a service is pinned to a real port, so
+  // probing 0 would never see the endpoint the installed unit then fails to bind.
+  const port = resolveServiceListenPort();
+  const probe = await probeExternalGateway({
+    port,
+    hostname: effectiveBindHostname(config),
+    timeoutMs: 1200,
+  });
+  const pid = probe.ok ? readPid() : null;
+  const refusal = gatewayInstallRefusal({
+    port,
+    probe,
+    ownPidAlive: pid !== null && isProcessAlive(pid),
+    // A live PID proves an `ocx start` exists, not that it owns this port: a proxy on a
+    // fallback port would otherwise wave through an install that pins the busy port.
+    ownRuntimePort: pid === null ? null : (readRuntimePort(pid)?.port ?? null),
+  });
+  if (!refusal) return;
+  console.error(refusal);
+  process.exit(1);
+}
+
 export async function serviceCommand(
   ...args: (string | undefined)[]
 ): Promise<void> {
@@ -2707,6 +2830,7 @@ export async function serviceCommand(
   }
   switch (command) {
     case "install":
+      await assertGatewayInstallAllowed();
       assertServiceEnvironmentMatchesInstall();
       assertServiceAuthEnvironment();
       await ops.install();

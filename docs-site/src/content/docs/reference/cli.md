@@ -31,6 +31,13 @@ journal/history changes. The default keeps existing client integrations; its shu
 native Codex when applicable, unless launched as a managed service (`OCX_SERVICE=1`). Neither
 startup mode requires stopping a running Codex or Claude client.
 
+With [`gatewayMode`](./configuration.md#host-role-gatewaymode) set to `"external"` (or
+`OCX_GATEWAY_MODE=external`), `ocx start` never binds: it probes the gateway published on
+`<host>:<port>/healthz`, exits 0 when an opencodex gateway answers, and exits 1 naming both repairs
+when none does. Under `OCX_SERVICE=1` it stays resident as a supervisor and logs state transitions
+only, so `Restart=always` cannot turn a healthy upstream into a restart loop. `ocx ensure` and the
+tray's start action verify that upstream instead of starting a proxy.
+
 ```bash
 ocx start
 ocx start --port 8080
@@ -63,7 +70,8 @@ backup support existed. Close Codex first if its history database is locked.
 
 ### `ocx restart`
 
-Stop the proxy/service and restart it in the background. A live proxy-only instance keeps
+Stop the proxy/service and restart it in the background. In external gateway mode, only verify
+the upstream without stopping local services or changing client routing. A live proxy-only instance keeps
 `--proxy-only` and its recorded port, without restoring or synchronizing client files.
 Client-integrated mode follows `stop` with `ensure` and its existing Codex integration.
 
@@ -472,6 +480,12 @@ ocx service status
 ocx service repair
 ocx service uninstall
 ```
+
+`install` refuses to create a gateway on a host that already consumes one: when `gatewayMode` is
+`"external"`, and when the port already answers as an opencodex gateway this host's PID file does
+not own (a tunnel, socket unit, or another box). `OCX_SERVICE_INSTALL_FORCE=1` allows that
+deliberate takeover, but never the `external` refusal. A valid `OCX_GATEWAY_MODE` in the installing
+shell is written into the generated unit, so the role survives the service's own environment.
 
 On Windows, creating the Task Scheduler entry requires elevation. Recognized localized
 access-denied text keeps the existing guidance path. If that text is unreadable, the fallback

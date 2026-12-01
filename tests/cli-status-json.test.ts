@@ -25,14 +25,26 @@ const repoRoot = dirname(
 const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function runStatusJson(opencodexHome: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, OPENCODEX_HOME: opencodexHome };
+  delete env.OCX_GATEWAY_MODE;
   return spawnSync(process.execPath, [cliPath, "status", "--json"], {
     cwd: repoRoot,
-    env: { ...process.env, OPENCODEX_HOME: opencodexHome },
+    env,
     encoding: "utf8",
   });
 }
 
 describe("CLI status JSON", () => {
+  test("external status directs users to the upstream instead of local service install", () => {
+    const view = {
+      json: { gatewayMode: "external", proxy: { running: false } },
+    } as Parameters<typeof proxyRestartHintLines>[0];
+    const hint = proxyRestartHintLines(view).join("\n");
+    expect(hint).toContain("upstream gateway");
+    expect(hint).not.toContain("ocx service install");
+    expect(hint).not.toContain("ocx start");
+  });
+
   test("status --json prints valid read-only diagnostics without secrets", () => {
     const opencodexHome = mkdtempSync(join(tmpdir(), "ocx-status-json-"));
     try {
@@ -88,6 +100,8 @@ describe("CLI status JSON", () => {
           commands?: unknown;
         };
         defaultProvider?: unknown;
+        gatewayMode?: unknown;
+        gatewayModeSource?: unknown;
         config?: { source?: unknown; error?: unknown };
         service?: { summary?: unknown };
         codexShim?: { summary?: unknown };
@@ -140,6 +154,10 @@ describe("CLI status JSON", () => {
       expect(typeof parsed.startup?.serviceSupported).toBe("boolean");
       expect(typeof parsed.startup?.commands).toBe("object");
       expect(parsed.defaultProvider).toBe("openai");
+      // Host role is part of the machine-readable surface, not just the human block:
+      // scripts and the dashboard decide whether this host should be binding at all.
+      expect(parsed.gatewayMode).toBe("local");
+      expect(parsed.gatewayModeSource).toBe("default");
       expect(parsed.config?.source).toBe("file");
       expect(parsed.config?.error).toBeNull();
       expect(typeof parsed.service?.summary).toBe("string");

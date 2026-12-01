@@ -22,6 +22,7 @@ import { expandUserPath, getConfigDir, loadConfig } from "../config";
 import { recordOwnedConfigPath } from "./config-ownership";
 import { durableBunPath } from "./bun-runtime";
 import { serviceApiTokenFilePath } from "./service-secrets";
+import { parseGatewayMode } from "../server/gateway-mode";
 
 export const WINSW_VERSION = "2.12.0";
 export const WINSW_URL = `https://github.com/winsw/winsw/releases/download/v${WINSW_VERSION}/WinSW.NET461.exe`;
@@ -93,11 +94,13 @@ export function buildWinswXml(entry: WinswEntry, env: NodeJS.ProcessEnv = proces
   const inheritedSystemKeys = systemEnvKeys.filter(name =>
     Object.entries(env).some(([key, value]) => key.toUpperCase() === name && typeof value === "string" && value !== ""),
   );
+  const gatewayMode = parseGatewayMode(env.OCX_GATEWAY_MODE);
   const trustedEnvNames = [
     "PATH",
     ...inheritedSystemKeys,
     ...(env.CODEX_HOME?.trim() ? ["CODEX_HOME"] : []),
     ...(env.OPENCODEX_HOME?.trim() ? ["OPENCODEX_HOME"] : []),
+    ...(gatewayMode ? ["OCX_GATEWAY_MODE"] : []),
     "OCX_API_TOKEN_FILE",
   ];
   const envLines = [
@@ -106,6 +109,7 @@ export function buildWinswXml(entry: WinswEntry, env: NodeJS.ProcessEnv = proces
     `  <env name="PATH" value="${xmlEscape(env.PATH ?? "")}"/>`,
     env.CODEX_HOME?.trim() ? `  <env name="CODEX_HOME" value="${xmlEscape(currentCodexHomeAbsolute())}"/>` : null,
     env.OPENCODEX_HOME?.trim() ? `  <env name="OPENCODEX_HOME" value="${xmlEscape(getConfigDir())}"/>` : null,
+    gatewayMode ? `  <env name="OCX_GATEWAY_MODE" value="${gatewayMode}"/>` : null,
     `  <env name="OCX_PRE_BUN_TRUSTED_ENV" value="${trustedEnvNames.join(",")}"/>`,
   ].filter((line): line is string => Boolean(line));
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -159,6 +163,7 @@ export async function ensureWinswBinary(fetchImpl: typeof fetch = fetch): Promis
     throw new Error(
       `Failed to download WinSW ${WINSW_VERSION} (${err instanceof Error ? err.message : String(err)}). ` +
         `Offline? Place the official WinSW.NET461.exe (v${WINSW_VERSION}) at ${exe} and retry.`,
+      { cause: err },
     );
   }
   const bytes = Buffer.from(body);
@@ -353,7 +358,7 @@ export function uninstallWinswService(): void {
   try { runWinsw(["uninstall"]); } catch (err) {
     // Surface the failure so the caller can decide; silent swallow hides UAC refusals.
     const msg = err instanceof Error ? err.message : String(err);
-    if (!msg.toLowerCase().includes("nonexistent")) throw new Error(`WinSW uninstall failed: ${msg}`);
+    if (!msg.toLowerCase().includes("nonexistent")) throw new Error(`WinSW uninstall failed: ${msg}`, { cause: err });
     // "NonExistent" means already absent — that's fine.
   }
   // exe/xml intentionally retained for credential-free reinstall; `--purge` is out of scope.

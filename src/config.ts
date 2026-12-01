@@ -772,6 +772,10 @@ const configSchema = z.object({
   // is safe: startServer() already falls back to 127.0.0.1 for a missing hostname. Write-time
   // rejection lives in validateConfigCandidate() so bad values still surface to the caller.
   hostname: z.string().trim().min(1).optional().catch(undefined),
+  // "local" (default) runs the gateway here; "external" makes this host a client
+  // of a gateway published elsewhere (tunnel/socket unit/another box). Degrades on
+  // a typo instead of resetting providers — a bad role value must never wipe state.
+  gatewayMode: z.enum(["local", "external"]).optional().catch(undefined),
   providers: z.record(z.string(), providerConfigSchema),
   defaultProvider: z.string().min(1).default("openai"),
   openaiProviderTierVersion: z.union([z.literal(1), z.literal(2)]).optional(),
@@ -1122,6 +1126,28 @@ function warnDegradedStreamMode(rawParsed: unknown, validated: OcxConfig): void 
 }
 
 /**
+ * Companion to {@link warnDegradedStreamMode} for an unusable persisted `gatewayMode`.
+ *
+ * The schema degrades a typo to "local", which is the harmful direction here: a
+ * client-only host would then bind the very port its upstream tunnel owns. Say so
+ * once, at load and in `readConfigDiagnostics().warnings`.
+ */
+function degradedGatewayModeWarning(
+  rawParsed: unknown,
+  normalized: OcxConfig,
+): string | null {
+  if (!rawParsed || typeof rawParsed !== "object") return null;
+  const raw = (rawParsed as Record<string, unknown>).gatewayMode;
+  if (raw === undefined || normalized.gatewayMode !== undefined) return null;
+  return `gatewayMode ${JSON.stringify(raw)} is invalid (expected "local" or "external") — this host keeps running its own gateway`;
+}
+
+function warnDegradedGatewayMode(rawParsed: unknown, validated: OcxConfig): void {
+  const warning = degradedGatewayModeWarning(rawParsed, validated);
+  if (warning) console.warn(`⚠️  config.json ${warning}`);
+}
+
+/**
  * Companion to {@link warnDegradedStreamMode} for a blank persisted `hostname`. The bind
  * falls back to loopback, which is the safe direction but not what the file asked for —
  * say so once instead of silently ignoring the field.
@@ -1258,6 +1284,7 @@ export function loadConfig(): OcxConfig {
       const config = result.data as OcxConfig;
       warnDegradedStreamMode(parsed, config);
       warnDegradedHostname(parsed, config);
+      warnDegradedGatewayMode(parsed, config);
       warnDegradedClaudeSubagentEffort(parsed);
       warnDegradedNativeSubagentConfig(parsed, config);
       return applySchemaVersionDefault(
@@ -1278,6 +1305,7 @@ export function loadConfig(): OcxConfig {
       warnConfigRepaired(configPath, result.error);
       const config = retryResult.data as OcxConfig;
       warnDegradedHostname(parsed, config);
+      warnDegradedGatewayMode(parsed, config);
       warnDegradedClaudeSubagentEffort(parsed);
       warnDegradedNativeSubagentConfig(parsed, config);
       return applySchemaVersionDefault(
@@ -1329,6 +1357,8 @@ function validFileConfigDiagnostics(config: OcxConfig, rawParsed: unknown): Conf
   if (syncDisabledReason) {
     warnings.push(`syncCodexSubagentDefaults ignored: ${syncDisabledReason}`);
   }
+  const gatewayModeWarning = degradedGatewayModeWarning(rawParsed, normalized);
+  if (gatewayModeWarning) warnings.push(gatewayModeWarning);
   return {
     config: normalized,
     source: "file",

@@ -10,8 +10,10 @@ import {
   findAvailablePort,
   isAddrInUse,
   isPortAvailable,
+  portConflictGuidance,
   PortUnavailableError,
   shouldPersistSelectedPort,
+  shouldWaitForPinnedPort,
   waitForPortAvailable,
 } from "../src/server/ports";
 
@@ -206,5 +208,71 @@ describe("port selection", () => {
     expect(isAddrInUse(new Error("permission denied"))).toBe(false);
     expect(isAddrInUse(null)).toBe(false);
     expect(isAddrInUse("EADDRINUSE")).toBe(false);
+  });
+});
+
+/**
+ * A hard-pinned start (`--port`, i.e. every service wrapper and update restart)
+ * waits for the port instead of hopping. That wait is only useful while the holder
+ * can still go away; these are the decisions that stop it from becoming a silent
+ * 30-second restart cadence on a port a tunnel owns.
+ */
+describe("shouldWaitForPinnedPort", () => {
+  test("waits when nothing answers: the holder may be our own draining proxy", () => {
+    expect(
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: false }),
+    ).toBe(true);
+    expect(
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: true }),
+    ).toBe(true);
+  });
+
+  test("waits when the PID file proves the listener is ours", () => {
+    expect(
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: true, isOwnPidAlive: true }),
+    ).toBe(true);
+  });
+
+  test("does not wait for a live gateway this host does not own", () => {
+    expect(
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: true, isOwnPidAlive: false }),
+    ).toBe(false);
+  });
+});
+
+describe("portConflictGuidance", () => {
+  test("names the forwarding owner instead of a generic busy port", () => {
+    const guidance = portConflictGuidance({
+      port: 10100,
+      hostname: "127.0.0.1",
+      hasUpstreamAnswer: true,
+      isOwnPidAlive: false,
+      detail: "http://127.0.0.1:10100/healthz ok v1.5.8",
+    });
+    expect(guidance).toContain("http://127.0.0.1:10100/healthz ok v1.5.8");
+    expect(guidance).toContain("gatewayMode");
+    expect(guidance).toContain("external");
+  });
+
+  test("brackets an IPv6 bind host so the named target is a real URL", () => {
+    const guidance = portConflictGuidance({
+      port: 10100,
+      hostname: "::1",
+      hasUpstreamAnswer: true,
+      isOwnPidAlive: false,
+    });
+    expect(guidance).toContain("http://[::1]:10100");
+    expect(guidance).not.toContain("http://::1:");
+  });
+
+  test("falls back to the busy-port wording when nothing answered", () => {
+    const guidance = portConflictGuidance({
+      port: 10100,
+      hostname: "127.0.0.1",
+      hasUpstreamAnswer: false,
+      isOwnPidAlive: false,
+    });
+    expect(guidance).toContain("still busy");
+    expect(guidance).not.toContain("gatewayMode");
   });
 });

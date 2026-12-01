@@ -2,6 +2,7 @@ import { codexAutoStartEnabled } from "../config";
 import { diagnoseLiveCheckout, type LiveCheckoutDiagnostic } from "../lib/live-checkout";
 import { diagnoseService, type ServiceDiagnostic } from "../service";
 import type { OcxConfig } from "../types";
+import { resolveGatewayMode, type GatewayMode } from "../server/gateway-mode";
 import { getCodexRoutingKind, type CodexRoutingKind } from "./inject";
 import { diagnoseCodexShim, type CodexShimDiagnostic } from "./shim";
 
@@ -10,6 +11,7 @@ export type StartupHealthStatus = "native" | "protected" | "at-risk";
 export type ShimCoverage = "full" | "cli-only" | "none";
 
 export interface StartupHealthInputs {
+  gatewayMode?: GatewayMode;
   routingKind: CodexRoutingKind;
   autostartEnabled: boolean;
   serviceInstalled: boolean;
@@ -26,6 +28,7 @@ export interface StartupHealthInputs {
 }
 
 export interface StartupHealth {
+  gatewayMode?: GatewayMode;
   status: StartupHealthStatus;
   routingKind: CodexRoutingKind;
   routingInjected: boolean;
@@ -74,7 +77,7 @@ export function deriveStartupHealth(inputs: StartupHealthInputs): StartupHealth 
     : "cli-only";
   // We can only credit an opencodex service/shim for routing that opencodex owns.
   // An arbitrary localhost gateway has an independent lifecycle that OCX cannot repair.
-  const ownsLocalRouting = inputs.routingKind === "opencodex-local";
+  const ownsLocalRouting = inputs.routingKind === "opencodex-local" && inputs.gatewayMode !== "external";
   const protection: StartupProtection = ownsLocalRouting && inputs.serviceViable
     ? "service"
     : ownsLocalRouting && shimEffective
@@ -88,7 +91,7 @@ export function deriveStartupHealth(inputs: StartupHealthInputs): StartupHealth 
       : "at-risk";
   const recommendedCommand = status !== "at-risk"
     ? null
-    : inputs.routingKind === "custom-local"
+    : inputs.gatewayMode === "external" || inputs.routingKind === "custom-local"
       ? null // Only the external service owner can repair this lifecycle.
       : inputs.routingKind === "unknown"
         ? COMMANDS.restoreNative
@@ -117,13 +120,14 @@ export interface StartupHealthDiagnostics {
 
 /** Collect current machine state without mutating config, services, or shims. */
 export function collectStartupHealth(
-  config: Pick<OcxConfig, "codexAutoStart">,
+  config: Pick<OcxConfig, "codexAutoStart" | "gatewayMode">,
   diagnostics: StartupHealthDiagnostics = {},
 ): StartupHealth {
   const shim = diagnostics.shim ?? diagnoseCodexShim();
   const service = diagnostics.service ?? diagnoseService();
   return {
     ...deriveStartupHealth({
+      gatewayMode: resolveGatewayMode(config).mode,
       routingKind: diagnostics.routingKind ?? getCodexRoutingKind(),
       autostartEnabled: codexAutoStartEnabled(config),
       serviceInstalled: service.installed,
@@ -145,6 +149,7 @@ export function startupHealthSummary(health: StartupHealth): string {
   if (health.status === "native") return health.routingKind === "custom-remote"
     ? "custom remote Codex routing (no local restart dependency)"
     : "native Codex routing (no opencodex restart dependency)";
+  if (health.gatewayMode === "external") return "AT RISK after restart (externally managed gateway; verify the tunnel and upstream startup lifecycle)";
   if (health.protection === "service") return "protected by background service";
   const command = health.recommendedCommand ?? health.commands.restoreNative;
   if (health.routingKind === "unknown") return `AT RISK after restart (Codex routing could not be verified; run '${command}')`;
