@@ -1690,6 +1690,7 @@ function installWindows(): void {
     } catch (err) {
       throw new Error(
         `Cannot remove the native service before switching to Task Scheduler: ${err instanceof Error ? err.message : String(err)}. Remove it manually with 'sc delete ${WINSW_SERVICE_ID}' or retry.`,
+        { cause: err },
       );
     }
     if (statusWinswRaw() !== "nonexistent") {
@@ -1820,6 +1821,7 @@ async function installWindowsNative(): Promise<void> {
     } catch (err) {
       throw new Error(
         `Cannot remove the Task Scheduler backend before switching to native: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err },
       );
     }
     // Verify removal — schtasks /delete can silently fail if UAC or policy blocks it.

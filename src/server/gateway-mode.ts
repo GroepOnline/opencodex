@@ -228,13 +228,13 @@ function sleepUnlessAborted(
   }
   if (signal.aborted) return Promise.resolve();
   return new Promise<void>((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(timer);
       signal.removeEventListener("abort", done);
       resolve();
     };
-    timer = setTimeout(done, milliseconds);
+    // `done` only runs after this assignment (timer fire, or a listener registered below).
+    const timer = setTimeout(done, milliseconds);
     signal.addEventListener("abort", done, { once: true });
     // An abort that landed between the check above and the listener registration
     // would otherwise never wake us.

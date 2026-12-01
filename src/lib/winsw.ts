@@ -163,6 +163,7 @@ export async function ensureWinswBinary(fetchImpl: typeof fetch = fetch): Promis
     throw new Error(
       `Failed to download WinSW ${WINSW_VERSION} (${err instanceof Error ? err.message : String(err)}). ` +
         `Offline? Place the official WinSW.NET461.exe (v${WINSW_VERSION}) at ${exe} and retry.`,
+      { cause: err },
     );
   }
   const bytes = Buffer.from(body);
@@ -357,7 +358,7 @@ export function uninstallWinswService(): void {
   try { runWinsw(["uninstall"]); } catch (err) {
     // Surface the failure so the caller can decide; silent swallow hides UAC refusals.
     const msg = err instanceof Error ? err.message : String(err);
-    if (!msg.toLowerCase().includes("nonexistent")) throw new Error(`WinSW uninstall failed: ${msg}`);
+    if (!msg.toLowerCase().includes("nonexistent")) throw new Error(`WinSW uninstall failed: ${msg}`, { cause: err });
     // "NonExistent" means already absent — that's fine.
   }
   // exe/xml intentionally retained for credential-free reinstall; `--purge` is out of scope.
