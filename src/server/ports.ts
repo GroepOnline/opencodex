@@ -125,9 +125,9 @@ export async function findAvailablePort(
 
 export type PinnedPortConflict = {
   /** A live opencodex gateway answers `/healthz` on the port. */
-  upstreamAnswers: boolean;
-  /** The PID file points at a live process, i.e. the listener is (or was) ours. */
-  ownPidAlive: boolean;
+  hasUpstreamAnswer: boolean;
+  /** The live PID has a runtime record for this exact port. */
+  isOwnPidAlive: boolean;
 };
 
 /**
@@ -139,14 +139,14 @@ export type PinnedPortConflict = {
  * free, so waiting 30s per attempt only builds a silent restart cadence.
  */
 export function shouldWaitForPinnedPort(conflict: PinnedPortConflict): boolean {
-  return !conflict.upstreamAnswers || conflict.ownPidAlive;
+  return !conflict.hasUpstreamAnswer || conflict.isOwnPidAlive;
 }
 
 export type PortConflictGuidance = {
   port: number;
   hostname: string;
-  upstreamAnswers: boolean;
-  ownPidAlive: boolean;
+  hasUpstreamAnswer: boolean;
+  isOwnPidAlive: boolean;
   /** Probe detail for the live gateway, e.g. `http://…/healthz ok v1.5.8`. */
   detail?: string;
 };
@@ -165,7 +165,7 @@ function normalizeUrlHost(hostname: string | undefined): string {
 export function portConflictGuidance(conflict: PortConflictGuidance): string {
   const host = normalizeUrlHost(conflict.hostname);
   const target = `http://${host}:${conflict.port}`;
-  if (!conflict.upstreamAnswers || conflict.ownPidAlive) {
+  if (!conflict.hasUpstreamAnswer || conflict.isOwnPidAlive) {
     return `Port ${conflict.port} on ${conflict.hostname} is still busy`;
   }
   return [

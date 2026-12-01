@@ -12,7 +12,8 @@ import { redactSecretString, redactUserPath } from "../lib/redact";
 import { collectOrcaCodexHomeDiagnostic, type OrcaCodexHomeDiagnostic } from "../codex/home";
 import { grokFenceEndpointDrift, readGrokStatus } from "../grok/status";
 import { collectProviderSecurityStatusAsync, type ProviderSecurityStatusReport } from "../provider-security/status";
-import { resolveGatewayMode } from "../server/gateway-mode";
+import { resolveGatewayMode, probeExternalGateway } from "../server/gateway-mode";
+import { effectiveBindHostname } from "../server/auth-cors";
 
 type HealthCheck = {
   ok: boolean;
@@ -89,6 +90,10 @@ export function proxyStatusIsUp(status: CliStatusView): boolean {
 
 export function proxyRestartHintLines(status: CliStatusView): string[] {
   if (proxyStatusIsUp(status)) return [];
+  if (status.json.gatewayMode === "external") return [
+    "   ↳ Upstream gateway unavailable — Codex/Claude requests will fail with connection errors.",
+    "     Check the upstream gateway or its tunnel; this host does not run a local gateway.",
+  ];
   return [
     "   ↳ Not running — Codex/Claude requests will fail with connection errors.",
     "     Restart with 'ocx start', or install the persistent service: 'ocx service install'.",
@@ -174,10 +179,11 @@ export async function collectStatus(): Promise<CliStatusView> {
   // Prefer identity-verified liveness (runtime-port + /healthz) over ocx.pid alone (#618).
   // Pass the already-resolved diagnostics config so findLiveProxy does not re-load and
   // warn on malformed config.json (status --json must stay stderr-clean).
-  const live = await findReachableProxyForCli({
+  const external = gatewayResolution.mode === "external";
+  const live = external ? null : await findReachableProxyForCli({
     configFn: () => ({ port: config.port, hostname: config.hostname }),
   });
-  const pidFile = readPid();
+  const pidFile = external ? null : readPid();
   // Preserve an authoritative null from orphan/legacy liveness — do not restore pidFile.
   const pid = resolveStatusPid(live, pidFile);
   const listen = live
@@ -188,11 +194,16 @@ export async function collectStatus(): Promise<CliStatusView> {
       healthUrl: `http://${probeHostname(live.hostname)}:${live.port}/healthz`,
       dashboardUrl: `http://localhost:${live.port}/`,
     }
-    : selectListenTarget(config, pidFile, pidFile ? readRuntimePort(pidFile) : null);
+    : selectListenTarget(external ? { ...config, hostname: effectiveBindHostname(config) } : config, pidFile, pidFile ? readRuntimePort(pidFile) : null);
+  const externalProbe = external
+    ? await probeExternalGateway({ port: listen.port, hostname: listen.hostname })
+    : null;
   // A pidless reachable endpoint is commonly a local socket/SSH/Tailscale forward.
   // Do not re-probe with a shorter timeout: liveness already proved /healthz, and a
   // cold forward can fail the follow-up while `running` stays true.
-  const health = live ? healthFromLive(live, listen.healthUrl) : await checkProxyHealth(listen);
+  const health = externalProbe
+    ? { ok: externalProbe.ok, url: listen.healthUrl, message: externalProbe.detail, label: externalProbe.detail }
+    : live ? healthFromLive(live, listen.healthUrl) : await checkProxyHealth(listen);
   const bunRuntime = durableBunRuntime();
   const service = diagnoseService();
   const serviceSummary = service.summary;
@@ -286,7 +297,9 @@ export async function collectStatus(): Promise<CliStatusView> {
       runtimeVersion: clampActive ? (lastClamp?.runtimeVersion ?? null) : null,
     },
   };
-  const proxyLabel = live
+  const proxyLabel = external
+    ? health.ok ? "reachable (external gateway)" : "upstream unavailable"
+    : live
     ? live.pid
       ? `running (PID ${live.pid})`
       : "reachable (no verified local PID; forwarded/remote endpoint)"
@@ -306,7 +319,7 @@ export async function collectStatus(): Promise<CliStatusView> {
     json: {
       schemaVersion: 1,
       proxy: {
-        running: Boolean(live) || Boolean(pid && health.ok),
+        running: external ? health.ok : Boolean(live) || Boolean(pid && health.ok),
         pid: live?.pid ?? pid,
         health: {
           ok: health.ok,
@@ -314,7 +327,7 @@ export async function collectStatus(): Promise<CliStatusView> {
           message: health.message,
         },
       },
-      dashboard: { url: listen.dashboardUrl },
+      dashboard: { url: external ? `http://${probeHostname(listen.hostname)}:${listen.port}/` : listen.dashboardUrl },
       listen: {
         port: listen.port,
         hostname: listen.hostname ?? null,

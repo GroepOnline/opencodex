@@ -52,8 +52,22 @@ describe("winsw xml", () => {
     expect(homeMarker?.split(",")).toContain("OPENCODEX_HOME");
   });
 
+  test("persists and trusts only valid explicit gateway mode overrides", () => {
+    for (const value of [" LOCAL ", "external", "invalid", undefined]) {
+      const xml = buildWinswXml(entry, { ...env, OCX_GATEWAY_MODE: value });
+      const trusted = /<env name="OCX_PRE_BUN_TRUSTED_ENV" value="([^"]+)"\/>/.exec(xml)?.[1]?.split(",");
+      if (value === " LOCAL " || value === "external") {
+        expect(xml).toContain(`<env name="OCX_GATEWAY_MODE" value="${value.trim().toLowerCase()}"/>`);
+        expect(trusted).toContain("OCX_GATEWAY_MODE");
+      } else {
+        expect(xml).not.toContain('<env name="OCX_GATEWAY_MODE"');
+        expect(trusted).not.toContain("OCX_GATEWAY_MODE");
+      }
+    }
+  });
+
   test("escapes executable/arguments and configures restart + graceful stop", () => {
-    const xml = buildWinswXml(entry, env);
+    const xml = buildWinswXml(entry, env, 10100);
 
     expect(xml).toContain("<executable>C:\\OpenCodex\\bun.exe</executable>");
     expect(xml).toContain("<arguments>&quot;C:\\Open Codex\\cli &amp; co\\index.ts&quot; start --port 10100</arguments>");

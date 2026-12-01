@@ -70,7 +70,8 @@ backup support existed. Close Codex first if its history database is locked.
 
 ### `ocx restart`
 
-Stop the proxy/service and restart it in the background. A live proxy-only instance keeps
+Stop the proxy/service and restart it in the background. In external gateway mode, only verify
+the upstream without stopping local services or changing client routing. A live proxy-only instance keeps
 `--proxy-only` and its recorded port, without restoring or synchronizing client files.
 Client-integrated mode follows `stop` with `ensure` and its existing Codex integration.
 

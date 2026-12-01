@@ -2707,17 +2707,6 @@ function printServiceUsage(): never {
 }
 
 /**
- * Refuse to install a gateway on a host that already consumes one.
- *
- * Two refusals, both learned from the 2026-11-30 weg54 restart loop:
- *  1. `gatewayMode=external` — this host is a client. Installing a gateway unit here
- *     can only fight the tunnel that owns the port.
- *  2. The port already answers as an opencodex gateway that is not our PID — i.e. a
- *     forwarded/remote endpoint or another user's proxy. Installing would bake a unit
- *     that can never bind, so it would restart forever while every client stays green.
- * `OCX_SERVICE_INSTALL_FORCE=1` overrides the second check (deliberate takeovers only).
- */
-/**
  * The port-ownership half of {@link assertGatewayInstallAllowed}, as a pure decision:
  * the IO (probe, PID files, `process.exit`) stays in the caller so this is testable.
  *
@@ -2744,6 +2733,17 @@ export function gatewayInstallRefusal(gate: {
   ].join("\n");
 }
 
+/**
+ * Refuse to install a gateway on a host that already consumes one.
+ *
+ * Two refusals, both learned from the 2026-11-30 weg54 restart loop:
+ *  1. `gatewayMode=external` — this host is a client. Installing a gateway unit here
+ *     can only fight the tunnel that owns the port.
+ *  2. The port already answers as an opencodex gateway that is not our PID — i.e. a
+ *     forwarded/remote endpoint or another user's proxy. Installing would bake a unit
+ *     that can never bind, so it would restart forever while every client stays green.
+ * `OCX_SERVICE_INSTALL_FORCE=1` overrides the second check (deliberate takeovers only).
+ */
 async function assertGatewayInstallAllowed(): Promise<void> {
   const config = loadConfig();
   const role = resolveGatewayMode(config);
@@ -2765,7 +2765,7 @@ async function assertGatewayInstallAllowed(): Promise<void> {
   const port = resolveServiceListenPort();
   const probe = await probeExternalGateway({
     port,
-    hostname: config.hostname,
+    hostname: effectiveBindHostname(config),
     timeoutMs: 1200,
   });
   const pid = probe.ok ? readPid() : null;

@@ -8,7 +8,7 @@
  * even stop (`ocx ensure` runs on every Codex launch).
  */
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,6 +41,7 @@ async function runCli(
       PATH: process.env.PATH ?? "",
       HOME: home,
       USERPROFILE: home,
+      SYSTEMROOT: process.env.SYSTEMROOT,
       OPENCODEX_HOME: home,
       CODEX_HOME: join(home, "codex-home"),
       ...env,
@@ -135,6 +136,76 @@ test("`ocx ensure` on a client-only host reports the upstream instead of spawnin
     expect(result.stdout).not.toContain("Proxy did not become healthy");
     expect(result.stdout).not.toContain("Proxy running on port");
   } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("external ensure and restart preserve existing Codex routing and stale journal", async () => {
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => Response.json({ status: "ok", service: "opencodex" }),
+  });
+  const home = writeHome(baseConfig(upstream.port, "external"));
+  const configPath = join(home, "codex-home", "config.toml");
+  const journalPath = join(home, "codex-home", "opencodex-journal.json");
+  const routing = 'model_provider = "opencodex"\n';
+  const journal = JSON.stringify({
+    version: 1,
+    originalConfig: Buffer.from('model_provider = "openai"\n').toString("base64"),
+    originalProfile: null,
+    pid: 2147483647,
+    timestamp: new Date().toISOString(),
+  });
+  try {
+    writeFileSync(configPath, routing);
+    writeFileSync(journalPath, journal);
+    for (const command of ["ensure", "restart"]) {
+      const result = await runCli(home, [command]);
+      expect(result.exitCode).toBe(0);
+      expect(readFileSync(configPath, "utf8")).toBe(routing);
+      expect(readFileSync(journalPath, "utf8")).toBe(journal);
+    }
+  } finally {
+    upstream.stop(true);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("external GUI and restart report a down upstream instead of starting locally", async () => {
+  const home = writeHome(baseConfig(await freePort(), "external"));
+  try {
+    for (const command of ["gui", "restart"]) {
+      const result = await runCli(home, [command]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("no opencodex gateway answers");
+      expect(result.stdout).not.toContain("Starting...");
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("external health and status use the configured upstream and never claim its PID", async () => {
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => Response.json({ status: "ok", service: "opencodex", pid: 12345 }),
+  });
+  const home = writeHome(baseConfig(upstream.port, "external"));
+  try {
+    const health = await runCli(home, ["health", "--json"]);
+    expect(health.exitCode).toBe(0);
+    expect(JSON.parse(health.stdout)).toEqual({ ok: true, pid: null, port: upstream.port });
+    const status = await runCli(home, ["status", "--json"]);
+    expect(status.exitCode).toBe(0);
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      gatewayMode: "external",
+      proxy: { running: true, pid: null, health: { ok: true } },
+      listen: { port: upstream.port, source: "config" },
+    });
+  } finally {
+    upstream.stop(true);
     rmSync(home, { recursive: true, force: true });
   }
 });

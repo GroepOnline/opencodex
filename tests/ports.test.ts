@@ -220,22 +220,22 @@ describe("port selection", () => {
 describe("shouldWaitForPinnedPort", () => {
   test("waits when nothing answers: the holder may be our own draining proxy", () => {
     expect(
-      shouldWaitForPinnedPort({ upstreamAnswers: false, ownPidAlive: false }),
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: false }),
     ).toBe(true);
     expect(
-      shouldWaitForPinnedPort({ upstreamAnswers: false, ownPidAlive: true }),
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: false, isOwnPidAlive: true }),
     ).toBe(true);
   });
 
   test("waits when the PID file proves the listener is ours", () => {
     expect(
-      shouldWaitForPinnedPort({ upstreamAnswers: true, ownPidAlive: true }),
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: true, isOwnPidAlive: true }),
     ).toBe(true);
   });
 
   test("does not wait for a live gateway this host does not own", () => {
     expect(
-      shouldWaitForPinnedPort({ upstreamAnswers: true, ownPidAlive: false }),
+      shouldWaitForPinnedPort({ hasUpstreamAnswer: true, isOwnPidAlive: false }),
     ).toBe(false);
   });
 });
@@ -245,8 +245,8 @@ describe("portConflictGuidance", () => {
     const guidance = portConflictGuidance({
       port: 10100,
       hostname: "127.0.0.1",
-      upstreamAnswers: true,
-      ownPidAlive: false,
+      hasUpstreamAnswer: true,
+      isOwnPidAlive: false,
       detail: "http://127.0.0.1:10100/healthz ok v1.5.8",
     });
     expect(guidance).toContain("http://127.0.0.1:10100/healthz ok v1.5.8");
@@ -258,8 +258,8 @@ describe("portConflictGuidance", () => {
     const guidance = portConflictGuidance({
       port: 10100,
       hostname: "::1",
-      upstreamAnswers: true,
-      ownPidAlive: false,
+      hasUpstreamAnswer: true,
+      isOwnPidAlive: false,
     });
     expect(guidance).toContain("http://[::1]:10100");
     expect(guidance).not.toContain("http://::1:");
@@ -269,8 +269,8 @@ describe("portConflictGuidance", () => {
     const guidance = portConflictGuidance({
       port: 10100,
       hostname: "127.0.0.1",
-      upstreamAnswers: false,
-      ownPidAlive: false,
+      hasUpstreamAnswer: false,
+      isOwnPidAlive: false,
     });
     expect(guidance).toContain("still busy");
     expect(guidance).not.toContain("gatewayMode");

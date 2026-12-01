@@ -35,7 +35,7 @@ cannot reconstruct which variables existed before Bun loaded project environment
 `OCX_GATEWAY_MODE` overrides the config value, so a service unit can pin one host's role
 without touching the shared config file. Invalid values are reported and ignored — they never
 reset providers: a typo in the environment falls back to the config value, and a typo in
-`config.json` warns (in `ocx status` diagnostics and at load) that this host keeps running its
+`config.json` warns (at load and in `ocx config show --source`) that this host keeps running its
 own gateway.
 
 Use `"external"` on every host whose `127.0.0.1:<port>` is published by a tunnel, socket unit, or
