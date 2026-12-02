@@ -138,6 +138,64 @@ describe("service listen-port bake", () => {
   });
 });
 
+describe("service environment records the gateway role", () => {
+  function saveRole(gatewayMode?: string): void {
+    process.env.OPENCODEX_HOME = TEST_DIR;
+    mkdirSync(TEST_DIR, { recursive: true });
+    saveConfig({
+      port: 10100,
+      hostname: "127.0.0.1",
+      defaultProvider: "openai",
+      providers: {},
+      ...(gatewayMode === undefined ? {} : { gatewayMode }),
+    } as OcxConfig);
+  }
+
+  function withGatewayEnv<T>(value: string | undefined, run: () => T): T {
+    const previous = process.env.OCX_GATEWAY_MODE;
+    if (value === undefined) delete process.env.OCX_GATEWAY_MODE;
+    else process.env.OCX_GATEWAY_MODE = value;
+    try {
+      return run();
+    } finally {
+      if (previous === undefined) delete process.env.OCX_GATEWAY_MODE;
+      else process.env.OCX_GATEWAY_MODE = previous;
+    }
+  }
+
+  test("an env override is baked into all three service environments", () => {
+    // `ocx service install` decides the role from the env; the unit must not lose it,
+    // or the service boots, re-reads config and supervises instead of binding.
+    saveRole();
+    withGatewayEnv("external", () => {
+      expect(buildUnit()).toContain('Environment="OCX_GATEWAY_MODE=external"');
+      expect(buildPlist()).toContain(
+        "<key>OCX_GATEWAY_MODE</key><string>external</string>",
+      );
+      expect(buildWindowsServiceScript()).toContain(
+        'set "OCX_GATEWAY_MODE=external"',
+      );
+    });
+  });
+
+  test("a config-only role stays out of the unit so the file keeps control", () => {
+    saveRole("external");
+    withGatewayEnv(undefined, () => {
+      expect(buildUnit()).not.toContain("OCX_GATEWAY_MODE");
+      expect(buildPlist()).not.toContain("OCX_GATEWAY_MODE");
+      // The wrapper's trusted-env allowlist mentions the name; no assignment may be baked.
+      expect(buildWindowsServiceScript()).not.toContain('set "OCX_GATEWAY_MODE=');
+    });
+  });
+
+  test("an unusable env value is not persisted", () => {
+    saveRole("local");
+    withGatewayEnv("externla", () => {
+      expect(buildUnit()).not.toContain("OCX_GATEWAY_MODE");
+    });
+  });
+});
+
 describe("systemd service unit", () => {
   test("bare service command defaults to the install/update/start path", async () => {
     expect(normalizeServiceSubcommand()).toBe("install");
@@ -987,7 +1045,7 @@ describe("service lifecycle cleanup ordering", () => {
     const service = await readText("src/service.ts");
 
     expect(service).toMatch(
-      /import \{\s*expandUserPath,\s*getConfigDir,\s*readPid,\s*removePid,\s*removeRuntimePort,?\s*\} from "\.\/config";/,
+      /import \{\s*expandUserPath,\s*getConfigDir,\s*readPid,\s*readRuntimePort,\s*removePid,\s*removeRuntimePort,?\s*\} from "\.\/config";/,
     );
     expect(service).toContain("removeRuntimePort(pid);");
     expect(service).toContain(

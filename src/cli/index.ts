@@ -29,9 +29,10 @@ import { runTrayProxyRestart, runTrayProxyStart } from "./tray-proxy";
 import { installCrashGuards } from "../lib/crash-guard";
 import { captureServerFailure, closeServerSentry, initServerSentry } from "../telemetry/sentry-server";
 import { hasHelpFlag, printSubcommandUsage, printUsage, printVersion } from "./help";
-import { findAvailablePort, isAddrInUse, PortUnavailableError, shouldPersistSelectedPort, waitForPortAvailable } from "../server/ports";
+import { findAvailablePort, isAddrInUse, portConflictGuidance, PortUnavailableError, shouldPersistSelectedPort, shouldWaitForPinnedPort, waitForPortAvailable } from "../server/ports";
 import { findLiveProxy, probeHostname, type LiveProxy } from "../server/proxy-liveness";
-import { stopProxy } from "../lib/process-control";
+import { externalGatewayDownNotice, externalGatewayReadyNotice, gatewayModeSummary, GATEWAY_MODE_ENV, probeExternalGateway, resolveGatewayMode, superviseExternalGateway } from "../server/gateway-mode";
+import { isProcessAlive, stopProxy } from "../lib/process-control";
 import { loadServiceTokenFromFile } from "../lib/service-secrets";
 import { warnInlineProviderSecrets } from "../providers/credential-source";
 import { diagnoseService, isServiceOwnershipError, serviceCommand, serviceEnvironmentOwnedHere, serviceStartableFromTray, stopServiceIfInstalled, uninstallServiceIfInstalled } from "../service";
@@ -136,6 +137,26 @@ async function chooseListenPort(requestedPort?: number): Promise<number> {
   // Explicit `--port` (service wrappers / update restart): wait for the pinned port
   // to free without killing any listener (healthy ocx / foreign). Never hop.
   if (hardPin && preferred > 0) {
+    // A live gateway this host does not own (a tunnel or forwarded endpoint) never
+    // frees the port, so the 30s wait would only rebuild the restart cadence. Name
+    // the owner and stop; the unit's start limit then trips on the first attempt.
+    const upstream = await probeExternalGateway({
+      port: preferred,
+      hostname: probeHostname(hostname),
+      timeoutMs: 1200,
+    });
+    const ownPid = readPid();
+    const isOwnPidAlive = ownPid !== null && isProcessAlive(ownPid) && readRuntimePort(ownPid)?.port === preferred;
+    if (!shouldWaitForPinnedPort({ hasUpstreamAnswer: upstream.ok, isOwnPidAlive })) {
+      console.error(`❌ ${portConflictGuidance({
+        port: preferred,
+        hostname,
+        hasUpstreamAnswer: true,
+        isOwnPidAlive,
+        detail: upstream.detail,
+      })}`);
+      process.exit(1);
+    }
     const { reclaimListenPort } = await import("../server/port-reclaim");
     await reclaimListenPort(preferred, hostname, {
       timeoutMs: 30_000,
@@ -169,6 +190,59 @@ async function chooseListenPort(requestedPort?: number): Promise<number> {
   }
 }
 
+/**
+ * gatewayMode=external: this host consumes a gateway it does not own.
+ *
+ * Never bind. A bind attempt here is the 2026-11-30 weg54 failure mode: the port is
+ * already owned by the tunnel/socket unit that publishes the real gateway, so the
+ * local process can only lose the race and restart-loop while health checks stay green.
+ * Interactive runs probe once and exit; service-managed runs stay resident and log
+ * only transitions, so `Restart=always` cannot turn a healthy upstream into a spin.
+ */
+async function runExternalGatewayMode(requestedPort?: number): Promise<void> {
+  const config = loadConfig();
+  const port = requestedPort ?? config.port ?? 10100;
+  const hostname = effectiveBindHostname(config);
+  if (process.env.OCX_SERVICE) {
+    const abort = new AbortController();
+    const stop = () => abort.abort();
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
+    await superviseExternalGateway({ port, hostname, signal: abort.signal });
+    return;
+  }
+  const probe = await probeExternalGateway({ port, hostname });
+  if (!probe.ok) {
+    console.error(externalGatewayDownNotice(port, hostname, probe));
+    process.exit(1);
+  }
+  console.log(externalGatewayReadyNotice(probe));
+}
+
+/**
+ * The one place `external` short-circuits a "start a proxy here" path.
+ *
+ * `ocx ensure`, the tray, and the restart handlers all spawn a detached
+ * `start` with `OCX_SERVICE=1`. In external mode that child is a resident
+ * supervisor with no PID record, so `ocx stop` cannot reach it and every Codex
+ * launch while the upstream is down would leave another one behind. Probe the
+ * upstream instead and report. Returns true when it handled the command.
+ */
+async function externalGatewayHandled(options: { quiet?: boolean } = {}): Promise<boolean> {
+  const config = loadConfig();
+  if (resolveGatewayMode(config).mode !== "external") return false;
+  const port = config.port ?? 10100;
+  const hostname = effectiveBindHostname(config);
+  const probe = await probeExternalGateway({ port, hostname, timeoutMs: 1200 });
+  if (!probe.ok) {
+    console.error(externalGatewayDownNotice(port, hostname, probe));
+    process.exitCode = 1;
+    return true;
+  }
+  if (!options.quiet) console.log(externalGatewayReadyNotice(probe));
+  return true;
+}
+
 async function handleStart(options: { block?: boolean } = {}) {
   // Native (WinSW) service mode has no batch wrapper to read the service token file
   // into the environment, so the app loads it here before the server binds. The server
@@ -181,7 +255,21 @@ async function handleStart(options: { block?: boolean } = {}) {
   const requestedPort = parsePortOption();
   const proxyOnly = args.includes("--proxy-only");
   const syncCodex = !proxyOnly && existsSync(CODEX_CONFIG_PATH);
-  if (syncCodex && !currentExternalCodexModelProvider()) reconcileJournal();
+  // Role first: in external mode this host has no gateway of its own, so a stale
+  // journal must NOT be reverted. reconcileJournal() restores the pre-OCX native
+  // provider, which would leave Codex bypassing the very gateway the ready notice
+  // says clients keep using.
+  const gatewayResolution = resolveGatewayMode(loadConfig());
+  if (gatewayResolution.invalidEnvValue !== undefined) {
+    console.warn(`⚠️  ${GATEWAY_MODE_ENV}=${JSON.stringify(gatewayResolution.invalidEnvValue)} is not a gateway mode (local|external); ignoring it.`);
+  }
+  if (
+    gatewayResolution.mode !== "external" &&
+    syncCodex &&
+    !currentExternalCodexModelProvider()
+  ) {
+    reconcileJournal();
+  }
   const existingPid = readPid();
   if (existingPid) {
     const live = await findLiveProxy();
@@ -190,6 +278,11 @@ async function handleStart(options: { block?: boolean } = {}) {
       process.exit(1);
     }
     removePid(existingPid);
+  }
+
+  if (gatewayResolution.mode === "external") {
+    await runExternalGatewayMode(requestedPort);
+    return;
   }
 
   // Interactive-only update prompt. Must run BEFORE we bind a port / write a
@@ -371,12 +464,15 @@ async function handleStart(options: { block?: boolean } = {}) {
 
 async function handleEnsure() {
   getCodexHome();
-  if (!currentExternalCodexModelProvider()) reconcileJournal();
   const config = loadConfig();
+  if (resolveGatewayMode(config).mode !== "external" && !currentExternalCodexModelProvider()) reconcileJournal();
   if (!codexAutoStartEnabled(config)) {
     console.log("Codex autostart is disabled.");
     return;
   }
+  // `ensure` runs on every Codex launch: a local proxy start here would spawn one
+  // unreachable supervisor per launch on a client-only host.
+  if (await externalGatewayHandled({ quiet: true })) return;
   const live = await findLiveProxy();
     if (live) {
       await syncModelsToCodex(live.port).catch(e => {
@@ -429,6 +525,7 @@ async function handleEnsure() {
 
 /** Fixed tray action: start the proxy without depending on codexAutoStart. */
 async function handleTrayProxyStart(): Promise<void> {
+  if (await externalGatewayHandled()) return;
   const ok = await runTrayProxyStart({
     findLive: findLiveProxy,
     diagnoseService: () => {
@@ -455,6 +552,7 @@ async function handleTrayProxyStart(): Promise<void> {
 }
 
 async function handleTrayProxyRestart(): Promise<void> {
+  if (await externalGatewayHandled()) return;
   const ok = await runTrayProxyRestart({
     stop: async () => {
       await handleStop();
@@ -711,6 +809,7 @@ async function handleStatus() {
   console.log(`   Runtime: ${status.json.paths.runtime}`);
   console.log(`   Runtime source: ${status.json.runtime.source}${status.json.runtime.overrideEnv ? ` (${status.json.runtime.overrideEnv})` : ""}`);
   console.log(`   Default provider: ${status.json.defaultProvider}`);
+  console.log(`   Gateway mode: ${gatewayModeSummary(resolveGatewayMode(loadConfig()))}`);
   console.log(`   Codex autostart: ${status.json.codexAutostart ? "enabled" : "disabled"}`);
   console.log(`   Restart safety: ${startupHealthSummary(status.json.startup)}`);
   console.log(`   Service: ${status.json.service.summary}`);
@@ -946,6 +1045,21 @@ switch (command) {
     const config = cfg.loadConfig();
     // Identity-checked liveness (not the pid file + a fixed sleep): finds a fallback-port
     // proxy and waits until the spawned one actually answers before opening the browser.
+    if (resolveGatewayMode(config).mode === "external") {
+      const port = config.port ?? 10100;
+      const hostname = effectiveBindHostname(config);
+      const probe = await probeExternalGateway({ port, hostname });
+      if (!probe.ok) {
+        console.error(externalGatewayDownNotice(port, hostname, probe));
+        process.exitCode = 1;
+        break;
+      }
+      const guiUrl = `http://${probeHostname(hostname)}:${port}/`;
+      console.log(`Opening ${guiUrl}`);
+      const { openUrl } = await import("../lib/open-url");
+      openUrl(guiUrl);
+      break;
+    }
     let live = await findLiveProxy();
     if (!live) {
       console.log("Proxy not running. Starting...");
@@ -1046,6 +1160,7 @@ switch (command) {
     break;
   }
   case "restart": {
+    if (await externalGatewayHandled()) break;
     // A failed stop must not be followed by a re-inject: with a foreign service still running
     // (ownership mismatch) we would rewrite shared config we just declined to touch.
     const runtime = readRuntimePort();
@@ -1074,6 +1189,17 @@ switch (command) {
   case "health": {
     const healthArgs = args.slice(1);
     const wantsHealthJson = healthArgs.includes("--json");
+    const config = loadConfig();
+    if (resolveGatewayMode(config).mode === "external") {
+      const port = config.port ?? 10100;
+      const probe = await probeExternalGateway({ port, hostname: effectiveBindHostname(config) });
+      if (wantsHealthJson) {
+        console.log(JSON.stringify({ ok: probe.ok, pid: null, port: probe.ok ? port : null }));
+      } else {
+        console.log(probe.detail);
+      }
+      process.exit(probe.ok ? 0 : 1);
+    }
     const live = await findLiveProxy();
     if (wantsHealthJson) {
       console.log(JSON.stringify({ ok: !!live, pid: live?.pid ?? null, port: live?.port ?? null }));

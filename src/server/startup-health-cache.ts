@@ -6,6 +6,7 @@ import { getCodexRoutingKind } from "../codex/inject";
 import { diagnoseCodexShim } from "../codex/shim";
 import { durableBunPath } from "../lib/bun-runtime";
 import type { OcxConfig } from "../types";
+import { resolveGatewayMode } from "./gateway-mode";
 
 const CACHE_TTL_MS = 30_000;
 const PROBE_TIMEOUT_MS = 5_000;
@@ -21,7 +22,7 @@ export function markStartupHealthDiagnosticStale(value: StartupHealth): StartupH
     rebootSafe: false,
     protection: "none",
     diagnosticStale: true,
-    recommendedCommand: value.routingKind === "custom-local"
+    recommendedCommand: value.gatewayMode === "external" || value.routingKind === "custom-local"
       ? null
       : value.routingKind === "unknown"
         ? value.commands.restoreNative
@@ -29,9 +30,10 @@ export function markStartupHealthDiagnosticStale(value: StartupHealth): StartupH
   };
 }
 
-function conservativeFallback(config: Pick<OcxConfig, "codexAutoStart">): StartupHealth {
+function conservativeFallback(config: Pick<OcxConfig, "codexAutoStart" | "gatewayMode">): StartupHealth {
   const shim = diagnoseCodexShim();
   return deriveStartupHealth({
+    gatewayMode: resolveGatewayMode(config).mode,
     routingKind: getCodexRoutingKind(),
     autostartEnabled: codexAutoStartEnabled(config),
     serviceInstalled: false,
@@ -48,7 +50,7 @@ function conservativeFallback(config: Pick<OcxConfig, "codexAutoStart">): Startu
   });
 }
 
-function runProbe(config: Pick<OcxConfig, "codexAutoStart">): Promise<StartupHealth> {
+function runProbe(config: Pick<OcxConfig, "codexAutoStart" | "gatewayMode">): Promise<StartupHealth> {
   const bun = durableBunPath();
   const cli = join(import.meta.dir, "..", "cli", "index.ts");
   return new Promise(resolve => {
@@ -76,7 +78,7 @@ function runProbe(config: Pick<OcxConfig, "codexAutoStart">): Promise<StartupHea
   });
 }
 
-function refreshInBackground(config: Pick<OcxConfig, "codexAutoStart">): void {
+function refreshInBackground(config: Pick<OcxConfig, "codexAutoStart" | "gatewayMode">): void {
   if (inflight) return;
   const startedGeneration = generation;
   const probe = runProbe(config).then(value => {
@@ -89,7 +91,7 @@ function refreshInBackground(config: Pick<OcxConfig, "codexAutoStart">): void {
 }
 
 /** Stale-while-revalidate: service-manager probes never hold open a model/UI request. */
-export async function getCachedStartupHealth(config: Pick<OcxConfig, "codexAutoStart">): Promise<StartupHealth> {
+export async function getCachedStartupHealth(config: Pick<OcxConfig, "codexAutoStart" | "gatewayMode">): Promise<StartupHealth> {
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.value;
   refreshInBackground(config);
   return cached ? markStartupHealthDiagnosticStale(cached.value) : conservativeFallback(config);

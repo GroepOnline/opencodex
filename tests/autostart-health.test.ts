@@ -193,3 +193,20 @@ describe("Codex startup health", () => {
   });
 });
 import { ManagementRequest as Request } from "./helpers/management-auth";
+
+
+test("external gateway mode never credits a local OCX service for upstream reboot safety", () => {
+  const health = deriveStartupHealth({
+    ...base,
+    gatewayMode: "external",
+    serviceInstalled: true,
+    serviceViable: true,
+    serviceEnabled: true,
+    serviceRunning: true,
+  });
+  expect(health.rebootSafe).toBe(false);
+  expect(health.recommendedCommand).toBeNull();
+  expect(health.protection).toBe("none");
+  expect(markStartupHealthDiagnosticStale(health).recommendedCommand).toBeNull();
+  expect(startupHealthSummary(health)).toContain("externally managed gateway");
+});

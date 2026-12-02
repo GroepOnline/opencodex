@@ -582,6 +582,12 @@ export interface KeyPoolCapCooldown {
 
 export interface OcxConfig {
   port: number;
+  /**
+   * Host role. "local" (default) binds the gateway here; "external" consumes a
+   * gateway published elsewhere and never binds — see server/gateway-mode.ts.
+   * `OCX_GATEWAY_MODE` overrides this per host/service unit.
+   */
+  gatewayMode?: "local" | "external";
   providers: Record<string, OcxProviderConfig>;
   defaultProvider: string;
   /**
