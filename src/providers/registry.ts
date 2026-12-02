@@ -2338,7 +2338,7 @@ export const PROVIDER_REGISTRY: readonly ProviderRegistryEntry[] = [
     // Wiro documents the catalog as "the same set as JSON" without pinning the envelope
     // key, so accept its own `models` and OpenAI's `data` before failing.
     modelDiscovery: {
-      path: "/models",
+      path: "models",
       envelopeKeys: ["data", "models"],
     },
     dashboardUrl: "https://wiro.ai/panel/project",
