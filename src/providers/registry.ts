@@ -2322,6 +2322,43 @@ export const PROVIDER_REGISTRY: readonly ProviderRegistryEntry[] = [
     },
     note: "Free gateway — 90+ free models behind one key. Self-host with diegosouzapw/omniroute bound to 127.0.0.1:20128, set allowPrivateNetwork:true, and use placeholder key sk_omniroute when REQUIRE_API_KEY=false. Models stay under omniroute/... (no silent rewrite of mimo/opencode free ids). auto is not the default.",
   },
+  {
+    // Wiro AI is a pay-per-run model marketplace, but its Direct LLM Gateway speaks the
+    // three protocols this proxy already uses (Chat Completions, Responses, Anthropic
+    // Messages) on https://llm.wiro.ai/v1, so it is a plain key provider here.
+    // Live-verified 2026-11-30 against wiro.ai/docs/completions-api: model ids are
+    // lowercase owner/model, `GET /v1/models` lists them without a key, and the bearer
+    // credential is KEY (API Key Only) or KEY:SECRET (Signature project).
+    id: "wiro",
+    label: "Wiro AI",
+    adapter: "openai-chat",
+    baseUrl: "https://llm.wiro.ai/v1",
+    authKind: "key",
+    liveModels: true,
+    // Wiro documents the catalog as "the same set as JSON" without pinning the envelope
+    // key, so accept its own `models` and OpenAI's `data` before failing.
+    modelDiscovery: {
+      path: "/models",
+      envelopeKeys: ["data", "models"],
+    },
+    dashboardUrl: "https://wiro.ai/panel/project",
+    defaultModel: "openai/gpt-5-6-sol",
+    models: [
+      "openai/gpt-5-6-sol",
+      "openai/gpt-5-4-mini",
+      "claude/sonnet-5",
+      "google/gemini-3-flash",
+      "xai/grok-4-1-fast",
+    ],
+    // Host caps from the catalog's max_input_tokens column, not the model cards.
+    modelContextWindows: {
+      "openai/gpt-5-6-sol": 1_050_000,
+      "claude/sonnet-5": 1_000_000,
+      "google/gemini-3-flash": 1_048_576,
+      "xai/grok-4-1-fast": 2_000_000,
+    },
+    note: "Pay per run; the credential is KEY for API Key Only projects and KEY:SECRET for Signature projects (also accepted as x-api-key). The async Run/Task API on api.wiro.ai is a different surface — this entry uses only the Direct LLM gateway, so discover model ids from /v1/models first (lowercase owner/model).",
+  },
 ];
 
 export function getProviderRegistryEntry(

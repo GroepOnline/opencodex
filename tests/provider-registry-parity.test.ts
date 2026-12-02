@@ -96,6 +96,7 @@ const EXPECTED_KEY_PROVIDER_IDS = [
   "gitlab-duo",
   "meta-ai",
   "omniroute",
+  "wiro",
 ];
 
 describe("provider registry parity", () => {
