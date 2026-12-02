@@ -1,0 +1,16 @@
+docs-site/src/content/docs/guides/providers.md
+  h_730668f0f636c0 88
+src/providers/registry.ts
+  h_730668f0f636c0 2341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "399f6e8dd956949b35780e93cccfa90687030231",
+  "prompts": {},
+  "humans": {
+    "h_730668f0f636c0": {
+      "author": "ChefGroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
