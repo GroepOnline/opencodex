@@ -4040,7 +4040,7 @@ describe("GitHub Actions hardening", () => {
       "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
     );
     expect(text).toContain(
-      "docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0",
+      "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0",
     );
     expect(text).toContain(
       "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0",
@@ -4128,7 +4128,7 @@ describe("GitHub Actions hardening", () => {
 
     expect(login!.if).toBeUndefined();
     expect(login!.uses).toBe(
-      "docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6",
+      "docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550",
     );
     expect(imageBuild!.uses).toBe(
       "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc",
