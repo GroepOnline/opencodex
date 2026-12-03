@@ -2330,6 +2330,7 @@ export const PROVIDER_REGISTRY: readonly ProviderRegistryEntry[] = [
     // lowercase owner/model, `GET /v1/models` lists them without a key, and the bearer
     // credential is KEY (API Key Only) or KEY:SECRET (Signature project).
     id: "wiro",
+    preserveCustomDestination: true,
     label: "Wiro AI",
     adapter: "openai-chat",
     baseUrl: "https://llm.wiro.ai/v1",
@@ -2338,7 +2339,7 @@ export const PROVIDER_REGISTRY: readonly ProviderRegistryEntry[] = [
     // Wiro documents the catalog as "the same set as JSON" without pinning the envelope
     // key, so accept its own `models` and OpenAI's `data` before failing.
     modelDiscovery: {
-      path: "/models",
+      path: "models",
       envelopeKeys: ["data", "models"],
     },
     dashboardUrl: "https://wiro.ai/panel/project",
