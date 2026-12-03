@@ -15,7 +15,11 @@
  *   - `GET /v1/models` needs no key and lists `max_input_tokens` per model.
  */
 import { describe, expect, test } from "bun:test";
-import { PROVIDER_REGISTRY } from "../src/providers/registry";
+import {
+  PROVIDER_REGISTRY,
+  providerMatchesRegistryTransport,
+} from "../src/providers/registry";
+import { resolveProviderModelDiscoveryUrl } from "../src/providers/model-discovery";
 import { KEY_LOGIN_PROVIDERS } from "../src/oauth/key-providers";
 
 const wiro = PROVIDER_REGISTRY.find((entry) => entry.id === "wiro");
@@ -42,11 +46,32 @@ describe("wiro provider entry", () => {
       "path" in (discovery ?? {})
         ? (discovery as { path?: string }).path
         : undefined,
-    ).toBe("/models");
+    ).toBe("models");
     // Wiro's own envelope key is not documented; accept either before failing.
     expect(
       (discovery as { envelopeKeys?: readonly string[] }).envelopeKeys,
     ).toEqual(["data", "models"]);
+  });
+
+  test("preserves existing custom destinations and resolves the official catalog", () => {
+    const custom = {
+      baseUrl: "https://custom.example/v1",
+      adapter: "openai-chat" as const,
+    };
+    const official = {
+      baseUrl: "https://llm.wiro.ai/v1",
+      adapter: "openai-chat" as const,
+    };
+    expect(providerMatchesRegistryTransport("wiro", custom)).toBe(false);
+    expect(providerMatchesRegistryTransport("wiro", official)).toBe(true);
+    expect(
+      resolveProviderModelDiscoveryUrl(
+        "wiro",
+        official,
+        official.baseUrl,
+        "https://fallback.example/models",
+      ),
+    ).toBe("https://llm.wiro.ai/v1/models");
   });
 
   test("ships a usable default model id in Wiro's lowercase owner/model form", () => {
