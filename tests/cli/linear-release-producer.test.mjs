@@ -227,11 +227,13 @@ test("rejects branch dispatches, alternate events, malformed versions and foreig
   }
 });
 test("arbitrary destinations and credential-bearing origins cannot receive identity", async () => {
+  const credentialOrigin = new URL("https://auth.chefgroep.online");
+  credentialOrigin.username = "fixture";
   for (const origin of [
     "http://auth.chefgroep.online",
     "https://foreign.invalid",
     "https://auth.chefgroep.online/",
-    "https://user@auth.chefgroep.online",
+    credentialOrigin.href.replace(/\/$/, ""),
   ]) {
     const result = await run({ env: { CHEF_AUTH_RELEASE_ORIGIN: origin } });
     assert.deepEqual(result.errors, ["release_context_invalid"]);
