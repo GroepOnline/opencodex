@@ -773,14 +773,16 @@ describe("GitHub Actions hardening", () => {
       "publish",
       "rollout",
       "production-dispatch",
+      "linear-sync-dispatch",
     ]);
     const publish = workflow.jobs?.publish;
     const rollout = workflow.jobs?.rollout;
     const production = workflow.jobs?.["production-dispatch"];
+    const linear = workflow.jobs?.["linear-sync-dispatch"];
     // npm OIDC and GHCR dispatch must work on ephemeral, GitHub-hosted runners.
     expect(publish?.["runs-on"]).toBe("ubuntu-latest");
     expect(rollout?.["runs-on"]).toBe("ubuntu-latest");
-    // Top-level and publish stay actions:read; only the rollout job may dispatch.
+    // Top-level and publish stay actions:read; only dedicated downstream jobs may dispatch.
     expect(workflow.permissions?.actions).toBe("read");
     expect(workflow.permissions).toMatchObject({
       contents: "write",
@@ -799,6 +801,28 @@ describe("GitHub Actions hardening", () => {
       actions: "write",
     });
     expect(rollout?.["timeout-minutes"]).toBe(35);
+
+    // Linear dispatch is separate from publication and disabled until the
+    // protected environment and server-side workload policy are configured.
+    expect(linear?.needs).toBe("publish");
+    expect(linear?.if).toContain("vars.LINEAR_RELEASE_SYNC_ENABLED == 'true'");
+    expect(linear?.if).toContain(
+      "github.repository == 'GroepOnline/opencodex'",
+    );
+    expect(linear?.if).toContain("inputs.dry-run != true");
+    expect(linear?.if).toContain("inputs.tag == 'latest'");
+    expect(linear?.permissions).toEqual({ contents: "read", actions: "write" });
+    expect(linear?.permissions).not.toHaveProperty("id-token");
+    expect(linear?.["timeout-minutes"]).toBe(3);
+    expect(linear?.["runs-on"]).toEqual({
+      group: "chefgroep-ci-ephemeral",
+      labels: "chefgroep-ci-oci",
+    });
+    expect(linear?.steps).toHaveLength(1);
+    expect(linear?.steps?.[0]?.with?.retries).toBe(0);
+    expect(linear?.steps?.[0]?.with?.script).toContain(
+      "workflow_id: 'linear-release-sync.yml', ref: tag",
+    );
 
     const publishSteps = publish?.steps ?? [];
     expect(publishSteps[0]?.name).toBe("Reject retired runtime deploy request");
