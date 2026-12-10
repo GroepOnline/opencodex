@@ -1,0 +1,18 @@
+.github/workflows/linear-release-sync.yml
+  h_1ef368c051bbc1 1-24
+.github/workflows/release.yml
+  h_1ef368c051bbc1 837-875
+tests/cli/linear-release-wiring.test.mjs
+  h_1ef368c051bbc1 1-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e222481994d312fb5f7b425f8635bab3dfc4aec",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
