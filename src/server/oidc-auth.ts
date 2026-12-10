@@ -347,16 +347,19 @@ function assertTrustedIssuerEndpoint(endpoint: string, issuer: string): void {
   }
 }
 
-async function loadDiscovery(): Promise<OidcDiscovery> {
-  const issuer = oidcIssuer();
-  if (!issuer) throw new Error("OIDC issuer is not configured");
-  const now = Date.now();
-  if (discoveryCache && now - discoveryCache.fetchedAt < DISCOVERY_TTL_MS) {
-    return discoveryCache.discovery;
-  }
-  const body = (await fetchJson(
-    discoveryUrl(issuer),
-  )) as Partial<OidcDiscovery>;
+function filterStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function parseDiscoveryDocument(
+  body: Partial<OidcDiscovery>,
+  issuer: string,
+): OidcDiscovery {
   if (
     typeof body.issuer !== "string" ||
     typeof body.authorization_endpoint !== "string" ||
@@ -368,45 +371,31 @@ async function loadDiscovery(): Promise<OidcDiscovery> {
   if (!issuerEquals(body.issuer, issuer)) {
     throw new Error("OIDC discovery issuer mismatch");
   }
-  for (const endpoint of [
+  const endpoints = [
     body.authorization_endpoint,
     body.token_endpoint,
     body.jwks_uri,
     body.userinfo_endpoint,
     body.end_session_endpoint,
     body.introspection_endpoint,
-  ]) {
+  ];
+  for (const endpoint of endpoints) {
     if (endpoint) assertTrustedIssuerEndpoint(endpoint, issuer);
   }
-  const tokenAuthMethods = Array.isArray(
+  const tokenAuthMethods = filterStringArray(
     body.token_endpoint_auth_methods_supported,
-  )
-    ? body.token_endpoint_auth_methods_supported.filter(
-        (value): value is string => typeof value === "string",
-      )
-    : undefined;
-  const signingAlgs = Array.isArray(body.id_token_signing_alg_values_supported)
-    ? body.id_token_signing_alg_values_supported.filter(
-        (value): value is string => typeof value === "string",
-      )
-    : undefined;
-  const discovery: OidcDiscovery = {
+  );
+  const signingAlgs = filterStringArray(
+    body.id_token_signing_alg_values_supported,
+  );
+  return {
     issuer: body.issuer,
     authorization_endpoint: body.authorization_endpoint,
     token_endpoint: body.token_endpoint,
     jwks_uri: body.jwks_uri,
-    userinfo_endpoint:
-      typeof body.userinfo_endpoint === "string"
-        ? body.userinfo_endpoint
-        : undefined,
-    introspection_endpoint:
-      typeof body.introspection_endpoint === "string"
-        ? body.introspection_endpoint
-        : undefined,
-    end_session_endpoint:
-      typeof body.end_session_endpoint === "string"
-        ? body.end_session_endpoint
-        : undefined,
+    userinfo_endpoint: optionalString(body.userinfo_endpoint),
+    introspection_endpoint: optionalString(body.introspection_endpoint),
+    end_session_endpoint: optionalString(body.end_session_endpoint),
     ...(body.authorization_response_iss_parameter_supported === true
       ? { authorization_response_iss_parameter_supported: true }
       : {}),
@@ -417,6 +406,19 @@ async function loadDiscovery(): Promise<OidcDiscovery> {
       ? { id_token_signing_alg_values_supported: signingAlgs }
       : {}),
   };
+}
+
+async function loadDiscovery(): Promise<OidcDiscovery> {
+  const issuer = oidcIssuer();
+  if (!issuer) throw new Error("OIDC issuer is not configured");
+  const now = Date.now();
+  if (discoveryCache && now - discoveryCache.fetchedAt < DISCOVERY_TTL_MS) {
+    return discoveryCache.discovery;
+  }
+  const body = (await fetchJson(
+    discoveryUrl(issuer),
+  )) as Partial<OidcDiscovery>;
+  const discovery = parseDiscoveryDocument(body, issuer);
   discoveryCache = { discovery, fetchedAt: now };
   return discovery;
 }
@@ -616,7 +618,7 @@ async function verifyOidcSignature(
 export async function verifyOidcIdToken(
   token: string,
   expectedNonce?: string,
-  options?: { skipGroupCheck?: boolean },
+  options?: { isGroupCheckSkipped?: boolean },
 ): Promise<OidcIdentity | null> {
   const issuer = oidcIssuer();
   const clientId = oidcClientId();
@@ -633,7 +635,7 @@ export async function verifyOidcIdToken(
   const identity = identityFromPayload(parsed.payload);
   if (!identity) return null;
   if (
-    !options?.skipGroupCheck &&
+    !options?.isGroupCheckSkipped &&
     !groupsSatisfyRequirement(identity.groups, oidcRequiredGroups())
   ) {
     return null;
@@ -704,10 +706,75 @@ function pruneMaps(
   }
 }
 
+async function introspectAccessToken(
+  endpoint: string,
+  clientId: string,
+  secret: string,
+  accessToken: string,
+  expectedSub: string,
+): Promise<boolean> {
+  try {
+    const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
+      "base64",
+    );
+    const result = (await fetchJson(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${credentials}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        token: accessToken,
+        token_type_hint: "access_token",
+      }),
+    })) as { active?: unknown; sub?: unknown; client_id?: unknown };
+    return (
+      result.active === true &&
+      (result.sub === undefined || result.sub === expectedSub) &&
+      (result.client_id === undefined || result.client_id === clientId)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function verifyUserinfoSession(
+  endpoint: string,
+  accessToken: string,
+  expectedSub: string,
+  requiredGroups: Set<string> | null,
+): Promise<boolean> {
+  try {
+    const info = (await fetchJson(endpoint, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })) as { sub?: unknown; groups?: unknown; error?: unknown };
+    if (
+      !info ||
+      typeof info !== "object" ||
+      Array.isArray(info) ||
+      "error" in info ||
+      info.sub !== expectedSub
+    ) {
+      return false;
+    }
+    const groups = parseGroupsClaim(info.groups);
+    if (groups === null) return false;
+    return groupsSatisfyRequirement(groups, requiredGroups);
+  } catch {
+    // Central revocation / group revalidation via /oauth/userinfo is fail-closed.
+    return false;
+  }
+}
+
 async function sessionStillActive(
   session: OidcSessionRecord,
 ): Promise<boolean> {
-  if (!session.accessToken) return true;
+  const requiredGroups = oidcRequiredGroups();
+  if (!session.accessToken) {
+    // Fail closed when OIDC_REQUIRED_GROUPS is enforced: cannot revalidate
+    // central revocation or group membership without an access token.
+    return requiredGroups === null;
+  }
   let discovery: OidcDiscovery;
   try {
     discovery = await loadDiscovery();
@@ -717,56 +784,36 @@ async function sessionStillActive(
   const secret = readClientSecret();
   const clientId = oidcClientId();
   if (discovery.introspection_endpoint && secret && clientId) {
-    try {
-      const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
-        "base64",
-      );
-      const result = (await fetchJson(discovery.introspection_endpoint, {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${credentials}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          token: session.accessToken,
-          token_type_hint: "access_token",
-        }),
-      })) as { active?: unknown; sub?: unknown; client_id?: unknown };
-      return (
-        result.active === true &&
-        (result.sub === undefined || result.sub === session.identity.sub) &&
-        (result.client_id === undefined || result.client_id === clientId)
-      );
-    } catch {
-      // Local TTL + logout still revoke. An IdP blip must not drop every session.
-      return true;
-    }
+    const active = await introspectAccessToken(
+      discovery.introspection_endpoint,
+      clientId,
+      secret,
+      session.accessToken,
+      session.identity.sub,
+    );
+    if (!active) return false;
+    if (requiredGroups === null) return true;
+    // Introspection alone does not revalidate OIDC_REQUIRED_GROUPS; require
+    // userinfo revalidation fail-closed when group enforcement is active.
+    if (!discovery.userinfo_endpoint) return false;
+    return verifyUserinfoSession(
+      discovery.userinfo_endpoint,
+      session.accessToken,
+      session.identity.sub,
+      requiredGroups,
+    );
   }
   if (discovery.userinfo_endpoint) {
-    try {
-      const info = (await fetchJson(discovery.userinfo_endpoint, {
-        headers: { Authorization: `Bearer ${session.accessToken}` },
-      })) as { sub?: unknown; groups?: unknown; error?: unknown };
-      if (
-        !info ||
-        typeof info !== "object" ||
-        Array.isArray(info) ||
-        "error" in info ||
-        info.sub !== session.identity.sub
-      ) {
-        return false;
-      }
-      const groups = parseGroupsClaim(info.groups);
-      if (groups === null) return false;
-      if (!groupsSatisfyRequirement(groups, oidcRequiredGroups())) return false;
-      return true;
-    } catch {
-      // Public PKCE central revocation via /oauth/userinfo is fail-closed:
-      // a revoked grant returns 401 and must immediately invalidate the session.
-      return false;
-    }
+    return verifyUserinfoSession(
+      discovery.userinfo_endpoint,
+      session.accessToken,
+      session.identity.sub,
+      requiredGroups,
+    );
   }
-  return true;
+  // Fail closed when OIDC_REQUIRED_GROUPS is enforced and neither revocation
+  // nor userinfo endpoint is advertised by discovery.
+  return requiredGroups === null;
 }
 
 async function lookupSession(
@@ -1171,6 +1218,42 @@ function callbackSessionRedirect(
   ]);
 }
 
+function clearFlowTextResponse(
+  req: Request,
+  status: number,
+  message: string,
+): Response {
+  const headers = new Headers({
+    "Content-Type": "text/plain; charset=utf-8",
+    ...securityHeaders(),
+  });
+  headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
+  return new Response(message, { status, headers });
+}
+
+async function resolveCallbackGroups(
+  identity: OidcIdentity,
+  accessToken: string | undefined,
+  discovery: OidcDiscovery,
+): Promise<string[] | undefined> {
+  if (identity.groups !== undefined) return identity.groups;
+  if (!accessToken || !discovery.userinfo_endpoint) return undefined;
+  const info = (await fetchJson(discovery.userinfo_endpoint, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })) as { sub?: unknown; groups?: unknown; error?: unknown };
+  if (
+    !info ||
+    typeof info !== "object" ||
+    Array.isArray(info) ||
+    "error" in info ||
+    info.sub !== identity.sub
+  ) {
+    return undefined;
+  }
+  const parsed = parseGroupsClaim(info.groups);
+  return parsed ?? undefined;
+}
+
 export async function handleOidcCallback(req: Request): Promise<Response> {
   const gated = requireOidcCodeFlow(
     req,
@@ -1181,14 +1264,14 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
   const issuer = oidcIssuer();
   if (!issuer) return textResponse(503, "OIDC issuer is not configured");
 
-  let requireIss = false;
+  let discovery: OidcDiscovery;
   try {
-    const discovery = await loadDiscovery();
-    requireIss =
-      discovery.authorization_response_iss_parameter_supported === true;
+    discovery = await loadDiscovery();
   } catch {
-    // Discovery will be re-checked during token exchange.
+    return textResponse(503, "OIDC discovery unavailable");
   }
+  const requireIss =
+    discovery.authorization_response_iss_parameter_supported === true;
 
   const query = readCallbackQuery(req, issuer, requireIss);
   if (!query.ok) return query.response;
@@ -1198,7 +1281,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
 
   const clientId = oidcClientId();
   if (!clientId) {
-    return textResponse(503, "OIDC client id is not configured");
+    return clearFlowTextResponse(req, 503, "OIDC client id is not configured");
   }
 
   try {
@@ -1208,40 +1291,24 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       clientId,
     );
     const identity = await verifyOidcIdToken(tokens.idToken, pending.nonce, {
-      skipGroupCheck: true,
+      isGroupCheckSkipped: true,
     });
-    if (!identity) return textResponse(401, "OIDC identity token is invalid");
+    if (!identity) {
+      return clearFlowTextResponse(req, 401, "OIDC identity token is invalid");
+    }
     const requiredGroups = oidcRequiredGroups();
     if (requiredGroups) {
-      let groups = identity.groups;
-      if (groups === undefined && tokens.accessToken) {
-        const discovery = await loadDiscovery();
-        if (discovery.userinfo_endpoint) {
-          const info = (await fetchJson(discovery.userinfo_endpoint, {
-            headers: { Authorization: `Bearer ${tokens.accessToken}` },
-          })) as { sub?: unknown; groups?: unknown; error?: unknown };
-          if (
-            info &&
-            typeof info === "object" &&
-            !Array.isArray(info) &&
-            !("error" in info) &&
-            info.sub === identity.sub
-          ) {
-            const parsed = parseGroupsClaim(info.groups);
-            if (parsed !== null) groups = parsed;
-          }
-        }
-      }
+      const groups = await resolveCallbackGroups(
+        identity,
+        tokens.accessToken,
+        discovery,
+      );
       if (!groupsSatisfyRequirement(groups, requiredGroups)) {
-        const headers = new Headers({
-          "Content-Type": "text/plain; charset=utf-8",
-          ...securityHeaders(),
-        });
-        headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
-        return new Response("OIDC group membership required", {
-          status: 403,
-          headers,
-        });
+        return clearFlowTextResponse(
+          req,
+          403,
+          "OIDC group membership required",
+        );
       }
       if (groups !== undefined) identity.groups = groups;
     }
@@ -1251,7 +1318,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       "OIDC callback failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return textResponse(502, "OIDC token exchange failed");
+    return clearFlowTextResponse(req, 502, "OIDC token exchange failed");
   }
 }
 
