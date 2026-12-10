@@ -1,4 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   chmodSync,
   closeSync,
@@ -24,11 +29,6 @@ import {
   managementRequestOrigin,
   parseHttpHost,
 } from "./auth-cors";
-import {
-  cfAccessConfigured,
-  isCfAccessTrustedHost,
-  verifyCfAccessRequest,
-} from "./cf-access-auth";
 import {
   isOidcTrustedHost,
   oidcBrowserSessionPresent,
@@ -205,14 +205,9 @@ async function resolvePublicDashboardAccess(
   req: Request,
   hostname: string,
 ): Promise<{ accessSession: boolean; oidcSubject?: string }> {
-  // Public trusted host (Cloudflare Access JWT and/or Authentik OIDC): mint
-  // only when a valid human identity is present. CF Access remains the live
-  // public-host gate until operators execute the cutover checklist.
-  if (cfAccessConfigured() && isCfAccessTrustedHost(hostname)) {
-    if (await verifyCfAccessRequest(req)) {
-      return { accessSession: true };
-    }
-  }
+  // Public trusted host (ChefGroep Auth OIDC PKCE): mint only when a valid
+  // human OIDC identity is present. Cloudflare Access is retired as the public
+  // browser gate.
   if (oidcConfigured() && isOidcTrustedHost(hostname)) {
     const identity = await verifyOidcRequest(req);
     if (!identity) return { accessSession: false };
@@ -353,9 +348,9 @@ export async function requireManagementAuth(
       }
     }
   }
-  // Human GUI behind Cloudflare Access or Authentik OIDC: a valid identity
-  // replaces the admin prompt. Tailscale/direct hits without either still
-  // require an admin token or GUI session.
+  // Human GUI behind ChefGroep Auth OIDC: a valid OIDC identity replaces the
+  // admin prompt. Tailscale/direct hits without OIDC still require an admin
+  // token or GUI session.
   const host = config ? parseHttpHost(req.headers.get("Host")) : null;
   const safeMethod = req.method === "GET" || req.method === "HEAD";
   const origin = req.headers.get("Origin");
@@ -365,13 +360,6 @@ export async function requireManagementAuth(
     isAllowedManagementOrigin(req, config) &&
     (safeMethod || !!origin)
   ) {
-    if (
-      cfAccessConfigured() &&
-      isCfAccessTrustedHost(host.hostname) &&
-      (await verifyCfAccessRequest(req))
-    ) {
-      return null;
-    }
     if (
       oidcConfigured() &&
       isOidcTrustedHost(host.hostname) &&

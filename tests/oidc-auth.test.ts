@@ -8,6 +8,7 @@ import { startServer } from "../src/server";
 import {
   handleOidcAuthorize,
   handleOidcCallback,
+  handleOidcClientMetadata,
   handleOidcLogout,
   isOidcTrustedHost,
   oidcCodeFlowConfigured,
@@ -45,6 +46,7 @@ const oidcEnvKeys = [
   "OIDC_REDIRECT_URI",
   "OIDC_ALLOWED_HOSTS",
   "OIDC_RESOURCE",
+  "OIDC_REQUIRED_GROUPS",
 ] as const;
 const previousOidc = Object.fromEntries(
   oidcEnvKeys.map((key) => [key, process.env[key]]),
@@ -59,14 +61,12 @@ const { publicKey, privateKey } = generateKeyPairSync("rsa", {
   privateKeyEncoding: { type: "pkcs8", format: "pem" },
 });
 const jwk = { ...publicKey, kid: "test-kid", use: "sig", alg: "RS256" };
-const { publicKey: ecPublicKey, privateKey: ecPrivateKey } = generateKeyPairSync(
-  "ec",
-  {
+const { publicKey: ecPublicKey, privateKey: ecPrivateKey } =
+  generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
     publicKeyEncoding: { type: "spki", format: "jwk" },
     privateKeyEncoding: { type: "pkcs8", format: "pem" },
-  },
-);
+  });
 const ecJwk = {
   ...ecPublicKey,
   kid: "test-ec-kid",
@@ -305,18 +305,20 @@ describe("OIDC consumer", () => {
     setOidcFetchForTests(async (input) => {
       const url = String(input);
       if (url.includes(".well-known/openid-configuration")) {
-        return Response.json(
-          discoveryDocument(false, ["none"], ["ES256"]),
-        );
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
       }
       if (url === JWKS) return Response.json({ keys: [ecJwk] });
       return new Response("missing", { status: 404 });
     });
-    await expect(verifyOidcIdToken(signEsJwt(validPayload()))).resolves.toEqual({
-      email: "operator@example.test",
-      sub: "user-1",
-    });
-    await expect(verifyOidcIdToken(signJwt(validPayload()))).resolves.toBeNull();
+    await expect(verifyOidcIdToken(signEsJwt(validPayload()))).resolves.toEqual(
+      {
+        email: "operator@example.test",
+        sub: "user-1",
+      },
+    );
+    await expect(
+      verifyOidcIdToken(signJwt(validPayload())),
+    ).resolves.toBeNull();
   });
 
   test("GET /oauth/login redirects to Authentik authorize with PKCE", async () => {
@@ -414,9 +416,7 @@ describe("OIDC consumer", () => {
     setOidcFetchForTests(async (input, init) => {
       const url = String(input);
       if (url.includes(".well-known/openid-configuration")) {
-        return Response.json(
-          discoveryDocument(false, ["none"], ["RS256"]),
-        );
+        return Response.json(discoveryDocument(false, ["none"], ["RS256"]));
       }
       if (url === JWKS) return Response.json({ keys: [jwk] });
       if (url === TOKEN) {
@@ -957,5 +957,171 @@ describe("OIDC consumer", () => {
       }),
     );
     expect(response.status).toBe(403);
+  });
+
+  test("GET /oauth/client.json serves CIMD metadata for public PKCE clients", async () => {
+    process.env.OIDC_ISSUER = "https://auth.chefgroep.online";
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_REDIRECT_URI =
+      "https://ocx.chefgroep.online/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+
+    const response = handleOidcClientMetadata(
+      new Request("https://ocx.chefgroep.online/oauth/client.json", {
+        headers: { Host: "ocx.chefgroep.online" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    expect(await response.json()).toEqual({
+      client_id: "https://ocx.chefgroep.online/oauth/client.json",
+      client_name: "OpenCodex",
+      client_uri: "https://ocx.chefgroep.online/",
+      redirect_uris: ["https://ocx.chefgroep.online/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    });
+  });
+
+  test("ChefGroep Auth public PKCE enforces RFC 9207 iss, groups claim (not roles), and immediate userinfo revocation", async () => {
+    const cgIssuer = "https://auth.chefgroep.online";
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    const cgAuthorize = `${cgIssuer}/authorize`;
+    const cgToken = `${cgIssuer}/oauth/token`;
+    const cgJwks = `${cgIssuer}/.well-known/jwks.json`;
+    const cgUserinfo = `${cgIssuer}/oauth/userinfo`;
+
+    process.env.OIDC_ISSUER = cgIssuer;
+    process.env.OIDC_CLIENT_ID = cgClientId;
+    process.env.OIDC_REDIRECT_URI = "http://127.0.0.1:10100/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_REQUIRED_GROUPS = "owner,operator";
+
+    let capturedNonce = "";
+    let idTokenGroups: string[] | undefined = ["operator"];
+    let idTokenRoles: string[] | undefined;
+    let userinfoStatus = 200;
+    let userinfoGroups: string[] = ["operator"];
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json({
+          issuer: cgIssuer,
+          authorization_endpoint: cgAuthorize,
+          token_endpoint: cgToken,
+          userinfo_endpoint: cgUserinfo,
+          jwks_uri: cgJwks,
+          token_endpoint_auth_methods_supported: ["none"],
+          id_token_signing_alg_values_supported: ["ES256"],
+          authorization_response_iss_parameter_supported: true,
+        });
+      }
+      if (url === cgJwks) return Response.json({ keys: [ecJwk] });
+      if (url === cgToken) {
+        return Response.json({
+          id_token: signEsJwt({
+            iss: cgIssuer,
+            aud: cgClientId,
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 300,
+            sub: "user-cg-1",
+            email: "operator@example.test",
+            nonce: capturedNonce,
+            ...(idTokenGroups ? { groups: idTokenGroups } : {}),
+            ...(idTokenRoles ? { roles: idTokenRoles } : {}),
+          }),
+          access_token: "cg-access-token",
+        });
+      }
+      if (url === cgUserinfo) {
+        if (userinfoStatus !== 200) {
+          return new Response("revoked", { status: userinfoStatus });
+        }
+        return Response.json({
+          sub: "user-cg-1",
+          email: "operator@example.test",
+          groups: userinfoGroups,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // 1. Missing iss when authorization_response_iss_parameter_supported=true is rejected
+    const badIssStart = await startLogin("/usage");
+    capturedNonce = badIssStart.nonce;
+    const missingIss = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c1&state=${badIssStart.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: badIssStart.flow } },
+      ),
+    );
+    expect(missingIss.status).toBe(400);
+
+    // 2. Wrong group (or roles-only without groups) returns 403
+    idTokenGroups = undefined;
+    idTokenRoles = ["owner"];
+    userinfoGroups = [];
+    const wrongGroupStart = await startLogin("/usage");
+    capturedNonce = wrongGroupStart.nonce;
+    const wrongGroup = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${wrongGroupStart.state}&iss=${encodeURIComponent(cgIssuer)}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: wrongGroupStart.flow } },
+      ),
+    );
+    expect(wrongGroup.status).toBe(403);
+
+    // 3. Valid groups claim succeeds and sets HttpOnly SameSite=Lax cookie
+    idTokenGroups = ["operator"];
+    idTokenRoles = undefined;
+    userinfoGroups = ["operator"];
+    const okStart = await startLogin("/usage");
+    capturedNonce = okStart.nonce;
+    const okCallback = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c3&state=${okStart.state}&iss=${encodeURIComponent(cgIssuer)}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: okStart.flow } },
+      ),
+    );
+    expect(okCallback.status).toBe(302);
+    expect(okCallback.headers.get("Location")).toBe("/usage");
+    const sessionPair = cookiePair(okCallback, "ocx_oidc");
+    expect(sessionPair).toBeTruthy();
+
+    // 4. Session is active while userinfo returns 200 with required group
+    const authedReq = new Request("http://127.0.0.1:10100/api/usage", {
+      headers: { Host: "127.0.0.1:10100", Cookie: sessionPair ?? "" },
+    });
+    const identity = await verifyOidcRequest(authedReq);
+    expect(identity?.email).toBe("operator@example.test");
+    expect(identity?.groups).toEqual(["operator"]);
+
+    // 5. Removing group in userinfo fails closed immediately
+    userinfoGroups = ["viewer"];
+    await expect(verifyOidcRequest(authedReq)).resolves.toBeNull();
+
+    // 6. Central revocation (401 from userinfo) fails closed immediately
+    userinfoGroups = ["operator"];
+    const okStart2 = await startLogin("/");
+    capturedNonce = okStart2.nonce;
+    const okCallback2 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c4&state=${okStart2.state}&iss=${encodeURIComponent(cgIssuer)}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: okStart2.flow } },
+      ),
+    );
+    const sessionPair2 = cookiePair(okCallback2, "ocx_oidc") ?? "";
+    userinfoStatus = 401;
+    await expect(
+      verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/api/usage", {
+          headers: { Host: "127.0.0.1:10100", Cookie: sessionPair2 },
+        }),
+      ),
+    ).resolves.toBeNull();
   });
 });
