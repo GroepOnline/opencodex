@@ -834,3 +834,42 @@ jobs:
             echo "- npm run: \`${NPM_RUN_ID}\`"
             echo "- image run: \`${IMAGE_RUN_ID}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # GITHUB_TOKEN release events do not start a downstream workflow. Explicitly
+  # dispatch on the immutable tag so GitHub OIDC sha is the published commit.
+  linear-sync-dispatch:
+    needs: publish
+    if: vars.LINEAR_RELEASE_SYNC_ENABLED == 'true' && github.repository == 'GroepOnline/opencodex' && inputs.dry-run != true && inputs.tag == 'latest' && !contains(inputs.version, '-')
+    runs-on:
+      group: chefgroep-ci-ephemeral
+      labels: chefgroep-ci-oci
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch the verified release tag to ChefAuth synchronization
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RELEASE_TAG: v${{ inputs.version }}
+        with:
+          retries: 0
+          script: |
+            try {
+              const tag = process.env.RELEASE_TAG;
+              if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag || '')) {
+                throw new Error('release_tag_invalid');
+              }
+              const release = (await github.rest.repos.getReleaseByTag({
+                ...context.repo, tag, request: { timeout: 10000 },
+              })).data;
+              if (release.draft || release.prerelease || !release.published_at || release.tag_name !== tag) {
+                throw new Error('release_not_published');
+              }
+              await github.rest.actions.createWorkflowDispatch({
+                ...context.repo, workflow_id: 'linear-release-sync.yml', ref: tag,
+              });
+              core.info('Linear sync dispatch accepted for ' + tag + '; the downstream run owns the result.');
+            } catch {
+              core.setFailed('linear_sync_dispatch_failed');
+            }
