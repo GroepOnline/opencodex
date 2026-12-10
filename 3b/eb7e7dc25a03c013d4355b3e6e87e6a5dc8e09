@@ -1,0 +1,14 @@
+tests/ci-workflows.test.ts
+  h_1ef368c051bbc1 776,781,785,805-826
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3beb7e7dc25a03c013d4355b3e6e87e6a5dc8e09",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
