@@ -1,0 +1,16 @@
+.github/workflows/linear-release-producer.yml
+  h_1ef368c051bbc1 1-196
+tests/cli/linear-release-producer.test.mjs
+  h_1ef368c051bbc1 1-477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef7d446fac61ebf1ae096e4b2d4c32158bc4dbf0",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
