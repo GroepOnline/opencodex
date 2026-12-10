@@ -1,0 +1,14 @@
+tests/cli/linear-release-producer.test.mjs
+  h_1ef368c051bbc1 230-231,236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "537a83727f965d92629581cb58bac44a04025775",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
