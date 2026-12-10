@@ -6,7 +6,10 @@ import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
 import { serveGuiFile } from "../src/server/gui-static";
-import { isManagementAdmissionSecret, isProxyAdmissionSecret } from "../src/server/auth-cors";
+import {
+  isManagementAdmissionSecret,
+  isProxyAdmissionSecret,
+} from "../src/server/auth-cors";
 import {
   initializeManagementAuthState,
   issueGuiSession,
@@ -118,16 +121,32 @@ describe("management and data-plane credential separation", () => {
   test("management auth accepts matching credentials and rejects mismatches and empty values", async () => {
     const state = initializeManagementAuthState(remoteConfig());
     for (const header of ["x-opencodex-api-key", "authorization"]) {
-      for (const actual of ["admin-secret", "admin-secrex", "admin-secretx", "admin-secre", "", "   "]) {
+      for (const actual of [
+        "admin-secret",
+        "admin-secrex",
+        "admin-secretx",
+        "admin-secre",
+        "",
+        "   ",
+      ]) {
         const request = new Request("http://localhost:10100/api/config", {
-          headers: { [header]: header === "authorization" ? `Bearer ${actual}` : actual },
+          headers: {
+            [header]: header === "authorization" ? `Bearer ${actual}` : actual,
+          },
         });
         const response = await requireManagementAuth(request, state);
         if (actual === "admin-secret") expect(response).toBeNull();
         else expect(response?.status).toBe(401);
       }
     }
-    expect((await requireManagementAuth(new Request("http://localhost:10100/api/config"), state))?.status).toBe(401);
+    expect(
+      (
+        await requireManagementAuth(
+          new Request("http://localhost:10100/api/config"),
+          state,
+        )
+      )?.status,
+    ).toBe(401);
   });
 
   test("data and management environment tokens authorize only their own planes", async () => {
@@ -399,18 +418,29 @@ describe("management and data-plane credential separation", () => {
 
     if (!session) throw new Error("GUI session was not issued");
     const wrongSameLengthCsrf = `${session.csrfToken[0] === "a" ? "b" : "a"}${session.csrfToken.slice(1)}`;
-    for (const csrf of [wrongSameLengthCsrf, `${session.csrfToken}x`, session.csrfToken.slice(1), ""]) {
-      const mutationWithWrongCsrf = new Request("http://localhost:10100/api/config", {
-        method: "POST",
-        headers: {
-          Host: "localhost:10100",
-          Origin: "http://localhost:10100",
-          "x-opencodex-api-key": session.token,
-          "x-opencodex-gui-origin": "http://localhost:10100",
-          "x-opencodex-csrf-token": csrf,
+    for (const csrf of [
+      wrongSameLengthCsrf,
+      `${session.csrfToken}x`,
+      session.csrfToken.slice(1),
+      "",
+    ]) {
+      const mutationWithWrongCsrf = new Request(
+        "http://localhost:10100/api/config",
+        {
+          method: "POST",
+          headers: {
+            Host: "localhost:10100",
+            Origin: "http://localhost:10100",
+            "x-opencodex-api-key": session.token,
+            "x-opencodex-gui-origin": "http://localhost:10100",
+            "x-opencodex-csrf-token": csrf,
+          },
         },
-      });
-      expect((await requireManagementAuth(mutationWithWrongCsrf, state, config))?.status).toBe(401);
+      );
+      expect(
+        (await requireManagementAuth(mutationWithWrongCsrf, state, config))
+          ?.status,
+      ).toBe(401);
     }
 
     const mutationWithCsrf = new Request("http://localhost:10100/api/config", {
@@ -454,7 +484,7 @@ describe("management and data-plane credential separation", () => {
     expect(await issueGuiSession(request, config, state)).toBeNull();
   });
 
-  test("Cloudflare Access JWT authorizes public GUI management without admin token", async () => {
+  test("Cloudflare Access JWT is retired as the public GUI browser gate", async () => {
     process.env.CF_ACCESS_TEAM_DOMAIN = "chefgroep.cloudflareaccess.com";
     process.env.CF_ACCESS_AUD = "test-aud";
     process.env.CF_ACCESS_ALLOWED_HOSTS = "ocx.chefgroep.online";
@@ -466,25 +496,18 @@ describe("management and data-plane credential separation", () => {
     const config = remoteConfig();
     const state = initializeManagementAuthState(config);
 
-    const denied = new Request("http://0.0.0.0:10100/api/usage", {
+    const request = new Request("http://0.0.0.0:10100/api/usage", {
       headers: {
         Host: "ocx.chefgroep.online",
         Origin: "https://ocx.chefgroep.online",
         "x-forwarded-proto": "https",
+        "cf-access-jwt-assertion": "dummy",
       },
     });
-    // Override returns identity, so this should pass
-    expect(await requireManagementAuth(denied, state, config)).toBeNull();
-
-    setVerifyCfAccessRequestForTests(async () => null);
-    expect((await requireManagementAuth(denied, state, config))?.status).toBe(
+    expect((await requireManagementAuth(request, state, config))?.status).toBe(
       401,
     );
 
-    setVerifyCfAccessRequestForTests(async () => ({
-      email: "operator@example.test",
-      sub: "user-1",
-    }));
     const session = await issueGuiSession(
       new Request("http://0.0.0.0:10100/", {
         headers: {
@@ -496,8 +519,7 @@ describe("management and data-plane credential separation", () => {
       config,
       state,
     );
-    expect(session).not.toBeNull();
-    expect(session?.origin).toBe("https://ocx.chefgroep.online");
+    expect(session).toBeNull();
   });
 
   test("all local credential shapes are rejected by the upstream-forwarding guard", () => {

@@ -18,6 +18,8 @@ services:
       OIDC_CLIENT_SECRET_FILE: ${OIDC_CLIENT_SECRET_FILE:-}
       OIDC_ALLOWED_HOSTS: ${OIDC_ALLOWED_HOSTS:-}
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_RESOURCE: ${OIDC_RESOURCE:-}
+      OIDC_REQUIRED_GROUPS: ${OIDC_REQUIRED_GROUPS:-}
     secrets:
       - opencodex_api_token
     volumes:
