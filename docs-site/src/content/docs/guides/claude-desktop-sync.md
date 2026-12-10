@@ -20,7 +20,7 @@ An older, unversioned helper is not adopted automatically. If installation repor
 
 ## Authentication
 
-The data-plane library endpoint is `GET /v1/claude-desktop-3p-library`. It requires a data-plane admission secret even on loopback, with the same origin policy as other data-plane routes. The dashboard management route `GET /api/claude-desktop/3p-library` uses management authentication (admin token, GUI session, or Cloudflare Access) instead.
+The data-plane library endpoint is `GET /v1/claude-desktop-3p-library`. It requires a data-plane admission secret even on loopback, with the same origin policy as other data-plane routes. The dashboard management route `GET /api/claude-desktop/3p-library` uses management authentication (admin token, GUI session, or ChefGroep Auth OIDC) instead.
 
 ## Secret handling
 
