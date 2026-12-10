@@ -1124,4 +1124,216 @@ describe("OIDC consumer", () => {
       ),
     ).resolves.toBeNull();
   });
+
+  test("handleOidcCallback fails closed with 503 when discovery is unavailable and clears flow cookie on userinfo failure", async () => {
+    const cgIssuer = "https://auth.chefgroep.online";
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    const cgAuthorize = `${cgIssuer}/authorize`;
+    const cgToken = `${cgIssuer}/oauth/token`;
+    const cgJwks = `${cgIssuer}/.well-known/jwks.json`;
+    const cgUserinfo = `${cgIssuer}/oauth/userinfo`;
+
+    process.env.OIDC_ISSUER = cgIssuer;
+    process.env.OIDC_CLIENT_ID = cgClientId;
+    process.env.OIDC_REDIRECT_URI = "http://127.0.0.1:10100/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+    process.env.OIDC_REQUIRED_GROUPS = "owner,operator";
+
+    // 1. Discovery unavailable in callback must fail closed with 503 (never bypass iss validation)
+    setOidcFetchForTests(
+      async () => new Response("unavailable", { status: 503 }),
+    );
+    const discFail = await handleOidcCallback(
+      new Request(
+        "http://127.0.0.1:10100/oauth/callback?code=c1&state=any-state",
+        { headers: { Host: "127.0.0.1:10100" } },
+      ),
+    );
+    expect(discFail.status).toBe(503);
+    expect(await discFail.text()).toBe("OIDC discovery unavailable");
+
+    // 2. userinfo_endpoint failure during callback clears ocx_oidc_flow cookie
+    resetOidcStateForTests();
+    let capturedNonce = "";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json({
+          issuer: cgIssuer,
+          authorization_endpoint: cgAuthorize,
+          token_endpoint: cgToken,
+          userinfo_endpoint: cgUserinfo,
+          jwks_uri: cgJwks,
+          token_endpoint_auth_methods_supported: ["none"],
+          id_token_signing_alg_values_supported: ["ES256"],
+          authorization_response_iss_parameter_supported: true,
+        });
+      }
+      if (url === cgJwks) return Response.json({ keys: [ecJwk] });
+      if (url === cgToken) {
+        return Response.json({
+          id_token: signEsJwt({
+            iss: cgIssuer,
+            aud: cgClientId,
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 300,
+            sub: "user-cg-2",
+            email: "operator@example.test",
+            nonce: capturedNonce,
+          }),
+          access_token: "cg-access-token",
+        });
+      }
+      if (url === cgUserinfo) {
+        return new Response("upstream error", { status: 500 });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const started = await startLogin("/usage");
+    capturedNonce = started.nonce;
+    const userinfoErr = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${started.state}&iss=${encodeURIComponent(cgIssuer)}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(userinfoErr.status).toBe(502);
+    expect(cookieLine(userinfoErr, "ocx_oidc_flow")).toContain("Max-Age=0");
+    expect(cookiePair(userinfoErr, "ocx_oidc")).toBeNull();
+  });
+
+  test("sessionStillActive fails closed on introspection errors, missing accessToken with required groups, and missing endpoints with required groups", async () => {
+    // 1. Introspection network/HTTP error fails closed
+    configureOidc(true);
+    let capturedNonce = "";
+    let failIntrospect = false;
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-introspect",
+        });
+      }
+      if (url === INTROSPECT) {
+        if (failIntrospect) {
+          return new Response("error", { status: 500 });
+        }
+        return Response.json({
+          active: true,
+          sub: "user-1",
+          client_id: CLIENT_ID,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const s1 = await startLogin("/");
+    capturedNonce = s1.nonce;
+    const cb1 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c1&state=${s1.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s1.flow } },
+      ),
+    );
+    const pair1 = cookiePair(cb1, "ocx_oidc") ?? "";
+    expect(
+      await verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/", {
+          headers: { Host: "127.0.0.1:10100", Cookie: pair1 },
+        }),
+      ),
+    ).toEqual({ email: "operator@example.test", sub: "user-1" });
+
+    failIntrospect = true;
+    await expect(
+      verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/", {
+          headers: { Host: "127.0.0.1:10100", Cookie: pair1 },
+        }),
+      ),
+    ).resolves.toBeNull();
+
+    // 2. With OIDC_REQUIRED_GROUPS set, missing accessToken fails closed
+    resetOidcStateForTests();
+    configureOidc(true);
+    process.env.OIDC_REQUIRED_GROUPS = "owner,operator";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({ nonce: capturedNonce, groups: ["operator"] }),
+          ),
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const s2 = await startLogin("/");
+    capturedNonce = s2.nonce;
+    const cb2 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${s2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s2.flow } },
+      ),
+    );
+    const pair2 = cookiePair(cb2, "ocx_oidc") ?? "";
+    expect(pair2).toBeTruthy();
+    await expect(
+      verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/", {
+          headers: { Host: "127.0.0.1:10100", Cookie: pair2 },
+        }),
+      ),
+    ).resolves.toBeNull();
+
+    // 3. With OIDC_REQUIRED_GROUPS set and accessToken present, missing both introspection and userinfo fails closed
+    resetOidcStateForTests();
+    configureOidc(true);
+    process.env.OIDC_REQUIRED_GROUPS = "owner,operator";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({ nonce: capturedNonce, groups: ["operator"] }),
+          ),
+          access_token: "access-no-endpoints",
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const s3 = await startLogin("/");
+    capturedNonce = s3.nonce;
+    const cb3 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c3&state=${s3.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s3.flow } },
+      ),
+    );
+    const pair3 = cookiePair(cb3, "ocx_oidc") ?? "";
+    expect(pair3).toBeTruthy();
+    await expect(
+      verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/", {
+          headers: { Host: "127.0.0.1:10100", Cookie: pair3 },
+        }),
+      ),
+    ).resolves.toBeNull();
+  });
 });
