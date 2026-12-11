@@ -3,14 +3,12 @@ import { describe, expect, test } from "bun:test";
 const root = new URL("../", import.meta.url);
 
 describe("Cloudflare Access container deploy contract", () => {
-  test("compose forwards Access verifier settings into the runtime", async () => {
+  test("compose forwards edge host settings without retired verifier settings", async () => {
     const compose = await Bun.file(
       new URL("deploy/container/compose.example.yml", root),
     ).text();
-    expect(compose).toContain(
-      "CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}",
-    );
-    expect(compose).toContain("CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}");
+    expect(compose).not.toContain("CF_ACCESS_TEAM_DOMAIN");
+    expect(compose).not.toContain("CF_ACCESS_AUD");
     expect(compose).toContain(
       "CF_ACCESS_ALLOWED_HOSTS: ${CF_ACCESS_ALLOWED_HOSTS:-}",
     );

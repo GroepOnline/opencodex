@@ -34,24 +34,22 @@ current build, the error screen stays available and its **Reload** button reload
 
 On the default loopback bind (`localhost` / `127.0.0.1`) the dashboard never asks for a token:
 the proxy mints short-lived GUI sessions into the served page and renews them silently when
-they expire or the proxy restarts. On a public host protected by Cloudflare Access, a valid
-Access login also authorizes the dashboard without an admin-token prompt (configure
-`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and the trusted host settings). Other dashboards
+they expire or the proxy restarts. On a public host trusted for product OIDC, a valid ChefGroep
+Auth login also authorizes the dashboard without an admin-token prompt. Other dashboards
 bound to a non-loopback hostname require the admin token (`OPENCODEX_ADMIN_AUTH_TOKEN`, or the
 auto-generated `~/.opencodex/admin-api-token` file).
 
-Authentik OIDC is the product consumer for the same dashboard
+ChefGroep Auth OIDC is the product consumer for the same dashboard
 (`deploy/oidc/authentik-ocx-client.placeholder.json`, live `client_id`
 `chefgroep-ocx-oidc`, local + `https://ocx.chefgroep.online` redirects). The
 public issuer `https://auth.chefgroep.online/application/o/ocx/` is APPLY DONE
 2026-09-18 (discovery/JWKS 200, authorize 302) and is not DNS HOLD. The proxy
-verifies Authentik ID tokens and starts `GET /oauth/login?return_to=` when
-`OIDC_CLIENT_SECRET_FILE` is set. On a public OIDC host the dashboard
+verifies ChefGroep Auth ID tokens and starts `GET /oauth/login?return_to=` when
+the authorization-code flow is configured. On a public OIDC host the dashboard
 redirects unauthenticated HTML navigations to that login and never puts
-tokens in the URL. **Cloudflare Access remains the live
-public-host dashboard gate** until operators execute
-`deploy/oidc/CUTOVER-CHECKLIST.md`. See
-[Cloudflare Access vs Authentik OIDC](/guides/access-vs-authentik/).
+tokens in the URL. Cloudflare Access may remain an outer edge gateway, but an
+Access login does not authorize the dashboard by itself. See
+[Cloudflare Access vs OIDC](/guides/access-vs-authentik/).
 
 ## What you can do
 

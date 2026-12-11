@@ -6,12 +6,12 @@ description: How OpenCodex can combine an outer access gateway with product-leve
 OpenCodex can use an outer access gateway and product-level OIDC for the
 human dashboard. These are separate trust boundaries.
 
-| Gate | What the proxy checks | Typical use |
-| --- | --- | --- |
-| **Cloudflare Access (edge gateway example)** | `CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD` JWT (`cf-access-jwt-assertion` or `CF_Authorization`) | Optional Cloudflare-specific outer browser gate during migration or defense in depth |
-| **Product OIDC** | Configured issuer/client, JWKS ID-token verification, `GET /oauth/login` → flow cookie → `/oauth/callback` | Browser identity enforced directly by OpenCodex |
-| **Admin token / GUI session** | `OPENCODEX_ADMIN_AUTH_TOKEN` or loopback-minted session | Local/admin management access |
-| **Service API token / client key** | OpenCodex data-plane admission credential | `/v1/*` only |
+| Gate                                         | What the proxy checks                                                                                                              | Typical use                                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Cloudflare Access (edge gateway example)** | Cloudflare enforces its own edge policy outside the proxy; OpenCodex does not accept an Access JWT as a product browser credential | Optional Cloudflare-specific outer browser gate during migration or defense in depth |
+| **Product OIDC**                             | Configured issuer/client, JWKS ID-token verification, `GET /oauth/login` → flow cookie → `/oauth/callback`                         | Browser identity enforced directly by OpenCodex                                      |
+| **Admin token / GUI session**                | `OPENCODEX_ADMIN_AUTH_TOKEN` or loopback-minted session                                                                            | Local/admin management access                                                        |
+| **Service API token / client key**           | OpenCodex data-plane admission credential                                                                                          | `/v1/*` only                                                                         |
 
 On deployments that require data-plane authentication, an OIDC browser
 session does not admit `/v1/*` by itself. Loopback deployments may admit
@@ -32,11 +32,14 @@ OIDC_CLIENT_ID=opencodex
 OIDC_CLIENT_SECRET_FILE=/path/to/oidc-client-secret
 OIDC_REDIRECT_URI=http://127.0.0.1:10100/oauth/callback
 OIDC_ALLOWED_HOSTS=opencodex.example.com
+# Optional: comma-separated groups, any one of which is required.
+# OIDC_REQUIRED_GROUPS=owner,operator
 ```
 
-Token verification needs issuer + client ID. The browser authorization flow
-also needs the secret file and a redirect URI registered by the deployment
-owner.
+Token verification needs issuer + client ID. A confidential browser authorization
+flow also needs the secret file and a redirect URI registered by the deployment
+owner; a public PKCE/CIMD client omits the secret file and uses its metadata URL
+as client ID.
 
 ## Canary
 

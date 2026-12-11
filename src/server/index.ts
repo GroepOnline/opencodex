@@ -205,6 +205,7 @@ import {
 import {
   handleOidcAuthorize,
   handleOidcCallback,
+  handleOidcClientMetadata,
   handleOidcLogout,
   oidcConfigured,
   oidcDashboardChallengeResponse,
@@ -648,8 +649,11 @@ export function startServer(port?: number) {
         );
       }
 
-      // Product Authentik OIDC (authorization-code + PKCE). Unauthenticated on
-      // purpose: this is the sign-in entry. /healthz stays above this block.
+      // First-party ChefGroep Auth OIDC (authorization-code + PKCE + CIMD).
+      // Unauthenticated on purpose: this is the sign-in entry. /healthz stays above this block.
+      if (url.pathname === "/oauth/client.json" && req.method === "GET") {
+        return handleOidcClientMetadata(req);
+      }
       if (url.pathname === "/oauth/login" && req.method === "GET") {
         return handleOidcAuthorize(req);
       }
