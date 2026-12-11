@@ -1,0 +1,205 @@
+# Canonical producer v2: keep this file byte-identical in the three release repos.
+# Call only by an immutable commit SHA. No checkout runs inside this trust boundary.
+name: Sync verified release through ChefAuth
+on:
+  workflow_call:
+    inputs:
+      auth-origin:
+        description: ChefAuth environment; only the two fixed origins are accepted
+        type: string
+        required: false
+        default: https://auth.chefgroep.online
+      expected-sha:
+        description: Immutable release commit the tag must still resolve to
+        type: string
+        required: true
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    environment: linear-release
+    runs-on:
+      group: chefgroep-ci-ephemeral
+      labels: chefgroep-ci-oci
+    timeout-minutes: 4
+    steps:
+      - name: Verify release identity and synchronize without exposing the Linear key
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          CHEF_AUTH_RELEASE_ORIGIN: ${{ inputs.auth-origin }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected-sha }}
+        with:
+          github-token: ${{ github.token }}
+          retries: 0
+          script: |
+            // BEGIN LINEAR_RELEASE_PRODUCER
+            const knownErrors = new Set([
+              'release_context_invalid', 'release_unpublished', 'release_identity_mismatch',
+              'release_tag_invalid', 'release_tag_depth_exceeded', 'release_response_invalid',
+              'release_notes_invalid', 'release_notes_too_large', 'release_references_too_many',
+              'release_response_too_large', 'release_sync_rejected', 'release_sync_unavailable',
+            ]);
+            const fail = code => { throw new Error(code); };
+            try {
+              const origins = new Set(['https://auth.chefgroep.online', 'https://auth-dev.chefgroep.online']);
+              const origin = process.env.CHEF_AUTH_RELEASE_ORIGIN || 'https://auth.chefgroep.online';
+              const repositories = new Set([
+                'GroepOnline/chefgroep-auth', 'GroepOnline/opencodex', 'GroepOnline/chefgroep-marketplace',
+              ]);
+              const repository = context.repo.owner + '/' + context.repo.repo;
+              const version = context.ref.replace(/^refs\/tags\//, '');
+              const expectedSha = process.env.EXPECTED_RELEASE_SHA || '';
+              if (!origins.has(origin) || !repositories.has(repository) ||
+                  context.eventName !== 'workflow_dispatch' ||
+                  context.ref !== 'refs/tags/' + version ||
+                  !/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) ||
+                  !/^[a-f0-9]{40}$/.test(context.sha)) fail('release_context_invalid');
+              if (!/^[a-f0-9]{40}$/.test(expectedSha) || expectedSha !== context.sha) fail('release_identity_mismatch');
+              const endpoint = origin + '/v1/integrations/linear/releases/sync';
+              const deadline = Date.now() + 180000;
+              // GitHub's content-scoped job token is used only against GitHub.
+              // The Linear key is consumed by ChefAuth Vault, never by this job.
+              const release = (await github.rest.repos.getReleaseByTag({
+                ...context.repo, tag: version, request: { timeout: 10000 },
+              })).data;
+              if (release.draft || release.prerelease || !release.published_at) fail('release_unpublished');
+              if (release.tag_name !== version) fail('release_identity_mismatch');
+              let target = (await github.rest.git.getRef({
+                ...context.repo, ref: 'tags/' + version, request: { timeout: 10000 },
+              })).data.object;
+              let depth = 0;
+              while (target.type === 'tag') {
+                if (++depth > 5) fail('release_tag_depth_exceeded');
+                if (!/^[a-f0-9]{40}$/.test(target.sha)) fail('release_tag_invalid');
+                target = (await github.rest.git.getTag({
+                  ...context.repo, tag_sha: target.sha, request: { timeout: 10000 },
+                })).data.object;
+              }
+              if (target.type !== 'commit' || target.sha !== context.sha) fail('release_identity_mismatch');
+              const notes = release.body ?? '';
+              if (typeof notes !== 'string') fail('release_notes_invalid');
+              if (Buffer.byteLength(notes, 'utf8') > 12000) fail('release_notes_too_large');
+              const data = { version, commitSha: context.sha };
+              if (notes.trim()) {
+                const title = release.name || version;
+                if (typeof title !== 'string' || title.length > 255) fail('release_notes_invalid');
+                data.releaseNotes = { title, content: notes };
+                const pullPattern = new RegExp('https://github\\.com/' + repository + '/pull/([1-9][0-9]{0,9})\\b', 'g');
+                const pullRequestNumbers = [...new Set([...notes.matchAll(pullPattern)].map(match => Number(match[1])))].sort((a, b) => a - b);
+                const issueIdentifiers = [...new Set(notes.match(/\b[A-Z0-9]{1,10}-[1-9][0-9]{0,9}\b/g) || [])]
+                  .filter(identifier => /[A-Z]/.test(identifier)).sort();
+                if (pullRequestNumbers.some(number => number > 2147483647)) fail('release_notes_invalid');
+                if (pullRequestNumbers.length > 100 || issueIdentifiers.length > 100) fail('release_references_too_many');
+                if (pullRequestNumbers.length) data.pullRequestNumbers = pullRequestNumbers;
+                if (issueIdentifiers.length) data.issueIdentifiers = issueIdentifiers;
+              }
+              const payload = JSON.stringify(data);
+              if (Buffer.byteLength(payload, 'utf8') > 30000) fail('release_notes_too_large');
+              async function readResponse(response) {
+                if (!response.body) fail('release_response_invalid');
+                const reader = response.body.getReader();
+                let bytes = 0;
+                const chunks = [];
+                try {
+                  while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    bytes += value.byteLength;
+                    if (bytes > 16384) fail('release_response_too_large');
+                    chunks.push(value);
+                  }
+                } finally { await reader.cancel().catch(() => {}); }
+                try {
+                  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+                } catch { fail('release_response_invalid'); }
+              }
+              const retryable = new Set([429, 502, 503, 504]);
+              let result;
+              let retryDelay = 0;
+              let transientFailures = 0;
+              const retryAfter = response => {
+                const seconds = response.headers.get('retry-after');
+                return /^\d+$/.test(seconds || '') ? Math.min(15, Math.max(1, Number(seconds))) * 1000 : 15000;
+              };
+              // Contention may outlive a disconnected request. Bound the entire operation,
+              // while allowing a 120-second server lease to expire before recovery.
+              for (let attempt = 0; attempt < 12; attempt++) {
+                if (Date.now() + retryDelay >= deadline) fail('release_sync_unavailable');
+                if (retryDelay) await new Promise(resolve => setTimeout(resolve, retryDelay));
+                // Acquire a fresh OIDC token for every bounded retry. Tokens stay in memory.
+                const token = await core.getIDToken(endpoint);
+                core.setSecret(token);
+                const remaining = deadline - Date.now();
+                if (remaining < 1000) fail('release_sync_unavailable');
+                let response;
+                try {
+                  response = await fetch(endpoint, {
+                    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.min(65000, remaining)),
+                    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+                    body: payload,
+                  });
+                } catch {
+                  if (++transientFailures < 4) {
+                    retryDelay = 1000 * 2 ** (transientFailures - 1);
+                    continue;
+                  }
+                  fail('release_sync_unavailable');
+                }
+                if (retryable.has(response.status)) {
+                  await response.body?.cancel().catch(() => {});
+                  if (++transientFailures >= 4) fail('release_sync_unavailable');
+                  retryDelay = response.status === 429 ? retryAfter(response) : 1000 * 2 ** (transientFailures - 1);
+                  continue;
+                }
+                let body;
+                try { body = await readResponse(response); }
+                catch (error) {
+                  // A successful header can precede a lost/aborted response body.
+                  // Retry transport failures; malformed or oversized JSON is terminal.
+                  if (!knownErrors.has(error?.message)) {
+                    if (++transientFailures < 4) {
+                      retryDelay = 1000 * 2 ** (transientFailures - 1);
+                      continue;
+                    }
+                    fail('release_sync_unavailable');
+                  }
+                  throw error;
+                }
+                if (!response.ok) {
+                  const pending = response.status === 409 && ['linear_sync_in_progress', 'linear_sync_lease_lost'].includes(body?.error);
+                  if (pending) { retryDelay = retryAfter(response); continue; }
+                  fail('release_sync_rejected');
+                }
+                if (Date.now() >= deadline) fail('release_sync_unavailable');
+                const releaseResult = body?.release;
+                if (body?.ok !== true || typeof body.replayed !== 'boolean' ||
+                    typeof releaseResult?.id !== 'string' ||
+                    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(releaseResult.id) ||
+                    releaseResult.version !== version || releaseResult.commitSha !== context.sha ||
+                    typeof releaseResult.url !== 'string') fail('release_response_invalid');
+                let releaseUrl;
+                try { releaseUrl = new URL(releaseResult.url); } catch { fail('release_response_invalid'); }
+                if (releaseUrl.origin !== 'https://linear.app' ||
+                    !releaseUrl.pathname.startsWith('/1groeponline/pipeline/') ||
+                    releaseUrl.username || releaseUrl.password || releaseUrl.search || releaseUrl.hash ||
+                    !/^[a-zA-Z0-9/_-]+$/.test(releaseUrl.pathname)) fail('release_response_invalid');
+                result = { id: releaseResult.id, url: releaseUrl.href, replayed: body.replayed };
+                break;
+              }
+              if (!result) fail('release_sync_unavailable');
+              core.setOutput('release-id', result.id);
+              core.setOutput('release-url', result.url);
+              core.info('Linear release synchronized: ' + version + ' (' + (result.replayed ? 'reused' : 'created') + ')');
+              await core.summary.addHeading('Linear release synchronized', 3)
+                .addTable([
+                  [{ data: 'Field', header: true }, { data: 'Verified value', header: true }],
+                  ['Version', version], ['Commit', context.sha],
+                  ['Linear release', result.url], ['Existing result reused', String(result.replayed)],
+                ]).write();
+            } catch (error) {
+              // Never echo upstream error bodies, tokens, request headers or arbitrary messages.
+              core.setFailed(knownErrors.has(error?.message) ? error.message : 'linear_release_sync_failed');
+            }
+            // END LINEAR_RELEASE_PRODUCER

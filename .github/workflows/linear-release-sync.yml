@@ -1,0 +1,29 @@
+# Producer source SHA256: d8355f0eb4828a7c60664272d97a0db9bdd02fddc0f64ab5ead21826cb685dce
+# Use a published stable release tag. A branch dispatch cannot enter the producer.
+name: Sync published release to Linear
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: ChefAuth environment to verify
+        type: choice
+        options: [production, development]
+        default: production
+        required: true
+      expected-sha:
+        description: Immutable release commit the tag must still resolve to
+        type: string
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: linear-release-${{ github.repository_id }}-${{ github.ref }}-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'GroepOnline/opencodex' && startsWith(github.ref, 'refs/tags/v')
+    uses: GroepOnline/opencodex/.github/workflows/linear-release-producer.yml@07fd3c31f284da0ab1fa252205da6a6148cddac8 # producer v2
+    with:
+      auth-origin: ${{ inputs.target == 'development' && 'https://auth-dev.chefgroep.online' || 'https://auth.chefgroep.online' }}
+      expected-sha: ${{ inputs.expected-sha }}
