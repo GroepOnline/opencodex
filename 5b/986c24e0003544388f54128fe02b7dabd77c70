@@ -1,0 +1,36 @@
+gui/src/hooks/useJsonConfigEditor.ts
+  h_1ef368c051bbc1 6
+gui/src/hooks/useProviderAccountPools.ts
+  h_1ef368c051bbc1 10
+gui/src/pages/providers-shared.ts
+  h_1ef368c051bbc1 8
+gui/src/provider-workspace/catalog.ts
+  h_1ef368c051bbc1 34
+src/cli/doctor.ts
+  h_1ef368c051bbc1 34,828-832
+src/cli/index.ts
+  h_1ef368c051bbc1 31,222-224
+src/config.ts
+  h_1ef368c051bbc1 1686-1692,1701-1706
+src/providers/credential-source.ts
+  h_1ef368c051bbc1 1-115
+src/providers/credential.ts
+  h_1ef368c051bbc1 11-15
+src/server/auth-cors.ts
+  h_1ef368c051bbc1 15-18,433,439,488-489
+src/server/index.ts
+  h_1ef368c051bbc1 437-438
+src/server/management/provider-routes.ts
+  h_1ef368c051bbc1 55,106,374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b986c24e0003544388f54128fe02b7dabd77c70",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
