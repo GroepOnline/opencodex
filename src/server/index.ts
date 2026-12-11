@@ -434,6 +434,8 @@ export function startServer(port?: number) {
       }
 
       if (url.pathname === "/healthz" && req.method === "GET") {
+        // Identity only. Per-provider credentialSource / leftover inline-secret names
+        // live on authenticated GET /api/providers and GET /api/config — never here.
         // service/pid/port let CLI liveness reject foreign 200s and verify pid identity.
         return jsonResponse({ status: "ok", service: "opencodex", version: VERSION, uptime: process.uptime(), pid: process.pid, port: listenPort }, 200, req, config);
       }
