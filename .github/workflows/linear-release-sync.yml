@@ -1,4 +1,4 @@
-# Producer source SHA256: f84cf671763d8ddbe6ace19569ae6d641790869b8e26d0205a90e872aef207c0
+# Producer source SHA256: 490cb6c2ea47fc7d3c39a0cdede3abf8bee1aa3f4627bba1429c517ceb056383
 # Use a published stable release tag. A branch dispatch cannot enter the producer.
 name: Sync published release to Linear
 on:
