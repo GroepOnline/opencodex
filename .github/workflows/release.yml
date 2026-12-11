@@ -839,7 +839,7 @@ jobs:
   # dispatch on the immutable tag so GitHub OIDC sha is the published commit.
   linear-sync-dispatch:
     needs: publish
-    if: vars.LINEAR_RELEASE_SYNC_ENABLED == 'true' && github.repository == 'GroepOnline/opencodex' && inputs.dry-run != true && inputs.tag == 'latest' && !contains(inputs.version, '-')
+    if: vars.LINEAR_RELEASE_SYNC_ENABLED == 'true' && github.repository == 'GroepOnline/opencodex' && inputs.dry-run != true && inputs.tag == 'latest' && !contains(inputs.version, '-') && !contains(inputs.version, '+')
     runs-on:
       group: chefgroep-ci-ephemeral
       labels: chefgroep-ci-oci
@@ -852,6 +852,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           RELEASE_TAG: v${{ inputs.version }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected-sha }}
         with:
           retries: 0
           script: |
@@ -860,14 +861,35 @@ jobs:
               if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag || '')) {
                 throw new Error('release_tag_invalid');
               }
+              const expectedSha = process.env.EXPECTED_RELEASE_SHA || '';
+              if (!/^[a-f0-9]{40}$/.test(expectedSha) || expectedSha !== context.sha) {
+                throw new Error('release_identity_mismatch');
+              }
               const release = (await github.rest.repos.getReleaseByTag({
                 ...context.repo, tag, request: { timeout: 10000 },
               })).data;
               if (release.draft || release.prerelease || !release.published_at || release.tag_name !== tag) {
                 throw new Error('release_not_published');
               }
+              let target = (await github.rest.git.getRef({
+                ...context.repo, ref: 'tags/' + tag, request: { timeout: 10000 },
+              })).data.object;
+              let depth = 0;
+              while (target.type === 'tag') {
+                if (++depth > 5) throw new Error('release_tag_depth_exceeded');
+                if (!/^[a-f0-9]{40}$/.test(target.sha)) throw new Error('release_tag_invalid');
+                target = (await github.rest.git.getTag({
+                  ...context.repo, tag_sha: target.sha, request: { timeout: 10000 },
+                })).data.object;
+              }
+              if (target.type !== 'commit' || target.sha !== expectedSha) {
+                throw new Error('release_identity_mismatch');
+              }
               await github.rest.actions.createWorkflowDispatch({
-                ...context.repo, workflow_id: 'linear-release-sync.yml', ref: tag,
+                ...context.repo,
+                workflow_id: 'linear-release-sync.yml',
+                ref: tag,
+                inputs: { target: 'production', 'expected-sha': expectedSha },
               });
               core.info('Linear sync dispatch accepted for ' + tag + '; the downstream run owns the result.');
             } catch {

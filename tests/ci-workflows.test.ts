@@ -821,7 +821,11 @@ describe("GitHub Actions hardening", () => {
     expect(linear?.steps).toHaveLength(1);
     expect(linear?.steps?.[0]?.with?.retries).toBe(0);
     expect(linear?.steps?.[0]?.with?.script).toContain(
-      "workflow_id: 'linear-release-sync.yml', ref: tag",
+      "workflow_id: 'linear-release-sync.yml'",
+    );
+    expect(linear?.steps?.[0]?.with?.script).toContain("ref: tag");
+    expect(linear?.steps?.[0]?.with?.script).toContain(
+      "inputs: { target: 'production', 'expected-sha': expectedSha }",
     );
 
     const publishSteps = publish?.steps ?? [];
