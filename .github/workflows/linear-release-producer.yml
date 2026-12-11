@@ -140,6 +140,12 @@ jobs:
                   }
                   fail('release_sync_unavailable');
                 }
+                if (retryable.has(response.status)) {
+                  await response.body?.cancel().catch(() => {});
+                  if (++transientFailures >= 4) fail('release_sync_unavailable');
+                  retryDelay = response.status === 429 ? retryAfter(response) : 1000 * 2 ** (transientFailures - 1);
+                  continue;
+                }
                 let body;
                 try { body = await readResponse(response); }
                 catch (error) {
@@ -157,17 +163,13 @@ jobs:
                 if (!response.ok) {
                   const pending = response.status === 409 && ['linear_sync_in_progress', 'linear_sync_lease_lost'].includes(body?.error);
                   if (pending) { retryDelay = retryAfter(response); continue; }
-                  if (retryable.has(response.status) && ++transientFailures < 4) {
-                    retryDelay = response.status === 429 ? retryAfter(response) : 1000 * 2 ** (transientFailures - 1);
-                    continue;
-                  }
-                  fail(retryable.has(response.status) || pending ? 'release_sync_unavailable' : 'release_sync_rejected');
+                  fail('release_sync_rejected');
                 }
                 if (Date.now() >= deadline) fail('release_sync_unavailable');
                 const releaseResult = body?.release;
                 if (body?.ok !== true || typeof body.replayed !== 'boolean' ||
                     typeof releaseResult?.id !== 'string' ||
-                    !/^[a-f0-9-]{36}$/.test(releaseResult.id) ||
+                    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(releaseResult.id) ||
                     releaseResult.version !== version || releaseResult.commitSha !== context.sha ||
                     typeof releaseResult.url !== 'string') fail('release_response_invalid');
                 let releaseUrl;
