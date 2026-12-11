@@ -131,14 +131,15 @@ async function run(options = {}) {
   let now = 0;
   const send = async (url, init) => {
     output.requests.push({ url, ...init, payload: JSON.parse(init.body) });
-    const delay = options.responseDelays?.[index] || 0;
+    const attempt = index++;
+    const delay = options.responseDelays?.[attempt] || 0;
     const timeout = output.timeouts.at(-1);
     if (delay > timeout) {
       now += timeout;
       throw new Error("synthetic timeout");
     }
     now += delay;
-    const reply = options.responses?.[index++] ?? json();
+    const reply = options.responses?.[attempt] ?? json();
     if (reply instanceof Error) throw reply;
     return reply;
   };
@@ -146,7 +147,9 @@ async function run(options = {}) {
     core,
     github,
     context,
-    { env: options.env || {} },
+    {
+      env: { EXPECTED_RELEASE_SHA: SHA, ...options.env },
+    },
     send,
     (fn, ms) => {
       output.delays.push(ms);
@@ -187,6 +190,20 @@ test("published tag sync sends only exact release identity and a masked fresh OI
     result.outputs["release-id"],
     "11111111-1111-4111-8111-111111111111",
   );
+});
+test("missing or mismatched expected release identity is rejected before network", async () => {
+  for (const env of [
+    { EXPECTED_RELEASE_SHA: "" },
+    { EXPECTED_RELEASE_SHA: TAG_SHA },
+    { EXPECTED_RELEASE_SHA: "short" },
+  ]) {
+    const result = await run({ env });
+    assert.deepEqual(result.errors, ["release_identity_mismatch"]);
+    assert.equal(
+      result.githubCalls.length + result.requests.length + result.audiences.length,
+      0,
+    );
+  }
 });
 test("annotated release tag is peeled to its commit before requesting OIDC", async () => {
   const result = await run({ target: { type: "tag", sha: TAG_SHA } });
@@ -386,7 +403,7 @@ test("workflow is checkout-free, secretless, bounded and uses immutable action i
   assert.ok(!workflow.includes("continue-on-error"));
   const actionRefs = [...workflow.matchAll(/uses: ([^\s]+)@([^\s]+)/g)];
   assert.equal(actionRefs.length, 1);
-  assert.match(actionRefs[0][2], /^[a-f0-9]{40}$/);
+  assert.equal(actionRefs[0][2], "3a2844b7e9c422d3c10d287c895573f7108da1b3");
 });
 
 test("request timeout covers the bounded server operation and shrinks to the remaining budget", async () => {
@@ -416,6 +433,14 @@ test("a lost request can wait through a stale 120-second lease before recovering
   assert.equal(result.requests.length, 10);
   assert.equal(result.timeouts.at(-1), 59000);
   assert.equal(result.audiences.length, 10);
+});
+test("a timed-out first attempt consumes its scripted reply and can recover", async () => {
+  const result = await run({
+    responses: [json({ error: "unused" }, 503), json()],
+    responseDelays: [65001, 0],
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.requests.length, 2);
 });
 test("permanent contention cannot exceed the overall 180-second budget or 12 attempts", async () => {
   const result = await run({

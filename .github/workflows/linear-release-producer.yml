@@ -1,4 +1,4 @@
-# Canonical producer v1: keep this file byte-identical in the three release repos.
+# Canonical producer v2: keep this file byte-identical in the three release repos.
 # Call only by an immutable commit SHA. No checkout runs inside this trust boundary.
 name: Sync verified release through ChefAuth
 on:
@@ -9,6 +9,10 @@ on:
         type: string
         required: false
         default: https://auth.chefgroep.online
+      expected-sha:
+        description: Immutable release commit the tag must still resolve to
+        type: string
+        required: true
 permissions:
   contents: read
   id-token: write
@@ -25,6 +29,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CHEF_AUTH_RELEASE_ORIGIN: ${{ inputs.auth-origin }}
+          EXPECTED_RELEASE_SHA: ${{ inputs.expected-sha }}
         with:
           github-token: ${{ github.token }}
           retries: 0
@@ -45,11 +50,13 @@ jobs:
               ]);
               const repository = context.repo.owner + '/' + context.repo.repo;
               const version = context.ref.replace(/^refs\/tags\//, '');
+              const expectedSha = process.env.EXPECTED_RELEASE_SHA || '';
               if (!origins.has(origin) || !repositories.has(repository) ||
                   context.eventName !== 'workflow_dispatch' ||
                   context.ref !== 'refs/tags/' + version ||
                   !/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) ||
                   !/^[a-f0-9]{40}$/.test(context.sha)) fail('release_context_invalid');
+              if (!/^[a-f0-9]{40}$/.test(expectedSha) || expectedSha !== context.sha) fail('release_identity_mismatch');
               const endpoint = origin + '/v1/integrations/linear/releases/sync';
               const deadline = Date.now() + 180000;
               // GitHub's content-scoped job token is used only against GitHub.
