@@ -3549,7 +3549,10 @@ describe("GitHub Actions hardening", () => {
     // actionlint fails closed on unknown self-hosted labels. Only the labels
     // still referenced by an available runner are declared; `jan` is deleted
     // with the tag-publish workflow that was its last consumer.
-    expect(config["self-hosted-runner"]?.labels).toEqual(["opencodex"]);
+    expect(config["self-hosted-runner"]?.labels).toEqual([
+      "opencodex",
+      "chefgroep-ci-oci",
+    ]);
   });
 
   test("cross-platform CI caches bun and GUI node_modules and lints YAML with the shared config", async () => {

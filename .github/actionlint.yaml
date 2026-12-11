@@ -1,3 +1,4 @@
 self-hosted-runner:
   labels:
     - opencodex
+    - chefgroep-ci-oci
