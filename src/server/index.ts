@@ -33,6 +33,10 @@ import {
   installPoolRotationPersistence,
   POOL_ROTATION_STATE_FILENAME,
 } from "../codex/pool-rotation";
+import {
+  ACCOUNT_RUNTIME_HEALTH_FILENAME,
+  installRuntimeHealthPersistence,
+} from "../accounts/runtime-health";
 import { startMemoryWatchdog } from "./memory-watchdog";
 import { setStorageCleanupPolicyLiveSink } from "../storage/policy";
 import { setStorageCleanupPolicyJobLiveApply } from "../storage/policy-job";
@@ -403,6 +407,11 @@ export function startServer(port?: number) {
   // process; this loads the snapshot once at startup and the rotation helpers flush later.
   installPoolRotationPersistence(
     join(getConfigDir(), POOL_ROTATION_STATE_FILENAME),
+  );
+  // OAuth account cooldowns also survive process restarts. The in-memory routing maps stay
+  // authoritative; this only hydrates still-active restrictions and enables write-through snapshots.
+  installRuntimeHealthPersistence(
+    join(getConfigDir(), ACCOUNT_RUNTIME_HEALTH_FILENAME),
   );
   // Fase E: wire the auto-router's latency input to the usage log (p50 per provider/model).
   // Cheap: the reader caches aggregates for a minute and only reads the recent tail of usage.jsonl.

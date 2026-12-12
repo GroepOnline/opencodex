@@ -2,7 +2,8 @@
  * Opt-in Google Antigravity OAuth account pool.
  *
  * This is deliberately narrower than Codex routing. It keeps process-local session
- * affinity and rotates only after an explicit upstream 429 response.
+ * affinity, persists cooldowns across proxy restarts through the runtime-health
+ * ledger, and rotates only after an explicit upstream 429 response.
  */
 import { antigravitySessionId } from "../adapters/google-antigravity-wire";
 import { fallbackCodexAccountLogLabel } from "../codex/account-label";
@@ -16,6 +17,12 @@ import {
   seedPoolRotationAccount,
 } from "../codex/pool-rotation";
 import { getCachedProviderAccountQuota } from "../providers/quota";
+import {
+  clearRuntimeHealthForProvider,
+  clearRuntimeHealthRecord,
+  persistRuntimeHealthCooldown,
+  registerRuntimeHealthHydrator,
+} from "../accounts/runtime-health";
 import type {
   OcxAccountPoolRotationStrategy,
   OcxConfig,
@@ -155,14 +162,26 @@ export function getGoogleAntigravityAccountLastUsedAt(accountId: string): number
   return latest;
 }
 
+export function hydrateGoogleAntigravityAccountHealth(
+  accountId: string,
+  health: AccountHealth,
+  now = Date.now(),
+): void {
+  if (health.cooldownUntil <= now) return;
+  upstreamHealth.set(accountId, health);
+}
+
 export function clearGoogleAntigravityAccountCooldown(accountId: string): boolean {
-  return upstreamHealth.delete(accountId);
+  const removed = upstreamHealth.delete(accountId);
+  clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return removed;
 }
 
 /** Test and logout helper. */
 export function clearGoogleAntigravityAccountPoolState(): void {
   upstreamHealth.clear();
   sessionAffinity.clear();
+  clearRuntimeHealthForProvider(PROVIDER, "cooldown");
 }
 
 function isCooled(accountId: string, now: number): boolean {
@@ -449,9 +468,17 @@ export function rotateGoogleAntigravityAccountOn429(
 ): string | null {
   if (!isGoogleAntigravityAccountPoolEnabled(config)) return null;
   const parsedRetryAfter = parseRetryAfterMs(retryAfterHeader, now);
-  upstreamHealth.set(failedAccountId, {
+  const health: AccountHealth = {
     cooldownUntil: now + (parsedRetryAfter ?? DEFAULT_COOLDOWN_MS),
     cooldownSource: parsedRetryAfter ? "retry-after" : "default",
+  };
+  upstreamHealth.set(failedAccountId, health);
+  persistRuntimeHealthCooldown({
+    provider: PROVIDER,
+    accountId: failedAccountId,
+    until: health.cooldownUntil,
+    cooldownSource: health.cooldownSource,
+    now,
   });
   clearGoogleAntigravitySessionAffinityForAccount(failedAccountId);
   notePoolRotationFailure(POOL_KEY_ANTIGRAVITY, failedAccountId);
@@ -511,3 +538,11 @@ export function formatGoogleAntigravityProviderForLog(
   if (!accountId) return PROVIDER;
   return `${PROVIDER}-${formatGoogleAntigravityAccountOrdinal(accountId)}`;
 }
+
+registerRuntimeHealthHydrator(PROVIDER, record => {
+  if (record.kind !== "cooldown" || record.scope || typeof record.until !== "number") return;
+  hydrateGoogleAntigravityAccountHealth(record.accountId, {
+    cooldownUntil: record.until,
+    cooldownSource: record.cooldownSource === "retry-after" ? "retry-after" : "default",
+  });
+});

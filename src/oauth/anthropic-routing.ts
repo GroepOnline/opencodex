@@ -11,8 +11,9 @@
  * soft-avoid ladders, or probe leases. Anthropic OAuth is ToS-sensitive.
  *
  * Affinity is process-local (lost on restart). Cooldown uses Retry-After when present,
- * otherwise a default backoff. 401/403 credential failures should set needsReauth on the
- * store (existing OAuth path) so the account is excluded from eligibility.
+ * otherwise a default backoff, and survives proxy restarts through the runtime-health
+ * ledger. 401/403 credential failures should set needsReauth on the store (existing
+ * OAuth path) so the account is excluded from eligibility.
  */
 import { createHash } from "node:crypto";
 import { setActiveAccount, getAccountSet, getAccountCredential } from "./store";
@@ -28,6 +29,12 @@ import {
   POOL_KEY_ANTHROPIC,
   seedPoolRotationAccount,
 } from "../codex/pool-rotation";
+import {
+  clearRuntimeHealthForProvider,
+  clearRuntimeHealthRecord,
+  persistRuntimeHealthCooldown,
+  registerRuntimeHealthHydrator,
+} from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
 
 const PROVIDER = "anthropic";
@@ -116,14 +123,26 @@ export function getAnthropicAccountLastUsedAt(accountId: string): number | undef
   return latest;
 }
 
+export function hydrateAnthropicAccountHealth(
+  accountId: string,
+  health: AccountHealth,
+  now = Date.now(),
+): void {
+  if (health.cooldownUntil <= now) return;
+  upstreamHealth.set(accountId, health);
+}
+
 export function clearAnthropicAccountCooldown(accountId: string): boolean {
-  return upstreamHealth.delete(accountId);
+  const removed = upstreamHealth.delete(accountId);
+  clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return removed;
 }
 
 /** Test / logout helper. */
 export function clearAnthropicAccountPoolState(): void {
   upstreamHealth.clear();
   sessionAffinity.clear();
+  clearRuntimeHealthForProvider(PROVIDER, "cooldown");
 }
 
 function isCooled(accountId: string, now: number): boolean {
@@ -470,9 +489,17 @@ export function rotateAnthropicAccountOn429(
 
   const parsedRetry = parseRetryAfterMs(retryAfterHeader, now);
   const cooldownMs = parsedRetry ?? DEFAULT_COOLDOWN_MS;
-  upstreamHealth.set(failedAccountId, {
+  const health: AccountHealth = {
     cooldownUntil: now + cooldownMs,
     cooldownSource: parsedRetry ? "retry-after" : "default",
+  };
+  upstreamHealth.set(failedAccountId, health);
+  persistRuntimeHealthCooldown({
+    provider: PROVIDER,
+    accountId: failedAccountId,
+    until: health.cooldownUntil,
+    cooldownSource: health.cooldownSource,
+    now,
   });
   clearAnthropicSessionAffinityForAccount(failedAccountId);
   notePoolRotationFailure(POOL_KEY_ANTHROPIC, failedAccountId);
@@ -578,3 +605,11 @@ export function anthropicSessionKeyFromParts(input: {
   if (!cacheKey) return null;
   return cacheKey.length <= 128 ? cacheKey : createHash("sha256").update(cacheKey).digest("hex");
 }
+
+registerRuntimeHealthHydrator(PROVIDER, record => {
+  if (record.kind !== "cooldown" || record.scope || typeof record.until !== "number") return;
+  hydrateAnthropicAccountHealth(record.accountId, {
+    cooldownUntil: record.until,
+    cooldownSource: record.cooldownSource === "retry-after" ? "retry-after" : "default",
+  });
+});
