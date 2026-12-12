@@ -565,7 +565,7 @@ export async function runEnforcePrTarget(
     const override = options.compareByBasehead?.[basehead];
     if (override) return override;
     if (basehead.startsWith("main...")) {
-      // Default: not the #644 shape (several commits ahead of main).
+      // Default: fresh against main (several commits ahead, none behind).
       return { ahead_by: 8, behind_by: 0 };
     }
     return { ahead_by: 0, behind_by: 0 };

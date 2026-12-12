@@ -8,8 +8,6 @@ const {
 } = require(path.join(__dirname, "issue-quality.cjs"));
 
 const ANCESTRY_BEHIND_THRESHOLD = 20;
-/** Cap on ahead_by vs main so heads many commits ahead of main are not flagged. */
-const ANCESTRY_AHEAD_MAIN_MAX = 5;
 const MIN_SECTION_LEN = 40;
 const MIN_RICH_SECTIONS = 2;
 const UNSTRUCTURED_MIN_LEN = 120;
@@ -28,15 +26,13 @@ const PR_TEMPLATE_BOILERPLATE_LINES = new Set([
 ]);
 
 function isWrongAncestry({
-  behindMain,
   behindBase,
-  aheadMain = 0,
   threshold = ANCESTRY_BEHIND_THRESHOLD,
-  aheadMainMax = ANCESTRY_AHEAD_MAIN_MAX,
 }) {
-  return (
-    behindMain === 0 && behindBase >= threshold && aheadMain <= aheadMainMax
-  );
+  // Stale is measured against the PR base. Requiring a particular ahead/behind
+  // shape versus main made the check vacuous now that main is the only allowed
+  // integration base: both compares are then the same comparison.
+  return behindBase >= threshold;
 }
 
 function authorHasPushPermission(permission) {
@@ -150,7 +146,7 @@ function collectPrQualityFailures({
     failures.push({ code: "wrong_base" });
   } else {
     // Permission lookup fails closed (still evaluate ancestry). Compare API
-    // failures skip ancestry — zeros would falsely pass the #644 heuristic.
+    // failures skip ancestry because zero-valued fallback counts would look fresh.
     // Stacked children skip ancestry against the integration base; their parent
     // PR is the temporary target.
     const skipAncestry =
@@ -174,7 +170,6 @@ function collectPrQualityFailures({
 
 module.exports = {
   ANCESTRY_BEHIND_THRESHOLD,
-  ANCESTRY_AHEAD_MAIN_MAX,
   isWrongAncestry,
   authorHasPushPermission,
   assessPrDescription,
