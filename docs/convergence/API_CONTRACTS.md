@@ -97,9 +97,10 @@ on `origin/main`. Soft gaps:
 - Lane E: gate L3 on `GET /api/provenance` (no auth) + `GET /api/startup-health`
   (auth). Prefer `GET /api/health` for L3 once this branch is on main. Do not
   invent `GET /api/deploy/readiness` — this is that contract.
-- Lane B: health cannot yet say RATE_LIMITED / COOLDOWN / AUTH_FAILED. Those
-  states are process-local (V13). This contract reports configured/disabled/
-  missing-credentials only.
+- Lane B: health cannot yet say RATE_LIMITED / COOLDOWN / AUTH_FAILED. Runtime
+  restrictions are beginning to persist in the account runtime-health ledger,
+  but they are not projected into this contract yet (V13). This contract
+  reports configured/disabled/missing-credentials only.
 - Lane C: unauthenticated provenance keeps `schema_version: null`; authenticated
   provenance reads the configured schema version when present, otherwise `null`.
 - Lane D: Overview/Health consume `/api/health` + `/api/usage` + `/api/logs`.

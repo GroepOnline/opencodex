@@ -26,7 +26,8 @@ Operational contract when enabled:
 - Upstream **429 or 529 overload** cools that account using `Retry-After` when present (else a default backoff),
   clears its affinities, and may rotate to another eligible account within the same request
   (bounded).
-- Affinity is **process-local** (lost on proxy restart).
+- Affinity is **process-local** (lost on proxy restart). Cooldowns are restart-safe and expired
+  cooldown entries are ignored.
 - **401/403** credential failures quarantine the account (`needsReauth`) so it is excluded from
   selection until re-authenticated.
 - If every eligible account is cooling, the proxy returns **429** (not 401) with `Retry-After`
