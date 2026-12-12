@@ -15,10 +15,7 @@ import { maskClientAddress } from "../lib/client-ip";
 import { sanitizeClientUserAgent } from "../lib/client-user-agent";
 import { getConfigDir } from "../config";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
-import {
-  sanitizeUsageDurationMs,
-  USAGE_DURATION_HARD_MAX_MS,
-} from "./duration";
+import { sanitizeUsageDurationMs } from "./duration";
 import { assertUsageLogPathIsolatedForTests } from "./isolation";
 import { usageDisplayTotalTokens } from "./totals";
 import type { OcxUsage } from "../types";
@@ -729,7 +726,7 @@ export function appendUsageEntry(entry: PersistedUsageEntry): void {
   const normalized = normalizeUsageEntry({
     ...entry,
     durationMs: sanitizeUsageDurationMs(entry.durationMs, {
-      uptimeMs: USAGE_DURATION_HARD_MAX_MS,
+      persisted: true,
     }),
   });
   bufferedUsageRows.push({

@@ -2,7 +2,6 @@ import { describe, expect, spyOn, test } from "bun:test";
 import {
   elapsedUsageDurationMs,
   sanitizeUsageDurationMs,
-  USAGE_DURATION_HARD_MAX_MS,
 } from "../src/usage/duration";
 import {
   addFinalRequestLog,
@@ -15,6 +14,13 @@ describe("usage duration sanitizer", () => {
   test("keeps a plausible elapsed duration", () => {
     expect(sanitizeUsageDurationMs(42, { uptimeMs: 5_000 })).toBe(42);
     expect(elapsedUsageDurationMs(1_000, 1_250)).toBe(250);
+  });
+
+  test("preserves streams at and beyond one hour while the process has been running", () => {
+    const uptimeMs = 7_200_000;
+    for (const durationMs of [3_600_000, 3_600_001, uptimeMs]) {
+      expect(sanitizeUsageDurationMs(durationMs, { uptimeMs })).toBe(durationMs);
+    }
   });
 
   test("rejects a duration larger than process uptime", () => {
@@ -49,7 +55,6 @@ describe("usage duration sanitizer", () => {
       const wallClock = Date.now();
       expect(sanitizeUsageDurationMs(wallClock, { uptimeMs: 10_000 })).toBe(0);
       expect(elapsedUsageDurationMs(0, wallClock)).toBe(0);
-      expect(wallClock).toBeGreaterThan(USAGE_DURATION_HARD_MAX_MS);
     } finally {
       warn.mockRestore();
     }

@@ -1,5 +1,5 @@
-/** Hard ceiling for a single request duration. Absolute timestamps fail this check. */
-export const USAGE_DURATION_HARD_MAX_MS = 60 * 60 * 1000;
+/** Keep the existing allowance for previously measured rows when buffering usage. */
+const PERSISTED_DURATION_FLOOR_MS = 60 * 60 * 1000;
 
 export type UsageDurationRejectReason =
   "invalid" | "invalid_clock" | "exceeds_cap";
@@ -13,9 +13,10 @@ export interface UsageDurationWarning {
 }
 
 export interface SanitizeUsageDurationOptions {
-  /** Override process uptime (ms). Tests pass a fixed value; persist uses the hard max. */
+  /** Override process uptime (ms) for deterministic measurements. */
   uptimeMs?: number;
   maxMs?: number;
+  persisted?: boolean;
   warn?: (payload: UsageDurationWarning) => void;
 }
 
@@ -31,8 +32,8 @@ function processUptimeMs(): number {
 /**
  * Reject a duration that is not a plausible elapsed time.
  *
- * A request cannot outlive the process (plus 1s of clock slack) or the 1-hour hard max.
- * Values the size of `Date.now()` fail both checks. Invalid values become `0`; the warning
+ * Live requests cannot outlive the process (plus 1s of clock slack).
+ * Values the size of `Date.now()` exceed that bound. Invalid values become `0`; the warning
  * carries only scalars — never request ids, paths, providers, or secrets.
  */
 export function sanitizeUsageDurationMs(
@@ -41,8 +42,13 @@ export function sanitizeUsageDurationMs(
 ): number {
   const warn = options.warn ?? defaultWarn;
   const uptimeMs = options.uptimeMs ?? processUptimeMs();
-  const maxMs = options.maxMs ?? USAGE_DURATION_HARD_MAX_MS;
-  const capMs = Math.min(maxMs, Math.max(0, uptimeMs) + 1_000);
+  const capMs = Math.min(
+    options.maxMs ?? Infinity,
+    Math.max(
+      Math.max(0, uptimeMs) + 1_000,
+      options.persisted ? PERSISTED_DURATION_FLOOR_MS : 0,
+    ),
+  );
   const roundedUptime = Math.round(uptimeMs);
 
   if (!Number.isFinite(durationMs) || durationMs < 0) {
@@ -80,7 +86,7 @@ export function elapsedUsageDurationMs(
       event: "usage_duration_rejected",
       reason: "invalid_clock",
       durationMs: null,
-      capMs: Math.min(USAGE_DURATION_HARD_MAX_MS, processUptimeMs() + 1_000),
+      capMs: processUptimeMs() + 1_000,
       uptimeMs: Math.round(processUptimeMs()),
     });
     return 0;

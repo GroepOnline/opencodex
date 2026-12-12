@@ -465,6 +465,13 @@ counts, request-duration and time-to-first-output histograms, and token counts. 
 restart resets all counters, and each usage row is recorded immediately after a successful
 process-local usage append. Scrapes perform no usage-log reads.
 
+Request durations are elapsed milliseconds, not Unix timestamps. Streams longer than one
+hour retain their full duration. Negative, non-finite, or implausibly long measurements
+are recorded as zero, so a zero does not necessarily mean an instantaneous request.
+Live measurements allow process uptime plus one second of clock slack; persistence
+allows at least one hour for previously measured rows. Rejections emit
+`usage_duration_rejected` with `reason`, `durationMs`, `capMs`, and `uptimeMs`.
+
 Exported labels are fixed, bounded categories only: surface, HTTP status class, terminal
 status, and token type. Provider, model, account, request, conversation, error, and prompt
 values are never emitted as labels or output.

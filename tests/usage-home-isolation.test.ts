@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { assertUsageLogPathIsolatedForTests } from "../src/usage/isolation";
 import { appendUsageEntry, usageLogPath } from "../src/usage/log";
@@ -24,7 +24,7 @@ describe("usage.jsonl test isolation", () => {
       join(process.env.OPENCODEX_TEST_HOME!, "usage.jsonl"),
     );
     expect(isolated).not.toBe(liveUsagePath());
-    expect(isolated.startsWith(resolve(tmpdir()) + "/")).toBe(true);
+    expect(isolated.startsWith(resolve(tmpdir()) + sep)).toBe(true);
   });
 
   test("guard refuses the live usage.jsonl path", () => {

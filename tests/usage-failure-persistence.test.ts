@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +59,24 @@ test("5xx entry persists failure diagnostics to usage.jsonl (survives the ring b
   expect(row.terminalStatus).toBe("failed");
   expect(row.closeReason).toBe("terminal");
   expect(row.upstreamError).toContain("request ID test-42");
+});
+
+test("persists a completed stream longer than one hour", () => {
+  const uptime = spyOn(process, "uptime").mockReturnValue(7_200);
+  try {
+    addRequestLog({
+      requestId: "ocx-test-long-stream",
+      timestamp: Date.now(),
+      model: "test",
+      provider: "test",
+      status: 200,
+      durationMs: 3_600_001,
+      usageStatus: "unreported",
+    });
+    expect(lastPersistedLine().durationMs).toBe(3_600_001);
+  } finally {
+    uptime.mockRestore();
+  }
 });
 
 test("a normal add records exactly one runtime-metrics observation", () => {
