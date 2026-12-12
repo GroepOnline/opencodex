@@ -16,6 +16,10 @@ export function createIsolatedTestEnvironment(
   const codexHome = join(root, ".codex");
   mkdirSync(opencodexHome, { recursive: true });
   mkdirSync(codexHome, { recursive: true });
+  const realHome =
+    baseEnv.OPENCODEX_REAL_HOME?.trim() ||
+    baseEnv.HOME?.trim() ||
+    baseEnv.USERPROFILE?.trim();
 
   return {
     root,
@@ -23,6 +27,7 @@ export function createIsolatedTestEnvironment(
       ...baseEnv,
       HOME: root,
       USERPROFILE: root,
+      OPENCODEX_REAL_HOME: realHome,
       OPENCODEX_HOME: opencodexHome,
       CODEX_HOME: codexHome,
     },
