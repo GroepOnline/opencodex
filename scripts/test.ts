@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 export interface IsolatedTestEnvironment {
@@ -19,7 +19,8 @@ export function createIsolatedTestEnvironment(
   const realHome =
     baseEnv.OPENCODEX_REAL_HOME?.trim() ||
     baseEnv.HOME?.trim() ||
-    baseEnv.USERPROFILE?.trim();
+    baseEnv.USERPROFILE?.trim() ||
+    homedir();
 
   return {
     root,

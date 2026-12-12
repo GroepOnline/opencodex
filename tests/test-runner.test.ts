@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   DEFAULT_TEST_KILL_AFTER_MS,
@@ -30,6 +31,17 @@ describe("test runner isolation", () => {
       isolated.cleanup();
     }
     expect(existsSync(isolated.root)).toBe(false);
+  });
+
+  test("falls back to the process home when home variables are absent", () => {
+    const isolated = createIsolatedTestEnvironment({ PATH: "/test/bin" });
+    try {
+      expect(isolated.env.OPENCODEX_REAL_HOME).toBe(homedir());
+      expect(isolated.env.HOME).toBe(isolated.root);
+      expect(isolated.env.OPENCODEX_HOME).toBe(join(isolated.root, ".opencodex"));
+    } finally {
+      isolated.cleanup();
+    }
   });
 });
 

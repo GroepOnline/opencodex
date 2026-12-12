@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { assertUsageLogPathIsolatedForTests } from "../src/usage/isolation";
@@ -31,6 +38,43 @@ describe("usage.jsonl test isolation", () => {
     expect(() => assertUsageLogPathIsolatedForTests(liveUsagePath())).toThrow(
       /escaped test isolation/,
     );
+  });
+
+  test("guard follows symlink aliases instead of trusting their temporary spelling", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "ocx-isolation-link-"));
+    const savedRealHome = process.env.OPENCODEX_REAL_HOME;
+    try {
+      const fakeRealHome = join(fixture, "real-home");
+      const liveDir = join(fakeRealHome, ".opencodex");
+      mkdirSync(liveDir, { recursive: true });
+      const liveAlias = join(fixture, "live-alias");
+      symlinkSync(
+        liveDir,
+        liveAlias,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+
+      const isolatedTarget = join(fixture, "isolated-home");
+      mkdirSync(isolatedTarget, { recursive: true });
+      const isolatedAlias = join(fixture, "isolated-alias");
+      symlinkSync(
+        isolatedTarget,
+        isolatedAlias,
+        process.platform === "win32" ? "junction" : "dir",
+      );
+
+      process.env.OPENCODEX_REAL_HOME = fakeRealHome;
+      expect(() =>
+        assertUsageLogPathIsolatedForTests(join(liveAlias, "usage.jsonl")),
+      ).toThrow(/escaped test isolation/);
+      expect(() =>
+        assertUsageLogPathIsolatedForTests(join(isolatedAlias, "usage.jsonl")),
+      ).not.toThrow();
+    } finally {
+      if (savedRealHome === undefined) delete process.env.OPENCODEX_REAL_HOME;
+      else process.env.OPENCODEX_REAL_HOME = savedRealHome;
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 
   test("appendUsageEntry refuses a write aimed at the live home", () => {

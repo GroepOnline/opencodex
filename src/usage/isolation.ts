@@ -1,9 +1,46 @@
-import { join, resolve, sep } from "node:path";
+import { lstatSync, readlinkSync } from "node:fs";
+import {
+  dirname,
+  isAbsolute,
+  join,
+  parse,
+  resolve,
+  sep,
+} from "node:path";
 import { tmpdir } from "node:os";
 
-function isPathInside(path: string, root: string): boolean {
+const MAX_SYMLINK_DEPTH = 40;
+
+function resolveSymlinkAliases(path: string, depth = 0): string {
   const resolved = resolve(path);
-  const resolvedRoot = resolve(root);
+  if (depth >= MAX_SYMLINK_DEPTH) return resolved;
+
+  const { root } = parse(resolved);
+  const segments = resolved.slice(root.length).split(sep).filter(Boolean);
+  let current = root;
+  for (const segment of segments) {
+    current = join(current, segment);
+    try {
+      if (!lstatSync(current).isSymbolicLink()) continue;
+      const target = readlinkSync(current);
+      const targetPath = isAbsolute(target)
+        ? target
+        : resolve(dirname(current), target);
+      current = resolveSymlinkAliases(targetPath, depth + 1);
+    } catch {
+      // Missing ancestors are valid future destinations; compare their spelling as-is.
+    }
+  }
+  return current;
+}
+
+function canonicalPath(path: string): string {
+  return resolve(resolveSymlinkAliases(path));
+}
+
+function isPathInside(path: string, root: string): boolean {
+  const resolved = canonicalPath(path);
+  const resolvedRoot = canonicalPath(root);
   return (
     resolved === resolvedRoot || resolved.startsWith(`${resolvedRoot}${sep}`)
   );
