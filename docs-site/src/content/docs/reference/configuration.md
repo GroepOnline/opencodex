@@ -209,10 +209,12 @@ and unknown or failed quota refreshes are left unchanged.
 Rotation strategies do not protect against provider enforcement — multi-account use may violate
 provider terms of service.
 
-For the OAuth account pools below, cooldown entries are restart-safe: they are stored in
-`account-runtime-health.json` under the opencodex home, expired entries are ignored, and the
-manual clear-cooldown action removes the persisted entry. Session affinity remains process-local
-and is lost on restart.
+For the Codex account pool and the OAuth account pools below, hard cooldown entries are
+restart-safe: they are stored in `account-runtime-health.json` under the opencodex home, expired
+entries are ignored, and the manual clear-cooldown action removes the persisted entry. Codex
+reauthentication quarantines are stored there as well and are removed after successful
+reauthentication. Session affinity, probe leases, and transient failure counters remain
+process-local and are lost on restart.
 
 ### anthropicAccountPool (experimental)
 

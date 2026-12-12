@@ -359,6 +359,15 @@ details are surfaced without exposing raw response bodies. Background revalidati
 off by default; it runs only when Token Guardian is enabled, the `chatgpt` refresh policy is
 `proactive`, and `tokenGuardian.codexWarmupEnabled` is true.
 
+## Pool runtime restrictions across restarts
+
+Hard quota cooldowns and reauthentication quarantines survive proxy restarts through the
+secret-free `account-runtime-health.json` ledger. Reset-derived cooldowns keep their confirmed
+native quota scope, so an independent Spark cooldown does not become a shared-account restriction
+after restart. Expired cooldown entries are ignored; manual cooldown clearing and successful
+reauthentication remove their persisted entries. Thread affinity, probe leases, and transient
+failure counters remain process-local.
+
 ## Restoring native Codex
 
 opencodex never traps you. **`ocx stop` is the single command that fully reverts to native Codex** — it

@@ -4,7 +4,11 @@ import { isCodexAccountGenerationLive, readCodexAccountRecord } from "./account-
 import { codexAccountLogLabel } from "./account-label";
 import { isCodexAccountPaused } from "./account-pause";
 import { isCodexAccountUsable } from "./account-usability";
-import { isAccountNeedsReauth, markAccountNeedsReauth } from "./account-runtime-state";
+import {
+  hydrateAccountNeedsReauth,
+  isAccountNeedsReauth,
+  markAccountNeedsReauth,
+} from "./account-runtime-state";
 import {
   POOL_KEY_CODEX,
   normalizeAccountPoolStickyLimit,
@@ -19,6 +23,13 @@ import {
 import { CODEX_UNKNOWN_USAGE_SCORE, getAccountQuota } from "./quota";
 import { MAIN_CODEX_ACCOUNT_ID, getMainAccountPlan } from "./main-account";
 import { isSelectableCodexPoolAccount } from "./account-id";
+import {
+  clearRuntimeHealthForProvider,
+  clearRuntimeHealthRecord,
+  persistRuntimeHealthCooldown,
+  registerRuntimeHealthHydrator,
+  type RuntimeHealthRecord,
+} from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
 
 type ThreadAffinityEntry = {
@@ -170,6 +181,70 @@ const MAX_THREAD_AFFINITY_SCOPES = new Set([
   ...Object.values(NATIVE_MODEL_QUOTA_SCOPES),
 ]).size;
 
+const CODEX_RUNTIME_PROVIDER = "codex";
+
+function persistCodexCooldownRecord(
+  accountId: string,
+  scope: CodexQuotaScope | undefined,
+  health: CodexUpstreamHealth,
+  now: number,
+): void {
+  if (typeof health.cooldownUntil !== "number" || !Number.isFinite(health.cooldownUntil)) return;
+  persistRuntimeHealthCooldown({
+    provider: CODEX_RUNTIME_PROVIDER,
+    accountId,
+    until: health.cooldownUntil,
+    ...(health.cooldownSource ? { cooldownSource: health.cooldownSource } : {}),
+    ...(scope ? { scope } : {}),
+    now,
+  });
+}
+
+function clearCodexCooldownRecord(accountId: string, scope?: CodexQuotaScope): void {
+  clearRuntimeHealthRecord({
+    provider: CODEX_RUNTIME_PROVIDER,
+    accountId,
+    kind: "cooldown",
+    ...(scope ? { scope } : {}),
+  });
+}
+
+function clearAllCodexCooldownRecords(accountId: string): void {
+  clearCodexCooldownRecord(accountId);
+  const scopes = new Set<CodexQuotaScope>([
+    "shared",
+    ...Object.values(NATIVE_MODEL_QUOTA_SCOPES),
+  ]);
+  for (const scope of scopes) clearCodexCooldownRecord(accountId, scope);
+}
+
+function hydrateCodexRuntimeHealth(record: RuntimeHealthRecord): void {
+  if (record.kind === "auth-failed") {
+    if (!record.scope) hydrateAccountNeedsReauth(record.accountId);
+    return;
+  }
+  if (record.kind !== "cooldown" || typeof record.until !== "number") return;
+  const now = Date.now();
+  if (record.until <= now) return;
+  const health: CodexUpstreamHealth = {
+    consecutiveFailures: 0,
+    cooldownUntil: record.until,
+    cooldownSince: record.updatedAt,
+    cooldownSource: record.cooldownSource ?? "default",
+    cooldownGeneration: 0,
+  };
+  if (record.scope) {
+    if (record.scope !== "shared" && record.scope !== "spark") return;
+    const existing = scopedHealthFor(record.accountId, record.scope);
+    if (existing?.cooldownUntil && existing.cooldownUntil > now) return;
+    setScopedHealth(record.accountId, record.scope, health);
+    return;
+  }
+  const existing = upstreamHealth.get(record.accountId);
+  if (existing?.cooldownUntil && existing.cooldownUntil > now) return;
+  upstreamHealth.set(record.accountId, health);
+}
+
 export function codexQuotaScopeForModel(modelId: string | undefined): CodexQuotaScope | undefined {
   if (!modelId?.trim()) return undefined;
   return NATIVE_MODEL_QUOTA_SCOPES[modelId.trim().toLowerCase()] ?? "shared";
@@ -231,11 +306,13 @@ export function clearCodexUpstreamHealth(): void {
   upstreamHealth.clear();
   quotaScopedHealth.clear();
   runtimeActiveCodexAccountId = undefined;
+  clearRuntimeHealthForProvider(CODEX_RUNTIME_PROVIDER, "cooldown");
 }
 
 export function clearCodexUpstreamHealthForAccount(accountId: string): void {
   upstreamHealth.delete(accountId);
   quotaScopedHealth.delete(accountId);
+  clearAllCodexCooldownRecords(accountId);
 }
 
 export function getCodexUpstreamHealth(
@@ -592,6 +669,7 @@ export function clearCodexAccountCooldown(accountId: string, now = Date.now()): 
       cleared = true;
     }
   }
+  clearAllCodexCooldownRecords(accountId);
   return cleared;
 }
 
@@ -1236,6 +1314,7 @@ export function recordCodexUpstreamOutcome(
     if (scopedProbe && meta.probeQuotaScope) {
       if (scopedProbe.cooldownUntil && probeMayClearCooldown(scopedProbe, meta)) {
         deleteScopedHealth(accountId, meta.probeQuotaScope);
+        clearCodexCooldownRecord(accountId, meta.probeQuotaScope);
       } else if (ownsProbeLease(scopedProbe, meta)) {
         setScopedHealth(accountId, meta.probeQuotaScope, withProbeLeaseReleased(scopedProbe, now));
       }
@@ -1246,6 +1325,7 @@ export function recordCodexUpstreamOutcome(
     // account recovered: clear the hard cooldown outright (#433).
     if (cooldownUntil && probeMayClearCooldown(current, meta)) {
       upstreamHealth.delete(accountId);
+      clearCodexCooldownRecord(accountId);
       return;
     }
     // Owning probe on a stale generation: the lease is done, but a newer 429
@@ -1297,6 +1377,7 @@ export function recordCodexUpstreamOutcome(
       lastFailureAt: now,
     });
     quotaScopedHealth.delete(accountId);
+    clearAllCodexCooldownRecords(accountId);
     markAccountNeedsReauth(accountId);
     clearThreadAccountMapForAccount(accountId);
     return;
@@ -1328,6 +1409,7 @@ export function recordCodexUpstreamOutcome(
             ...(prior?.lastProbeAt !== undefined ? { lastProbeAt: prior.lastProbeAt } : {}),
         }),
       });
+      persistCodexCooldownRecord(accountId, quotaScope, scopedHealthFor(accountId, quotaScope)!, now);
       // The shared native scope is the existing account-wide native behavior:
       // threads must leave it and new requests should prefer an eligible account.
       // Spark remains isolated so a same-account Terra/Luna combo fallback can run.
@@ -1376,6 +1458,7 @@ export function recordCodexUpstreamOutcome(
           ...(prior?.lastProbeAt !== undefined ? { lastProbeAt: prior.lastProbeAt } : {}),
         }),
     });
+    persistCodexCooldownRecord(accountId, undefined, upstreamHealth.get(accountId)!, now);
     clearThreadAccountMapForAccount(accountId);
     notePoolRotationFailure(POOL_KEY_CODEX, accountId);
     const effectiveActive = getEffectiveActiveCodexAccountId(config);
@@ -1452,3 +1535,7 @@ export function formatCodexProviderForLog(providerName: string, accountId: strin
     .find(candidate => isSelectableCodexPoolAccount(candidate) && candidate.id === accountId);
   return account ? `${providerName}-${codexAccountLogLabel(account)}` : providerName;
 }
+
+registerRuntimeHealthHydrator(CODEX_RUNTIME_PROVIDER, record => {
+  hydrateCodexRuntimeHealth(record);
+});
