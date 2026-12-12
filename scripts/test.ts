@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 export interface IsolatedTestEnvironment {
@@ -16,6 +16,11 @@ export function createIsolatedTestEnvironment(
   const codexHome = join(root, ".codex");
   mkdirSync(opencodexHome, { recursive: true });
   mkdirSync(codexHome, { recursive: true });
+  const realHome =
+    baseEnv.OPENCODEX_REAL_HOME?.trim() ||
+    baseEnv.HOME?.trim() ||
+    baseEnv.USERPROFILE?.trim() ||
+    homedir();
 
   return {
     root,
@@ -23,6 +28,7 @@ export function createIsolatedTestEnvironment(
       ...baseEnv,
       HOME: root,
       USERPROFILE: root,
+      OPENCODEX_REAL_HOME: realHome,
       OPENCODEX_HOME: opencodexHome,
       CODEX_HOME: codexHome,
     },

@@ -42,6 +42,10 @@ import {
   type UsageStatus,
 } from "../usage/log";
 import {
+  elapsedUsageDurationMs,
+  sanitizeUsageDurationMs,
+} from "../usage/duration";
+import {
   appendUsageDebug,
   isUsageDebugEnabled,
   truncateForDebug,
@@ -1228,7 +1232,7 @@ export function addFinalRequestLog(
       finishRequestAttempt(
         logCtx.activeAttempt,
         effectiveStatus,
-        Date.now() - (logCtx.activeAttemptStartedAt ?? start),
+        elapsedUsageDurationMs(logCtx.activeAttemptStartedAt ?? start),
         logCtx.usage,
       );
     }
@@ -1338,7 +1342,7 @@ export function addFinalRequestLog(
         : {}),
       ...(logCtx.resolvedModel ? { resolvedModel: logCtx.resolvedModel } : {}),
       status: effectiveStatus,
-      durationMs: Date.now() - start,
+      durationMs: elapsedUsageDurationMs(start),
       ...(logCtx.stream !== undefined ? { stream: logCtx.stream } : {}),
       ...(logCtx.firstOutputMs !== undefined
         ? { firstOutputMs: logCtx.firstOutputMs }
@@ -1518,7 +1522,7 @@ export function finishRequestAttempt(
     attempt.inputTokenEstimate,
   );
   attempt.status = status;
-  attempt.durationMs = Math.max(0, durationMs);
+  attempt.durationMs = sanitizeUsageDurationMs(durationMs);
   attempt.usageStatus = finalized.status;
   if (finalized.usage) attempt.usage = finalized.usage;
   else delete attempt.usage;

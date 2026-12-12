@@ -15,6 +15,8 @@ import { maskClientAddress } from "../lib/client-ip";
 import { sanitizeClientUserAgent } from "../lib/client-user-agent";
 import { getConfigDir } from "../config";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
+import { sanitizeUsageDurationMs } from "./duration";
+import { assertUsageLogPathIsolatedForTests } from "./isolation";
 import { usageDisplayTotalTokens } from "./totals";
 import type { OcxUsage } from "../types";
 import {
@@ -716,12 +718,19 @@ function ensureUsageLogExitHook(): void {
 }
 
 export function appendUsageEntry(entry: PersistedUsageEntry): void {
+  const path = usageLogPath();
+  assertUsageLogPathIsolatedForTests(path);
   ensureUsageLogDir();
   const dir = getConfigDir();
   const stat = statSync(dir);
-  const normalized = normalizeUsageEntry(entry);
+  const normalized = normalizeUsageEntry({
+    ...entry,
+    durationMs: sanitizeUsageDurationMs(entry.durationMs, {
+      persisted: true,
+    }),
+  });
   bufferedUsageRows.push({
-    path: join(dir, "usage.jsonl"),
+    path,
     dir,
     dirId: `${stat.dev}:${stat.ino}:${stat.birthtimeMs}`,
     line: `${JSON.stringify(normalized)}\n`,
