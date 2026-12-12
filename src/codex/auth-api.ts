@@ -16,7 +16,7 @@ import {
 } from "./account-lifecycle";
 import { isCodexAccountPaused, setCodexAccountPaused } from "./account-pause";
 import {
-  clearCodexAccountCooldown,
+  clearCodexAccountCooldownDetailed,
   clearThreadAccountMapForAccount,
   getEffectiveActiveCodexAccountId,
   reconcileCodexActiveAfterExclusion,
@@ -1141,10 +1141,24 @@ export async function handleCodexAuthAPI(
     if (id !== MAIN_CODEX_ACCOUNT_ID && !isValidCodexAccountId(id)) {
       return jsonResponse({ error: "Invalid account id format" }, 400);
     }
+    const result = clearCodexAccountCooldownDetailed(id);
+    if (!result.persistenceApplied) {
+      return jsonResponse(
+        {
+          ok: false,
+          id,
+          cleared: result.cleared,
+          persistenceApplied: false,
+          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+        },
+        500,
+      );
+    }
     return jsonResponse({
       ok: true,
       id,
-      cleared: clearCodexAccountCooldown(id),
+      cleared: result.cleared,
+      persistenceApplied: true,
     });
   }
 
