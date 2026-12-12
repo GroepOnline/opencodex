@@ -3,6 +3,11 @@ import { managementFetch as fetch } from "./helpers/management-auth";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  ACCOUNT_RUNTIME_HEALTH_FILENAME,
+  installRuntimeHealthPersistence,
+  uninstallRuntimeHealthPersistence,
+} from "../src/accounts/runtime-health";
 import { handleCodexAuthAPI } from "../src/codex/auth-api";
 import { saveConfig } from "../src/config";
 import {
@@ -600,9 +605,59 @@ describe("Anthropic account pool strategy management API", () => {
         }),
       });
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ ok: true, cleared: true });
+      expect(await response.json()).toEqual({
+        ok: true,
+        cleared: true,
+        persistenceApplied: true,
+      });
       expect(getGoogleAntigravityAccountHealthSnapshot("google-a")).toBeNull();
     } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("Google Antigravity clear-cooldown reports persistence failure", async () => {
+    const poolConfig = {
+      ...baseConfig(),
+      googleAntigravityAccountPool: { enabled: true },
+    };
+    saveConfig(poolConfig);
+    rotateGoogleAntigravityAccountOn429(
+      poolConfig,
+      "google-a",
+      "120",
+      "management-session",
+    );
+
+    const server = startServer(0);
+    try {
+      const blocker = join(testDir, "runtime-health-blocker");
+      writeFileSync(blocker, "not a directory");
+      uninstallRuntimeHealthPersistence();
+      installRuntimeHealthPersistence(
+        join(blocker, ACCOUNT_RUNTIME_HEALTH_FILENAME),
+      );
+      const response = await fetch(new URL(
+        "/api/oauth/accounts/clear-cooldown",
+        server.url,
+      ), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "google-antigravity",
+          accountId: "google-a",
+        }),
+      });
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        ok: false,
+        cleared: true,
+        persistenceApplied: false,
+        error: "cooldown cleared in memory but persisted runtime health could not be updated",
+      });
+      expect(getGoogleAntigravityAccountHealthSnapshot("google-a")).toBeNull();
+    } finally {
+      uninstallRuntimeHealthPersistence();
       await server.stop(true);
     }
   });

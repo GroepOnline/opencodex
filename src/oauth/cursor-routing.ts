@@ -26,6 +26,7 @@ import {
   registerRuntimeHealthHydrator,
 } from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
+import type { OAuthCooldownClearResult } from "./types";
 import { isProviderAccountSelectable } from "./account-expiry";
 import { getAccountCredential, getAccountSet, setActiveAccount } from "./store";
 
@@ -152,10 +153,10 @@ export function hydrateCursorAccountHealth(
   upstreamHealth.set(accountId, health);
 }
 
-export function clearCursorAccountCooldown(accountId: string): boolean {
+export function clearCursorAccountCooldown(accountId: string): OAuthCooldownClearResult {
   const removed = upstreamHealth.delete(accountId);
-  clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
-  return removed;
+  const persistenceApplied = clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return { cleared: removed, persistenceApplied };
 }
 
 export function clearCursorAccountPoolState(): void {

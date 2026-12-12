@@ -177,11 +177,35 @@ describe("OAuth runtime health persistence", () => {
       "120",
       "session",
     );
-    expect(clearAnthropicAccountCooldown(firstId!)).toBe(true);
+    expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+      cleared: true,
+      persistenceApplied: true,
+    });
 
     simulateRestart(clearAnthropicAccountPoolState);
 
     expect(getAnthropicAccountHealthSnapshot(firstId!)).toBeNull();
+  });
+
+  test("manual cooldown clear reports persistence failure", async () => {
+    const [firstId] = await seedAccounts("anthropic");
+    const blocker = join(home, "runtime-health-blocker");
+    writeFileSync(blocker, "not a directory");
+    uninstallRuntimeHealthPersistence();
+    installRuntimeHealthPersistence(
+      join(blocker, ACCOUNT_RUNTIME_HEALTH_FILENAME),
+    );
+    rotateAnthropicAccountOn429(
+      config("anthropic"),
+      firstId!,
+      "120",
+      "session",
+    );
+
+    expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+      cleared: true,
+      persistenceApplied: false,
+    });
   });
 
   test("expired cooldowns are ignored on install", async () => {

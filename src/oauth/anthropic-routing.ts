@@ -36,6 +36,7 @@ import {
   registerRuntimeHealthHydrator,
 } from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
+import type { OAuthCooldownClearResult } from "./types";
 
 const PROVIDER = "anthropic";
 const DEFAULT_COOLDOWN_MS = 60_000;
@@ -132,10 +133,10 @@ export function hydrateAnthropicAccountHealth(
   upstreamHealth.set(accountId, health);
 }
 
-export function clearAnthropicAccountCooldown(accountId: string): boolean {
+export function clearAnthropicAccountCooldown(accountId: string): OAuthCooldownClearResult {
   const removed = upstreamHealth.delete(accountId);
-  clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
-  return removed;
+  const persistenceApplied = clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return { cleared: removed, persistenceApplied };
 }
 
 /** Test / logout helper. */

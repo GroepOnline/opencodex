@@ -119,8 +119,8 @@ function dropExpiredRecords(now = Date.now()): void {
   }
 }
 
-function writeRuntimeHealthState(): void {
-  if (!persistedPath) return;
+function writeRuntimeHealthState(): boolean {
+  if (!persistedPath) return true;
   const path = persistedPath;
   const tmpPath = `${path}.tmp`;
   try {
@@ -128,7 +128,7 @@ function writeRuntimeHealthState(): void {
     if (runtimeRecords.size === 0) {
       rmSync(path, { force: true });
       rmSync(tmpPath, { force: true });
-      return;
+      return true;
     }
     const records: Record<string, RuntimeHealthRecord> = {};
     for (const [key, record] of runtimeRecords) records[key] = record;
@@ -142,12 +142,15 @@ function writeRuntimeHealthState(): void {
       /* platform may ignore chmod */
     }
     renameSync(tmpPath, path);
+    return true;
   } catch {
     try {
       rmSync(tmpPath, { force: true });
     } catch {
       /* ignored */
     }
+    console.warn("opencodex: runtime health persistence write failed");
+    return false;
   }
 }
 
@@ -217,16 +220,16 @@ export function uninstallRuntimeHealthPersistence(): void {
   runtimeRecords.clear();
 }
 
-export function persistRuntimeHealthRecord(input: RuntimeHealthWrite): void {
+export function persistRuntimeHealthRecord(input: RuntimeHealthWrite): boolean {
   const record = normalizeRecord({
     ...input,
     updatedAt: input.updatedAt ?? Date.now(),
   });
-  if (!record) return;
+  if (!record) return true;
   const key = runtimeHealthKey(record);
   if (!isActiveRuntimeHealthRecord(record)) runtimeRecords.delete(key);
   else runtimeRecords.set(key, record);
-  writeRuntimeHealthState();
+  return writeRuntimeHealthState();
 }
 
 export function persistRuntimeHealthCooldown(input: {
@@ -236,8 +239,8 @@ export function persistRuntimeHealthCooldown(input: {
   cooldownSource?: RuntimeCooldownSource;
   scope?: string;
   now?: number;
-}): void {
-  persistRuntimeHealthRecord({
+}): boolean {
+  return persistRuntimeHealthRecord({
     provider: input.provider,
     accountId: input.accountId,
     kind: "cooldown",
@@ -253,8 +256,8 @@ export function persistRuntimeHealthAuthFailed(input: {
   accountId: string;
   scope?: string;
   now?: number;
-}): void {
-  persistRuntimeHealthRecord({
+}): boolean {
+  return persistRuntimeHealthRecord({
     provider: input.provider,
     accountId: input.accountId,
     kind: "auth-failed",
@@ -268,15 +271,15 @@ export function clearRuntimeHealthRecord(input: {
   accountId: string;
   kind: RuntimeHealthKind;
   scope?: string;
-}): void {
+}): boolean {
   runtimeRecords.delete(runtimeHealthKey(input));
-  writeRuntimeHealthState();
+  return writeRuntimeHealthState();
 }
 
 export function clearRuntimeHealthForProvider(
   provider: string,
   kind?: RuntimeHealthKind,
-): void {
+): boolean {
   let changed = false;
   for (const [key, record] of runtimeRecords) {
     if (record.provider !== provider) continue;
@@ -284,5 +287,6 @@ export function clearRuntimeHealthForProvider(
     runtimeRecords.delete(key);
     changed = true;
   }
-  if (changed || persistedPath) writeRuntimeHealthState();
+  if (changed || persistedPath) return writeRuntimeHealthState();
+  return true;
 }

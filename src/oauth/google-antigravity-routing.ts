@@ -28,6 +28,7 @@ import type {
   OcxConfig,
   OcxParsedRequest,
 } from "../types";
+import type { OAuthCooldownClearResult } from "./types";
 import { isProviderAccountSelectable } from "./account-expiry";
 import { getAccountCredential, getAccountSet, setActiveAccount } from "./store";
 
@@ -171,10 +172,10 @@ export function hydrateGoogleAntigravityAccountHealth(
   upstreamHealth.set(accountId, health);
 }
 
-export function clearGoogleAntigravityAccountCooldown(accountId: string): boolean {
+export function clearGoogleAntigravityAccountCooldown(accountId: string): OAuthCooldownClearResult {
   const removed = upstreamHealth.delete(accountId);
-  clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
-  return removed;
+  const persistenceApplied = clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return { cleared: removed, persistenceApplied };
 }
 
 /** Test and logout helper. */
