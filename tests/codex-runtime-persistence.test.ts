@@ -29,6 +29,7 @@ import {
   clearAccountNeedsReauth,
   isAccountNeedsReauth,
 } from "../src/codex/account-runtime-state";
+import { handleCodexAuthAPI } from "../src/codex/auth-api";
 import type { OcxConfig } from "../src/types";
 
 let home = "";
@@ -142,6 +143,44 @@ describe("codex runtime health persistence", () => {
     expect(
       getCodexQuotaHealthSnapshot("account-a", "spark", now + 2_000),
     ).toBeNull();
+  });
+
+  test("manual cooldown clear route reports persistence failure", async () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), "account-a", 429, {
+      retryAfter: "120",
+      now,
+    });
+    const blocker = join(home, "runtime-health-blocker");
+    writeFileSync(blocker, "not a directory");
+    uninstallRuntimeHealthPersistence();
+    installRuntimeHealthPersistence(
+      join(blocker, ACCOUNT_RUNTIME_HEALTH_FILENAME),
+    );
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "account-a" }),
+      },
+    );
+    const res = (await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      makeConfig(),
+    ))!;
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      ok: false,
+      id: "account-a",
+      cleared: true,
+      persistenceApplied: false,
+      error:
+        "cooldown cleared in memory but persisted runtime health could not be updated",
+    });
+    expect(getCodexAccountHealthSnapshot("account-a", now + 1_000)).toBeNull();
   });
 
   test("credential failure quarantine survives restart and successful reauth clears it", () => {

@@ -200,8 +200,8 @@ function persistCodexCooldownRecord(
   });
 }
 
-function clearCodexCooldownRecord(accountId: string, scope?: CodexQuotaScope): void {
-  clearRuntimeHealthRecord({
+function clearCodexCooldownRecord(accountId: string, scope?: CodexQuotaScope): boolean {
+  return clearRuntimeHealthRecord({
     provider: CODEX_RUNTIME_PROVIDER,
     accountId,
     kind: "cooldown",
@@ -209,13 +209,16 @@ function clearCodexCooldownRecord(accountId: string, scope?: CodexQuotaScope): v
   });
 }
 
-function clearAllCodexCooldownRecords(accountId: string): void {
-  clearCodexCooldownRecord(accountId);
+function clearAllCodexCooldownRecords(accountId: string): boolean {
+  let persistenceApplied = clearCodexCooldownRecord(accountId);
   const scopes = new Set<CodexQuotaScope>([
     "shared",
     ...Object.values(NATIVE_MODEL_QUOTA_SCOPES),
   ]);
-  for (const scope of scopes) clearCodexCooldownRecord(accountId, scope);
+  for (const scope of scopes) {
+    if (!clearCodexCooldownRecord(accountId, scope)) persistenceApplied = false;
+  }
+  return persistenceApplied;
 }
 
 function hydrateCodexRuntimeHealth(record: RuntimeHealthRecord): void {
@@ -632,9 +635,19 @@ export function isCodexAccountInCooldown(accountId: string, now = Date.now()): b
  *   bumps it in {@link recordCodexUpstreamOutcome}, so the bump here is not load-bearing
  *   today and is kept so the invariant survives a future change that retains the lease.
  *
- * Returns false when the account carried no live cooldown (already expired or never set).
+ * The detailed variant also reports whether the persisted runtime-health update reached disk.
+ * The boolean wrapper returns false when the account carried no live cooldown (already expired
+ * or never set).
  */
-export function clearCodexAccountCooldown(accountId: string, now = Date.now()): boolean {
+export interface CodexCooldownClearResult {
+  cleared: boolean;
+  persistenceApplied: boolean;
+}
+
+export function clearCodexAccountCooldownDetailed(
+  accountId: string,
+  now = Date.now(),
+): CodexCooldownClearResult {
   const clear = (health: CodexUpstreamHealth): CodexUpstreamHealth | null => {
     const cooldownUntil = health.cooldownUntil;
     if (typeof cooldownUntil !== "number" || !Number.isFinite(cooldownUntil) || cooldownUntil <= now) return null;
@@ -669,8 +682,12 @@ export function clearCodexAccountCooldown(accountId: string, now = Date.now()): 
       cleared = true;
     }
   }
-  clearAllCodexCooldownRecords(accountId);
-  return cleared;
+  const persistenceApplied = clearAllCodexCooldownRecords(accountId);
+  return { cleared, persistenceApplied };
+}
+
+export function clearCodexAccountCooldown(accountId: string, now = Date.now()): boolean {
+  return clearCodexAccountCooldownDetailed(accountId, now).cleared;
 }
 
 export function getCodexAccountSoftAvoidUntil(accountId: string, now = Date.now()): number | null {
@@ -1377,8 +1394,8 @@ export function recordCodexUpstreamOutcome(
       lastFailureAt: now,
     });
     quotaScopedHealth.delete(accountId);
-    clearAllCodexCooldownRecords(accountId);
     markAccountNeedsReauth(accountId);
+    clearAllCodexCooldownRecords(accountId);
     clearThreadAccountMapForAccount(accountId);
     return;
   }
