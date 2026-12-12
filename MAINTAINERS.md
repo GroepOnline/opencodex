@@ -30,8 +30,9 @@ see [The retired `dev2-go` line](#the-retired-dev2-go-line).
   when `dev` was retired on 2026-10-01; a feature or fork head targeting `dev`
   is `wrong_base`.
 - The **`enforce-target`** CI check rejects empty, thin, or malformed
-  descriptions; authors with repository push permission skip the leftover
-  ancestry heuristic only. Required technical checks must succeed on the exact
+  descriptions and heads that are 20 or more commits behind their
+  pull-request base; authors with repository push permission skip the ancestry
+  check only. Required technical checks must succeed on the exact
   head being merged, whether enforced by branch protection or by the operator.
 - External review and GitHub approval are advisory, never a prerequisite for
   authorized execution, merge, release, or deployment. Missing, delayed, stale,

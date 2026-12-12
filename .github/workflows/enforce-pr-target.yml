@@ -224,9 +224,9 @@ jobs:
                 sections.push(
                   "⚠️ **Wrong branch ancestry**",
                   "",
-                  `This pull request targets ${inlineCode(pr.base.ref)}, but its head appears to sit on a stale tip while being far behind ${inlineCode(pr.base.ref)}.`,
+                  `This pull request targets ${inlineCode(pr.base.ref)}, but its head is 20 or more commits behind ${inlineCode(pr.base.ref)}.`,
                   "",
-                  `@${pr.user.login} Rebase onto the current ${inlineCode("main")} branch. That keeps already-released commits out of the integration branch.`
+                  `@${pr.user.login} Rebase onto the current ${inlineCode(pr.base.ref)} branch. A stale head hides conflicts and already-landed commits from review.`
                 );
               }
 

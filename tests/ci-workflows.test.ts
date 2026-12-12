@@ -1863,23 +1863,34 @@ describe("GitHub Actions hardening", () => {
 
     const HEAD_SHA = "3f1c0de0a6a4d0a3f9a1b2c3d4e5f60718293a4b";
     const ANCESTRY_FAIL_COMPARES = {
-      [`main...${HEAD_SHA}`]: { ahead_by: 1, behind_by: 0 },
-      [`dev...${HEAD_SHA}`]: { ahead_by: 0, behind_by: 44 },
+      [`main...${HEAD_SHA}`]: { ahead_by: 5, behind_by: 44 },
     } as const;
 
-    test("leftover ancestry heuristic cannot fail a main-targeted PR (#644)", async () => {
-      // When the allowed base is `main`, behindMain and behindBase are the same
-      // compare, so the leftover #644 heuristic cannot fire.
+    test("wrong ancestry fails a stale main-targeted PR without title prefix", async () => {
       const result = await run({
         pr: { base: { ref: "main" } },
         authorPermission: "read",
         compareByBasehead: ANCESTRY_FAIL_COMPARES,
       });
 
-      expect(methodsOf(result)).toEqual(readsAllowedBase());
+      expect(methodsOf(result)).toEqual(
+        readsAllowedBase([
+          "issues.createComment",
+          "issues.updateComment",
+          "graphql",
+          "issues.updateComment",
+          "issues.updateComment",
+        ]),
+      );
       expect(callsTo(result, "pulls.update")).toEqual([]);
+      const commentBody = lastEnforcerCommentBody(result);
+      expect(commentBody).toContain("Wrong branch ancestry");
+      expect(commentBody).not.toContain("Wrong target branch");
       expect(result.warnings.some((w) => w.startsWith("setFailed:"))).toBe(
-        false,
+        true,
+      );
+      expect(result.warnings.some((w) => w.includes("wrong ancestry"))).toBe(
+        true,
       );
     });
 

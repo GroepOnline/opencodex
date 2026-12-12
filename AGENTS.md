@@ -179,8 +179,9 @@ commits in the description.
 The **`enforce-target`** CI check accepts **`main`** as the only integration
 base. The same-repository **`dev`** → **`main`** promotion leftover exception
 was removed from the check when `dev` was retired. It rejects empty, thin, or
-malformed descriptions; authors with repository push permission
-skip the leftover ancestry heuristic only. Required technical checks apply even when branch
+malformed descriptions and heads that are 20 or more commits behind
+their pull-request base; authors with repository push permission skip the
+ancestry check only. Required technical checks apply even when branch
 protection is not configured. External approval is advisory, never a blocker.
 
 [`MAINTAINERS.md`](./MAINTAINERS.md) is authoritative for review and merge
