@@ -1,15 +1,21 @@
-import { Suspense, useRef, useState } from "react";
+import { Suspense, useRef, useState, useSyncExternalStore } from "react";
 import ErrorBoundary from "../components/ErrorBoundary";
 import SettingsSheet from "../components/SettingsSheet";
 import SkipLink from "../components/SkipLink";
 import { useT } from "../i18n/shared";
 import { canonicalHashFor, type Route } from "../app-routing";
+import {
+  buildOidcLoginUrl,
+  getOidcSessionExpired,
+  subscribeOidcSessionExpired,
+} from "../api";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import WorkspaceSubTabs from "../components/WorkspaceSubTabs";
 import { SUB_TABS } from "./navigation";
 import { useShellStatus } from "./use-shell-status";
 import ProductHeader from "./header/ProductHeader";
 import OfflineBanner from "./OfflineBanner";
+import SessionExpiredBanner from "./SessionExpiredBanner";
 import RouteOutlet from "./RouteOutlet";
 import DangerZone from "../features/system/components/DangerZone";
 import type { Theme } from "./use-app-theme";
@@ -30,7 +36,13 @@ export default function DashboardShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInstant, setSettingsInstant] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const { displayedVersion, proxyOnline, identityEmail } = useShellStatus();
+  const { displayedVersion, proxyOnline, identityEmail, identitySource } =
+    useShellStatus();
+  const oidcExpired = useSyncExternalStore(
+    subscribeOidcSessionExpired,
+    getOidcSessionExpired,
+    getOidcSessionExpired,
+  );
 
   const activeTkey =
     SUB_TABS[route.view].find((s) => s.sub === route.sub)?.tkey ??
@@ -47,6 +59,7 @@ export default function DashboardShell({
             version={displayedVersion}
             proxyOnline={proxyOnline}
             identityEmail={identityEmail}
+            identitySource={identitySource}
             settingsTriggerRef={settingsTriggerRef}
             onOpenSettings={(instant) => {
               setSettingsInstant(instant);
@@ -54,10 +67,21 @@ export default function DashboardShell({
             }}
           />
 
-          {proxyOnline === false && (
-            <OfflineBanner
-              onOpenSystem={() => navigateTo({ view: "systeem", sub: null })}
-            />
+          {(oidcExpired.expired || proxyOnline === false) && (
+            <div className="workspace-banners">
+              {oidcExpired.expired && (
+                <SessionExpiredBanner
+                  signInHref={buildOidcLoginUrl(oidcExpired.loginUrl)}
+                />
+              )}
+              {proxyOnline === false && (
+                <OfflineBanner
+                  onOpenSystem={() =>
+                    navigateTo({ view: "systeem", sub: null })
+                  }
+                />
+              )}
+            </div>
           )}
 
           <main id="main-content" className="main" tabIndex={-1}>

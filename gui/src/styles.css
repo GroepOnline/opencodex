@@ -4331,6 +4331,46 @@ button.prov-account-row.active {
   margin-left: auto;
 }
 
+.session-expired-banner {
+  width: 100%;
+  background: var(--amber-soft);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--amber) 28%, var(--border-soft));
+  color: var(--text);
+  font-size: var(--text-control);
+}
+.session-expired-banner-inner {
+  max-width: var(--workspace-measure);
+  margin-inline: auto;
+  padding: var(--space-2-5, 10px) var(--page-gutter);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.session-expired-icon {
+  flex-shrink: 0;
+  color: var(--amber);
+}
+.session-expired-copy {
+  line-height: var(--leading-normal, 1.45);
+}
+.session-expired-action {
+  margin-left: var(--space-2);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: var(--radius-2xs);
+  transition: color var(--motion-fast);
+}
+.session-expired-action:hover {
+  color: var(--accent-blue);
+}
+.session-expired-action:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
 /* view tabs: text labels, active = accent underline (no tablist role — these are
    view navigations, not tab panels) */
 .view-tabs {

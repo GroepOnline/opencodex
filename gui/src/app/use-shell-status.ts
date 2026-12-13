@@ -39,5 +39,6 @@ export function useShellStatus() {
     displayedVersion,
     proxyOnline,
     identityEmail: identityPoll.data?.email ?? null,
+    identitySource: identityPoll.data?.source ?? "none",
   };
 }

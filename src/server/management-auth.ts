@@ -296,6 +296,18 @@ export function resolveManagementRateLimitPrincipal(
   return rateLimitFingerprinter.anonymous();
 }
 
+function oidcSessionExpiredResponse(): Response {
+  return Response.json(
+    {
+      error: "OIDC session expired",
+      code: "oidc_session_expired",
+      auth: "oidc",
+      loginUrl: "/oauth/login",
+    },
+    { status: 401 },
+  );
+}
+
 export async function requireManagementAuth(
   req: Request,
   state: ManagementAuthState,
@@ -323,10 +335,7 @@ export async function requireManagementAuth(
         (await verifyOidcRequest(req))?.sub !== session.oidcSubject
       ) {
         state.sessions.delete(actual);
-        return Response.json(
-          { error: "OIDC session expired" },
-          { status: 401 },
-        );
+        return oidcSessionExpiredResponse();
       }
       const requestOrigin = managementRequestOrigin(req, config);
       const claimedOrigin = req.headers.get("x-opencodex-gui-origin");
@@ -360,12 +369,16 @@ export async function requireManagementAuth(
     isAllowedManagementOrigin(req, config) &&
     (safeMethod || !!origin)
   ) {
-    if (
-      oidcConfigured() &&
-      isOidcTrustedHost(host.hostname) &&
-      (await verifyOidcRequest(req))
-    ) {
-      return null;
+    if (oidcConfigured() && isOidcTrustedHost(host.hostname)) {
+      if (await verifyOidcRequest(req)) {
+        return null;
+      }
+      if (
+        !isLoopbackHostname(host.hostname) ||
+        oidcBrowserSessionPresent(req)
+      ) {
+        return oidcSessionExpiredResponse();
+      }
     }
   }
   return Response.json(

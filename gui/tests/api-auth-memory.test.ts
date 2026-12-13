@@ -1,15 +1,29 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { installApiAuthFetch, resetApiAuthFetchForTests } from "../src/api";
+import {
+  buildOidcLoginUrl,
+  getOidcSessionExpired,
+  installApiAuthFetch,
+  resetApiAuthFetchForTests,
+  subscribeOidcSessionExpired,
+} from "../src/api";
 
 const LEGACY_TOKEN_KEY = "opencodex-api-token";
-const globals = ["document", "window", "navigator", "sessionStorage", "fetch"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "sessionStorage",
+  "fetch",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 let originalPrompt: typeof window.prompt;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map((key) => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
@@ -28,16 +42,28 @@ afterEach(() => {
   resetApiAuthFetchForTests();
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
 async function installMockAuthFetch(handler: typeof fetch): Promise<void> {
-  Object.defineProperty(globalThis, "fetch", { configurable: true, value: handler });
-  Object.defineProperty(window, "fetch", { configurable: true, value: handler });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: handler,
+  });
+  Object.defineProperty(window, "fetch", {
+    configurable: true,
+    value: handler,
+  });
   installApiAuthFetch();
   // installApiAuthFetch replaces window.fetch — keep globalThis in sync for bare `fetch()`.
-  Object.defineProperty(globalThis, "fetch", { configurable: true, value: window.fetch });
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: window.fetch,
+  });
 }
 
 test("installApiAuthFetch deletes legacy sessionStorage token without reading it", () => {
@@ -90,7 +116,8 @@ test("cross-origin /api/* requests do not receive the API key or token prompt", 
     const headers = new Headers(init?.headers);
     seenHeaders.push(headers.get("X-OpenCodex-API-Key"));
     if (phase === "seed") {
-      if (headers.get("X-OpenCodex-API-Key") === "local-token") return new Response("{}", { status: 200 });
+      if (headers.get("X-OpenCodex-API-Key") === "local-token")
+        return new Response("{}", { status: 200 });
       return new Response("unauthorized", { status: 401 });
     }
     return new Response("unauthorized", { status: 401 });
@@ -124,7 +151,12 @@ test("concurrent 401s share one token prompt and all retry with the stored token
     const headers = new Headers(init?.headers);
     // Session re-bootstrap probe: this fixture never mints sessions, so fail it fast
     // instead of letting it join the release queue below.
-    if (new URL(_input instanceof Request ? _input.url : String(_input), "http://localhost/").pathname === "/") {
+    if (
+      new URL(
+        _input instanceof Request ? _input.url : String(_input),
+        "http://localhost/",
+      ).pathname === "/"
+    ) {
       return new Response("unauthorized", { status: 401 });
     }
     if (headers.get("X-OpenCodex-API-Key") === "shared-token") {
@@ -192,7 +224,8 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
     const headers = new Headers(init?.headers);
     const key = headers.get("X-OpenCodex-API-Key");
     if (key === "token-v2") return new Response("{}", { status: 200 });
-    if (acceptV1 && key === "token-v1") return new Response("{}", { status: 200 });
+    if (acceptV1 && key === "token-v1")
+      return new Response("{}", { status: 200 });
     if (key === "token-v1") {
       await new Promise<void>((resolve) => {
         release401.push(resolve);
@@ -216,7 +249,9 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
     return "token-v2";
   };
 
-  const pending = [fetch("/api/config"), fetch("/api/providers")].map((p) => p.then((r) => r.status));
+  const pending = [fetch("/api/config"), fetch("/api/providers")].map((p) =>
+    p.then((r) => r.status),
+  );
   for (let i = 0; i < 20 && release401.length < 2; i += 1) {
     await Promise.resolve();
   }
@@ -245,7 +280,12 @@ test("canceling the token prompt once does not reopen it for the rest of the 401
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
-    if (new URL(_input instanceof Request ? _input.url : String(_input), "http://localhost/").pathname === "/") {
+    if (
+      new URL(
+        _input instanceof Request ? _input.url : String(_input),
+        "http://localhost/",
+      ).pathname === "/"
+    ) {
       return new Response("unauthorized", { status: 401 });
     }
     if (headers.get("X-OpenCodex-API-Key")) {
@@ -262,7 +302,12 @@ test("canceling the token prompt once does not reopen it for the rest of the 401
   };
   await installMockAuthFetch(mockFetch);
 
-  const endpoints = ["/api/config", "/api/providers", "/api/models", "/api/keys"];
+  const endpoints = [
+    "/api/config",
+    "/api/providers",
+    "/api/models",
+    "/api/keys",
+  ];
   const pending = endpoints.map((path) => fetch(path).then((r) => r.status));
   for (let i = 0; i < 20 && release401.length < endpoints.length; i += 1) {
     await Promise.resolve();
@@ -295,7 +340,8 @@ test("data-plane requests never receive the management token or prompt", async (
     const headers = new Headers(init?.headers);
     seenHeaders.push(headers.get("X-OpenCodex-API-Key"));
     if (phase === "seed") {
-      if (headers.get("X-OpenCodex-API-Key") === "local-token") return new Response("{}", { status: 200 });
+      if (headers.get("X-OpenCodex-API-Key") === "local-token")
+        return new Response("{}", { status: 200 });
       return new Response("unauthorized", { status: 401 });
     }
     return new Response("unauthorized", { status: 401 });
@@ -332,7 +378,11 @@ function injectSessionMeta(token: string, csrf: string, origin: string): void {
   }
 }
 
-function sessionDocumentHtml(token: string, csrf: string, origin: string): string {
+function sessionDocumentHtml(
+  token: string,
+  csrf: string,
+  origin: string,
+): string {
   return [
     "<!doctype html><html><head>",
     `<meta name="opencodex-session-token" content="${token}">`,
@@ -356,18 +406,29 @@ test("expired session silently re-bootstraps from the served document without pr
   const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = input instanceof Request ? input.url : String(input);
     const url = new URL(raw, "http://localhost/");
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
     if (url.pathname === "/") {
       bootstrapFetches += 1;
-      return new Response(sessionDocumentHtml("ocx_session_fresh", "fresh-csrf", "http://localhost"), {
-        status: 200,
-        headers: { "Content-Type": "text/html" },
-      });
+      return new Response(
+        sessionDocumentHtml(
+          "ocx_session_fresh",
+          "fresh-csrf",
+          "http://localhost",
+        ),
+        {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        },
+      );
     }
     seenApiKeys.push(headers.get("X-OpenCodex-API-Key"));
     seenGuiOrigins.push(headers.get("X-OpenCodex-GUI-Origin"));
-    if (headers.get("X-OpenCodex-API-Key") === "ocx_session_fresh"
-      && headers.get("X-OpenCodex-GUI-Origin") === "http://localhost") {
+    if (
+      headers.get("X-OpenCodex-API-Key") === "ocx_session_fresh" &&
+      headers.get("X-OpenCodex-GUI-Origin") === "http://localhost"
+    ) {
       return new Response("{}", { status: 200 });
     }
     return new Response("unauthorized", { status: 401 });
@@ -395,12 +456,20 @@ test("a session minted for another origin is rejected and the prompt fallback st
     const url = new URL(raw, "http://localhost/");
     const headers = new Headers(init?.headers);
     if (url.pathname === "/") {
-      return new Response(sessionDocumentHtml("ocx_session_foreign", "foreign-csrf", "http://192.0.2.10:10100"), {
-        status: 200,
-        headers: { "Content-Type": "text/html" },
-      });
+      return new Response(
+        sessionDocumentHtml(
+          "ocx_session_foreign",
+          "foreign-csrf",
+          "http://192.0.2.10:10100",
+        ),
+        {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        },
+      );
     }
-    if (headers.get("X-OpenCodex-API-Key") === "manual-admin-token") return new Response("{}", { status: 200 });
+    if (headers.get("X-OpenCodex-API-Key") === "manual-admin-token")
+      return new Response("{}", { status: 200 });
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
   window.prompt = () => {
@@ -412,4 +481,41 @@ test("a session minted for another origin is rejected and the prompt fallback st
   const res = await fetch("/api/config");
   expect(res.status).toBe(200);
   expect(promptCalls).toBe(1);
+});
+
+test("structured OIDC 401 suppresses window.prompt and notifies session-expired listeners", async () => {
+  let promptCalls = 0;
+  let notifyCount = 0;
+  const unsubscribe = subscribeOidcSessionExpired(() => {
+    notifyCount += 1;
+  });
+
+  const mockFetch = (async () =>
+    Response.json(
+      {
+        error: "OIDC session expired",
+        code: "oidc_session_expired",
+        auth: "oidc",
+        loginUrl: "/oauth/login",
+      },
+      { status: 401 },
+    )) as typeof fetch;
+  window.prompt = () => {
+    promptCalls += 1;
+    return "should-never-be-called";
+  };
+
+  await installMockAuthFetch(mockFetch);
+  const res = await fetch("/api/providers");
+  expect(res.status).toBe(401);
+  expect(promptCalls).toBe(0);
+  expect(notifyCount).toBe(1);
+  expect(getOidcSessionExpired()).toEqual({
+    expired: true,
+    loginUrl: "/oauth/login",
+  });
+
+  window.history.replaceState(null, "", "/#providers");
+  expect(buildOidcLoginUrl()).toBe("/oauth/login?return_to=%2F%23providers");
+  unsubscribe();
 });

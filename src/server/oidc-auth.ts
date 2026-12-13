@@ -18,6 +18,17 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
+import {
+  clearOidcSessionStore,
+  closeOidcSessionStore,
+  deleteOidcSession,
+  getOidcSession,
+  hashOidcSessionToken,
+  pruneOidcSessions,
+  putOidcSession,
+  updateOidcSessionTokens,
+  type StoredOidcSession,
+} from "./oidc-session-store";
 
 export type OidcIdentity = {
   email: string;
@@ -58,11 +69,7 @@ type PendingFlow = {
   expiresAt: number;
 };
 
-type OidcSessionRecord = {
-  identity: OidcIdentity;
-  accessToken?: string;
-  expiresAt: number;
-};
+type OidcSessionRecord = StoredOidcSession;
 
 const JWKS_TTL_MS = 60 * 60_000;
 const DISCOVERY_TTL_MS = 60 * 60_000;
@@ -71,6 +78,8 @@ const PENDING_TTL_MS = 10 * 60_000;
 const PENDING_LIMIT = 64;
 const SESSION_LIMIT = 128;
 const SESSION_TTL_CAP_MS = 60 * 60_000;
+const REFRESH_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
 const SECRET_FILE_MAX_BYTES = 4_096;
 const OIDC_COOKIE = "ocx_oidc";
 const FLOW_COOKIE = "ocx_oidc_flow";
@@ -79,7 +88,7 @@ const OIDC_SCOPES = "openid profile email";
 let jwksCache: JwksCache | null = null;
 let discoveryCache: DiscoveryCache | null = null;
 const pendingFlows = new Map<string, PendingFlow>();
-const oidcSessions = new Map<string, OidcSessionRecord>();
+const inFlightRefreshes = new Map<string, Promise<OidcSessionRecord | null>>();
 
 type FetchFn = (
   input: RequestInfo | URL,
@@ -94,9 +103,19 @@ export function resetOidcStateForTests(): void {
   jwksCache = null;
   discoveryCache = null;
   pendingFlows.clear();
-  oidcSessions.clear();
+  inFlightRefreshes.clear();
+  clearOidcSessionStore();
   fetchOverrideForTests = null;
   verifyOverrideForTests = null;
+}
+
+/** Test-only: simulate a proxy restart by dropping in-memory caches and closing SQLite without deleting persisted rows. */
+export function resetOidcMemoryCachesForTests(): void {
+  jwksCache = null;
+  discoveryCache = null;
+  pendingFlows.clear();
+  inFlightRefreshes.clear();
+  closeOidcSessionStore();
 }
 
 export function setOidcFetchForTests(fn: FetchFn | null): void {
@@ -816,21 +835,235 @@ async function sessionStillActive(
   return requiredGroups === null;
 }
 
+type TokenExchangeResult = {
+  idToken: string;
+  accessToken?: string;
+  refreshToken?: string;
+  accessTokenExpiresAt?: number;
+};
+
+function parseAccessTokenExpiresAt(
+  tokenResponse: {
+    expires_in?: unknown;
+    access_token?: unknown;
+  },
+  idToken: string | undefined,
+  now: number,
+): number | undefined {
+  if (
+    typeof tokenResponse.expires_in === "number" &&
+    Number.isFinite(tokenResponse.expires_in) &&
+    tokenResponse.expires_in > 0
+  ) {
+    return now + Math.floor(tokenResponse.expires_in * 1000);
+  }
+  if (typeof tokenResponse.access_token === "string") {
+    const accessExp = idTokenExpSeconds(tokenResponse.access_token);
+    if (accessExp !== undefined) return accessExp * 1000;
+  }
+  if (idToken) {
+    const idExp = idTokenExpSeconds(idToken);
+    if (idExp !== undefined) return idExp * 1000;
+  }
+  return undefined;
+}
+
+function buildTokenEndpointHeaders(
+  mode: OidcTokenAuthMode,
+  clientId: string,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+  if (mode === "client_secret_basic") {
+    const secret = readClientSecret();
+    if (!secret) throw new Error("OIDC client secret is unavailable");
+    const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
+      "base64",
+    );
+    headers.Authorization = `Basic ${credentials}`;
+  }
+  return headers;
+}
+
+async function requestRefreshToken(
+  refreshToken: string,
+  clientId: string,
+  now: number,
+): Promise<{
+  accessToken: string;
+  refreshToken?: string;
+  idToken?: string;
+  accessTokenExpiresAt?: number;
+}> {
+  const discovery = await loadDiscovery();
+  const mode = tokenEndpointAuthMode(discovery);
+  if (!mode) {
+    throw new Error("OIDC token endpoint authentication is not supported");
+  }
+  const headers = buildTokenEndpointHeaders(mode, clientId);
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    client_id: clientId,
+  });
+  const resource = oidcResource();
+  if (resource) body.set("resource", resource);
+
+  const tokenResponse = (await fetchJson(discovery.token_endpoint, {
+    method: "POST",
+    headers,
+    body,
+  })) as {
+    access_token?: unknown;
+    refresh_token?: unknown;
+    id_token?: unknown;
+    expires_in?: unknown;
+  };
+  const accessToken =
+    typeof tokenResponse.access_token === "string" && tokenResponse.access_token
+      ? tokenResponse.access_token
+      : "";
+  if (!accessToken) {
+    throw new Error("OIDC refresh response missing access_token");
+  }
+  const idToken =
+    typeof tokenResponse.id_token === "string" && tokenResponse.id_token
+      ? tokenResponse.id_token
+      : undefined;
+  const rotatedRefresh =
+    typeof tokenResponse.refresh_token === "string" &&
+    tokenResponse.refresh_token
+      ? tokenResponse.refresh_token
+      : undefined;
+  return {
+    accessToken,
+    ...(rotatedRefresh ? { refreshToken: rotatedRefresh } : {}),
+    ...(idToken ? { idToken } : {}),
+    accessTokenExpiresAt: parseAccessTokenExpiresAt(
+      tokenResponse,
+      idToken,
+      now,
+    ),
+  };
+}
+
+async function performSessionRefresh(
+  token: string,
+  now: number,
+): Promise<OidcSessionRecord | null> {
+  const clientId = oidcClientId();
+  const current = getOidcSession(token, now);
+  if (!clientId || !current || !current.refreshToken) {
+    deleteOidcSession(token);
+    return null;
+  }
+
+  let refreshed: Awaited<ReturnType<typeof requestRefreshToken>>;
+  try {
+    refreshed = await requestRefreshToken(current.refreshToken, clientId, now);
+  } catch {
+    deleteOidcSession(token);
+    return null;
+  }
+
+  let nextIdentity = current.identity;
+  if (refreshed.idToken) {
+    const verified = await verifyOidcIdToken(refreshed.idToken, undefined, {
+      isGroupCheckSkipped: true,
+    });
+    if (!verified || verified.sub !== current.identity.sub) {
+      deleteOidcSession(token);
+      return null;
+    }
+    nextIdentity = {
+      ...current.identity,
+      email: verified.email,
+      ...(verified.groups !== undefined ? { groups: verified.groups } : {}),
+    };
+  }
+
+  const nextExpiresAt = Math.max(
+    current.expiresAt,
+    now + REFRESH_SESSION_TTL_MS,
+  );
+  const updated = updateOidcSessionTokens(
+    token,
+    {
+      identity: nextIdentity,
+      accessToken: refreshed.accessToken,
+      refreshToken: refreshed.refreshToken ?? current.refreshToken,
+      accessTokenExpiresAt: refreshed.accessTokenExpiresAt,
+      expiresAt: nextExpiresAt,
+    },
+    now,
+  );
+  if (!updated) return null;
+
+  if (!(await sessionStillActive(updated))) {
+    deleteOidcSession(token);
+    return null;
+  }
+  return updated;
+}
+
+function refreshSessionSingleFlight(
+  token: string,
+  now: number,
+): Promise<OidcSessionRecord | null> {
+  const key = hashOidcSessionToken(token);
+  const existing = inFlightRefreshes.get(key);
+  if (existing) return existing;
+
+  const task = performSessionRefresh(token, now)
+    .catch(() => {
+      deleteOidcSession(token);
+      return null;
+    })
+    .finally(() => {
+      inFlightRefreshes.delete(key);
+    });
+  inFlightRefreshes.set(key, task);
+  return task;
+}
+
 async function lookupSession(
   token: string,
   now = Date.now(),
 ): Promise<OidcIdentity | null> {
-  pruneMaps(oidcSessions, SESSION_LIMIT, now);
-  const session = oidcSessions.get(token);
+  const key = hashOidcSessionToken(token);
+  const inFlight = inFlightRefreshes.get(key);
+  if (inFlight) {
+    const refreshed = await inFlight;
+    return refreshed && refreshed.expiresAt > now ? refreshed.identity : null;
+  }
+
+  pruneOidcSessions(now);
+  const session = getOidcSession(token, now);
   if (!session || session.expiresAt <= now) {
-    if (session) oidcSessions.delete(token);
+    if (session) deleteOidcSession(token);
     return null;
   }
-  if (!(await sessionStillActive(session))) {
-    oidcSessions.delete(token);
-    return null;
+
+  const accessExpiring =
+    typeof session.accessTokenExpiresAt === "number" &&
+    session.accessTokenExpiresAt <= now + ACCESS_TOKEN_REFRESH_SKEW_MS;
+  if (accessExpiring && session.refreshToken) {
+    const refreshed = await refreshSessionSingleFlight(token, now);
+    return refreshed?.identity ?? null;
   }
-  return session.identity;
+
+  if (await sessionStillActive(session)) {
+    return session.identity;
+  }
+
+  if (session.refreshToken) {
+    const refreshed = await refreshSessionSingleFlight(token, now);
+    return refreshed?.identity ?? null;
+  }
+
+  deleteOidcSession(token);
+  return null;
 }
 
 export async function verifyOidcRequest(
@@ -1064,24 +1297,39 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
 
 function mintSession(
   identity: OidcIdentity,
-  accessToken: string | undefined,
+  tokens: {
+    accessToken?: string;
+    refreshToken?: string;
+    accessTokenExpiresAt?: number;
+  },
   expSeconds?: number,
 ): {
   token: string;
   maxAge: number;
 } {
-  pruneMaps(oidcSessions, SESSION_LIMIT);
+  const now = Date.now();
   const token = `ocx_oidc_${randomBytes(32).toString("base64url")}`;
   const fromToken =
     typeof expSeconds === "number"
-      ? Math.max(0, expSeconds * 1000 - Date.now())
+      ? Math.max(0, expSeconds * 1000 - now)
       : SESSION_TTL_CAP_MS;
-  const ttl = Math.min(fromToken, SESSION_TTL_CAP_MS);
-  oidcSessions.set(token, {
-    identity,
-    ...(accessToken ? { accessToken } : {}),
-    expiresAt: Date.now() + ttl,
-  });
+  const ttl = tokens.refreshToken
+    ? REFRESH_SESSION_TTL_MS
+    : Math.min(fromToken, SESSION_TTL_CAP_MS);
+  putOidcSession(
+    token,
+    {
+      identity,
+      ...(tokens.accessToken ? { accessToken: tokens.accessToken } : {}),
+      ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+      ...(typeof tokens.accessTokenExpiresAt === "number"
+        ? { accessTokenExpiresAt: tokens.accessTokenExpiresAt }
+        : {}),
+      expiresAt: now + ttl,
+    },
+    SESSION_LIMIT,
+    now,
+  );
   return { token, maxAge: Math.max(1, Math.floor(ttl / 1000)) };
 }
 
@@ -1156,24 +1404,14 @@ async function exchangeAuthorizationCode(
   pending: PendingFlow,
   code: string,
   clientId: string,
-): Promise<{ idToken: string; accessToken?: string }> {
+): Promise<TokenExchangeResult> {
   const discovery = await loadDiscovery();
   const mode = tokenEndpointAuthMode(discovery);
   if (!mode) {
     throw new Error("OIDC token endpoint authentication is not supported");
   }
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/x-www-form-urlencoded",
-  };
-  if (mode === "client_secret_basic") {
-    const secret = readClientSecret();
-    if (!secret) throw new Error("OIDC client secret is unavailable");
-    const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
-      "base64",
-    );
-    headers.Authorization = `Basic ${credentials}`;
-  }
+  const headers = buildTokenEndpointHeaders(mode, clientId);
 
   const body = new URLSearchParams({
     grant_type: "authorization_code",
@@ -1185,19 +1423,38 @@ async function exchangeAuthorizationCode(
   const resource = oidcResource();
   if (resource) body.set("resource", resource);
 
+  const now = Date.now();
   const tokenResponse = (await fetchJson(discovery.token_endpoint, {
     method: "POST",
     headers,
     body,
-  })) as { id_token?: unknown; access_token?: unknown };
+  })) as {
+    id_token?: unknown;
+    access_token?: unknown;
+    refresh_token?: unknown;
+    expires_in?: unknown;
+  };
+  const idToken =
+    typeof tokenResponse.id_token === "string" ? tokenResponse.id_token : "";
+  const accessToken =
+    typeof tokenResponse.access_token === "string" && tokenResponse.access_token
+      ? tokenResponse.access_token
+      : undefined;
+  const refreshToken =
+    typeof tokenResponse.refresh_token === "string" &&
+    tokenResponse.refresh_token
+      ? tokenResponse.refresh_token
+      : undefined;
+  const accessTokenExpiresAt = parseAccessTokenExpiresAt(
+    tokenResponse,
+    idToken || undefined,
+    now,
+  );
   return {
-    idToken:
-      typeof tokenResponse.id_token === "string" ? tokenResponse.id_token : "",
-    accessToken:
-      typeof tokenResponse.access_token === "string" &&
-      tokenResponse.access_token
-        ? tokenResponse.access_token
-        : undefined,
+    idToken,
+    ...(accessToken ? { accessToken } : {}),
+    ...(refreshToken ? { refreshToken } : {}),
+    ...(accessTokenExpiresAt !== undefined ? { accessTokenExpiresAt } : {}),
   };
 }
 
@@ -1205,11 +1462,15 @@ function callbackSessionRedirect(
   req: Request,
   pending: PendingFlow,
   identity: OidcIdentity,
-  tokens: { idToken: string; accessToken?: string },
+  tokens: TokenExchangeResult,
 ): Response {
   const session = mintSession(
     identity,
-    tokens.accessToken,
+    {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+    },
     idTokenExpSeconds(tokens.idToken),
   );
   return redirectResponse(pending.returnTo, [
@@ -1363,9 +1624,9 @@ export async function handleOidcLogout(req: Request): Promise<Response> {
     return textResponse(403, "OIDC logout is not available on this host");
   }
   const cookie = extractOidcCookie(req);
-  if (cookie) oidcSessions.delete(cookie);
+  if (cookie) deleteOidcSession(cookie);
   const bearer = extractOidcBearer(req);
-  if (bearer?.startsWith("ocx_oidc_")) oidcSessions.delete(bearer);
+  if (bearer?.startsWith("ocx_oidc_")) deleteOidcSession(bearer);
 
   let location = "/";
   const redirect = oidcRedirectUri();

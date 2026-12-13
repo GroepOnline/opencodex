@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import type { Route, View } from "../../app-routing";
+import type { SessionIdentitySource } from "../../session-identity";
 import WorkspaceNavigation from "../../components/WorkspaceNavigation";
 import { VIEW_TABS } from "../navigation";
 import Brand from "./Brand";
@@ -14,6 +15,7 @@ export default function ProductHeader({
   version,
   proxyOnline,
   identityEmail,
+  identitySource,
   settingsTriggerRef,
   onOpenSettings,
 }: {
@@ -22,6 +24,7 @@ export default function ProductHeader({
   version: string;
   proxyOnline: boolean | null;
   identityEmail: string | null;
+  identitySource?: SessionIdentitySource;
   settingsTriggerRef: Ref<HTMLButtonElement>;
   onOpenSettings: (instant: boolean) => void;
 }) {
@@ -34,9 +37,12 @@ export default function ProductHeader({
         onNavigate={(view) => navigateTo({ view, sub: null })}
       />
       <div className="topbar-right">
-        <SessionIdentity email={identityEmail} />
+        <SessionIdentity email={identityEmail} source={identitySource} />
         <ProxyStatus online={proxyOnline} />
-        <SettingsTrigger buttonRef={settingsTriggerRef} onOpen={onOpenSettings} />
+        <SettingsTrigger
+          buttonRef={settingsTriggerRef}
+          onOpen={onOpenSettings}
+        />
       </div>
     </header>
   );
