@@ -52,6 +52,12 @@ import {
   USAGE_DEBUG_BODY_SAMPLE_BYTES,
   type UsageDebugBodyKind,
 } from "../usage/debug";
+import { getConfigPath, loadConfig } from "../config";
+import {
+  getBudgetTracker,
+  hasBudgetTracker,
+  type BudgetConfig,
+} from "../usage/budgets";
 import { matchesLogConversationId } from "./request-log-conversation";
 import { captureRequestTelemetry } from "../telemetry/posthog-server";
 import type { PromptCacheRequestObservation } from "../prompt-cache/observability";
@@ -624,6 +630,16 @@ export function addRequestLog(entry: RequestLogEntry) {
       ...(entry.traceId ? { traceId: entry.traceId } : {}),
       ...(entry.trace ? { trace: entry.trace } : {}),
     });
+    if (entry.usage) {
+      const budgets = readCachedBudgetConfig();
+      if (budgets !== undefined || hasBudgetTracker()) {
+        getBudgetTracker(budgets).recordUsage(
+          entry.provider,
+          entry.model,
+          entry.usage,
+        );
+      }
+    }
   } catch {
     /* request logging must never fail a user request */
   }
@@ -797,6 +813,34 @@ let configuredServiceTierCache: ServiceTierFileCache<string> | undefined;
 let catalogServiceTierCache:
   ServiceTierFileCache<Map<string, Set<string>>> | undefined;
 let catalogServiceTierHome: string | undefined;
+let budgetConfigCache:
+  | { path: string; revision: string; budgets: BudgetConfig | undefined }
+  | undefined;
+
+function readCachedBudgetConfig(): BudgetConfig | undefined {
+  const configPath = getConfigPath();
+  let revision: string;
+  try {
+    const { mtimeMs, size, ctimeMs, dev, ino } = statSync(configPath);
+    revision = `${mtimeMs}:${size}:${ctimeMs}:${dev}:${ino}`;
+  } catch {
+    budgetConfigCache = undefined;
+    return undefined;
+  }
+  if (
+    budgetConfigCache &&
+    budgetConfigCache.path === configPath &&
+    budgetConfigCache.revision === revision
+  ) {
+    return budgetConfigCache.budgets;
+  }
+  const previousHadBudgets =
+    budgetConfigCache?.path === configPath &&
+    budgetConfigCache.budgets !== undefined;
+  const budgets = loadConfig().budgets;
+  budgetConfigCache = { path: configPath, revision, budgets };
+  return budgets ?? (previousHadBudgets ? {} : undefined);
+}
 
 function serviceTierCacheIsFresh(
   cache: ServiceTierFileCache<unknown> | undefined,

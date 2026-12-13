@@ -1,5 +1,6 @@
 import { flushResponseState } from "../responses/state";
 import { flushUsageLog } from "../usage/log";
+import { shutdownBudgetTracker } from "../usage/budgets";
 import { closeServerSentry } from "../telemetry/sentry-server";
 import { setStorageCleanupPolicyLiveSink } from "../storage/policy";
 import {
@@ -120,6 +121,8 @@ export async function drainAndShutdown(
   await flushResponseState();
   // Buffered usage.jsonl rows: persist the tail of the request log before sockets close.
   flushUsageLog();
+  // Persist dirty daily/weekly budget counters to budget-state.json before exit.
+  shutdownBudgetTracker();
   // Tear down opt-in storage policy timers / worker / live-config sink so they cannot fire after stop.
   stopStorageCleanupScheduler();
   abortStorageCleanupPolicyJob();

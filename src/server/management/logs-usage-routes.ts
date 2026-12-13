@@ -28,6 +28,7 @@ import {
   usageLogRevisionKey,
   type PersistedUsageEntry,
 } from "../../usage/log";
+import { getBudgetTracker } from "../../usage/budgets";
 import { getUsageDebugLogEntries } from "../../usage/debug";
 import {
   parseRange,
@@ -207,6 +208,9 @@ export async function handleLogsUsageRoutes(
     const range = parseRange(url.searchParams.get("range"));
     const surface = parseUsageSurface(url.searchParams.get("surface"));
     const now = Date.now();
+    const budget = config.budgets
+      ? getBudgetTracker(config.budgets).getUsageSummary()
+      : undefined;
     try {
       const cacheKey = `${range}:${surface}`;
       const observedRevisionKey = usageLogRevisionKey(
@@ -218,7 +222,10 @@ export async function handleLogsUsageRoutes(
         cached.revisionKey === observedRevisionKey &&
         now < cached.expiresAt
       ) {
-        return jsonResponse(refreshedUsageSummary(cached.summary, range, now));
+        return jsonResponse({
+          ...refreshedUsageSummary(cached.summary, range, now),
+          ...(budget ? { budget } : {}),
+        });
       }
       const snapshot = await readUsageSnapshotForManagement();
       const summary = summarizeUsage(snapshot.entries, range, now, surface);
@@ -227,7 +234,10 @@ export async function handleLogsUsageRoutes(
         expiresAt: usageSummaryExpiresAt(snapshot.entries, range, surface, now),
         summary,
       });
-      return jsonResponse(summary);
+      return jsonResponse({
+        ...summary,
+        ...(budget ? { budget } : {}),
+      });
     } catch {
       return jsonResponse({
         range,
@@ -263,6 +273,7 @@ export async function handleLogsUsageRoutes(
         days: [],
         models: [],
         providers: [],
+        ...(budget ? { budget } : {}),
         error: "read_failed",
       });
     }
