@@ -254,7 +254,8 @@ function cloneAuthStore(store: AuthStore): AuthStore {
 
 function readStatFingerprint(path: string): AuthStoreStatFingerprint | null {
   try {
-    const stat = statSync(path);
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (!stat) return null;
     return {
       dev: stat.dev,
       ino: stat.ino,
@@ -267,6 +268,21 @@ function readStatFingerprint(path: string): AuthStoreStatFingerprint | null {
     if (code === "ENOENT" || code === "ENOTDIR") return null;
     throw error;
   }
+}
+
+// An empty store and a replaced auth.json both miss the file cache. Avoid a
+// directory chmod on every such read, but recheck permissions even on the same
+// inode. Windows ACLs cannot be inferred from POSIX mode bits.
+function hardenAuthDirectoryForRead(): void {
+  if (process.platform !== "win32") {
+    try {
+      const dir = statSync(getConfigDir(), { throwIfNoEntry: false });
+      if (!dir || (dir.isDirectory() && (dir.mode & 0o7777) === 0o700)) return;
+    } catch {
+      // Fall through to the existing best-effort hardening path.
+    }
+  }
+  hardenConfigDir();
 }
 
 function sameStatFingerprint(
@@ -322,7 +338,7 @@ function loadAuthStoreInternal(options?: { bypassCache?: boolean }): {
       }
       if (!current) {
         authStoreCache = null;
-        hardenConfigDir();
+        hardenAuthDirectoryForRead();
         return { store: {}, hadLegacy: false };
       }
     } catch {
@@ -330,25 +346,32 @@ function loadAuthStoreInternal(options?: { bypassCache?: boolean }): {
     }
   }
 
-  hardenConfigDir();
+  hardenAuthDirectoryForRead();
   hardenExistingSecret(path);
 
+  // A file that disappeared or became unreadable after stat is not corrupt
+  // JSON. Do not copy a replacement file or commit over an unreadable store.
   let current: AuthStoreStatFingerprint | null;
+  let raw: string;
   try {
     current = readStatFingerprint(path);
-  } catch {
-    if (!bypassCache || authStoreCache?.path === path) authStoreCache = null;
-    return { store: {}, hadLegacy: false };
-  }
-  if (!current) {
-    if (!bypassCache || authStoreCache?.path === path) authStoreCache = null;
+    if (!current) {
+      authStoreCache = null;
+      return { store: {}, hadLegacy: false };
+    }
+    raw = readFileSync(path, "utf-8");
+  } catch (error) {
+    authStoreCache = null;
+    if (bypassCache) {
+      throw new Error("Cannot update the OAuth store after a failed read", {
+        cause: error,
+      });
+    }
     return { store: {}, hadLegacy: false };
   }
 
   try {
-    const normalized = normalizeAuthStore(
-      JSON.parse(readFileSync(path, "utf-8")),
-    );
+    const normalized = normalizeAuthStore(JSON.parse(raw));
     if (!bypassCache) {
       authStoreCache = {
         path,
@@ -387,15 +410,10 @@ function persist(store: AuthStore): void {
   const dir = getConfigDir();
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-  } else {
-    try {
-      chmodSync(dir, 0o700);
-    } catch {
-      /* best-effort on existing dir */
-    }
   }
   hardenConfigDir();
   const path = getAuthStorePath();
+  authStoreCache = null;
   atomicWriteFile(path, JSON.stringify(store, null, 2) + "\n");
   hardenExistingSecret(path);
   updateAuthStoreCacheAfterPersist(path, store);
