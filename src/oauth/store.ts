@@ -15,7 +15,7 @@
  *   same human on every re-login. Kimi extracts JWT `user_id`/`sub` as accountId; Cursor
  *   extracts JWT `sub` — both append distinct accounts under multiauth.
  */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { stableSha256Hex } from "../lib/stable-fingerprint";
 import {
   chmodSync,
@@ -69,10 +69,7 @@ export function getAuthRefreshIntentLockPath(
   accountId: string,
 ): string {
   const safeProvider = provider.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const accountHash = createHash("sha256")
-    .update(accountId)
-    .digest("hex")
-    .slice(0, 24);
+  const accountHash = stableSha256Hex(accountId).slice(0, 24);
   return join(
     getConfigDir(),
     `auth.refresh.${safeProvider}.${accountHash}.lock`,
@@ -204,9 +201,9 @@ export function clearOAuthRefreshIntent(
   }
 }
 export function credentialGeneration(cred: OAuthCredentials): string {
-  return createHash("sha256")
-    .update(JSON.stringify([cred.refresh, cred.access, cred.expires]))
-    .digest("hex");
+  return stableSha256Hex(
+    JSON.stringify([cred.refresh, cred.access, cred.expires]),
+  );
 }
 
 interface AuthStoreStatFingerprint {
