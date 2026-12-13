@@ -364,9 +364,13 @@ off by default; it runs only when Token Guardian is enabled, the `chatgpt` refre
 Hard quota cooldowns and reauthentication quarantines survive proxy restarts through the
 secret-free `account-runtime-health.json` ledger. Reset-derived cooldowns keep their confirmed
 native quota scope, so an independent Spark cooldown does not become a shared-account restriction
-after restart. Expired cooldown entries are ignored; manual cooldown clearing and successful
-reauthentication remove their persisted entries. Thread affinity, probe leases, and transient
-failure counters remain process-local.
+after restart. For the stable Desktop `__main__` alias, entries are bound to a SHA-256 fingerprint
+of the physical ChatGPT account id; the raw account id is not written to the ledger. Replacing the
+Desktop login therefore does not inherit the previous account's restrictions, while returning to
+the same account restores only that account's entries. Legacy unbound `__main__` entries are
+ignored. Expired cooldown entries are ignored; manual cooldown clearing and successful
+reauthentication remove the active identity's persisted entries. Thread affinity, probe leases,
+and transient failure counters remain process-local.
 
 ## Restoring native Codex
 

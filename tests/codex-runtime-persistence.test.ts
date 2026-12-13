@@ -25,16 +25,24 @@ import {
   tryAcquireCodexQuotaScopeProbeLease,
   CODEX_QUOTA_PROBE_INTERVAL_MS,
 } from "../src/codex/routing";
+import { MAIN_CODEX_ACCOUNT_ID } from "../src/codex/main-account";
+import {
+  reconcileMainCodexAccountRuntimeState,
+  resetMainCodexAccountIdentityTrackingForTests,
+} from "../src/codex/account-lifecycle";
 import {
   clearAccountNeedsReauth,
   isAccountNeedsReauth,
+  markAccountNeedsReauth,
 } from "../src/codex/account-runtime-state";
 import { handleCodexAuthAPI } from "../src/codex/auth-api";
 import type { OcxConfig } from "../src/types";
 
 let home = "";
+let codexHome = "";
 let statePath = "";
 let previousOpencodexHome: string | undefined;
+let previousCodexHome: string | undefined;
 
 function makeConfig(): OcxConfig {
   return {
@@ -48,11 +56,25 @@ function makeConfig(): OcxConfig {
   } as OcxConfig;
 }
 
+function writeMainAuth(accountId: string): void {
+  mkdirSync(codexHome, { recursive: true });
+  writeFileSync(
+    join(codexHome, "auth.json"),
+    JSON.stringify({
+      tokens: {
+        access_token: `access-${accountId}`,
+        account_id: accountId,
+      },
+    }),
+  );
+}
+
 function resetInMemoryCodexRuntime(): void {
   clearCodexUpstreamHealth();
   clearThreadAccountMap();
   clearAccountNeedsReauth("account-a");
   clearAccountNeedsReauth("account-b");
+  clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
 }
 
 function simulateRestart(): void {
@@ -63,23 +85,31 @@ function simulateRestart(): void {
 
 beforeEach(() => {
   previousOpencodexHome = process.env.OPENCODEX_HOME;
+  previousCodexHome = process.env.CODEX_HOME;
   home = join(
     tmpdir(),
     `ocx-codex-runtime-${Date.now()}-${Math.random().toString(16).slice(2)}`,
   );
+  codexHome = join(home, "codex-home");
   mkdirSync(home, { recursive: true });
   process.env.OPENCODEX_HOME = home;
+  process.env.CODEX_HOME = codexHome;
+  writeMainAuth("main-account-one");
   statePath = join(home, ACCOUNT_RUNTIME_HEALTH_FILENAME);
   uninstallRuntimeHealthPersistence();
   resetInMemoryCodexRuntime();
+  resetMainCodexAccountIdentityTrackingForTests();
   installRuntimeHealthPersistence(statePath);
 });
 
 afterEach(() => {
   uninstallRuntimeHealthPersistence();
   resetInMemoryCodexRuntime();
+  resetMainCodexAccountIdentityTrackingForTests();
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
+  if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
+  else process.env.CODEX_HOME = previousCodexHome;
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -261,6 +291,171 @@ describe("codex runtime health persistence", () => {
     expect(
       getCodexQuotaHealthSnapshot("account-a", "spark", now + 2_000),
     ).toBeNull();
+  });
+
+  test("main cooldown hydrates only for the same physical desktop identity", () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now,
+    });
+
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBe(now + 120_000);
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBeNull();
+
+    writeMainAuth("main-account-one");
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000)).toBe(now + 120_000);
+  });
+
+  test("main restrictions hydrate when the desktop identity first becomes available", () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now,
+    });
+
+    rmSync(join(codexHome, "auth.json"));
+    simulateRestart();
+    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBeNull();
+
+    writeMainAuth("main-account-one");
+    expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+  });
+
+  test("an in-process desktop identity switch preserves identity-bound persisted restrictions", () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now,
+    });
+    markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
+
+    expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
+    writeMainAuth("main-account-two");
+    expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
+    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBeNull();
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
+
+    writeMainAuth("main-account-one");
+    expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+  });
+
+  test("main cooldowns for different physical desktop identities coexist", () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now,
+    });
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "240",
+      now: now + 1_000,
+    });
+
+    writeMainAuth("main-account-one");
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 1_000 + 240_000);
+  });
+
+  test("clearing the active desktop identity does not erase another identity's cooldown", () => {
+    const now = Date.now();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now,
+    });
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "240",
+      now: now + 1_000,
+    });
+    expect(clearCodexAccountCooldown(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(true);
+
+    writeMainAuth("main-account-one");
+    simulateRestart();
+    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000)).toBe(now + 120_000);
+  });
+
+  test("main reauthentication quarantine hydrates only for the same physical desktop identity", () => {
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 401, {
+      now: Date.now(),
+    });
+
+    simulateRestart();
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
+  });
+
+  test("clearing reauth for the active desktop identity does not erase another identity", () => {
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 401, {
+      now: Date.now(),
+    });
+
+    writeMainAuth("main-account-two");
+    simulateRestart();
+    clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
+
+    writeMainAuth("main-account-one");
+    simulateRestart();
+    expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
+  });
+
+  test("legacy unbound main runtime health does not hydrate", () => {
+    const until = Date.now() + 120_000;
+    writeFileSync(
+      statePath,
+      JSON.stringify({
+        version: 1,
+        records: {
+          [`codex\0${MAIN_CODEX_ACCOUNT_ID}\0cooldown`]: {
+            provider: "codex",
+            accountId: MAIN_CODEX_ACCOUNT_ID,
+            kind: "cooldown",
+            until,
+            cooldownSource: "retry-after",
+            updatedAt: Date.now(),
+          },
+        },
+      }),
+    );
+
+    simulateRestart();
+
+    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID)).toBeNull();
+  });
+
+  test("persisted main identity binding does not expose the physical account id", () => {
+    recordCodexUpstreamOutcome(makeConfig(), MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "120",
+      now: Date.now(),
+    });
+
+    const raw = readFileSync(statePath, "utf8");
+    expect(raw).toContain("identityHash");
+    expect(raw).not.toContain("main-account-one");
+    expect(raw).not.toContain("access-main-account-one");
   });
 
   test("expired cooldowns are ignored on install", () => {
