@@ -217,6 +217,7 @@ import {
 } from "./oidc-auth";
 import { runtimeMetrics } from "../observability/metrics";
 import { ensureUsageLogMetricsObserver } from "../observability/usage-log-metrics";
+import { ensureBudgetUsageObserver, getBudgetTracker } from "../usage/budgets";
 import { createServerAdmissionControl } from "./rate-limit";
 export {
   createServerAdmissionControl,
@@ -498,6 +499,9 @@ export function startServer(port?: number) {
   // tailing). Idempotent registration before Bun.serve so no accepted request can
   // race an unobserved append, and repeated startServer(0) never double-counts.
   ensureUsageLogMetricsObserver();
+  // Rehydrate daily/weekly budget totals from usage.jsonl and subscribe to live
+  // durable usage appends before accepting traffic.
+  ensureBudgetUsageObserver(config.budgets);
   // Issue #42 Phase 3: opt-in archived auto-cleanup (default OFF). Unref'd hourly
   // tick for daily/weekly; startup evaluation is fire-and-forget after listen.
   // Heavy work runs in a Worker via the single-flight job controller.
@@ -526,6 +530,43 @@ export function startServer(port?: number) {
     }
     headers.set("Retry-After", "5");
     return new Response(response.body, { status: 503, headers });
+  }
+
+  function budgetBlockResponse(
+    req: Request,
+    format: "openai" | "anthropic" = "openai",
+  ): Response | null {
+    const decision = getBudgetTracker(config.budgets).checkEnforcement();
+    if (!decision) return null;
+    const body =
+      format === "anthropic"
+        ? {
+            type: "error",
+            error: {
+              type: "rate_limit_error",
+              code: "budget_exceeded",
+              message: decision.message,
+              budget_type: decision.type,
+              threshold: decision.threshold,
+              actual: decision.actual,
+            },
+          }
+        : {
+            error: {
+              type: "rate_limit_error",
+              code: "budget_exceeded",
+              message: decision.message,
+              budget_type: decision.type,
+              threshold: decision.threshold,
+              actual: decision.actual,
+            },
+          };
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      "Retry-After": String(decision.retryAfterSec),
+      ...corsHeaders(req, config),
+    });
+    return new Response(JSON.stringify(body), { status: 429, headers });
   }
 
   const server: Server<WsData> = Bun.serve<WsData>({
@@ -609,6 +650,8 @@ export function startServer(port?: number) {
         }
         const wsRateDeny = wsGate.commit();
         if (wsRateDeny) return withCors(wsRateDeny, req, config);
+        const wsBudgetDeny = budgetBlockResponse(req, "openai");
+        if (wsBudgetDeny) return wsBudgetDeny;
         // Reserve the concurrency slot BEFORE the handshake completes; roll it back when
         // Bun refuses the upgrade so a failed handshake can never strand a reservation.
         const wsReservation = wsGate.reserveConcurrency();
@@ -1061,6 +1104,8 @@ export function startServer(port?: number) {
         }
         const compactRateDeny = compactGate.commit();
         if (compactRateDeny) return withCors(compactRateDeny, req, config);
+        const compactBudgetDeny = budgetBlockResponse(req, "openai");
+        if (compactBudgetDeny) return compactBudgetDeny;
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1298,6 +1343,8 @@ export function startServer(port?: number) {
         }
         const responsesRateDeny = responsesGate.commit();
         if (responsesRateDeny) return withCors(responsesRateDeny, req, config);
+        const responsesBudgetDeny = budgetBlockResponse(req, "openai");
+        if (responsesBudgetDeny) return responsesBudgetDeny;
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const responsesCacheProbe = await probeResponseCache(
@@ -1444,6 +1491,8 @@ export function startServer(port?: number) {
         }
         const messagesRateDeny = messagesGate.commit();
         if (messagesRateDeny) return withCors(messagesRateDeny, req, config);
+        const messagesBudgetDeny = budgetBlockResponse(req, "anthropic");
+        if (messagesBudgetDeny) return messagesBudgetDeny;
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const messagesCacheProbe = await probeResponseCache(
@@ -1509,6 +1558,8 @@ export function startServer(port?: number) {
         }
         const chatRateDeny = chatGate.commit();
         if (chatRateDeny) return withCors(chatRateDeny, req, config);
+        const chatBudgetDeny = budgetBlockResponse(req, "openai");
+        if (chatBudgetDeny) return chatBudgetDeny;
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const chatCacheProbe = await probeResponseCache(

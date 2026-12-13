@@ -79,11 +79,12 @@ describe("Grok fence lifecycle wiring", () => {
     const gateAt = stopFn.indexOf("if (!ownershipBlocked && !proxyOnly)");
     const stripAt = stopFn.indexOf("stripGrokConfig()");
     const restoreAt = stopFn.indexOf("restoreNativeCodex()");
-    const revertAt = stopFn.indexOf("try { revertSystemEnv();");
+    const revertAt = stopFn.search(/try\s*\{\s*revertSystemEnv\(\);/);
 
     expect(gateAt).toBeGreaterThan(-1);
     expect(stripAt).toBeGreaterThan(gateAt);
     expect(restoreAt).toBeGreaterThan(gateAt);
+    expect(revertAt).toBeGreaterThan(-1);
     // Integrated shutdown retains the environment ownership check; proxy-only does not mutate it.
     expect(stopFn.slice(revertAt - 200, revertAt)).toContain("if (!proxyOnly)");
     const grokGateAt = stopFn.lastIndexOf(
@@ -99,7 +100,7 @@ describe("Grok fence lifecycle wiring", () => {
       "async function handleStop(",
       "async function handleUninstall(",
     );
-    expect(stopFn).toContain("else if (!g.ok) { stopFailed = true;");
+    expect(stopFn).toMatch(/else if \(!g\.ok\) \{\s*stopFailed = true;/);
   });
 
   test("a refused proxy stop reports WHY, not just that it failed", () => {
@@ -170,8 +171,8 @@ describe("Grok fence lifecycle wiring", () => {
       "let shuttingDown = false;",
     );
     // Crash/respawn under a service manager must still keep the fence.
-    expect(startFn).toContain(
-      "!process.env.OCX_SERVICE && serviceEnvironmentOwnedHere()",
+    expect(startFn).toMatch(
+      /!process\.env\.OCX_SERVICE\s*&&\s*serviceEnvironmentOwnedHere\(\)/,
     );
   });
 

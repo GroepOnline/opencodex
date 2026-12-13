@@ -3,9 +3,20 @@ import { useMemo, useState } from "react";
 import { useI18n } from "../i18n/shared";
 import { Notice } from "../ui";
 import { PageHeader } from "../components/primitives/page-header";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/primitives/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../components/primitives/empty";
 import { Spinner } from "../components/primitives/spinner";
-import { buildHeatmap, lastSevenDays, type Range, type UsageSurface } from "../features/usage/model/usage-report";
+import {
+  buildHeatmap,
+  lastSevenDays,
+  type Range,
+  type UsageSurface,
+} from "../features/usage/model/usage-report";
 import { useUsageData } from "../features/usage/hooks/useUsageData";
 import UsageFilters from "../features/usage/components/UsageFilters";
 import UsageSummaryCards from "../features/usage/components/UsageSummaryCards";
@@ -14,13 +25,19 @@ import UsageHeatmapPanel from "../features/usage/components/UsageHeatmapPanel";
 import UsageModelsTable from "../features/usage/components/UsageModelsTable";
 import UsageProvidersTable from "../features/usage/components/UsageProvidersTable";
 import UsageCoveragePanel from "../features/usage/components/UsageCoveragePanel";
+import UsageBudgetsPanel from "../features/usage/components/UsageBudgetsPanel";
 
 export default function Usage({ apiBase }: { apiBase: string }) {
   const { t, locale } = useI18n();
   const [range, setRange] = useState<Range>("30d");
   const [surface, setSurface] = useState<UsageSurface>("all");
   const [modelQuery, setModelQuery] = useState("");
-  const { data, loading, error, retry } = useUsageData({ apiBase, range, surface, t });
+  const { data, loading, error, retry } = useUsageData({
+    apiBase,
+    range,
+    surface,
+    t,
+  });
   const heatmap = useMemo(() => buildHeatmap(data?.days ?? []), [data?.days]);
   const weekBars = useMemo(() => lastSevenDays(data?.days ?? []), [data?.days]);
   const activeDays = useMemo(
@@ -129,6 +146,7 @@ export default function Usage({ apiBase }: { apiBase: string }) {
           <UsageCoveragePanel summary={data.summary} t={t} />
         </>
       ) : null}
+      <UsageBudgetsPanel apiBase={apiBase} locale={locale} t={t} />
     </div>
   );
 }

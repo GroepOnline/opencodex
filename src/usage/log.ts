@@ -509,12 +509,15 @@ function ensureUsageLogDir(): void {
 /**
  * Bounded structural observation of one successfully appended usage row.
  *
- * This is the ONLY shape that crosses the append-observer boundary. It carries fixed
- * enums and scalar counts exclusively: requestId, provider, model, account,
- * conversation, error, attempt, path, and free-form metadata values never appear here.
+ * Carries fixed enums, scalar counts, and provider/model identifiers needed by
+ * usage-derived observers (runtime metrics and budget tracking). Request IDs,
+ * accounts, conversations, errors, attempts, paths, and free-form metadata
+ * never appear here.
  */
 export interface UsageAppendObservation {
   surface?: NonNullable<PersistedUsageEntry["surface"]>;
+  provider?: string;
+  model?: string;
   status: number;
   durationMs: number;
   firstOutputMs?: number;
@@ -580,6 +583,12 @@ function usageAppendObservation(
   // observer's payload or retained state.
   return {
     ...(isKnownUsageSurface(entry.surface) ? { surface: entry.surface } : {}),
+    ...(typeof entry.provider === "string" && entry.provider.trim()
+      ? { provider: entry.provider }
+      : {}),
+    ...(typeof entry.model === "string" && entry.model.trim()
+      ? { model: entry.model }
+      : {}),
     status: entry.status,
     durationMs: entry.durationMs,
     ...(isNonNegativeFiniteNumber(entry.firstOutputMs)
@@ -667,17 +676,18 @@ export function flushUsageLog(): void {
     usageLogFlushTimer = null;
   }
   if (bufferedUsageRows.length === 0) return;
+  const pending = bufferedUsageRows.splice(0, bufferedUsageRows.length);
   let start = 0;
-  while (start < bufferedUsageRows.length) {
+  while (start < pending.length) {
     let end = start + 1;
     while (
-      end < bufferedUsageRows.length &&
-      bufferedUsageRows[end]!.path === bufferedUsageRows[start]!.path &&
-      bufferedUsageRows[end]!.dirId === bufferedUsageRows[start]!.dirId
+      end < pending.length &&
+      pending[end]!.path === pending[start]!.path &&
+      pending[end]!.dirId === pending[start]!.dirId
     ) {
       end += 1;
     }
-    const batch = bufferedUsageRows.slice(start, end);
+    const batch = pending.slice(start, end);
     try {
       // A queued row whose config dir was deleted (and maybe recreated) must not
       // write into the replacement generation.
@@ -706,7 +716,6 @@ export function flushUsageLog(): void {
     }
     start = end;
   }
-  bufferedUsageRows.length = 0;
 }
 
 function ensureUsageLogExitHook(): void {
@@ -1001,6 +1010,60 @@ export function readRecentUsageEntries(limit: number): PersistedUsageEntry[] {
       windowBytes = Math.min(size, windowBytes * 4);
     }
     return [];
+  } catch {
+    return [];
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+/**
+ * Read usage.jsonl rows whose timestamp is >= `sinceMs` by scanning backwards from
+ * the tail of the append-only file. Bounds startup rehydration latency on large
+ * historical logs while remaining exact for the requested time window.
+ */
+export function readUsageEntriesSince(sinceMs: number): PersistedUsageEntry[] {
+  if (!Number.isFinite(sinceMs)) return [];
+  flushUsageLog();
+  const path = usageLogPath();
+  if (!existsSync(path)) return [];
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const size = fstatSync(fd).size;
+    if (size <= 0) return [];
+    let windowBytes = Math.min(size, 256 * 1024);
+    for (;;) {
+      const start = Math.max(0, size - windowBytes);
+      const buf = Buffer.alloc(size - start);
+      readSync(fd, buf, 0, buf.length, start);
+      let text = buf.toString("utf-8");
+      if (start > 0) {
+        const nl = text.indexOf("\n");
+        if (nl < 0) {
+          if (windowBytes >= size) return [];
+          windowBytes = Math.min(size, windowBytes * 4);
+          continue;
+        }
+        text = text.slice(nl + 1);
+      }
+      const lines = text.split(/\r?\n/).filter((line) => line.trim());
+      const entries = parseUsageLines(lines);
+      const reachedBoundary =
+        start === 0 ||
+        windowBytes >= size ||
+        (entries.length > 0 && entries[0]!.timestamp < sinceMs);
+      if (reachedBoundary) {
+        return entries.filter((entry) => entry.timestamp >= sinceMs);
+      }
+      windowBytes = Math.min(size, windowBytes * 4);
+    }
   } catch {
     return [];
   } finally {

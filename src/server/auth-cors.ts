@@ -26,6 +26,7 @@ import { providerConfigSeed } from "../providers/derive";
 import { configuredKeyCount } from "../providers/api-keys";
 import { activeProviderCooldowns } from "../providers/cap-cooldown";
 import type { OcxConfig, OcxProviderConfig } from "../types";
+import { sanitizeBudgetConfig } from "../usage/budgets";
 import { openRouterRoutingConfigError } from "../providers/openrouter-routing";
 import { isDashboardTrustedHost } from "./dashboard-trust";
 
@@ -703,6 +704,9 @@ export function safeConfigDTO(config: OcxConfig): unknown {
     inlineProviderSecrets: listInlinePlaintextProviders(config),
     ...(Object.keys(activeCooldowns).length > 0
       ? { providerCooldowns: activeCooldowns }
+      : {}),
+    ...(config.budgets
+      ? { budgets: sanitizeBudgetConfig(config.budgets) }
       : {}),
   };
 }

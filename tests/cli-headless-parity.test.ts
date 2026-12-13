@@ -103,6 +103,7 @@ describe("headless GUI parity CLI", () => {
       ["/api/system", "ocx observe/system"],
       ["/api/update", "ocx system update"],
       ["/api/usage", "ocx observe usage"],
+      ["/api/budgets", "ocx observe budgets"],
       ["/api/v2", "ocx v2/agent"],
       ["/api/whoami", "dashboard session chrome"],
       ["/api/windows-tray", "ocx tray"],
@@ -265,6 +266,75 @@ describe("headless GUI parity CLI", () => {
     expect(runtime.requests.map((row) => [row.path, row.method])).toEqual([
       ["/api/response-cache", "GET"],
       ["/api/response-cache/clear", "POST"],
+    ]);
+  });
+
+  test("budgets status, deliveries, test-webhook, and set use the GUI management routes", async () => {
+    const runtime = fakeRuntime((req) => {
+      const url = new URL(req.url);
+      if (url.pathname === "/api/budgets" && req.method === "GET") {
+        return {
+          config: {
+            tokenDaily: 100000,
+            enforcementMode: "alert",
+          },
+        };
+      }
+      return undefined;
+    });
+    expect(
+      await handleObserveCommand(["budgets", "--json"], runtime.deps),
+    ).toBe(0);
+    expect(
+      await handleObserveCommand(
+        ["budgets", "deliveries", "--json"],
+        runtime.deps,
+      ),
+    ).toBe(0);
+    expect(
+      await handleObserveCommand(
+        [
+          "budgets",
+          "test-webhook",
+          "--webhook-url",
+          "https://hooks.example.test/budget",
+          "--json",
+        ],
+        runtime.deps,
+      ),
+    ).toBe(0);
+    expect(
+      await handleObserveCommand(
+        [
+          "budgets",
+          "set",
+          "--token-weekly",
+          "500000",
+          "--enforcement",
+          "block",
+          "--json",
+        ],
+        runtime.deps,
+      ),
+    ).toBe(0);
+    expect(runtime.requests).toEqual([
+      { path: "/api/budgets", method: "GET", body: null },
+      { path: "/api/budgets/deliveries", method: "GET", body: null },
+      {
+        path: "/api/budgets/test-webhook",
+        method: "POST",
+        body: { webhookUrl: "https://hooks.example.test/budget" },
+      },
+      { path: "/api/budgets", method: "GET", body: null },
+      {
+        path: "/api/budgets",
+        method: "PUT",
+        body: {
+          tokenDaily: 100000,
+          tokenWeekly: 500000,
+          enforcementMode: "block",
+        },
+      },
     ]);
   });
 
