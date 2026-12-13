@@ -21,6 +21,7 @@ import {
 import {
   CodexCredentialGenerationConflictError,
   CodexCredentialRefreshLockTimeoutError,
+  TokenRefreshError,
   getCodexAccountCredential,
   removeCodexAccountCredential,
   saveCodexAccountCredential,
@@ -516,10 +517,15 @@ describe("Codex auth context", () => {
     }
   });
 
-  test("reauth marking is reserved for real token failures", () => {
+  test("reauth marking is reserved for definite credential failures", () => {
+    const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+
     expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new CodexCredentialGenerationConflictError())).toBe(false);
     expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new CodexCredentialRefreshLockTimeoutError())).toBe(false);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new Error("bad token"))).toBe(true);
+    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(timeout)).toBe(false);
+    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new TypeError("fetch failed"))).toBe(false);
+    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new TokenRefreshError("revoked", "revoked; reauthenticate the account"))).toBe(true);
+    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new Error("Codex account credential is unavailable; reauthenticate the account."))).toBe(true);
   });
 
   test("runtime provider metadata is applied only to forward provider copies", () => {

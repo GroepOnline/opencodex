@@ -1,6 +1,7 @@
 import {
   CodexCredentialGenerationConflictError,
   CodexCredentialRefreshLockTimeoutError,
+  TokenRefreshError,
   getValidCodexToken,
   isCodexAccountGenerationLive,
 } from "./account-store";
@@ -180,7 +181,9 @@ export class CodexThreadAffinityExpiredError extends Error {
 }
 
 export function shouldMarkAccountNeedsReauthForCodexAuthFailure(cause: unknown): boolean {
-  return !(cause instanceof CodexCredentialGenerationConflictError) && !(cause instanceof CodexCredentialRefreshLockTimeoutError);
+  if (cause instanceof CodexCredentialGenerationConflictError || cause instanceof CodexCredentialRefreshLockTimeoutError) return false;
+  if (cause instanceof TokenRefreshError) return true;
+  return cause instanceof Error && cause.message.includes("reauthenticate the account");
 }
 
 export interface ResolveCodexAuthContextOptions {
