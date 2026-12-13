@@ -53,6 +53,7 @@ import {
 } from "../cache/response-cache-middleware";
 import { installAutoRouterLatencyHistory } from "../availability/chain";
 import { p50DurationForModel } from "../usage/latency-history";
+import { ensureBudgetUsageObserver } from "../usage/budgets";
 import { isCanonicalOpenAiForwardProvider } from "../providers/openai-tiers";
 import {
   providerCodexAccountMode,
@@ -498,6 +499,7 @@ export function startServer(port?: number) {
   // tailing). Idempotent registration before Bun.serve so no accepted request can
   // race an unobserved append, and repeated startServer(0) never double-counts.
   ensureUsageLogMetricsObserver();
+  ensureBudgetUsageObserver(config.budgets);
   // Issue #42 Phase 3: opt-in archived auto-cleanup (default OFF). Unref'd hourly
   // tick for daily/weekly; startup evaluation is fire-and-forget after listen.
   // Heavy work runs in a Worker via the single-flight job controller.

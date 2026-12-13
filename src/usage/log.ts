@@ -509,11 +509,15 @@ function ensureUsageLogDir(): void {
 /**
  * Bounded structural observation of one successfully appended usage row.
  *
- * This is the ONLY shape that crosses the append-observer boundary. It carries fixed
- * enums and scalar counts exclusively: requestId, provider, model, account,
- * conversation, error, attempt, path, and free-form metadata values never appear here.
+ * This is the ONLY shape that crosses the append-observer boundary. It carries
+ * structural enums, scalar counts, and provider/model identifiers (for budget
+ * cost estimation); requestId, account, conversation, error, attempt, path, and
+ * free-form metadata values never appear here. Runtime metrics observers must
+ * ignore `provider` and `model` so raw identifiers never reach Prometheus.
  */
 export interface UsageAppendObservation {
+  provider: string;
+  model?: string;
   surface?: NonNullable<PersistedUsageEntry["surface"]>;
   status: number;
   durationMs: number;
@@ -576,9 +580,11 @@ function usageAppendObservation(
   entry: PersistedUsageEntry,
 ): UsageAppendObservation {
   // `entry` is the already-normalized row that was appended. Copy only the bounded
-  // structural fields; the usage object is cloned so no observer can mutate another
-  // observer's payload or retained state.
+  // structural fields plus provider/model for budget cost estimation; the usage
+  // object is cloned so no observer can mutate another observer's payload or state.
   return {
+    provider: entry.provider,
+    ...(entry.model ? { model: entry.model } : {}),
     ...(isKnownUsageSurface(entry.surface) ? { surface: entry.surface } : {}),
     status: entry.status,
     durationMs: entry.durationMs,

@@ -132,6 +132,8 @@ describe("usage append observers", () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toEqual({
+      provider: "secret-provider-account",
+      model: "secret-model-id",
       surface: "claude",
       status: 200,
       durationMs: 125,
@@ -148,8 +150,6 @@ describe("usage append observers", () => {
     const serialized = JSON.stringify(seen[0]);
     for (const secret of [
       "secret-request-id",
-      "secret-provider-account",
-      "secret-model-id",
       "secret-conversation",
       "secret-error-code",
       "Bearer",
@@ -283,6 +283,8 @@ describe("usage append observers", () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toEqual({
+      provider: "secret-provider-account",
+      model: "secret-model-id",
       status: 200,
       durationMs: 125,
       usage: {

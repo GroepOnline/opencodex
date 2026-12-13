@@ -52,7 +52,17 @@ import {
 } from "../../lib/request-body";
 import { filterRequestLogs, getRequestLogEntries } from "../request-log";
 import { jsonResponse } from "../auth-cors";
-import { parseDebugLogQuery, requestLogDto } from "./shared";
+import { isPlainRecord, parseDebugLogQuery, requestLogDto } from "./shared";
+import {
+  saveConfigPreservingClaudeCode,
+  validateBudgetConfig,
+} from "../../config";
+import { getBudgetTracker, type BudgetConfig } from "../../usage/budgets";
+import {
+  hasRedactedWebhookParts,
+  redactWebhookUrl,
+} from "../../usage/budget-validation";
+import type { OcxConfig } from "../../types";
 import type { ManagementContext } from "./context";
 const USAGE_DAY_MS = 86_400_000;
 const usageSummaryCache = new Map<
@@ -116,6 +126,33 @@ function refreshedUsageSummary(
         ? now - 30 * USAGE_DAY_MS
         : null;
   return { ...summary, since, generatedAt: now };
+}
+
+function budgetManagementPayload(config: OcxConfig) {
+  const tracker = getBudgetTracker(config.budgets ?? {});
+  const rawWebhook = config.budgets?.webhookUrl;
+  return {
+    summary: tracker.getUsageSummary(),
+    config: {
+      ...(config.budgets?.tokenDaily !== undefined
+        ? { tokenDaily: config.budgets.tokenDaily }
+        : {}),
+      ...(config.budgets?.tokenWeekly !== undefined
+        ? { tokenWeekly: config.budgets.tokenWeekly }
+        : {}),
+      ...(config.budgets?.costDailyEur !== undefined
+        ? { costDailyEur: config.budgets.costDailyEur }
+        : {}),
+      alertActions: config.budgets?.alertActions ?? ["log"],
+      ...(rawWebhook ? { webhookUrl: redactWebhookUrl(rawWebhook) } : {}),
+      hasWebhookUrl: Boolean(rawWebhook),
+      webhookUrlRedacted: rawWebhook
+        ? hasRedactedWebhookParts(rawWebhook)
+        : false,
+    },
+    firedAlerts: tracker.getFiredAlerts(),
+    lastWebhookDelivery: tracker.getLastWebhookDelivery(),
+  };
 }
 
 export async function handleLogsUsageRoutes(
@@ -201,6 +238,138 @@ export async function handleLogsUsageRoutes(
       clearClaudeInboundDebug();
     }
     return jsonResponse(setDebugSettings(partial));
+  }
+
+  if (url.pathname === "/api/budgets" && req.method === "GET") {
+    return jsonResponse(budgetManagementPayload(config));
+  }
+
+  if (url.pathname === "/api/budgets" && req.method === "PUT") {
+    let body: unknown;
+    try {
+      body = await readJsonBodyCapped(req);
+    } catch (err) {
+      if (err instanceof RequestBodyTooLargeError) throw err;
+      return jsonResponse({ error: "invalid JSON body" }, 400);
+    }
+    if (!isPlainRecord(body)) {
+      return jsonResponse({ error: "request body must be a JSON object" }, 400);
+    }
+
+    const candidate: Record<string, unknown> = {};
+    const existing = config.budgets ?? {};
+
+    for (const key of ["tokenDaily", "tokenWeekly", "costDailyEur"] as const) {
+      if (!Object.hasOwn(body, key)) {
+        if (existing[key] !== undefined) candidate[key] = existing[key];
+        continue;
+      }
+      const val = body[key];
+      if (val === null || val === "" || val === undefined) {
+        continue;
+      }
+      candidate[key] = val;
+    }
+
+    if (Object.hasOwn(body, "alertActions")) {
+      if (body.alertActions !== null && body.alertActions !== undefined) {
+        candidate.alertActions = body.alertActions;
+      }
+    } else if (existing.alertActions !== undefined) {
+      candidate.alertActions = existing.alertActions;
+    }
+
+    if (Object.hasOwn(body, "webhookUrl")) {
+      const rawUrl = body.webhookUrl;
+      if (
+        rawUrl === null ||
+        rawUrl === undefined ||
+        (typeof rawUrl === "string" && rawUrl.trim() === "")
+      ) {
+        // Explicit clear
+      } else {
+        candidate.webhookUrl = rawUrl;
+      }
+    } else if (existing.webhookUrl !== undefined) {
+      candidate.webhookUrl = existing.webhookUrl;
+    }
+
+    const validated = validateBudgetConfig(candidate);
+    if (!validated.ok) {
+      return jsonResponse({ error: validated.error }, 400);
+    }
+
+    const nextBudgets: BudgetConfig = validated.budgets;
+    const isEmpty =
+      nextBudgets.tokenDaily === undefined &&
+      nextBudgets.tokenWeekly === undefined &&
+      nextBudgets.costDailyEur === undefined &&
+      nextBudgets.webhookUrl === undefined &&
+      (nextBudgets.alertActions === undefined ||
+        nextBudgets.alertActions.length === 0);
+
+    if (isEmpty) {
+      delete config.budgets;
+    } else {
+      config.budgets = nextBudgets;
+    }
+
+    saveConfigPreservingClaudeCode(config);
+    getBudgetTracker().updateConfig(config.budgets ?? {});
+    return jsonResponse(budgetManagementPayload(config));
+  }
+
+  if (url.pathname === "/api/budgets/test-webhook" && req.method === "POST") {
+    let webhookUrlOverride: string | undefined;
+    const contentLength = req.headers.get("content-length");
+    if (contentLength !== "0" && req.body !== null) {
+      try {
+        const text = await req.text();
+        if (text.trim().length > 0) {
+          const parsed = JSON.parse(text) as unknown;
+          if (!isPlainRecord(parsed)) {
+            return jsonResponse(
+              { error: "request body must be a JSON object" },
+              400,
+            );
+          }
+          if (parsed.webhookUrl !== undefined && parsed.webhookUrl !== null) {
+            if (typeof parsed.webhookUrl !== "string") {
+              return jsonResponse(
+                { error: "webhookUrl must be a string" },
+                400,
+              );
+            }
+            const trimmed = parsed.webhookUrl.trim();
+            if (trimmed) webhookUrlOverride = trimmed;
+          }
+        }
+      } catch {
+        return jsonResponse({ error: "invalid JSON body" }, 400);
+      }
+    }
+
+    const tracker = getBudgetTracker(config.budgets ?? {});
+    const targetUrl = webhookUrlOverride ?? config.budgets?.webhookUrl;
+    if (!targetUrl) {
+      return jsonResponse(
+        { ok: false, error: "No webhook URL configured" },
+        400,
+      );
+    }
+
+    const delivery = await tracker.sendTestWebhook(targetUrl);
+    if (!delivery.ok) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: delivery.error ?? "Webhook delivery failed",
+          delivery,
+        },
+        delivery.blocked ? 400 : 502,
+      );
+    }
+    return jsonResponse({ ok: true, delivery });
   }
 
   if (url.pathname === "/api/usage" && req.method === "GET") {

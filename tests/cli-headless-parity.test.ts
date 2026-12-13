@@ -70,6 +70,7 @@ describe("headless GUI parity CLI", () => {
       }
     }
     const coverage: Array<[string, string]> = [
+      ["/api/budgets", "ocx config / ocx observe usage"],
       ["/api/claude-code", "ocx claude config"],
       ["/api/claude-desktop", "ocx claude desktop"],
       ["/api/claude/", "ocx observe"],
