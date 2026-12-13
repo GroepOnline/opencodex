@@ -51,6 +51,11 @@ tokens in the URL. Cloudflare Access may remain an outer edge gateway, but an
 Access login does not authorize the dashboard by itself. See
 [Cloudflare Access vs OIDC](/guides/access-vs-authentik/).
 
+When your email appears in the header, select it to open the account menu.
+With the button focused, press **Enter**, **Space**, **Arrow Down** or **Arrow Up**
+to move focus to **Sign out**. **Escape** closes the menu and returns focus to
+the button. Moving focus outside the menu and its button also closes it.
+
 ## What you can do
 
 | Area                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

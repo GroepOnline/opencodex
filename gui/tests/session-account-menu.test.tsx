@@ -5,6 +5,9 @@ import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n";
 import SessionIdentity from "../src/app/header/SessionIdentity";
 import SessionExpiredBanner from "../src/app/SessionExpiredBanner";
+import { seedDicts } from "./helpers/locales";
+
+await seedDicts();
 
 const globals = [
   "window",
@@ -33,7 +36,7 @@ beforeEach(async () => {
             : Reflect.get(win, key),
     });
   }
-  localStorage.setItem("opencodex.lang", "en");
+  localStorage.setItem("ocx-lang", "en");
   host = document.createElement("div");
   document.body.append(host);
   root = (await import("react-dom/client")).createRoot(host);
@@ -54,7 +57,7 @@ describe("SessionIdentity account menu", () => {
     await act(async () => {
       root.render(
         <LanguageProvider>
-          <SessionIdentity email="alex@chefgroep.nl" source="oidc" />
+          <SessionIdentity email="operator@example.test" source="oidc" />
         </LanguageProvider>,
       );
     });
@@ -74,8 +77,9 @@ describe("SessionIdentity account menu", () => {
     expect(trigger?.getAttribute("aria-expanded")).toBe("true");
     const menu = host.querySelector('[role="menu"]');
     expect(menu).not.toBeNull();
-    expect(menu?.textContent).toContain("alex@chefgroep.nl");
+    expect(menu?.textContent).toContain("operator@example.test");
     expect(menu?.textContent).toContain("Signed in via ChefGroep Auth");
+    expect(menu?.querySelector("hr")).not.toBeNull();
 
     const signOut = menu?.querySelector(
       'a[role="menuitem"]',
@@ -95,6 +99,7 @@ describe("SessionIdentity account menu", () => {
     });
     expect(host.querySelector('[role="menu"]')).toBeNull();
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
 
     // Re-open and close on outside click
     await act(async () => {
@@ -109,6 +114,66 @@ describe("SessionIdentity account menu", () => {
       );
     });
     expect(host.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  test("opens in Dutch from the keyboard, focuses Sign out and closes on focus leaving", async () => {
+    localStorage.setItem("ocx-lang", "nl");
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity email="operator@example.test" source="cf-access" />
+          <button type="button" id="next">
+            Next
+          </button>
+        </LanguageProvider>,
+      );
+    });
+
+    const trigger = host.querySelector("button.session-identity-trigger")!;
+    expect(trigger.getAttribute("aria-label")).toBe(
+      "Accountmenu voor operator@example.test",
+    );
+    await act(async () => {
+      trigger.dispatchEvent(
+        new win.KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+        }) as unknown as KeyboardEvent,
+      );
+    });
+    const menu = host.querySelector('[role="menu"]');
+    expect(menu?.id).toBe(trigger.getAttribute("aria-controls"));
+    expect(menu?.textContent).toContain("Ingelogd via Cloudflare Access");
+    const signOut = menu?.querySelector('[role="menuitem"]');
+    expect(signOut?.textContent).toBe("Uitloggen");
+    expect(document.activeElement).toBe(signOut);
+
+    const next = host.querySelector<HTMLButtonElement>("#next")!;
+    await act(async () => next.focus());
+    expect(document.activeElement).toBe(next);
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("drops an open menu when the signed-in account changes", async () => {
+    const renderIdentity = (email: string) =>
+      act(async () => {
+        root.render(
+          <LanguageProvider>
+            <SessionIdentity email={email} />
+          </LanguageProvider>,
+        );
+      });
+
+    await renderIdentity("first@example.test");
+    await act(async () => host.querySelector("button")!.click());
+    expect(host.querySelector('[role="menu"]')).not.toBeNull();
+    await renderIdentity("second@example.test");
+    expect(host.textContent).toContain("second@example.test");
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expect(host.querySelector("button")?.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
   });
 
   test("renders nothing when email is null", async () => {

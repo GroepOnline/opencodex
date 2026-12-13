@@ -10,6 +10,17 @@ export default function SessionIdentity({
   email: string | null;
   source?: SessionIdentitySource;
 }) {
+  if (!email) return null;
+  return <AccountMenu key={email} email={email} source={source} />;
+}
+
+function AccountMenu({
+  email,
+  source,
+}: {
+  email: string;
+  source: SessionIdentitySource;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -20,7 +31,8 @@ export default function SessionIdentity({
 
   useEffect(() => {
     if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
+    signOutRef.current?.focus();
+    const closeIfOutside = (event: MouseEvent | FocusEvent) => {
       if (
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
@@ -34,15 +46,15 @@ export default function SessionIdentity({
         triggerRef.current?.focus();
       }
     };
-    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("mousedown", closeIfOutside);
+    document.addEventListener("focusin", closeIfOutside);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("mousedown", closeIfOutside);
+      document.removeEventListener("focusin", closeIfOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
-
-  if (!email) return null;
 
   const statusLabel =
     source === "cf-access"
@@ -50,10 +62,10 @@ export default function SessionIdentity({
       : t("session.signedInViaChefGroep");
 
   const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setOpen(true);
-      requestAnimationFrame(() => signOutRef.current?.focus());
+      if (open) signOutRef.current?.focus();
+      else setOpen(true);
     }
   };
 
@@ -92,7 +104,7 @@ export default function SessionIdentity({
             <p className="session-popover-email">{email}</p>
             <p className="session-popover-status">{statusLabel}</p>
           </div>
-          <div className="session-popover-divider" role="separator" />
+          <hr className="session-popover-divider" />
           <div className="session-popover-actions">
             <a
               ref={signOutRef}

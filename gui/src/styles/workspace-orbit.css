@@ -263,6 +263,8 @@
   color: var(--muted);
 }
 .session-popover-divider {
+  margin: 0;
+  border: 0;
   border-top: 1px solid var(--border-soft);
 }
 .session-popover-actions {
@@ -344,6 +346,18 @@
   .ocx-workspace .brand .ver,
   .session-identity-email {
     display: none;
+  }
+
+  /* The status and settings controls sit to the right of the trigger.
+     Anchor the menu to the whole group to keep it inside narrow screens. */
+  .ocx-workspace .topbar-right {
+    position: relative;
+  }
+  .session-identity-menu {
+    position: static;
+  }
+  .session-popover {
+    width: min(16rem, calc(100vw - 2 * var(--page-gutter)));
   }
 }
 
