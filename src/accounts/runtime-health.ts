@@ -5,6 +5,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
@@ -139,6 +140,10 @@ function writeRuntimeHealthState(): boolean {
   try {
     dropExpiredRecords();
     if (runtimeRecords.size === 0) {
+      const parent = dirname(path);
+      if (existsSync(parent) && !statSync(parent).isDirectory()) {
+        throw new Error("runtime health parent is not a directory");
+      }
       rmSync(path, { force: true });
       rmSync(tmpPath, { force: true });
       return true;
