@@ -62,6 +62,13 @@ export const en = {
   "app.logoAria": "opencodex logo",
   "app.skipToContent": "Skip to content",
   "session.signedInAs": "Signed in as {email}",
+  "session.signedInViaChefGroep": "Signed in via ChefGroep Auth",
+  "session.signedInViaCloudflare": "Signed in via Cloudflare Access",
+  "session.accountMenu": "Account menu for {email}",
+  "session.signOut": "Sign out",
+  "session.expiredBanner":
+    "Your ChefGroep Auth session expired. Sign in again to continue.",
+  "session.signInAgain": "Sign in again",
   "app.claudeOn": "Claude ON",
   "app.claudeOff": "Claude OFF",
   "theme.label": "Theme",

@@ -37,6 +37,13 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "nav.grok": "Grok",
   "app.skipToContent": "Naar inhoud",
   "session.signedInAs": "Ingelogd als {email}",
+  "session.signedInViaChefGroep": "Ingelogd via ChefGroep Auth",
+  "session.signedInViaCloudflare": "Ingelogd via Cloudflare Access",
+  "session.accountMenu": "Accountmenu voor {email}",
+  "session.signOut": "Uitloggen",
+  "session.expiredBanner":
+    "Je ChefGroep Auth-sessie is verlopen. Log opnieuw in om door te gaan.",
+  "session.signInAgain": "Opnieuw inloggen",
   "sub.overview": "Overzicht",
   "sub.logs": "Logs",
   "sub.debug": "Debug",

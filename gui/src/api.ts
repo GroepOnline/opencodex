@@ -11,6 +11,91 @@ let rawFetch: typeof fetch | null = null;
  */
 let promptCancelled = false;
 
+export type OidcSessionExpiredState = {
+  expired: boolean;
+  loginUrl: string;
+};
+
+const DEFAULT_OIDC_LOGIN_URL = "/oauth/login";
+let oidcSessionExpired: OidcSessionExpiredState = {
+  expired: false,
+  loginUrl: DEFAULT_OIDC_LOGIN_URL,
+};
+const oidcExpiredListeners = new Set<() => void>();
+
+function safeLocalLoginPath(value: unknown): string {
+  if (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//")
+  ) {
+    return value;
+  }
+  return DEFAULT_OIDC_LOGIN_URL;
+}
+
+function setOidcSessionExpired(
+  expired: boolean,
+  loginUrl = DEFAULT_OIDC_LOGIN_URL,
+): void {
+  const safeLogin = safeLocalLoginPath(loginUrl);
+  if (
+    oidcSessionExpired.expired === expired &&
+    oidcSessionExpired.loginUrl === safeLogin
+  ) {
+    return;
+  }
+  oidcSessionExpired = { expired, loginUrl: safeLogin };
+  for (const listener of oidcExpiredListeners) listener();
+}
+
+export function getOidcSessionExpired(): OidcSessionExpiredState {
+  return oidcSessionExpired;
+}
+
+export function subscribeOidcSessionExpired(listener: () => void): () => void {
+  oidcExpiredListeners.add(listener);
+  return () => {
+    oidcExpiredListeners.delete(listener);
+  };
+}
+
+export function buildOidcLoginUrl(
+  loginUrl = oidcSessionExpired.loginUrl,
+): string {
+  const base = safeLocalLoginPath(loginUrl);
+  const current =
+    typeof window !== "undefined" && window.location
+      ? `${window.location.pathname || "/"}${window.location.search || ""}${window.location.hash || ""}`
+      : "/";
+  const returnTo =
+    current.startsWith("/") && !current.startsWith("//") ? current : "/";
+  const separator = base.includes("?") ? "&" : "?";
+  return `${base}${separator}return_to=${encodeURIComponent(returnTo)}`;
+}
+
+async function readOidcExpiredLoginUrl(
+  response: Response,
+): Promise<string | null> {
+  try {
+    const payload = (await response.clone().json()) as {
+      code?: unknown;
+      auth?: unknown;
+      loginUrl?: unknown;
+    } | null;
+    if (
+      payload &&
+      typeof payload === "object" &&
+      (payload.code === "oidc_session_expired" || payload.auth === "oidc")
+    ) {
+      return safeLocalLoginPath(payload.loginUrl);
+    }
+  } catch {
+    /* non-JSON 401 bodies fall through to normal admin-token handling */
+  }
+  return null;
+}
+
 /** Document path re-fetched to mint a fresh loopback GUI session (server injects meta tags). */
 const SESSION_REBOOTSTRAP_PATH = "/";
 
@@ -49,7 +134,9 @@ function clearToken(): void {
 }
 
 function takeMetaContent(name: string): string | null {
-  const element = document.querySelector(`meta[name="${name}"]`) as HTMLMetaElement | null;
+  const element = document.querySelector(
+    `meta[name="${name}"]`,
+  ) as HTMLMetaElement | null;
   const content = element?.content.trim() || null;
   element?.remove();
   return content;
@@ -68,8 +155,17 @@ function clearTokenIfCurrent(expected: string | null): void {
 }
 
 /** Validate and store a server-minted GUI session; rejects anything bound to another origin. */
-function storeSession(token: string | null, csrfToken: string | null, origin: string | null): boolean {
-  if (!token?.startsWith("ocx_session_") || !csrfToken || origin !== window.location.origin) return false;
+function storeSession(
+  token: string | null,
+  csrfToken: string | null,
+  origin: string | null,
+): boolean {
+  if (
+    !token?.startsWith("ocx_session_") ||
+    !csrfToken ||
+    origin !== window.location.origin
+  )
+    return false;
   memoryToken = token;
   memoryCsrfToken = csrfToken;
   memorySessionOrigin = origin;
@@ -97,7 +193,21 @@ function metaContentFromHtml(html: string, name: string): string | null {
 async function reBootstrapSessionToken(): Promise<string | null> {
   if (!rawFetch) return null;
   try {
-    const response = await rawFetch(SESSION_REBOOTSTRAP_PATH, { cache: "no-store" });
+    const response = await rawFetch(SESSION_REBOOTSTRAP_PATH, {
+      cache: "no-store",
+      redirect: "manual",
+    });
+    if (response.type === "opaqueredirect") {
+      setOidcSessionExpired(true, DEFAULT_OIDC_LOGIN_URL);
+      return null;
+    }
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location") ?? "";
+      if (location.startsWith("/oauth/login")) {
+        setOidcSessionExpired(true, DEFAULT_OIDC_LOGIN_URL);
+      }
+      return null;
+    }
     if (!response.ok) return null;
     const html = await response.text();
     const stored = storeSession(
@@ -119,17 +229,33 @@ function clearLegacySessionToken(): void {
   }
 }
 
-function withToken(input: RequestInfo | URL, init: RequestInit | undefined, token: string): [RequestInfo | URL, RequestInit | undefined] {
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+function withToken(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  token: string,
+): [RequestInfo | URL, RequestInit | undefined] {
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
   headers.set("X-OpenCodex-API-Key", token);
-  if (memorySessionOrigin && memoryCsrfToken && token.startsWith("ocx_session_")) {
+  if (
+    memorySessionOrigin &&
+    memoryCsrfToken &&
+    token.startsWith("ocx_session_")
+  ) {
     headers.set("X-OpenCodex-GUI-Origin", memorySessionOrigin);
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       headers.set("X-OpenCodex-CSRF-Token", memoryCsrfToken);
     }
   }
-  if (input instanceof Request) return [new Request(input, { headers }), init ? { ...init, headers } : undefined];
+  if (input instanceof Request)
+    return [
+      new Request(input, { headers }),
+      init ? { ...init, headers } : undefined,
+    ];
   return [input, { ...init, headers }];
 }
 
@@ -137,20 +263,32 @@ function withToken(input: RequestInfo | URL, init: RequestInit | undefined, toke
  * Resolve a token after a 401. Concurrent callers share one in-flight resolution so a dashboard
  * fan-out does not open one window.prompt per /api request (#647). Re-reads memoryToken before
  * prompting so waiters that wake after another request already stored a token do not re-prompt.
+ * On OIDC-protected hosts, suppresses window.prompt and surfaces the inline session-expired banner.
  */
-async function resolveTokenAfter401(failedToken: string | null): Promise<string | null> {
-  if (promptCancelled) return null;
+async function resolveTokenAfter401(
+  failedToken: string | null,
+  oidcLoginUrl: string | null,
+): Promise<string | null> {
+  if (oidcLoginUrl) {
+    setOidcSessionExpired(true, oidcLoginUrl);
+    return null;
+  }
+  if (oidcSessionExpired.expired || promptCancelled) return null;
   if (resolutionInFlight) return resolutionInFlight;
 
   resolutionInFlight = (async () => {
-    if (promptCancelled) return null;
+    if (oidcSessionExpired.expired || promptCancelled) return null;
     const current = readToken();
     if (current && current !== failedToken) return current;
 
     const renewed = await reBootstrapSessionToken();
     if (renewed) return renewed;
+    if (oidcSessionExpired.expired) return null;
 
-    const prompted = window.prompt("OpenCodex admin token (OPENCODEX_ADMIN_AUTH_TOKEN)")?.trim() || null;
+    const prompted =
+      window
+        .prompt("OpenCodex admin token (OPENCODEX_ADMIN_AUTH_TOKEN)")
+        ?.trim() || null;
     if (prompted) {
       storeToken(prompted);
       return prompted;
@@ -176,27 +314,56 @@ export function installApiAuthFetch(): void {
     if (!needsApiAuth(input)) return originalFetch(input, init);
 
     const token = readToken();
-    const [firstInput, firstInit] = token ? withToken(input, init, token) : [input, init];
+    const [firstInput, firstInit] = token
+      ? withToken(input, init, token)
+      : [input, init];
     const response = await originalFetch(firstInput, firstInit);
-    if (response.status !== 401) return response;
+    if (response.status !== 401) {
+      if (response.ok && oidcSessionExpired.expired)
+        setOidcSessionExpired(false);
+      return response;
+    }
+
+    const oidcLoginUrl = await readOidcExpiredLoginUrl(response);
+    if (oidcLoginUrl) {
+      clearTokenIfCurrent(token);
+      setOidcSessionExpired(true, oidcLoginUrl);
+      return response;
+    }
 
     // Another request may have stored a token while this one was in flight (or while prompt blocked).
     const refreshed = readToken();
     if (refreshed && refreshed !== token) {
       const [retryInput, retryInit] = withToken(input, init, refreshed);
       const retry = await originalFetch(retryInput, retryInit);
-      if (retry.status !== 401) return retry;
+      if (retry.status !== 401) {
+        if (retry.ok && oidcSessionExpired.expired)
+          setOidcSessionExpired(false);
+        return retry;
+      }
+      const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
+      if (retryOidcLoginUrl) {
+        clearTokenIfCurrent(refreshed);
+        setOidcSessionExpired(true, retryOidcLoginUrl);
+        return retry;
+      }
       clearTokenIfCurrent(refreshed);
     } else {
       clearTokenIfCurrent(token);
     }
 
-    const nextToken = await resolveTokenAfter401(token);
+    const nextToken = await resolveTokenAfter401(token, null);
     if (!nextToken) return response;
 
     const [retryInput, retryInit] = withToken(input, init, nextToken);
     const retry = await originalFetch(retryInput, retryInit);
-    if (retry.status === 401) clearTokenIfCurrent(nextToken);
+    if (retry.status === 401) {
+      clearTokenIfCurrent(nextToken);
+      const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
+      if (retryOidcLoginUrl) setOidcSessionExpired(true, retryOidcLoginUrl);
+    } else if (retry.ok && oidcSessionExpired.expired) {
+      setOidcSessionExpired(false);
+    }
     return retry;
   };
 }
@@ -210,4 +377,6 @@ export function resetApiAuthFetchForTests(): void {
   resolutionInFlight = null;
   rawFetch = null;
   promptCancelled = false;
+  oidcSessionExpired = { expired: false, loginUrl: DEFAULT_OIDC_LOGIN_URL };
+  oidcExpiredListeners.clear();
 }

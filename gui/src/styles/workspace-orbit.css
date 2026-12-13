@@ -39,7 +39,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ocx-workspace .offline-banner {
+.ocx-workspace .workspace-banners {
+  grid-area: banner;
+  display: flex;
+  flex-direction: column;
+}
+.ocx-workspace .offline-banner,
+.ocx-workspace .session-expired-banner {
   grid-area: banner;
   margin: 0;
 }
@@ -182,22 +188,111 @@
   outline-offset: 2px;
 }
 
+.session-identity-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
 .session-identity {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  max-width: 14rem;
+  max-width: 15rem;
   min-height: var(--control-sm);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-2-5, 10px);
+  border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  color: var(--muted);
+  background: var(--surface);
+  color: var(--text);
   font-size: var(--text-caption);
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast);
+}
+.session-identity-trigger:hover {
+  background: var(--hover);
+}
+.session-identity-trigger:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+.session-identity-trigger > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.session-identity-chevron {
+  transition: transform var(--motion-fast);
+}
+.session-identity-chevron.is-open {
+  transform: rotate(180deg);
 }
 .session-identity-email {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-code);
+}
+.session-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  width: 16rem;
+  z-index: var(--z-popover, 60);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+.session-popover-header {
+  padding: var(--space-3) var(--space-4);
+}
+.session-popover-email {
+  margin: 0;
+  font-size: var(--text-control);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-popover-status {
+  margin: var(--space-0-5) 0 0;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.session-popover-divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border-soft);
+}
+.session-popover-actions {
+  padding: var(--space-1-5);
+}
+.session-popover-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5, 10px);
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-size: var(--text-control);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: background var(--motion-fast);
+}
+.session-popover-item > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.session-popover-item:hover {
+  background: var(--hover);
+}
+.session-popover-item:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: -2px;
 }
 
 @media (max-width: 1280px) {
@@ -251,6 +346,18 @@
   .ocx-workspace .brand .ver,
   .session-identity-email {
     display: none;
+  }
+
+  /* The status and settings controls sit to the right of the trigger.
+     Anchor the menu to the whole group to keep it inside narrow screens. */
+  .ocx-workspace .topbar-right {
+    position: relative;
+  }
+  .session-identity-menu {
+    position: static;
+  }
+  .session-popover {
+    width: min(16rem, calc(100vw - 2 * var(--page-gutter)));
   }
 }
 
