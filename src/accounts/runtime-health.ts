@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { recordOwnedConfigPath } from "../lib/config-ownership";
 
 export const ACCOUNT_RUNTIME_HEALTH_FILENAME = "account-runtime-health.json";
 
@@ -209,6 +210,8 @@ export function registerRuntimeHealthHydrator(
 
 export function installRuntimeHealthPersistence(filePath: string): void {
   persistedPath = filePath;
+  recordOwnedConfigPath(dirname(filePath), filePath);
+  recordOwnedConfigPath(dirname(filePath), `${filePath}.tmp`);
   if (runtimeRecords.size === 0) loadRuntimeHealthState();
   else writeRuntimeHealthState();
   replayRuntimeHealth();

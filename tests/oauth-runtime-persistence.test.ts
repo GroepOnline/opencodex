@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeOwnedConfigState } from "../src/lib/config-ownership";
 import {
   ACCOUNT_RUNTIME_HEALTH_FILENAME,
   installRuntimeHealthPersistence,
@@ -112,6 +113,15 @@ function simulateRestart(clearMemory: () => void): void {
 }
 
 describe("OAuth runtime health persistence", () => {
+  test("runtime health snapshot is registered for owned uninstall", () => {
+    installRuntimeHealthPersistence(statePath);
+
+    const result = removeOwnedConfigState(home);
+
+    expect(result.status).toBe("removed");
+    expect(existsSync(home)).toBe(false);
+  });
+
   test("anthropic cooldown survives a process restart", async () => {
     const [firstId] = await seedAccounts("anthropic");
     installRuntimeHealthPersistence(statePath);
