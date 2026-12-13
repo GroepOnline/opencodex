@@ -16,7 +16,7 @@
  * OAuth path) so the account is excluded from eligibility.
  */
 import { createHash } from "node:crypto";
-import { setActiveAccount, getAccountSet, getAccountCredential } from "./store";
+import { setActiveAccount, getAccountSet } from "./store";
 import { getCachedProviderAccountQuota } from "../providers/quota";
 import { fallbackCodexAccountLogLabel } from "../codex/account-label";
 import { isProviderAccountSelectable } from "./account-expiry";
@@ -36,7 +36,11 @@ import {
   registerRuntimeHealthHydrator,
 } from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
-import type { OAuthCooldownClearResult } from "./types";
+import type {
+  OAuthCooldownClearResult,
+  ProviderAccount,
+  ProviderAccountSet,
+} from "./types";
 
 const PROVIDER = "anthropic";
 const DEFAULT_COOLDOWN_MS = 60_000;
@@ -71,7 +75,9 @@ interface AffinityEntry {
 const upstreamHealth = new Map<string, AccountHealth>();
 const sessionAffinity = new Map<string, AffinityEntry>();
 
-export function anthropicAccountPoolConfig(config: OcxConfig): AnthropicAccountPoolConfig {
+export function anthropicAccountPoolConfig(
+  config: OcxConfig,
+): AnthropicAccountPoolConfig {
   const raw = config.anthropicAccountPool;
   if (!raw || typeof raw !== "object") return {};
   return raw;
@@ -83,11 +89,20 @@ export function isAnthropicAccountPoolEnabled(config: OcxConfig): boolean {
 
 export function anthropicAutoSwitchThreshold(config: OcxConfig): number {
   const value = anthropicAccountPoolConfig(config).autoSwitchThreshold;
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100) return value;
+  if (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 100
+  )
+    return value;
   return DEFAULT_AUTO_SWITCH_THRESHOLD;
 }
 
-function parseRetryAfterMs(value: string | null | undefined, now: number): number | undefined {
+function parseRetryAfterMs(
+  value: string | null | undefined,
+  now: number,
+): number | undefined {
   const text = value?.trim();
   if (!text) return undefined;
   if (/^\d+(?:\.\d+)?$/.test(text)) {
@@ -105,21 +120,30 @@ function parseRetryAfterMs(value: string | null | undefined, now: number): numbe
 export function getAnthropicAccountHealthSnapshot(
   accountId: string,
   now = Date.now(),
-): { cooldownUntil?: number; cooldownSource?: AccountHealth["cooldownSource"] } | null {
+): {
+  cooldownUntil?: number;
+  cooldownSource?: AccountHealth["cooldownSource"];
+} | null {
   const entry = upstreamHealth.get(accountId);
   if (!entry) return null;
   if (entry.cooldownUntil <= now) {
     upstreamHealth.delete(accountId);
     return null;
   }
-  return { cooldownUntil: entry.cooldownUntil, cooldownSource: entry.cooldownSource };
+  return {
+    cooldownUntil: entry.cooldownUntil,
+    cooldownSource: entry.cooldownSource,
+  };
 }
 
-export function getAnthropicAccountLastUsedAt(accountId: string): number | undefined {
+export function getAnthropicAccountLastUsedAt(
+  accountId: string,
+): number | undefined {
   let latest: number | undefined;
   for (const entry of sessionAffinity.values()) {
     if (entry.accountId !== accountId) continue;
-    if (latest === undefined || entry.lastUsedAt > latest) latest = entry.lastUsedAt;
+    if (latest === undefined || entry.lastUsedAt > latest)
+      latest = entry.lastUsedAt;
   }
   return latest;
 }
@@ -133,9 +157,15 @@ export function hydrateAnthropicAccountHealth(
   upstreamHealth.set(accountId, health);
 }
 
-export function clearAnthropicAccountCooldown(accountId: string): OAuthCooldownClearResult {
+export function clearAnthropicAccountCooldown(
+  accountId: string,
+): OAuthCooldownClearResult {
   const removed = upstreamHealth.delete(accountId);
-  const persistenceApplied = clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  const persistenceApplied = clearRuntimeHealthRecord({
+    provider: PROVIDER,
+    accountId,
+    kind: "cooldown",
+  });
   return { cleared: removed, persistenceApplied };
 }
 
@@ -152,12 +182,19 @@ function isCooled(accountId: string, now: number): boolean {
 
 function hasKnownUsage(accountId: string): boolean {
   const quota = getCachedProviderAccountQuota(PROVIDER, accountId);
-  return typeof quota?.fiveHourPercent === "number" && Number.isFinite(quota.fiveHourPercent);
+  return (
+    typeof quota?.fiveHourPercent === "number" &&
+    Number.isFinite(quota.fiveHourPercent)
+  );
 }
 
 function usageScore(accountId: string): number {
   const quota = getCachedProviderAccountQuota(PROVIDER, accountId);
-  if (!quota || typeof quota.fiveHourPercent !== "number" || !Number.isFinite(quota.fiveHourPercent)) {
+  if (
+    !quota ||
+    typeof quota.fiveHourPercent !== "number" ||
+    !Number.isFinite(quota.fiveHourPercent)
+  ) {
     return UNKNOWN_USAGE_SCORE;
   }
   return Math.max(0, Math.min(100, quota.fiveHourPercent));
@@ -165,47 +202,75 @@ function usageScore(accountId: string): number {
 
 const TOKEN_SKEW_MS = 60_000;
 
+function canRefreshPoolAccountFromSet(
+  account: ProviderAccount,
+  set: ProviderAccountSet,
+): boolean {
+  if (account.credential.source !== "local-cli") return true;
+  return set.activeAccountId === account.id;
+}
+
 /** Background `local-cli` slots with expired access are not pool-eligible (identity adoption risk). */
-function isPoolCredentialUsable(accountId: string, now: number): boolean {
-  const cred = getAccountCredential(PROVIDER, accountId);
-  if (!cred) return false;
-  if (cred.source !== "local-cli") return true;
-  if (canRefreshAnthropicPoolAccount(accountId)) return true;
-  return cred.expires > now + TOKEN_SKEW_MS;
+function isPoolCredentialUsable(
+  account: ProviderAccount,
+  set: ProviderAccountSet,
+  now: number,
+): boolean {
+  if (account.credential.source !== "local-cli") return true;
+  if (canRefreshPoolAccountFromSet(account, set)) return true;
+  return account.credential.expires > now + TOKEN_SKEW_MS;
+}
+
+function getEligibleAnthropicAccountsFromSet(
+  set: ProviderAccountSet,
+  now: number,
+): string[] {
+  return set.accounts
+    .filter(
+      (account) =>
+        isProviderAccountSelectable(account, now) &&
+        !isCooled(account.id, now) &&
+        isPoolCredentialUsable(account, set, now),
+    )
+    .map((account) => account.id);
 }
 
 export function getEligibleAnthropicAccounts(now = Date.now()): string[] {
   const set = getAccountSet(PROVIDER);
   if (!set) return [];
-  return set.accounts
-    .filter(account =>
-      isProviderAccountSelectable(account, now)
-      && !isCooled(account.id, now)
-      && isPoolCredentialUsable(account.id, now))
-    .map(account => account.id);
+  return getEligibleAnthropicAccountsFromSet(set, now);
 }
 
 /** Earliest remaining cooldown among cooled Anthropic accounts, for client Retry-After. */
-export function getAnthropicPoolRetryAfterSeconds(now = Date.now()): number | null {
+export function getAnthropicPoolRetryAfterSeconds(
+  now = Date.now(),
+): number | null {
   const set = getAccountSet(PROVIDER);
   if (!set) return null;
   let earliest: number | null = null;
   for (const account of set.accounts) {
     const snap = getAnthropicAccountHealthSnapshot(account.id, now);
     if (!snap?.cooldownUntil) continue;
-    if (earliest === null || snap.cooldownUntil < earliest) earliest = snap.cooldownUntil;
+    if (earliest === null || snap.cooldownUntil < earliest)
+      earliest = snap.cooldownUntil;
   }
   if (earliest === null || earliest <= now) return null;
   return Math.max(1, Math.ceil((earliest - now) / 1000));
 }
 
-function pickLowestUsage(excludeId: string | undefined, now: number): string | null {
-  const eligible = getEligibleAnthropicAccounts(now).filter(id => id !== excludeId);
-  if (eligible.length === 0) return null;
-  let best = eligible[0]!;
+function pickLowestUsage(
+  eligible: string[],
+  excludeId?: string,
+): string | null {
+  const candidates =
+    excludeId === undefined
+      ? eligible
+      : eligible.filter((id) => id !== excludeId);
+  if (candidates.length === 0) return null;
+  let best = candidates[0]!;
   let bestScore = usageScore(best);
-  for (let i = 1; i < eligible.length; i++) {
-    const id = eligible[i]!;
+  for (let i = 1; i < candidates.length; i++) {
+    const id = candidates[i]!;
     const score = usageScore(id);
     if (score < bestScore) {
       best = id;
@@ -220,13 +285,14 @@ function pickNextFillFirstAnthropicAccount(
   config: OcxConfig,
   afterId: string,
   eligible: string[],
+  set: ProviderAccountSet,
 ): string | null {
   if (eligible.length === 0) return null;
   const ordered = [...eligible].sort((a, b) => a.localeCompare(b));
-  const set = getAccountSet(PROVIDER);
-  const stableAll = set
-    ? [...set.accounts.map(a => a.id)].sort((a, b) => a.localeCompare(b))
-    : ordered;
+  const eligibleSet = new Set(eligible);
+  const stableAll = [...set.accounts.map((a) => a.id)].sort((a, b) =>
+    a.localeCompare(b),
+  );
   const startIdx = stableAll.indexOf(afterId);
   if (startIdx < 0) {
     for (const id of ordered) {
@@ -238,7 +304,7 @@ function pickNextFillFirstAnthropicAccount(
   let fallback: string | null = null;
   for (let step = 1; step <= stableAll.length; step++) {
     const candidate = stableAll[(startIdx + step) % stableAll.length]!;
-    if (!eligible.includes(candidate)) continue;
+    if (!eligibleSet.has(candidate)) continue;
     if (!fallback) fallback = candidate;
     if (isActiveUnderFillFirstThreshold(config, candidate)) return candidate;
   }
@@ -250,23 +316,34 @@ function pickAlternateAnthropicAccount(
   excludeId: string,
   now: number,
 ): string | null {
+  const set = getAccountSet(PROVIDER);
+  if (!set) return null;
   const strategy = anthropicPoolStrategy(config);
-  const eligible = getEligibleAnthropicAccounts(now).filter(id => id !== excludeId);
+  const eligible = getEligibleAnthropicAccountsFromSet(set, now).filter(
+    (id) => id !== excludeId,
+  );
   if (strategy === "round-robin") {
-    return pickRoundRobinAccount(POOL_KEY_ANTHROPIC, eligible, stickyLimitForPool(config));
+    return pickRoundRobinAccount(
+      POOL_KEY_ANTHROPIC,
+      eligible,
+      stickyLimitForPool(config),
+    );
   }
   if (strategy === "fill-first") {
-    return pickNextFillFirstAnthropicAccount(config, excludeId, eligible);
+    return pickNextFillFirstAnthropicAccount(config, excludeId, eligible, set);
   }
-  return pickLowestUsage(excludeId, now);
+  return pickLowestUsage(eligible);
 }
 
 function pruneExpiredAffinity(now: number): void {
   for (const [key, entry] of sessionAffinity) {
-    if (now - entry.lastUsedAt > AFFINITY_IDLE_TTL_MS) sessionAffinity.delete(key);
+    if (now - entry.lastUsedAt > AFFINITY_IDLE_TTL_MS)
+      sessionAffinity.delete(key);
   }
   if (sessionAffinity.size <= MAX_AFFINITY_ENTRIES) return;
-  const sorted = [...sessionAffinity.entries()].sort((a, b) => a[1].lastUsedAt - b[1].lastUsedAt);
+  const sorted = [...sessionAffinity.entries()].sort(
+    (a, b) => a[1].lastUsedAt - b[1].lastUsedAt,
+  );
   const drop = sessionAffinity.size - MAX_AFFINITY_ENTRIES;
   for (let i = 0; i < drop; i++) sessionAffinity.delete(sorted[i]![0]);
 }
@@ -288,14 +365,23 @@ export interface AnthropicAccountSelection {
 }
 
 function stickyLimitForPool(config: OcxConfig): number {
-  return normalizeAccountPoolStickyLimit(anthropicAccountPoolConfig(config).stickyLimit);
+  return normalizeAccountPoolStickyLimit(
+    anthropicAccountPoolConfig(config).stickyLimit,
+  );
 }
 
-function anthropicPoolStrategy(config: OcxConfig): OcxAccountPoolRotationStrategy {
-  return normalizeAccountPoolStrategy(anthropicAccountPoolConfig(config).strategy);
+function anthropicPoolStrategy(
+  config: OcxConfig,
+): OcxAccountPoolRotationStrategy {
+  return normalizeAccountPoolStrategy(
+    anthropicAccountPoolConfig(config).strategy,
+  );
 }
 
-function isActiveUnderFillFirstThreshold(config: OcxConfig, accountId: string): boolean {
+function isActiveUnderFillFirstThreshold(
+  config: OcxConfig,
+  accountId: string,
+): boolean {
   const threshold = anthropicAutoSwitchThreshold(config);
   if (threshold <= 0) return true;
   // Unknown usage must not force fill-first to abandon the active account.
@@ -307,17 +393,23 @@ function isActiveUnderFillFirstThreshold(config: OcxConfig, accountId: string): 
  * Fill-first: keep eligible active under threshold; otherwise advance to the next
  * eligible id in stable sorted order after the current active (wrapping).
  */
-function pickFillFirstAnthropicAccount(config: OcxConfig, now: number): string | null {
-  const eligible = getEligibleAnthropicAccounts(now);
+function pickFillFirstAnthropicAccount(
+  config: OcxConfig,
+  set: ProviderAccountSet,
+  eligible: string[],
+): string | null {
   if (eligible.length === 0) return null;
 
-  const set = getAccountSet(PROVIDER);
-  const active = set?.activeAccountId;
-  if (active && eligible.includes(active) && isActiveUnderFillFirstThreshold(config, active)) {
+  const active = set.activeAccountId;
+  if (
+    active &&
+    eligible.includes(active) &&
+    isActiveUnderFillFirstThreshold(config, active)
+  ) {
     return active;
   }
 
-  if (!active || !set) {
+  if (!active) {
     const ordered = [...eligible].sort((a, b) => a.localeCompare(b));
     for (const id of ordered) {
       if (isActiveUnderFillFirstThreshold(config, id)) return id;
@@ -325,7 +417,7 @@ function pickFillFirstAnthropicAccount(config: OcxConfig, now: number): string |
     return ordered[0] ?? null;
   }
 
-  return pickNextFillFirstAnthropicAccount(config, active, eligible);
+  return pickNextFillFirstAnthropicAccount(config, active, eligible, set);
 }
 
 /**
@@ -334,13 +426,13 @@ function pickFillFirstAnthropicAccount(config: OcxConfig, now: number): string |
  */
 function pickUnboundStrategyAccount(
   config: OcxConfig,
-  now: number,
+  set: ProviderAccountSet,
+  eligible: string[],
 ): { accountId: string; reason: "round-robin" | "fill-first" } | null {
   const strategy = anthropicPoolStrategy(config);
   if (strategy === "quota") return null;
 
   if (strategy === "round-robin") {
-    const eligible = getEligibleAnthropicAccounts(now);
     const limit = stickyLimitForPool(config);
     const picked = pickRoundRobinAccount(POOL_KEY_ANTHROPIC, eligible, limit);
     if (!picked) return null;
@@ -349,7 +441,7 @@ function pickUnboundStrategyAccount(
   }
 
   if (strategy === "fill-first") {
-    const picked = pickFillFirstAnthropicAccount(config, now);
+    const picked = pickFillFirstAnthropicAccount(config, set, eligible);
     if (!picked) return null;
     return { accountId: picked, reason: "fill-first" };
   }
@@ -368,7 +460,8 @@ export function resolveAnthropicAccountForSession(
 ): AnthropicAccountSelection {
   pruneExpiredAffinity(now);
   const set = getAccountSet(PROVIDER);
-  if (!set || set.accounts.length === 0) return { accountId: null, reason: "none" };
+  if (!set || set.accounts.length === 0)
+    return { accountId: null, reason: "none" };
 
   if (!isAnthropicAccountPoolEnabled(config)) {
     return { accountId: set.activeAccountId, reason: "pool-disabled" };
@@ -378,8 +471,15 @@ export function resolveAnthropicAccountForSession(
   if (key) {
     const affined = sessionAffinity.get(key);
     if (affined && now - affined.lastUsedAt <= AFFINITY_IDLE_TTL_MS) {
-      const stillThere = set.accounts.some(a => a.id === affined.accountId && isProviderAccountSelectable(a, now));
-      if (stillThere && !isCooled(affined.accountId, now) && isPoolCredentialUsable(affined.accountId, now)) {
+      const affinedAccount = set.accounts.find(
+        (a) => a.id === affined.accountId,
+      );
+      if (
+        affinedAccount &&
+        isProviderAccountSelectable(affinedAccount, now) &&
+        !isCooled(affined.accountId, now) &&
+        isPoolCredentialUsable(affinedAccount, set, now)
+      ) {
         affined.lastUsedAt = now;
         return { accountId: affined.accountId, reason: "affinity" };
       }
@@ -392,43 +492,57 @@ export function resolveAnthropicAccountForSession(
   // active under RR/fill-first instead of treating every turn as a new session.
   // Round-robin only when there is a real new-session key (or active is unusable).
   if (!key && (strategy === "round-robin" || strategy === "fill-first")) {
-    const activeOk = set.accounts.some(a => a.id === set.activeAccountId && isProviderAccountSelectable(a, now))
-      && !isCooled(set.activeAccountId, now)
-      && isPoolCredentialUsable(set.activeAccountId, now);
+    const activeAccount = set.accounts.find(
+      (a) => a.id === set.activeAccountId,
+    );
+    const activeOk =
+      Boolean(activeAccount) &&
+      isProviderAccountSelectable(activeAccount!, now) &&
+      !isCooled(set.activeAccountId, now) &&
+      isPoolCredentialUsable(activeAccount!, set, now);
     if (activeOk) {
       return { accountId: set.activeAccountId, reason: "active" };
     }
   }
 
-  const strategyPick = pickUnboundStrategyAccount(config, now);
+  const eligible = getEligibleAnthropicAccountsFromSet(set, now);
+  const strategyPick = pickUnboundStrategyAccount(config, set, eligible);
   if (strategyPick) {
     // Do not promote active here — token validation may still fail. Availability
     // selectCandidate promotes after getAnthropicPoolAccessToken succeeds.
     if (key) {
-      sessionAffinity.set(key, { accountId: strategyPick.accountId, lastUsedAt: now });
+      sessionAffinity.set(key, {
+        accountId: strategyPick.accountId,
+        lastUsedAt: now,
+      });
       pruneExpiredAffinity(now);
     }
     return { accountId: strategyPick.accountId, reason: strategyPick.reason };
   }
 
   const threshold = anthropicAutoSwitchThreshold(config);
-  const activeOk = set.accounts.some(a => a.id === set.activeAccountId && isProviderAccountSelectable(a, now))
-    && !isCooled(set.activeAccountId, now)
-    && isPoolCredentialUsable(set.activeAccountId, now);
+  const activeOk = eligible.includes(set.activeAccountId);
 
   let accountId: string | null = null;
   let reason: AnthropicAccountSelectionReason = "none";
 
   if (threshold > 0) {
     // Unknown usage must NOT force a switch away from the healthy active account.
-    if (activeOk && (!hasKnownUsage(set.activeAccountId) || usageScore(set.activeAccountId) < threshold)) {
+    if (
+      activeOk &&
+      (!hasKnownUsage(set.activeAccountId) ||
+        usageScore(set.activeAccountId) < threshold)
+    ) {
       accountId = set.activeAccountId;
       reason = "active";
     } else {
-      const picked = pickLowestUsage(undefined, now);
+      const picked = pickLowestUsage(eligible);
       if (picked) {
         accountId = picked;
-        reason = activeOk && picked === set.activeAccountId ? "active" : "lowest-usage";
+        reason =
+          activeOk && picked === set.activeAccountId
+            ? "active"
+            : "lowest-usage";
       } else if (activeOk) {
         accountId = set.activeAccountId;
         reason = "active";
@@ -438,7 +552,7 @@ export function resolveAnthropicAccountForSession(
     accountId = set.activeAccountId;
     reason = "active";
   } else {
-    const picked = pickLowestUsage(set.activeAccountId, now);
+    const picked = pickLowestUsage(eligible, set.activeAccountId);
     if (picked) {
       accountId = picked;
       reason = "only-eligible";
@@ -446,7 +560,7 @@ export function resolveAnthropicAccountForSession(
   }
 
   if (!accountId) {
-    const anyCooled = set.accounts.some(a => isCooled(a.id, now));
+    const anyCooled = set.accounts.some((a) => isCooled(a.id, now));
     return { accountId: null, reason: anyCooled ? "all-cooled" : "none" };
   }
 
@@ -468,7 +582,9 @@ export function bindAnthropicSessionAffinity(
   pruneExpiredAffinity(now);
 }
 
-export function clearAnthropicSessionAffinityForAccount(accountId: string): void {
+export function clearAnthropicSessionAffinityForAccount(
+  accountId: string,
+): void {
   for (const [key, entry] of sessionAffinity) {
     if (entry.accountId === accountId) sessionAffinity.delete(key);
   }
@@ -507,12 +623,17 @@ export function rotateAnthropicAccountOn429(
 
   const next = pickAlternateAnthropicAccount(config, failedAccountId, now);
   if (!next) {
-    console.warn("[anthropic-pool] all eligible Anthropic OAuth accounts are in cooldown; returning 429");
+    console.warn(
+      "[anthropic-pool] all eligible Anthropic OAuth accounts are in cooldown; returning 429",
+    );
     return null;
   }
 
   if (sessionKey?.trim()) {
-    sessionAffinity.set(sessionKey.trim(), { accountId: next, lastUsedAt: now });
+    sessionAffinity.set(sessionKey.trim(), {
+      accountId: next,
+      lastUsedAt: now,
+    });
     pruneExpiredAffinity(now);
   }
   console.warn(
@@ -523,14 +644,18 @@ export function rotateAnthropicAccountOn429(
 
 /** Promote dashboard active account after a validated failover target is usable. */
 export function promoteAnthropicActiveAccount(accountId: string): void {
-  void setActiveAccount(PROVIDER, accountId).catch(() => { /* best-effort */ });
+  void setActiveAccount(PROVIDER, accountId).catch(() => {
+    /* best-effort */
+  });
 }
 
 /**
  * Manual selection resets session affinity and seeds the RR ring so the next
  * unbound new session honors the operator-chosen account (Codex parity).
  */
-export function resetAnthropicRoutingForManualSelection(accountId: string): void {
+export function resetAnthropicRoutingForManualSelection(
+  accountId: string,
+): void {
   sessionAffinity.clear();
   seedPoolRotationAccount(POOL_KEY_ANTHROPIC, accountId);
 }
@@ -540,15 +665,21 @@ export function resetAnthropicRoutingForManualSelection(accountId: string): void
  * credential into a background multiauth `local-cli` slot (same fail-closed rule
  * as quota probes).
  */
-export async function getAnthropicPoolAccessToken(accountId: string): Promise<string> {
-  const stored = getAccountCredential(PROVIDER, accountId);
-  if (!stored) {
+export async function getAnthropicPoolAccessToken(
+  accountId: string,
+): Promise<string> {
+  const set = getAccountSet(PROVIDER);
+  const account = set?.accounts.find((a) => a.id === accountId);
+  if (!set || !account) {
     const { OAuthLoginRequiredError } = await import("./index");
     throw new OAuthLoginRequiredError(PROVIDER);
   }
-  if (stored.expires > Date.now() + TOKEN_SKEW_MS) return stored.access;
-  if (!canRefreshAnthropicPoolAccount(accountId)) {
-    throw new Error("background local-cli token expired; refuse CLI-adopting refresh for pool");
+  if (account.credential.expires > Date.now() + TOKEN_SKEW_MS)
+    return account.credential.access;
+  if (!canRefreshPoolAccountFromSet(account, set)) {
+    throw new Error(
+      "background local-cli token expired; refuse CLI-adopting refresh for pool",
+    );
   }
   const { getValidAccessTokenForAccount } = await import("./index");
   return getValidAccessTokenForAccount(PROVIDER, accountId);
@@ -560,10 +691,10 @@ export async function getAnthropicPoolAccessToken(accountId: string): Promise<st
  */
 export function canRefreshAnthropicPoolAccount(accountId: string): boolean {
   const set = getAccountSet(PROVIDER);
-  const cred = getAccountCredential(PROVIDER, accountId);
-  if (!cred) return false;
-  if (cred.source !== "local-cli") return true;
-  return set?.activeAccountId === accountId;
+  if (!set) return false;
+  const account = set.accounts.find((a) => a.id === accountId);
+  if (!account) return false;
+  return canRefreshPoolAccountFromSet(account, set);
 }
 
 export function formatAnthropicAccountOrdinal(accountId: string): string {
@@ -593,24 +724,34 @@ export function anthropicSessionKeyFromParts(input: {
   promptCacheKeyIsSharedCohort?: boolean;
 }): string | null {
   const preferred = (
-    input.clientThreadId
-    ?? input.sessionIdHeader
-    ?? input.threadIdHeader
-    ?? ""
+    input.clientThreadId ??
+    input.sessionIdHeader ??
+    input.threadIdHeader ??
+    ""
   ).trim();
   if (preferred) {
-    return preferred.length <= 128 ? preferred : createHash("sha256").update(preferred).digest("hex");
+    return preferred.length <= 128
+      ? preferred
+      : createHash("sha256").update(preferred).digest("hex");
   }
   if (input.promptCacheKeyIsSharedCohort) return null;
   const cacheKey = input.promptCacheKey?.trim() ?? "";
   if (!cacheKey) return null;
-  return cacheKey.length <= 128 ? cacheKey : createHash("sha256").update(cacheKey).digest("hex");
+  return cacheKey.length <= 128
+    ? cacheKey
+    : createHash("sha256").update(cacheKey).digest("hex");
 }
 
-registerRuntimeHealthHydrator(PROVIDER, record => {
-  if (record.kind !== "cooldown" || record.scope || typeof record.until !== "number") return;
+registerRuntimeHealthHydrator(PROVIDER, (record) => {
+  if (
+    record.kind !== "cooldown" ||
+    record.scope ||
+    typeof record.until !== "number"
+  )
+    return;
   hydrateAnthropicAccountHealth(record.accountId, {
     cooldownUntil: record.until,
-    cooldownSource: record.cooldownSource === "retry-after" ? "retry-after" : "default",
+    cooldownSource:
+      record.cooldownSource === "retry-after" ? "retry-after" : "default",
   });
 });

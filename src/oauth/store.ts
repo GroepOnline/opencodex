@@ -17,9 +17,27 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { stableSha256Hex } from "../lib/stable-fingerprint";
-import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { getConfigDir, atomicWriteFile, backupInvalidConfig, hardenConfigDir, hardenExistingSecret } from "../config";
+import {
+  getConfigDir,
+  atomicWriteFile,
+  backupInvalidConfig,
+  hardenConfigDir,
+  hardenExistingSecret,
+} from "../config";
 import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { validateCopilotApiBaseUrl } from "./github-copilot";
 import {
@@ -28,7 +46,12 @@ import {
   shouldAutoDisableExpiredAccount,
   shouldDemoteExpiryDisabledActiveAccount,
 } from "./account-expiry";
-import type { OAuthCredentialSource, OAuthCredentials, ProviderAccount, ProviderAccountSet } from "./types";
+import type {
+  OAuthCredentialSource,
+  OAuthCredentials,
+  ProviderAccount,
+  ProviderAccountSet,
+} from "./types";
 
 type AuthStore = Record<string, ProviderAccountSet>;
 
@@ -38,16 +61,37 @@ const SINGLE_SLOT_PROVIDERS = new Set(["chatgpt"]);
 export function getAuthStorePath(): string {
   return join(getConfigDir(), "auth.json");
 }
-export function getAuthStoreLockPath(): string { return join(getConfigDir(), "auth.store.lock"); }
-export function getAuthRefreshIntentLockPath(provider: string, accountId: string): string {
-  const safeProvider = provider.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const accountHash = createHash("sha256").update(accountId).digest("hex").slice(0, 24);
-  return join(getConfigDir(), `auth.refresh.${safeProvider}.${accountHash}.lock`);
+export function getAuthStoreLockPath(): string {
+  return join(getConfigDir(), "auth.store.lock");
 }
-export function getAuthRefreshIntentPath(provider: string, accountId: string): string {
+export function getAuthRefreshIntentLockPath(
+  provider: string,
+  accountId: string,
+): string {
+  const safeProvider = provider.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const accountHash = createHash("sha256")
+    .update(accountId)
+    .digest("hex")
+    .slice(0, 24);
+  return join(
+    getConfigDir(),
+    `auth.refresh.${safeProvider}.${accountHash}.lock`,
+  );
+}
+export function getAuthRefreshIntentPath(
+  provider: string,
+  accountId: string,
+): string {
   return `${getAuthRefreshIntentLockPath(provider, accountId)}.json`;
 }
-export interface OAuthRefreshIntent { version: 1; provider: string; accountId: string; generation: string; createdAt: number; uncertain?: true }
+export interface OAuthRefreshIntent {
+  version: 1;
+  provider: string;
+  accountId: string;
+  generation: string;
+  createdAt: number;
+  uncertain?: true;
+}
 function parseOAuthRefreshIntent(
   provider: string,
   accountId: string,
@@ -55,71 +99,277 @@ function parseOAuthRefreshIntent(
 ): OAuthRefreshIntent {
   const value = JSON.parse(raw) as Partial<OAuthRefreshIntent>;
   if (
-    value.version !== 1
-    || value.provider !== provider
-    || value.accountId !== accountId
-    || typeof value.generation !== "string"
-    || typeof value.createdAt !== "number"
+    value.version !== 1 ||
+    value.provider !== provider ||
+    value.accountId !== accountId ||
+    typeof value.generation !== "string" ||
+    typeof value.createdAt !== "number"
   ) {
-    return { version: 1, provider, accountId, generation: "", createdAt: 0, uncertain: true };
+    return {
+      version: 1,
+      provider,
+      accountId,
+      generation: "",
+      createdAt: 0,
+      uncertain: true,
+    };
   }
   return value as OAuthRefreshIntent;
 }
 
-export function readOAuthRefreshIntent(provider: string, accountId: string): OAuthRefreshIntent | undefined {
+export function readOAuthRefreshIntent(
+  provider: string,
+  accountId: string,
+): OAuthRefreshIntent | undefined {
   const path = getAuthRefreshIntentPath(provider, accountId);
   try {
     hardenConfigDir();
     hardenExistingSecret(path);
-    return parseOAuthRefreshIntent(provider, accountId, readFileSync(path, "utf8"));
+    return parseOAuthRefreshIntent(
+      provider,
+      accountId,
+      readFileSync(path, "utf8"),
+    );
   } catch (error) {
     if (errorCode(error) === "ENOENT") return undefined;
-    return { version: 1, provider, accountId, generation: "", createdAt: 0, uncertain: true };
+    return {
+      version: 1,
+      provider,
+      accountId,
+      generation: "",
+      createdAt: 0,
+      uncertain: true,
+    };
   }
 }
 
 /** Observe-only intent read for diagnostics: no chmod/ACL hardening. */
-export function peekOAuthRefreshIntent(provider: string, accountId: string): OAuthRefreshIntent | undefined {
+export function peekOAuthRefreshIntent(
+  provider: string,
+  accountId: string,
+): OAuthRefreshIntent | undefined {
   const path = getAuthRefreshIntentPath(provider, accountId);
   try {
-    return parseOAuthRefreshIntent(provider, accountId, readFileSync(path, "utf8"));
+    return parseOAuthRefreshIntent(
+      provider,
+      accountId,
+      readFileSync(path, "utf8"),
+    );
   } catch (error) {
     if (errorCode(error) === "ENOENT") return undefined;
-    return { version: 1, provider, accountId, generation: "", createdAt: 0, uncertain: true };
+    return {
+      version: 1,
+      provider,
+      accountId,
+      generation: "",
+      createdAt: 0,
+      uncertain: true,
+    };
   }
 }
-export function writeOAuthRefreshIntent(provider: string, accountId: string, generation: string, createdAt = Date.now()): void {
+export function writeOAuthRefreshIntent(
+  provider: string,
+  accountId: string,
+  generation: string,
+  createdAt = Date.now(),
+): void {
   const dir = getConfigDir();
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   hardenConfigDir();
-  const intent: OAuthRefreshIntent = { version: 1, provider, accountId, generation, createdAt };
-  atomicWriteFile(getAuthRefreshIntentPath(provider, accountId), `${JSON.stringify(intent)}\n`);
+  const intent: OAuthRefreshIntent = {
+    version: 1,
+    provider,
+    accountId,
+    generation,
+    createdAt,
+  };
+  atomicWriteFile(
+    getAuthRefreshIntentPath(provider, accountId),
+    `${JSON.stringify(intent)}\n`,
+  );
 }
-export function clearOAuthRefreshIntent(provider: string, accountId: string, generation: string): boolean {
+export function clearOAuthRefreshIntent(
+  provider: string,
+  accountId: string,
+  generation: string,
+): boolean {
   const current = readOAuthRefreshIntent(provider, accountId);
   if (!current || current.generation !== generation) return false;
-  try { unlinkSync(getAuthRefreshIntentPath(provider, accountId)); return true; }
-  catch (error) { if (errorCode(error) === "ENOENT") return false; throw error; }
+  try {
+    unlinkSync(getAuthRefreshIntentPath(provider, accountId));
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return false;
+    throw error;
+  }
 }
 export function credentialGeneration(cred: OAuthCredentials): string {
-  return createHash("sha256").update(JSON.stringify([cred.refresh, cred.access, cred.expires])).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify([cred.refresh, cred.access, cred.expires]))
+    .digest("hex");
 }
 
-function loadAuthStoreInternal(): { store: AuthStore; hadLegacy: boolean } {
+interface AuthStoreStatFingerprint {
+  dev: number;
+  ino: number;
+  size: number;
+  mtimeMs: number;
+  ctimeMs: number;
+}
+
+interface AuthStoreCacheEntry {
+  path: string;
+  fingerprint: AuthStoreStatFingerprint;
+  store: AuthStore;
+  hadLegacy: boolean;
+}
+
+let authStoreCache: AuthStoreCacheEntry | null = null;
+
+function cloneCredential(cred: OAuthCredentials): OAuthCredentials {
+  return {
+    ...cred,
+    ...(cred.kiro ? { kiro: { ...cred.kiro } } : {}),
+  };
+}
+
+function cloneProviderAccount(account: ProviderAccount): ProviderAccount {
+  return {
+    ...account,
+    credential: cloneCredential(account.credential),
+  };
+}
+
+function cloneProviderAccountSet(set: ProviderAccountSet): ProviderAccountSet {
+  return {
+    activeAccountId: set.activeAccountId,
+    accounts: set.accounts.map(cloneProviderAccount),
+  };
+}
+
+function cloneAuthStore(store: AuthStore): AuthStore {
+  const cloned: AuthStore = {};
+  for (const [provider, set] of Object.entries(store)) {
+    cloned[provider] = cloneProviderAccountSet(set);
+  }
+  return cloned;
+}
+
+function readStatFingerprint(path: string): AuthStoreStatFingerprint | null {
+  try {
+    const stat = statSync(path);
+    return {
+      dev: stat.dev,
+      ino: stat.ino,
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+    };
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
+function sameStatFingerprint(
+  a: AuthStoreStatFingerprint,
+  b: AuthStoreStatFingerprint,
+): boolean {
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.size === b.size &&
+    a.mtimeMs === b.mtimeMs &&
+    a.ctimeMs === b.ctimeMs
+  );
+}
+
+function updateAuthStoreCacheAfterPersist(
+  path: string,
+  store: AuthStore,
+): void {
+  try {
+    const fingerprint = readStatFingerprint(path);
+    if (!fingerprint) {
+      authStoreCache = null;
+      return;
+    }
+    const normalized = normalizeAuthStore(store);
+    authStoreCache = {
+      path,
+      fingerprint,
+      store: normalized.store,
+      hadLegacy: false,
+    };
+  } catch {
+    authStoreCache = null;
+  }
+}
+
+function loadAuthStoreInternal(options?: { bypassCache?: boolean }): {
+  store: AuthStore;
+  hadLegacy: boolean;
+} {
+  const bypassCache = options?.bypassCache === true;
   const path = getAuthStorePath();
+
+  if (!bypassCache && authStoreCache && authStoreCache.path === path) {
+    try {
+      const current = readStatFingerprint(path);
+      if (current && sameStatFingerprint(authStoreCache.fingerprint, current)) {
+        return {
+          store: authStoreCache.store,
+          hadLegacy: authStoreCache.hadLegacy,
+        };
+      }
+      if (!current) {
+        authStoreCache = null;
+        hardenConfigDir();
+        return { store: {}, hadLegacy: false };
+      }
+    } catch {
+      authStoreCache = null;
+    }
+  }
+
   hardenConfigDir();
   hardenExistingSecret(path);
-  if (!existsSync(path)) return { store: {}, hadLegacy: false };
+
+  let current: AuthStoreStatFingerprint | null;
   try {
-    return normalizeAuthStore(JSON.parse(readFileSync(path, "utf-8")));
+    current = readStatFingerprint(path);
   } catch {
+    if (!bypassCache || authStoreCache?.path === path) authStoreCache = null;
+    return { store: {}, hadLegacy: false };
+  }
+  if (!current) {
+    if (!bypassCache || authStoreCache?.path === path) authStoreCache = null;
+    return { store: {}, hadLegacy: false };
+  }
+
+  try {
+    const normalized = normalizeAuthStore(
+      JSON.parse(readFileSync(path, "utf-8")),
+    );
+    if (!bypassCache) {
+      authStoreCache = {
+        path,
+        fingerprint: current,
+        store: normalized.store,
+        hadLegacy: normalized.hadLegacy,
+      };
+    }
+    return normalized;
+  } catch {
+    authStoreCache = null;
     backupInvalidConfig(path);
     return { store: {}, hadLegacy: false };
   }
 }
 
 export function loadAuthStore(): AuthStore {
-  return loadAuthStoreInternal().store;
+  return cloneAuthStore(loadAuthStoreInternal().store);
 }
 
 /**
@@ -141,30 +391,201 @@ function persist(store: AuthStore): void {
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
   } else {
-    try { chmodSync(dir, 0o700); } catch { /* best-effort on existing dir */ }
+    try {
+      chmodSync(dir, 0o700);
+    } catch {
+      /* best-effort on existing dir */
+    }
   }
   hardenConfigDir();
-  atomicWriteFile(getAuthStorePath(), JSON.stringify(store, null, 2) + "\n");
+  const path = getAuthStorePath();
+  atomicWriteFile(path, JSON.stringify(store, null, 2) + "\n");
+  hardenExistingSecret(path);
+  updateAuthStoreCacheAfterPersist(path, store);
 }
 
-export class OAuthFileLockError extends Error { readonly code = "OAUTH_FILE_LOCK_UNAVAILABLE"; constructor(message: string, options?: { cause?: unknown }) { super(message, options); this.name = "OAuthFileLockError"; } }
-interface LockSnapshot { bytes: string; dev: number; ino: number; mtimeMs: number; size: number }
-export interface OAuthFileLockOptions { path: string; waitTimeoutMs?: number; staleAfterMs?: number; pollMinMs?: number; pollMaxMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number; random?: () => number; beforeStaleUnlink?: () => void; beforeReleaseUnlink?: () => void; beforeFailedCreateUnlink?: () => void; writeMetadata?: (fd: number, bytes: string) => void }
-export interface OAuthFileLockGuard { readonly ownerId: string; release(): void }
-function errorCode(error: unknown): string | undefined { return error && typeof error === "object" && "code" in error ? String((error as { code?: unknown }).code) : undefined; }
-function snapshot(path: string): LockSnapshot { const bytes = readFileSync(path, "utf8"); const s = statSync(path); return { bytes, dev:s.dev, ino:s.ino, mtimeMs:s.mtimeMs, size:s.size }; }
-function sameSnapshot(a: LockSnapshot,b: LockSnapshot): boolean { return a.bytes===b.bytes&&a.dev===b.dev&&a.ino===b.ino&&a.mtimeMs===b.mtimeMs&&a.size===b.size; }
-function sameFd(a: LockSnapshot,b: ReturnType<typeof fstatSync>): boolean { return a.dev===b.dev&&a.ino===b.ino&&a.mtimeMs===b.mtimeMs&&a.size===b.size; }
-export function createOAuthFileLock(options: OAuthFileLockOptions): { acquire(): Promise<OAuthFileLockGuard> } {
- const wait=options.waitTimeoutMs??5000, stale=options.staleAfterMs??120000, min=options.pollMinMs??25,max=options.pollMaxMs??100,sleep=options.sleep??(ms=>Bun.sleep(ms)),now=options.now??Date.now,random=options.random??Math.random,write=options.writeMetadata??((fd,b)=>writeFileSync(fd,b,"utf8"));
- if(wait<0||stale<=0||min<0||max<min) throw new OAuthFileLockError("Invalid OAuth file-lock timing options");
- return { async acquire() { hardenConfigDir(); recordOwnedConfigPath(getConfigDir(),options.path); if(!existsSync(getConfigDir())) mkdirSync(getConfigDir(),{recursive:true,mode:0o700}); const ownerId=randomUUID(),started=now(); for(;;){ let fd:number|undefined; try { fd=openSync(options.path,"wx",0o600); const bytes=`${JSON.stringify({version:1,ownerId,pid:process.pid,createdAt:now()})}\n`; write(fd,bytes); const fs=fstatSync(fd); closeSync(fd); fd=undefined; const owned=snapshot(options.path); if(owned.bytes!==bytes||!sameFd(owned,fs)) throw new OAuthFileLockError("OAuth lock changed during creation"); let released=false; return {ownerId,release(){if(released)return;released=true;try{const a=snapshot(options.path);if(!sameSnapshot(owned,a))return;options.beforeReleaseUnlink?.();const b=snapshot(options.path);if(sameSnapshot(owned,b))unlinkSync(options.path);}catch(e){if(errorCode(e)!=="ENOENT")console.warn(`[oauth] lock release failed: ${e instanceof Error?e.message:String(e)}`);}}}; } catch(e) { if(fd!==undefined){let fs;try{fs=fstatSync(fd);}catch{}try{closeSync(fd);}catch{}if(fs)try{const a=snapshot(options.path);if(sameFd(a,fs)){options.beforeFailedCreateUnlink?.();const b=snapshot(options.path);if(sameSnapshot(a,b)&&sameFd(b,fs))unlinkSync(options.path);}}catch{}} if(errorCode(e)!=="EEXIST")throw e instanceof OAuthFileLockError?e:new OAuthFileLockError("Could not create OAuth file lock",{cause:e}); }
- try{const a=snapshot(options.path);let created=a.mtimeMs;try{const p=JSON.parse(a.bytes);if(typeof p.createdAt==="number")created=Math.max(created,p.createdAt);}catch{}if(now()-created>stale){options.beforeStaleUnlink?.();const b=snapshot(options.path);if(sameSnapshot(a,b))unlinkSync(options.path);continue;}}catch(e){if(errorCode(e)==="ENOENT")continue;throw new OAuthFileLockError("Could not inspect OAuth file lock",{cause:e});} const elapsed=now()-started;if(elapsed>=wait)throw new OAuthFileLockError(`Timed out after ${wait}ms waiting for OAuth file lock`);await sleep(Math.min(wait-elapsed,min+Math.floor(random()*(max-min+1)))); } } };
+export class OAuthFileLockError extends Error {
+  readonly code = "OAUTH_FILE_LOCK_UNAVAILABLE";
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "OAuthFileLockError";
+  }
+}
+interface LockSnapshot {
+  bytes: string;
+  dev: number;
+  ino: number;
+  mtimeMs: number;
+  size: number;
+}
+export interface OAuthFileLockOptions {
+  path: string;
+  waitTimeoutMs?: number;
+  staleAfterMs?: number;
+  pollMinMs?: number;
+  pollMaxMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  random?: () => number;
+  beforeStaleUnlink?: () => void;
+  beforeReleaseUnlink?: () => void;
+  beforeFailedCreateUnlink?: () => void;
+  writeMetadata?: (fd: number, bytes: string) => void;
+}
+export interface OAuthFileLockGuard {
+  readonly ownerId: string;
+  release(): void;
+}
+function errorCode(error: unknown): string | undefined {
+  return error && typeof error === "object" && "code" in error
+    ? String((error as { code?: unknown }).code)
+    : undefined;
+}
+function snapshot(path: string): LockSnapshot {
+  const bytes = readFileSync(path, "utf8");
+  const s = statSync(path);
+  return { bytes, dev: s.dev, ino: s.ino, mtimeMs: s.mtimeMs, size: s.size };
+}
+function sameSnapshot(a: LockSnapshot, b: LockSnapshot): boolean {
+  return (
+    a.bytes === b.bytes &&
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.mtimeMs === b.mtimeMs &&
+    a.size === b.size
+  );
+}
+function sameFd(a: LockSnapshot, b: ReturnType<typeof fstatSync>): boolean {
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.mtimeMs === b.mtimeMs &&
+    a.size === b.size
+  );
+}
+export function createOAuthFileLock(options: OAuthFileLockOptions): {
+  acquire(): Promise<OAuthFileLockGuard>;
+} {
+  const wait = options.waitTimeoutMs ?? 5000,
+    stale = options.staleAfterMs ?? 120000,
+    min = options.pollMinMs ?? 25,
+    max = options.pollMaxMs ?? 100,
+    sleep = options.sleep ?? ((ms) => Bun.sleep(ms)),
+    now = options.now ?? Date.now,
+    random = options.random ?? Math.random,
+    write = options.writeMetadata ?? ((fd, b) => writeFileSync(fd, b, "utf8"));
+  if (wait < 0 || stale <= 0 || min < 0 || max < min)
+    throw new OAuthFileLockError("Invalid OAuth file-lock timing options");
+  return {
+    async acquire() {
+      hardenConfigDir();
+      recordOwnedConfigPath(getConfigDir(), options.path);
+      if (!existsSync(getConfigDir()))
+        mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
+      const ownerId = randomUUID(),
+        started = now();
+      for (;;) {
+        let fd: number | undefined;
+        try {
+          fd = openSync(options.path, "wx", 0o600);
+          const bytes = `${JSON.stringify({ version: 1, ownerId, pid: process.pid, createdAt: now() })}\n`;
+          write(fd, bytes);
+          const fs = fstatSync(fd);
+          closeSync(fd);
+          fd = undefined;
+          const owned = snapshot(options.path);
+          if (owned.bytes !== bytes || !sameFd(owned, fs))
+            throw new OAuthFileLockError("OAuth lock changed during creation");
+          let released = false;
+          return {
+            ownerId,
+            release() {
+              if (released) return;
+              released = true;
+              try {
+                const a = snapshot(options.path);
+                if (!sameSnapshot(owned, a)) return;
+                options.beforeReleaseUnlink?.();
+                const b = snapshot(options.path);
+                if (sameSnapshot(owned, b)) unlinkSync(options.path);
+              } catch (e) {
+                if (errorCode(e) !== "ENOENT")
+                  console.warn(
+                    `[oauth] lock release failed: ${e instanceof Error ? e.message : String(e)}`,
+                  );
+              }
+            },
+          };
+        } catch (e) {
+          if (fd !== undefined) {
+            let fs;
+            try {
+              fs = fstatSync(fd);
+            } catch {}
+            try {
+              closeSync(fd);
+            } catch {}
+            if (fs)
+              try {
+                const a = snapshot(options.path);
+                if (sameFd(a, fs)) {
+                  options.beforeFailedCreateUnlink?.();
+                  const b = snapshot(options.path);
+                  if (sameSnapshot(a, b) && sameFd(b, fs))
+                    unlinkSync(options.path);
+                }
+              } catch {}
+          }
+          if (errorCode(e) !== "EEXIST")
+            throw e instanceof OAuthFileLockError
+              ? e
+              : new OAuthFileLockError("Could not create OAuth file lock", {
+                  cause: e,
+                });
+        }
+        try {
+          const a = snapshot(options.path);
+          let created = a.mtimeMs;
+          try {
+            const p = JSON.parse(a.bytes);
+            if (typeof p.createdAt === "number")
+              created = Math.max(created, p.createdAt);
+          } catch {}
+          if (now() - created > stale) {
+            options.beforeStaleUnlink?.();
+            const b = snapshot(options.path);
+            if (sameSnapshot(a, b)) unlinkSync(options.path);
+            continue;
+          }
+        } catch (e) {
+          if (errorCode(e) === "ENOENT") continue;
+          throw new OAuthFileLockError("Could not inspect OAuth file lock", {
+            cause: e,
+          });
+        }
+        const elapsed = now() - started;
+        if (elapsed >= wait)
+          throw new OAuthFileLockError(
+            `Timed out after ${wait}ms waiting for OAuth file lock`,
+          );
+        await sleep(
+          Math.min(
+            wait - elapsed,
+            min + Math.floor(random() * (max - min + 1)),
+          ),
+        );
+      }
+    },
+  };
 }
 /** Wait long enough for slow IdP refreshes (e.g. Cursor 15s × 3 attempts) before timing out. */
 export const OAUTH_REFRESH_LOCK_WAIT_MS = 60_000;
 
-export function createOAuthRefreshIntentLock(provider:string,accountId:string,overrides:Partial<OAuthFileLockOptions>={}) {
+export function createOAuthRefreshIntentLock(
+  provider: string,
+  accountId: string,
+  overrides: Partial<OAuthFileLockOptions> = {},
+) {
   return createOAuthFileLock({
     path: getAuthRefreshIntentLockPath(provider, accountId),
     staleAfterMs: 120000,
@@ -185,18 +606,34 @@ function backupLegacyOnce(): void {
   if (!existsSync(path) || existsSync(backup)) return;
   try {
     copyFileSync(path, backup);
-    try { chmodSync(backup, 0o600); } catch { /* best-effort */ }
-  } catch { /* best-effort */ }
+    try {
+      chmodSync(backup, 0o600);
+    } catch {
+      /* best-effort */
+    }
+  } catch {
+    /* best-effort */
+  }
 }
 
 function isCredentialSource(value: unknown): value is OAuthCredentialSource {
-  return value === "oauth" || value === "local-cli" || value === "credential-file" || value === "environment" || value === "manual";
+  return (
+    value === "oauth" ||
+    value === "local-cli" ||
+    value === "credential-file" ||
+    value === "environment" ||
+    value === "manual"
+  );
 }
 
 function normalizeCredential(cred: unknown): OAuthCredentials | null {
   if (!cred || typeof cred !== "object") return null;
   const candidate = cred as Partial<OAuthCredentials>;
-  if (typeof candidate.access !== "string" || typeof candidate.refresh !== "string" || typeof candidate.expires !== "number") {
+  if (
+    typeof candidate.access !== "string" ||
+    typeof candidate.refresh !== "string" ||
+    typeof candidate.expires !== "number"
+  ) {
     return null;
   }
   const normalized: OAuthCredentials = {
@@ -204,11 +641,18 @@ function normalizeCredential(cred: unknown): OAuthCredentials | null {
     refresh: candidate.refresh,
     expires: candidate.expires,
   };
-  if (typeof candidate.email === "string" && candidate.email.length > 0) normalized.email = candidate.email;
-  if (typeof candidate.accountId === "string" && candidate.accountId.length > 0) normalized.accountId = candidate.accountId;
-  if (isCredentialSource(candidate.source)) normalized.source = candidate.source;
-  if (typeof candidate.projectId === "string" && candidate.projectId.length > 0) normalized.projectId = candidate.projectId;
-  if (typeof candidate.apiBaseUrl === "string" && candidate.apiBaseUrl.length > 0) {
+  if (typeof candidate.email === "string" && candidate.email.length > 0)
+    normalized.email = candidate.email;
+  if (typeof candidate.accountId === "string" && candidate.accountId.length > 0)
+    normalized.accountId = candidate.accountId;
+  if (isCredentialSource(candidate.source))
+    normalized.source = candidate.source;
+  if (typeof candidate.projectId === "string" && candidate.projectId.length > 0)
+    normalized.projectId = candidate.projectId;
+  if (
+    typeof candidate.apiBaseUrl === "string" &&
+    candidate.apiBaseUrl.length > 0
+  ) {
     // Persist only allowlisted Copilot origins; drop anything else so auth.json cannot
     // become an SSRF springboard across reloads.
     const validated = validateCopilotApiBaseUrl(candidate.apiBaseUrl);
@@ -219,7 +663,11 @@ function normalizeCredential(cred: unknown): OAuthCredentials | null {
     const clean = (value: unknown, max: number): string | undefined => {
       if (typeof value !== "string") return undefined;
       const trimmed = value.trim();
-      return trimmed && trimmed.length <= max && !/[\x00-\x1f\x7f]/.test(trimmed) ? trimmed : undefined;
+      return trimmed &&
+        trimmed.length <= max &&
+        !/[\x00-\x1f\x7f]/.test(trimmed)
+        ? trimmed
+        : undefined;
     };
     const profileArn = clean(kiro.profileArn, 1024);
     const ssoRegion = clean(kiro.ssoRegion, 64);
@@ -251,12 +699,15 @@ function newAccountId(cred: OAuthCredentials): string {
   return stableSha256Hex(identity).slice(0, 8);
 }
 
-function persistAccountMeta(account: ProviderAccount): Omit<ProviderAccount, "id" | "credential"> {
+function persistAccountMeta(
+  account: ProviderAccount,
+): Omit<ProviderAccount, "id" | "credential"> {
   return {
     ...(account.alias ? { alias: account.alias } : {}),
     ...(account.needsReauth ? { needsReauth: true } : {}),
     ...(account.addedAt !== undefined ? { addedAt: account.addedAt } : {}),
-    ...(typeof account.accountExpiresAt === "number" && Number.isFinite(account.accountExpiresAt)
+    ...(typeof account.accountExpiresAt === "number" &&
+    Number.isFinite(account.accountExpiresAt)
       ? { accountExpiresAt: account.accountExpiresAt }
       : {}),
     ...(account.autoDisableOnExpiry ? { autoDisableOnExpiry: true } : {}),
@@ -267,41 +718,66 @@ function persistAccountMeta(account: ProviderAccount): Omit<ProviderAccount, "id
 function normalizeAccount(value: unknown): ProviderAccount | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<ProviderAccount>;
-  if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
+  if (typeof candidate.id !== "string" || candidate.id.length === 0)
+    return null;
   const credential = normalizeCredential(candidate.credential);
   if (!credential) return null;
   const account: ProviderAccount = { id: candidate.id, credential };
-  if (typeof candidate.alias === "string" && candidate.alias.trim()) account.alias = candidate.alias.trim();
+  if (typeof candidate.alias === "string" && candidate.alias.trim())
+    account.alias = candidate.alias.trim();
   if (candidate.needsReauth === true) account.needsReauth = true;
-  if (typeof candidate.addedAt === "number" && Number.isFinite(candidate.addedAt)) account.addedAt = candidate.addedAt;
-  if (typeof candidate.accountExpiresAt === "number" && Number.isFinite(candidate.accountExpiresAt)) {
+  if (
+    typeof candidate.addedAt === "number" &&
+    Number.isFinite(candidate.addedAt)
+  )
+    account.addedAt = candidate.addedAt;
+  if (
+    typeof candidate.accountExpiresAt === "number" &&
+    Number.isFinite(candidate.accountExpiresAt)
+  ) {
     account.accountExpiresAt = candidate.accountExpiresAt;
   }
-  if (candidate.autoDisableOnExpiry === true) account.autoDisableOnExpiry = true;
+  if (candidate.autoDisableOnExpiry === true)
+    account.autoDisableOnExpiry = true;
   if (candidate.disabledByExpiry === true) account.disabledByExpiry = true;
   return account;
 }
 
-function normalizeAccountSet(raw: unknown): { set: ProviderAccountSet | null; wasLegacy: boolean } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { set: null, wasLegacy: false };
+function normalizeAccountSet(raw: unknown): {
+  set: ProviderAccountSet | null;
+  wasLegacy: boolean;
+} {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return { set: null, wasLegacy: false };
   const candidate = raw as Partial<ProviderAccountSet>;
   if (Array.isArray(candidate.accounts)) {
-    const accounts = candidate.accounts.map(normalizeAccount).filter((a): a is ProviderAccount => a !== null);
+    const accounts = candidate.accounts
+      .map(normalizeAccount)
+      .filter((a): a is ProviderAccount => a !== null);
     if (accounts.length === 0) return { set: null, wasLegacy: false };
-    const active = typeof candidate.activeAccountId === "string" && accounts.some(a => a.id === candidate.activeAccountId)
-      ? candidate.activeAccountId
-      : accounts[0]!.id;
+    const active =
+      typeof candidate.activeAccountId === "string" &&
+      accounts.some((a) => a.id === candidate.activeAccountId)
+        ? candidate.activeAccountId
+        : accounts[0]!.id;
     return { set: { activeAccountId: active, accounts }, wasLegacy: false };
   }
   // Legacy single-credential value.
   const cred = normalizeCredential(raw);
   if (!cred) return { set: null, wasLegacy: false };
   const id = newAccountId(cred);
-  return { set: { activeAccountId: id, accounts: [{ id, credential: cred }] }, wasLegacy: true };
+  return {
+    set: { activeAccountId: id, accounts: [{ id, credential: cred }] },
+    wasLegacy: true,
+  };
 }
 
-function normalizeAuthStore(raw: unknown): { store: AuthStore; hadLegacy: boolean } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { store: {}, hadLegacy: false };
+function normalizeAuthStore(raw: unknown): {
+  store: AuthStore;
+  hadLegacy: boolean;
+} {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return { store: {}, hadLegacy: false };
   const normalized: AuthStore = {};
   let hadLegacy = false;
   for (const [provider, value] of Object.entries(raw)) {
@@ -318,21 +794,42 @@ function normalizeAuthStore(raw: unknown): { store: AuthStore; hadLegacy: boolea
  * active-account switch (lost update). Cross-process races are accepted (single proxy).
  */
 let mutationTail: Promise<void> = Promise.resolve();
-function serializeMutation<T>(work:()=>Promise<T>):Promise<T>{const result=mutationTail.then(work,work);mutationTail=result.then(()=>undefined,()=>undefined);return result;}
-export function mutateStore<T>(fn:(store:AuthStore)=>T|Promise<T>):Promise<T>{return serializeMutation(async()=>{const guard=await createOAuthFileLock({path:getAuthStoreLockPath(),staleAfterMs:30000}).acquire();try{
-    const { store, hadLegacy } = loadAuthStoreInternal();
-    if (hadLegacy) backupLegacyOnce();
-    const result = await fn(store);
-    persist(store);
-    return result;
-  }finally{guard.release();}});
+function serializeMutation<T>(work: () => Promise<T>): Promise<T> {
+  const result = mutationTail.then(work, work);
+  mutationTail = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+export function mutateStore<T>(
+  fn: (store: AuthStore) => T | Promise<T>,
+): Promise<T> {
+  return serializeMutation(async () => {
+    const guard = await createOAuthFileLock({
+      path: getAuthStoreLockPath(),
+      staleAfterMs: 30000,
+    }).acquire();
+    try {
+      const { store, hadLegacy } = loadAuthStoreInternal({ bypassCache: true });
+      if (hadLegacy) backupLegacyOnce();
+      const result = await fn(store);
+      persist(store);
+      return result;
+    } finally {
+      guard.release();
+    }
+  });
 }
 
 /** The ACTIVE account's credential for a provider (what requests should use). */
 export function getCredential(provider: string): OAuthCredentials | null {
-  const set = loadAuthStore()[provider];
+  const set = loadAuthStoreInternal().store[provider];
   if (!set) return null;
-  return set.accounts.find(a => a.id === set.activeAccountId)?.credential ?? null;
+  const cred = set.accounts.find(
+    (a) => a.id === set.activeAccountId,
+  )?.credential;
+  return cred ? cloneCredential(cred) : null;
 }
 
 /**
@@ -348,16 +845,21 @@ export async function saveCredential(
 ): Promise<void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  await mutateStore(store => {
+  await mutateStore((store) => {
     const set = store[provider];
     const identity = safe.accountId ?? safe.email;
     if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
       const id = newAccountId(safe);
-      store[provider] = { activeAccountId: id, accounts: [{ id, credential: safe, addedAt: Date.now() }] };
+      store[provider] = {
+        activeAccountId: id,
+        accounts: [{ id, credential: safe, addedAt: Date.now() }],
+      };
       return;
     }
     if (identity) {
-      const existing = set.accounts.find(a => (a.credential.accountId ?? a.credential.email) === identity);
+      const existing = set.accounts.find(
+        (a) => (a.credential.accountId ?? a.credential.email) === identity,
+      );
       if (existing) {
         existing.credential = safe;
         delete existing.needsReauth;
@@ -368,8 +870,13 @@ export async function saveCredential(
       // SAME human re-logging in after the identity extraction shipped — upgrading the
       // active identity-less row in place prevents a stale duplicate that stays selectable
       // and would re-refresh into a second row with the same identity.
-      const active = set.accounts.find(a => a.id === set.activeAccountId);
-      if (!opts.preserveIdentityless && active && active.credential.accountId === undefined && active.credential.email === undefined) {
+      const active = set.accounts.find((a) => a.id === set.activeAccountId);
+      if (
+        !opts.preserveIdentityless &&
+        active &&
+        active.credential.accountId === undefined &&
+        active.credential.email === undefined
+      ) {
         active.credential = safe;
         delete active.needsReauth;
         return;
@@ -380,7 +887,7 @@ export async function saveCredential(
       return;
     }
     // No identity: replace the active slot in place (single-account semantics).
-    const active = set.accounts.find(a => a.id === set.activeAccountId);
+    const active = set.accounts.find((a) => a.id === set.activeAccountId);
     if (active) {
       active.credential = safe;
       delete active.needsReauth;
@@ -394,10 +901,10 @@ export async function saveCredential(
 
 /** Remove the ACTIVE account; remaining accounts promote the first one. */
 export async function removeCredential(provider: string): Promise<void> {
-  await mutateStore(store => {
+  await mutateStore((store) => {
     const set = store[provider];
     if (!set) return;
-    set.accounts = set.accounts.filter(a => a.id !== set.activeAccountId);
+    set.accounts = set.accounts.filter((a) => a.id !== set.activeAccountId);
     if (set.accounts.length === 0) {
       delete store[provider];
       return;
@@ -411,41 +918,60 @@ export async function removeCredential(provider: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export function getAccountSet(provider: string): ProviderAccountSet | null {
-  return loadAuthStore()[provider] ?? null;
+  const set = loadAuthStoreInternal().store[provider];
+  return set ? cloneProviderAccountSet(set) : null;
 }
 
 export function listAccounts(provider: string): ProviderAccount[] {
-  return loadAuthStore()[provider]?.accounts ?? [];
+  const set = loadAuthStoreInternal().store[provider];
+  return set ? set.accounts.map(cloneProviderAccount) : [];
 }
 
-export function getAccountCredential(provider: string, accountId: string): OAuthCredentials | null {
-  return loadAuthStore()[provider]?.accounts.find(a => a.id === accountId)?.credential ?? null;
+export function getAccountCredential(
+  provider: string,
+  accountId: string,
+): OAuthCredentials | null {
+  const cred = loadAuthStoreInternal().store[provider]?.accounts.find(
+    (a) => a.id === accountId,
+  )?.credential;
+  return cred ? cloneCredential(cred) : null;
 }
 
 /** Persist a refreshed credential for a SPECIFIC account without touching activeAccountId. */
-export async function saveAccountCredential(provider: string, accountId: string, cred: OAuthCredentials): Promise<void> {
+export async function saveAccountCredential(
+  provider: string,
+  accountId: string,
+  cred: OAuthCredentials,
+): Promise<void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  await mutateStore(store => {
-    const account = store[provider]?.accounts.find(a => a.id === accountId);
+  await mutateStore((store) => {
+    const account = store[provider]?.accounts.find((a) => a.id === accountId);
     if (!account) return;
     account.credential = safe;
     delete account.needsReauth;
   });
 }
 
-export async function setActiveAccount(provider: string, accountId: string): Promise<boolean> {
-  return await mutateStore(store => {
+export async function setActiveAccount(
+  provider: string,
+  accountId: string,
+): Promise<boolean> {
+  return await mutateStore((store) => {
     const set = store[provider];
-    if (!set || !set.accounts.some(a => a.id === accountId)) return false;
+    if (!set || !set.accounts.some((a) => a.id === accountId)) return false;
     set.activeAccountId = accountId;
     return true;
   });
 }
 
-export async function setAccountAlias(provider: string, accountId: string, alias: string | undefined): Promise<boolean> {
-  return await mutateStore(store => {
-    const account = store[provider]?.accounts.find(a => a.id === accountId);
+export async function setAccountAlias(
+  provider: string,
+  accountId: string,
+  alias: string | undefined,
+): Promise<boolean> {
+  return await mutateStore((store) => {
+    const account = store[provider]?.accounts.find((a) => a.id === accountId);
     if (!account) return false;
     if (alias) account.alias = alias;
     else delete account.alias;
@@ -456,25 +982,34 @@ export async function setAccountAlias(provider: string, accountId: string, alias
 export async function setAccountExpiryPolicy(
   provider: string,
   accountId: string,
-  patch: { accountExpiresAt?: number | null; autoDisableOnExpiry?: boolean | null },
+  patch: {
+    accountExpiresAt?: number | null;
+    autoDisableOnExpiry?: boolean | null;
+  },
   now = Date.now(),
 ): Promise<boolean> {
-  return await mutateStore(store => {
-    const account = store[provider]?.accounts.find(a => a.id === accountId);
+  return await mutateStore((store) => {
+    const account = store[provider]?.accounts.find((a) => a.id === accountId);
     if (!account) return false;
     if (patch.accountExpiresAt === null) delete account.accountExpiresAt;
-    else if (typeof patch.accountExpiresAt === "number" && Number.isFinite(patch.accountExpiresAt)) {
+    else if (
+      typeof patch.accountExpiresAt === "number" &&
+      Number.isFinite(patch.accountExpiresAt)
+    ) {
       account.accountExpiresAt = patch.accountExpiresAt;
     }
-    if (patch.autoDisableOnExpiry === null || patch.autoDisableOnExpiry === false) {
+    if (
+      patch.autoDisableOnExpiry === null ||
+      patch.autoDisableOnExpiry === false
+    ) {
       delete account.autoDisableOnExpiry;
     } else if (patch.autoDisableOnExpiry === true) {
       account.autoDisableOnExpiry = true;
     }
     if (
-      account.autoDisableOnExpiry !== true
-      || typeof account.accountExpiresAt !== "number"
-      || account.accountExpiresAt > now
+      account.autoDisableOnExpiry !== true ||
+      typeof account.accountExpiresAt !== "number" ||
+      account.accountExpiresAt > now
     ) {
       delete account.disabledByExpiry;
     }
@@ -486,7 +1021,9 @@ export async function setAccountExpiryPolicy(
 }
 
 /** Latch auto-disable on every expired opted-in seat. Returns how many accounts flipped. */
-export async function applyExpiredAccountDisables(now = Date.now()): Promise<number> {
+export async function applyExpiredAccountDisables(
+  now = Date.now(),
+): Promise<number> {
   const snapshot = loadAuthStore();
   let pending = 0;
   let needsDemote = false;
@@ -497,7 +1034,7 @@ export async function applyExpiredAccountDisables(now = Date.now()): Promise<num
     if (shouldDemoteExpiryDisabledActiveAccount(set, now)) needsDemote = true;
   }
   if (pending === 0 && !needsDemote) return 0;
-  return await mutateStore(store => {
+  return await mutateStore((store) => {
     let flipped = 0;
     for (const set of Object.values(store)) {
       for (const account of set.accounts) {
@@ -510,18 +1047,22 @@ export async function applyExpiredAccountDisables(now = Date.now()): Promise<num
 }
 
 /** Remove one account by id; active removal promotes the first remaining account. */
-export async function removeAccount(provider: string, accountId: string): Promise<boolean> {
-  return await mutateStore(store => {
+export async function removeAccount(
+  provider: string,
+  accountId: string,
+): Promise<boolean> {
+  return await mutateStore((store) => {
     const set = store[provider];
     if (!set) return false;
     const before = set.accounts.length;
-    set.accounts = set.accounts.filter(a => a.id !== accountId);
+    set.accounts = set.accounts.filter((a) => a.id !== accountId);
     if (set.accounts.length === before) return false;
     if (set.accounts.length === 0) {
       delete store[provider];
       return true;
     }
-    if (set.activeAccountId === accountId) set.activeAccountId = set.accounts[0]!.id;
+    if (set.activeAccountId === accountId)
+      set.activeAccountId = set.accounts[0]!.id;
     return true;
   });
 }
@@ -531,30 +1072,81 @@ export async function replaceProviderAccountSet(
   provider: string,
   set: ProviderAccountSet | null,
 ): Promise<void> {
-  await mutateStore(store => {
+  await mutateStore((store) => {
     if (!set || set.accounts.length === 0) {
       delete store[provider];
       return;
     }
     store[provider] = {
       activeAccountId: set.activeAccountId,
-      accounts: set.accounts.map(account => ({
+      accounts: set.accounts.map((account) => ({
         id: account.id,
-        credential: { ...account.credential, ...(account.credential.kiro ? { kiro: { ...account.credential.kiro } } : {}) },
+        credential: {
+          ...account.credential,
+          ...(account.credential.kiro
+            ? { kiro: { ...account.credential.kiro } }
+            : {}),
+        },
         ...persistAccountMeta(account),
       })),
     };
   });
 }
 
-export async function markAccountNeedsReauth(provider: string, accountId: string, needsReauth: boolean): Promise<void> {
-  await mutateStore(store => {
-    const account = store[provider]?.accounts.find(a => a.id === accountId);
+export async function markAccountNeedsReauth(
+  provider: string,
+  accountId: string,
+  needsReauth: boolean,
+): Promise<void> {
+  await mutateStore((store) => {
+    const account = store[provider]?.accounts.find((a) => a.id === accountId);
     if (!account) return;
     if (needsReauth) account.needsReauth = true;
     else delete account.needsReauth;
   });
 }
 
-export async function mergeAccountCredential(provider:string,accountId:string,credential:OAuthCredentials,opts:{expectedGeneration?:string;afterPrePersistRead?:()=>void|Promise<void>}={}):Promise<{superseded:false}|{superseded:true;stored:OAuthCredentials}>{const safe=normalizeCredential(credential);if(!safe)throw new Error("Refusing to persist invalid OAuth credential");return await mutateStore(async store=>{await opts.afterPrePersistRead?.();const account=store[provider]?.accounts.find(x=>x.id===accountId);if(!account)throw new Error(`OAuth account disappeared before persist: ${provider}`);if(opts.expectedGeneration!==undefined&&credentialGeneration(account.credential)!==opts.expectedGeneration)return{superseded:true,stored:account.credential};account.credential=safe;delete account.needsReauth;return{superseded:false};});}
-export async function markAccountNeedsReauthIfGeneration(provider:string,accountId:string,generation:string):Promise<boolean>{return await mutateStore(store=>{const account=store[provider]?.accounts.find(x=>x.id===accountId);if(!account?.credential||credentialGeneration(account.credential)!==generation)return false;account.needsReauth=true;return true;});}
+export async function mergeAccountCredential(
+  provider: string,
+  accountId: string,
+  credential: OAuthCredentials,
+  opts: {
+    expectedGeneration?: string;
+    afterPrePersistRead?: () => void | Promise<void>;
+  } = {},
+): Promise<
+  { superseded: false } | { superseded: true; stored: OAuthCredentials }
+> {
+  const safe = normalizeCredential(credential);
+  if (!safe) throw new Error("Refusing to persist invalid OAuth credential");
+  return await mutateStore(async (store) => {
+    await opts.afterPrePersistRead?.();
+    const account = store[provider]?.accounts.find((x) => x.id === accountId);
+    if (!account)
+      throw new Error(`OAuth account disappeared before persist: ${provider}`);
+    if (
+      opts.expectedGeneration !== undefined &&
+      credentialGeneration(account.credential) !== opts.expectedGeneration
+    )
+      return { superseded: true, stored: account.credential };
+    account.credential = safe;
+    delete account.needsReauth;
+    return { superseded: false };
+  });
+}
+export async function markAccountNeedsReauthIfGeneration(
+  provider: string,
+  accountId: string,
+  generation: string,
+): Promise<boolean> {
+  return await mutateStore((store) => {
+    const account = store[provider]?.accounts.find((x) => x.id === accountId);
+    if (
+      !account?.credential ||
+      credentialGeneration(account.credential) !== generation
+    )
+      return false;
+    account.needsReauth = true;
+    return true;
+  });
+}
