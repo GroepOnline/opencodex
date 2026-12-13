@@ -294,7 +294,12 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
   );
 
   const calls = readLoggedCalls(logPath);
-  rmSync(shimDir, { recursive: true, force: true });
+  rmSync(shimDir, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
   return { calls, result };
 }
 
