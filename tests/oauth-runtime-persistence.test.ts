@@ -4,7 +4,9 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -217,6 +219,34 @@ describe("OAuth runtime health persistence", () => {
       persistenceApplied: false,
     });
   });
+
+  test.skipIf(process.platform === "win32")(
+    "manual cooldown clear reports a dangling persistence parent symlink",
+    async () => {
+      const [firstId] = await seedAccounts("anthropic");
+      const target = join(home, "runtime-health-target");
+      const movedTarget = join(home, "runtime-health-target-moved");
+      const parentLink = join(home, "runtime-health-parent-link");
+      mkdirSync(target, { recursive: true });
+      symlinkSync(target, parentLink, "dir");
+      uninstallRuntimeHealthPersistence();
+      installRuntimeHealthPersistence(
+        join(parentLink, ACCOUNT_RUNTIME_HEALTH_FILENAME),
+      );
+      rotateAnthropicAccountOn429(
+        config("anthropic"),
+        firstId!,
+        "120",
+        "session",
+      );
+      renameSync(target, movedTarget);
+
+      expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+        cleared: true,
+        persistenceApplied: false,
+      });
+    },
+  );
 
   test("expired cooldowns are ignored on install", async () => {
     const [firstId] = await seedAccounts("anthropic");

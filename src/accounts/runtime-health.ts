@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -141,7 +142,14 @@ function writeRuntimeHealthState(): boolean {
     dropExpiredRecords();
     if (runtimeRecords.size === 0) {
       const parent = dirname(path);
-      if (existsSync(parent) && !statSync(parent).isDirectory()) {
+      let parentExists = true;
+      try {
+        lstatSync(parent);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        parentExists = false;
+      }
+      if (parentExists && !statSync(parent).isDirectory()) {
         throw new Error("runtime health parent is not a directory");
       }
       rmSync(path, { force: true });
