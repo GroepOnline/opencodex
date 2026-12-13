@@ -22,6 +22,7 @@ export interface RuntimeHealthRecord {
   until?: number;
   cooldownSource?: RuntimeCooldownSource;
   scope?: string;
+  identityHash?: string;
   updatedAt: number;
 }
 
@@ -51,9 +52,11 @@ function runtimeHealthKey(record: {
   accountId: string;
   kind: RuntimeHealthKind;
   scope?: string;
+  identityHash?: string;
 }): string {
   const base = `${record.provider}\0${record.accountId}\0${record.kind}`;
-  return record.scope ? `${base}\0${record.scope}` : base;
+  const scoped = record.scope ? `${base}\0${record.scope}` : base;
+  return record.identityHash ? `${scoped}\0${record.identityHash}` : scoped;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -78,6 +81,12 @@ function normalizeRecord(raw: unknown): RuntimeHealthRecord | null {
     (typeof candidate.scope !== "string" || candidate.scope.length === 0)
   )
     return null;
+  if (
+    candidate.identityHash !== undefined &&
+    (typeof candidate.identityHash !== "string" ||
+      !/^sha256:[a-f0-9]{64}$/.test(candidate.identityHash))
+  )
+    return null;
   if (candidate.until !== undefined && !isFiniteNumber(candidate.until))
     return null;
   if (
@@ -98,6 +107,9 @@ function normalizeRecord(raw: unknown): RuntimeHealthRecord | null {
       ? { cooldownSource: candidate.cooldownSource }
       : {}),
     ...(candidate.scope !== undefined ? { scope: candidate.scope } : {}),
+    ...(candidate.identityHash !== undefined
+      ? { identityHash: candidate.identityHash }
+      : {}),
     updatedAt: candidate.updatedAt,
   };
 }
@@ -200,6 +212,10 @@ function replayRuntimeHealth(): void {
     replayProviderRuntimeHealth(provider);
 }
 
+export function listRuntimeHealthRecords(provider: string): RuntimeHealthRecord[] {
+  return [...runtimeRecords.values()].filter(record => record.provider === provider);
+}
+
 export function registerRuntimeHealthHydrator(
   provider: string,
   hydrate: RuntimeHealthHydrator,
@@ -241,6 +257,7 @@ export function persistRuntimeHealthCooldown(input: {
   until: number;
   cooldownSource?: RuntimeCooldownSource;
   scope?: string;
+  identityHash?: string;
   now?: number;
 }): boolean {
   return persistRuntimeHealthRecord({
@@ -250,6 +267,7 @@ export function persistRuntimeHealthCooldown(input: {
     until: input.until,
     ...(input.cooldownSource ? { cooldownSource: input.cooldownSource } : {}),
     ...(input.scope ? { scope: input.scope } : {}),
+    ...(input.identityHash ? { identityHash: input.identityHash } : {}),
     updatedAt: input.now,
   });
 }
@@ -258,6 +276,7 @@ export function persistRuntimeHealthAuthFailed(input: {
   provider: string;
   accountId: string;
   scope?: string;
+  identityHash?: string;
   now?: number;
 }): boolean {
   return persistRuntimeHealthRecord({
@@ -265,6 +284,7 @@ export function persistRuntimeHealthAuthFailed(input: {
     accountId: input.accountId,
     kind: "auth-failed",
     ...(input.scope ? { scope: input.scope } : {}),
+    ...(input.identityHash ? { identityHash: input.identityHash } : {}),
     updatedAt: input.now,
   });
 }
@@ -274,8 +294,19 @@ export function clearRuntimeHealthRecord(input: {
   accountId: string;
   kind: RuntimeHealthKind;
   scope?: string;
+  identityHash?: string;
 }): boolean {
-  runtimeRecords.delete(runtimeHealthKey(input));
+  if (input.identityHash !== undefined) {
+    runtimeRecords.delete(runtimeHealthKey(input));
+    return writeRuntimeHealthState();
+  }
+  for (const [key, record] of runtimeRecords) {
+    if (record.provider !== input.provider) continue;
+    if (record.accountId !== input.accountId) continue;
+    if (record.kind !== input.kind) continue;
+    if ((record.scope ?? undefined) !== (input.scope ?? undefined)) continue;
+    runtimeRecords.delete(key);
+  }
   return writeRuntimeHealthState();
 }
 
