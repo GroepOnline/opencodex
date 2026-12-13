@@ -49,6 +49,14 @@ export interface ProviderAccount {
   disabledByExpiry?: boolean;
 }
 
+/** Result of lifting a runtime account cooldown. */
+export interface OAuthCooldownClearResult {
+  /** Whether an in-memory cooldown existed and was removed. */
+  cleared: boolean;
+  /** Whether the runtime-health snapshot write/removal reached disk. */
+  persistenceApplied: boolean;
+}
+
 /** auth.json value per provider: N accounts + which one requests use. */
 export interface ProviderAccountSet {
   activeAccountId: string;

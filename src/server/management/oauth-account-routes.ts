@@ -533,7 +533,7 @@ export async function handleOauthAccountRoutes(
       );
     }
     if (!accountId) return jsonResponse({ error: "missing accountId" }, 400);
-    const cleared =
+    const result =
       provider === "anthropic"
         ? (
             await import("../../oauth/anthropic-routing")
@@ -545,7 +545,22 @@ export async function handleOauthAccountRoutes(
           : (
               await import("../../oauth/cursor-routing")
             ).clearCursorAccountCooldown(accountId);
-    return jsonResponse({ ok: true, cleared });
+    if (!result.persistenceApplied) {
+      return jsonResponse(
+        {
+          ok: false,
+          cleared: result.cleared,
+          persistenceApplied: false,
+          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+        },
+        500,
+      );
+    }
+    return jsonResponse({
+      ok: true,
+      cleared: result.cleared,
+      persistenceApplied: true,
+    });
   }
 
   if (url.pathname === "/api/oauth/accounts/alias" && req.method === "PUT") {

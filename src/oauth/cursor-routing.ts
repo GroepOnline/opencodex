@@ -1,9 +1,10 @@
 /**
  * Opt-in Cursor OAuth account pool.
  *
- * Affinity and cooldowns are process-local. Rotation is deliberately reactive:
- * callers may invoke rotateCursorAccountOnQuota only for an explicit, pre-output
- * 429, RESOURCE_EXHAUSTED, or hard-quota failure.
+ * Affinity is process-local. Cooldowns survive proxy restarts through the
+ * runtime-health ledger. Rotation is deliberately reactive: callers may invoke
+ * rotateCursorAccountOnQuota only for an explicit, pre-output 429,
+ * RESOURCE_EXHAUSTED, or hard-quota failure.
  */
 import { createHash } from "node:crypto";
 import { fallbackCodexAccountLogLabel } from "../codex/account-label";
@@ -18,7 +19,14 @@ import {
 } from "../codex/pool-rotation";
 import { classifyCursorUpstreamOutcome } from "../lib/upstream-outcome";
 import { getCachedProviderAccountQuota } from "../providers/quota";
+import {
+  clearRuntimeHealthForProvider,
+  clearRuntimeHealthRecord,
+  persistRuntimeHealthCooldown,
+  registerRuntimeHealthHydrator,
+} from "../accounts/runtime-health";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../types";
+import type { OAuthCooldownClearResult } from "./types";
 import { isProviderAccountSelectable } from "./account-expiry";
 import { getAccountCredential, getAccountSet, setActiveAccount } from "./store";
 
@@ -136,13 +144,25 @@ export function getCursorAccountLastUsedAt(accountId: string): number | undefine
   return latest;
 }
 
-export function clearCursorAccountCooldown(accountId: string): boolean {
-  return upstreamHealth.delete(accountId);
+export function hydrateCursorAccountHealth(
+  accountId: string,
+  health: AccountHealth,
+  now = Date.now(),
+): void {
+  if (health.cooldownUntil <= now) return;
+  upstreamHealth.set(accountId, health);
+}
+
+export function clearCursorAccountCooldown(accountId: string): OAuthCooldownClearResult {
+  const removed = upstreamHealth.delete(accountId);
+  const persistenceApplied = clearRuntimeHealthRecord({ provider: PROVIDER, accountId, kind: "cooldown" });
+  return { cleared: removed, persistenceApplied };
 }
 
 export function clearCursorAccountPoolState(): void {
   upstreamHealth.clear();
   sessionAffinity.clear();
+  clearRuntimeHealthForProvider(PROVIDER, "cooldown");
 }
 
 function credentialIsUsable(accountId: string, now: number): boolean {
@@ -348,9 +368,17 @@ export function rotateCursorAccountOnQuota(
 ): string | null {
   if (!isCursorAccountPoolEnabled(config)) return null;
   const parsedRetryAfter = parseRetryAfterMs(retryAfter, now);
-  upstreamHealth.set(failedAccountId, {
+  const health: AccountHealth = {
     cooldownUntil: now + (parsedRetryAfter ?? DEFAULT_COOLDOWN_MS),
     cooldownSource: parsedRetryAfter ? "retry-after" : "default",
+  };
+  upstreamHealth.set(failedAccountId, health);
+  persistRuntimeHealthCooldown({
+    provider: PROVIDER,
+    accountId: failedAccountId,
+    until: health.cooldownUntil,
+    cooldownSource: health.cooldownSource,
+    now,
   });
   clearCursorSessionAffinityForAccount(failedAccountId);
   notePoolRotationFailure(POOL_KEY_CURSOR, failedAccountId);
@@ -387,3 +415,11 @@ export function resetCursorRoutingForManualSelection(accountId: string): void {
 export function formatCursorProviderForLog(accountId: string | null | undefined): string {
   return accountId ? `${PROVIDER}-${fallbackCodexAccountLogLabel(accountId)}` : PROVIDER;
 }
+
+registerRuntimeHealthHydrator(PROVIDER, record => {
+  if (record.kind !== "cooldown" || record.scope || typeof record.until !== "number") return;
+  hydrateCursorAccountHealth(record.accountId, {
+    cooldownUntil: record.until,
+    cooldownSource: record.cooldownSource === "retry-after" ? "retry-after" : "default",
+  });
+});

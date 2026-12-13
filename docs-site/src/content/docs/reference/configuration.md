@@ -209,6 +209,11 @@ and unknown or failed quota refreshes are left unchanged.
 Rotation strategies do not protect against provider enforcement — multi-account use may violate
 provider terms of service.
 
+For the OAuth account pools below, cooldown entries are restart-safe: they are stored in
+`account-runtime-health.json` under the opencodex home, expired entries are ignored, and the
+manual clear-cooldown action removes the persisted entry. Session affinity remains process-local
+and is lost on restart.
+
 ### anthropicAccountPool (experimental)
 
 Opt-in routing across **multiple Anthropic OAuth accounts** already stored in `auth.json`
