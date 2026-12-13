@@ -294,7 +294,17 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
   );
 
   const calls = readLoggedCalls(logPath);
-  rmSync(shimDir, { recursive: true, force: true });
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      rmSync(shimDir, { recursive: true, force: true });
+      break;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const retryable = code === "EBUSY" || code === "EPERM";
+      if (!retryable || attempt >= 10) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
   return { calls, result };
 }
 

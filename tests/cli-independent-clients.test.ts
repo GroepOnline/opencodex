@@ -145,7 +145,7 @@ test("sync rejects conflicting selectors before touching client state", async ()
     expect(result.stderr).toContain("Usage: ocx sync");
     expect(readdirSync(f.codex)).toEqual([]);
   }
-});
+}, 30_000); // Three CLI subprocesses on contended Windows CI exceed Bun's 5s default.
 
 for (const pidFileState of ["present", "missing", "stale"] as const) {
   test(`proxy-only restart preserves mode and client bytes (${pidFileState} pid file)`, async () => {
