@@ -107,14 +107,23 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (!res.ok) {
+          let errorMessage = `${res.status} ${res.statusText}`.trim();
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (typeof errJson.error === "string" && errJson.error.trim()) {
+              errorMessage = errJson.error;
+            }
+          } catch {
+            // Fall back to HTTP status text when error body is not JSON.
+          }
+          setError(errorMessage);
+          return false;
+        }
         const json = (await res.json()) as BudgetStatusResponse & {
           ok?: boolean;
           error?: string;
         };
-        if (!res.ok) {
-          setError(json.error ?? `${res.status} ${res.statusText}`.trim());
-          return false;
-        }
         setStatus(json);
         setSaveMessage(t("usage.budgets.saved"));
         return true;
@@ -140,6 +149,30 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(override ?? {}),
         });
+        if (!res.ok) {
+          let delivery: WebhookDeliveryRecord | undefined;
+          let errorMessage = `${res.status} ${res.statusText}`.trim();
+          try {
+            const errJson = (await res.json()) as {
+              delivery?: WebhookDeliveryRecord;
+              error?: string;
+            };
+            delivery = errJson.delivery;
+            const detail = errJson.error ?? errJson.delivery?.error;
+            if (typeof detail === "string" && detail.trim()) {
+              errorMessage = detail;
+            }
+          } catch {
+            // Fall back to HTTP status text when error body is not JSON.
+          }
+          setTestResult({
+            isOk: false,
+            delivery,
+            error: errorMessage,
+          });
+          await load();
+          return;
+        }
         const json = (await res.json()) as {
           ok?: boolean;
           delivery?: WebhookDeliveryRecord;
