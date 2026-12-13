@@ -518,10 +518,14 @@ export function createOAuthFileLock(options: OAuthFileLockOptions): {
             let fs;
             try {
               fs = fstatSync(fd);
-            } catch {}
+            } catch {
+              // Best-effort cleanup must not mask the original lock failure.
+            }
             try {
               closeSync(fd);
-            } catch {}
+            } catch {
+              // Best-effort cleanup must not mask the original lock failure.
+            }
             if (fs)
               try {
                 const a = snapshot(options.path);
@@ -531,7 +535,9 @@ export function createOAuthFileLock(options: OAuthFileLockOptions): {
                   if (sameSnapshot(a, b) && sameFd(b, fs))
                     unlinkSync(options.path);
                 }
-              } catch {}
+              } catch {
+                // Best-effort failed-lock cleanup must not mask the original failure.
+              }
           }
           if (errorCode(e) !== "EEXIST")
             throw e instanceof OAuthFileLockError
@@ -547,7 +553,9 @@ export function createOAuthFileLock(options: OAuthFileLockOptions): {
             const p = JSON.parse(a.bytes);
             if (typeof p.createdAt === "number")
               created = Math.max(created, p.createdAt);
-          } catch {}
+          } catch {
+            // Malformed lock metadata falls back to the file mtime.
+          }
           if (now() - created > stale) {
             options.beforeStaleUnlink?.();
             const b = snapshot(options.path);
