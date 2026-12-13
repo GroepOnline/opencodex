@@ -1,16 +1,32 @@
 /**
- * Token/cost budget tracker with rolling windows.
+ * Unified usage-derived token/cost budget engine with optional enforcement.
  *
- * Keeps in-memory daily + weekly counters that reset at local midnight / week
- * boundary. Persists state to ~/.opencodex/budget-state.json so process restarts
- * don't lose the running total. Alerts fire when configured thresholds are crossed.
+ * Rehydrates daily + weekly counters directly from `~/.opencodex/usage.jsonl`
+ * (bounded to the current week window) instead of maintaining a separate
+ * drift-prone `budget-state.json` snapshot file. Live updates arrive via
+ * `subscribeUsageAppends` in `src/usage/log.ts`. Alerts deduplicate per window
+ * in memory and dispatch via log, PostHog, and signed SSRF-checked webhooks.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { join } from "node:path";
 import { getConfigDir } from "../config";
 import { estimateCostEur } from "./pricing";
-import { getServerPosthog, TELEMETRY_EVENTS } from "../telemetry/posthog-server";
+import {
+  readUsageEntriesSince,
+  subscribeUsageAppends,
+  type UsageAppendObservation,
+} from "./log";
+import {
+  BudgetWebhookDispatcher,
+  type BudgetWebhookDispatcherOptions,
+  type WebhookDeliveryRecord,
+  type WebhookPayload,
+} from "./webhook";
+import {
+  getServerPosthog,
+  TELEMETRY_EVENTS,
+} from "../telemetry/posthog-server";
 import type { OcxUsage } from "../types";
+
+export type BudgetEnforcementMode = "alert" | "block";
 
 export interface BudgetConfig {
   tokenDaily?: number;
@@ -18,6 +34,18 @@ export interface BudgetConfig {
   costDailyEur?: number;
   alertActions?: Array<"log" | "posthog" | "webhook">;
   webhookUrl?: string;
+  webhookSecret?: string;
+  enforcementMode?: BudgetEnforcementMode;
+}
+
+export interface SanitizedBudgetConfig {
+  tokenDaily?: number;
+  tokenWeekly?: number;
+  costDailyEur?: number;
+  alertActions: Array<"log" | "posthog" | "webhook">;
+  webhookUrl?: string;
+  hasWebhookSecret: boolean;
+  enforcementMode: BudgetEnforcementMode;
 }
 
 export type BudgetAlertType = "token-daily" | "token-weekly" | "cost-daily";
@@ -29,6 +57,14 @@ export interface BudgetAlert {
   message: string;
 }
 
+export interface BudgetBlockDecision {
+  type: BudgetAlertType;
+  threshold: number;
+  actual: number;
+  retryAfterSec: number;
+  message: string;
+}
+
 export interface UsageSummary {
   todayTokens: number;
   weekTokens: number;
@@ -36,10 +72,16 @@ export interface UsageSummary {
   limits: { tokenDaily?: number; tokenWeekly?: number; costDailyEur?: number };
 }
 
-interface PersistedState {
-  /** Epoch ms for the day the counters apply to. */
+export interface BudgetStatus extends UsageSummary {
   dayStart: number;
-  /** Epoch ms for the week the counters apply to (Monday 00:00 local). */
+  weekStart: number;
+  enforcementMode: BudgetEnforcementMode;
+  exceeded: BudgetAlertType[];
+  config: SanitizedBudgetConfig;
+}
+
+interface WindowCounters {
+  dayStart: number;
   weekStart: number;
   todayTokens: number;
   todayCostEur: number;
@@ -47,14 +89,14 @@ interface PersistedState {
 }
 
 /** Returns local-midnight epoch ms for the given timestamp's day. */
-function startOfDay(ts: number): number {
+export function startOfDay(ts: number): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
 /** Returns local Monday 00:00 epoch ms for the given timestamp's week. */
-function startOfWeek(ts: number): number {
+export function startOfWeek(ts: number): number {
   const d = new Date(startOfDay(ts));
   const dow = d.getDay(); // 0=Sun ... 6=Sat
   const diff = dow === 0 ? -6 : 1 - dow; // back to Monday
@@ -62,82 +104,131 @@ function startOfWeek(ts: number): number {
   return d.getTime();
 }
 
+function nextDayResetSeconds(now: number): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return Math.max(1, Math.ceil((next.getTime() - now) / 1000));
+}
+
+function nextWeekResetSeconds(now: number): number {
+  const nextMonday = new Date(startOfWeek(now));
+  nextMonday.setDate(nextMonday.getDate() + 7);
+  return Math.max(1, Math.ceil((nextMonday.getTime() - now) / 1000));
+}
+
+export function sanitizeBudgetConfig(
+  config?: BudgetConfig,
+): SanitizedBudgetConfig {
+  return {
+    ...(config?.tokenDaily !== undefined
+      ? { tokenDaily: config.tokenDaily }
+      : {}),
+    ...(config?.tokenWeekly !== undefined
+      ? { tokenWeekly: config.tokenWeekly }
+      : {}),
+    ...(config?.costDailyEur !== undefined
+      ? { costDailyEur: config.costDailyEur }
+      : {}),
+    alertActions: config?.alertActions ? [...config.alertActions] : ["log"],
+    ...(config?.webhookUrl?.trim()
+      ? { webhookUrl: config.webhookUrl.trim() }
+      : {}),
+    hasWebhookSecret: Boolean(config?.webhookSecret?.trim()),
+    enforcementMode: config?.enforcementMode === "block" ? "block" : "alert",
+  };
+}
+
+export interface BudgetTrackerOptions {
+  webhook?: BudgetWebhookDispatcherOptions;
+}
+
 export class BudgetTracker {
-  private state: PersistedState;
-  private readonly config: BudgetConfig;
+  private state: WindowCounters;
+  private config: BudgetConfig;
+  private readonly configDir: string;
   /** Already-fired alerts (dedupe within a window so we don't spam). */
   private readonly fired = new Set<string>();
-  private readonly statePath: string;
-  private dirty = false;
-  private flushTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly webhookDispatcher: BudgetWebhookDispatcher;
 
-  constructor(config: BudgetConfig = {}) {
-    this.config = config;
-    this.statePath = join(getConfigDir(), "budget-state.json");
-    this.state = this.load();
-    this.startFlushTimer();
+  constructor(config: BudgetConfig = {}, options: BudgetTrackerOptions = {}) {
+    this.config = { ...config };
+    this.configDir = getConfigDir();
+    this.webhookDispatcher = new BudgetWebhookDispatcher(options.webhook);
+    this.state = this.rehydrateFromUsageLog();
   }
 
-  private load(): PersistedState {
-    const now = Date.now();
-    const fresh: PersistedState = {
-      dayStart: startOfDay(now),
-      weekStart: startOfWeek(now),
+  getConfigDirPath(): string {
+    return this.configDir;
+  }
+
+  updateConfig(config: BudgetConfig): void {
+    this.config = { ...config };
+  }
+
+  getConfig(): BudgetConfig {
+    return { ...this.config };
+  }
+
+  /**
+   * Reconstruct exact daily and weekly token/cost totals from `usage.jsonl`,
+   * scanning only entries within the current local week boundary.
+   */
+  rehydrateFromUsageLog(now = Date.now()): WindowCounters {
+    const dayStart = startOfDay(now);
+    const weekStart = startOfWeek(now);
+    const counters: WindowCounters = {
+      dayStart,
+      weekStart,
       todayTokens: 0,
       todayCostEur: 0,
       weekTokens: 0,
     };
-    try {
-      if (!existsSync(this.statePath)) return fresh;
-      const parsed = JSON.parse(readFileSync(this.statePath, "utf-8")) as PersistedState;
-      if (!parsed || typeof parsed !== "object") return fresh;
-      // Roll over windows if we've crossed a boundary.
-      if (startOfDay(now) !== parsed.dayStart) {
-        parsed.todayTokens = 0;
-        parsed.todayCostEur = 0;
-        parsed.dayStart = startOfDay(now);
+
+    const entries = readUsageEntriesSince(weekStart);
+    for (const entry of entries) {
+      if (entry.timestamp < weekStart || !entry.usage) continue;
+      const inputTokens = Math.max(0, entry.usage.inputTokens ?? 0);
+      const outputTokens = Math.max(0, entry.usage.outputTokens ?? 0);
+      const tokens = inputTokens + outputTokens;
+      if (tokens <= 0) continue;
+
+      counters.weekTokens += tokens;
+      if (entry.timestamp >= dayStart) {
+        counters.todayTokens += tokens;
+        counters.todayCostEur += estimateCostEur(
+          entry.provider,
+          entry.model,
+          inputTokens,
+          outputTokens,
+        );
       }
-      if (startOfWeek(now) !== parsed.weekStart) {
-        parsed.weekTokens = 0;
-        parsed.weekStart = startOfWeek(now);
-      }
-      return { ...fresh, ...parsed };
-    } catch {
-      return fresh;
     }
+
+    this.state = counters;
+    this.markAlreadyExceededAsFired();
+    return counters;
   }
 
-  private persist(): void {
-    try {
-      mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
-      writeFileSync(this.statePath, JSON.stringify(this.state), { mode: 0o600 });
-      try { chmodSync(this.statePath, 0o600); } catch { /* best-effort */ }
-    } catch {
-      /* persistence is best-effort */
+  private markAlreadyExceededAsFired(): void {
+    const cfg = this.config;
+    if (cfg.tokenDaily && this.state.todayTokens >= cfg.tokenDaily) {
+      this.fired.add(`token-daily-${this.state.dayStart}`);
     }
-  }
-
-  private startFlushTimer(): void {
-    this.flushTimer = setInterval(() => {
-      if (this.dirty) {
-        this.persist();
-        this.dirty = false;
-      }
-    }, 5_000);
-    this.flushTimer.unref?.();
+    if (cfg.tokenWeekly && this.state.weekTokens >= cfg.tokenWeekly) {
+      this.fired.add(`token-weekly-${this.state.weekStart}`);
+    }
+    if (cfg.costDailyEur && this.state.todayCostEur >= cfg.costDailyEur) {
+      this.fired.add(`cost-daily-${this.state.dayStart}`);
+    }
   }
 
   shutdown(): void {
-    if (this.flushTimer) clearInterval(this.flushTimer);
-    if (this.dirty) this.persist();
+    this.webhookDispatcher.shutdown();
   }
 
   /**
    * Roll the day/week counters forward when the process has crossed a local
-   * midnight or Monday boundary since the last touch. `load()` only runs at
-   * construction, and the tracker is a long-lived singleton, so every read and
-   * write has to re-check the window or a proxy left running overnight keeps
-   * reporting (and alerting on) the previous window's totals.
+   * midnight or Monday boundary since the last touch.
    */
   private rollWindows(now = Date.now()): void {
     const dayStart = startOfDay(now);
@@ -145,13 +236,24 @@ export class BudgetTracker {
       this.state.todayTokens = 0;
       this.state.todayCostEur = 0;
       this.state.dayStart = dayStart;
-      this.dirty = true;
+      this.pruneStaleAlertMarkers();
     }
     const weekStart = startOfWeek(now);
     if (weekStart !== this.state.weekStart) {
       this.state.weekTokens = 0;
       this.state.weekStart = weekStart;
-      this.dirty = true;
+      this.pruneStaleAlertMarkers();
+    }
+  }
+
+  private pruneStaleAlertMarkers(): void {
+    const activeKeys = new Set([
+      `token-daily-${this.state.dayStart}`,
+      `cost-daily-${this.state.dayStart}`,
+      `token-weekly-${this.state.weekStart}`,
+    ]);
+    for (const key of this.fired) {
+      if (!activeKeys.has(key)) this.fired.delete(key);
     }
   }
 
@@ -159,19 +261,78 @@ export class BudgetTracker {
    * Record a completed request's usage. Returns any alerts that crossed a
    * threshold on this call (empty array if under budget / unconfigured).
    */
-  recordUsage(provider: string, model: string | undefined, usage: OcxUsage | undefined): BudgetAlert[] {
+  recordUsage(
+    provider: string,
+    model: string | undefined,
+    usage: OcxUsage | undefined,
+  ): BudgetAlert[] {
     if (!usage) return [];
-    const tokens = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+    const inputTokens = Math.max(0, usage.inputTokens ?? 0);
+    const outputTokens = Math.max(0, usage.outputTokens ?? 0);
+    const tokens = inputTokens + outputTokens;
     if (tokens <= 0) return [];
-    const cost = estimateCostEur(provider, model, usage.inputTokens ?? 0, usage.outputTokens ?? 0);
+    const cost = estimateCostEur(provider, model, inputTokens, outputTokens);
 
     this.rollWindows();
     this.state.todayTokens += tokens;
     this.state.weekTokens += tokens;
     this.state.todayCostEur += cost;
-    this.dirty = true;
 
     return this.checkThresholds();
+  }
+
+  /**
+   * Pre-request budget admission check. Returns a structured block decision
+   * only when `enforcementMode === "block"` and an active limit is exceeded.
+   */
+  checkEnforcement(now = Date.now()): BudgetBlockDecision | null {
+    this.rollWindows(now);
+    if ((this.config.enforcementMode ?? "alert") !== "block") return null;
+
+    const cfg = this.config;
+    if (cfg.costDailyEur && this.state.todayCostEur >= cfg.costDailyEur) {
+      return {
+        type: "cost-daily",
+        threshold: cfg.costDailyEur,
+        actual: this.state.todayCostEur,
+        retryAfterSec: nextDayResetSeconds(now),
+        message: `Daily cost budget exceeded: €${this.state.todayCostEur.toFixed(2)} / €${cfg.costDailyEur.toFixed(2)}`,
+      };
+    }
+    if (cfg.tokenDaily && this.state.todayTokens >= cfg.tokenDaily) {
+      return {
+        type: "token-daily",
+        threshold: cfg.tokenDaily,
+        actual: this.state.todayTokens,
+        retryAfterSec: nextDayResetSeconds(now),
+        message: `Daily token budget exceeded: ${this.state.todayTokens.toLocaleString()} / ${cfg.tokenDaily.toLocaleString()} tokens`,
+      };
+    }
+    if (cfg.tokenWeekly && this.state.weekTokens >= cfg.tokenWeekly) {
+      return {
+        type: "token-weekly",
+        threshold: cfg.tokenWeekly,
+        actual: this.state.weekTokens,
+        retryAfterSec: nextWeekResetSeconds(now),
+        message: `Weekly token budget exceeded: ${this.state.weekTokens.toLocaleString()} / ${cfg.tokenWeekly.toLocaleString()} tokens`,
+      };
+    }
+    return null;
+  }
+
+  private listExceededTypes(): BudgetAlertType[] {
+    const exceeded: BudgetAlertType[] = [];
+    const cfg = this.config;
+    if (cfg.tokenDaily && this.state.todayTokens >= cfg.tokenDaily) {
+      exceeded.push("token-daily");
+    }
+    if (cfg.tokenWeekly && this.state.weekTokens >= cfg.tokenWeekly) {
+      exceeded.push("token-weekly");
+    }
+    if (cfg.costDailyEur && this.state.todayCostEur >= cfg.costDailyEur) {
+      exceeded.push("cost-daily");
+    }
+    return exceeded;
   }
 
   private checkThresholds(): BudgetAlert[] {
@@ -231,18 +392,54 @@ export class BudgetTracker {
             threshold: alert.threshold,
             actual: alert.actual,
           });
-        } else if (action === "webhook" && this.config.webhookUrl) {
-          void fetch(this.config.webhookUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ alert }),
-            signal: AbortSignal.timeout(3_000),
-          }).catch(() => { /* best-effort */ });
+        } else if (action === "webhook" && this.config.webhookUrl?.trim()) {
+          const payload: WebhookPayload = {
+            event: "budget.exceeded",
+            timestamp: new Date().toISOString(),
+            alert,
+          };
+          void this.webhookDispatcher.enqueue(payload, {
+            webhookUrl: this.config.webhookUrl,
+            webhookSecret: this.config.webhookSecret,
+          });
         }
       } catch {
         /* alert dispatch never throws */
       }
     }
+  }
+
+  async sendTestWebhook(override?: {
+    webhookUrl?: string;
+    webhookSecret?: string;
+  }): Promise<WebhookDeliveryRecord> {
+    const webhookUrl = (
+      override?.webhookUrl ??
+      this.config.webhookUrl ??
+      ""
+    ).trim();
+    const webhookSecret =
+      override?.webhookSecret !== undefined
+        ? override.webhookSecret
+        : this.config.webhookSecret;
+    const payload: WebhookPayload = {
+      event: "budget.test",
+      timestamp: new Date().toISOString(),
+      alert: {
+        type: "test",
+        threshold: 0,
+        actual: 0,
+        message: "OpenCodex budget webhook test notification",
+      },
+    };
+    return this.webhookDispatcher.dispatch(payload, {
+      webhookUrl,
+      webhookSecret,
+    });
+  }
+
+  getDeliveries(): WebhookDeliveryRecord[] {
+    return this.webhookDispatcher.getDeliveries();
   }
 
   getUsageSummary(): UsageSummary {
@@ -258,20 +455,82 @@ export class BudgetTracker {
       },
     };
   }
+
+  getStatus(): BudgetStatus {
+    const summary = this.getUsageSummary();
+    return {
+      ...summary,
+      dayStart: this.state.dayStart,
+      weekStart: this.state.weekStart,
+      enforcementMode:
+        this.config.enforcementMode === "block" ? "block" : "alert",
+      exceeded: this.listExceededTypes(),
+      config: sanitizeBudgetConfig(this.config),
+    };
+  }
 }
 
 let cachedTracker: BudgetTracker | undefined;
+let unsubscribeBudgetUsageAppends: (() => void) | null = null;
 
-/** Singleton — constructed lazily from config on first use. */
+/**
+ * Singleton — constructed lazily from config on first use. Rehydrates if the
+ * active config directory changed (e.g., isolated test homes) and applies any
+ * newly supplied config.
+ */
 export function getBudgetTracker(config?: BudgetConfig): BudgetTracker {
+  const currentDir = getConfigDir();
+  if (cachedTracker && cachedTracker.getConfigDirPath() !== currentDir) {
+    cachedTracker.shutdown();
+    cachedTracker = undefined;
+  }
   if (!cachedTracker) {
     cachedTracker = new BudgetTracker(config ?? {});
+  } else if (config !== undefined) {
+    cachedTracker.updateConfig(config);
   }
   return cachedTracker;
 }
 
-/** Reset singleton (for tests). */
+function handleUsageAppendForBudget(observation: UsageAppendObservation): void {
+  if (!observation.usage) return;
+  if (!cachedTracker || cachedTracker.getConfigDirPath() !== getConfigDir()) {
+    return;
+  }
+  cachedTracker.recordUsage(
+    observation.provider ?? "unknown",
+    observation.model,
+    observation.usage,
+  );
+}
+
+/**
+ * Idempotent process-wide registration subscribing the budget engine to
+ * durable usage.jsonl appends. Called during server startup before listen.
+ */
+export function ensureBudgetUsageObserver(
+  config?: BudgetConfig,
+): BudgetTracker {
+  const tracker = getBudgetTracker(config);
+  if (!unsubscribeBudgetUsageAppends) {
+    unsubscribeBudgetUsageAppends = subscribeUsageAppends(
+      handleUsageAppendForBudget,
+    );
+  }
+  return tracker;
+}
+
+/** Stop webhook timers and unsubscribe usage appends during graceful shutdown. */
+export function shutdownBudgetTracker(): void {
+  unsubscribeBudgetUsageAppends?.();
+  unsubscribeBudgetUsageAppends = null;
+  cachedTracker?.shutdown();
+}
+
+/** Reset singleton and observer (for tests). */
 export function resetBudgetTracker(): void {
+  unsubscribeBudgetUsageAppends?.();
+  unsubscribeBudgetUsageAppends = null;
   cachedTracker?.shutdown();
   cachedTracker = undefined;
 }

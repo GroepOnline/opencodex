@@ -1,3 +1,8 @@
+import {
+  budgetConfigSchema,
+  saveConfigPreservingClaudeCode,
+} from "../../config";
+import { getBudgetTracker, type BudgetConfig } from "../../usage/budgets";
 import { scanStorageForManagement } from "../../storage/scanner-job";
 import {
   listTrashEntries,
@@ -116,6 +121,65 @@ function refreshedUsageSummary(
         ? now - 30 * USAGE_DAY_MS
         : null;
   return { ...summary, since, generatedAt: now };
+}
+
+function parseBudgetPutBody(
+  raw: unknown,
+  existing: BudgetConfig | undefined,
+): { ok: true; budgets: BudgetConfig } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "budgets payload must be an object" };
+  }
+  const body = raw as Record<string, unknown>;
+  const candidate: Record<string, unknown> = {};
+
+  for (const key of ["tokenDaily", "tokenWeekly", "costDailyEur"] as const) {
+    const val = body[key];
+    if (val !== undefined && val !== null && val !== "") {
+      candidate[key] = val;
+    }
+  }
+  if (body.alertActions !== undefined)
+    candidate.alertActions = body.alertActions;
+  if (typeof body.webhookUrl === "string" && body.webhookUrl.trim()) {
+    candidate.webhookUrl = body.webhookUrl.trim();
+  } else if (
+    body.webhookUrl !== undefined &&
+    body.webhookUrl !== null &&
+    body.webhookUrl !== ""
+  ) {
+    candidate.webhookUrl = body.webhookUrl;
+  }
+  if (body.enforcementMode !== undefined) {
+    candidate.enforcementMode = body.enforcementMode;
+  }
+
+  // Secret handling: omit = keep existing, empty string or clearWebhookSecret = clear.
+  const shouldClearSecret =
+    body.clearWebhookSecret === true || body.webhookSecret === "";
+  if (!shouldClearSecret) {
+    if (typeof body.webhookSecret === "string" && body.webhookSecret.trim()) {
+      candidate.webhookSecret = body.webhookSecret.trim();
+    } else if (
+      body.webhookSecret !== undefined &&
+      body.webhookSecret !== null
+    ) {
+      candidate.webhookSecret = body.webhookSecret;
+    } else if (existing?.webhookSecret?.trim()) {
+      candidate.webhookSecret = existing.webhookSecret.trim();
+    }
+  }
+
+  const parsed = budgetConfigSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const path = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
+    return {
+      ok: false,
+      error: `${path}${issue?.message ?? "invalid budget config"}`,
+    };
+  }
+  return { ok: true, budgets: parsed.data };
 }
 
 export async function handleLogsUsageRoutes(
@@ -266,6 +330,70 @@ export async function handleLogsUsageRoutes(
         error: "read_failed",
       });
     }
+  }
+
+  if (url.pathname === "/api/budgets" && req.method === "GET") {
+    const tracker = getBudgetTracker(config.budgets);
+    return jsonResponse(tracker.getStatus());
+  }
+
+  if (url.pathname === "/api/budgets" && req.method === "PUT") {
+    let raw: unknown;
+    try {
+      raw = await readJsonBodyCapped(req);
+    } catch (err) {
+      if (err instanceof RequestBodyTooLargeError) throw err;
+      return jsonResponse({ error: "invalid_json" }, 400);
+    }
+    const parsed = parseBudgetPutBody(raw, config.budgets);
+    if (!parsed.ok) {
+      return jsonResponse({ error: parsed.error }, 400);
+    }
+    config.budgets = parsed.budgets;
+    saveConfigPreservingClaudeCode(config);
+    const tracker = getBudgetTracker(config.budgets);
+    tracker.updateConfig(config.budgets);
+    return jsonResponse({ ok: true, ...tracker.getStatus() });
+  }
+
+  if (url.pathname === "/api/budgets/test-webhook" && req.method === "POST") {
+    let body: { webhookUrl?: unknown; webhookSecret?: unknown } = {};
+    try {
+      const text = await req.text();
+      if (text.trim()) {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          body = parsed as { webhookUrl?: unknown; webhookSecret?: unknown };
+        }
+      }
+    } catch {
+      return jsonResponse({ error: "invalid_json" }, 400);
+    }
+    const targetUrl =
+      typeof body.webhookUrl === "string" && body.webhookUrl.trim()
+        ? body.webhookUrl.trim()
+        : config.budgets?.webhookUrl?.trim();
+    if (!targetUrl) {
+      return jsonResponse({ error: "No webhook URL configured" }, 400);
+    }
+    const targetSecret =
+      typeof body.webhookSecret === "string" && body.webhookSecret.trim()
+        ? body.webhookSecret.trim()
+        : config.budgets?.webhookSecret;
+    const tracker = getBudgetTracker(config.budgets);
+    const delivery = await tracker.sendTestWebhook({
+      webhookUrl: targetUrl,
+      webhookSecret: targetSecret,
+    });
+    return jsonResponse(
+      { ok: delivery.status === "delivered", delivery },
+      delivery.status === "rejected" ? 400 : 200,
+    );
+  }
+
+  if (url.pathname === "/api/budgets/deliveries" && req.method === "GET") {
+    const tracker = getBudgetTracker(config.budgets);
+    return jsonResponse({ deliveries: tracker.getDeliveries() });
   }
 
   if (url.pathname === "/api/storage" && req.method === "GET") {
