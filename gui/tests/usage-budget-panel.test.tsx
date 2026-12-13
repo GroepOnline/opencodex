@@ -221,3 +221,110 @@ test("Usage renders budget utilization, saves updated limits, and tests webhook 
   });
   container.remove();
 });
+
+test("Usage surfaces structured error and delivery details on non-2xx webhook test response", async () => {
+  const { createRoot } = await import("react-dom/client");
+  const container = document.createElement("div");
+  document.body.append(container);
+
+  const budgetPayload = {
+    summary: {
+      todayTokens: 0,
+      weekTokens: 0,
+      todayCostEur: 0,
+      limits: { tokenDaily: 50000 },
+    },
+    config: {
+      tokenDaily: 50000,
+      alertActions: ["log", "webhook"],
+      webhookUrl: "https://hooks.example.com/budget",
+      hasWebhookUrl: true,
+      webhookUrlRedacted: false,
+    },
+    firedAlerts: [],
+    lastWebhookDelivery: null,
+  };
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url.includes("/api/usage")) {
+      return Response.json({
+        range: "30d",
+        surface: "all",
+        since: null,
+        generatedAt: Date.now(),
+        summary: {
+          requests: 0,
+          measuredRequests: 0,
+          reportedRequests: 0,
+          unreportedRequests: 0,
+          unsupportedRequests: 0,
+          estimatedRequests: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          cachedInputTokens: 0,
+          reasoningOutputTokens: 0,
+          totalTokens: 0,
+          coverageRatio: 1,
+        },
+        days: [],
+        models: [],
+        providers: [],
+      });
+    }
+
+    if (url.endsWith("/api/budgets") && method === "GET") {
+      return Response.json(budgetPayload);
+    }
+
+    if (url.endsWith("/api/budgets/test-webhook") && method === "POST") {
+      return Response.json(
+        {
+          ok: false,
+          error: "Upstream webhook returned 503",
+          delivery: {
+            ok: false,
+            timestamp: Date.now(),
+            statusCode: 503,
+            error: "Upstream webhook returned 503",
+            url: "https://hooks.example.com/budget",
+          },
+        },
+        { status: 502 },
+      );
+    }
+
+    return new Response(null, { status: 404 });
+  }) as typeof fetch;
+
+  let root!: Root;
+  await act(async () => {
+    root = createRoot(container);
+    root.render(
+      <LanguageProvider>
+        <Usage apiBase="http://test" />
+      </LanguageProvider>,
+    );
+  });
+  await settle();
+
+  const testBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+    btn.textContent?.includes("Test webhook"),
+  );
+  expect(testBtn).toBeTruthy();
+
+  await act(async () => {
+    testBtn!.click();
+  });
+  await settle();
+
+  expect(container.textContent).toContain("Upstream webhook returned 503");
+  expect(container.textContent).toContain("HTTP 503");
+
+  await act(async () => {
+    root.unmount();
+  });
+  container.remove();
+});

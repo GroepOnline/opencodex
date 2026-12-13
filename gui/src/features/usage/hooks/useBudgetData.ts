@@ -191,6 +191,32 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
             webhookUrlOverride ? { webhookUrl: webhookUrlOverride } : {},
           ),
         });
+        if (!res.ok) {
+          let payload: Partial<TestWebhookResult> | null = null;
+          try {
+            payload = (await res.json()) as Partial<TestWebhookResult>;
+          } catch {
+            /* ignore non-JSON error body */
+          }
+          const result: TestWebhookResult = {
+            ok: false,
+            error:
+              typeof payload?.error === "string" && payload.error.trim()
+                ? payload.error.trim()
+                : `${res.status} ${res.statusText}`.trim() ||
+                  t("usage.budget.webhookFailed"),
+            delivery: payload?.delivery,
+          };
+          setTestResult(result);
+          if (result.delivery) {
+            setData((prev) =>
+              prev
+                ? { ...prev, lastWebhookDelivery: result.delivery ?? null }
+                : prev,
+            );
+          }
+          return result;
+        }
         const json = (await res.json()) as TestWebhookResult;
         const result: TestWebhookResult = {
           ok: Boolean(json.ok),
@@ -198,10 +224,10 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           delivery: json.delivery,
         };
         setTestResult(result);
-        if (json.delivery) {
+        if (result.delivery) {
           setData((prev) =>
             prev
-              ? { ...prev, lastWebhookDelivery: json.delivery ?? null }
+              ? { ...prev, lastWebhookDelivery: result.delivery ?? null }
               : prev,
           );
         }
