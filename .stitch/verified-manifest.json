@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "generator": "opencodex-preflight-mcp",
+  "baseRef": "origin/main",
+  "baseSha": "74d1a7de80ab2b1f5af644e4bf538db3b7f2d3c7",
+  "headSha": "25da5468718e8adac6696d8285d9014dff4975d4",
+  "treeSha": "be1c056bb4f21a151ad520cdcdd5c4e4f65a1031",
+  "changedFiles": [
+    {
+      "path": ".githooks/pre-push",
+      "status": "added",
+      "sha256": "63d0ddd2296b85c2d491efccc0adff510fab78b4595f3e6fbcfcaeaa6777a8b2",
+      "sizeBytes": 427
+    },
+    {
+      "path": ".husky/pre-commit",
+      "status": "modified",
+      "sha256": "ad786459a894dba064507b0d42faa4746c2c53b7b97f66a1fa420960f98a58d9",
+      "sizeBytes": 173
+    },
+    {
+      "path": ".husky/pre-push",
+      "status": "modified",
+      "sha256": "63d0ddd2296b85c2d491efccc0adff510fab78b4595f3e6fbcfcaeaa6777a8b2",
+      "sizeBytes": 427
+    },
+    {
+      "path": ".mcp.json",
+      "status": "modified",
+      "sha256": "bfe7a9f5424c12523bc39e4cf223fc46542d0783899f249dc653221761a1c65b",
+      "sizeBytes": 232
+    },
+    {
+      "path": ".stitch/preflight.json",
+      "status": "added",
+      "sha256": "45b46ebb3c92e2aac6adde2ee0bbf9b3120f7c5829482b07f68220a6254a267b",
+      "sizeBytes": 847
+    },
+    {
+      "path": ".stitch/system-prompt.md",
+      "status": "added",
+      "sha256": "b41f67f815f28721e089b9926d7ac4e9e644e40fdb8b04c61a3093b7ae83102f",
+      "sizeBytes": 1380
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "status": "modified",
+      "sha256": "5f93d8c325bebad4f71637d6dfdebe317e21f5d5af24eb93c51e18494abe3874",
+      "sizeBytes": 3528
+    },
+    {
+      "path": "docs-site/src/content/docs/contributing.md",
+      "status": "modified",
+      "sha256": "0e04cf33781d45342b2cc8da353c7713e7e8cd71d7dcfb2efdaec455e016ed2a",
+      "sizeBytes": 12198
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "sha256": "ae530233dd63927cc7d0923752483aad771ccd4902534936c2f308a0243dae16",
+      "sizeBytes": 3540
+    },
+    {
+      "path": "scripts/domain-proof.ts",
+      "status": "added",
+      "sha256": "8cc472024d6f39fc446088ad04c799e1ff6a89679ab6571ea6ade5ccb5ca8890",
+      "sizeBytes": 14012
+    },
+    {
+      "path": "scripts/pre-commit.ts",
+      "status": "added",
+      "sha256": "9fe802dad6bb198be57d733e0e3a3ade3571235ca39b0908de513fdd2be29ae5",
+      "sizeBytes": 3262
+    },
+    {
+      "path": "scripts/pre-push.ts",
+      "status": "modified",
+      "sha256": "9d6addee358f1eeffa24920b1c16b834965b087f5e69a407d29a5057ec24f241",
+      "sizeBytes": 7950
+    },
+    {
+      "path": "scripts/security-scan.ts",
+      "status": "added",
+      "sha256": "03c907642cb49d418e0a03a6052983c18d67ebcfc18c16d8b77439315529ce86",
+      "sizeBytes": 8372
+    },
+    {
+      "path": "scripts/setup-hooks.ts",
+      "status": "modified",
+      "sha256": "b21841f751f75de498f817340ad01303b278a0e0697355d6a08c6bbd0309f203",
+      "sizeBytes": 962
+    },
+    {
+      "path": "scripts/verify-gate.sh",
+      "status": "added",
+      "sha256": "29f531b1831335c8dc84280cfa9cc3906ca25562972f6f8896124756a3f46585",
+      "sizeBytes": 5213
+    },
+    {
+      "path": "scripts/verify-receipt.ts",
+      "status": "added",
+      "sha256": "bf6d226a594ea7c41037224cdf298b15b85d067a9421e4733de26326bdeb30f4",
+      "sizeBytes": 12470
+    },
+    {
+      "path": "src/cli/help.ts",
+      "status": "modified",
+      "sha256": "8f723bfb762e282a85fe8fdbaa9b54d276da9a4bd99d13c2bad2c3b4070b6d24",
+      "sizeBytes": 21299
+    },
+    {
+      "path": "src/cli/index.ts",
+      "status": "modified",
+      "sha256": "87521b4b4fa3a1a400d4980bf8984281208b0744362914b887f25def0b57f434",
+      "sizeBytes": 60337
+    },
+    {
+      "path": "src/cli/preflight.ts",
+      "status": "added",
+      "sha256": "a7655d875e7df4cdb2c7674173233569cf10cd786d86cb43a73e40c45292a38a",
+      "sizeBytes": 2714
+    },
+    {
+      "path": "src/preflight/config.ts",
+      "status": "added",
+      "sha256": "f6c6e6e87b2c2211d5e2e9e75f925b7accb261e78cc8a4753fc70030205383a3",
+      "sizeBytes": 12677
+    },
+    {
+      "path": "src/preflight/index.ts",
+      "status": "added",
+      "sha256": "d0f1423ed5a3b91c435fde3b785f29206b98349f97b6e217afd81801fbe409aa",
+      "sizeBytes": 1302
+    },
+    {
+      "path": "src/preflight/manifest.ts",
+      "status": "added",
+      "sha256": "46d74ea667aa5a287e94270220593ac8f4ce1f4d551de40ea93d90cb31974dc9",
+      "sizeBytes": 8896
+    },
+    {
+      "path": "src/preflight/mcp-server.ts",
+      "status": "added",
+      "sha256": "7846e1b65b25e4bef84186493f821967b73c252ff0385c6ba463fd514935ef9f",
+      "sizeBytes": 4604
+    },
+    {
+      "path": "src/preflight/runner.ts",
+      "status": "added",
+      "sha256": "925f48522d2b4007619dfe07edd059a7b20a014de601380824c6654aee329a98",
+      "sizeBytes": 13329
+    },
+    {
+      "path": "src/preflight/verify.ts",
+      "status": "added",
+      "sha256": "7ef528fac0dfdac1e3a4a6c51245ab8b9fd1e48e59d99c47552f63ae5433aab8",
+      "sizeBytes": 13451
+    },
+    {
+      "path": "tests/hooks-setup-docs.test.ts",
+      "status": "modified",
+      "sha256": "f6dd6c3b3a09d74e4bc6212f68de60a4e6a3afc9b5beb069d9a4d772b1f975e2",
+      "sizeBytes": 4105
+    },
+    {
+      "path": "tests/preflight-receipt.test.ts",
+      "status": "added",
+      "sha256": "1dfb977fe1f2abfd9277a8b4f711ccd901758363a9af75021a89a450eb00d0f3",
+      "sizeBytes": 16241
+    },
+    {
+      "path": "tests/verify-gate-hooks.test.ts",
+      "status": "added",
+      "sha256": "08062416784ee5a1f0342bbe69da46eb46fe6c61d6a91fa1b287080f9b17ec47",
+      "sizeBytes": 11375
+    }
+  ],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "b41f67f815f28721e089b9926d7ac4e9e644e40fdb8b04c61a3093b7ae83102f",
+      "sizeBytes": 1380
+    }
+  ],
+  "checks": [
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "focused-tests",
+      "command": "bun test --isolate tests/preflight-receipt.test.ts tests/verify-gate-hooks.test.ts tests/hooks-setup-docs.test.ts tests/docs-bun-source-requirement.test.ts tests/repo-hygiene.test.ts tests/ci-workflows.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
+      "exitCode": 0,
+      "skipped": 0
+    }
+  ],
+  "skipped": 0,
+  "passed": true
+}

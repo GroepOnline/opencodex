@@ -52,14 +52,18 @@ deployment-owned values, for example:
 bun run setup:hooks
 ```
 
-**Pre-commit** runs `lint-staged` (Prettier on staged files). Skip in an emergency with
-`git commit --no-verify`.
+**Pre-commit** runs `lint-staged` (Prettier on staged files) followed by
+`scripts/pre-commit.ts`, failing closed on formatting/lint errors, merge conflict
+markers, `bun run privacy:scan` / secret checks, and GUI ESLint when `gui/` is
+staged. Do not bypass hooks with `--no-verify`.
 
-**Pre-push** runs the full `bun run prepush` gate — `typecheck`, `lint:gui`,
-`test`, `privacy:scan`, and `doctor:gui:if-changed` — when enabled. On a developer
-laptop it skips that heavyweight gate unless `OCX_RUN_LOCAL_PREPUSH=1` is set, so a
-successful push alone does not verify the change; GitHub-hosted CI or another
-authorized isolated build environment must verify the exact head before merge. An
-intentional local run has a 40-minute limit, matching the CI verification job; a
-timeout can leave child processes to clean up, so inspect them before retrying. CI
-builds the GUI and smoke-tests the CLI as well. Do not use `git push --no-verify`.
+**Pre-push** runs `scripts/pre-push.ts` and fails closed unless both a
+tree-bound verification receipt (`bun run verify:gate`) and an independent
+pre-push review receipt (`bun scripts/verify-receipt.ts write-review`) match the
+exact pushed commit tree SHA (`git rev-parse HEAD^{tree}`). `bun run verify:gate`
+(`scripts/verify-gate.sh`) runs the full local CI parity gate (`security-scan`,
+`privacy:scan`, `typecheck`, changed-file Prettier check, `test`, GUI tests,
+`lint:design-tokens`, GUI build, release helper build smoke, CLI help smoke,
+`doctor:gui:if-changed`, `bun audit --audit-level=high`, and docs build when
+relevant) with a 40-minute limit matching the CI verification job. Do not use
+`git push --no-verify`.
