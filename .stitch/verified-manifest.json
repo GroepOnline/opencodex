@@ -2,213 +2,39 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b8450227087975f0929f89c003e2998c3eeae8a9",
-  "headSha": "9b8f843f9c7984cc4a73aacbf9275b9727d226d4",
-  "treeSha": "41bcc2f7f9e70a43ef57a84e1f891108197115a4",
+  "baseSha": "a0fdaea6a3269883c4d4df6bc1eb69b802d66cff",
+  "headSha": "d14fb6f7015f5b871a1a80bbd7481c37db949a4d",
+  "treeSha": "76ae51ed3a9161b67cafad6f4e36b0f2ce95ce35",
   "changedFiles": [
     {
-      "path": ".github/workflows/ci.yml",
+      "path": "src/cli/index.ts",
       "status": "modified",
-      "sha256": "9e9bc3ea691204f43e1729504f96e4791b8534e8242ab727862c8a38c99905b6",
-      "sizeBytes": 13929
+      "sha256": "6a5c14c9a5fc42c664646e1a428be5d1049bd816be77e270d7045aef218cdd65",
+      "sizeBytes": 61947
     },
     {
-      "path": ".github/workflows/release-train.yml",
+      "path": "src/config.ts",
       "status": "modified",
-      "sha256": "ffb2085eae98d613301d2f1d2a3b2aaaea480e06452dfbbf8a4801722665a3b3",
-      "sizeBytes": 12162
+      "sha256": "7e200b5a5097f57472579fb9deea52bdb6902dc3723ed317b02bc3ac4825250c",
+      "sizeBytes": 90836
     },
     {
-      "path": ".stitch/system-prompt.md",
+      "path": "tests/cli-independent-clients.test.ts",
       "status": "modified",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
+      "sha256": "89d73f9561a3bc6ba5181cb752bd8ce27d5ada4360409656f1231e6407e46700",
+      "sizeBytes": 19168
     },
     {
-      "path": "CONTRIBUTING.md",
+      "path": "tests/grok-lifecycle.test.ts",
       "status": "modified",
-      "sha256": "70092db857ccaeda7bf899dafaaf5a74814b349bc1bd9aee57dcf1ee381adfc4",
-      "sizeBytes": 4027
+      "sha256": "e209984ec38a990149b8015c80c3e1d28955036e447716ca00e906eee8022064",
+      "sizeBytes": 10843
     },
     {
-      "path": "docs-site/src/content/docs/contributing.md",
+      "path": "tests/stale-state-purge.test.ts",
       "status": "modified",
-      "sha256": "5d4e1b956c7b3f0dca2241af2ae6cf1c193910fbbc2a534bffc6c7c2bfa779fa",
-      "sizeBytes": 12696
-    },
-    {
-      "path": "docs/convergence/API_CONTRACTS.md",
-      "status": "modified",
-      "sha256": "119212e155a74dcc6a0193f48595f2d3c26958fcc810a3b1c6cab4457b5f8165",
-      "sizeBytes": 7175
-    },
-    {
-      "path": "scripts/pre-push.ts",
-      "status": "modified",
-      "sha256": "97514b2f97c24eea84f76310428b5d14b5f22b83fbe4f416a1004134315b3d88",
-      "sizeBytes": 16040
-    },
-    {
-      "path": "scripts/release-train-context.ts",
-      "status": "added",
-      "sha256": "c81fbf546940fcf38266fb62bc9ecb95106373354206e921f2f6f24f6cbd3820",
-      "sizeBytes": 563
-    },
-    {
-      "path": "scripts/release.ts",
-      "status": "modified",
-      "sha256": "5a6f18a569c897e520ac5104a7ef183e0ad1b66c3ebd7a87fddc5e8a33fc75c3",
-      "sizeBytes": 23662
-    },
-    {
-      "path": "scripts/setup-hooks.ts",
-      "status": "modified",
-      "sha256": "76548e15398ba243f34ed2cbd393476f1b15ba2612c38a9dfb6c5df4472fadb2",
-      "sizeBytes": 1041
-    },
-    {
-      "path": "src/preflight/runner.ts",
-      "status": "modified",
-      "sha256": "428dd6b3e516e57659350f56bd76b004ff267b1fe9f8c8d5c0bc871e3b7a1f8a",
-      "sizeBytes": 13422
-    },
-    {
-      "path": "structure/06_docs-and-release.md",
-      "status": "modified",
-      "sha256": "e65163a3f5faf514e5219fb51366a7fb45e31597476ad7f877ceac3b8ce8c771",
-      "sizeBytes": 15994
-    },
-    {
-      "path": "tests/capability-contract.test.ts",
-      "status": "added",
-      "sha256": "8186c233ea9be57c2e75837c09bbf6905f903fa6e01d226363530c416c68fe0d",
-      "sizeBytes": 1572
-    },
-    {
-      "path": "tests/ci-workflows.test.ts",
-      "status": "modified",
-      "sha256": "3d18df9892cf31a01dfd8ca7e09992c6715b87205827fcfeb1439d2d6a5deb14",
-      "sizeBytes": 179887
-    },
-    {
-      "path": "tests/claude-agents-inject.test.ts",
-      "status": "modified",
-      "sha256": "9052cc949e6afe1f2890aac5e07094c2a0fe48eaa11923d4c1efc96761fd77bf",
-      "sizeBytes": 17070
-    },
-    {
-      "path": "tests/claude-desktop-protocol.test.ts",
-      "status": "modified",
-      "sha256": "163e0e79b0c8d44ec4d514ad8b45a04cbc7c742cca8ae995fa3662e986a1d790",
-      "sizeBytes": 33090
-    },
-    {
-      "path": "tests/client-artifact.test.ts",
-      "status": "modified",
-      "sha256": "bb79c57114545c672d4203526beac10351b8808d3b83cd4f30c9c307dc3a77e0",
-      "sizeBytes": 25295
-    },
-    {
-      "path": "tests/client-server-route-gate.test.ts",
-      "status": "modified",
-      "sha256": "00cb103976c9d22e6edcbb462b3ddec03fbde9ba2ccd38d9b043b36fcf0f2690",
-      "sizeBytes": 3131
-    },
-    {
-      "path": "tests/codex-app-server-processes.test.ts",
-      "status": "modified",
-      "sha256": "05fff7f747d9bccd45f9d15114ae697c51ac7ed17efb1f42075ecbdb7ccb56a0",
-      "sizeBytes": 19139
-    },
-    {
-      "path": "tests/helpers/conditional-test.ts",
-      "status": "added",
-      "sha256": "b1cbabd570bd4e6fddb625ad07523c0c3d853b35aee7845e9972a25e4873b889",
-      "sizeBytes": 864
-    },
-    {
-      "path": "tests/hooks-setup-docs.test.ts",
-      "status": "modified",
-      "sha256": "5604bd7bcc49186b7c6456262d79a49674e2f62159dd0a667858a0065e9017bd",
-      "sizeBytes": 4456
-    },
-    {
-      "path": "tests/jawcode-metadata-sync.test.ts",
-      "status": "modified",
-      "sha256": "475c0cb8719c58b1f1c0c46ec1a019090b1f4571db164586d49c0644c6edf837",
-      "sizeBytes": 2777
-    },
-    {
-      "path": "tests/management-contract.test.ts",
-      "status": "modified",
-      "sha256": "79c69090f80f8c33204e5b11c8135304eeef9ef0550c68ef1bced43e646c5e17",
-      "sizeBytes": 20348
-    },
-    {
-      "path": "tests/no-skipped-tests.test.ts",
-      "status": "added",
-      "sha256": "65369f9e585205db4fc87526774c585c57333eb392dae4991ea9c70d95847461",
-      "sizeBytes": 626
-    },
-    {
-      "path": "tests/oauth-routing-store-cache.test.ts",
-      "status": "modified",
-      "sha256": "13374b0b460285871e86a4670ac3d13dbc8f37374e16332d5f1d02bfa0e0c26b",
-      "sizeBytes": 19772
-    },
-    {
-      "path": "tests/oauth-runtime-persistence.test.ts",
-      "status": "modified",
-      "sha256": "668544742a9176fba842b9e74458e8ef838a404a7a514264584d890217c301cb",
-      "sizeBytes": 9270
-    },
-    {
-      "path": "tests/pool-rotation-persistence.test.ts",
-      "status": "modified",
-      "sha256": "8d5bb42e8c0477d374aeb9d05f0de2c6d072b5cde686bc60eb3ae427de0a07f7",
-      "sizeBytes": 19088
-    },
-    {
-      "path": "tests/preflight-receipt.test.ts",
-      "status": "modified",
-      "sha256": "40b597be443e8fd5732929f8d710ed1a76f1208af9aee6ce9ac2c561753ecea0",
-      "sizeBytes": 17264
-    },
-    {
-      "path": "tests/release-helper.test.ts",
-      "status": "modified",
-      "sha256": "4d853a47906c0afbe27ca7daafafc282efd019df6995e5416062f7adbd7cbcec",
-      "sizeBytes": 24607
-    },
-    {
-      "path": "tests/release-image-identity.test.ts",
-      "status": "modified",
-      "sha256": "6f33d0e1cb8a0cf2f742205300f59e35fda53aa1899794ebe26e5b02d2133ca2",
-      "sizeBytes": 10650
-    },
-    {
-      "path": "tests/release-train.test.ts",
-      "status": "modified",
-      "sha256": "a064a69dd0b737710e9f1d4315776fa32eeaf65a8b1cf5a09d6102c4ca4f0df5",
-      "sizeBytes": 11393
-    },
-    {
-      "path": "tests/shutdown-launcher.test.ts",
-      "status": "modified",
-      "sha256": "13f4be3b15918a731847d564f21a859682e737233d77f0135164aa0ba80449a3",
-      "sizeBytes": 5240
-    },
-    {
-      "path": "tests/test-runner.test.ts",
-      "status": "modified",
-      "sha256": "43b08e23ba1ba5a1a39d3d3dd0b9fb98f604af289a3eace8539adee30f7f9ced",
-      "sizeBytes": 9711
-    },
-    {
-      "path": "tests/verify-gate-hooks.test.ts",
-      "status": "modified",
-      "sha256": "c8c00c99307d82bd5f764cea0db75e56af947aae88b1ee85ccddf423aa40fe01",
-      "sizeBytes": 19757
+      "sha256": "883c512b050faac5ed037a5d9594b1a5fb56043ab33b0be8dae72c0501c2bb73",
+      "sizeBytes": 5050
     }
   ],
   "proofArtifacts": [

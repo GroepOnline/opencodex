@@ -2657,7 +2657,7 @@ function readProcessCommandLine(pid: number): string | undefined {
         {
           encoding: "utf-8",
           stdio: ["ignore", "pipe", "ignore"],
-          timeout: 3000,
+          timeout: 10_000,
           windowsHide: true,
         },
       );
