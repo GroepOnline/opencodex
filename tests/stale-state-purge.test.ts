@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-stale-state-purge-test");
@@ -34,7 +40,8 @@ describe("snapshot-guarded stale-state purge", () => {
   });
 
   test("removeRuntimePortIfPidIs deletes matching and invalid-snapshot records, keeps fresh ones", async () => {
-    const { getConfigDir, removeRuntimePortIfPidIs } = await import("../src/config");
+    const { getConfigDir, removeRuntimePortIfPidIs } =
+      await import("../src/config");
     const runtimePath = join(getConfigDir(), "runtime-port.json");
 
     writeFileSync(runtimePath, JSON.stringify({ pid: 42, port: 58195 }));
@@ -51,10 +58,18 @@ describe("snapshot-guarded stale-state purge", () => {
   });
 
   test("handleStop snapshots stale state before probing and purges through the guards", () => {
-    const cliSource = readFileSync(join(import.meta.dir, "..", "src", "cli", "index.ts"), "utf8");
-    const stopFn = cliSource.slice(cliSource.indexOf("async function handleStop("), cliSource.indexOf("async function handleUninstall()"));
+    const cliSource = readFileSync(
+      join(import.meta.dir, "..", "src", "cli", "index.ts"),
+      "utf8",
+    );
+    const stopFn = cliSource.slice(
+      cliSource.indexOf("async function handleStop("),
+      cliSource.indexOf("async function handleUninstall()"),
+    );
 
-    const snapshotAt = stopFn.indexOf("const stalePidValue = readPidFileValue()");
+    const snapshotAt = stopFn.indexOf(
+      "const stalePidValue = readPidFileValue()",
+    );
     const probeAt = stopFn.indexOf("await findLiveProxy()");
     expect(snapshotAt).toBeGreaterThan(-1);
     expect(probeAt).toBeGreaterThan(-1);
@@ -63,12 +78,53 @@ describe("snapshot-guarded stale-state purge", () => {
     expect(stopFn).toContain("removeRuntimePortIfPidIs(staleRuntimePid)");
     expect(stopFn).not.toContain("removePid();");
     expect(stopFn).not.toContain("removeRuntimePort();");
+    expect(stopFn).toContain(
+      "has no locally verified PID; refusing to treat stop as successful",
+    );
+    expect(stopFn.indexOf("} else if (live)")).toBeLessThan(
+      stopFn.indexOf("if (!stopFailed)"),
+    );
+    const systemEnvBlock = stopFn.slice(
+      stopFn.indexOf("// Client-integrated safety net"),
+      stopFn.indexOf("// Same safety net for the Grok"),
+    );
+    expect(systemEnvBlock).toContain("if (!ownershipBlocked && !proxyOnly)");
+
+    const restartCase = cliSource.slice(
+      cliSource.indexOf('case "restart":'),
+      cliSource.indexOf('case "health":'),
+    );
+    expect(restartCase).toContain(
+      'console.error("↩️  Restart aborted: the proxy was not stopped cleanly.")',
+    );
+    expect(restartCase).toContain("process.exitCode = 1");
+    expect(restartCase).toContain("waitForProxy(30_000, previousPid)");
+    const ensureAt = restartCase.indexOf(
+      "const replacementExpected = await handleEnsure()",
+    );
+    expect(ensureAt).toBeGreaterThan(-1);
+    const guardAt = restartCase.indexOf("replacementExpected &&", ensureAt);
+    const replacementWaitAt = restartCase.indexOf(
+      "waitForProxy(30_000, previousPid)",
+      ensureAt,
+    );
+    expect(guardAt).toBeGreaterThan(ensureAt);
+    expect(replacementWaitAt).toBeGreaterThan(guardAt);
+    expect(restartCase.indexOf("(await findLiveProxy())", ensureAt)).toBe(-1);
   });
 
   test("gui opens the actual bind host and recover-history surfaces a locked DB", () => {
-    const cliSource = readFileSync(join(import.meta.dir, "..", "src", "cli", "index.ts"), "utf8");
-    expect(cliSource).toContain("const guiHost = probeHostname(live?.hostname ?? config.hostname)");
-    const recoverFn = cliSource.slice(cliSource.indexOf("function handleRecoverHistory()"), cliSource.indexOf("switch (command)"));
+    const cliSource = readFileSync(
+      join(import.meta.dir, "..", "src", "cli", "index.ts"),
+      "utf8",
+    );
+    expect(cliSource).toContain(
+      "const guiHost = probeHostname(live?.hostname ?? config.hostname)",
+    );
+    const recoverFn = cliSource.slice(
+      cliSource.indexOf("function handleRecoverHistory()"),
+      cliSource.indexOf("switch (command)"),
+    );
     expect(recoverFn).toContain("if (r.failed)");
     expect(recoverFn).toContain("process.exit(1)");
   });

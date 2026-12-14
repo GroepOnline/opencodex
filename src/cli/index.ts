@@ -152,13 +152,21 @@ function parsePortOption(): number | undefined {
   return port;
 }
 
-async function waitForProxy(timeoutMs = 8_000): Promise<LiveProxy | null> {
+async function waitForProxy(
+  timeoutMs = 8_000,
+  previousPid?: number | null,
+): Promise<LiveProxy | null> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     // Runtime-state-first with identity: finds the proxy even when it started on a
-    // fallback port, and never mistakes a foreign 200 for our proxy.
+    // fallback port, and never mistakes a foreign 200 for our proxy. Restart callers
+    // pass the stopped PID so a survivor cannot masquerade as the replacement.
     const live = await findLiveProxy();
-    if (live) return live;
+    if (
+      live &&
+      (previousPid == null || (live.pid !== null && live.pid !== previousPid))
+    )
+      return live;
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   return null;
@@ -621,7 +629,7 @@ async function handleStart(options: { block?: boolean } = {}) {
   }
 }
 
-async function handleEnsure() {
+async function handleEnsure(): Promise<boolean> {
   getCodexHome();
   const config = loadConfig();
   if (
@@ -631,11 +639,11 @@ async function handleEnsure() {
     reconcileJournal();
   if (!codexAutoStartEnabled(config)) {
     console.log("Codex autostart is disabled.");
-    return;
+    return false;
   }
   // `ensure` runs on every Codex launch: a local proxy start here would spawn one
   // unreachable supervisor per launch on a client-only host.
-  if (await externalGatewayHandled({ quiet: true })) return;
+  if (await externalGatewayHandled({ quiet: true })) return false;
   const live = await findLiveProxy();
   if (live) {
     await syncModelsToCodex(live.port).catch((e) => {
@@ -661,7 +669,7 @@ async function handleEnsure() {
       console.error(`⚠️  ${grokSyncFailureMessage(err)}`);
     }
     console.log(`✅ Proxy running on port ${live.port}`);
-    return;
+    return true;
   }
 
   const pinPort = config.port ?? 10100;
@@ -706,6 +714,7 @@ async function handleEnsure() {
     );
   });
   console.log(`✅ Proxy running on port ${port}`);
+  return true;
 }
 
 /** Fixed tray action: start the proxy without depending on codexAutoStart. */
@@ -827,6 +836,19 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
         const detail = err instanceof Error ? err.message : String(err);
         if (detail) console.error(`   ${detail}`);
       }
+    } else if (live) {
+      stopFailed = true;
+      ownershipBlocked = true;
+      // A runtime-sourced endpoint is still enough evidence to preserve proxy-only
+      // client state; it is not enough evidence to kill the process.
+      if (live.source === "runtime" && runtime?.proxyOnly === true)
+        proxyOnly = true;
+      console.error(
+        `❌ Live proxy endpoint on port ${live.port} has no locally verified PID; refusing to treat stop as successful.`,
+      );
+      console.error(
+        "   Skipping shared teardown (native Codex restore, Grok config): the endpoint may still be running.",
+      );
     } else if (!stoppedService) {
       console.log("No running proxy found.");
     }
@@ -847,8 +869,9 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
     }
   }
   // Client-integrated safety net when daemon cleanup did not run (SIGKILL).
-  // revertSystemEnv also checks ownership; proxy-only must leave the client environment intact.
-  if (!proxyOnly) {
+  // Ownership uncertainty must leave the client environment intact because the endpoint
+  // may still be serving it; proxy-only mode likewise owns that client state.
+  if (!ownershipBlocked && !proxyOnly) {
     try {
       revertSystemEnv();
     } catch {
@@ -1500,6 +1523,7 @@ switch (command) {
     // (ownership mismatch) we would rewrite shared config we just declined to touch.
     const runtime = readRuntimePort();
     const live = runtime?.proxyOnly === true ? await findLiveProxy() : null;
+    const previousPid = runtime?.pid ?? live?.pid ?? readPid() ?? null;
     // A healthy proxy OR its live PID record establishes the proxy-only mode.
     // Do not re-derive this mode after stop starts tearing down runtime files.
     const proxyOnly =
@@ -1514,16 +1538,25 @@ switch (command) {
           env: process.env,
         });
         child.unref();
-        if (!(await waitForProxy())) {
+        // A cold Windows process-identity probe can outlive the ordinary 8s health wait.
+        if (!(await waitForProxy(30_000, previousPid))) {
           console.error("Proxy did not become healthy after restarting.");
           process.exitCode = 1;
         }
       } else {
         maybeAutoRestoreCodexShim(command, args);
-        await handleEnsure();
+        const replacementExpected = await handleEnsure();
+        // Derive the contract from the ensure control flow, not from one liveness
+        // sample: a transient probe miss must not skip replacement identity validation.
+        if (replacementExpected && !(await waitForProxy(30_000, previousPid))) {
+          console.error("Proxy did not become healthy after restarting.");
+          process.exitCode = 1;
+        }
       }
-    } else
+    } else {
       console.error("↩️  Restart aborted: the proxy was not stopped cleanly.");
+      process.exitCode = 1;
+    }
     break;
   }
   case "health": {

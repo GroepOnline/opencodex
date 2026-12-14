@@ -85,8 +85,11 @@ describe("Grok fence lifecycle wiring", () => {
     expect(stripAt).toBeGreaterThan(gateAt);
     expect(restoreAt).toBeGreaterThan(gateAt);
     expect(revertAt).toBeGreaterThan(-1);
-    // Integrated shutdown retains the environment ownership check; proxy-only does not mutate it.
-    expect(stopFn.slice(revertAt - 200, revertAt)).toContain("if (!proxyOnly)");
+    // Ownership uncertainty and proxy-only both retain the client environment: the endpoint
+    // may still be serving it, or proxy-only mode owns it by design.
+    expect(stopFn.slice(revertAt - 240, revertAt)).toContain(
+      "if (!ownershipBlocked && !proxyOnly)",
+    );
     const grokGateAt = stopFn.lastIndexOf(
       "if (!ownershipBlocked && !proxyOnly)",
       stripAt,
