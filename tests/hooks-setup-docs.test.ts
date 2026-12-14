@@ -12,7 +12,27 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
     scripts: Record<string, string>;
   };
   expect(pkg.scripts.prepare).toBe("husky || true");
+  expect(pkg.scripts["verify:domain-proof"]).toBe(
+    "bun scripts/domain-proof.ts",
+  );
   expect(pkg.scripts["verify:gate"]).toBe("sh scripts/verify-gate.sh");
+
+  const verifyGate = readFileSync(
+    join(repoRoot, "scripts/verify-gate.sh"),
+    "utf8",
+  );
+  expect(verifyGate).toContain("bun scripts/domain-proof.ts");
+
+  const systemPrompt = readFileSync(
+    join(repoRoot, ".stitch/system-prompt.md"),
+    "utf8",
+  );
+  expect(systemPrompt).toContain(
+    "git diff --name-only $(git merge-base origin/main HEAD)...HEAD",
+  );
+  expect(systemPrompt).toContain("git status --porcelain");
+  expect(systemPrompt).toContain("verify:gate");
+  expect(systemPrompt).toContain("headRefOid");
 
   const preCommit = readFileSync(join(repoRoot, ".husky/pre-commit"), "utf8");
   expect(preCommit).toContain("bunx lint-staged");

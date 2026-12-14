@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runDomainProof } from "../scripts/domain-proof";
 import {
   evaluatePrePushCommit,
   parsePrePushStdin,
@@ -184,6 +185,21 @@ describe("fail-closed pre-push hook behavior", () => {
     expect(passRun.status).toBe(0);
     expect(passRun.stdout).toContain("pre-push: PASS");
 
+    // 3b. Dirty working tree with valid exact-tree receipts -> MUST still fail closed (exit 1).
+    writeFileSync(join(repo, "uncommitted-proof.txt"), "dirty\n", "utf8");
+    const dirtyRun = spawnSync(
+      process.execPath,
+      [prePushScript, "--repo", repo],
+      {
+        cwd: repo,
+        input: `refs/heads/main ${headSha} refs/heads/main ${"0".repeat(40)}\n`,
+        encoding: "utf8",
+      },
+    );
+    expect(dirtyRun.status).toBe(1);
+    expect(dirtyRun.stderr).toContain("working tree is dirty");
+    rmSync(join(repo, "uncommitted-proof.txt"));
+
     // 4. After new commit changing tree -> stale receipts fail closed (exit 1).
     writeFileSync(join(repo, "notes.txt"), "changed content\n", "utf8");
     git(repo, ["add", "notes.txt"]);
@@ -274,5 +290,29 @@ describe("fail-closed pre-commit and security scanner", () => {
     const failed = runPreCommitChecks(repo);
     expect(failed.isOk).toBe(false);
     expect(failed.errors.some((e) => e.includes("conflict-marker"))).toBe(true);
+  });
+});
+
+describe("opencodex domain-proof verifier", () => {
+  test("passes API-surface, CLI contract, generated metadata, and protocol prompt checks on repository", async () => {
+    const result = await runDomainProof(repoRoot);
+    expect(result.errors).toEqual([]);
+    expect(result.isOk).toBe(true);
+    expect(result.checks).toEqual([
+      "api-surface-contract",
+      "cli-contract-self-test",
+      "generated-output-self-test",
+      "stitch-protocol-prompt",
+    ]);
+  });
+
+  test("fails closed when required contracts or protocol prompt are missing", async () => {
+    const emptyRepo = createTempGitRepo();
+    const result = await runDomainProof(emptyRepo);
+    expect(result.isOk).toBe(false);
+    expect(result.errors.some((e) => e.includes("package.json"))).toBe(true);
+    expect(
+      result.errors.some((e) => e.includes(".stitch/system-prompt.md")),
+    ).toBe(true);
   });
 });

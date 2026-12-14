@@ -79,6 +79,19 @@ export function evaluatePrePushCommit(
 ): PrePushEvaluation {
   const treeSha = resolveTreeSha(repoRoot, commitSha);
   const validation = validateReceiptsForTree(repoRoot, treeSha);
+  const isClean = isWorkingTreeClean(repoRoot);
+
+  if (!isClean) {
+    return {
+      action: "fail",
+      treeSha,
+      commitSha,
+      validation,
+      reasons: [
+        "working tree is dirty (git status --porcelain is non-empty): commit code and derived proof artifacts in the same atomic commit SHA",
+      ],
+    };
+  }
 
   if (validation.isValid) {
     return {
@@ -105,7 +118,7 @@ export function evaluatePrePushCommit(
     !validation.verify.isValid &&
     validation.review.isValid &&
     commitSha === resolveCommitSha(repoRoot, "HEAD") &&
-    isWorkingTreeClean(repoRoot);
+    isClean;
 
   return {
     action: canRunGateInline ? "run-gate" : "fail",
@@ -121,8 +134,9 @@ export function formatFailClosedMessage(evaluation: PrePushEvaluation): string {
     `pre-push: BLOCKED (fail-closed) for commit ${evaluation.commitSha} (tree ${evaluation.treeSha}).`,
     ...evaluation.reasons.map((reason) => `  - ${reason}`),
     "Required before push:",
-    "  1. Run full local CI parity gate on a clean commit: bun run verify:gate",
-    '  2. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
+    "  1. Ensure git status --porcelain is empty (commit code + derived proof artifacts atomically)",
+    "  2. Run full local CI parity gate on a clean commit: bun run verify:gate",
+    '  3. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
   ].join("\n");
 }
 
