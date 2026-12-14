@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { testUnless } from "./helpers/conditional-test";
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +21,8 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 describe("client-only server route admission", () => {
   const serverCommands = ["app-server", "exec-server", "remote-control"];
 
-  test.skipIf(process.platform === "win32")(
+  testUnless(
+    process.platform === "win32",
     "refuses to start native server commands when the central tunnel is down",
     () => {
       for (const command of serverCommands) {

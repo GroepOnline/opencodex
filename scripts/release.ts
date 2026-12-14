@@ -4,6 +4,8 @@
  *
  * Usage:
  *   bun scripts/release.ts [<version>|--minor|--major] [--tag latest|preview] [--publish]
+ *       The trusted release train may split verification with --preflight-only and
+ *       --verified-preflight plus --prepare-only so repo-controlled tests, hooks, and version-commit tooling never see the write token.
  *       Without a version, the current package.json version is bumped (patch by
  *       default; --minor/--major for bigger bumps; a -preview.N version bumps its
  *       preview number). Preflight (clean tree + typecheck + tests + privacy scan)
@@ -24,6 +26,7 @@
  *           Publishing with an NPM_TOKEN fallback and a provenance caveat; see RELEASE_PROCESS.md).
  */
 import { $ } from "bun";
+import { isReleaseTrainWorkflowContext } from "./release-train-context";
 
 const args = process.argv.slice(2);
 interface GhRun {
@@ -94,7 +97,9 @@ async function readPackageVersion(): Promise<string> {
     };
     if (
       typeof pkg.version !== "string" ||
-      !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(pkg.version)
+      !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(-[\w.]+)?$/.test(
+        pkg.version,
+      )
     ) {
       console.error(
         `✗ package.json is missing a valid version (got ${JSON.stringify(pkg.version)})`,
@@ -121,7 +126,9 @@ function bumpVersion(
   current: string,
   bump: "patch" | "minor" | "major",
 ): string {
-  const previewMatch = current.match(/^(\d+)\.(\d+)\.(\d+)-preview\.(\d+)$/);
+  const previewMatch = current.match(
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview\.(0|[1-9]\d*)$/,
+  );
   if (previewMatch) {
     return `${previewMatch[1]}.${previewMatch[2]}.${previewMatch[3]}-preview.${Number(previewMatch[4]) + 1}`;
   }
@@ -473,15 +480,57 @@ if (args[0] === "watch") {
 
 const explicitVersion =
   args[0] && !args[0].startsWith("--") ? args[0] : undefined;
-if (explicitVersion && !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(explicitVersion)) {
+if (
+  explicitVersion &&
+  !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(-[\w.]+)?$/.test(
+    explicitVersion,
+  )
+) {
   console.error(`Invalid version: ${explicitVersion}`);
   process.exit(1);
 }
 let version = explicitVersion;
 const dryRun = !args.includes("--publish");
 const resume = args.includes("--resume");
+const preflightOnly = args.includes("--preflight-only");
+const verifiedPreflight = args.includes("--verified-preflight");
+const prepareOnly = args.includes("--prepare-only");
 if (resume && (args.includes("--minor") || args.includes("--major"))) {
   console.error("--resume cannot be combined with --minor or --major.");
+  process.exit(1);
+}
+if (preflightOnly && verifiedPreflight) {
+  console.error(
+    "--preflight-only cannot be combined with --verified-preflight.",
+  );
+  process.exit(1);
+}
+if (preflightOnly && args.includes("--publish")) {
+  console.error("--preflight-only never publishes; omit --publish.");
+  process.exit(1);
+}
+if (
+  prepareOnly &&
+  (args.includes("--publish") || resume || preflightOnly || verifiedPreflight)
+) {
+  console.error(
+    "--prepare-only cannot be combined with --publish, --resume, --preflight-only, or --verified-preflight.",
+  );
+  process.exit(1);
+}
+if (verifiedPreflight && (!args.includes("--publish") || !resume)) {
+  console.error(
+    "--verified-preflight is only valid with --resume in a trusted publish phase.",
+  );
+  process.exit(1);
+}
+if (
+  (verifiedPreflight || prepareOnly) &&
+  !isReleaseTrainWorkflowContext(process.env)
+) {
+  console.error(
+    "--verified-preflight/--prepare-only are restricted to the trusted release-train workflow on main.",
+  );
   process.exit(1);
 }
 
@@ -499,9 +548,11 @@ if (!version) {
       : `→ no explicit version: bumping ${bump} → ${version}`,
   );
 }
-if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
+if (
+  !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(-[\w.]+)?$/.test(version)
+) {
   console.error(
-    "Usage: bun scripts/release.ts [<version>|--minor|--major] [--resume] [--linear GRO-123] [--tag latest|preview] [--publish]\n       bun scripts/release.ts watch",
+    "Usage: bun scripts/release.ts [<version>|--minor|--major] [--resume] [--linear GRO-123] [--tag latest|preview] [--publish] [--preflight-only|--prepare-only|--verified-preflight]\n       bun scripts/release.ts watch",
   );
   process.exit(1);
 }
@@ -534,7 +585,12 @@ if (tag !== expectedTag) {
   );
   process.exit(1);
 }
-if (isPrerelease && !/^\d+\.\d+\.\d+-preview\.\d+$/.test(version)) {
+if (
+  isPrerelease &&
+  !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-preview\.(?:0|[1-9]\d*)$/.test(
+    version,
+  )
+) {
   console.error(
     `Pre-release versions must be X.Y.Z-preview.N (got ${version}).`,
   );
@@ -549,23 +605,43 @@ if ((await $`git status --porcelain`.text()).trim()) {
   process.exit(1);
 }
 const packageName = await readPackageName();
-console.log(`→ release metadata preflight (${packageName}@${version})`);
-await assertUnusedReleaseVersion(packageName, version);
+if (
+  !(preflightOnly || prepareOnly) ||
+  process.env.GH_TOKEN ||
+  process.env.GITHUB_TOKEN
+) {
+  console.log(`→ release metadata preflight (${packageName}@${version})`);
+  await assertUnusedReleaseVersion(packageName, version);
+} else {
+  console.log(
+    "→ release metadata preflight deferred to the authenticated publish phase",
+  );
+}
 if (resume && (await readPackageVersion()) !== version) {
   console.error(`✗ --resume requires package.json to match ${version}`);
   process.exit(1);
 }
-console.log("→ typecheck");
-await $`bun x tsc --noEmit`;
-console.log("→ test suite");
-// Use the canonical `bun run test` (scripts/test.ts): it isolates HOME/OPENCODEX_HOME/
-// CODEX_HOME so the preflight cannot touch the operator's live proxy/codex state, and it
-// hard-kills a wedged isolate after 7 minutes and retries once. A raw `bun test --isolate`
-// has no kill boundary, so one known-flaky wedge (codex-shim lock handshake, live-checkout
-// git probe) hangs the release preflight forever at ~100% CPU.
-await $`bun run test`;
-console.log("→ privacy scan");
-await $`bun run privacy:scan`;
+if (verifiedPreflight || prepareOnly) {
+  console.log(
+    "→ using release-train preflight completed without write-token exposure",
+  );
+} else {
+  console.log("→ typecheck");
+  await $`bun x tsc --noEmit`;
+  console.log("→ test suite");
+  // Use the canonical `bun run test` (scripts/test.ts): it isolates HOME/OPENCODEX_HOME/
+  // CODEX_HOME so the preflight cannot touch the operator's live proxy/codex state, and it
+  // hard-kills a wedged isolate after 7 minutes and retries once. A raw `bun test --isolate`
+  // has no kill boundary, so one known-flaky wedge (codex-shim lock handshake, live-checkout
+  // git probe) hangs the release preflight forever at ~100% CPU.
+  await $`bun run test`;
+  console.log("→ privacy scan");
+  await $`bun run privacy:scan`;
+}
+if (preflightOnly) {
+  console.log("✓ release preflight complete");
+  process.exit(0);
+}
 
 // 2/3. Bump and push a new release; --resume uses the current SHA.
 let releaseSha: string;
@@ -574,14 +650,18 @@ if (resume) {
   console.log(`→ resuming ${version} at ${releaseSha} (no version bump)`);
 } else {
   console.log(`→ bump package.json → ${version}`);
-  await $`npm version ${version} --no-git-tag-version`;
+  await $`npm version ${version} --no-git-tag-version --ignore-scripts`;
   await $`git add package.json`;
   const releaseCommitMessage = `release: v${version}${linearIssue ? ` (${linearIssue})` : ""}`;
   await $`git commit -m ${releaseCommitMessage}`;
   releaseSha = (await $`git rev-parse HEAD`.text()).trim();
-  console.log(`→ push origin ${branch}`);
-  await $`git push origin ${branch}`;
+  if (prepareOnly) {
+    console.log(`✓ prepared release commit ${releaseSha} without pushing`);
+    process.exit(0);
+  }
 }
+console.log(`→ push origin ${branch}`);
+await $`git push origin ${branch}`;
 // 4. Manual CI covers every OS; push CI is intentionally Linux-only.
 await $`gh workflow run ${CI_WORKFLOW} --ref ${branch}`;
 console.log(`→ wait for Cross-platform CI (${releaseSha})`);

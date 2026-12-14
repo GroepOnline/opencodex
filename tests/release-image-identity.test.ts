@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describeUnless } from "./helpers/conditional-test";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -100,7 +101,7 @@ describe("production dispatch gate", () => {
 });
 
 // These are scripts for an Ubuntu Actions runner; never substitute a real gh executable.
-describe.skipIf(!bash || !python)("release image scripts", () => {
+describeUnless(!bash || !python, "release image scripts", () => {
   let directory: string;
   let output: string;
   let summary: string;

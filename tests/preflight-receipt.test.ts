@@ -177,6 +177,37 @@ describe("runStitchPreflight() & deterministic .stitch/verified-manifest.json", 
     expect(verify.durationMs).toBeLessThan(3_000);
   });
 
+  test("accepts verbose verification output larger than the child-process default buffer", () => {
+    const repo = createTempFeatureRepo();
+    mkdirSync(join(repo, ".stitch"), { recursive: true });
+    writeFileSync(
+      join(repo, ".stitch/preflight.json"),
+      JSON.stringify({
+        baseRef: "main",
+        verifyCommands: [
+          {
+            name: "verbose-suite",
+            command: [
+              process.execPath,
+              "-e",
+              "process.stdout.write('x'.repeat(2 * 1024 * 1024) + '\\n1 pass, 0 fail\\n')",
+            ],
+          },
+        ],
+        proofRules: [],
+      }),
+      "utf8",
+    );
+    writeFileSync(join(repo, "src/app.ts"), "export const v = 4;\n", "utf8");
+    git(repo, ["add", "."]);
+    git(repo, ["commit", "-q", "-m", "feat: verbose verification"]);
+
+    const result = runStitchPreflight({ repoRoot: repo });
+    expect(result.isOk).toBe(true);
+    expect(result.failures).toEqual([]);
+    expect(result.checks[0]?.name).toBe("verbose-suite");
+  });
+
   test("fails closed with actionable recovery instructions on verify failure, skipped > 0, or missing proof artifact", () => {
     const repo = createTempFeatureRepo();
     mkdirSync(join(repo, ".stitch"), { recursive: true });

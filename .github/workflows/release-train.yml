@@ -32,25 +32,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  candidate:
     if: github.repository == 'GroepOnline/opencodex' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 15
     permissions:
-      contents: write
-      actions: write
-      packages: read # registry manifest verification
+      contents: read
+    outputs:
+      ship: ${{ steps.candidate.outputs.ship }}
+      mode: ${{ steps.candidate.outputs.mode }}
+      sha: ${{ steps.candidate.outputs.sha }}
     steps:
       - name: Checkout trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -66,6 +64,7 @@ jobs:
           set -euo pipefail
           git fetch --force --tags origin main
           current_sha="$(git rev-parse HEAD)"
+          echo "sha=$current_sha" >> "$GITHUB_OUTPUT"
           remote_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
           if [ "$current_sha" != "$remote_sha" ]; then
             echo "::notice::main moved; the next push or daily run will reconcile it"
@@ -77,7 +76,7 @@ jobs:
           # NOT published OpenCodex releases. Anchor only on the actual latest
           # published stable GitHub Release (also the npm release channel).
           latest_tag="$(gh release view --json tagName --jq .tagName)"
-          if ! [[ "$latest_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$latest_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::No published stable GitHub Release baseline (got $latest_tag)"
             exit 1
           fi
@@ -94,7 +93,7 @@ jobs:
 
           current_version="$(node -p "require('./package.json').version")"
           last_version="$(printf '%s' "$latest_tag" | cut -c2-)"
-          if ! [[ "$current_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$current_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::Release train handles stable semver only"
             exit 1
           fi
@@ -111,37 +110,131 @@ jobs:
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "Release candidate mode=$mode, baseline=$latest_tag, SHA=$current_sha" >> "$GITHUB_STEP_SUMMARY"
 
+  verify:
+    needs: candidate
+    if: github.repository == 'GroepOnline/opencodex' && github.ref == 'refs/heads/main' && needs.candidate.outputs.ship == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
+          # Do not leave git credentials in the workspace while dependency
+          # installation and the repo-controlled test suite run.
+          persist-credentials: false
+
+      - name: Restore exact main branch
+        shell: bash
+        run: git switch -C main "${{ needs.candidate.outputs.sha }}"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
       - name: Install release dependencies
-        if: steps.candidate.outputs.ship == 'true'
         run: bun install --frozen-lockfile
 
       - name: Install GUI release dependencies
-        if: steps.candidate.outputs.ship == 'true'
         working-directory: gui
         run: bun install --frozen-lockfile
 
-      - name: Publish npm, GitHub Release and GHCR image
-        if: steps.candidate.outputs.ship == 'true'
+      - name: Run release verification without write token
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_MODE: ${{ steps.candidate.outputs.mode }}
+          MATRIX_OS: ubuntu-latest
+          RELEASE_MODE: ${{ needs.candidate.outputs.mode }}
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          unset GH_TOKEN GITHUB_TOKEN
           if [ "$RELEASE_MODE" = "resume" ]; then
-            bun scripts/release.ts --resume --publish
+            bun scripts/release.ts --resume --preflight-only
           else
-            bun scripts/release.ts --publish
+            bun scripts/release.ts --preflight-only
           fi
 
+  publish:
+    needs: [candidate, verify]
+    if: github.repository == 'GroepOnline/opencodex' && github.ref == 'refs/heads/main' && needs.candidate.outputs.ship == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: write
+      packages: read # registry manifest verification
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
+          # The publish job starts from a fresh checkout. No dependency install
+          # or broad repo-controlled tooling runs in this workspace.
+          persist-credentials: false
+
+      - name: Restore exact main branch
+        shell: bash
+        run: git switch -C main "${{ needs.candidate.outputs.sha }}"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Prepare and validate release commit without write token
+        env:
+          RELEASE_MODE: ${{ needs.candidate.outputs.mode }}
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [ "$remote_sha" != "$CANDIDATE_SHA" ]; then
+            echo "::error::main moved after verification; refusing to publish a different ancestry"
+            exit 1
+          fi
+          if [ "$RELEASE_MODE" != "next" ]; then
+            echo "Resume mode: release commit already exists on main"
+            exit 0
+          fi
+          bun scripts/release.ts --prepare-only
+          release_sha="$(git rev-parse HEAD)"
+          # This fresh publish workspace has no dependency installation and no
+          # installed git hooks. Run the same fail-closed pre-push validation
+          # explicitly before any write token is exposed.
+          printf 'refs/heads/main %s refs/heads/main %s\n' "$release_sha" "$CANDIDATE_SHA" |
+            bun scripts/pre-push.ts
+
+      - name: Publish npm, GitHub Release and GHCR image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          bun scripts/release.ts --resume --publish --verified-preflight
+
       - name: Setup registry manifest inspector
-        if: steps.candidate.outputs.ship == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Authenticate GHCR for digest verification
-        if: steps.candidate.outputs.ship == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -149,7 +242,6 @@ jobs:
           password: ${{ github.token }}
 
       - name: Verify exact GHCR digest for the published release
-        if: steps.candidate.outputs.ship == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

@@ -66,6 +66,8 @@ export interface RunStitchPreflightResult {
   manifest?: VerifiedManifest;
 }
 
+const VERIFY_OUTPUT_MAX_BUFFER = 20 * 1024 * 1024;
+
 const SKIPPED_OUTPUT_PATTERNS = [
   /\b([1-9]\d*)\s+skipped\b/i,
   /\bskipped\s*[:=]\s*([1-9]\d*)\b/i,
@@ -112,6 +114,7 @@ function executeCommand(
     cwd,
     encoding: "utf8",
     timeout: timeoutMs,
+    maxBuffer: VERIFY_OUTPUT_MAX_BUFFER,
     env: {
       ...process.env,
       OCX_PREFLIGHT_INNER: "1",

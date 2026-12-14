@@ -52,6 +52,14 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
   expect(systemPrompt).toContain("git status --porcelain");
   expect(systemPrompt).toContain("verify:gate");
   expect(systemPrompt).toContain("headRefOid");
+  expect(systemPrompt).toContain(
+    "ZERO `.github/workflows/**` edits in Stitch/autonomous-agent pushes",
+  );
+  expect(systemPrompt).toContain(
+    "maintainer-authorized release-automation repair",
+  );
+  expect(systemPrompt).toContain("independent security review before push");
+  expect(systemPrompt).toContain("limited to the reviewed diff");
 
   const preCommit = readFileSync(join(repoRoot, ".husky/pre-commit"), "utf8");
   expect(preCommit).toContain("bunx lint-staged");

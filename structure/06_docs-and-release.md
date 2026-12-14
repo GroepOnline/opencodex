@@ -42,12 +42,12 @@ bun run build
 
 ## GitHub workflow map
 
-| Workflow                                  | Trigger                                                                                          | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/ci.yml`                | `pull_request`, `push` to `main`/`preview`, or manual dispatch when runtime/package paths change | Cross-platform runtime/package quality gate on Linux, Windows, and macOS. The `test` job (Bun) runs typecheck, `bun test --isolate tests`, the privacy scan, release-helper syntax check, GUI lint/build, and `ocx help`; `npm-global-smoke` (Node only, **no setup-bun**) builds package assets, packs the tarball, installs it globally, and runs `ocx help` to prove the bundled-Bun launcher works without a separate Bun install. |
-| `.github/workflows/release.yml`           | Manual dispatch only                                                                             | npm publish/dry-run workflow. It requires the exact `GITHUB_SHA` to have a successful Cross-platform CI run before publish or dry-run.                                                                                                                                                                                                                                                                                                 |
-| `.github/workflows/deploy-docs.yml`       | `push` to `main` touching `docs-site/**` or the workflow, or manual dispatch                     | Build and publish the Astro/Starlight docs site to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                       |
-| `.github/workflows/service-lifecycle.yml` | `push` touching `src/service.ts`, `src/cli/index.ts`, or the workflow, or manual dispatch        | Linux systemd smoke test: install, verify, `ocx stop` stops the service, uninstall.                                                                                                                                                                                                                                                                                                                                                    |
+| Workflow                                  | Trigger                                                                                          | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.github/workflows/ci.yml`                | `pull_request`, `push` to `main`/`preview`, or manual dispatch when runtime/package paths change | Cross-platform runtime/package quality gate. The full `test` job (Bun) runs typecheck, the canonical test suite, the privacy scan, release-helper syntax check, GUI lint/build, and `ocx help` on Linux for ordinary push/PR validation and on Linux plus Windows for manual pre-release/tag validation. Desktop-client regression coverage runs on native Windows and macOS; `npm-global-smoke` (Node only, **no setup-bun**) builds package assets, packs the tarball, installs it globally, and runs `ocx help` to prove the bundled-Bun launcher works without a separate Bun install. |
+| `.github/workflows/release.yml`           | Manual dispatch only                                                                             | npm publish/dry-run workflow. It requires the exact `GITHUB_SHA` to have a successful Cross-platform CI run before publish or dry-run.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `.github/workflows/deploy-docs.yml`       | `push` to `main` touching `docs-site/**` or the workflow, or manual dispatch                     | Build and publish the Astro/Starlight docs site to GitHub Pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `.github/workflows/service-lifecycle.yml` | `push` touching `src/service.ts`, `src/cli/index.ts`, or the workflow, or manual dispatch        | Linux systemd smoke test: install, verify, `ocx stop` stops the service, uninstall.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 The npm `preview` dist-tag is not an alternate integration branch.
 Any temporary prerelease-preparation branch still targets `main`.
@@ -112,9 +112,15 @@ Invariants:
 ## Release workflow
 
 Package release is npm-focused. `package.json` exposes `opencodex` and `ocx`, `prepublishOnly` runs
-typecheck and GUI build, and `scripts/release.ts` now runs local typecheck, `bun test --isolate tests`, and
+typecheck and GUI build. `scripts/release.ts` runs local typecheck, the canonical test suite, and
 `bun run privacy:scan` before the version bump, commit/push, Cross-platform CI wait, and GitHub
-Release workflow dispatch. Docs publishing is separate from npm release publishing.
+Release workflow dispatch. The trusted release train deliberately isolates that verification: a read-only verification job
+runs `--preflight-only` with no `GH_TOKEN`/`GITHUB_TOKEN`, while the publish job starts from a fresh
+exact-candidate checkout with no dependency installation. In that clean publish workspace it creates
+the mechanical version commit with `--prepare-only`, explicitly validates it through `scripts/pre-push.ts`
+before any write token exists, and then uses `--resume --publish --verified-preflight` for the write-token
+phase. Repo-controlled tests, dependency tooling, hooks, and version-commit tooling therefore never execute
+while the write-scoped token is present. Docs publishing is separate from npm release publishing.
 
 ## Release metadata invariants
 
@@ -149,13 +155,15 @@ version through `scripts/release.ts`.
 
 ## Cross-platform CI
 
-`.github/workflows/ci.yml` is the ordinary quality gate for runtime/package changes. It runs on
-Linux, Windows, and macOS with two job families:
+`.github/workflows/ci.yml` is the ordinary quality gate for runtime/package changes. The full test
+matrix is Linux for ordinary push/PR validation and Linux plus Windows for manual pre-release/tag
+validation; native macOS coverage is the desktop-client regression subset, not the full test matrix.
+The job families are:
 
 ```bash
 bun install --frozen-lockfile
 bun x tsc --noEmit
-bun test --isolate tests
+bun run test
 bun run privacy:scan
 bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check
 cd gui && bun install --frozen-lockfile && bun run lint && bun run build

@@ -67,3 +67,11 @@ exact pushed commit tree SHA (`git rev-parse HEAD^{tree}`). `bun run verify:gate
 `doctor:gui:if-changed`, `bun audit --audit-level=high`, and docs build when
 relevant) with a 40-minute limit matching the CI verification job. Do not use
 `git push --no-verify`.
+
+The only receipt exemption is the maintainer-controlled release train's
+mechanical version commit: the hook recognizes that commit only when the exact
+release-train workflow context, GitHub Actions bot identity, triggering parent
+SHA, and a `package.json`-only stable semver increase all match. Publication of
+that commit still requires exact-SHA cross-platform CI, service lifecycle, and
+the release workflow's `expected-sha` check. This exception never applies to
+ordinary human or agent pushes.

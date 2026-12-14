@@ -53,6 +53,14 @@ once.
   relevant) with a 40-minute limit matching the CI verification job. Do not use
   `git push --no-verify`.
 
+  The only receipt exemption is the maintainer-controlled release train's
+  mechanical version commit: the hook recognizes that commit only when the exact
+  release-train workflow context, GitHub Actions bot identity, triggering parent
+  SHA, and a `package.json`-only stable semver increase all match. Publication
+  still requires exact-SHA cross-platform CI, service lifecycle, and the release
+  workflow's `expected-sha` check. This exception never applies to ordinary
+  human or agent pushes.
+
 ## Build and test commands
 
 The root package is Bun-native TypeScript; there is no separate server compile step. Use the checked-in

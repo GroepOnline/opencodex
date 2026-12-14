@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { describeUnless } from "./helpers/conditional-test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
   existsSync,
@@ -86,7 +87,7 @@ async function waitUntil(
   return false;
 }
 
-describe.skipIf(!runnable)("ocx launcher graceful shutdown", () => {
+describeUnless(!runnable, "ocx launcher graceful shutdown", () => {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     test(`${signal} to the launcher tears down the Bun proxy and restores Codex config (no orphan)`, async () => {
       const home = mkdtempSync(join(tmpdir(), "ocx-shutdown-"));

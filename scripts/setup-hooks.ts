@@ -27,5 +27,5 @@ console.log(
   "Pre-commit fails closed on formatting/lint errors, conflict markers, privacy/secret leaks, and GUI lint.",
 );
 console.log(
-  "Pre-push fails closed unless tree-bound verify:gate and independent pre-push review receipts match HEAD^{tree}.",
+  "Pre-push fails closed unless tree-bound verify:gate and independent pre-push review receipts match HEAD^{tree}; only the narrowly validated release-train mechanical version commit is exempt.",
 );

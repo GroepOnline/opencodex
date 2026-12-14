@@ -445,6 +445,7 @@ describe("GitHub Actions hardening", () => {
     );
     expect(coverage?.["continue-on-error"]).toBe(true);
     expect(coverage?.env).toEqual({
+      MATRIX_OS: "${{ matrix.os }}",
       OCX_TEST_COVERAGE: "1",
       OCX_TEST_KILL_AFTER_MS: "900000",
     });
@@ -534,6 +535,9 @@ describe("GitHub Actions hardening", () => {
     );
     // Both test paths must go through the canonical isolated-environment entry points, never a
     // bare `bun test` that inherits the runner's real HOME and configuration.
+    expect(
+      count(workflow, "MATRIX_OS: ${{ matrix.os }}"),
+    ).toBeGreaterThanOrEqual(2);
     expect(workflow).toContain("bun run scripts/test.ts");
     expect(workflow).toContain("bun run scripts/ci-test-shard.ts");
     expect(workflow).not.toContain("bun test --isolate tests");
