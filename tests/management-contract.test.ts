@@ -614,39 +614,45 @@ describe("capability matrix — EXISTS", () => {
 });
 
 describe("capability matrix — MISSING placeholders", () => {
-  test.skip("Accounts Create POST /api/codex-auth/accounts requires OPENCODEX_ALLOW_UNVERIFIED_CODEX_IMPORT", () => {
-    /* guarded import path — CLI/GUI use OAuth login instead */
-  });
+  test.todo(
+    "Accounts Create POST /api/codex-auth/accounts requires OPENCODEX_ALLOW_UNVERIFIED_CODEX_IMPORT",
+    () => {
+      /* guarded import path — CLI/GUI use OAuth login instead */
+    },
+  );
 
-  test.skip("Accounts Test dedicated /api/codex-auth/test endpoint", () => {
+  test.todo("Accounts Test dedicated /api/codex-auth/test endpoint", () => {
     /* use login-status polling + quota reads instead */
   });
 
-  test.skip("OAuth accounts Test dedicated /api/oauth/accounts/test endpoint", () => {
-    /* login/status flow is the test surface */
-  });
+  test.todo(
+    "OAuth accounts Test dedicated /api/oauth/accounts/test endpoint",
+    () => {
+      /* login/status flow is the test surface */
+    },
+  );
 
-  test.skip("Pools Test dedicated pool probe endpoint", () => {
+  test.todo("Pools Test dedicated pool probe endpoint", () => {
     /* quota + provider-quotas are the partial health surface */
   });
 
-  test.skip("Models Test dedicated /api/models/test endpoint", () => {
+  test.todo("Models Test dedicated /api/models/test endpoint", () => {
     /* POST /api/providers/models/refresh is the partial test surface */
   });
 
-  test.skip("Usage Health dedicated /api/usage/health endpoint", () => {
+  test.todo("Usage Health dedicated /api/usage/health endpoint", () => {
     /* usage read + persistence health cover partial observability */
   });
 
-  test.skip("Requests Health dedicated /api/logs/health endpoint", () => {
+  test.todo("Requests Health dedicated /api/logs/health endpoint", () => {
     /* ring buffer + usage.jsonl hydration — no dedicated health route */
   });
 
-  test.skip("Requests Replay POST /api/logs/replay", () => {
+  test.todo("Requests Replay POST /api/logs/replay", () => {
     /* optional future capability */
   });
 
-  test.skip("Runtime Test dedicated /api/runtime/test endpoint", () => {
+  test.todo("Runtime Test dedicated /api/runtime/test endpoint", () => {
     /* startup-health + system/memory are partial runtime test surfaces */
   });
 });

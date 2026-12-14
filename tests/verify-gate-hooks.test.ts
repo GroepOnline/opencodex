@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runDomainProof } from "../scripts/domain-proof";
 import {
   evaluatePrePushCommit,
+  isTrustedAutomatedReleaseCommit,
   parsePrePushStdin,
   resolvePushedCommitShas,
 } from "../scripts/pre-push";
@@ -229,6 +236,286 @@ describe("fail-closed pre-push hook behavior", () => {
       },
     );
     expect(deleteRun.status).toBe(0);
+  });
+
+  test("permits only the narrowly shaped trusted release-train version bump", () => {
+    const repo = createTempGitRepo();
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ name: "ocx", version: "1.5.27", scripts: { test: "bun test" } }, null, 2)}\n`,
+      "utf8",
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, ["commit", "-q", "-m", "chore: add package metadata"]);
+    const parentSha = resolveCommitSha(repo, "HEAD");
+
+    const packageBefore = JSON.parse(
+      readFileSync(join(repo, "package.json"), "utf8"),
+    ) as Record<string, unknown>;
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ ...packageBefore, version: "1.5.28" }, null, 2)}\n`,
+      "utf8",
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, [
+      "-c",
+      "user.name=github-actions[bot]",
+      "-c",
+      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit",
+      "-q",
+      "-m",
+      "release: v1.5.28",
+    ]);
+    const releaseSha = resolveCommitSha(repo, "HEAD");
+    const env = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "GroepOnline/opencodex",
+      GITHUB_RUN_ID: "12345",
+      GITHUB_SHA: parentSha,
+      GITHUB_WORKFLOW_REF:
+        "GroepOnline/opencodex/.github/workflows/release-train.yml@refs/heads/main",
+    };
+
+    expect(isTrustedAutomatedReleaseCommit(repo, releaseSha, env)).toBe(true);
+    expect(
+      isTrustedAutomatedReleaseCommit(repo, releaseSha, {
+        ...env,
+        GITHUB_ACTIONS: "false",
+      }),
+    ).toBe(false);
+    expect(
+      isTrustedAutomatedReleaseCommit(repo, releaseSha, {
+        ...env,
+        GITHUB_WORKFLOW_REF:
+          "GroepOnline/opencodex/.github/workflows/ci.yml@refs/heads/main",
+      }),
+    ).toBe(false);
+    expect(
+      isTrustedAutomatedReleaseCommit(repo, releaseSha, {
+        ...env,
+        GITHUB_SHA: releaseSha,
+      }),
+    ).toBe(false);
+
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ ...packageBefore, version: "1.5.29" }, null, 2)}\n`,
+      "utf8",
+    );
+    writeFileSync(join(repo, "extra.txt"), "not a mechanical bump\n", "utf8");
+    git(repo, ["add", "package.json", "extra.txt"]);
+    git(repo, [
+      "-c",
+      "user.name=github-actions[bot]",
+      "-c",
+      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit",
+      "-q",
+      "-m",
+      "release: v1.5.29",
+    ]);
+    expect(
+      isTrustedAutomatedReleaseCommit(repo, resolveCommitSha(repo, "HEAD"), {
+        ...env,
+        GITHUB_SHA: releaseSha,
+      }),
+    ).toBe(false);
+
+    const metadataSha = resolveCommitSha(repo, "HEAD");
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ ...packageBefore, version: "1.5.30", scripts: { test: "malicious" } }, null, 2)}\n`,
+      "utf8",
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, [
+      "-c",
+      "user.name=github-actions[bot]",
+      "-c",
+      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit",
+      "-q",
+      "-m",
+      "release: v1.5.30",
+    ]);
+    expect(
+      isTrustedAutomatedReleaseCommit(repo, resolveCommitSha(repo, "HEAD"), {
+        ...env,
+        GITHUB_SHA: metadataSha,
+      }),
+    ).toBe(false);
+  });
+
+  test("rejects duplicate-key collapse, leading-zero semver, and non-generated subjects", () => {
+    const repo = createTempGitRepo();
+    const writePackage = (version: string, scriptsObjectLiteral: string) => {
+      writeFileSync(
+        join(repo, "package.json"),
+        `{
+  "name": "ocx",
+  "version": "${version}",
+  "scripts": ${scriptsObjectLiteral}
+}
+`,
+        "utf8",
+      );
+    };
+    const commitAsReleaseBot = (message: string) => {
+      git(repo, ["add", "package.json"]);
+      git(repo, [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit",
+        "-q",
+        "-m",
+        message,
+      ]);
+      return resolveCommitSha(repo, "HEAD");
+    };
+    const automationEnv = (parentSha: string) => ({
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "GroepOnline/opencodex",
+      GITHUB_RUN_ID: "12345",
+      GITHUB_SHA: parentSha,
+      GITHUB_WORKFLOW_REF:
+        "GroepOnline/opencodex/.github/workflows/release-train.yml@refs/heads/main",
+    });
+
+    writePackage(
+      "1.5.0",
+      `{
+    "test": "bun test"
+  }`,
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, ["commit", "-q", "-m", "chore: add package metadata"]);
+    const duplicateParent = resolveCommitSha(repo, "HEAD");
+    writePackage(
+      "1.5.1",
+      `{
+    "test": "malicious",
+    "test": "bun test"
+  }`,
+    );
+    const duplicateSha = commitAsReleaseBot("release: v1.5.1");
+    expect(
+      isTrustedAutomatedReleaseCommit(
+        repo,
+        duplicateSha,
+        automationEnv(duplicateParent),
+      ),
+    ).toBe(false);
+
+    git(repo, ["reset", "--hard", "-q", duplicateParent]);
+    const leadingZeroParent = resolveCommitSha(repo, "HEAD");
+    writePackage(
+      "1.5.02",
+      `{
+    "test": "bun test"
+  }`,
+    );
+    const leadingZeroSha = commitAsReleaseBot("release: v1.5.02");
+    expect(
+      isTrustedAutomatedReleaseCommit(
+        repo,
+        leadingZeroSha,
+        automationEnv(leadingZeroParent),
+      ),
+    ).toBe(false);
+
+    git(repo, ["reset", "--hard", "-q", duplicateParent]);
+    const linearParent = resolveCommitSha(repo, "HEAD");
+    writePackage(
+      "1.5.3",
+      `{
+    "test": "bun test"
+  }`,
+    );
+    const linearSha = commitAsReleaseBot("release: v1.5.3 (GRO-123)");
+    expect(
+      isTrustedAutomatedReleaseCommit(
+        repo,
+        linearSha,
+        automationEnv(linearParent),
+      ),
+    ).toBe(false);
+  });
+
+  test("trusted release-train exemption does not bypass ordinary dirty or non-automation pushes", () => {
+    const repo = createTempGitRepo();
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ name: "ocx", version: "2.0.0" }, null, 2)}\n`,
+      "utf8",
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, ["commit", "-q", "-m", "chore: add package metadata"]);
+    const parentSha = resolveCommitSha(repo, "HEAD");
+    writeFileSync(
+      join(repo, "package.json"),
+      `${JSON.stringify({ name: "ocx", version: "2.0.1" }, null, 2)}\n`,
+      "utf8",
+    );
+    git(repo, ["add", "package.json"]);
+    git(repo, [
+      "-c",
+      "user.name=github-actions[bot]",
+      "-c",
+      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+      "commit",
+      "-q",
+      "-m",
+      "release: v2.0.1",
+    ]);
+    const releaseSha = resolveCommitSha(repo, "HEAD");
+    const env = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "push",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "GroepOnline/opencodex",
+      GITHUB_RUN_ID: "12345",
+      GITHUB_SHA: parentSha,
+      GITHUB_WORKFLOW_REF:
+        "GroepOnline/opencodex/.github/workflows/release-train.yml@refs/heads/main",
+    };
+
+    const saved: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(env)) {
+      saved[key] = process.env[key];
+      process.env[key] = value;
+    }
+    try {
+      const evaluation = evaluatePrePushCommit(repo, releaseSha);
+      expect(evaluation.action).toBe("pass");
+      expect(evaluation.automationExemption).toContain("release train");
+    } finally {
+      for (const key of Object.keys(env)) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    }
+
+    writeFileSync(join(repo, "dirty.txt"), "dirty\n", "utf8");
+    for (const [key, value] of Object.entries(env)) process.env[key] = value;
+    try {
+      expect(evaluatePrePushCommit(repo, releaseSha).action).toBe("fail");
+    } finally {
+      for (const key of Object.keys(env)) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+      rmSync(join(repo, "dirty.txt"));
+    }
+
+    expect(evaluatePrePushCommit(repo, releaseSha).action).toBe("fail");
   });
 
   test("parses stdin ref updates and deduplicates commit SHAs", () => {

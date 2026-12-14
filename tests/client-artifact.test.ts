@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { testUnless } from "./helpers/conditional-test";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -29,9 +30,16 @@ const fixtureWorktrees = new Set<string>();
 const buildTimeout = process.platform === "win32" ? 120_000 : 30_000;
 const launcherTimeout = process.platform === "win32" ? 45_000 : 15_000;
 const launcherArtifact = join(scratch, "launcher-candidate");
+const cleanSourceRoot = join(scratch, "clean-source-checkout");
 let launcherManifest: Awaited<ReturnType<typeof buildClientArtifact>>;
 beforeAll(async () => {
-  launcherManifest = await buildClientArtifact(launcherArtifact);
+  // Artifact builds intentionally reject dirty runtime input; use clean HEAD
+  // for builder fixtures so the suite remains runnable before the atomic commit.
+  addDetachedWorktree(cleanSourceRoot);
+  launcherManifest = await buildClientArtifact(
+    launcherArtifact,
+    cleanSourceRoot,
+  );
 }, buildTimeout);
 afterAll(() => {
   for (const destination of fixtureWorktrees)
@@ -81,12 +89,19 @@ describe("remote client artifact", () => {
       const root = join(import.meta.dir, "..");
       const script = join(root, "scripts/build-client-artifact.ts");
       const result = Bun.spawnSync(
-        [process.execPath, script, "--output", output, "--source-root", root],
+        [
+          process.execPath,
+          script,
+          "--output",
+          output,
+          "--source-root",
+          cleanSourceRoot,
+        ],
         { cwd: scratch },
       );
       expect(result.exitCode).toBe(0);
       const sourceSha = Bun.spawnSync(["git", "rev-parse", "HEAD"], {
-        cwd: root,
+        cwd: cleanSourceRoot,
       })
         .stdout.toString()
         .trim();
@@ -209,7 +224,7 @@ describe("remote client artifact", () => {
     "builds a self-contained, SHA-bound candidate without activation",
     async () => {
       const output = join(scratch, "candidate");
-      const manifest = await buildClientArtifact(output);
+      const manifest = await buildClientArtifact(output, cleanSourceRoot);
       const entry = join(output, "src/cli/index.js");
       const digest = createHash("sha256")
         .update(readFileSync(entry))
@@ -238,9 +253,7 @@ describe("remote client artifact", () => {
       );
       expect(manifest.files["src/cli/index.js"]).toBe(digest);
       const bundledSource = readFileSync(entry, "utf8");
-      expect(bundledSource).not.toMatch(
-        /ocx-client-source-[A-Za-z0-9_-]+/,
-      );
+      expect(bundledSource).not.toMatch(/ocx-client-source-[A-Za-z0-9_-]+/);
       expect(bundledSource).not.toContain("@sentry/node-core");
       expect(bundledSource).not.toContain("extractGenAiSpans");
       expect(manifest.files["package.json"]).toBe(
@@ -334,15 +347,15 @@ describe("remote client artifact", () => {
         staleState,
       );
       expect(existsSync(join(scratch, "ocx-home", "proxy.pid"))).toBe(false);
-      await expect(buildClientArtifact(output)).rejects.toThrow(
-        "Destination already exists",
-      );
+      await expect(
+        buildClientArtifact(output, cleanSourceRoot),
+      ).rejects.toThrow("Destination already exists");
       expect(
         createHash("sha256").update(readFileSync(entry)).digest("hex"),
       ).toBe(digest);
 
       const duplicate = join(scratch, "duplicate");
-      await buildClientArtifact(duplicate);
+      await buildClientArtifact(duplicate, cleanSourceRoot);
       expect(readFileSync(join(duplicate, "src/cli/index.js"))).toEqual(
         readFileSync(entry),
       );
@@ -353,7 +366,8 @@ describe("remote client artifact", () => {
     buildTimeout,
   );
 
-  test.skipIf(!posixShell)(
+  testUnless(
+    !posixShell,
     "ships a client shim that cannot select the native Codex home",
     async () => {
       const output = launcherArtifact;
@@ -499,7 +513,8 @@ describe("remote client artifact", () => {
     launcherTimeout,
   );
 
-  test.skipIf(!posixShell)(
+  testUnless(
+    !posixShell,
     "refuses the physical target of a symlinked native Codex home",
     async () => {
       const output = launcherArtifact;
@@ -531,7 +546,8 @@ describe("remote client artifact", () => {
     launcherTimeout,
   );
 
-  test.skipIf(!powershell)(
+  testUnless(
+    !powershell,
     "PowerShell preserves the governed proxy failure exit code",
     async () => {
       const output = launcherArtifact;
@@ -556,7 +572,8 @@ describe("remote client artifact", () => {
     launcherTimeout,
   );
 
-  test.skipIf(!powershell)(
+  testUnless(
+    !powershell,
     "PowerShell refuses the physical target of a symlinked native Codex home",
     async () => {
       const output = launcherArtifact;
@@ -589,7 +606,8 @@ describe("remote client artifact", () => {
     launcherTimeout,
   );
 
-  test.skipIf(!powershell)(
+  testUnless(
+    !powershell,
     "PowerShell refuses a client home nested under the native Codex home",
     async () => {
       const output = launcherArtifact;
@@ -626,13 +644,14 @@ describe("remote client artifact", () => {
     symlinkSync(realParent, aliasParent, "dir");
     const destination = join(aliasParent, "candidate");
 
-    await expect(buildClientArtifact(destination)).rejects.toThrow(
-      "Destination path traverses a symlink",
-    );
+    await expect(
+      buildClientArtifact(destination, cleanSourceRoot),
+    ).rejects.toThrow("Destination path traverses a symlink");
     expect(existsSync(join(realParent, "candidate"))).toBe(false);
   });
 
-  test.skipIf(process.platform === "win32")(
+  testUnless(
+    process.platform === "win32",
     "refuses publication into a group- or world-writable parent",
     async () => {
       const unsafeParent = join(scratch, "unsafe-publication-parent");
@@ -640,7 +659,9 @@ describe("remote client artifact", () => {
       chmodSync(unsafeParent, 0o777);
       const destination = join(unsafeParent, "candidate");
 
-      await expect(buildClientArtifact(destination)).rejects.toThrow(
+      await expect(
+        buildClientArtifact(destination, cleanSourceRoot),
+      ).rejects.toThrow(
         "Destination parent must not be group- or world-writable",
       );
       expect(existsSync(destination)).toBe(false);
@@ -652,7 +673,7 @@ describe("remote client artifact", () => {
     writeFileSync(existing, "preserve");
     const link = join(scratch, "alias");
     symlinkSync(existing, link);
-    await expect(buildClientArtifact(link)).rejects.toThrow(
+    await expect(buildClientArtifact(link, cleanSourceRoot)).rejects.toThrow(
       "Destination already exists",
     );
     expect(readFileSync(existing, "utf8")).toBe("preserve");

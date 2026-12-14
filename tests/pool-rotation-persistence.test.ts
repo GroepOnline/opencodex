@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { testUnless } from "./helpers/conditional-test";
 import * as fs from "node:fs";
 import {
   chmodSync,
@@ -486,7 +487,8 @@ test("an unreadable snapshot path does not stop in-memory rotation", () => {
   expect(() => clearPoolRotationState()).not.toThrow();
 });
 
-test.skipIf(process.platform === "win32")(
+testUnless(
+  process.platform === "win32",
   "creates private nested directories and repairs a stale temp file's permissions",
   () => {
     const privateDir = join(root, "nested", "private");

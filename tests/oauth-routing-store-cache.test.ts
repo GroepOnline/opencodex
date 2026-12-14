@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { testUnless } from "./helpers/conditional-test";
 import * as fs from "node:fs";
 import {
   existsSync,
@@ -398,7 +399,8 @@ describe("OAuth snapshot routing and stat-validated store cache", () => {
     expect(backups.length).toBeGreaterThanOrEqual(1);
   });
 
-  test.skipIf(process.platform === "win32")(
+  testUnless(
+    process.platform === "win32",
     "avoids redundant home chmods and repairs permissions after an atomic replacement",
     () => {
       const home = createTempHome();

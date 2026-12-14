@@ -177,6 +177,7 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.shard_index == 0 && matrix.run_tests }}
         continue-on-error: true
         env:
+          MATRIX_OS: ${{ matrix.os }}
           OCX_TEST_COVERAGE: "1"
           # Instrumented, unsharded runs essentially double the suite wall-clock,
           # so the canonical runner's wedge-kill boundary is raised here instead

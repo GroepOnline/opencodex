@@ -25,6 +25,11 @@ const repoRoot = dirname(
   fileURLToPath(new URL("../package.json", import.meta.url)),
 );
 const releaseScriptPath = join(repoRoot, "scripts", "release.ts");
+const currentPackageVersion = (
+  JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+    version: string;
+  }
+).version;
 const fixtureCommandNames = ["bun", "gh", "git", "npm"] as const;
 let nativeFixtureDir: string | null = null;
 
@@ -34,7 +39,10 @@ interface LoggedCall {
 }
 
 interface ReleaseScenario {
+  extraArgs?: string[];
   fullCiFails?: boolean;
+  publish?: boolean;
+  trustedReleaseTrain?: boolean;
   branch?: string;
   headSha?: string;
   linearIssue?: string;
@@ -272,6 +280,8 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
       releaseScriptPath,
       version,
       ...(scenario.linearIssue ? ["--linear", scenario.linearIssue] : []),
+      ...(scenario.publish ? ["--publish"] : []),
+      ...(scenario.extraArgs ?? []),
     ],
     {
       cwd: repoRoot,
@@ -288,6 +298,24 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_BUN_TSC_EXIT_CODE: String(scenario.typecheckExitCode ?? 0),
         FAKE_BUN_TEST_EXIT_CODE: String(scenario.testExitCode ?? 0),
         FAKE_BUN_PRIVACY_EXIT_CODE: String(scenario.privacyExitCode ?? 0),
+        ...(scenario.trustedReleaseTrain
+          ? {
+              GITHUB_ACTIONS: "true",
+              GITHUB_EVENT_NAME: "push",
+              GITHUB_REF: "refs/heads/main",
+              GITHUB_REPOSITORY: "GroepOnline/opencodex",
+              GITHUB_RUN_ID: "12345",
+              GITHUB_WORKFLOW_REF:
+                "GroepOnline/opencodex/.github/workflows/release-train.yml@refs/heads/main",
+            }
+          : {
+              GITHUB_ACTIONS: "",
+              GITHUB_EVENT_NAME: "",
+              GITHUB_REF: "",
+              GITHUB_REPOSITORY: "",
+              GITHUB_RUN_ID: "",
+              GITHUB_WORKFLOW_REF: "",
+            }),
       },
       encoding: "utf8",
     },
@@ -347,7 +375,9 @@ describe("release helper", () => {
     const versionIndex = findCallIndex(
       calls,
       "npm",
-      (call) => call.args.join(" ") === "version 9.9.9 --no-git-tag-version",
+      (call) =>
+        call.args.join(" ") ===
+        "version 9.9.9 --no-git-tag-version --ignore-scripts",
     );
     const dispatchIndex = findCallIndex(
       calls,
@@ -443,6 +473,147 @@ describe("release helper", () => {
     expect(findCallIndex(calls, "git", (call) => call.args[0] === "push")).toBe(
       -1,
     );
+  });
+
+  test("preflight-only runs verification without any release mutation", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      extraArgs: ["--preflight-only"],
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("release preflight complete");
+    expect(result.stdout).toContain(
+      "release metadata preflight deferred to the authenticated publish phase",
+    );
+    expect(
+      findCallIndex(calls, "bun", (call) => call.args.join(" ") === "run test"),
+    ).toBeGreaterThanOrEqual(0);
+    for (const command of ["version", "add", "commit", "push"]) {
+      const executable = command === "version" ? "npm" : "git";
+      expect(
+        findCallIndex(calls, executable, (call) => call.args[0] === command),
+      ).toBe(-1);
+    }
+    expect(
+      findCallIndex(
+        calls,
+        "gh",
+        (call) => call.args[0] === "workflow" && call.args[1] === "run",
+      ),
+    ).toBe(-1);
+  });
+
+  test("prepare-only creates the release commit in trusted context without pushing", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      extraArgs: ["--prepare-only"],
+      trustedReleaseTrain: true,
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("prepared release commit");
+    expect(result.stdout).toContain(
+      "release metadata preflight deferred to the authenticated publish phase",
+    );
+    expect(
+      findCallIndex(
+        calls,
+        "bun",
+        (call) =>
+          call.args.join(" ") === "x tsc --noEmit" ||
+          call.args.join(" ") === "run test" ||
+          call.args.join(" ") === "run privacy:scan",
+      ),
+    ).toBe(-1);
+    expect(
+      findCallIndex(
+        calls,
+        "npm",
+        (call) =>
+          call.args.join(" ") ===
+          "version 9.9.9 --no-git-tag-version --ignore-scripts",
+      ),
+    ).toBeGreaterThanOrEqual(0);
+    expect(
+      findCallIndex(calls, "git", (call) => call.args[0] === "commit"),
+    ).toBeGreaterThanOrEqual(0);
+    expect(findCallIndex(calls, "git", (call) => call.args[0] === "push")).toBe(
+      -1,
+    );
+    expect(
+      findCallIndex(
+        calls,
+        "gh",
+        (call) => call.args[0] === "workflow" && call.args[1] === "run",
+      ),
+    ).toBe(-1);
+  });
+
+  test("prepare-only is rejected outside the exact trusted release train", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      extraArgs: ["--prepare-only"],
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr + result.stdout).toContain(
+      "restricted to the trusted release-train workflow",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  test("verified-preflight requires the resume-only publish shape", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      extraArgs: ["--verified-preflight"],
+      publish: true,
+      trustedReleaseTrain: true,
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr + result.stdout).toContain("only valid with --resume");
+    expect(calls).toEqual([]);
+  });
+
+  test("verified-preflight is rejected outside the exact trusted release train", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      extraArgs: ["--resume", "--verified-preflight"],
+      publish: true,
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr + result.stdout).toContain(
+      "restricted to the trusted release-train workflow",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  test("trusted release-train publish phase does not rerun repo-controlled tests or commit tooling", () => {
+    const { calls, result } = runRelease(currentPackageVersion, {
+      extraArgs: ["--resume", "--verified-preflight"],
+      publish: true,
+      trustedReleaseTrain: true,
+    });
+
+    expect(result.status).toBe(0);
+    expect(
+      findCallIndex(
+        calls,
+        "bun",
+        (call) =>
+          call.args.join(" ") === "x tsc --noEmit" ||
+          call.args.join(" ") === "run test" ||
+          call.args.join(" ") === "run privacy:scan",
+      ),
+    ).toBe(-1);
+    expect(
+      findCallIndex(calls, "npm", (call) => call.args[0] === "version"),
+    ).toBe(-1);
+    for (const command of ["add", "commit"]) {
+      expect(
+        findCallIndex(calls, "git", (call) => call.args[0] === command),
+      ).toBe(-1);
+    }
+    expect(
+      findCallIndex(calls, "git", (call) => call.args[0] === "push"),
+    ).toBeGreaterThanOrEqual(0);
   });
 
   test("a prerelease on main defaults to preview tag and dry-run dispatch", () => {

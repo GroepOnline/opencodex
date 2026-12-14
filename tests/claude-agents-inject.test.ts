@@ -1,8 +1,21 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { testUnless } from "./helpers/conditional-test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildClaudeAgentDefs, injectClaudeAgentDefs, syncClaudeAgentDefs } from "../src/claude/agents-inject";
+import {
+  buildClaudeAgentDefs,
+  injectClaudeAgentDefs,
+  syncClaudeAgentDefs,
+} from "../src/claude/agents-inject";
 import type { OcxConfig } from "../src/types";
 
 const dirs: string[] = [];
@@ -11,56 +24,97 @@ function tempDir(): string {
   dirs.push(d);
   return d;
 }
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function cfg(extra?: Partial<OcxConfig>): OcxConfig {
-  return { port: 10100, defaultProvider: "mock", providers: {}, ...extra } as OcxConfig;
+  return {
+    port: 10100,
+    defaultProvider: "mock",
+    providers: {},
+    ...extra,
+  } as OcxConfig;
 }
 
 function generatedBodies(config: OcxConfig, dir: string): string[] {
   const defs = buildClaudeAgentDefs(config, {}, dir);
   syncClaudeAgentDefs(defs, dir);
-  return defs.map(def => readFileSync(join(dir, "agents", def.file), "utf8"));
+  return defs.map((def) => readFileSync(join(dir, "agents", def.file), "utf8"));
 }
 
 describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
   test("roster + pinned self from settings.json; [1m] marking; name collision suffix", () => {
-    const windows = { "claude-ocx-native--gpt-5.6-sol": 372_000, "claude-ocx-cursor--gpt-5.6-sol": 372_000 };
+    const windows = {
+      "claude-ocx-native--gpt-5.6-sol": 372_000,
+      "claude-ocx-cursor--gpt-5.6-sol": 372_000,
+    };
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol[1m]" }));
-    const defs = buildClaudeAgentDefs(cfg({
-      subagentModels: ["gpt-5.6-sol", "cursor/gpt-5.6-sol"],
-      claudeCode: {},
-    }), windows, dir);
-    const byName = Object.fromEntries(defs.map(d => [d.name, d]));
-    expect(byName["ocx-gpt-5-6-sol"]!.model).toBe("claude-ocx-native--gpt-5.6-sol"); // 372k is not 1M
-    expect(byName["ocx-gpt-5-6-sol-2"]!.model).toBe("claude-ocx-cursor--gpt-5.6-sol"); // collision suffix
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol[1m]" }),
+    );
+    const defs = buildClaudeAgentDefs(
+      cfg({
+        subagentModels: ["gpt-5.6-sol", "cursor/gpt-5.6-sol"],
+        claudeCode: {},
+      }),
+      windows,
+      dir,
+    );
+    const byName = Object.fromEntries(defs.map((d) => [d.name, d]));
+    expect(byName["ocx-gpt-5-6-sol"]!.model).toBe(
+      "claude-ocx-native--gpt-5.6-sol",
+    ); // 372k is not 1M
+    expect(byName["ocx-gpt-5-6-sol-2"]!.model).toBe(
+      "claude-ocx-cursor--gpt-5.6-sol",
+    ); // collision suffix
     // Self pins the picker-saved default (inherit disproven live — devlog 072).
-    expect(byName["ocx-self"]!.model).toBe("claude-ocx-native--gpt-5.6-sol[1m]");
+    expect(byName["ocx-self"]!.model).toBe(
+      "claude-ocx-native--gpt-5.6-sol[1m]",
+    );
     expect(defs).toHaveLength(3);
     // Dispatcher directive (live repro: model:"fable" override broke inherit).
-    for (const d of defs) expect(d.description).toContain("`model` argument is ignored");
+    for (const d of defs)
+      expect(d.description).toContain("`model` argument is ignored");
   });
 
   test("roster marks only authoritative 1M routes, including when auto-context is disabled", () => {
     const dir = tempDir();
-    const windows = { "claude-ocx-native--gpt-5.4": 1_000_000, "claude-ocx-mock--model-400k": 400_000 };
+    const windows = {
+      "claude-ocx-native--gpt-5.4": 1_000_000,
+      "claude-ocx-mock--model-400k": 400_000,
+    };
     for (const autoContext of [true, false]) {
-      const defs = buildClaudeAgentDefs(cfg({
-        subagentModels: ["gpt-5.4", "mock/model-400k"],
-        claudeCode: { autoContext },
-      }), windows, dir);
-      expect(defs.map(def => def.model)).toEqual(["claude-ocx-native--gpt-5.4[1m]", "claude-ocx-mock--model-400k"]);
+      const defs = buildClaudeAgentDefs(
+        cfg({
+          subagentModels: ["gpt-5.4", "mock/model-400k"],
+          claudeCode: { autoContext },
+        }),
+        windows,
+        dir,
+      );
+      expect(defs.map((def) => def.model)).toEqual([
+        "claude-ocx-native--gpt-5.4[1m]",
+        "claude-ocx-mock--model-400k",
+      ]);
     }
   });
 
   test("dynamic routing emits one backend-neutral agent over the featured roster", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const defs = buildClaudeAgentDefs(cfg({
-      subagentModels: ["mock/primary", "mock/backup"],
-      claudeCode: { agentRouting: "dynamic" },
-    }), {}, dir);
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const defs = buildClaudeAgentDefs(
+      cfg({
+        subagentModels: ["mock/primary", "mock/backup"],
+        claudeCode: { agentRouting: "dynamic" },
+      }),
+      {},
+      dir,
+    );
     expect(defs).toHaveLength(1);
     expect(defs[0]).toMatchObject({
       file: "ocx-auto.md",
@@ -73,7 +127,9 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
     const body = readFileSync(join(dir, "agents", "ocx-auto.md"), "utf8");
     expect(body).toContain("<!-- ocx-route-mode: dynamic -->");
     expect(body).not.toContain("<!-- ocx-route: dynamic -->");
-    expect(body).toContain("routed dynamically through the local opencodex proxy");
+    expect(body).toContain(
+      "routed dynamically through the local opencodex proxy",
+    );
     expect(body).not.toContain("mock/primary");
     expect(body).not.toContain("mock/backup");
     expect(body).not.toContain("IDENTITY: your ACTUAL underlying model");
@@ -83,10 +139,14 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 
   test("pinned model id dynamic stays a literal route", () => {
     const dir = tempDir();
-    const defs = buildClaudeAgentDefs(cfg({
-      subagentModels: [],
-      claudeCode: { agentRouting: "pinned", model: "dynamic" },
-    }), {}, dir);
+    const defs = buildClaudeAgentDefs(
+      cfg({
+        subagentModels: [],
+        claudeCode: { agentRouting: "pinned", model: "dynamic" },
+      }),
+      {},
+      dir,
+    );
     syncClaudeAgentDefs(defs, dir);
     const body = readFileSync(join(dir, "agents", "ocx-self.md"), "utf8");
     expect(body).toContain("<!-- ocx-route: dynamic -->");
@@ -95,8 +155,15 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 
   test("placeholder guidance recommends haiku, never sonnet (issue #252)", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const defs = buildClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"] }), {}, dir);
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const defs = buildClaudeAgentDefs(
+      cfg({ subagentModels: ["gpt-5.6-sol"] }),
+      {},
+      dir,
+    );
     expect(defs.length).toBeGreaterThan(0);
     for (const d of defs) {
       // A sonnet-labeled placeholder is indistinguishable from a genuine Sonnet
@@ -110,14 +177,22 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
     const dir = tempDir(); // empty: no settings.json, no claudeCode.model
     const seeded = buildClaudeAgentDefs(cfg(), {}, dir);
     expect(seeded.length).toBe(5); // 5 defaults, no self (unresolvable)
-    const explicit = buildClaudeAgentDefs(cfg({ subagentModels: [], claudeCode: { model: "mock/big" } }), {}, dir);
-    expect(explicit.map(d => d.name)).toEqual(["ocx-self"]);
+    const explicit = buildClaudeAgentDefs(
+      cfg({ subagentModels: [], claudeCode: { model: "mock/big" } }),
+      {},
+      dir,
+    );
+    expect(explicit.map((d) => d.name)).toEqual(["ocx-self"]);
     expect(explicit[0]!.model).toBe("mock/big"); // config fallback when settings absent
   });
 
   test("rendered frontmatter quotes every scalar and parses back", () => {
     const dir = tempDir();
-    const [def] = buildClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"] }), {}, dir);
+    const [def] = buildClaudeAgentDefs(
+      cfg({ subagentModels: ["gpt-5.6-sol"] }),
+      {},
+      dir,
+    );
     syncClaudeAgentDefs([def!], dir);
     const body = readFileSync(join(dir, "agents", def!.file), "utf8");
     const fm = body.split("---")[1]!;
@@ -139,17 +214,26 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
     const levels = ["low", "medium", "high", "xhigh", "max"] as const;
     for (const effort of levels) {
       const dir = tempDir();
-      writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-      const defs = buildClaudeAgentDefs(cfg({
-        subagentModels: ["gpt-5.6-sol"],
-        claudeCode: { subagentEffort: effort },
-      }), {}, dir);
+      writeFileSync(
+        join(dir, "settings.json"),
+        JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+      );
+      const defs = buildClaudeAgentDefs(
+        cfg({
+          subagentModels: ["gpt-5.6-sol"],
+          claudeCode: { subagentEffort: effort },
+        }),
+        {},
+        dir,
+      );
       expect(defs).toHaveLength(2);
-      expect(defs.every(def => def.effort === effort)).toBe(true);
+      expect(defs.every((def) => def.effort === effort)).toBe(true);
       syncClaudeAgentDefs(defs, dir);
       for (const def of defs) {
         const body = readFileSync(join(dir, "agents", def.file), "utf8");
-        expect(body.match(new RegExp(`^effort: ${JSON.stringify(effort)}$`, "gm"))).toHaveLength(1);
+        expect(
+          body.match(new RegExp(`^effort: ${JSON.stringify(effort)}$`, "gm")),
+        ).toHaveLength(1);
         expect(body).toContain(`<!-- ocx-effort: ${effort} -->`);
       }
     }
@@ -157,7 +241,10 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 
   test("regeneration removes a previously configured effort when the option is cleared", () => {
     const dir = tempDir();
-    const configured = cfg({ subagentModels: ["gpt-5.6-sol"], claudeCode: { subagentEffort: "max" } });
+    const configured = cfg({
+      subagentModels: ["gpt-5.6-sol"],
+      claudeCode: { subagentEffort: "max" },
+    });
     injectClaudeAgentDefs(configured, {}, dir);
     const target = join(dir, "agents", "ocx-gpt-5-6-sol.md");
     expect(readFileSync(target, "utf8")).toContain('effort: "max"');
@@ -168,8 +255,14 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 
   test("generated routed agents refuse the default blocked skill before its bundle expands", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const bodies = generatedBodies(cfg({ subagentModels: ["gpt-5.6-sol"] }), dir);
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const bodies = generatedBodies(
+      cfg({ subagentModels: ["gpt-5.6-sol"] }),
+      dir,
+    );
     expect(bodies).toHaveLength(2); // roster + ocx-self
     for (const body of bodies) {
       expect(body).toContain("Do not invoke blocked Claude Code skills");
@@ -179,11 +272,17 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 
   test("generated blocked-skill guard mirrors custom names and honors explicit opt-out", () => {
     const customDir = tempDir();
-    writeFileSync(join(customDir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const customBodies = generatedBodies(cfg({
-      subagentModels: ["gpt-5.6-sol"],
-      claudeCode: { blockedSkills: [" My-Skill "] },
-    }), customDir);
+    writeFileSync(
+      join(customDir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const customBodies = generatedBodies(
+      cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { blockedSkills: [" My-Skill "] },
+      }),
+      customDir,
+    );
     expect(customBodies).toHaveLength(2);
     for (const body of customBodies) {
       expect(body).toContain("Do not invoke blocked Claude Code skills");
@@ -192,55 +291,92 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
     }
 
     const offDir = tempDir();
-    writeFileSync(join(offDir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const offBodies = generatedBodies(cfg({
-      subagentModels: ["gpt-5.6-sol"],
-      claudeCode: { blockedSkills: [] },
-    }), offDir);
+    writeFileSync(
+      join(offDir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const offBodies = generatedBodies(
+      cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { blockedSkills: [] },
+      }),
+      offDir,
+    );
     expect(offBodies).toHaveLength(2);
-    for (const body of offBodies) expect(body).not.toContain("Do not invoke blocked Claude Code skills");
+    for (const body of offBodies)
+      expect(body).not.toContain("Do not invoke blocked Claude Code skills");
   });
 
   test("blocked-skill names cannot inject Markdown structure into generated agents", () => {
     const dir = tempDir();
-    const hostile = "My\"\n```<!-- injected -->`";
-    const [body] = generatedBodies(cfg({
-      subagentModels: ["gpt-5.6-sol"],
-      claudeCode: { blockedSkills: [hostile] },
-    }), dir);
-    expect(body).toContain("\"my\\\"\\n\\u0060\\u0060\\u0060\\u003c!-- injected --\\u003e\\u0060\"");
+    const hostile = 'My"\n```<!-- injected -->`';
+    const [body] = generatedBodies(
+      cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { blockedSkills: [hostile] },
+      }),
+      dir,
+    );
+    expect(body).toContain(
+      '"my\\"\\n\\u0060\\u0060\\u0060\\u003c!-- injected --\\u003e\\u0060"',
+    );
     expect(body).not.toContain(hostile.toLowerCase());
   });
 
   test("native Claude self keeps skills; a modelMap-claimed Claude self gets the routed guard", () => {
     const nativeDir = tempDir();
-    writeFileSync(join(nativeDir, "settings.json"), JSON.stringify({ model: "claude-sonnet-5" }));
-    const [nativeBody] = generatedBodies(cfg({ subagentModels: [] }), nativeDir);
-    expect(nativeBody).not.toContain("Do not invoke blocked Claude Code skills");
+    writeFileSync(
+      join(nativeDir, "settings.json"),
+      JSON.stringify({ model: "claude-sonnet-5" }),
+    );
+    const [nativeBody] = generatedBodies(
+      cfg({ subagentModels: [] }),
+      nativeDir,
+    );
+    expect(nativeBody).not.toContain(
+      "Do not invoke blocked Claude Code skills",
+    );
 
     const routedDir = tempDir();
-    writeFileSync(join(routedDir, "settings.json"), JSON.stringify({ model: "claude-sonnet-5" }));
-    const [routedBody] = generatedBodies(cfg({
-      subagentModels: [],
-      claudeCode: { modelMap: { "claude-sonnet-5": "anthropic/claude-sonnet-5" } },
-    }), routedDir);
+    writeFileSync(
+      join(routedDir, "settings.json"),
+      JSON.stringify({ model: "claude-sonnet-5" }),
+    );
+    const [routedBody] = generatedBodies(
+      cfg({
+        subagentModels: [],
+        claudeCode: {
+          modelMap: { "claude-sonnet-5": "anthropic/claude-sonnet-5" },
+        },
+      }),
+      routedDir,
+    );
     expect(routedBody).toContain("Do not invoke blocked Claude Code skills");
   });
 
   test("direct provider self and disabled native passthrough keep the routed guard", () => {
     const directDir = tempDir();
-    const [directBody] = generatedBodies(cfg({
-      subagentModels: [],
-      claudeCode: { model: "mock/big" },
-    }), directDir);
+    const [directBody] = generatedBodies(
+      cfg({
+        subagentModels: [],
+        claudeCode: { model: "mock/big" },
+      }),
+      directDir,
+    );
     expect(directBody).toContain("Do not invoke blocked Claude Code skills");
 
     const disabledDir = tempDir();
-    writeFileSync(join(disabledDir, "settings.json"), JSON.stringify({ model: "claude-sonnet-5" }));
-    const [disabledBody] = generatedBodies(cfg({
-      subagentModels: [],
-      claudeCode: { nativePassthrough: false },
-    }), disabledDir);
+    writeFileSync(
+      join(disabledDir, "settings.json"),
+      JSON.stringify({ model: "claude-sonnet-5" }),
+    );
+    const [disabledBody] = generatedBodies(
+      cfg({
+        subagentModels: [],
+        claudeCode: { nativePassthrough: false },
+      }),
+      disabledDir,
+    );
     expect(disabledBody).toContain("Do not invoke blocked Claude Code skills");
   });
 });
@@ -248,19 +384,41 @@ describe("buildClaudeAgentDefs (devlog 070 + audit 071)", () => {
 describe("syncClaudeAgentDefs ownership contract (audit 071 #2/#3)", () => {
   test("writes, overwrites, and prunes ONLY marker-verified ocx files", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
-    const defs = buildClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"] }), {}, dir);
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
+    const defs = buildClaudeAgentDefs(
+      cfg({ subagentModels: ["gpt-5.6-sol"] }),
+      {},
+      dir,
+    );
     expect(syncClaudeAgentDefs(defs, dir)!.length).toBe(2);
     const agentsDir = join(dir, "agents");
     // User-authored file with our prefix but no marker: untouched by prune AND by write.
-    writeFileSync(join(agentsDir, "ocx-custom.md"), "---\nname: ocx-custom\n---\nuser file");
-    writeFileSync(join(agentsDir, "ocx-gpt-5-6-sol.md"), "user replaced this — no marker");
-    const second = syncClaudeAgentDefs(buildClaudeAgentDefs(cfg({ subagentModels: [] }), {}, dir), dir)!;
+    writeFileSync(
+      join(agentsDir, "ocx-custom.md"),
+      "---\nname: ocx-custom\n---\nuser file",
+    );
+    writeFileSync(
+      join(agentsDir, "ocx-gpt-5-6-sol.md"),
+      "user replaced this — no marker",
+    );
+    const second = syncClaudeAgentDefs(
+      buildClaudeAgentDefs(cfg({ subagentModels: [] }), {}, dir),
+      dir,
+    )!;
     expect(second).toEqual(["ocx-self.md"]);
     const remaining = readdirSync(agentsDir).sort();
     // ocx-self rewritten; unowned ocx-custom + user-replaced sol file both preserved.
-    expect(remaining).toEqual(["ocx-custom.md", "ocx-gpt-5-6-sol.md", "ocx-self.md"]);
-    expect(readFileSync(join(agentsDir, "ocx-gpt-5-6-sol.md"), "utf8")).toBe("user replaced this — no marker");
+    expect(remaining).toEqual([
+      "ocx-custom.md",
+      "ocx-gpt-5-6-sol.md",
+      "ocx-self.md",
+    ]);
+    expect(readFileSync(join(agentsDir, "ocx-gpt-5-6-sol.md"), "utf8")).toBe(
+      "user replaced this — no marker",
+    );
   });
 
   // Capability probe: Windows without elevated symlink rights throws EPERM. Detect once
@@ -278,24 +436,26 @@ describe("syncClaudeAgentDefs ownership contract (audit 071 #2/#3)", () => {
 
   test("switching to dynamic routing prunes owned pinned agents", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
     const pinned = cfg({ subagentModels: ["gpt-5.6-sol"] });
-    expect(syncClaudeAgentDefs(buildClaudeAgentDefs(pinned, {}, dir), dir)).toEqual([
-      "ocx-gpt-5-6-sol.md",
-      "ocx-self.md",
-    ]);
+    expect(
+      syncClaudeAgentDefs(buildClaudeAgentDefs(pinned, {}, dir), dir),
+    ).toEqual(["ocx-gpt-5-6-sol.md", "ocx-self.md"]);
 
     const dynamic = cfg({
       subagentModels: ["gpt-5.6-sol"],
       claudeCode: { agentRouting: "dynamic" },
     });
-    expect(syncClaudeAgentDefs(buildClaudeAgentDefs(dynamic, {}, dir), dir)).toEqual([
-      "ocx-auto.md",
-    ]);
+    expect(
+      syncClaudeAgentDefs(buildClaudeAgentDefs(dynamic, {}, dir), dir),
+    ).toEqual(["ocx-auto.md"]);
     expect(readdirSync(join(dir, "agents"))).toEqual(["ocx-auto.md"]);
   });
 
-  test.skipIf(!canSymlink)("symlinks are never followed or pruned", () => {
+  testUnless(!canSymlink, "symlinks are never followed or pruned", () => {
     const dir = tempDir();
     const agentsDir = join(dir, "agents");
     mkdirSync(agentsDir, { recursive: true });
@@ -305,7 +465,10 @@ describe("syncClaudeAgentDefs ownership contract (audit 071 #2/#3)", () => {
       symlinkSync(victim, join(agentsDir, "ocx-linked.md"));
     } catch (err) {
       // Windows without Developer Mode / elevated privileges cannot create symlinks.
-      if (process.platform === "win32" && (err as NodeJS.ErrnoException).code === "EPERM") {
+      if (
+        process.platform === "win32" &&
+        (err as NodeJS.ErrnoException).code === "EPERM"
+      ) {
         return;
       }
       throw err;
@@ -317,13 +480,27 @@ describe("syncClaudeAgentDefs ownership contract (audit 071 #2/#3)", () => {
 
   test("injectClaudeAgentDefs prunes owned files when disabled (audit 071 #3)", () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "settings.json"), JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }));
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ model: "claude-ocx-native--gpt-5.6-sol" }),
+    );
     injectClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"] }), {}, dir);
     expect(readdirSync(join(dir, "agents")).length).toBe(2);
-    injectClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"], claudeCode: { injectAgents: false } }), {}, dir);
+    injectClaudeAgentDefs(
+      cfg({
+        subagentModels: ["gpt-5.6-sol"],
+        claudeCode: { injectAgents: false },
+      }),
+      {},
+      dir,
+    );
     expect(readdirSync(join(dir, "agents"))).toEqual([]);
     injectClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"] }), {}, dir);
-    injectClaudeAgentDefs(cfg({ subagentModels: ["gpt-5.6-sol"], claudeCode: { enabled: false } }), {}, dir);
+    injectClaudeAgentDefs(
+      cfg({ subagentModels: ["gpt-5.6-sol"], claudeCode: { enabled: false } }),
+      {},
+      dir,
+    );
     expect(readdirSync(join(dir, "agents"))).toEqual([]);
   });
 });

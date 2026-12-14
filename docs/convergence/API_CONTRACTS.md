@@ -17,10 +17,10 @@ backend field is a stop-the-line condition.
 
 `GET /api/provenance` is deploy-gate friendly.
 
-| Caller | Auth | Body |
-|---|---|---|
-| Deploy L3 / unauthenticated | none | `{ contract_version, version, git_sha, built_at, release, schema_version, gui_version, runtime }` |
-| Management / GUI footer | management token | public body + `management { hostname, default_provider, provider_count, management_auth_available }` |
+| Caller                      | Auth             | Body                                                                                                 |
+| --------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Deploy L3 / unauthenticated | none             | `{ contract_version, version, git_sha, built_at, release, schema_version, gui_version, runtime }`    |
+| Management / GUI footer     | management token | public body + `management { hostname, default_provider, provider_count, management_auth_available }` |
 
 For unauthenticated callers, `schema_version` is always `null`; the field remains in the
 stable public shape without exposing datastore schema state. Authenticated management
@@ -44,10 +44,30 @@ No secrets, no provider keys, no account ids.
     "proxy": { "status": "ok", "since": null, "message": "…" },
     "management_api": { "status": "ok", "since": null, "message": "…" },
     "persistence": { "status": "ok", "since": null, "message": "…" },
-    "providers": [{ "name": "…", "disabled": false, "status": "ok", "since": null, "message": "…" }],
-    "deploy_runner": { "status": "unknown", "since": null, "message": "out-of-process" }
+    "providers": [
+      {
+        "name": "…",
+        "disabled": false,
+        "status": "ok",
+        "since": null,
+        "message": "…"
+      }
+    ],
+    "deploy_runner": {
+      "status": "unknown",
+      "since": null,
+      "message": "out-of-process"
+    }
   },
-  "causality": [{ "component": "provider:x", "status": "degraded", "since": null, "reason": "…", "depends_on": ["persistence"] }]
+  "causality": [
+    {
+      "component": "provider:x",
+      "status": "degraded",
+      "since": null,
+      "reason": "…",
+      "depends_on": ["persistence"]
+    }
+  ]
 }
 ```
 
@@ -58,19 +78,19 @@ Lane E must not treat that as a hard deploy failure.
 
 ## Capability matrix
 
-| Domain | Read | Create | Update | Delete | Test | Health |
-|---|---|---|---|---|---|---|
-| Providers | EXISTS `GET /api/providers` | EXISTS `POST /api/providers` | EXISTS `PATCH /api/providers` | EXISTS `DELETE /api/providers` | EXISTS `POST /api/providers/test` | PARTIAL `GET /api/provider-quotas` |
-| Accounts (Codex) | EXISTS `GET /api/codex-auth/accounts` | PARTIAL guarded import | EXISTS switch / disable | EXISTS remove | MISSING dedicated test | PARTIAL quota + login-status |
-| OAuth accounts | EXISTS `GET /api/oauth/accounts` | EXISTS login start | EXISTS switch / pool | EXISTS remove | MISSING dedicated test | PARTIAL login-status |
-| Pools | EXISTS pool-strategy / auto-switch | n.v.t. | EXISTS strategy PATCH | n.v.t. | MISSING dedicated probe | PARTIAL quotas |
-| Models | EXISTS `GET /api/models` | — | EXISTS visibility / disabled-models | — | PARTIAL models/refresh | PARTIAL provider-quotas |
-| Usage | EXISTS `GET /api/usage` | — | — | — | — | PARTIAL via `/api/health` persistence |
-| Requests | EXISTS `GET /api/logs` | — | — | — | MISSING replay | PARTIAL via `/api/health` |
-| Runtime | EXISTS `/api/config` `/api/provenance` | — | EXISTS `PUT /api/settings` | — | PARTIAL `/api/startup-health` | EXISTS `/api/health` + `/healthz` |
+| Domain           | Read                                   | Create                       | Update                              | Delete                         | Test                              | Health                                |
+| ---------------- | -------------------------------------- | ---------------------------- | ----------------------------------- | ------------------------------ | --------------------------------- | ------------------------------------- |
+| Providers        | EXISTS `GET /api/providers`            | EXISTS `POST /api/providers` | EXISTS `PATCH /api/providers`       | EXISTS `DELETE /api/providers` | EXISTS `POST /api/providers/test` | PARTIAL `GET /api/provider-quotas`    |
+| Accounts (Codex) | EXISTS `GET /api/codex-auth/accounts`  | PARTIAL guarded import       | EXISTS switch / disable             | EXISTS remove                  | MISSING dedicated test            | PARTIAL quota + login-status          |
+| OAuth accounts   | EXISTS `GET /api/oauth/accounts`       | EXISTS login start           | EXISTS switch / pool                | EXISTS remove                  | MISSING dedicated test            | PARTIAL login-status                  |
+| Pools            | EXISTS pool-strategy / auto-switch     | n.v.t.                       | EXISTS strategy PATCH               | n.v.t.                         | MISSING dedicated probe           | PARTIAL quotas                        |
+| Models           | EXISTS `GET /api/models`               | —                            | EXISTS visibility / disabled-models | —                              | PARTIAL models/refresh            | PARTIAL provider-quotas               |
+| Usage            | EXISTS `GET /api/usage`                | —                            | —                                   | —                              | —                                 | PARTIAL via `/api/health` persistence |
+| Requests         | EXISTS `GET /api/logs`                 | —                            | —                                   | —                              | MISSING replay                    | PARTIAL via `/api/health`             |
+| Runtime          | EXISTS `/api/config` `/api/provenance` | —                            | EXISTS `PUT /api/settings`          | —                              | PARTIAL `/api/startup-health`     | EXISTS `/api/health` + `/healthz`     |
 
 EXISTS cells have a live integration test in `tests/management-contract.test.ts`.
-MISSING cells are `test.skip` placeholders so the gap stays visible in CI.
+MISSING cells are `test.todo` placeholders so the gap stays visible in CI.
 
 ## GUI ↔ backend gaps
 

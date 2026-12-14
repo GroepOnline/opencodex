@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { testUnless } from "./helpers/conditional-test";
 import {
   existsSync,
   mkdtempSync,
@@ -220,7 +221,8 @@ describe("OAuth runtime health persistence", () => {
     });
   });
 
-  test.skipIf(process.platform === "win32")(
+  testUnless(
+    process.platform === "win32",
     "manual cooldown clear reports a dangling persistence parent symlink",
     async () => {
       const [firstId] = await seedAccounts("anthropic");
