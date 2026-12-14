@@ -36,6 +36,7 @@ import {
   loadAuthStore,
   mutateStore,
   peekAuthStore,
+  saveAccountCredential,
   saveCredential,
 } from "../src/oauth/store";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../src/types";
@@ -395,6 +396,131 @@ describe("OAuth snapshot routing and stat-validated store cache", () => {
       name.startsWith("auth.json.invalid"),
     );
     expect(backups.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "avoids redundant home chmods and repairs permissions after an atomic replacement",
+    () => {
+      const home = createTempHome();
+      process.env.OPENCODEX_HOME = home;
+      fs.chmodSync(home, 0o700);
+      const chmod = spyOn(fs, "chmodSync");
+      try {
+        expect(loadAuthStore()).toEqual({});
+        expect(loadAuthStore()).toEqual({});
+        const { authPath } = writePoolAuthStore(home, "cursor", 1);
+        expect(listAccounts("cursor")).toHaveLength(1);
+        function replaceStore() {
+          const next = join(home, "replacement");
+          fs.copyFileSync(authPath, next);
+          fs.chmodSync(next, 0o644);
+          fs.renameSync(next, authPath);
+        }
+
+        replaceStore();
+        expect(listAccounts("cursor")).toHaveLength(1);
+        expect(fs.statSync(authPath).mode & 0o777).toBe(0o600);
+        expect(chmod.mock.calls.filter(([path]) => path === home)).toHaveLength(
+          0,
+        );
+
+        // The same directory inode can acquire different permissions.
+        fs.chmodSync(home, 0o755);
+        replaceStore();
+        expect(listAccounts("cursor")).toHaveLength(1);
+        expect(fs.statSync(home).mode & 0o777).toBe(0o700);
+        expect(fs.statSync(authPath).mode & 0o777).toBe(0o600);
+      } finally {
+        chmod.mockRestore();
+      }
+    },
+  );
+
+  test("a read race is not corrupt JSON and cannot replace a store during mutation", async () => {
+    const home = createTempHome();
+    process.env.OPENCODEX_HOME = home;
+    const { authPath } = writePoolAuthStore(home, "cursor", 2);
+    const read = fs.readFileSync;
+    const before = read(authPath, "utf8");
+    const unavailable = Object.assign(new Error("store unavailable"), {
+      code: "ENOENT",
+    });
+    const failedRead = spyOn(fs, "readFileSync").mockImplementation(((
+      ...args: Parameters<typeof read>
+    ) => {
+      if (args[0] === authPath) throw unavailable;
+      return read(...args);
+    }) as typeof read);
+    try {
+      expect(loadAuthStore()).toEqual({});
+      expect(
+        readdirSync(home).filter((file) =>
+          file.startsWith("auth.json.invalid-"),
+        ),
+      ).toHaveLength(0);
+      unavailable.code = "EIO";
+      await expect(mutateStore(() => undefined)).rejects.toThrow(
+        "Cannot update the OAuth store after a failed read",
+      );
+    } finally {
+      failedRead.mockRestore();
+    }
+    expect(read(authPath, "utf8")).toBe(before);
+    expect(listAccounts("cursor")).toHaveLength(2);
+  });
+
+  test("a failed stat also stops a locked mutation before it runs", async () => {
+    const home = createTempHome();
+    process.env.OPENCODEX_HOME = home;
+    const { authPath } = writePoolAuthStore(home, "cursor", 1);
+    const stat = fs.statSync;
+    const failedStat = spyOn(fs, "statSync").mockImplementation(((
+      ...args: Parameters<typeof stat>
+    ) => {
+      if (args[0] === authPath)
+        throw Object.assign(new Error("unavailable"), { code: "EIO" });
+      return stat(...args);
+    }) as typeof stat);
+    let updated = false;
+    try {
+      await expect(
+        mutateStore(() => {
+          updated = true;
+        }),
+      ).rejects.toThrow("Cannot update the OAuth store after a failed read");
+    } finally {
+      failedStat.mockRestore();
+    }
+    expect(updated).toBe(false);
+    expect(listAccounts("cursor")).toHaveLength(1);
+  });
+
+  test("a per-account save updates the warm cache without touching other accounts", async () => {
+    const home = createTempHome();
+    process.env.OPENCODEX_HOME = home;
+    const { authPath, accountIds } = writePoolAuthStore(home, "cursor", 2);
+    const previous = getAccountCredential("cursor", accountIds[1]!)!;
+    const active = getAccountCredential("cursor", accountIds[0]!);
+    await saveAccountCredential("cursor", accountIds[1]!, {
+      ...previous,
+      access: "updated-fixture",
+    });
+    const reads = spyOn(fs, "readFileSync");
+    try {
+      expect(getAccountCredential("cursor", accountIds[1]!)?.access).toBe(
+        "updated-fixture",
+      );
+      expect(getAccountSet("cursor")?.activeAccountId).toBe(accountIds[0]!);
+      expect(getAccountCredential("cursor", accountIds[0]!)).toEqual(active);
+      expect(
+        reads.mock.calls.filter(([path]) => path === authPath),
+      ).toHaveLength(0);
+    } finally {
+      reads.mockRestore();
+    }
+    expect(peekAuthStore().cursor?.accounts[1]?.credential.access).toBe(
+      "updated-fixture",
+    );
   });
 
   test("invalidates cache on external multi-process atomic write and keeps mutateStore fresh", async () => {
