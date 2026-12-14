@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "b8450227087975f0929f89c003e2998c3eeae8a9",
-  "headSha": "568c460b1251f443aa1ae5fddcc1aad9443866e3",
-  "treeSha": "4c6d26690f09e513f75ab0b62e6207d435757ded",
+  "headSha": "9b8f843f9c7984cc4a73aacbf9275b9727d226d4",
+  "treeSha": "41bcc2f7f9e70a43ef57a84e1f891108197115a4",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -15,8 +15,8 @@
     {
       "path": ".github/workflows/release-train.yml",
       "status": "modified",
-      "sha256": "5d9d1f5b4b3e74887876ab0376bb7e3a00fda5b1e7a9d849747544773f040d56",
-      "sizeBytes": 11436
+      "sha256": "ffb2085eae98d613301d2f1d2a3b2aaaea480e06452dfbbf8a4801722665a3b3",
+      "sizeBytes": 12162
     },
     {
       "path": ".stitch/system-prompt.md",
@@ -57,8 +57,8 @@
     {
       "path": "scripts/release.ts",
       "status": "modified",
-      "sha256": "77d1df598b257a6b438764c24af73027352b0b9ecfc948de1883ae53cf34b382",
-      "sizeBytes": 23320
+      "sha256": "5a6f18a569c897e520ac5104a7ef183e0ad1b66c3ebd7a87fddc5e8a33fc75c3",
+      "sizeBytes": 23662
     },
     {
       "path": "scripts/setup-hooks.ts",
@@ -81,8 +81,8 @@
     {
       "path": "tests/capability-contract.test.ts",
       "status": "added",
-      "sha256": "dedc1fe5caf98cd1d3032c3d6542031f075d233f81868aa41e20d43ce684a7b4",
-      "sizeBytes": 1578
+      "sha256": "8186c233ea9be57c2e75837c09bbf6905f903fa6e01d226363530c416c68fe0d",
+      "sizeBytes": 1572
     },
     {
       "path": "tests/ci-workflows.test.ts",
@@ -105,8 +105,8 @@
     {
       "path": "tests/client-artifact.test.ts",
       "status": "modified",
-      "sha256": "c8d3ad68e11f6de97076e226f81ea7005f561c085788d3f3d424729ae7972396",
-      "sizeBytes": 25298
+      "sha256": "bb79c57114545c672d4203526beac10351b8808d3b83cd4f30c9c307dc3a77e0",
+      "sizeBytes": 25295
     },
     {
       "path": "tests/client-server-route-gate.test.ts",
@@ -177,8 +177,8 @@
     {
       "path": "tests/release-helper.test.ts",
       "status": "modified",
-      "sha256": "415943cf895ffe2098eea7a9b76a908ccc994ffe6c1ce4dd0172cb61cb0361b7",
-      "sizeBytes": 22888
+      "sha256": "4d853a47906c0afbe27ca7daafafc282efd019df6995e5416062f7adbd7cbcec",
+      "sizeBytes": 24607
     },
     {
       "path": "tests/release-image-identity.test.ts",
@@ -189,8 +189,8 @@
     {
       "path": "tests/release-train.test.ts",
       "status": "modified",
-      "sha256": "dffcf746447615bf20c3476fbf0a894c8f70de1fbdc449f52f587560b3f3fb54",
-      "sizeBytes": 10326
+      "sha256": "a064a69dd0b737710e9f1d4315776fa32eeaf65a8b1cf5a09d6102c4ca4f0df5",
+      "sizeBytes": 11393
     },
     {
       "path": "tests/shutdown-launcher.test.ts",

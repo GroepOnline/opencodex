@@ -77,6 +77,13 @@ describe("OpenCodex automated release train", () => {
     expect(publish.permissions).not.toHaveProperty("id-token");
     expect(text).toContain("persist-credentials: false");
     expect(text).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
+
+    const candidateRun = workflow.jobs.candidate.steps.find(
+      (step) => step.name === "Select unused release candidate",
+    )?.run;
+    expect(candidateRun).toContain(
+      'if [ "$current_sha" != "$GITHUB_SHA" ]; then',
+    );
   });
 
   test("write token is isolated from repo-controlled verification and publish workspaces", async () => {
@@ -104,19 +111,39 @@ describe("OpenCodex automated release train", () => {
     const verifyCheckout = verifySteps.find((step) =>
       step.uses?.startsWith("actions/checkout@"),
     );
-    expect(verifyCheckout?.with?.ref).toBe(
+    expect(verifyCheckout?.with?.ref).toBe("${{ github.sha }}");
+    expect(verifyCheckout?.with?.["persist-credentials"]).toBe(false);
+
+    const verifyRestore = verifySteps.find(
+      (step) => step.name === "Restore exact main branch",
+    );
+    expect(verifyRestore?.env?.CANDIDATE_SHA).toBe(
       "${{ needs.candidate.outputs.sha }}",
     );
-    expect(verifyCheckout?.with?.["persist-credentials"]).toBe(false);
+    expect(verifyRestore?.run).toContain(
+      "trusted github.sha checkout does not match the verified candidate",
+    );
+    expect(verifyRestore?.run).toContain('git switch -C main "$CANDIDATE_SHA"');
 
     const publishSteps = workflow.jobs.publish.steps;
     const publishCheckout = publishSteps.find((step) =>
       step.uses?.startsWith("actions/checkout@"),
     );
-    expect(publishCheckout?.with?.ref).toBe(
+    expect(publishCheckout?.with?.ref).toBe("${{ github.sha }}");
+    expect(publishCheckout?.with?.["persist-credentials"]).toBe(false);
+
+    const publishRestore = publishSteps.find(
+      (step) => step.name === "Restore exact main branch",
+    );
+    expect(publishRestore?.env?.CANDIDATE_SHA).toBe(
       "${{ needs.candidate.outputs.sha }}",
     );
-    expect(publishCheckout?.with?.["persist-credentials"]).toBe(false);
+    expect(publishRestore?.run).toContain(
+      "trusted github.sha checkout does not match the verified candidate",
+    );
+    expect(publishRestore?.run).toContain(
+      'git switch -C main "$CANDIDATE_SHA"',
+    );
     expect(publishSteps.some((step) => step.run?.includes("bun install"))).toBe(
       false,
     );
@@ -166,10 +193,9 @@ describe("OpenCodex automated release train", () => {
     expect(workflow).toContain("bun scripts/release.ts --preflight-only");
     expect(workflow).toContain("bun scripts/release.ts --prepare-only");
     expect(
-      workflow.match(
-        /git switch -C main "\$\{\{ needs\.candidate\.outputs\.sha \}\}"/g,
-      ),
+      workflow.match(/git switch -C main "\$CANDIDATE_SHA"/g),
     ).toHaveLength(2);
+    expect(workflow).not.toContain("ref: ${{ needs.candidate.outputs.sha }}");
     expect(workflow).toContain(
       "bun scripts/release.ts --resume --publish --verified-preflight",
     );
