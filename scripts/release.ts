@@ -660,8 +660,20 @@ if (resume) {
     process.exit(0);
   }
 }
-console.log(`→ push origin ${branch}`);
-await $`git push origin ${branch}`;
+if (resume) {
+  const liveOriginBeforePush = await remoteBranchHead(branch);
+  if (liveOriginBeforePush === releaseSha) {
+    console.log(
+      `→ origin ${branch} already at ${releaseSha}; skipping redundant push`,
+    );
+  } else {
+    console.log(`→ push origin ${branch}`);
+    await $`git push origin ${branch}`;
+  }
+} else {
+  console.log(`→ push origin ${branch}`);
+  await $`git push origin ${branch}`;
+}
 // 4. Manual CI covers every OS; push CI is intentionally Linux-only.
 await $`gh workflow run ${CI_WORKFLOW} --ref ${branch}`;
 console.log(`→ wait for Cross-platform CI (${releaseSha})`);

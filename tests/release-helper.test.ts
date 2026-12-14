@@ -47,6 +47,7 @@ interface ReleaseScenario {
   headSha?: string;
   linearIssue?: string;
   remoteHeadSha?: string;
+  remoteHeadShaAfterPush?: string;
   privacyExitCode?: number;
   testExitCode?: number;
   typecheckExitCode?: number;
@@ -105,15 +106,27 @@ process.exit(exitCode);
   }
 
   if (name === "git") {
-    return `import { appendFileSync } from "node:fs";
+    return `import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_RELEASE_LOG, JSON.stringify({ name: "git", args }) + "\\n");
 
 const headSha = process.env.FAKE_GIT_HEAD_SHA ?? "abc123def456";
 const branch = process.env.FAKE_GIT_BRANCH ?? "main";
+const statePath = process.env.FAKE_GIT_STATE;
 const stdout = (text) => process.stdout.write(text);
 const stderr = (text) => process.stderr.write(text);
+const readState = () => {
+  if (!statePath || !existsSync(statePath)) return {};
+  try {
+    return JSON.parse(readFileSync(statePath, "utf8"));
+  } catch {
+    return {};
+  }
+};
+const writeState = (state) => {
+  if (statePath) writeFileSync(statePath, JSON.stringify(state), "utf8");
+};
 
 if (args[0] === "rev-parse" && args[1] === "--abbrev-ref" && args[2] === "HEAD") {
   stdout(branch + "\\n");
@@ -128,12 +141,23 @@ if (args[0] === "status" && args[1] === "--porcelain") {
 if (args[0] === "ls-remote") {
   if (args.some(a => typeof a === "string" && a.startsWith("refs/heads/"))) {
     const branchRef = args.find(a => typeof a === "string" && a.startsWith("refs/heads/"));
-    stdout(\`\${process.env.FAKE_GIT_REMOTE_HEAD_SHA ?? headSha}\t\${branchRef}\n\`);
+    const state = readState();
+    const remoteSha = state.pushed
+      ? process.env.FAKE_GIT_REMOTE_HEAD_SHA_AFTER_PUSH || headSha
+      : process.env.FAKE_GIT_REMOTE_HEAD_SHA || headSha;
+    stdout(remoteSha + "\\t" + branchRef + "\\n");
   }
   process.exit(0);
 }
 
-if (args[0] === "add" || args[0] === "commit" || args[0] === "push") {
+if (args[0] === "push") {
+  const state = readState();
+  state.pushed = true;
+  writeState(state);
+  process.exit(0);
+}
+
+if (args[0] === "add" || args[0] === "commit") {
   process.exit(0);
 }
 
@@ -287,13 +311,22 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
       cwd: repoRoot,
       env: {
         ...process.env,
+        GH_TOKEN: "",
+        GITHUB_TOKEN: "",
         PATH: `${shimDir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`,
         FAKE_RELEASE_LOG: logPath,
+        FAKE_GIT_STATE: join(shimDir, "git-state.json"),
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
         FAKE_GIT_HEAD_SHA: scenario.headSha ?? "abc123def456",
         ...(scenario.remoteHeadSha
           ? { FAKE_GIT_REMOTE_HEAD_SHA: scenario.remoteHeadSha }
+          : {}),
+        ...(scenario.remoteHeadShaAfterPush
+          ? {
+              FAKE_GIT_REMOTE_HEAD_SHA_AFTER_PUSH:
+                scenario.remoteHeadShaAfterPush,
+            }
           : {}),
         FAKE_BUN_TSC_EXIT_CODE: String(scenario.typecheckExitCode ?? 0),
         FAKE_BUN_TEST_EXIT_CODE: String(scenario.testExitCode ?? 0),
@@ -585,10 +618,11 @@ describe("release helper", () => {
     expect(calls).toEqual([]);
   });
 
-  test("trusted release-train publish phase does not rerun repo-controlled tests or commit tooling", () => {
+  test("trusted release-train publish phase pushes an unpushed commit without rerunning repo-controlled tooling", () => {
     const { calls, result } = runRelease(currentPackageVersion, {
       extraArgs: ["--resume", "--verified-preflight"],
       publish: true,
+      remoteHeadSha: "1111111111111111111111111111111111111111",
       trustedReleaseTrain: true,
     });
 
@@ -613,6 +647,27 @@ describe("release helper", () => {
     }
     expect(
       findCallIndex(calls, "git", (call) => call.args[0] === "push"),
+    ).toBeGreaterThanOrEqual(0);
+  });
+
+  test("resume recovery skips a redundant push when origin already has the exact release commit", () => {
+    const { calls, result } = runRelease(currentPackageVersion, {
+      extraArgs: ["--resume", "--verified-preflight"],
+      publish: true,
+      trustedReleaseTrain: true,
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("skipping redundant push");
+    expect(findCallIndex(calls, "git", (call) => call.args[0] === "push")).toBe(
+      -1,
+    );
+    expect(
+      findCallIndex(
+        calls,
+        "gh",
+        (call) => call.args.join(" ") === "workflow run ci.yml --ref main",
+      ),
     ).toBeGreaterThanOrEqual(0);
   });
 
@@ -714,7 +769,7 @@ describe("release helper", () => {
   test("aborts before release dispatch when the remote branch moved during the CI wait", () => {
     const { calls, result } = runRelease("9.9.9", {
       headSha: "abc123def456",
-      remoteHeadSha: "9999999999999999999999999999999999999999",
+      remoteHeadShaAfterPush: "9999999999999999999999999999999999999999",
     });
 
     expect(result.status).not.toBe(0);

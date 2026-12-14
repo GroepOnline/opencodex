@@ -64,6 +64,10 @@ jobs:
           set -euo pipefail
           git fetch --force --tags origin main
           current_sha="$(git rev-parse HEAD)"
+          if [ "$current_sha" != "$GITHUB_SHA" ]; then
+            echo "::error::trusted checkout HEAD $current_sha does not match github.sha $GITHUB_SHA"
+            exit 1
+          fi
           echo "sha=$current_sha" >> "$GITHUB_OUTPUT"
           remote_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
           if [ "$current_sha" != "$remote_sha" ]; then
@@ -121,15 +125,23 @@ jobs:
       - name: Checkout exact candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.candidate.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           # Do not leave git credentials in the workspace while dependency
           # installation and the repo-controlled test suite run.
           persist-credentials: false
 
       - name: Restore exact main branch
+        env:
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
         shell: bash
-        run: git switch -C main "${{ needs.candidate.outputs.sha }}"
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$CANDIDATE_SHA" ]; then
+            echo "::error::trusted github.sha checkout does not match the verified candidate"
+            exit 1
+          fi
+          git switch -C main "$CANDIDATE_SHA"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -175,15 +187,23 @@ jobs:
       - name: Checkout exact candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ needs.candidate.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           # The publish job starts from a fresh checkout. No dependency install
           # or broad repo-controlled tooling runs in this workspace.
           persist-credentials: false
 
       - name: Restore exact main branch
+        env:
+          CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
         shell: bash
-        run: git switch -C main "${{ needs.candidate.outputs.sha }}"
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$CANDIDATE_SHA" ]; then
+            echo "::error::trusted github.sha checkout does not match the verified candidate"
+            exit 1
+          fi
+          git switch -C main "$CANDIDATE_SHA"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2

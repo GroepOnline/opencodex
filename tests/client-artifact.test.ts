@@ -238,7 +238,7 @@ describe("remote client artifact", () => {
       };
       const sourceSha = git("rev-parse", "HEAD");
       const packageText = git("show", `${sourceSha}:package.json`) + "\n";
-      const lock = readFileSync(join(import.meta.dir, "../bun.lock"));
+      const lock = readFileSync(join(cleanSourceRoot, "bun.lock"));
       const builder = readFileSync(
         fileURLToPath(
           new URL("../scripts/build-client-artifact.ts", import.meta.url),
