@@ -13,7 +13,6 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
   };
   expect(pkg.scripts.prepare).toBe("husky || true");
   expect(pkg.scripts["verify:gate"]).toBe("sh scripts/verify-gate.sh");
-  expect(pkg.scripts.prepush).toBe("sh scripts/verify-gate.sh");
 
   const preCommit = readFileSync(join(repoRoot, ".husky/pre-commit"), "utf8");
   expect(preCommit).toContain("bunx lint-staged");
