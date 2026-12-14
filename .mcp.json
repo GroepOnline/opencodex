@@ -2,9 +2,11 @@
   "mcpServers": {
     "shadcn": {
       "command": "sh",
-      "args": [
-        "gui/scripts/shadcn-mcp.sh"
-      ]
+      "args": ["gui/scripts/shadcn-mcp.sh"]
+    },
+    "opencodex-preflight-mcp": {
+      "command": "bun",
+      "args": ["run", "src/preflight/mcp-server.ts"]
     }
   }
 }

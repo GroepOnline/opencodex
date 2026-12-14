@@ -16,12 +16,31 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
     "bun scripts/domain-proof.ts",
   );
   expect(pkg.scripts["verify:gate"]).toBe("sh scripts/verify-gate.sh");
+  expect(pkg.scripts["verify:receipt"]).toBe(
+    "bun run src/cli/index.ts verify-receipt",
+  );
+  expect(pkg.scripts.preflight).toBe("bun run src/cli/index.ts preflight");
+  expect(pkg.scripts["preflight:mcp"]).toBe(
+    "bun run src/cli/index.ts preflight-mcp",
+  );
 
   const verifyGate = readFileSync(
     join(repoRoot, "scripts/verify-gate.sh"),
     "utf8",
   );
   expect(verifyGate).toContain("bun scripts/domain-proof.ts");
+  expect(verifyGate).toContain("verify-receipt");
+
+  const githooksPrePush = readFileSync(
+    join(repoRoot, ".githooks/pre-push"),
+    "utf8",
+  );
+  expect(githooksPrePush).toContain("bun scripts/pre-push.ts");
+
+  const mcpConfig = JSON.parse(
+    readFileSync(join(repoRoot, ".mcp.json"), "utf8"),
+  ) as { mcpServers: Record<string, { command: string; args: string[] }> };
+  expect(mcpConfig.mcpServers["opencodex-preflight-mcp"]).toBeDefined();
 
   const systemPrompt = readFileSync(
     join(repoRoot, ".stitch/system-prompt.md"),

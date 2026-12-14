@@ -257,6 +257,27 @@ const helpEntries: Record<string, HelpEntry> = {
     usage: "ocx api-key <list|create|remove> ...",
     summary: "Alias of ocx access key.",
   },
+  preflight: {
+    usage:
+      "ocx preflight [--repo <dir>] [--base <ref>] [--config <path>] [--manifest <path>] [--json]",
+    summary:
+      "Run configured/auto-detected verification + domain-proof suite and write deterministic .stitch/verified-manifest.json.",
+    details: [
+      "Does not wrap git push; runs as the final pre-completion verification step.",
+      "Returns structured recovery instructions on failure and fails closed if any check exits non-zero or reports skipped > 0.",
+    ],
+  },
+  "verify-receipt": {
+    usage:
+      "ocx verify-receipt [--repo <dir>] [--base <ref>] [--head <ref>] [--manifest <path>] [--json]",
+    summary:
+      "Fast fail-closed verification of .stitch/verified-manifest.json against git diff and recomputed SHA-256 hashes.",
+  },
+  "preflight-mcp": {
+    usage: "ocx preflight-mcp",
+    summary:
+      "Start the opencodex-preflight-mcp stdio MCP server exposing run_stitch_preflight and verify_stitch_receipt.",
+  },
   grok: {
     usage: "ocx grok <status|exclude|include|set|clear|apply> ...",
     summary: "Manage and apply the Grok Build model fence.",
@@ -412,6 +433,9 @@ Usage:
   ocx claude desktop [sub]    Manage and apply Claude Desktop's four-family profile
   ocx opencode [args...]      Launch opencode wired to the proxy (runtime provider config)
   ocx droid [args...]         Launch Factory Droid wired to the proxy (OCX-first BYOK)
+  ocx preflight [options]     Run preflight verification and generate .stitch/verified-manifest.json
+  ocx verify-receipt [opts]   Fast fail-closed SHA-256 verification of .stitch/verified-manifest.json
+  ocx preflight-mcp           Start the opencodex-preflight-mcp stdio MCP server
   ocx help [command]          Show help
   ocx --version | -v          Print version
 

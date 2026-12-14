@@ -1693,6 +1693,21 @@ switch (command) {
     const { cmdDroid } = await import("./droid");
     process.exit(await cmdDroid(args.slice(1)));
   }
+  case "preflight": {
+    const { handlePreflightCommand } = await import("./preflight");
+    process.exitCode = handlePreflightCommand(args.slice(1));
+    break;
+  }
+  case "verify-receipt": {
+    const { handleVerifyReceiptCommand } = await import("./preflight");
+    process.exitCode = handleVerifyReceiptCommand(args.slice(1));
+    break;
+  }
+  case "preflight-mcp": {
+    const { handlePreflightMcpCommand } = await import("./preflight");
+    process.exitCode = await handlePreflightMcpCommand();
+    break;
+  }
   case "help":
   case "--help":
   case "-h":

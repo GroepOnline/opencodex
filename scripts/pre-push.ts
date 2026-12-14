@@ -1,6 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  DEFAULT_CONFIG_REL_PATH,
+  DEFAULT_MANIFEST_REL_PATH,
+  collectCommittedDiff,
+  detectBaseRef,
+  resolveMergeBase,
+  verifyReceiptManifest,
+} from "../src/preflight";
 import {
   isWorkingTreeClean,
   resolveCommitSha,
@@ -73,6 +81,42 @@ export function prePushFailureMessage(error: {
   return `pre-push: could not start verification: ${error.message}`;
 }
 
+function checkVerifiedManifestForPush(
+  repoRoot: string,
+  commitSha: string,
+): string[] {
+  const manifestPath = join(repoRoot, DEFAULT_MANIFEST_REL_PATH);
+  const configPath = join(repoRoot, DEFAULT_CONFIG_REL_PATH);
+  const hasManifest = existsSync(manifestPath);
+
+  if (!hasManifest) {
+    if (!existsSync(configPath)) return [];
+    const baseRef = detectBaseRef(repoRoot);
+    try {
+      const baseSha = resolveMergeBase(repoRoot, baseRef, commitSha);
+      const diff = collectCommittedDiff(
+        repoRoot,
+        baseSha,
+        commitSha,
+        DEFAULT_MANIFEST_REL_PATH,
+      );
+      if (diff.length === 0) return [];
+    } catch {
+      return [];
+    }
+    return [
+      `verified manifest missing: ${DEFAULT_MANIFEST_REL_PATH} is required for PR diff (run 'bun run preflight' or run_stitch_preflight() and commit it)`,
+    ];
+  }
+
+  const receiptCheck = verifyReceiptManifest({
+    repoRoot,
+    headRef: commitSha,
+  });
+  if (receiptCheck.isValid) return [];
+  return receiptCheck.errors.map((err) => `verified manifest: ${err}`);
+}
+
 export function evaluatePrePushCommit(
   repoRoot: string,
   commitSha: string,
@@ -90,6 +134,17 @@ export function evaluatePrePushCommit(
       reasons: [
         "working tree is dirty (git status --porcelain is non-empty): commit code and derived proof artifacts in the same atomic commit SHA",
       ],
+    };
+  }
+
+  const manifestErrors = checkVerifiedManifestForPush(repoRoot, commitSha);
+  if (manifestErrors.length > 0) {
+    return {
+      action: "fail",
+      treeSha,
+      commitSha,
+      validation,
+      reasons: manifestErrors,
     };
   }
 
@@ -134,9 +189,10 @@ export function formatFailClosedMessage(evaluation: PrePushEvaluation): string {
     `pre-push: BLOCKED (fail-closed) for commit ${evaluation.commitSha} (tree ${evaluation.treeSha}).`,
     ...evaluation.reasons.map((reason) => `  - ${reason}`),
     "Required before push:",
-    "  1. Ensure git status --porcelain is empty (commit code + derived proof artifacts atomically)",
-    "  2. Run full local CI parity gate on a clean commit: bun run verify:gate",
-    '  3. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
+    "  1. Ensure git status --porcelain is empty (commit code, proof artifacts, and .stitch/verified-manifest.json atomically)",
+    "  2. Generate/verify manifest: bun run preflight && bun run verify:receipt",
+    "  3. Run full local CI parity gate on a clean commit: bun run verify:gate",
+    '  4. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
   ].join("\n");
 }
 

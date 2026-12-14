@@ -1,0 +1,26 @@
+{
+  "baseRef": "origin/main",
+  "manifestPath": ".stitch/verified-manifest.json",
+  "verifyCommands": [
+    {
+      "name": "verify-gate",
+      "command": ["sh", "scripts/verify-gate.sh"]
+    }
+  ],
+  "proofRules": [
+    {
+      "id": "opencodex-domain-proof",
+      "description": "Verify OpenCodex API surface, package exports, CLI contract, generated metadata drift, and Stitch protocol prompt",
+      "triggerPatterns": [
+        "src/**",
+        "bin/**",
+        "scripts/**",
+        "package.json",
+        ".stitch/**"
+      ],
+      "verifyCommand": ["bun", "run", "verify:domain-proof"],
+      "requiredArtifacts": [".stitch/system-prompt.md"],
+      "remediation": "Run 'bun run verify:domain-proof' and fix any API-surface, CLI contract, generated metadata, or .stitch/system-prompt.md drift before retrying preflight."
+    }
+  ]
+}

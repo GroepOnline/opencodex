@@ -3,8 +3,8 @@
 Execute in order before every push on base `main`:
 
 1. **Scope diff**: `git diff --name-only $(git merge-base origin/main HEAD)...HEAD`
-2. **Atomic domain proof**: Regenerate/verify required `opencodex` domain proof (`bun run verify:domain-proof` — API-surface/exports/CLI contract + generated metadata self-tests) and `git add` any derived proof artifacts in the **same commit** as code changes.
-3. **Clean tree**: Verify `git status --porcelain` is empty (pre-push fails closed on any dirty tree).
+2. **Atomic domain proof & preflight**: Run `run_stitch_preflight()` (via `opencodex-preflight-mcp` or `bun run preflight`) to execute `verify:domain-proof` + full verification (`exit 0`, `skipped = 0`) and write deterministic `.stitch/verified-manifest.json`, then `git add` code, derived proof artifacts, and `.stitch/verified-manifest.json` in the **same commit**.
+3. **Clean tree & fast receipt check**: Verify `git status --porcelain` is empty and `bun run verify:receipt` passes (pre-push fails closed on dirty tree or manifest mismatch).
 4. **Full local gate parity**: Run `bun run verify:gate` (`exit 0`, `skipped = 0`, zero relaxed gates) and record exact-tree review receipt (`bun scripts/verify-receipt.ts write-review --reviewer <id> --summary "<summary>"`). Never pass `--no-verify`, `-n`, or `HUSKY=0`.
 5. **Post-push CI proof**: Verify exact `headRefOid` check-runs reach `conclusion == "success"`.
 

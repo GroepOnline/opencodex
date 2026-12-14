@@ -6,7 +6,7 @@ set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
-cd "$REPO_ROOT"
+cd "$REPO_ROOT" || exit 1
 
 # Prefer the repo-pinned Bun runtime installed under node_modules/.bin.
 if [ -x "$REPO_ROOT/node_modules/.bin/bun" ]; then
@@ -81,15 +81,15 @@ check_changed_format() {
 }
 
 run_gui_tests() {
-  (cd "$REPO_ROOT/gui" && bun test tests --isolate)
+  (cd "$REPO_ROOT/gui" || exit 1; bun test tests --isolate)
 }
 
 run_gui_lint_and_tokens() {
-  (cd "$REPO_ROOT/gui" && bun run lint:design-tokens)
+  (cd "$REPO_ROOT/gui" || exit 1; bun run lint:design-tokens)
 }
 
 run_gui_build() {
-  (cd "$REPO_ROOT/gui" && bun run build)
+  (cd "$REPO_ROOT/gui" || exit 1; bun run build)
 }
 
 run_release_helper_check() {
@@ -102,7 +102,7 @@ run_cli_help_smoke() {
 
 run_bun_audit() {
   bun audit --audit-level=high
-  (cd "$REPO_ROOT/gui" && bun audit --audit-level=high)
+  (cd "$REPO_ROOT/gui" || exit 1; bun audit --audit-level=high)
 }
 
 run_docs_build_if_relevant() {
@@ -119,14 +119,27 @@ run_docs_build_if_relevant() {
   fi
 
   if [ -n "$docs_changed" ] || [ -d "$REPO_ROOT/docs-site/node_modules" ] || [ "${OCX_VERIFY_DOCS:-0}" = "1" ]; then
-    (cd "$REPO_ROOT/docs-site" && bun install --frozen-lockfile && bun run build)
+    (cd "$REPO_ROOT/docs-site" || exit 1; bun install --frozen-lockfile && bun run build)
   else
     echo "verify-gate: docs-site unchanged and docs-site/node_modules absent; skipping docs build"
   fi
 }
 
+run_verify_receipt_if_present() {
+  if [ "${OCX_PREFLIGHT_INNER:-0}" = "1" ]; then
+    echo "verify-gate: running inside run_stitch_preflight; deferring manifest receipt check"
+    return 0
+  fi
+  if [ -f "$REPO_ROOT/.stitch/verified-manifest.json" ]; then
+    bun run src/cli/index.ts verify-receipt --repo "$REPO_ROOT"
+  else
+    echo "verify-gate: .stitch/verified-manifest.json not present yet; skipping manifest verification"
+  fi
+}
+
 run_step "security-scan" bun scripts/security-scan.ts
 run_step "domain-proof" bun scripts/domain-proof.ts
+run_step "verify-receipt" run_verify_receipt_if_present
 run_step "typecheck" bun run typecheck
 run_step "format-check" check_changed_format
 run_step "test" bun run test
@@ -140,6 +153,10 @@ run_step "bun-audit" run_bun_audit
 run_step "docs-build" run_docs_build_if_relevant
 
 if [ -n "$(git status --porcelain --ignore-submodules=dirty)" ]; then
+  if [ "${OCX_PREFLIGHT_INNER:-0}" = "1" ]; then
+    echo "verify-gate: all checks passed inside run_stitch_preflight (tree-bound receipt deferred until commit)."
+    exit 0
+  fi
   echo "verify-gate: all checks passed, but working tree is dirty — skipping tree-bound receipt." >&2
   echo "verify-gate: commit your changes and re-run 'bun run verify:gate' before pushing." >&2
   exit 1
