@@ -38,15 +38,20 @@ remains the live public-host gate until the cutover checklist) are in
 `.husky/` (pre-commit and pre-push). If hooks are missing after clone, run `bun run setup:hooks`
 once.
 
-- **Pre-commit:** `lint-staged` (Prettier on staged files). Skip with `git commit --no-verify`.
-- **Pre-push:** runs `bun run prepush` (`typecheck`, `lint:gui`, `test`,
-  `privacy:scan`, and `doctor:gui:if-changed` when `gui/` changed) when enabled.
-  Developer laptops skip the heavyweight local gate unless
-  `OCX_RUN_LOCAL_PREPUSH=1` is set, so a successful push alone does not verify
-  the change; GitHub-hosted CI or another authorized isolated build environment
-  must verify the exact head before merge. An intentional local run has a
-  40-minute limit matching the CI verification job; inspect child processes
-  before retrying a timeout. Do not use `git push --no-verify`.
+- **Pre-commit:** runs `lint-staged` (Prettier on staged files) and
+  `scripts/pre-commit.ts`, failing closed on formatting/lint errors, conflict
+  markers, `bun run privacy:scan` / secret checks, and GUI ESLint for staged
+  `gui/` changes. Do not bypass hooks with `--no-verify`.
+- **Pre-push:** runs `scripts/pre-push.ts` and fails closed unless both a
+  tree-bound verification receipt (`bun run verify:gate`) and an independent
+  pre-push review receipt (`bun scripts/verify-receipt.ts write-review`) match
+  the exact pushed tree SHA (`git rev-parse HEAD^{tree}`). `bun run verify:gate`
+  (`scripts/verify-gate.sh`) runs the full local CI parity gate (`security-scan`,
+  `privacy:scan`, `typecheck`, Prettier check, `test`, GUI tests,
+  `lint:design-tokens`, GUI build, release-helper smoke, CLI help smoke,
+  `doctor:gui:if-changed`, `bun audit --audit-level=high`, and docs build when
+  relevant) with a 40-minute limit matching the CI verification job. Do not use
+  `git push --no-verify`.
 
 ## Build and test commands
 

@@ -23,7 +23,9 @@ execFileSync(process.execPath, ["x", "husky"], {
   stdio: "inherit",
 });
 console.log("Husky hooks installed (.husky/pre-commit and .husky/pre-push).");
-console.log("Skip pre-commit in an emergency with: git commit --no-verify");
 console.log(
-  "Pre-push requires remote/isolated verification, or OCX_RUN_LOCAL_PREPUSH=1 for an intentional local run.",
+  "Pre-commit fails closed on formatting/lint errors, conflict markers, privacy/secret leaks, and GUI lint.",
+);
+console.log(
+  "Pre-push fails closed unless tree-bound verify:gate and independent pre-push review receipts match HEAD^{tree}.",
 );

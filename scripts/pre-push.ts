@@ -1,32 +1,65 @@
-import { hostname } from "node:os";
-import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  isWorkingTreeClean,
+  resolveCommitSha,
+  resolveTreeSha,
+  validateReceiptsForTree,
+  type CombinedReceiptValidation,
+} from "./verify-receipt";
 
-const LOCAL_OPT_IN = "OCX_RUN_LOCAL_PREPUSH";
-const TRUSTED_CI = "CI";
-const ISOLATED_BUILD = "OCX_ISOLATED_BUILD";
+const ZERO_SHA = "0000000000000000000000000000000000000000";
 
-// Matches the CI verification job budget, while ensuring an opted-in hook cannot wait forever.
+// Matches the CI verification job budget, while ensuring a hook run cannot wait forever.
 export const PREPUSH_TIMEOUT_MS = 40 * 60 * 1_000;
 
-export type PrePushEnvironment = Record<string, string | undefined>;
-
-export function shouldRunPrePush(
-  env: PrePushEnvironment = process.env,
-): boolean {
-  return (
-    env[LOCAL_OPT_IN] === "1" ||
-    env[TRUSTED_CI] === "true" ||
-    env[ISOLATED_BUILD] === "1"
-  );
+export interface PushRefUpdate {
+  localRef: string;
+  localSha: string;
+  remoteRef: string;
+  remoteSha: string;
 }
 
-export function skipMessage(host = hostname()): string {
-  return [
-    `pre-push: skipping heavyweight verification on developer host ${host}.`,
-    "GitHub-hosted CI or an authorized isolated build must verify the exact head before merge.",
-    `For an intentional local run, set ${LOCAL_OPT_IN}=1 and retry.`,
-  ].join("\n");
+export interface PrePushEvaluation {
+  action: "pass" | "run-gate" | "fail";
+  treeSha: string;
+  commitSha: string;
+  validation: CombinedReceiptValidation;
+  reasons: string[];
+}
+
+export function parsePrePushStdin(input: string): PushRefUpdate[] {
+  const updates: PushRefUpdate[] = [];
+  for (const rawLine of input.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 4) continue;
+    updates.push({
+      localRef: parts[0]!,
+      localSha: parts[1]!,
+      remoteRef: parts[2]!,
+      remoteSha: parts[3]!,
+    });
+  }
+  return updates;
+}
+
+export function resolvePushedCommitShas(
+  repoRoot: string,
+  stdinText: string,
+): string[] {
+  const updates = parsePrePushStdin(stdinText);
+  if (updates.length === 0) {
+    return [resolveCommitSha(repoRoot, "HEAD")];
+  }
+  const unique = new Set<string>();
+  for (const update of updates) {
+    if (update.localSha === ZERO_SHA) continue;
+    unique.add(update.localSha);
+  }
+  return [...unique];
 }
 
 export function prePushFailureMessage(error: {
@@ -40,14 +73,70 @@ export function prePushFailureMessage(error: {
   return `pre-push: could not start verification: ${error.message}`;
 }
 
-if (import.meta.main) {
-  if (!shouldRunPrePush()) {
-    console.log(skipMessage());
-    process.exit(0);
+export function evaluatePrePushCommit(
+  repoRoot: string,
+  commitSha: string,
+): PrePushEvaluation {
+  const treeSha = resolveTreeSha(repoRoot, commitSha);
+  const validation = validateReceiptsForTree(repoRoot, treeSha);
+
+  if (validation.isValid) {
+    return {
+      action: "pass",
+      treeSha,
+      commitSha,
+      validation,
+      reasons: [],
+    };
   }
 
-  const repoRoot = resolve(import.meta.dirname, "..");
-  const result = spawnSync("bun", ["run", "prepush"], {
+  const reasons: string[] = [];
+  if (!validation.verify.isValid) {
+    reasons.push(`verify-gate receipt: ${validation.verify.reason}`);
+  }
+  if (!validation.review.isValid) {
+    reasons.push(`pre-push-review receipt: ${validation.review.reason}`);
+  }
+
+  // If the independent review receipt already matches this exact tree, and the
+  // working tree is clean on this exact HEAD commit, we can run verify-gate.sh
+  // inline to verify and stamp the verification receipt for this exact tree.
+  const canRunGateInline =
+    !validation.verify.isValid &&
+    validation.review.isValid &&
+    commitSha === resolveCommitSha(repoRoot, "HEAD") &&
+    isWorkingTreeClean(repoRoot);
+
+  return {
+    action: canRunGateInline ? "run-gate" : "fail",
+    treeSha,
+    commitSha,
+    validation,
+    reasons,
+  };
+}
+
+export function formatFailClosedMessage(evaluation: PrePushEvaluation): string {
+  return [
+    `pre-push: BLOCKED (fail-closed) for commit ${evaluation.commitSha} (tree ${evaluation.treeSha}).`,
+    ...evaluation.reasons.map((reason) => `  - ${reason}`),
+    "Required before push:",
+    "  1. Run full local CI parity gate on a clean commit: bun run verify:gate",
+    '  2. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
+  ].join("\n");
+}
+
+function readHookStdin(): string {
+  if (process.stdin.isTTY) return "";
+  try {
+    return readFileSync(0, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function runVerifyGate(repoRoot: string): number {
+  const result = spawnSync("sh", ["scripts/verify-gate.sh"], {
     cwd: repoRoot,
     env: process.env,
     stdio: "inherit",
@@ -56,7 +145,62 @@ if (import.meta.main) {
 
   if (result.error) {
     console.error(prePushFailureMessage(result.error));
+    return 1;
+  }
+  return result.status ?? 1;
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const repoIdx = args.indexOf("--repo");
+  const repoRoot = resolve(
+    repoIdx !== -1 && args[repoIdx + 1]
+      ? args[repoIdx + 1]!
+      : resolve(import.meta.dirname, ".."),
+  );
+
+  try {
+    const commitShas = resolvePushedCommitShas(repoRoot, readHookStdin());
+    if (commitShas.length === 0) {
+      console.log("pre-push: ref deletion only — no tree to verify.");
+      process.exit(0);
+    }
+
+    for (const commitSha of commitShas) {
+      const evaluation = evaluatePrePushCommit(repoRoot, commitSha);
+      if (evaluation.action === "pass") {
+        console.log(
+          `pre-push: PASS — verify-gate + pre-push-review receipts match exact tree ${evaluation.treeSha}`,
+        );
+        continue;
+      }
+
+      if (evaluation.action === "run-gate") {
+        console.log(
+          `pre-push: review receipt verified for tree ${evaluation.treeSha}; running full CI parity gate...`,
+        );
+        const exitCode = runVerifyGate(repoRoot);
+        if (exitCode !== 0) {
+          process.exit(exitCode);
+        }
+        const recheck = validateReceiptsForTree(repoRoot, evaluation.treeSha);
+        if (!recheck.isValid) {
+          console.error(
+            `pre-push: BLOCKED — receipts still invalid after verify:gate for tree ${evaluation.treeSha}`,
+          );
+          process.exit(1);
+        }
+        continue;
+      }
+
+      console.error(formatFailClosedMessage(evaluation));
+      process.exit(1);
+    }
+
+    process.exit(0);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`pre-push: BLOCKED (fail-closed): ${message}`);
     process.exit(1);
   }
-  process.exit(result.status ?? 1);
 }

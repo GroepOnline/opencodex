@@ -1,3 +1,10 @@
 #!/usr/bin/env sh
-set -e
+set -eu
+
+if [ -x "./node_modules/.bin/bun" ]; then
+  PATH="$PWD/node_modules/.bin:$PATH"
+  export PATH
+fi
+
 bunx lint-staged
+exec bun scripts/pre-commit.ts
