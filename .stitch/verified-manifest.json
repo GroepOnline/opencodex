@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "b7ac76b3d3bae2d7f650bf152d6b8e3bdbe0df25",
-  "treeSha": "0d27dcfa2454d5562b84d4cd98c7f3fe794730d3",
+  "headSha": "f1f0e99ebc2acfebef9142b58adb4fcac7a6966d",
+  "treeSha": "883ec5f5ac0558b05b1dcd2b19751f999a297697",
   "changedFiles": [
     {
       "path": "src/server/cf-access-auth.ts",
@@ -15,8 +15,8 @@
     {
       "path": "tests/server-management-auth.test.ts",
       "status": "modified",
-      "sha256": "2cc4509003b3cd75b6d3cad9af485499bd5ff1116937fa74ee6ea45e5b0214e3",
-      "sizeBytes": 20829
+      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
+      "sizeBytes": 20631
     }
   ],
   "proofArtifacts": [

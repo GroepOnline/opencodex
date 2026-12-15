@@ -81,8 +81,6 @@ afterEach(() => {
   setPlatformForTests(null);
   resetHardenedStateForTests();
   resetOidcStateForTests();
-  delete process.env.CF_ACCESS_TEAM_DOMAIN;
-  delete process.env.CF_ACCESS_AUD;
   delete process.env.CF_ACCESS_ALLOWED_HOSTS;
   delete process.env.OIDC_ISSUER;
   delete process.env.OIDC_CLIENT_ID;
@@ -483,8 +481,6 @@ describe("management and data-plane credential separation", () => {
   });
 
   test("Cloudflare Access JWT is retired as the public GUI browser gate", async () => {
-    process.env.CF_ACCESS_TEAM_DOMAIN = "chefgroep.cloudflareaccess.com";
-    process.env.CF_ACCESS_AUD = "test-aud";
     process.env.CF_ACCESS_ALLOWED_HOSTS = "ocx.chefgroep.online";
 
     const config = remoteConfig();
