@@ -2,21 +2,21 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "348832946e90ffea010d8d3bcf51d58a07ef4228",
+  "treeSha": "b84abdb31108825e3d64466ee88b62fece2a36b1",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "64041ea02d354c668deb64fbdb46fd8026f85ea27d912b34bad75fedd849f355",
+      "sizeBytes": 52252
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "c66034c4fed0758b11d623f28a66d87a2917ccec907d14386dbd1f3fe870f904",
+      "sizeBytes": 80861
     }
   ],
   "proofArtifacts": [],
