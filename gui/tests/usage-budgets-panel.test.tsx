@@ -63,8 +63,26 @@ describe("UsageBudgetsPanel", () => {
   let container: HTMLDivElement;
   let root: Root;
   let originalFetch: typeof globalThis.fetch;
+  let previousGlobalDescriptors: Record<string, PropertyDescriptor | undefined>;
+
+  const harnessGlobals = [
+    "window",
+    "document",
+    "navigator",
+    "HTMLElement",
+    "HTMLInputElement",
+    "HTMLButtonElement",
+    "Event",
+    "IS_REACT_ACT_ENVIRONMENT",
+  ];
 
   beforeEach(() => {
+    previousGlobalDescriptors = Object.fromEntries(
+      harnessGlobals.map((key) => [
+        key,
+        Object.getOwnPropertyDescriptor(globalThis, key),
+      ]),
+    );
     happyWindow = new Window({ url: "http://127.0.0.1:10100/" });
     Object.assign(globalThis, {
       window: happyWindow,
@@ -89,6 +107,11 @@ describe("UsageBudgetsPanel", () => {
       root.unmount();
     });
     globalThis.fetch = originalFetch;
+    for (const key of harnessGlobals) {
+      const descriptor = previousGlobalDescriptors[key];
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
     await happyWindow.close();
   });
 
@@ -711,6 +734,93 @@ describe("UsageBudgetsPanel", () => {
     expect(dailyInput.value).toBe("80000");
   });
 
+  test("duplicate alert actions still count as dirty when their multiset differs", async () => {
+    const initialPayload = budgetStatusPayload({
+      limits: { tokenDaily: 100_000 },
+      config: {
+        tokenDaily: 100_000,
+        alertActions: ["log", "webhook", "webhook"],
+        webhookUrl: "https://hooks.example.com/budget",
+        hasWebhookSecret: false,
+        enforcementMode: "alert",
+      },
+    });
+    const savedPayload = budgetStatusPayload({
+      limits: { tokenDaily: 90_000 },
+      config: {
+        tokenDaily: 90_000,
+        alertActions: ["log", "log", "webhook"],
+        webhookUrl: "https://hooks.example.com/budget",
+        hasWebhookSecret: false,
+        enforcementMode: "alert",
+      },
+    });
+    let finishSave: ((response: Response) => void) | undefined;
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets") && init?.method === "PUT") {
+        return new Promise<Response>((resolve) => {
+          finishSave = resolve;
+        });
+      }
+      if (url.endsWith("/api/budgets")) {
+        return new Response(JSON.stringify(initialPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const dailyInput = container.querySelector<HTMLInputElement>(
+      'input[type="number"]',
+    )!;
+    await setReactInputValue(happyWindow, dailyInput, "90000");
+    const saveBtn = container.querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    )!;
+    await act(async () => {
+      saveBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(finishSave).toBeDefined();
+
+    await setReactInputValue(happyWindow, dailyInput, "80000");
+    await act(async () => {
+      finishSave?.(
+        new Response(JSON.stringify(savedPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(dailyInput.value).toBe("80000");
+
+    await setReactInputValue(happyWindow, dailyInput, "90000");
+    expect(saveBtn.disabled).toBe(false);
+  });
+
   test("tests the webhook unsigned after clicking Clear secret", async () => {
     const testBodies: Record<string, unknown>[] = [];
     globalThis.fetch = (async (
@@ -1061,11 +1171,27 @@ describe("UsageBudgetsPanel", () => {
         budgetCss,
       );
     expect(baseRule).not.toBeNull();
-    const reducedRule = new RegExp(
-      "@media\\s*\\(prefers-reduced-motion:\\s*reduce\\)\\s*\\{" +
-        "[\\s\\S]*?\\.budget-bar-fill\\s*\\{[^}]*transition:\\s*none",
-    ).exec(budgetCss);
-    expect(reducedRule).not.toBeNull();
-    expect(reducedRule!.index).toBeGreaterThan(baseRule!.index);
+    const mediaStart = budgetCss.search(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/,
+    );
+    expect(mediaStart).toBeGreaterThan(baseRule!.index);
+    const mediaOpen = budgetCss.indexOf("{", mediaStart);
+    let depth = 0;
+    let mediaEnd = -1;
+    for (let index = mediaOpen; index < budgetCss.length; index += 1) {
+      if (budgetCss[index] === "{") depth += 1;
+      if (budgetCss[index] === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          mediaEnd = index + 1;
+          break;
+        }
+      }
+    }
+    expect(mediaEnd).toBeGreaterThan(mediaOpen);
+    const reducedMedia = budgetCss.slice(mediaStart, mediaEnd);
+    expect(reducedMedia).toMatch(
+      /\.budget-bar-fill\s*\{[^}]*transition:\s*none/,
+    );
   });
 });

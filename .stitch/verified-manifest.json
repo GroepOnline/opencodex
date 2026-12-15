@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "4523ea21bac5fd598c3bc348cb0324bf939f0b7c",
-  "treeSha": "b49af856b9fff1078ff87cd444fc05aa5b31e7a9",
+  "headSha": "b68c2127b7200e9e796319740afeda454b0a45ca",
+  "treeSha": "02226d2a47144aeddfcfc7dd1433736984228cc0",
   "changedFiles": [
     {
       "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
       "status": "modified",
-      "sha256": "82e7dc11b1a1f28b2b1613ef60e7d9b088b705548ce9778db545f572fd5fa5d1",
-      "sizeBytes": 23013
+      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
+      "sizeBytes": 23233
     },
     {
       "path": "gui/src/features/usage/hooks/useBudgetData.ts",
@@ -39,8 +39,8 @@
     {
       "path": "gui/tests/usage-budgets-panel.test.tsx",
       "status": "modified",
-      "sha256": "14b16b845311c184880bc1321bb8304b83f01155da8bf0005f4f922287ecfaed",
-      "sizeBytes": 34899
+      "sha256": "af3ef8a4c4bb96a52443d9d40ceda462b5097b45f63dad9da7c3b05cafd217ec",
+      "sizeBytes": 38877
     },
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -71,80 +71,8 @@
   ],
   "checks": [
     {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "format-check",
-      "command": "bun x prettier --ignore-unknown --check <changed-files>",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "usage-budgets-tests",
-      "command": "bun test tests/usage-budgets.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-design-tokens",
-      "command": "cd gui && bun run lint:design-tokens",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint",
-      "command": "cd gui && bun run lint",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-build",
-      "command": "cd gui && bun run build",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "release-helper-build",
-      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "cli-help-smoke",
-      "command": "bun run src/cli/index.ts help",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "doctor-gui-if-changed",
-      "command": "bun run doctor:gui:if-changed",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },

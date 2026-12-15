@@ -53,8 +53,14 @@ function sameAlertActions(
   b: BudgetAlertAction[],
 ): boolean {
   if (a.length !== b.length) return false;
-  const target = new Set(b);
-  return a.every((item) => target.has(item));
+  const remaining = new Map<BudgetAlertAction, number>();
+  for (const item of b) remaining.set(item, (remaining.get(item) ?? 0) + 1);
+  for (const item of a) {
+    const count = remaining.get(item) ?? 0;
+    if (count === 0) return false;
+    remaining.set(item, count - 1);
+  }
+  return true;
 }
 
 function isDraftDirty(
