@@ -12,22 +12,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  canRefreshAnthropicPoolAccount,
-  clearAnthropicAccountPoolState,
-  getEligibleAnthropicAccounts,
-  resolveAnthropicAccountForSession,
-  rotateAnthropicAccountOn429,
-} from "../src/oauth/anthropic-routing";
-import {
-  clearCursorAccountPoolState,
-  resolveCursorAccountForSession,
-  rotateCursorAccountOnQuota,
-} from "../src/oauth/cursor-routing";
-import {
-  clearGoogleAntigravityAccountPoolState,
-  resolveGoogleAntigravityAccountForSession,
-  rotateGoogleAntigravityAccountOn429,
-} from "../src/oauth/google-antigravity-routing";
+  canRefreshOAuthPoolAccount,
+  clearOAuthAccountPoolState,
+  getEligibleOAuthAccounts,
+  OAUTH_POOL_PROVIDERS,
+  resolveOAuthAccountForSession,
+  rotateOAuthPoolAccount,
+  type OAuthPoolProvider,
+} from "../src/oauth/pool-registry";
 import {
   getAccountCredential,
   getAccountSet,
@@ -42,7 +34,7 @@ import {
 } from "../src/oauth/store";
 import type { OcxAccountPoolRotationStrategy, OcxConfig } from "../src/types";
 
-type PoolProvider = "anthropic" | "cursor" | "google-antigravity";
+type PoolProvider = OAuthPoolProvider;
 
 let tempDirs: string[] = [];
 let previousOpencodexHome: string | undefined;
@@ -110,13 +102,7 @@ function resolveProvider(
   config: OcxConfig,
   now: number,
 ) {
-  if (provider === "anthropic") {
-    return resolveAnthropicAccountForSession(sessionKey, config, now);
-  }
-  if (provider === "cursor") {
-    return resolveCursorAccountForSession(sessionKey, config, now);
-  }
-  return resolveGoogleAntigravityAccountForSession(sessionKey, config, now);
+  return resolveOAuthAccountForSession(provider, sessionKey, config, now);
 }
 
 function rotateProvider(
@@ -126,46 +112,26 @@ function rotateProvider(
   sessionKey: string,
   now: number,
 ): string | null {
-  if (provider === "anthropic") {
-    return rotateAnthropicAccountOn429(
-      config,
-      failedAccountId,
-      "60",
-      sessionKey,
-      now,
-    );
-  }
-  if (provider === "cursor") {
-    return rotateCursorAccountOnQuota(
-      config,
-      failedAccountId,
-      "60",
-      sessionKey,
-      now,
-    );
-  }
-  return rotateGoogleAntigravityAccountOn429(
-    config,
-    failedAccountId,
-    "60",
+  return rotateOAuthPoolAccount(provider, config, failedAccountId, {
+    retryAfter: "60",
     sessionKey,
     now,
-  );
+  });
 }
 
 describe("OAuth snapshot routing and stat-validated store cache", () => {
   beforeEach(() => {
     previousOpencodexHome = process.env.OPENCODEX_HOME;
     tempDirs = [];
-    clearAnthropicAccountPoolState();
-    clearCursorAccountPoolState();
-    clearGoogleAntigravityAccountPoolState();
+    for (const provider of OAUTH_POOL_PROVIDERS) {
+      clearOAuthAccountPoolState(provider);
+    }
   });
 
   afterEach(() => {
-    clearAnthropicAccountPoolState();
-    clearCursorAccountPoolState();
-    clearGoogleAntigravityAccountPoolState();
+    for (const provider of OAUTH_POOL_PROVIDERS) {
+      clearOAuthAccountPoolState(provider);
+    }
     if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
     else process.env.OPENCODEX_HOME = previousOpencodexHome;
     for (const dir of tempDirs) {
@@ -307,12 +273,16 @@ describe("OAuth snapshot routing and stat-validated store cache", () => {
       { mode: 0o600 },
     );
 
-    expect(canRefreshAnthropicPoolAccount("cli-active")).toBe(true);
-    expect(canRefreshAnthropicPoolAccount("cli-bg-expired")).toBe(false);
-    expect(canRefreshAnthropicPoolAccount("cli-bg-fresh")).toBe(false);
-    expect(canRefreshAnthropicPoolAccount("oauth-bg-expired")).toBe(true);
+    expect(canRefreshOAuthPoolAccount("anthropic", "cli-active")).toBe(true);
+    expect(canRefreshOAuthPoolAccount("anthropic", "cli-bg-expired")).toBe(
+      false,
+    );
+    expect(canRefreshOAuthPoolAccount("anthropic", "cli-bg-fresh")).toBe(false);
+    expect(canRefreshOAuthPoolAccount("anthropic", "oauth-bg-expired")).toBe(
+      true,
+    );
 
-    const eligible = getEligibleAnthropicAccounts(now);
+    const eligible = getEligibleOAuthAccounts("anthropic", now);
     expect(eligible).toEqual([
       "cli-active",
       "cli-bg-fresh",
