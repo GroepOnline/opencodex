@@ -649,10 +649,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const wsRateDeny = wsGate.commit();
-        if (wsRateDeny) return withCors(wsRateDeny, req, config);
         const wsBudgetDeny = budgetBlockResponse(req, "openai");
         if (wsBudgetDeny) return wsBudgetDeny;
+        const wsRateDeny = wsGate.commit();
+        if (wsRateDeny) return withCors(wsRateDeny, req, config);
         // Reserve the concurrency slot BEFORE the handshake completes; roll it back when
         // Bun refuses the upgrade so a failed handshake can never strand a reservation.
         const wsReservation = wsGate.reserveConcurrency();
@@ -1106,10 +1106,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const compactRateDeny = compactGate.commit();
-        if (compactRateDeny) return withCors(compactRateDeny, req, config);
         const compactBudgetDeny = budgetBlockResponse(req, "openai");
         if (compactBudgetDeny) return compactBudgetDeny;
+        const compactRateDeny = compactGate.commit();
+        if (compactRateDeny) return withCors(compactRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1179,6 +1179,8 @@ export function startServer(port?: number) {
             config,
           );
         }
+        const imagesBudgetDeny = budgetBlockResponse(req, "openai");
+        if (imagesBudgetDeny) return imagesBudgetDeny;
         const imagesRateDeny = imagesGate.commit();
         if (imagesRateDeny) return withCors(imagesRateDeny, req, config);
         const start = Date.now();
@@ -1293,6 +1295,8 @@ export function startServer(port?: number) {
             config,
           );
         }
+        const searchBudgetDeny = budgetBlockResponse(req, "openai");
+        if (searchBudgetDeny) return searchBudgetDeny;
         const searchRateDeny = searchGate.commit();
         if (searchRateDeny) return withCors(searchRateDeny, req, config);
         const start = Date.now();
@@ -1345,10 +1349,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const responsesRateDeny = responsesGate.commit();
-        if (responsesRateDeny) return withCors(responsesRateDeny, req, config);
         const responsesBudgetDeny = budgetBlockResponse(req, "openai");
         if (responsesBudgetDeny) return responsesBudgetDeny;
+        const responsesRateDeny = responsesGate.commit();
+        if (responsesRateDeny) return withCors(responsesRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const responsesCacheProbe = await probeResponseCache(
@@ -1493,10 +1497,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const messagesRateDeny = messagesGate.commit();
-        if (messagesRateDeny) return withCors(messagesRateDeny, req, config);
         const messagesBudgetDeny = budgetBlockResponse(req, "anthropic");
         if (messagesBudgetDeny) return messagesBudgetDeny;
+        const messagesRateDeny = messagesGate.commit();
+        if (messagesRateDeny) return withCors(messagesRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const messagesCacheProbe = await probeResponseCache(
@@ -1560,10 +1564,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const chatRateDeny = chatGate.commit();
-        if (chatRateDeny) return withCors(chatRateDeny, req, config);
         const chatBudgetDeny = budgetBlockResponse(req, "openai");
         if (chatBudgetDeny) return chatBudgetDeny;
+        const chatRateDeny = chatGate.commit();
+        if (chatRateDeny) return withCors(chatRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const chatCacheProbe = await probeResponseCache(
@@ -1629,6 +1633,8 @@ export function startServer(port?: number) {
             config,
           );
         }
+        const liveBudgetDeny = budgetBlockResponse(req, "openai");
+        if (liveBudgetDeny) return liveBudgetDeny;
         const liveRateDeny = liveGate.commit();
         if (liveRateDeny) return withCors(liveRateDeny, req, config);
         const start = Date.now();
@@ -1689,6 +1695,8 @@ export function startServer(port?: number) {
             config,
           );
         }
+        const sidebandBudgetDeny = budgetBlockResponse(req, "openai");
+        if (sidebandBudgetDeny) return sidebandBudgetDeny;
         const sidebandRateDeny = sidebandGate.commit();
         if (sidebandRateDeny) return withCors(sidebandRateDeny, req, config);
         const start = Date.now();
@@ -1820,6 +1828,10 @@ export function startServer(port?: number) {
       },
       message(ws: ServerWebSocket<WsData>, raw: string | Buffer) {
         if (ws.data.kind === "live-sideband") {
+          if (getBudgetTracker(config.budgets).checkEnforcement()) {
+            closeLiveSideband(ws, 1008, "budget_exceeded");
+            return;
+          }
           logLiveSidebandFrame("c2u", raw);
           const upstream = ws.data.liveUpstream;
           if (
@@ -1870,21 +1882,25 @@ export function startServer(port?: number) {
         if (frame.type !== "response.create") return;
         markActivity("ws response.create");
 
-        ws.data.cancel?.();
-        const turnId = (ws.data.turnId ?? 0) + 1;
-        ws.data.turnId = turnId;
-        const isCurrent = () => ws.data.turnId === turnId;
-        const turnAbort = new AbortController();
-        const cancelTurn = () => {
-          turnAbort.abort("websocket turn superseded or closed");
+        const beginTurn = () => {
+          ws.data.cancel?.();
+          const turnId = (ws.data.turnId ?? 0) + 1;
+          ws.data.turnId = turnId;
+          const isCurrent = () => ws.data.turnId === turnId;
+          const turnAbort = new AbortController();
+          const cancelTurn = () => {
+            turnAbort.abort("websocket turn superseded or closed");
+          };
+          ws.data.cancel = cancelTurn;
+          // A socket may carry several response.create frames. Clear the previous
+          // account before resolving this frame so a failed Multi resolution cannot
+          // leave stale invalidation ownership behind.
+          updateCodexWebSocketAuthContext(ws, undefined);
+          return { isCurrent, turnAbort, cancelTurn };
         };
-        ws.data.cancel = cancelTurn;
-        // A socket may carry several response.create frames. Clear the previous
-        // account before resolving this frame so a failed Multi resolution cannot
-        // leave stale invalidation ownership behind.
-        updateCodexWebSocketAuthContext(ws, undefined);
 
         if (frame.generate === false) {
+          const { isCurrent, cancelTurn } = beginTurn();
           for (const payload of buildWarmupCompletionFrames(frame)) {
             if (!isCurrent()) return;
             sendTextFrame(ws, payload);
@@ -1892,6 +1908,44 @@ export function startServer(port?: number) {
           if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;
           return;
         }
+
+        const budgetDecision = getBudgetTracker(
+          config.budgets,
+        ).checkEnforcement();
+        if (budgetDecision) {
+          const start = Date.now();
+          const requestId = nextRequestLogId(start);
+          const logCtx: RequestLogContext = {
+            model: typeof frame.model === "string" ? frame.model : "unknown",
+            provider: "unknown",
+            ...(ws.data.clientAttribution ?? {}),
+          };
+          addFinalRequestLog(requestId, start, logCtx, 429);
+          try {
+            sendJsonFrame(
+              ws,
+              buildWsErrorFrame(
+                429,
+                {
+                  type: "rate_limit_error",
+                  code: "budget_exceeded",
+                  message: budgetDecision.message,
+                  budget_type: budgetDecision.type,
+                  threshold: budgetDecision.threshold,
+                  actual: budgetDecision.actual,
+                },
+                new Headers({
+                  "Retry-After": String(budgetDecision.retryAfterSec),
+                }),
+              ),
+            );
+          } catch {
+            /* socket already gone or send dropped */
+          }
+          return;
+        }
+
+        const { isCurrent, turnAbort, cancelTurn } = beginTurn();
 
         const payload: Record<string, unknown> = { ...frame };
         delete payload.type;
