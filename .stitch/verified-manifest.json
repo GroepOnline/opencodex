@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
-  "headSha": "4f8d65de593b90630fa93691a7b755a8863efe6c",
-  "treeSha": "e2123c3264d97f80d5c4967b91165b8e840d637d",
+  "headSha": "5c10c2108669ff6e32abf16f7da614e0c2a35d43",
+  "treeSha": "fc1f09d0b322f5a80d80068e4c8543c5d35faad1",
   "changedFiles": [
     {
       "path": "gui/src/api.ts",
       "status": "modified",
-      "sha256": "2593a070cc736527c703d19247143c725163da35ac9a2e61278156d682939bf0",
-      "sizeBytes": 14282
+      "sha256": "583680633abf3990ca81cbf89ed178ac0a4f8afb7d97309d336f475fd56d64b1",
+      "sizeBytes": 14150
     },
     {
       "path": "gui/src/app/AdminTokenBanner.tsx",
@@ -81,8 +81,8 @@
     {
       "path": "gui/tests/api-auth-memory.test.ts",
       "status": "modified",
-      "sha256": "73317497f02791aba96311fdce1cbda18bb738e979a18cb1345c59f74eb62695",
-      "sizeBytes": 18604
+      "sha256": "adb083d2418121cf43e42ea7fb467b7e4c15be0c7c905aae8a447470e7d228e4",
+      "sizeBytes": 19351
     },
     {
       "path": "gui/tests/session-account-menu.test.tsx",
@@ -129,8 +129,8 @@
     {
       "path": "src/server/oidc-session-store.ts",
       "status": "modified",
-      "sha256": "47053639ecbfef4bf11d639a06e05b453f7c88a4bc61b26566a72d27402dd71d",
-      "sizeBytes": 21221
+      "sha256": "3651550145c9bcb818101a133146897c69a5628d105c6267f3e37e0170893b7a",
+      "sizeBytes": 21677
     },
     {
       "path": "src/server/session-identity.ts",
@@ -141,8 +141,8 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "49f8400501aca258dbfb59be189fa8be31b7ef1562df331c0dfe585d993a6919",
-      "sizeBytes": 108010
+      "sha256": "9d4d8ceb5f23bc9eeaaa89d3e8324a6b92229ab54323a3ed458d64ccdf50baf9",
+      "sizeBytes": 108690
     }
   ],
   "proofArtifacts": [
