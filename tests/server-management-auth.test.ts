@@ -15,7 +15,6 @@ import {
   issueGuiSession,
   requireManagementAuth,
 } from "../src/server/management-auth";
-import { setVerifyCfAccessRequestForTests } from "../src/server/cf-access-auth";
 import { resetOidcStateForTests } from "../src/server/oidc-auth";
 import {
   resetHardenedStateForTests,
@@ -81,7 +80,6 @@ afterEach(() => {
   setIcaclsRunnerForTests(null);
   setPlatformForTests(null);
   resetHardenedStateForTests();
-  setVerifyCfAccessRequestForTests(null);
   resetOidcStateForTests();
   delete process.env.CF_ACCESS_TEAM_DOMAIN;
   delete process.env.CF_ACCESS_AUD;
@@ -488,10 +486,6 @@ describe("management and data-plane credential separation", () => {
     process.env.CF_ACCESS_TEAM_DOMAIN = "chefgroep.cloudflareaccess.com";
     process.env.CF_ACCESS_AUD = "test-aud";
     process.env.CF_ACCESS_ALLOWED_HOSTS = "ocx.chefgroep.online";
-    setVerifyCfAccessRequestForTests(async () => ({
-      email: "operator@example.test",
-      sub: "user-1",
-    }));
 
     const config = remoteConfig();
     const state = initializeManagementAuthState(config);

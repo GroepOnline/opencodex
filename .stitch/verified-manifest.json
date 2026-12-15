@@ -2,28 +2,41 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "b7ac76b3d3bae2d7f650bf152d6b8e3bdbe0df25",
+  "treeSha": "0d27dcfa2454d5562b84d4cd98c7f3fe794730d3",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "src/server/cf-access-auth.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "af7e46f14da88775bb2c0619d36ece14639d97d8413095bd7ef6beca1c55e57e",
+      "sizeBytes": 578
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "tests/server-management-auth.test.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "2cc4509003b3cd75b6d3cad9af485499bd5ff1116937fa74ee6ea45e5b0214e3",
+      "sizeBytes": 20829
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
