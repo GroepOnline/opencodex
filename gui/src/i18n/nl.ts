@@ -231,6 +231,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "usage.budgets.title": "Budgetten & handhaving",
   "usage.budgets.loading": "Budgetstatus laden…",
   "usage.budgets.loadError": "Kon budgetstatus niet laden.",
+  "usage.budgets.retry": "Opnieuw proberen",
   "usage.budgets.saveError": "Kon budgetinstellingen niet opslaan.",
   "usage.budgets.saved": "Budgetinstellingen opgeslagen.",
   "usage.budgets.invalidLimits": "Limieten moeten positieve getallen zijn.",
@@ -241,11 +242,20 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "usage.budgets.enforcementMode": "Handhavingsmodus",
   "usage.budgets.modeAlert": "Alleen waarschuwen",
   "usage.budgets.modeBlock": "Hard blokkeren",
+  "usage.budgets.modeBlockHelp":
+    "Hard blokkeren weigert proxyverzoeken met HTTP 429 (budget_exceeded) zodra een limiet is overschreden.",
+  "usage.budgets.blockConfirmLabel":
+    "Ik begrijp dat proxyverkeer direct wordt geweigerd met HTTP 429",
+  "usage.budgets.blockConfirmRequired":
+    "Bevestig het blokkeren met HTTP 429 voordat je Hard blokkeren opslaat terwijl een budget is overschreden.",
   "usage.budgets.statusExceeded": "Budget overschreden",
   "usage.budgets.alertActions": "Waarschuwingsacties",
   "usage.budgets.actionLog": "Serverlog",
   "usage.budgets.actionPosthog": "PostHog",
   "usage.budgets.actionWebhook": "Webhook",
+  "usage.budgets.webhookActionWarning":
+    "Webhook-waarschuwingen staan uit. Live waarschuwingen worden pas verstuurd zodra Webhook is ingeschakeld.",
+  "usage.budgets.enableWebhookAction": "Webhook-waarschuwingen inschakelen",
   "usage.budgets.webhookUrl": "Webhook-URL (HTTPS)",
   "usage.budgets.webhookSecret": "Webhook HMAC-geheim",
   "usage.budgets.secretSet": "ingesteld",
@@ -260,6 +270,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "usage.budgets.webhookDelivered": "Test-webhook afgeleverd.",
   "usage.budgets.webhookFailed": "Test-webhook mislukt",
   "usage.budgets.deliveriesTitle": "Recente webhook-afleveringen",
+  "usage.budgets.deliveriesLoadError": "Kon webhook-afleveringen niet laden.",
   "usage.budgets.deliveriesEmpty":
     "Nog geen webhook-afleveringen geregistreerd.",
   "usage.budgets.deliveryDelivered": "Afgeleverd",

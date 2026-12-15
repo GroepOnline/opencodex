@@ -25,6 +25,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{
     isOk: boolean;
@@ -37,10 +38,14 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     async (signal?: AbortSignal) => {
       const gen = ++generationRef.current;
       try {
-        const [statusRes, deliveriesRes] = await Promise.all([
+        const [statusSettled, deliveriesSettled] = await Promise.allSettled([
           fetch(`${apiBase}/api/budgets`, { signal }),
           fetch(`${apiBase}/api/budgets/deliveries`, { signal }),
         ]);
+        if (statusSettled.status === "rejected") {
+          throw statusSettled.reason;
+        }
+        const statusRes = statusSettled.value;
         if (!statusRes.ok) {
           throw new Error(`${statusRes.status} ${statusRes.statusText}`.trim());
         }
@@ -48,21 +53,56 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
         if (!isBudgetStatusResponse(statusJson)) {
           if (signal?.aborted || gen !== generationRef.current) return;
           setStatus(null);
+          setError(t("usage.budgets.loadError"));
           return;
         }
-        const deliveriesJson = deliveriesRes.ok
-          ? ((await deliveriesRes.json()) as {
-              deliveries?: WebhookDeliveryRecord[];
-            })
-          : { deliveries: [] };
         if (signal?.aborted || gen !== generationRef.current) return;
         setStatus(statusJson);
-        setDeliveries(
-          Array.isArray(deliveriesJson.deliveries)
-            ? deliveriesJson.deliveries
-            : [],
-        );
         setError(null);
+
+        if (deliveriesSettled.status === "rejected") {
+          const detail =
+            deliveriesSettled.reason instanceof Error
+              ? deliveriesSettled.reason.message
+              : "";
+          setDeliveriesError(
+            detail
+              ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
+              : t("usage.budgets.deliveriesLoadError"),
+          );
+          return;
+        }
+        const deliveriesRes = deliveriesSettled.value;
+        if (!deliveriesRes.ok) {
+          const detail =
+            `${deliveriesRes.status} ${deliveriesRes.statusText}`.trim();
+          setDeliveriesError(
+            detail
+              ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
+              : t("usage.budgets.deliveriesLoadError"),
+          );
+          return;
+        }
+        try {
+          const deliveriesJson = (await deliveriesRes.json()) as {
+            deliveries?: WebhookDeliveryRecord[];
+          };
+          if (signal?.aborted || gen !== generationRef.current) return;
+          setDeliveries(
+            Array.isArray(deliveriesJson.deliveries)
+              ? deliveriesJson.deliveries
+              : [],
+          );
+          setDeliveriesError(null);
+        } catch (cause) {
+          if (signal?.aborted || gen !== generationRef.current) return;
+          const detail = cause instanceof Error ? cause.message : "";
+          setDeliveriesError(
+            detail
+              ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
+              : t("usage.budgets.deliveriesLoadError"),
+          );
+        }
       } catch (cause) {
         if (signal?.aborted || gen !== generationRef.current) return;
         const detail = cause instanceof Error ? cause.message : "";
@@ -199,6 +239,11 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     [apiBase, load, t],
   );
 
+  const reload = useCallback(() => {
+    setIsLoading(true);
+    void load();
+  }, [load]);
+
   return {
     status,
     deliveries,
@@ -206,9 +251,10 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     isSaving,
     isTestingWebhook,
     error,
+    deliveriesError,
     saveMessage,
     testResult,
-    reload: () => void load(),
+    reload,
     saveBudgets,
     testWebhook,
   };
