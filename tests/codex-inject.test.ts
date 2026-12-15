@@ -131,7 +131,9 @@ describe("Codex config injection", () => {
       );
 
       for (const value of [block, fallbackBlock]) {
-        expect(value).toContain('"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"');
+        expect(value).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
       }
     } finally {
       if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
@@ -324,9 +326,11 @@ describe("Codex config injection", () => {
   });
 
   test("treats an unmarked root openai_base_url as an external ownership boundary", () => {
-    expect(hasUserOwnedRootOpenaiBaseUrl(
-      'openai_base_url = "https://my-own-gateway.example/v1"\n',
-    )).toBe(true);
+    expect(
+      hasUserOwnedRootOpenaiBaseUrl(
+        'openai_base_url = "https://my-own-gateway.example/v1"\n',
+      ),
+    ).toBe(true);
 
     const managed = setRootOpenaiBaseUrl(
       'model = "gpt-6.1-sol"\n',
@@ -348,9 +352,12 @@ describe("Codex config injection", () => {
     const dir = mkdtempSync(join(tmpdir(), "ocx-native-coverage-"));
     const catalogPath = join(dir, "opencodex-catalog.json");
     try {
-      writeFileSync(catalogPath, JSON.stringify({
-        models: [{ slug: "gpt-5.6-sol", context_window: 372000 }],
-      }));
+      writeFileSync(
+        catalogPath,
+        JSON.stringify({
+          models: [{ slug: "gpt-5.6-sol", context_window: 372000 }],
+        }),
+      );
 
       const config = [
         'model = "gpt-6.1-sol"',
@@ -359,15 +366,22 @@ describe("Codex config injection", () => {
       ].join("\n");
       expect(chooseCatalogPathForInjection(config, catalogPath)).toBeNull();
 
-      writeFileSync(catalogPath, JSON.stringify({
-        models: [{
-          slug: "gpt-6.1-sol",
-          context_window: 400000,
-          supports_search_tool: true,
-          tool_mode: "code_mode_only",
-        }],
-      }));
-      expect(chooseCatalogPathForInjection(config, catalogPath)).toBe(catalogPath);
+      writeFileSync(
+        catalogPath,
+        JSON.stringify({
+          models: [
+            {
+              slug: "gpt-6.1-sol",
+              context_window: 400000,
+              supports_search_tool: true,
+              tool_mode: "code_mode_only",
+            },
+          ],
+        }),
+      );
+      expect(chooseCatalogPathForInjection(config, catalogPath)).toBe(
+        catalogPath,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -379,7 +393,10 @@ describe("Codex config injection", () => {
     try {
       writeFileSync(catalogPath, JSON.stringify({ models: [] }));
       expect(
-        chooseCatalogPathForInjection('model = "glm-5.2-fast-preview"\n', catalogPath),
+        chooseCatalogPathForInjection(
+          'model = "glm-5.2-fast-preview"\n',
+          catalogPath,
+        ),
       ).toBe(catalogPath);
     } finally {
       rmSync(dir, { recursive: true, force: true });
