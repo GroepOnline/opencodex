@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "348832946e90ffea010d8d3bcf51d58a07ef4228",
-  "treeSha": "b84abdb31108825e3d64466ee88b62fece2a36b1",
+  "baseSha": "29dbc11eb0490eeefb8fae4f4584ddeee977b661",
+  "headSha": "9e5e5b3ff60a0857ca4719a3b30037eb54d46a93",
+  "treeSha": "16e9c92240ed546595811d1c7435f322da9961b1",
   "changedFiles": [
     {
       "path": "src/server/oidc-auth.ts",
