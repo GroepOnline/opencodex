@@ -51,6 +51,7 @@ interface ReleaseScenario {
   linearIssue?: string;
   remoteHeadSha?: string;
   remoteHeadShaAfterCi?: string;
+  initialPullStates?: Array<"open" | "closed">;
   privacyExitCode?: number;
   testExitCode?: number;
   typecheckExitCode?: number;
@@ -235,14 +236,21 @@ if (args[0] === "repo" && args[1] === "view") {
 if (args[0] === "api") {
   const method = args[2];
   const path = args[3];
-  if (method === "GET" && path.includes("?state=all")) {
-    stdout(JSON.stringify(state.pr ? [pull()] : []));
+  if (method === "GET" && path.includes("?state=open")) {
+    stdout("[]");
+  } else if (method === "GET" && path.includes("?state=all")) {
+    const pulls = (state.pulls ?? []).map((item, index) => ({
+      ...pull(),
+      number: item.number ?? 100 + index,
+      state: item.state,
+    }));
+    stdout(JSON.stringify(pulls));
   } else if (method === "POST" && path.endsWith("/pulls")) {
     if (process.env.FAKE_DENY_PR_CREATE === "1") {
       console.error("HTTP 403: GitHub Actions are not permitted to create or approve pull requests");
       process.exit(1);
     }
-    state.pr = true;
+    state.pulls = [...(state.pulls ?? []), { ...pull(), number: 42, state: "open" }];
     writeState(state);
     stdout(JSON.stringify(pull()));
   } else if (method === "GET" && path.endsWith("/42")) {
@@ -345,6 +353,16 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
   for (const name of ["bun", "gh", "git", "npm"] as const) {
     installCommandShim(shimDir, name);
   }
+  const statePath = join(shimDir, "git-state.json");
+  if (scenario.initialPullStates) {
+    writeFileSync(
+      statePath,
+      JSON.stringify({
+        pulls: scenario.initialPullStates.map((state) => ({ state })),
+      }),
+      "utf8",
+    );
+  }
 
   const result = spawnSync(
     process.execPath,
@@ -363,7 +381,7 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         GITHUB_TOKEN: "",
         PATH: `${shimDir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}`,
         FAKE_RELEASE_LOG: logPath,
-        FAKE_GIT_STATE: join(shimDir, "git-state.json"),
+        FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
         FAKE_GIT_HEAD_SHA: scenario.headSha ?? "2".repeat(40),
@@ -434,7 +452,11 @@ describe("release helper", () => {
     expect(pushes).toEqual([
       {
         name: "git",
-        args: ["push", "origin", "2".repeat(40) + ":refs/heads/release/v9.9.9"],
+        args: [
+          "push",
+          "origin",
+          "2".repeat(40) + ":refs/heads/release/v9.9.9-111111111111",
+        ],
       },
     ]);
     const createIndex = findCallIndex(calls, "gh", (call) =>
@@ -480,6 +502,26 @@ describe("release helper", () => {
     ).toBe(false);
   });
 
+  test("one closed historical release PR does not block retrying the exact branch", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      initialPullStates: ["closed"],
+    });
+    expect(result.status).toBe(0);
+    expect(
+      findCallIndex(calls, "gh", (call) => call.args.includes("POST")),
+    ).toBeGreaterThanOrEqual(0);
+  });
+
+  test("multiple closed historical release PRs are not ambiguous", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      initialPullStates: ["closed", "closed"],
+    });
+    expect(result.status).toBe(0);
+    expect(
+      findCallIndex(calls, "gh", (call) => call.args.includes("POST")),
+    ).toBeGreaterThanOrEqual(0);
+  });
+
   test.each(["denyPrCreate", "denyPrMerge"] as const)(
     "provider %s stops the helper before service verification, tag or publication",
     (failure) => {
@@ -496,7 +538,7 @@ describe("release helper", () => {
           args: [
             "push",
             "origin",
-            "2".repeat(40) + ":refs/heads/release/v9.9.9",
+            "2".repeat(40) + ":refs/heads/release/v9.9.9-111111111111",
           ],
         },
       ]);
@@ -646,8 +688,10 @@ describe("release helper", () => {
       calls,
       "gh",
       (call) =>
-        call.args.join(" ") === "workflow run ci.yml --ref release/v9.9.9",
+        call.args.join(" ") ===
+        "workflow run ci.yml --ref release/v9.9.9-111111111111",
     );
+    expect(branchDispatchIndex).toBeGreaterThanOrEqual(0);
     expect(listIndex).toBeGreaterThan(branchDispatchIndex);
     const mainListIndex = calls.findIndex(
       (call, index) =>
