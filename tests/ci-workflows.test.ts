@@ -192,6 +192,7 @@ describe("GitHub Actions hardening", () => {
     expect(Object.keys(workflow.jobs).sort()).toEqual([
       "desktop-clients",
       "lint-github-actions",
+      "merge-gate",
       "npm-global-smoke",
       "security",
       "test",
@@ -233,6 +234,80 @@ describe("GitHub Actions hardening", () => {
           expect(job["runs-on"]).toBe("ubuntu-latest");
         }
       }
+    }
+  });
+
+  test("required CI gate covers every PR and rejects incomplete dependency results", async () => {
+    const workflow = Bun.YAML.parse(
+      await readText(".github/workflows/ci.yml"),
+    ) as {
+      on: { pull_request: Record<string, unknown> };
+      jobs: Record<
+        string,
+        {
+          name?: string;
+          if?: string;
+          needs?: string[];
+          "timeout-minutes"?: number;
+          steps?: Array<{
+            run?: string;
+            uses?: string;
+            env?: Record<string, string>;
+          }>;
+        }
+      >;
+    };
+    expect(workflow.on.pull_request).toEqual({ branches: ["main"] });
+    const gate = workflow.jobs["merge-gate"];
+    expect(gate).toBeDefined();
+    expect(gate?.name).toBe("merge-gate");
+    expect(gate?.if).toBe("always()");
+    expect(gate?.["timeout-minutes"]).toBe(3);
+    const dependencies = Object.keys(workflow.jobs)
+      .filter((name) => name !== "merge-gate")
+      .sort();
+    expect([...(gate?.needs ?? [])].sort()).toEqual(dependencies);
+    expect(gate?.steps).toHaveLength(1);
+    const step = gate?.steps?.[0];
+    expect(step?.uses).toBeUndefined();
+    expect(step?.env?.NEEDS_JSON).toBe("${{ toJSON(needs) }}");
+    const match = step?.run
+      ?.trim()
+      .match(/^node --input-type=module <<'JS'\n([\s\S]*)\nJS$/);
+    expect(match).not.toBeNull();
+    const script = match?.[1] ?? "";
+    const run = (needs: unknown) =>
+      Bun.spawnSync([process.execPath, "--eval", script], {
+        env: { ...process.env, NEEDS_JSON: JSON.stringify(needs) },
+      }).exitCode;
+    const success = Object.fromEntries(
+      dependencies.map((name) => [name, { result: "success" }]),
+    );
+    expect(run(success)).toBe(0);
+    for (const name of dependencies) {
+      for (const result of [
+        "failure",
+        "cancelled",
+        "skipped",
+        "timed_out",
+        undefined,
+      ]) {
+        expect(run({ ...success, [name]: { result } })).not.toBe(0);
+      }
+    }
+    for (const name of dependencies) {
+      const missing = { ...success };
+      delete missing[name];
+      expect(run(missing)).not.toBe(0);
+    }
+    for (const malformed of [
+      null,
+      [],
+      {},
+      { unknown: { result: "success" } },
+      { ...success, unknown: { result: "success" } },
+    ]) {
+      expect(run(malformed)).not.toBe(0);
     }
   });
 
@@ -370,7 +445,11 @@ describe("GitHub Actions hardening", () => {
         await readText(`.github/workflows/${name}.yml`),
       ) as { on: Record<string, { paths?: string[] }> };
       for (const event of ["push", "pull_request"]) {
-        expect(workflow.on[event]?.paths).toContain(".bun-version");
+        if (name === "ci" && event === "pull_request") {
+          expect(workflow.on[event]).not.toHaveProperty("paths");
+        } else {
+          expect(workflow.on[event]?.paths).toContain(".bun-version");
+        }
       }
     },
   );
@@ -579,7 +658,11 @@ describe("GitHub Actions hardening", () => {
       // running checks on every commit pushed after the PR was opened — the
       // review then reads a green tick that belongs to an older tree. An
       // absent key is only pinned by asserting the key set, so assert it.
-      expect(Object.keys(trigger).sort()).toEqual(["branches", "paths"]);
+      expect(Object.keys(trigger).sort()).toEqual(
+        path === ".github/workflows/ci.yml"
+          ? ["branches"]
+          : ["branches", "paths"],
+      );
       if ("types" in trigger) {
         // If a future change genuinely needs `types`, it must still cover the
         // three events the default covers.
@@ -631,9 +714,8 @@ describe("GitHub Actions hardening", () => {
       "tests/**",
       "tsconfig.json",
     ];
-    expect([...(ci.on?.pull_request?.paths ?? [])].sort()).toEqual(ciPaths);
-    // Push and pull_request have to cover the same surfaces, or a change lands
-    // on dev having been checked on one trigger and not the other.
+    // Every PR gets the required gate; push keeps the established build scope.
+    expect(ci.on?.pull_request?.paths).toBeUndefined();
     expect([...(ci.on?.push?.paths ?? [])].sort()).toEqual(ciPaths);
   });
 
@@ -1565,9 +1647,7 @@ describe("GitHub Actions hardening", () => {
     // particular files change, which on a docs-only PR means never. Both are
     // additive, both look like ordinary scoping in a diff, and neither failed a
     // single assertion.
-    expect(Object.keys(workflow.on?.pull_request ?? {})).toEqual([
-      "types",
-    ]);
+    expect(Object.keys(workflow.on?.pull_request ?? {})).toEqual(["types"]);
 
     // Exactly the scopes this gate needs. `pull-requests: write` covers title
     // and comment updates. `contents: write` is required for the draft GraphQL
