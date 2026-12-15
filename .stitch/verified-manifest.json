@@ -2,28 +2,100 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "d7367284801ee1cd763949465c11c56edada1dc2",
+  "treeSha": "a4c35e968c5da05849ff6921fa6bad5baaeed90f",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "be47282a27a6d2eb72fad34e3a7126b1c4160ddb8b73e6283cfa0edbec666ddf",
+      "sizeBytes": 77233
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "src/server/management-api.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "6db8fe6e5d83cdc7e1ea5a6e2f8d055bdead59647e78719ad1f160b9db696969",
+      "sizeBytes": 10444
+    },
+    {
+      "path": "src/server/management-auth.ts",
+      "status": "modified",
+      "sha256": "c317f7aad3042c17746d1e3e88d938569cf1d15b4e611204b24cde46a85c7732",
+      "sizeBytes": 12337
+    },
+    {
+      "path": "src/server/management/context.ts",
+      "status": "modified",
+      "sha256": "b7238f35d952f2b898dcc4b10c7f1853d04bff9d24749f01b5cac5e8ca8a6273",
+      "sizeBytes": 884
+    },
+    {
+      "path": "src/server/management/system-routes.ts",
+      "status": "modified",
+      "sha256": "f8ce03b08e90c515161981013ec656f16947e1fb20f6840ae1457bf3dd771d73",
+      "sizeBytes": 5027
+    },
+    {
+      "path": "src/server/oidc-auth.ts",
+      "status": "modified",
+      "sha256": "a2abc8909fe704776b42d67b8a9dde1fa06a827da9279727d1c21fd4bde5bdb4",
+      "sizeBytes": 50399
+    },
+    {
+      "path": "src/server/oidc-session-store.ts",
+      "status": "modified",
+      "sha256": "ac6831e8cbb883c3b9d3584c4e1446fbf66829e771a8f804438257e12620e656",
+      "sizeBytes": 16517
+    },
+    {
+      "path": "src/server/session-identity.ts",
+      "status": "modified",
+      "sha256": "991869ab4ec2ba506a123b2fa0352ebad6a8a864c3b59b7a2464653aea6d7182",
+      "sizeBytes": 681
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "bd0298dbc1ebe226984640d726bbfc7913ce3554c66ebcd6cb94cdada8f804f2",
+      "sizeBytes": 84427
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oidc-auth-tests",
+      "command": "bun test --isolate tests/oidc-auth.test.ts tests/session-identity.test.ts tests/server-management-auth.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-tests-lint-build",
+      "command": "cd gui && bun test tests --isolate && bun run lint && bun run lint:design-tokens && bun run build",
       "exitCode": 0,
       "skipped": 0
     }
