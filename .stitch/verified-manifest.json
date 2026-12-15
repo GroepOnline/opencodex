@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "4e076b88ca12f429675dc9bdcb47d5cf36fa64c3",
-  "headSha": "18a69c9082f420603d54e82f28e1cb6c76b0e7f8",
-  "treeSha": "95541cec59ac57fe31ec270d2e5a12f7d18ff68d",
+  "headSha": "81baa526927cb4c3b0f397799814a1dbad94f7b4",
+  "treeSha": "c029b4b26fe0369537ed1be466736f2535615161",
   "changedFiles": [
     {
       "path": "gui/src/components/provider-workspace/ProviderJsonEditor.tsx",
@@ -21,8 +21,8 @@
     {
       "path": "gui/src/hooks/useJsonConfigEditor.ts",
       "status": "modified",
-      "sha256": "9eb0cadc89dc59e41a5cb748178a0aee82b41e2726c9ca5047ed4e95b7d1db92",
-      "sizeBytes": 7482
+      "sha256": "3e187e4531bfe9a5ceca664399e9c35654ca0192373ab7f0860aa8c83c975a64",
+      "sizeBytes": 7523
     },
     {
       "path": "gui/src/i18n/en.ts",
@@ -57,8 +57,8 @@
     {
       "path": "gui/tests/json-config-editor.test.tsx",
       "status": "added",
-      "sha256": "818ea7d80931d386ead0430567bb0d96772a1573a8db4aefe5bb6f524114060d",
-      "sizeBytes": 19495
+      "sha256": "fd102f52ae33253b43fb5c77d8db7256932e175a22843a4c755dd5c5801a45a2",
+      "sizeBytes": 20466
     },
     {
       "path": "src/server/management/config-non-secret-patch.ts",

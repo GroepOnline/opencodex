@@ -60,6 +60,7 @@ function mapNonSecretPatchError(
     case "namespace_collision":
     case "invalid_payload":
     case "invalid_json":
+    case "concurrent_provider_conflict":
       return t("pws.jsonErrorValidation", {
         detail: data.error || t("prov.saveFailed"),
       });

@@ -632,6 +632,37 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
     expect(getApi().jsonEditorOpen).toBe(false);
   });
 
+  test("keeps actionable concurrent provider conflict details visible", async () => {
+    globalThis.fetch = (async () =>
+      Response.json(
+        {
+          code: "concurrent_provider_conflict",
+          error:
+            'defaultProvider target "anthropic" became unavailable while validating the patch',
+        },
+        { status: 409 },
+      )) as unknown as typeof fetch;
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    await act(async () => {
+      getApi().setDraft(
+        JSON.stringify(
+          { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+          null,
+          2,
+        ),
+      );
+    });
+
+    const ok = await act(async () => getApi().saveConfig());
+    expect(ok).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      'Could not save: defaultProvider target "anthropic" became unavailable while validating the patch',
+    );
+  });
+
   test("maps unrecognized server error codes to localized generic text", async () => {
     globalThis.fetch = (async () =>
       Response.json(
