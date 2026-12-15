@@ -194,6 +194,24 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).not.toBe(0);
   });
 
+  it("lets a trailing globstar after a suffix-terminated segment match the segment itself", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob(["./pages/**/*.tsx", "!./pages/a/*.tsx/**"]);\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/a/Child.tsx",
+        "export default function Child() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/a/Child.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
   it("lets a trailing globstar consume a final file segment", () => {
     const fixture = writeFixture([
       [

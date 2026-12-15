@@ -16,6 +16,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { globSync } from "tinyglobby";
 
 const GUI_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SRC_ROOT = join(GUI_ROOT, "src");
@@ -94,91 +95,6 @@ function toPosixPath(filePath) {
   return filePath.split(sep).join("/");
 }
 
-function escapeRegExp(char) {
-  return char.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
-}
-
-function globSegmentToRegExp(segment) {
-  let source = "";
-  for (let index = 0; index < segment.length; index += 1) {
-    const char = segment[index];
-    if (char === "*") {
-      const atSegmentStart = index === 0;
-      while (segment[index + 1] === "*") index += 1;
-      source += atSegmentStart ? "(?!\\.)[^/]*" : "[^/]*";
-    } else if (char === "?") {
-      source += index === 0 ? "(?!\\.)[^/]" : "[^/]";
-    } else {
-      source += escapeRegExp(char);
-    }
-  }
-  return new RegExp(`^${source}$`);
-}
-
-function globPatternToMatcher(pattern) {
-  if (/[{}[\]()]|\\/.test(pattern)) {
-    throw new Error(`unsupported glob syntax in ${pattern}`);
-  }
-  const segments = pattern.split("/").map((segment) => {
-    if (segment === "**") return { globstar: true };
-    return {
-      globstar: false,
-      hiddenBoundary: segment.startsWith("."),
-      regex: globSegmentToRegExp(segment),
-    };
-  });
-
-  function matchSegments(patternIndex, pathIndex, pathSegments) {
-    if (patternIndex === segments.length) {
-      return pathIndex === pathSegments.length;
-    }
-    const segment = segments[patternIndex];
-    if (!segment.globstar) {
-      return (
-        pathIndex < pathSegments.length &&
-        segment.regex.test(pathSegments[pathIndex]) &&
-        matchSegments(patternIndex + 1, pathIndex + 1, pathSegments)
-      );
-    }
-    const minimumConsumedEnd =
-      patternIndex === segments.length - 1 ? pathIndex + 1 : pathIndex;
-    for (
-      let consumedEnd = minimumConsumedEnd;
-      consumedEnd <= pathSegments.length;
-      consumedEnd += 1
-    ) {
-      let consumesDotEntry = false;
-      for (let index = pathIndex; index < consumedEnd; index += 1) {
-        if (pathSegments[index].startsWith(".")) {
-          consumesDotEntry = true;
-          break;
-        }
-      }
-      const nextSegment = segments[patternIndex + 1];
-      const zeroWidthHiddenDirectory =
-        consumedEnd === pathIndex &&
-        nextSegment &&
-        !nextSegment.globstar &&
-        nextSegment.hiddenBoundary &&
-        patternIndex + 1 < segments.length - 1;
-      if (
-        !consumesDotEntry &&
-        !zeroWidthHiddenDirectory &&
-        matchSegments(patternIndex + 1, consumedEnd, pathSegments)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  return {
-    test(filePath) {
-      return matchSegments(0, 0, filePath.split("/"));
-    },
-  };
-}
-
 function resolveGlobBasePattern(fromFile, pattern) {
   if (pattern.startsWith("/")) {
     return resolve(GUI_ROOT, pattern.slice(1));
@@ -227,16 +143,17 @@ function extractGlobPatterns(node, sourceFile, filePath) {
   for (const rawPattern of rawPatterns) {
     const negated = rawPattern.startsWith("!");
     const pattern = negated ? rawPattern.slice(1) : rawPattern;
-    const target = {
-      regex: globPatternToMatcher(
-        toPosixPath(resolveGlobBasePattern(filePath, pattern)),
-      ),
-      rawPattern,
-    };
+    const absolutePattern = toPosixPath(
+      resolveGlobBasePattern(filePath, pattern),
+    );
+    if (/[{}[\]()]|\\/.test(absolutePattern)) {
+      throw new Error(`unsupported glob syntax in ${rawPattern}`);
+    }
+    const target = `${negated ? "!" : ""}${absolutePattern}`;
     if (negated) negative.push(target);
     else positive.push(target);
   }
-  return { positive, negative };
+  return { patterns: [...positive, ...negative] };
 }
 
 function isImportMetaGlobCall(node) {
@@ -357,42 +274,23 @@ function walkPageModules(dir, out = []) {
   return out;
 }
 
-function walkSourceModules(dir, out = []) {
-  for (const name of readdirSync(dir)) {
-    const fullPath = join(dir, name);
-    const stat = statSync(fullPath);
-    if (stat.isDirectory()) {
-      walkSourceModules(fullPath, out);
-    } else if (isCodeModule(fullPath)) {
-      out.push(fullPath);
-    }
-  }
-  return out;
-}
-
-function modulesMatchedByImportMetaGlob(glob, sourceModules) {
-  const positiveMatches = new Set();
-  for (const target of glob.positive) {
-    for (const filePath of sourceModules) {
-      if (toPosixPath(filePath).split("/").includes("node_modules")) continue;
-      if (target.regex.test(toPosixPath(filePath)))
-        positiveMatches.add(filePath);
-    }
-  }
-  for (const target of glob.negative) {
-    for (const filePath of [...positiveMatches]) {
-      if (target.regex.test(toPosixPath(filePath)))
-        positiveMatches.delete(filePath);
-    }
-  }
-  return positiveMatches;
+function modulesMatchedByImportMetaGlob(glob) {
+  return new Set(
+    globSync(glob.patterns, {
+      absolute: true,
+      cwd: GUI_ROOT,
+      dot: false,
+      expandDirectories: false,
+      caseSensitiveMatch: true,
+      ignore: ["**/node_modules/**"],
+      extglob: false,
+    }),
+  );
 }
 
 function collectReachableModules(entryPoints) {
   const visited = new Set();
   const queue = [];
-  const sourceModules = walkSourceModules(SRC_ROOT);
-
   for (const entry of entryPoints) {
     if (!isFile(entry)) {
       throw new Error(
@@ -416,10 +314,7 @@ function collectReachableModules(entryPoints) {
       }
     }
     for (const glob of references.importMetaGlobs) {
-      for (const target of modulesMatchedByImportMetaGlob(
-        glob,
-        sourceModules,
-      )) {
+      for (const target of modulesMatchedByImportMetaGlob(glob)) {
         if (!visited.has(target)) {
           visited.add(target);
           queue.push(target);
