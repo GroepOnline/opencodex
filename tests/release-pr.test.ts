@@ -12,7 +12,8 @@ const RETRY = "5".repeat(40);
 const OTHER = "9".repeat(40);
 const TREE = "a".repeat(40);
 const VERSION = "1.0.1";
-const BRANCH = "release/v" + VERSION;
+const BRANCH = "release/v" + VERSION + "-" + BASE.slice(0, 12);
+const LEGACY_BRANCH = "release/v" + VERSION;
 const REPO = "GroepOnline/opencodex";
 
 interface Call {
@@ -22,6 +23,9 @@ interface Call {
 interface FixtureOptions {
   existingBranch?: string;
   existingPr?: boolean;
+  legacyBranch?: string;
+  openReleasePrRefs?: string[];
+  prRef?: string;
   denyCreate?: boolean;
   denialStatus?: number;
   missingPrRepo?: boolean;
@@ -46,6 +50,7 @@ interface FixtureOptions {
   missingDraft?: boolean;
   invalidMergedFlag?: boolean;
   extraFile?: boolean;
+  stateAllClosedBefore?: number;
 }
 
 function fixture(options: FixtureOptions = {}) {
@@ -53,7 +58,11 @@ function fixture(options: FixtureOptions = {}) {
   const ciShas: string[] = [];
   const state = {
     main: BASE,
-    topic: options.existingBranch ?? "",
+    topic: options.existingBranch ?? options.legacyBranch ?? "",
+    branches: {
+      [BRANCH]: options.existingBranch ?? "",
+      [LEGACY_BRANCH]: options.legacyBranch ?? "",
+    } as Record<string, string>,
     local: LOCAL,
     mergedHead: "",
     pr: null as Record<string, unknown> | null,
@@ -77,7 +86,7 @@ function fixture(options: FixtureOptions = {}) {
     draft: options.missingDraft ? undefined : (options.draftPr ?? false),
     head: {
       sha: state.topic,
-      ref: BRANCH,
+      ref: options.prRef ?? BRANCH,
       repo: options.missingPrRepo
         ? null
         : { full_name: options.foreignPr ? "other/opencodex" : REPO },
@@ -99,7 +108,12 @@ function fixture(options: FixtureOptions = {}) {
       switch (args[1]) {
         case "ls-remote": {
           const ref = args[3]!;
-          const sha = ref === "refs/heads/main" ? state.main : state.topic;
+          const sha =
+            ref === "refs/heads/main"
+              ? state.main
+              : ref.startsWith("refs/heads/")
+                ? (state.branches[ref.slice("refs/heads/".length)] ?? "")
+                : "";
           return ok(sha ? sha + "\t" + ref : "");
         }
         case "rev-list": {
@@ -161,6 +175,7 @@ function fixture(options: FixtureOptions = {}) {
           expect(ref).toBe("refs/heads/" + BRANCH);
           expect(args).not.toContain("--force");
           state.topic = sha!;
+          state.branches[BRANCH] = sha!;
           return ok();
         }
         case "symbolic-ref":
@@ -187,8 +202,41 @@ function fixture(options: FixtureOptions = {}) {
     if (args[0] === "gh" && args[1] === "api") {
       const method = args[3];
       const path = args[4]!;
+      const pageOf = () => {
+        const query = path.split("?")[1] ?? "";
+        return Number(new URLSearchParams(query).get("page") ?? "1");
+      };
+      const pageItems = <T>(items: T[]) => {
+        const page = pageOf();
+        return ok(JSON.stringify(items.slice((page - 1) * 100, page * 100)));
+      };
+      if (method === "GET" && path.includes("?state=open")) {
+        return pageItems(
+          (options.openReleasePrRefs ?? []).map((ref, index) => ({
+            number: 100 + index,
+            state: "open",
+            draft: false,
+            head: { sha: OTHER, ref, repo: { full_name: REPO } },
+            base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+          })),
+        );
+      }
       if (method === "GET" && path.includes("?state=all")) {
-        return ok(JSON.stringify(state.pr ? [state.pr] : []));
+        const closedBefore = Array.from(
+          { length: options.stateAllClosedBefore ?? 0 },
+          (_, index) => ({
+            number: 500 + index,
+            state: "closed",
+            draft: false,
+            head: {
+              sha: OTHER,
+              ref: options.prRef ?? BRANCH,
+              repo: { full_name: REPO },
+            },
+            base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+          }),
+        );
+        return pageItems([...closedBefore, ...(state.pr ? [state.pr] : [])]);
       }
       if (method === "POST" && path.endsWith("/pulls")) {
         if (state.denyCreate) return reject();
@@ -306,6 +354,113 @@ describe("protected release bump PR", () => {
     ]);
   });
 
+  test("an open stale legacy release PR for the same version blocks a base-suffixed duplicate", async () => {
+    const f = fixture({
+      legacyBranch: EXISTING,
+      mismatchedParent: true,
+      openReleasePrRefs: [LEGACY_BRANCH],
+    });
+    await expect(f.land()).rejects.toThrow("Existing release branch");
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")).toEqual([]);
+  });
+
+  test("an open same-version release PR on a different base lane blocks a duplicate", async () => {
+    const f = fixture({ openReleasePrRefs: ["release/v1.0.1-222222222222"] });
+    await expect(f.land()).rejects.toThrow(
+      "Existing open release pull request",
+    );
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")).toEqual([]);
+  });
+
+  test("multiple open same-version release lanes are ambiguous and stop before mutation", async () => {
+    const f = fixture({
+      openReleasePrRefs: [LEGACY_BRANCH, "release/v1.0.1-222222222222"],
+    });
+    await expect(f.land()).rejects.toThrow(
+      "Ambiguous open release pull requests",
+    );
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")).toEqual([]);
+  });
+
+  test("the already open exact base-bound PR is reused without creating a duplicate", async () => {
+    const f = fixture({
+      existingBranch: EXISTING,
+      existingPr: true,
+      openReleasePrRefs: [BRANCH],
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+  });
+
+  test("exactly one hundred unrelated open PRs do not block this release", async () => {
+    const f = fixture({
+      openReleasePrRefs: Array.from(
+        { length: 100 },
+        (_, index) => "feature/unrelated-" + index,
+      ),
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls).map((c) => c.args)).toEqual([
+      ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
+    ]);
+  });
+
+  test("an exact legacy release PR on the second open-inventory page is reused", async () => {
+    const f = fixture({
+      legacyBranch: EXISTING,
+      existingPr: true,
+      prRef: LEGACY_BRANCH,
+      openReleasePrRefs: [
+        ...Array.from(
+          { length: 100 },
+          (_, index) => "feature/unrelated-" + index,
+        ),
+        LEGACY_BRANCH,
+      ],
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+    expect(
+      f.calls.some(
+        (c) =>
+          c.args[0] === "gh" &&
+          c.args[1] === "api" &&
+          c.args[4]?.includes("state=open") &&
+          c.args[4]?.includes("page=2"),
+      ),
+    ).toBe(true);
+  });
+
+  test("the exact release PR is reused after one hundred closed same-branch PRs", async () => {
+    const f = fixture({
+      existingBranch: EXISTING,
+      existingPr: true,
+      openReleasePrRefs: [BRANCH],
+      stateAllClosedBefore: 100,
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+  });
+
+  test("an open release PR for another version does not block this version", async () => {
+    const f = fixture({ openReleasePrRefs: ["release/v9.9.9"] });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls).map((c) => c.args)).toEqual([
+      ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
+    ]);
+  });
+
   test("an existing matching branch and PR are reused without duplicate writes", async () => {
     const f = fixture({ existingBranch: EXISTING, existingPr: true });
     expect(await f.land()).toBe(MERGED);
@@ -313,6 +468,29 @@ describe("protected release bump PR", () => {
     expect(writes(f.calls, "POST")).toEqual([]);
     expect(f.ciShas).toEqual([EXISTING]);
     expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+  });
+
+  test("an exact legacy release branch and PR are reused instead of opening a suffixed duplicate", async () => {
+    const f = fixture({
+      legacyBranch: EXISTING,
+      existingPr: true,
+      prRef: LEGACY_BRANCH,
+      openReleasePrRefs: [LEGACY_BRANCH],
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(f.ciShas).toEqual([EXISTING]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+  });
+
+  test("a stale mismatched legacy branch is never overwritten but does not deadlock a new base lane", async () => {
+    const f = fixture({ legacyBranch: EXISTING, mismatchedParent: true });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls).map((c) => c.args)).toEqual([
+      ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
+    ]);
+    expect(f.state.branches[LEGACY_BRANCH]).toBe(EXISTING);
   });
 
   for (const fault of [
