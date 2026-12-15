@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "1cd596bd77fd3847543baf45198e289c6d76533a",
-  "treeSha": "3af213f3532800ba13fa6262c2c8029cba451dc4",
+  "headSha": "5a35f1f6033b72a42c4bfac4ca874105acf6fd91",
+  "treeSha": "0f64352764fa105e1aca37ed366aa66a70f14772",
   "changedFiles": [
     {
       "path": "scripts/bench-oauth-routing.ts",
@@ -51,8 +51,8 @@
     {
       "path": "src/oauth/pool-registry.ts",
       "status": "added",
-      "sha256": "de0e3306d94257dc1f502762b3aaa00a6816f27edbd878d1a7fde6e82ad45492",
-      "sizeBytes": 16411
+      "sha256": "b0e79c418db54c9501ab2930a47267afad01addfe91801e4da1ea8cde4eff73c",
+      "sizeBytes": 16520
     },
     {
       "path": "src/providers/account-runtime.ts",
@@ -93,8 +93,8 @@
     {
       "path": "tests/anthropic-account-pool.test.ts",
       "status": "modified",
-      "sha256": "8626f9033478b129d037bbbf77fac5aa317b7ebc70766d8dd8a12522169dc47b",
-      "sizeBytes": 19924
+      "sha256": "abcdc029842a88cd312e6fe9f1c70b3c8bbc2b3a33132a10fb1248931fdb93cc",
+      "sizeBytes": 20393
     },
     {
       "path": "tests/availability.test.ts",
@@ -105,8 +105,8 @@
     {
       "path": "tests/cursor-account-pool.test.ts",
       "status": "modified",
-      "sha256": "b00685f439cbaad2d5d931babd4041c207cd5a8f68bae637a4d72cb716884bab",
-      "sizeBytes": 6176
+      "sha256": "01b2817c0173d8905bf51a8f2082917414ad54732ceb1f5cc7ee4648f52e4033",
+      "sizeBytes": 6870
     },
     {
       "path": "tests/google-antigravity-account-pool.test.ts",
@@ -155,44 +155,8 @@
   ],
   "checks": [
     {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "oauth-pool-suite",
-      "command": "bun test tests/oauth-pool-routing.test.ts tests/anthropic-account-pool.test.ts tests/cursor-account-pool.test.ts tests/google-antigravity-account-pool.test.ts tests/account-runtime.test.ts tests/availability.test.ts tests/account-pool-management-api.test.ts tests/server-google-antigravity-pool-e2e.test.ts tests/server-cursor-pool-e2e.test.ts tests/oauth-runtime-persistence.test.ts tests/oauth-routing-store-cache.test.ts tests/server-oauth-runtime-persistence.test.ts tests/ci-workflows.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "bench-oauth-routing",
-      "command": "bun scripts/bench-oauth-routing.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-checks",
-      "command": "sh -c (cd gui && bun run lint:design-tokens && bun run build) && bun run src/cli/index.ts help >/dev/null && bun run doctor:gui:if-changed",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },

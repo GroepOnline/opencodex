@@ -175,4 +175,26 @@ describe("Cursor account pool", () => {
     expect(first).toMatch(/^[0-9a-f]{64}$/);
     expect(buildOAuthPoolSessionKey(PROVIDER, {})).toBeNull();
   });
+
+  test("shared Desktop prompt cache cohort does not create Cursor affinity", () => {
+    expect(
+      buildOAuthPoolSessionKey(PROVIDER, {
+        promptCacheKey: "shared-cohort-hash",
+        promptCacheKeyIsSharedCohort: true,
+      }),
+    ).toBeNull();
+    expect(
+      buildOAuthPoolSessionKey(PROVIDER, {
+        promptCacheKey: "shared-cohort-hash",
+        promptCacheKeyIsSharedCohort: true,
+        cursorConversationId: "cursor-conversation",
+      }),
+    ).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      buildOAuthPoolSessionKey(PROVIDER, {
+        promptCacheKey: "per-session-cache",
+        promptCacheKeyIsSharedCohort: false,
+      }),
+    ).toMatch(/^[0-9a-f]{64}$/);
+  });
 });

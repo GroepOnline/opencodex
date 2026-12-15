@@ -129,12 +129,11 @@ function hashIfLong(value: string): string {
 function buildAnthropicSessionKey(
   input: OAuthPoolSessionKeyInput,
 ): string | null {
-  const preferred = (
-    input.clientThreadId ??
-    input.sessionIdHeader ??
-    input.threadIdHeader ??
-    ""
-  ).trim();
+  const preferred =
+    input.clientThreadId?.trim() ||
+    input.sessionIdHeader?.trim() ||
+    input.threadIdHeader?.trim() ||
+    "";
   if (preferred) return hashIfLong(preferred);
   if (input.promptCacheKeyIsSharedCohort) return null;
   const cacheKey = input.promptCacheKey?.trim() ?? "";
@@ -142,11 +141,14 @@ function buildAnthropicSessionKey(
 }
 
 function buildCursorSessionKey(input: OAuthPoolSessionKeyInput): string | null {
+  const promptCacheKey = input.promptCacheKeyIsSharedCohort
+    ? undefined
+    : input.promptCacheKey?.trim();
   const source =
     input.clientThreadId?.trim() ||
     input.sessionIdHeader?.trim() ||
     input.threadIdHeader?.trim() ||
-    input.promptCacheKey?.trim() ||
+    promptCacheKey ||
     input.cursorConversationId?.trim();
   if (!source) return null;
   return createHash("sha256")

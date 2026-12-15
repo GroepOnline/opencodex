@@ -258,6 +258,22 @@ describe("anthropic account pool", () => {
     ).toBe("sess-a");
   });
 
+  test("blank client thread ids fall back to the session and thread headers", () => {
+    expect(
+      buildOAuthPoolSessionKey(PROVIDER, {
+        clientThreadId: "   ",
+        sessionIdHeader: "sess-fallback",
+        threadIdHeader: "thread-ignored",
+      }),
+    ).toBe("sess-fallback");
+    expect(
+      buildOAuthPoolSessionKey(PROVIDER, {
+        clientThreadId: "",
+        threadIdHeader: "thread-fallback",
+      }),
+    ).toBe("thread-fallback");
+  });
+
   test("shared Desktop cache cohort alone does not create affinity key", () => {
     expect(
       buildOAuthPoolSessionKey(PROVIDER, {
