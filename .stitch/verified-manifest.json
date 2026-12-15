@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
-  "headSha": "6640c2594e60637cd002f852c2f6f52ac18f3712",
-  "treeSha": "826c63143553bc20efeebe8685796097fd300717",
+  "headSha": "29dbc11eb0490eeefb8fae4f4584ddeee977b661",
+  "treeSha": "60509d98dc3bcb65c502e928bc2220b3ed316543",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -13,23 +13,84 @@
       "sizeBytes": 14690
     },
     {
+      "path": ".github/workflows/release-train.yml",
+      "status": "modified",
+      "sha256": "46b39678a68666229316d46ed34e458aef59cf66da09f21b505ba6f046f3d99f",
+      "sizeBytes": 12255
+    },
+    {
       "path": "MAINTAINERS.md",
       "status": "modified",
       "sha256": "53219add4ec4cad7a04140810d85cac27a006354d875c6bec569eb8bb6f8effb",
       "sizeBytes": 8649
     },
     {
+      "path": "RELEASE_PROCESS.md",
+      "status": "modified",
+      "sha256": "4a3cac169b108455873194a1000bef1100a08963a2b4ee05f4080db77bcc24f0",
+      "sizeBytes": 10920
+    },
+    {
+      "path": "scripts/release-pr.ts",
+      "status": "added",
+      "sha256": "8e8458504a549504e61a54b284cb7c54495b9787c189c889bced50a570f8fec5",
+      "sizeBytes": 10787
+    },
+    {
+      "path": "scripts/release.ts",
+      "status": "modified",
+      "sha256": "aa1ebc3d87772b13349bd054ab78d05b6940fd3922899fc50eabc968f75651e7",
+      "sizeBytes": 24265
+    },
+    {
+      "path": "structure/06_docs-and-release.md",
+      "status": "modified",
+      "sha256": "5f7eaec5b3ba3be86816197b1aee3ef0d938bf36b2d60b1b2a82dac239c9057c",
+      "sizeBytes": 17263
+    },
+    {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
       "sha256": "83ee00d325ee253f55932ed60604e6b8f8ddb8d6c32e20ebb5eb34611dab33ec",
       "sizeBytes": 182482
+    },
+    {
+      "path": "tests/release-helper.test.ts",
+      "status": "modified",
+      "sha256": "76ac56b1b09eaa456ddf07ccb69245d239f286354f08965c42b705fcfad96e04",
+      "sizeBytes": 32838
+    },
+    {
+      "path": "tests/release-pr.test.ts",
+      "status": "added",
+      "sha256": "bdbcde364d125705308920b9ca6001deb1d27fb296fc0a88479348dee68fd4fc",
+      "sizeBytes": 12623
+    },
+    {
+      "path": "tests/release-train.test.ts",
+      "status": "modified",
+      "sha256": "e368518ef63fe4843ffdc06197d0c3b81386a85369efb2e44ad1d43978ad1640",
+      "sizeBytes": 11425
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
