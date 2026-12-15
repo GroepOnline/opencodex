@@ -123,7 +123,9 @@ phase. Repo-controlled tests, dependency tooling, checkout/merge hooks, and vers
 therefore never execute while the write-scoped token is present. Docs publishing is separate from npm release publishing.
 
 `scripts/release-pr.ts` admits only a one-parent, package-version-only commit whose parent is the live
-main SHA. It creates/reuses `release/v<version>` without force updates, validates same-repository PR
+main SHA. It creates/reuses `release/v<version>-<baseSha12>` (or continues an already open exact legacy lane)
+without force updates, inventories open same-version release PRs before creating another lane,
+continues only the valid already-open lane, refuses conflicting or ambiguous lanes, validates same-repository PR
 identity and exact head/base, dispatches full CI explicitly, and requests a normal SHA-pinned merge.
 The resulting two-parent merge must preserve the candidate tree and version and still be live main.
 Only then does an expected-old local ref update adopt the merged SHA for full main CI, service

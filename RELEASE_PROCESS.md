@@ -32,7 +32,11 @@ The train validates the tag's immutable image digest artifact and independently
 inspects the OCI manifest for both `linux/amd64` and `linux/arm64`. npm alone is
 never sufficient for a successful release.
 
-A new version lands through a normal protected pull request from `release/v<version>`.
+A new version lands through a normal protected pull request from `release/v<version>-<baseSha12>`;
+an already open exact legacy `release/v<version>` lane may be continued only when its parent,
+tree, and version already match. Before creating a base-suffixed lane, the helper inventories open same-version release
+pull requests; a valid already-open lane is continued, while conflicting or ambiguous lanes stop the run
+instead of opening a duplicate.
 `GITHUB_TOKEN`-authored branches and pull requests do not start their own push/PR workflows,
 so the helper dispatches full CI explicitly for the exact topic SHA. It then requests a normal
 merge pinned to that SHA, verifies the actual merge commit, and dispatches full CI and service

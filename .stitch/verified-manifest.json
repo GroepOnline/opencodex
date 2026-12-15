@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "2c5aff78d3102e6e36f430cad4ed79ab9d038a22",
-  "treeSha": "49e1b5d2dff1ead029cc9eeb1b867932f5ee259a",
+  "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
+  "headSha": "2c338a39d72ef8c7df8502b02e00df89b24f0967",
+  "treeSha": "9165c35a81f75e65380d9b3089efd197474d5bb3",
   "changedFiles": [
     {
       "path": "gui/src/components/add-provider-modal-reducer.ts",
