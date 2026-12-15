@@ -14,6 +14,12 @@ import {
   startLoginFlow,
   submitManualLoginCode,
 } from "../../oauth";
+import {
+  clearOAuthAccountCooldown,
+  clearOAuthSessionAffinityForAccount,
+  isOAuthPoolProvider,
+  resetOAuthRoutingForManualSelection,
+} from "../../oauth/pool-registry";
 import { removeCredential } from "../../oauth/store";
 import { listKeyLoginProviders } from "../../oauth/key-providers";
 import {
@@ -270,18 +276,8 @@ export async function handleOauthAccountRoutes(
     const { setActiveAccount } = await import("../../oauth/store");
     if (!(await setActiveAccount(provider, body.accountId)))
       return jsonResponse({ error: "account not found" }, 404);
-    if (provider === "anthropic") {
-      const { resetAnthropicRoutingForManualSelection } =
-        await import("../../oauth/anthropic-routing");
-      resetAnthropicRoutingForManualSelection(body.accountId);
-    } else if (provider === "google-antigravity") {
-      const { resetGoogleAntigravityRoutingForManualSelection } =
-        await import("../../oauth/google-antigravity-routing");
-      resetGoogleAntigravityRoutingForManualSelection(body.accountId);
-    } else if (provider === "cursor") {
-      const { resetCursorRoutingForManualSelection } =
-        await import("../../oauth/cursor-routing");
-      resetCursorRoutingForManualSelection(body.accountId);
+    if (isOAuthPoolProvider(provider)) {
+      resetOAuthRoutingForManualSelection(provider, body.accountId);
     }
     const { clearProviderQuotaCache } = await import("../../providers/quota");
     clearProviderQuotaCache();
@@ -519,11 +515,7 @@ export async function handleOauthAccountRoutes(
         : "";
     const accountId =
       typeof body.accountId === "string" ? body.accountId.trim() : "";
-    if (
-      provider !== "anthropic" &&
-      provider !== "google-antigravity" &&
-      provider !== "cursor"
-    ) {
+    if (!isOAuthPoolProvider(provider)) {
       return jsonResponse(
         {
           error:
@@ -533,25 +525,15 @@ export async function handleOauthAccountRoutes(
       );
     }
     if (!accountId) return jsonResponse({ error: "missing accountId" }, 400);
-    const result =
-      provider === "anthropic"
-        ? (
-            await import("../../oauth/anthropic-routing")
-          ).clearAnthropicAccountCooldown(accountId)
-        : provider === "google-antigravity"
-          ? (
-              await import("../../oauth/google-antigravity-routing")
-            ).clearGoogleAntigravityAccountCooldown(accountId)
-          : (
-              await import("../../oauth/cursor-routing")
-            ).clearCursorAccountCooldown(accountId);
+    const result = clearOAuthAccountCooldown(provider, accountId);
     if (!result.persistenceApplied) {
       return jsonResponse(
         {
           ok: false,
           cleared: result.cleared,
           persistenceApplied: false,
-          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+          error:
+            "cooldown cleared in memory but persisted runtime health could not be updated",
         },
         500,
       );
@@ -678,27 +660,9 @@ export async function handleOauthAccountRoutes(
     const { removeAccount, getAccountSet } = await import("../../oauth/store");
     if (!(await removeAccount(provider, id)))
       return jsonResponse({ error: "account not found" }, 404);
-    if (provider === "anthropic") {
-      const {
-        clearAnthropicAccountCooldown,
-        clearAnthropicSessionAffinityForAccount,
-      } = await import("../../oauth/anthropic-routing");
-      clearAnthropicAccountCooldown(id);
-      clearAnthropicSessionAffinityForAccount(id);
-    } else if (provider === "google-antigravity") {
-      const {
-        clearGoogleAntigravityAccountCooldown,
-        clearGoogleAntigravitySessionAffinityForAccount,
-      } = await import("../../oauth/google-antigravity-routing");
-      clearGoogleAntigravityAccountCooldown(id);
-      clearGoogleAntigravitySessionAffinityForAccount(id);
-    } else if (provider === "cursor") {
-      const {
-        clearCursorAccountCooldown,
-        clearCursorSessionAffinityForAccount,
-      } = await import("../../oauth/cursor-routing");
-      clearCursorAccountCooldown(id);
-      clearCursorSessionAffinityForAccount(id);
+    if (isOAuthPoolProvider(provider)) {
+      clearOAuthAccountCooldown(provider, id);
+      clearOAuthSessionAffinityForAccount(provider, id);
     }
     if (!getAccountSet(provider)) clearLoginState(provider);
     const { clearProviderQuotaCache, clearAccountQuotaCache } =

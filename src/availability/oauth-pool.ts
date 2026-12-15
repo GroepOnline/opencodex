@@ -1,41 +1,23 @@
 import type { OcxConfig, OcxProviderConfig } from "../types";
 import { isOauthAccountPoolHopStatus } from "./classify";
 import {
-  bindAnthropicSessionAffinity,
-  clearAnthropicSessionAffinityForAccount,
-  formatAnthropicProviderForLog,
-  getAnthropicPoolAccessToken,
-  getAnthropicPoolRetryAfterSeconds,
-  isAnthropicAccountPoolEnabled,
-  promoteAnthropicActiveAccount,
-  resolveAnthropicAccountForSession,
-  rotateAnthropicAccountOn429,
-} from "../oauth/anthropic-routing";
-import {
-  bindGoogleAntigravitySessionAffinity,
-  formatGoogleAntigravityProviderForLog,
-  getGoogleAntigravityPoolCredential,
-  getGoogleAntigravityPoolRetryAfterSeconds,
-  isGoogleAntigravityAccountPoolEnabled,
-  promoteGoogleAntigravityActiveAccount,
-  releaseGoogleAntigravitySessionAffinity,
-  resolveGoogleAntigravityAccountForSession,
-  rotateGoogleAntigravityAccountOn429,
-} from "../oauth/google-antigravity-routing";
-import {
-  bindCursorSessionAffinity,
-  clearCursorSessionAffinityForAccount,
-  formatCursorProviderForLog,
-  getCursorPoolAccessToken,
-  getCursorPoolRetryAfterSeconds,
-  isCursorAccountPoolEnabled,
-  isCursorPoolRotationError,
-  promoteCursorActiveAccount,
-  resolveCursorAccountForSession,
-  rotateCursorAccountOnQuota,
-} from "../oauth/cursor-routing";
+  bindOAuthSessionAffinity,
+  clearOAuthSessionAffinityForAccount,
+  formatOAuthProviderForLog,
+  getOAuthPoolCredential,
+  getOAuthPoolRetryAfterSeconds,
+  isOAuthAccountPoolEnabled,
+  isOAuthPoolProvider,
+  isOAuthPoolRotationError,
+  promoteOAuthActiveAccount,
+  releaseOAuthSessionAffinity,
+  resolveOAuthAccountForSession,
+  rotateOAuthPoolAccount,
+  type OAuthPoolCredential,
+  type OAuthPoolProvider,
+} from "../oauth/pool-registry";
 
-export type OauthPoolName = "anthropic" | "google-antigravity" | "cursor";
+export type OauthPoolName = OAuthPoolProvider;
 
 export type OauthPoolHop = {
   accountId: string;
@@ -46,8 +28,23 @@ export type OauthPoolHop = {
 export type OauthPoolSelectResult =
   | { kind: "not-pooled" }
   | { kind: "selected"; pool: OauthPoolName; hop: OauthPoolHop }
-  | { kind: "all-cooled"; pool: OauthPoolName; retryAfterSeconds: number | null }
+  | {
+      kind: "all-cooled";
+      pool: OauthPoolName;
+      retryAfterSeconds: number | null;
+    }
   | { kind: "none"; pool: OauthPoolName };
+
+function applyPoolCredential(
+  routedProvider: OcxProviderConfig,
+  credential: OAuthPoolCredential,
+): OcxProviderConfig {
+  return {
+    ...routedProvider,
+    apiKey: credential.accessToken,
+    ...(credential.projectId ? { project: credential.projectId } : {}),
+  };
+}
 
 function oauthPoolSelectMiss(
   pool: OauthPoolName,
@@ -55,12 +52,11 @@ function oauthPoolSelectMiss(
   now: number,
 ): OauthPoolSelectResult {
   if (reason === "all-cooled") {
-    const retryAfterSeconds = pool === "anthropic"
-      ? getAnthropicPoolRetryAfterSeconds(now)
-      : pool === "google-antigravity"
-        ? getGoogleAntigravityPoolRetryAfterSeconds(now)
-        : getCursorPoolRetryAfterSeconds(now);
-    return { kind: "all-cooled", pool, retryAfterSeconds };
+    return {
+      kind: "all-cooled",
+      pool,
+      retryAfterSeconds: getOAuthPoolRetryAfterSeconds(pool, now),
+    };
   }
   return { kind: "none", pool };
 }
@@ -76,16 +72,12 @@ export function isOauthAccountPoolExhausted(
   now = Date.now(),
 ): boolean {
   if (routedProvider.authMode !== "oauth") return false;
-  if (providerName === "anthropic" && isAnthropicAccountPoolEnabled(config)) {
-    return resolveAnthropicAccountForSession(null, config, now).reason === "all-cooled";
-  }
-  if (providerName === "google-antigravity" && isGoogleAntigravityAccountPoolEnabled(config)) {
-    return resolveGoogleAntigravityAccountForSession(null, config, now).reason === "all-cooled";
-  }
-  if (providerName === "cursor" && isCursorAccountPoolEnabled(config)) {
-    return resolveCursorAccountForSession(null, config, now).reason === "all-cooled";
-  }
-  return false;
+  if (!isOAuthPoolProvider(providerName)) return false;
+  if (!isOAuthAccountPoolEnabled(providerName, config)) return false;
+  return (
+    resolveOAuthAccountForSession(providerName, null, config, now).reason ===
+    "all-cooled"
+  );
 }
 
 /**
@@ -100,67 +92,75 @@ export async function selectOauthPoolCandidate(input: {
   now?: number;
 }): Promise<OauthPoolSelectResult> {
   if (input.routedProvider.authMode !== "oauth") return { kind: "not-pooled" };
+  if (!isOAuthPoolProvider(input.providerName)) return { kind: "not-pooled" };
+  const pool = input.providerName;
+  if (!isOAuthAccountPoolEnabled(pool, input.config)) {
+    return { kind: "not-pooled" };
+  }
   const now = input.now ?? Date.now();
   const sessionKey = input.sessionKey;
-
-  if (input.providerName === "anthropic" && isAnthropicAccountPoolEnabled(input.config)) {
-    const selection = resolveAnthropicAccountForSession(sessionKey, input.config, now);
-    if (!selection.accountId) return oauthPoolSelectMiss("anthropic", selection.reason, now);
-    const accessToken = await getAnthropicPoolAccessToken(selection.accountId);
-    bindAnthropicSessionAffinity(sessionKey, selection.accountId, now);
-    promoteAnthropicActiveAccount(selection.accountId);
-    return {
-      kind: "selected",
-      pool: "anthropic",
-      hop: {
-        accountId: selection.accountId,
-        provider: { ...input.routedProvider, apiKey: accessToken },
-        logProvider: formatAnthropicProviderForLog("anthropic", selection.accountId, input.config),
-      },
-    };
+  const selection = resolveOAuthAccountForSession(
+    pool,
+    sessionKey,
+    input.config,
+    now,
+  );
+  if (!selection.accountId) {
+    return oauthPoolSelectMiss(pool, selection.reason, now);
   }
+  const credential = await getOAuthPoolCredential(pool, selection.accountId);
+  bindOAuthSessionAffinity(pool, sessionKey, selection.accountId, now);
+  promoteOAuthActiveAccount(pool, selection.accountId);
+  return {
+    kind: "selected",
+    pool,
+    hop: {
+      accountId: selection.accountId,
+      provider: applyPoolCredential(input.routedProvider, credential),
+      logProvider: formatOAuthProviderForLog(pool, selection.accountId),
+    },
+  };
+}
 
-  if (input.providerName === "google-antigravity" && isGoogleAntigravityAccountPoolEnabled(input.config)) {
-    const selection = resolveGoogleAntigravityAccountForSession(sessionKey, input.config, now);
-    if (!selection.accountId) {
-      return oauthPoolSelectMiss("google-antigravity", selection.reason, now);
+async function resolveOauthPoolRotationHop(
+  pool: OauthPoolName,
+  input: {
+    config: OcxConfig;
+    failedAccountId: string;
+    routedProvider: OcxProviderConfig;
+    retryAfter?: string | null;
+    sessionKey?: string | null;
+    now?: number;
+  },
+  releaseMode: "clear-account" | "release-session",
+): Promise<OauthPoolHop | null> {
+  const nextAccountId = rotateOAuthPoolAccount(
+    pool,
+    input.config,
+    input.failedAccountId,
+    {
+      retryAfter: input.retryAfter,
+      sessionKey: input.sessionKey,
+      now: input.now,
+    },
+  );
+  if (!nextAccountId) return null;
+  try {
+    const credential = await getOAuthPoolCredential(pool, nextAccountId);
+    promoteOAuthActiveAccount(pool, nextAccountId);
+    return {
+      accountId: nextAccountId,
+      provider: applyPoolCredential(input.routedProvider, credential),
+      logProvider: formatOAuthProviderForLog(pool, nextAccountId),
+    };
+  } catch {
+    if (releaseMode === "release-session") {
+      releaseOAuthSessionAffinity(pool, input.sessionKey, nextAccountId);
+    } else {
+      clearOAuthSessionAffinityForAccount(pool, nextAccountId);
     }
-    const credential = await getGoogleAntigravityPoolCredential(selection.accountId);
-    bindGoogleAntigravitySessionAffinity(sessionKey, selection.accountId, now);
-    promoteGoogleAntigravityActiveAccount(selection.accountId);
-    return {
-      kind: "selected",
-      pool: "google-antigravity",
-      hop: {
-        accountId: selection.accountId,
-        provider: {
-          ...input.routedProvider,
-          apiKey: credential.accessToken,
-          project: credential.projectId,
-        },
-        logProvider: formatGoogleAntigravityProviderForLog(selection.accountId),
-      },
-    };
+    return null;
   }
-
-  if (input.providerName === "cursor" && isCursorAccountPoolEnabled(input.config)) {
-    const selection = resolveCursorAccountForSession(sessionKey, input.config, now);
-    if (!selection.accountId) return oauthPoolSelectMiss("cursor", selection.reason, now);
-    const accessToken = await getCursorPoolAccessToken(selection.accountId);
-    bindCursorSessionAffinity(sessionKey, selection.accountId, now);
-    promoteCursorActiveAccount(selection.accountId);
-    return {
-      kind: "selected",
-      pool: "cursor",
-      hop: {
-        accountId: selection.accountId,
-        provider: { ...input.routedProvider, apiKey: accessToken },
-        logProvider: formatCursorProviderForLog(selection.accountId),
-      },
-    };
-  }
-
-  return { kind: "not-pooled" };
 }
 
 /**
@@ -176,27 +176,8 @@ export async function resolveAnthropicPoolOutcome(input: {
   now?: number;
 }): Promise<OauthPoolHop | null> {
   if (!isOauthAccountPoolHopStatus(input.status)) return null;
-  if (!isAnthropicAccountPoolEnabled(input.config)) return null;
-  const nextAccountId = rotateAnthropicAccountOn429(
-    input.config,
-    input.failedAccountId,
-    input.retryAfter,
-    input.sessionKey,
-    input.now,
-  );
-  if (!nextAccountId) return null;
-  try {
-    const accessToken = await getAnthropicPoolAccessToken(nextAccountId);
-    promoteAnthropicActiveAccount(nextAccountId);
-    return {
-      accountId: nextAccountId,
-      provider: { ...input.routedProvider, apiKey: accessToken },
-      logProvider: formatAnthropicProviderForLog("anthropic", nextAccountId, input.config),
-    };
-  } catch {
-    clearAnthropicSessionAffinityForAccount(nextAccountId);
-    return null;
-  }
+  if (!isOAuthAccountPoolEnabled("anthropic", input.config)) return null;
+  return resolveOauthPoolRotationHop("anthropic", input, "clear-account");
 }
 
 /**
@@ -213,31 +194,14 @@ export async function resolveGoogleAntigravityPoolOutcome(input: {
   now?: number;
 }): Promise<OauthPoolHop | null> {
   if (!isOauthAccountPoolHopStatus(input.status)) return null;
-  if (!isGoogleAntigravityAccountPoolEnabled(input.config)) return null;
-  const nextAccountId = rotateGoogleAntigravityAccountOn429(
-    input.config,
-    input.failedAccountId,
-    input.retryAfter,
-    input.sessionKey,
-    input.now,
-  );
-  if (!nextAccountId) return null;
-  try {
-    const credential = await getGoogleAntigravityPoolCredential(nextAccountId);
-    promoteGoogleAntigravityActiveAccount(nextAccountId);
-    return {
-      accountId: nextAccountId,
-      provider: {
-        ...input.routedProvider,
-        apiKey: credential.accessToken,
-        project: credential.projectId,
-      },
-      logProvider: formatGoogleAntigravityProviderForLog(nextAccountId),
-    };
-  } catch {
-    releaseGoogleAntigravitySessionAffinity(input.sessionKey, nextAccountId);
+  if (!isOAuthAccountPoolEnabled("google-antigravity", input.config)) {
     return null;
   }
+  return resolveOauthPoolRotationHop(
+    "google-antigravity",
+    input,
+    "release-session",
+  );
 }
 
 /**
@@ -252,25 +216,6 @@ export async function resolveCursorPoolOutcome(input: {
   sessionKey?: string | null;
   now?: number;
 }): Promise<OauthPoolHop | null> {
-  if (!isCursorPoolRotationError(input.message)) return null;
-  const nextAccountId = rotateCursorAccountOnQuota(
-    input.config,
-    input.failedAccountId,
-    input.retryAfter ?? null,
-    input.sessionKey,
-    input.now,
-  );
-  if (!nextAccountId) return null;
-  try {
-    const accessToken = await getCursorPoolAccessToken(nextAccountId);
-    promoteCursorActiveAccount(nextAccountId);
-    return {
-      accountId: nextAccountId,
-      provider: { ...input.routedProvider, apiKey: accessToken },
-      logProvider: formatCursorProviderForLog(nextAccountId),
-    };
-  } catch {
-    clearCursorSessionAffinityForAccount(nextAccountId);
-    return null;
-  }
+  if (!isOAuthPoolRotationError("cursor", input.message)) return null;
+  return resolveOauthPoolRotationHop("cursor", input, "clear-account");
 }

@@ -8,9 +8,9 @@ import {
 } from "../src/accounts/runtime-health";
 import { saveConfig } from "../src/config";
 import {
-  clearAnthropicAccountPoolState,
-  getAnthropicAccountHealthSnapshot,
-} from "../src/oauth/anthropic-routing";
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+} from "../src/oauth/pool-registry";
 import { resetUsageLogMetricsObserverForTests } from "../src/observability/usage-log-metrics";
 import { drainAndShutdown, startServer } from "../src/server";
 import { setServerRef } from "../src/server/lifecycle";
@@ -36,7 +36,7 @@ beforeEach(() => {
     envKeys.map((key) => [key, process.env[key]]),
   );
   uninstallRuntimeHealthPersistence();
-  clearAnthropicAccountPoolState();
+  clearOAuthAccountPoolState("anthropic");
   home = mkdtempSync(join(tmpdir(), "ocx-server-oauth-runtime-"));
   codexHome = installIsolatedCodexHome("ocx-server-oauth-runtime-codex-");
   process.env.OPENCODEX_HOME = home;
@@ -69,7 +69,7 @@ afterEach(async () => {
     getActiveMemoryWatchdog()?.stop();
     resetUsageLogMetricsObserverForTests();
     uninstallRuntimeHealthPersistence();
-    clearAnthropicAccountPoolState();
+    clearOAuthAccountPoolState("anthropic");
     for (const key of envKeys) {
       if (previousEnv[key] === undefined) delete process.env[key];
       else process.env[key] = previousEnv[key];
@@ -100,7 +100,7 @@ test("startup hydrates active OAuth cooldowns from the OCX home snapshot", () =>
 
   server = startServer(0);
 
-  expect(getAnthropicAccountHealthSnapshot("account-a")).toEqual({
+  expect(getOAuthAccountHealthSnapshot("anthropic", "account-a")).toEqual({
     cooldownUntil: until,
     cooldownSource: "retry-after",
   });
