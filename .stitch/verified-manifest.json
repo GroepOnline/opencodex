@@ -2,8 +2,8 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "f1f0e99ebc2acfebef9142b58adb4fcac7a6966d",
+  "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
+  "headSha": "8ee2a03ecb3e23b2a8f9ef3b26acfce71d72b3ee",
   "treeSha": "883ec5f5ac0558b05b1dcd2b19751f999a297697",
   "changedFiles": [
     {
@@ -35,7 +35,7 @@
       "skipped": 0
     },
     {
-      "name": "opencodex-domain-proof",
+      "name": "proof:opencodex-domain-proof",
       "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
