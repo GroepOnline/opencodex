@@ -296,13 +296,15 @@ test("canceling the token dialog suppresses the current 401 burst and allows reo
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
-    if (
-      new URL(
-        _input instanceof Request ? _input.url : String(_input),
-        "http://localhost/",
-      ).pathname === "/"
-    ) {
+    const pathname = new URL(
+      _input instanceof Request ? _input.url : String(_input),
+      "http://localhost/",
+    ).pathname;
+    if (pathname === "/") {
       return new Response("unauthorized", { status: 401 });
+    }
+    if (pathname === "/api/health") {
+      return new Response("{}", { status: 200 });
     }
     if (headers.get("X-OpenCodex-API-Key") === "recovered-token") {
       return new Response("{}", { status: 200 });
@@ -346,6 +348,25 @@ test("canceling the token dialog suppresses the current 401 burst and allows reo
   const statuses = await Promise.all(pending);
   expect(promptCalls).toBe(1);
   expect([...new Set(statuses)]).toEqual([401]);
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+
+  // An unrelated 200 OK API response must not clear cancelled or reopen the dialog on subsequent 401s.
+  const okAfterCancel = await fetch("/api/health");
+  expect(okAfterCancel.status).toBe(200);
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+  const staggered401 = fetch("/api/config").then((r) => r.status);
+  for (let i = 0; i < 20 && release401.length < 1; i += 1) {
+    await Promise.resolve();
+  }
+  release401.shift()!();
+  expect(await staggered401).toBe(401);
+  expect(promptCalls).toBe(1);
   expect(getAdminTokenRequestState()).toEqual({
     open: false,
     cancelled: true,

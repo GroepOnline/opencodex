@@ -479,8 +479,22 @@ export function pruneOidcSessions(
     return false;
   }
   const handle = openHandle();
-  handle.db.query("DELETE FROM oidc_sessions WHERE expires_at <= ?1").run(now);
+  const tx = handle.db.transaction((): string[] => {
+    const expiredRows = handle.db
+      .query("SELECT session_id_hash FROM oidc_sessions WHERE expires_at <= ?1")
+      .all(now) as { session_id_hash: string }[];
+    if (expiredRows.length > 0) {
+      handle.db
+        .query("DELETE FROM oidc_sessions WHERE expires_at <= ?1")
+        .run(now);
+    }
+    return expiredRows.map((row) => row.session_id_hash);
+  });
+  const prunedHashes = tx.immediate();
   lastPruneAt = now;
+  for (const hash of prunedHashes) {
+    notifySessionDeleted(hash);
+  }
   return true;
 }
 

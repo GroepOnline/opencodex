@@ -2220,10 +2220,12 @@ describe("OIDC consumer", () => {
     expect(verifyCalls).toBe(1);
   });
 
-  test("pruneOidcSessions throttles repeated SQLite DELETE writes within minIntervalMs", () => {
+  test("pruneOidcSessions throttles repeated SQLite DELETE writes within minIntervalMs and notifies delete listener", () => {
     const baseNow = Date.now();
+    const expiredToken = "ocx_oidc_prune_expired";
+    const activeToken = "ocx_oidc_prune_active";
     putOidcSession(
-      "ocx_oidc_prune_expired",
+      expiredToken,
       {
         identity: { email: "expired@example.test", sub: "user-exp" },
         expiresAt: baseNow - 1_000,
@@ -2231,11 +2233,30 @@ describe("OIDC consumer", () => {
       128,
       baseNow - 2_000,
     );
-    expect(pruneOidcSessions(baseNow, 60_000)).toBe(true);
-    // Subsequent call within 60s is throttled
-    expect(pruneOidcSessions(baseNow + 1_000, 60_000)).toBe(false);
-    // Call after 60s runs again
-    expect(pruneOidcSessions(baseNow + 60_001, 60_000)).toBe(true);
+    putOidcSession(
+      activeToken,
+      {
+        identity: { email: "active@example.test", sub: "user-act" },
+        expiresAt: baseNow + 120_000,
+      },
+      128,
+      baseNow - 1_500,
+    );
+    const deletedHashes: string[] = [];
+    setOidcSessionDeleteListener((hash) => {
+      deletedHashes.push(hash);
+    });
+    try {
+      expect(pruneOidcSessions(baseNow, 60_000)).toBe(true);
+      expect(deletedHashes).toEqual([hashOidcSessionToken(expiredToken)]);
+      // Subsequent call within 60s is throttled
+      expect(pruneOidcSessions(baseNow + 1_000, 60_000)).toBe(false);
+      // Call after 60s runs again
+      expect(pruneOidcSessions(baseNow + 60_001, 60_000)).toBe(true);
+      expect(deletedHashes).toEqual([hashOidcSessionToken(expiredToken)]);
+    } finally {
+      setOidcSessionDeleteListener(null);
+    }
   });
 
   test("benchmark: parallel dashboard polls reduce upstream OIDC calls and latency vs uncached serial baseline", async () => {

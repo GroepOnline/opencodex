@@ -380,11 +380,8 @@ export function installApiAuthFetch(): void {
       : [input, init];
     const response = await originalFetch(firstInput, firstInit);
     if (response.status !== 401) {
-      if (response.ok) {
-        if (oidcSessionExpired.expired) setOidcSessionExpired(false);
-        if (adminTokenRequestState.cancelled) {
-          setAdminTokenRequestState({ open: false, cancelled: false });
-        }
+      if (response.ok && oidcSessionExpired.expired) {
+        setOidcSessionExpired(false);
       }
       return response;
     }
