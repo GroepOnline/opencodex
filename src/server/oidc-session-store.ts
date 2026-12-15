@@ -263,11 +263,11 @@ function hardenSqliteSidecarsBestEffort(dbPath: string): void {
 }
 
 function initSchema(db: Database): void {
+  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
   const journalMode = (
     db.query("PRAGMA journal_mode;").get() as { journal_mode?: string } | null
   )?.journal_mode?.toLowerCase();
   if (journalMode !== "wal") db.exec(`PRAGMA journal_mode = WAL;`);
-  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
   let transactionOpen = false;
   try {
     db.exec("BEGIN IMMEDIATE;");
