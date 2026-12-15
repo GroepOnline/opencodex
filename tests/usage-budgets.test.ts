@@ -712,6 +712,86 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
     }
   });
 
+  it("does not consume request-rate budget when budget enforcement rejects data-plane routes", async () => {
+    const cfg = getDefaultConfig();
+    cfg.rateLimit = {
+      enabled: true,
+      loopbackBypass: false,
+      surfaces: {
+        images: { requestsPerMinute: 1, burst: 1 },
+        "responses-http": { requestsPerMinute: 1, burst: 1 },
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "block",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-rate-order",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const postImage = () =>
+      fetch(`${baseUrl}/v1/images/generations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "a cat" }),
+      });
+    const postResponse = () =>
+      fetch(`${baseUrl}/v1/responses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+    try {
+      for (const postDataPlaneRequest of [postImage, postResponse]) {
+        const blocked = await postDataPlaneRequest();
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers.get("Access-Control-Allow-Origin")).toBeTruthy();
+        const blockedBody = (await blocked.json()) as {
+          error?: { code?: string; budget_type?: string };
+        };
+        expect(blockedBody.error?.code).toBe("budget_exceeded");
+        expect(blockedBody.error?.budget_type).toBe("token-daily");
+      }
+
+      const alertPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+        },
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "alert",
+          alertActions: ["log"],
+        }),
+      });
+      expect(alertPut.status).toBe(200);
+
+      for (const postDataPlaneRequest of [postImage, postResponse]) {
+        const admitted = await postDataPlaneRequest();
+        expect(admitted.status).not.toBe(429);
+      }
+    } finally {
+      await drainAndShutdown(server, 1_000);
+    }
+  });
+
   it("enforces budget caps per turn on open /v1/responses WebSockets and recovers in alert mode", async () => {
     clearRequestLogsForTests();
     let upstreamHits = 0;
@@ -1062,26 +1142,29 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       const recoveredUrl = new URL("/v1/live/rtc_budget_recovered", server.url);
       recoveredUrl.protocol = "ws:";
       const recoveredClient = new RealWebSocket(recoveredUrl.toString());
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error("sideband recovery timeout")),
-          5_000,
-        );
-        recoveredClient.addEventListener("open", () => {
-          recoveredClient.send("ping-recovered");
-        });
-        recoveredClient.addEventListener("message", (event) => {
-          if (String(event.data) === "echo:ping-recovered") {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("sideband recovery timeout")),
+            5_000,
+          );
+          recoveredClient.addEventListener("open", () => {
+            recoveredClient.send("ping-recovered");
+          });
+          recoveredClient.addEventListener("message", (event) => {
+            if (String(event.data) === "echo:ping-recovered") {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+          recoveredClient.addEventListener("error", () => {
             clearTimeout(timer);
-            resolve();
-          }
+            reject(new Error("sideband recovery error"));
+          });
         });
-        recoveredClient.addEventListener("error", () => {
-          clearTimeout(timer);
-          reject(new Error("sideband recovery error"));
-        });
-      });
-      recoveredClient.close();
+      } finally {
+        recoveredClient.close();
+      }
     } finally {
       globalThis.WebSocket = RealWebSocket;
       await drainAndShutdown(server, 1_000);

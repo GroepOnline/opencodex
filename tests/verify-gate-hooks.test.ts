@@ -40,8 +40,23 @@ afterEach(() => {
   }
 });
 
-function git(cwd: string, args: string[]): string {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+const releaseBotGitEnv = {
+  GIT_AUTHOR_NAME: "github-actions[bot]",
+  GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
+  GIT_COMMITTER_NAME: "github-actions[bot]",
+  GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com",
+};
+
+function git(
+  cwd: string,
+  args: string[],
+  env: Record<string, string> = {},
+): string {
+  const result = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
   if (result.error || result.status !== 0) {
     throw new Error(
       `git ${args.join(" ")} failed: ${(result.stderr ?? result.error?.message ?? "").trim()}`,
@@ -258,16 +273,20 @@ describe("fail-closed pre-push hook behavior", () => {
       "utf8",
     );
     git(repo, ["add", "package.json"]);
-    git(repo, [
-      "-c",
-      "user.name=github-actions[bot]",
-      "-c",
-      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit",
-      "-q",
-      "-m",
-      "release: v1.5.28",
-    ]);
+    git(
+      repo,
+      [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit",
+        "-q",
+        "-m",
+        "release: v1.5.28",
+      ],
+      releaseBotGitEnv,
+    );
     const releaseSha = resolveCommitSha(repo, "HEAD");
     const env = {
       GITHUB_ACTIONS: "true",
@@ -308,16 +327,20 @@ describe("fail-closed pre-push hook behavior", () => {
     );
     writeFileSync(join(repo, "extra.txt"), "not a mechanical bump\n", "utf8");
     git(repo, ["add", "package.json", "extra.txt"]);
-    git(repo, [
-      "-c",
-      "user.name=github-actions[bot]",
-      "-c",
-      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit",
-      "-q",
-      "-m",
-      "release: v1.5.29",
-    ]);
+    git(
+      repo,
+      [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit",
+        "-q",
+        "-m",
+        "release: v1.5.29",
+      ],
+      releaseBotGitEnv,
+    );
     expect(
       isTrustedAutomatedReleaseCommit(repo, resolveCommitSha(repo, "HEAD"), {
         ...env,
@@ -332,16 +355,20 @@ describe("fail-closed pre-push hook behavior", () => {
       "utf8",
     );
     git(repo, ["add", "package.json"]);
-    git(repo, [
-      "-c",
-      "user.name=github-actions[bot]",
-      "-c",
-      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit",
-      "-q",
-      "-m",
-      "release: v1.5.30",
-    ]);
+    git(
+      repo,
+      [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit",
+        "-q",
+        "-m",
+        "release: v1.5.30",
+      ],
+      releaseBotGitEnv,
+    );
     expect(
       isTrustedAutomatedReleaseCommit(repo, resolveCommitSha(repo, "HEAD"), {
         ...env,
@@ -366,16 +393,20 @@ describe("fail-closed pre-push hook behavior", () => {
     };
     const commitAsReleaseBot = (message: string) => {
       git(repo, ["add", "package.json"]);
-      git(repo, [
-        "-c",
-        "user.name=github-actions[bot]",
-        "-c",
-        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-        "commit",
-        "-q",
-        "-m",
-        message,
-      ]);
+      git(
+        repo,
+        [
+          "-c",
+          "user.name=github-actions[bot]",
+          "-c",
+          "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+          "commit",
+          "-q",
+          "-m",
+          message,
+        ],
+        releaseBotGitEnv,
+      );
       return resolveCommitSha(repo, "HEAD");
     };
     const automationEnv = (parentSha: string) => ({
@@ -465,16 +496,20 @@ describe("fail-closed pre-push hook behavior", () => {
       "utf8",
     );
     git(repo, ["add", "package.json"]);
-    git(repo, [
-      "-c",
-      "user.name=github-actions[bot]",
-      "-c",
-      "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "commit",
-      "-q",
-      "-m",
-      "release: v2.0.1",
-    ]);
+    git(
+      repo,
+      [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit",
+        "-q",
+        "-m",
+        "release: v2.0.1",
+      ],
+      releaseBotGitEnv,
+    );
     const releaseSha = resolveCommitSha(repo, "HEAD");
     const env = {
       GITHUB_ACTIONS: "true",

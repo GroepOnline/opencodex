@@ -648,10 +648,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const wsRateDeny = wsGate.commit();
-        if (wsRateDeny) return withCors(wsRateDeny, req, config);
         const wsBudgetDeny = budgetBlockResponse(req, "openai");
         if (wsBudgetDeny) return wsBudgetDeny;
+        const wsRateDeny = wsGate.commit();
+        if (wsRateDeny) return withCors(wsRateDeny, req, config);
         // Reserve the concurrency slot BEFORE the handshake completes; roll it back when
         // Bun refuses the upgrade so a failed handshake can never strand a reservation.
         const wsReservation = wsGate.reserveConcurrency();
@@ -1102,10 +1102,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const compactRateDeny = compactGate.commit();
-        if (compactRateDeny) return withCors(compactRateDeny, req, config);
         const compactBudgetDeny = budgetBlockResponse(req, "openai");
         if (compactBudgetDeny) return compactBudgetDeny;
+        const compactRateDeny = compactGate.commit();
+        if (compactRateDeny) return withCors(compactRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1175,10 +1175,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const imagesRateDeny = imagesGate.commit();
-        if (imagesRateDeny) return withCors(imagesRateDeny, req, config);
         const imagesBudgetDeny = budgetBlockResponse(req, "openai");
         if (imagesBudgetDeny) return imagesBudgetDeny;
+        const imagesRateDeny = imagesGate.commit();
+        if (imagesRateDeny) return withCors(imagesRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1291,10 +1291,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const searchRateDeny = searchGate.commit();
-        if (searchRateDeny) return withCors(searchRateDeny, req, config);
         const searchBudgetDeny = budgetBlockResponse(req, "openai");
         if (searchBudgetDeny) return searchBudgetDeny;
+        const searchRateDeny = searchGate.commit();
+        if (searchRateDeny) return withCors(searchRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1345,10 +1345,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const responsesRateDeny = responsesGate.commit();
-        if (responsesRateDeny) return withCors(responsesRateDeny, req, config);
         const responsesBudgetDeny = budgetBlockResponse(req, "openai");
         if (responsesBudgetDeny) return responsesBudgetDeny;
+        const responsesRateDeny = responsesGate.commit();
+        if (responsesRateDeny) return withCors(responsesRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const responsesCacheProbe = await probeResponseCache(
@@ -1493,10 +1493,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const messagesRateDeny = messagesGate.commit();
-        if (messagesRateDeny) return withCors(messagesRateDeny, req, config);
         const messagesBudgetDeny = budgetBlockResponse(req, "anthropic");
         if (messagesBudgetDeny) return messagesBudgetDeny;
+        const messagesRateDeny = messagesGate.commit();
+        if (messagesRateDeny) return withCors(messagesRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const messagesCacheProbe = await probeResponseCache(
@@ -1560,10 +1560,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const chatRateDeny = chatGate.commit();
-        if (chatRateDeny) return withCors(chatRateDeny, req, config);
         const chatBudgetDeny = budgetBlockResponse(req, "openai");
         if (chatBudgetDeny) return chatBudgetDeny;
+        const chatRateDeny = chatGate.commit();
+        if (chatRateDeny) return withCors(chatRateDeny, req, config);
         // Fase D: probe the response cache. A hit returns immediately; a miss yields a
         // rebuilt Request (so the handler can read the body again) + a store callback.
         const chatCacheProbe = await probeResponseCache(
@@ -1629,10 +1629,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const liveRateDeny = liveGate.commit();
-        if (liveRateDeny) return withCors(liveRateDeny, req, config);
         const liveBudgetDeny = budgetBlockResponse(req, "openai");
         if (liveBudgetDeny) return liveBudgetDeny;
+        const liveRateDeny = liveGate.commit();
+        if (liveRateDeny) return withCors(liveRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1691,10 +1691,10 @@ export function startServer(port?: number) {
             config,
           );
         }
-        const sidebandRateDeny = sidebandGate.commit();
-        if (sidebandRateDeny) return withCors(sidebandRateDeny, req, config);
         const sidebandBudgetDeny = budgetBlockResponse(req, "openai");
         if (sidebandBudgetDeny) return sidebandBudgetDeny;
+        const sidebandRateDeny = sidebandGate.commit();
+        if (sidebandRateDeny) return withCors(sidebandRateDeny, req, config);
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {

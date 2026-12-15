@@ -3,20 +3,26 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "d8448becfd9c93850d62e39fdc2c8f49a5c67e18",
-  "treeSha": "e91712f6232b694004dcdb8d56e5f22e9c099914",
+  "headSha": "4012db4ef63df8680ba213bcf38dcd66d7beec5e",
+  "treeSha": "18a5c269d3340037a5244d584ac9367fbe6ab18c",
   "changedFiles": [
     {
       "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "7704f24d75daeb2dd0b8bf0759f782a0b11e423c9ec21a64f8b1665252ab63e7",
+      "sha256": "6a3327f608d1299064a3da490e0e4596eda589391a57cd7062b7e6586a0c0074",
       "sizeBytes": 79022
     },
     {
       "path": "tests/usage-budgets.test.ts",
       "status": "modified",
-      "sha256": "721657e044f31298dbd71b4d026b5c28786021f9fa6b109e991c4ef3124e9a10",
-      "sizeBytes": 36363
+      "sha256": "e957e6bcbce5ea9b24c11aac975c7530dfd97eed646b1c3eb400ecd83d3f68cb",
+      "sizeBytes": 39008
+    },
+    {
+      "path": "tests/verify-gate-hooks.test.ts",
+      "status": "modified",
+      "sha256": "85ecc344bec302509c4acea220def3675eeb41ed0de280b52bb0f7e0f66173b8",
+      "sizeBytes": 20436
     }
   ],
   "proofArtifacts": [
