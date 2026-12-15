@@ -149,17 +149,17 @@ describe("pr-labeler workflow", () => {
   const workflowPath = path.join(__dirname, "../workflows/pr-labeler.yml");
   const workflow = fs.readFileSync(workflowPath, "utf8");
 
-  function pullRequestTargetTypes() {
-    const match = workflow.match(/pull_request_target:\s*\n(?:[ \t].*\n)*?[ \t]+types:\s*\[([^\]]+)\]/);
-    assert.ok(match, "expected pull_request_target types array in pr-labeler.yml");
+  function pullRequestTypes() {
+    const match = workflow.match(/pull_request:\s*\n(?:[ \t].*\n)*?[ \t]+types:\s*\[([^\]]+)\]/);
+    assert.ok(match, "expected pull_request types array in pr-labeler.yml");
     return match[1].split(",").map((type) => type.trim());
   }
 
   it("listens for labeled and unlabeled so human overrides cancel stale sync runs", () => {
-    const types = pullRequestTargetTypes();
-    assert.ok(types.includes("labeled"), "missing pull_request_target type: labeled");
-    assert.ok(types.includes("unlabeled"), "missing pull_request_target type: unlabeled");
-    assert.ok(types.includes("synchronize"), "missing pull_request_target type: synchronize");
+    const types = pullRequestTypes();
+    assert.ok(types.includes("labeled"), "missing pull_request type: labeled");
+    assert.ok(types.includes("unlabeled"), "missing pull_request type: unlabeled");
+    assert.ok(types.includes("synchronize"), "missing pull_request type: synchronize");
   });
 
   it("uses a GitHub-hosted runner while keeping trusted default-branch checkout and minimal permissions", () => {
