@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import {
+  existsSync,
   lstatSync,
   mkdtempSync,
   readFileSync,
@@ -1158,7 +1159,7 @@ describe("OIDC consumer", () => {
     ).resolves.toBeNull();
   });
 
-  test("handleOidcCallback fails closed with 503 when discovery is unavailable and clears flow cookie on userinfo failure", async () => {
+  test("handleOidcCallback fails closed with 503 when discovery is unavailable and preserves flow cookie on transient userinfo failure", async () => {
     const cgIssuer = "https://auth.chefgroep.online";
     const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
     const cgAuthorize = `${cgIssuer}/authorize`;
@@ -1185,7 +1186,7 @@ describe("OIDC consumer", () => {
     expect(discFail.status).toBe(503);
     expect(await discFail.text()).toBe("OIDC discovery unavailable");
 
-    // 2. userinfo_endpoint failure during callback clears ocx_oidc_flow cookie
+    // 2. transient userinfo_endpoint failure during callback preserves ocx_oidc_flow for retry
     resetOidcStateForTests();
     let capturedNonce = "";
     setOidcFetchForTests(async (input) => {
@@ -1231,8 +1232,8 @@ describe("OIDC consumer", () => {
         { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
       ),
     );
-    expect(userinfoErr.status).toBe(502);
-    expect(cookieLine(userinfoErr, "ocx_oidc_flow")).toContain("Max-Age=0");
+    expect(userinfoErr.status).toBe(503);
+    expect(cookieLine(userinfoErr, "ocx_oidc_flow")).toBeNull();
     expect(cookiePair(userinfoErr, "ocx_oidc")).toBeNull();
   });
 
@@ -3240,6 +3241,72 @@ describe("OIDC consumer", () => {
     expect(cols).toContain("transient_error_count");
   });
 
+  test("concurrent processes can migrate the same legacy session database", async () => {
+    const repoRoot = join(import.meta.dir, "..");
+    for (let round = 0; round < 3; round += 1) {
+      const raceHome = mkdtempSync(join(tmpdir(), "ocx-oidc-migration-race-"));
+      const markerPath = join(raceHome, "start");
+      const childPath = join(raceHome, "child.ts");
+      const dbPath = join(raceHome, "oidc-sessions.sqlite");
+      writeFileSync(
+        join(raceHome, "oidc-session-key"),
+        `${Buffer.alloc(32, 1).toString("base64url")}\n`,
+        { mode: 0o600 },
+      );
+      const legacyDb = new Database(dbPath);
+      legacyDb.exec(`
+        CREATE TABLE oidc_sessions (
+          session_id_hash TEXT PRIMARY KEY,
+          identity_json TEXT NOT NULL,
+          access_token_enc TEXT,
+          refresh_token_enc TEXT,
+          access_token_expires_at INTEGER,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `);
+      legacyDb.close();
+      writeFileSync(
+        childPath,
+        `import { existsSync } from "node:fs";
+import { closeOidcSessionStore, getOidcSession } from ${JSON.stringify(
+          join(repoRoot, "src/server/oidc-session-store.ts"),
+        )};
+const markerPath = ${JSON.stringify(markerPath)};
+while (!existsSync(markerPath)) {
+  await new Promise((resolve) => setTimeout(resolve, 1));
+}
+try {
+  getOidcSession("ocx_oidc_missing", Date.now());
+  closeOidcSessionStore();
+} catch (error) {
+  console.error(error instanceof Error ? (error.stack || error.message) : String(error));
+  process.exit(1);
+}
+`,
+      );
+      const processes = Array.from({ length: 16 }, () =>
+        Bun.spawn(["bun", childPath], {
+          cwd: repoRoot,
+          env: { ...process.env, OPENCODEX_HOME: raceHome },
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      writeFileSync(markerPath, "go");
+      const results = await Promise.all(
+        processes.map(async (proc) => ({
+          code: await proc.exited,
+          stderr: await new Response(proc.stderr).text(),
+        })),
+      );
+      const failures = results.filter((result) => result.code !== 0);
+      rmSync(raceHome, { recursive: true, force: true });
+      expect(failures.map((failure) => failure.stderr.trim())).toEqual([]);
+    }
+  }, 30_000);
+
   test("transient timeout, HTTP 429, and HTTP 503 during revalidation or refresh return 503 with Retry-After and preserve SQLite and GUI sessions", async () => {
     configureOidc(true);
     process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
@@ -3645,6 +3712,190 @@ describe("OIDC consumer", () => {
     expect(endSessionUrl.searchParams.get("post_logout_redirect_uri")).toBe(
       metadata.post_logout_redirect_uris?.[0],
     );
+  });
+
+  test("introspection client authentication failure is upstream unavailability, not proof of session revocation", async () => {
+    configureOidc(true);
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    const token = "ocx_oidc_introspection_client_error";
+    const now = Date.now();
+    putOidcSession(
+      token,
+      {
+        identity: { email: "operator@example.test", sub: "user-1" },
+        accessToken: "access-revalidate",
+        expiresAt: now + 120_000,
+      },
+      128,
+      now,
+    );
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === INTROSPECT) {
+        return Response.json({ error: "invalid_client" }, { status: 401 });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const result = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    );
+    expect(result.status).toBe("upstream_unavailable");
+    expect(getOidcSession(token)).not.toBeNull();
+  });
+
+  test("putOidcSession never evicts the session it just inserted when its clock is older", () => {
+    const expiresAt = 10_000;
+    putOidcSession(
+      "ocx_oidc_old_one",
+      {
+        identity: { email: "one@example.test", sub: "one" },
+        expiresAt,
+      },
+      2,
+      2_000,
+    );
+    putOidcSession(
+      "ocx_oidc_old_two",
+      {
+        identity: { email: "two@example.test", sub: "two" },
+        expiresAt,
+      },
+      2,
+      3_000,
+    );
+
+    putOidcSession(
+      "ocx_oidc_newer_write_older_clock",
+      {
+        identity: { email: "new@example.test", sub: "new" },
+        expiresAt,
+      },
+      2,
+      1_000,
+    );
+
+    expect(
+      getOidcSession("ocx_oidc_newer_write_older_clock", 500),
+    ).not.toBeNull();
+  });
+
+  test("GUI session bootstrap surfaces an identity-provider outage instead of collapsing it to anonymous", async () => {
+    configureOidc(true);
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    const token = "ocx_oidc_bootstrap_upstream";
+    const now = Date.now();
+    putOidcSession(
+      token,
+      {
+        identity: { email: "operator@example.test", sub: "user-1" },
+        accessToken: "access-bootstrap",
+        expiresAt: now + 120_000,
+      },
+      128,
+      now,
+    );
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === INTROSPECT) {
+        return new Response("upstream down", {
+          status: 503,
+          headers: { "Retry-After": "7" },
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    await expect(
+      issueGuiSession(
+        new Request("https://ocx.chefgroep.online/", {
+          headers: {
+            Host: "ocx.chefgroep.online",
+            Cookie: `ocx_oidc=${token}`,
+          },
+        }),
+        remoteConfig(),
+        initializeManagementAuthState(remoteConfig()),
+      ),
+    ).rejects.toMatchObject({
+      name: "GuiSessionUpstreamUnavailableError",
+      retryAfterSeconds: 7,
+    });
+  });
+
+  test("callback retry after a transient userinfo group outage reuses tokens without replaying the code", async () => {
+    configureOidc(true);
+    process.env.OIDC_REQUIRED_GROUPS = "operator";
+    const userinfo = "https://auth.chefgroep.online/application/o/userinfo/";
+    let capturedNonce = "";
+    let userinfoOutagesRemaining = 1;
+    let tokenExchangeCount = 0;
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json({
+          ...discoveryDocument(false),
+          userinfo_endpoint: userinfo,
+        });
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        tokenExchangeCount += 1;
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-callback-groups",
+          refresh_token: "refresh-callback-groups",
+          expires_in: 300,
+        });
+      }
+      if (url === userinfo) {
+        if (userinfoOutagesRemaining > 0) {
+          userinfoOutagesRemaining -= 1;
+          return new Response("userinfo unavailable", {
+            status: 503,
+            headers: { "Retry-After": "6" },
+          });
+        }
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const started = await startLogin("/usage");
+    capturedNonce = started.nonce;
+    const callbackRequest = () =>
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=group-outage-code&state=${started.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: started.flow,
+          },
+        },
+      );
+    const first = await handleOidcCallback(callbackRequest());
+    expect(first.status).toBe(503);
+    expect(first.headers.get("Retry-After")).toBe("6");
+    expect(cookiePair(first, "ocx_oidc")).toBeNull();
+    expect(cookieLine(first, "ocx_oidc_flow")).toBeNull();
+    expect(tokenExchangeCount).toBe(1);
+
+    const retry = await handleOidcCallback(callbackRequest());
+    expect(retry.status).toBe(302);
+    expect(cookiePair(retry, "ocx_oidc")).toMatch(/^ocx_oidc=ocx_oidc_/);
+    expect(cookieLine(retry, "ocx_oidc_flow")).toContain("Max-Age=0");
+    expect(tokenExchangeCount).toBe(1);
   });
 
   test("OIDC browser errors render styled HTML recovery page when Accept includes text/html and text/plain otherwise", async () => {

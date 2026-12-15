@@ -23,6 +23,15 @@ export default function AdminTokenDialog({
   const inputId = useId();
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
+  const [previousOpen, setPreviousOpen] = useState(open);
+
+  if (open !== previousOpen) {
+    setPreviousOpen(open);
+    if (!open) {
+      setToken("");
+      setShowToken(false);
+    }
+  }
 
   if (!open) return null;
 

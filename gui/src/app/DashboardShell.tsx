@@ -31,6 +31,7 @@ import SessionExpiredBanner from "./SessionExpiredBanner";
 import AdminTokenBanner from "./AdminTokenBanner";
 import AdminTokenDialog from "./AdminTokenDialog";
 import RouteOutlet from "./RouteOutlet";
+import { workspaceBannerVisibility } from "./workspace-banners";
 import DangerZone from "../features/system/components/DangerZone";
 import type { Theme } from "./use-app-theme";
 
@@ -63,8 +64,11 @@ export default function DashboardShell({
     getAdminTokenRequestState,
   );
   const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
-  const showAdminLockedBanner =
-    adminTokenState.cancelled && !oidcExpired.expired;
+  const bannerVisibility = workspaceBannerVisibility({
+    sessionExpired: oidcExpired.expired,
+    adminTokenCancelled: adminTokenState.cancelled,
+    proxyOffline: proxyOnline === false,
+  });
 
   useEffect(() => {
     return () => {
@@ -97,17 +101,15 @@ export default function DashboardShell({
             }}
           />
 
-          {(oidcExpired.expired ||
-            showAdminLockedBanner ||
-            proxyOnline === false) && (
+          {bannerVisibility.any && (
             <div className="workspace-banners">
-              {oidcExpired.expired && (
+              {bannerVisibility.sessionExpired && (
                 <SessionExpiredBanner signInHref={signInHref} />
               )}
-              {showAdminLockedBanner && (
+              {bannerVisibility.adminLocked && (
                 <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
               )}
-              {proxyOnline === false && (
+              {bannerVisibility.proxyOffline && (
                 <OfflineBanner
                   onOpenSystem={() =>
                     navigateTo({ view: "systeem", sub: null })

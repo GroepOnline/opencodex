@@ -21,6 +21,7 @@ import {
 import { dirname, join } from "node:path";
 import { Database } from "bun:sqlite";
 import { getConfigDir } from "../config";
+import { withFileLock } from "../lib/file-lock";
 import { hardenSecretDir, hardenSecretPath } from "../lib/windows-secret-acl";
 
 export type StoredOidcIdentity = {
@@ -262,35 +263,54 @@ function hardenSqliteSidecarsBestEffort(dbPath: string): void {
 }
 
 function initSchema(db: Database): void {
-  db.exec(`PRAGMA journal_mode = WAL;`);
+  const journalMode = (
+    db.query("PRAGMA journal_mode;").get() as { journal_mode?: string } | null
+  )?.journal_mode?.toLowerCase();
+  if (journalMode !== "wal") db.exec(`PRAGMA journal_mode = WAL;`);
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS};`);
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS oidc_sessions (
-      session_id_hash TEXT PRIMARY KEY,
-      identity_json TEXT NOT NULL,
-      access_token_enc TEXT,
-      refresh_token_enc TEXT,
-      access_token_expires_at INTEGER,
-      expires_at INTEGER NOT NULL,
-      last_verified_at INTEGER,
-      transient_error_count INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_oidc_sessions_expires_at
-      ON oidc_sessions(expires_at);
-  `);
-  const columns = db.query("PRAGMA table_info(oidc_sessions)").all() as {
-    name: string;
-  }[];
-  const columnNames = new Set(columns.map((column) => column.name));
-  if (!columnNames.has("last_verified_at")) {
-    db.exec("ALTER TABLE oidc_sessions ADD COLUMN last_verified_at INTEGER;");
-  }
-  if (!columnNames.has("transient_error_count")) {
-    db.exec(
-      "ALTER TABLE oidc_sessions ADD COLUMN transient_error_count INTEGER NOT NULL DEFAULT 0;",
-    );
+  let transactionOpen = false;
+  try {
+    db.exec("BEGIN IMMEDIATE;");
+    transactionOpen = true;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS oidc_sessions (
+        session_id_hash TEXT PRIMARY KEY,
+        identity_json TEXT NOT NULL,
+        access_token_enc TEXT,
+        refresh_token_enc TEXT,
+        access_token_expires_at INTEGER,
+        expires_at INTEGER NOT NULL,
+        last_verified_at INTEGER,
+        transient_error_count INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_oidc_sessions_expires_at
+        ON oidc_sessions(expires_at);
+    `);
+    const columns = db.query("PRAGMA table_info(oidc_sessions)").all() as {
+      name: string;
+    }[];
+    const columnNames = new Set(columns.map((column) => column.name));
+    if (!columnNames.has("last_verified_at")) {
+      db.exec("ALTER TABLE oidc_sessions ADD COLUMN last_verified_at INTEGER;");
+    }
+    if (!columnNames.has("transient_error_count")) {
+      db.exec(
+        "ALTER TABLE oidc_sessions ADD COLUMN transient_error_count INTEGER NOT NULL DEFAULT 0;",
+      );
+    }
+    db.exec("COMMIT;");
+    transactionOpen = false;
+  } catch (error) {
+    if (transactionOpen) {
+      try {
+        db.exec("ROLLBACK;");
+      } catch {
+        /* best effort rollback before rethrowing the migration failure */
+      }
+    }
+    throw error;
   }
 }
 
@@ -305,8 +325,28 @@ function openHandle(): StoreHandle {
   const dbPath = oidcSessionDbPath(configDir);
   const key = loadOrCreateSessionKey(keyPath);
   ensureHardenedDbFile(dbPath);
-  const db = new Database(dbPath);
-  initSchema(db);
+  const db = withFileLock(
+    () => {
+      const migrationDb = new Database(dbPath);
+      try {
+        initSchema(migrationDb);
+        return migrationDb;
+      } catch (error) {
+        migrationDb.close();
+        throw error;
+      }
+    },
+    {
+      path: join(configDir, "oidc-sessions-migrate.lock"),
+      waitMs: 10_000,
+      staleMs: 60_000,
+      recordOwned: true,
+      timeoutError: () =>
+        new Error(
+          "OIDC session database migration is locked by another opencodex process",
+        ),
+    },
+  );
   hardenSqliteSidecarsBestEffort(dbPath);
   activeHandle = { configDir, dbPath, keyPath, key, db };
   startPruneTimer();
@@ -570,27 +610,26 @@ export function putOidcSession(
         now,
       );
     const keepCount = Math.max(1, limit);
-    const overflowRows = handle.db
-      .query(
-        `SELECT session_id_hash FROM oidc_sessions
-         WHERE session_id_hash NOT IN (
-           SELECT session_id_hash FROM oidc_sessions
-           ORDER BY updated_at DESC, created_at DESC
-           LIMIT ?1
-         )`,
-      )
-      .all(keepCount) as { session_id_hash: string }[];
-    if (overflowRows.length > 0) {
+    const countRow = handle.db
+      .query("SELECT COUNT(*) AS count FROM oidc_sessions")
+      .get() as { count: number };
+    const overflowCount = Math.max(0, countRow.count - keepCount);
+    const overflowRows = overflowCount
+      ? (handle.db
+          .query(
+            `SELECT session_id_hash FROM oidc_sessions
+             WHERE session_id_hash != ?1
+             ORDER BY updated_at ASC, created_at ASC, session_id_hash ASC
+             LIMIT ?2`,
+          )
+          .all(sessionIdHash, overflowCount) as {
+          session_id_hash: string;
+        }[])
+      : [];
+    for (const row of overflowRows) {
       handle.db
-        .query(
-          `DELETE FROM oidc_sessions
-           WHERE session_id_hash NOT IN (
-             SELECT session_id_hash FROM oidc_sessions
-             ORDER BY updated_at DESC, created_at DESC
-             LIMIT ?1
-           )`,
-        )
-        .run(keepCount);
+        .query("DELETE FROM oidc_sessions WHERE session_id_hash = ?1")
+        .run(row.session_id_hash);
     }
     const evicted = new Set<string>();
     for (const row of expiredRows) {

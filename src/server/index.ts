@@ -58,7 +58,7 @@ import {
   providerCodexAccountMode,
   setCodexAccountPoolsEnabled,
 } from "../providers/registry";
-import type { StorageCleanupPolicy } from "../types";
+import type { OcxConfig, StorageCleanupPolicy } from "../types";
 import {
   activeProviderCooldowns,
   expireRecordedCooldowns,
@@ -202,10 +202,13 @@ import { fetchAllModels, handleManagementAPI, VERSION } from "./management-api";
 import { GIT_SHA } from "./git-sha";
 import { buildProvenanceResponse } from "./management/provenance-routes";
 import {
+  GuiSessionUpstreamUnavailableError,
   initializeManagementAuthState,
   issueGuiSession,
   requireManagementAuth,
+  type GuiSessionBootstrap,
   type ManagementAuthContext,
+  type ManagementAuthState,
 } from "./management-auth";
 import {
   handleOidcAuthorize,
@@ -232,6 +235,37 @@ export {
 const MAX_WS_FRAME_BYTES = 50 * 1024 * 1024;
 const WEBSOCKET_IDLE_TIMEOUT_SECONDS = 0;
 const LIVE_SIDEBAND_PENDING_MAX = 32;
+
+async function tryIssueGuiSession(
+  req: Request,
+  config: OcxConfig,
+  state: ManagementAuthState,
+): Promise<{
+  session: GuiSessionBootstrap | null;
+  upstreamResponse: Response | null;
+}> {
+  try {
+    return {
+      session: await issueGuiSession(req, config, state),
+      upstreamResponse: null,
+    };
+  } catch (error) {
+    if (!(error instanceof GuiSessionUpstreamUnavailableError)) throw error;
+    const retryAfterSeconds = Math.max(1, Math.floor(error.retryAfterSeconds));
+    const response = jsonResponse(
+      {
+        error: "Identity provider temporarily unavailable",
+        code: "oidc_upstream_unavailable",
+        retryAfterSeconds,
+      },
+      503,
+      req,
+      config,
+    );
+    response.headers.set("Retry-After", String(retryAfterSeconds));
+    return { session: null, upstreamResponse: response };
+  }
+}
 
 /**
  * Record a served-from-cache request in /api/logs so request counts reflect real client traffic.
@@ -1769,23 +1803,28 @@ export function startServer(port?: number) {
       }
 
       if (url.pathname === "/__opencodex_gui_session" && req.method === "GET") {
-        const session = await issueGuiSession(req, config, managementAuth);
-        if (!session)
+        const issued = await tryIssueGuiSession(req, config, managementAuth);
+        if (issued.upstreamResponse) return issued.upstreamResponse;
+        if (!issued.session)
           return jsonResponse(
             { error: "GUI session unavailable" },
             403,
             req,
             config,
           );
-        return jsonResponse(session, 200, req, config);
+        return jsonResponse(issued.session, 200, req, config);
       }
 
       const wantsDashboardHtml =
         req.method === "GET" &&
         (url.pathname === "/" || !url.pathname.includes("."));
-      const guiSessionCandidate = wantsDashboardHtml
-        ? await issueGuiSession(req, config, managementAuth)
+      const issuedGuiSession = wantsDashboardHtml
+        ? await tryIssueGuiSession(req, config, managementAuth)
         : null;
+      if (issuedGuiSession?.upstreamResponse) {
+        return issuedGuiSession.upstreamResponse;
+      }
+      const guiSessionCandidate = issuedGuiSession?.session ?? null;
       if (
         wantsDashboardHtml &&
         !guiSessionCandidate &&

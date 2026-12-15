@@ -52,6 +52,16 @@ export interface GuiSessionBootstrap extends GuiSessionRecord {
   token: string;
 }
 
+export class GuiSessionUpstreamUnavailableError extends Error {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super("OIDC identity verification is temporarily unavailable");
+    this.name = "GuiSessionUpstreamUnavailableError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 export type ManagementAuthState =
   | {
       available: true;
@@ -257,9 +267,15 @@ export async function issueGuiSession(
   // Loopback GUI session (laptop tunnel / local bind) — unchanged trust model.
   const loopbackSession =
     !isApiAuthRequired(config) && isLoopbackHostname(host.hostname);
-  const publicAccess = loopbackSession
-    ? { accessSession: false }
-    : await resolvePublicDashboardAccess(req, host.hostname);
+  const publicAccess: Awaited<ReturnType<typeof resolvePublicDashboardAccess>> =
+    loopbackSession
+      ? { accessSession: false }
+      : await resolvePublicDashboardAccess(req, host.hostname);
+  if (!loopbackSession && publicAccess.isUpstreamUnavailable) {
+    throw new GuiSessionUpstreamUnavailableError(
+      publicAccess.retryAfterSeconds ?? 5,
+    );
+  }
   if (!loopbackSession && !publicAccess.accessSession) return null;
   const oidcSubject = publicAccess.oidcSubject;
 

@@ -138,6 +138,54 @@ describe("AdminTokenDialog & AdminTokenBanner", () => {
     expect(cancelled).toBe(1);
   });
 
+  test("clears typed token and reveal state when the open prop becomes false", async () => {
+    const renderDialog = (open: boolean) => (
+      <LanguageProvider>
+        <AdminTokenDialog open={open} onSubmit={() => {}} onCancel={() => {}} />
+      </LanguageProvider>
+    );
+
+    await act(async () => {
+      root.render(renderDialog(true));
+    });
+    const input = host.querySelector(
+      "input.admin-token-input",
+    ) as HTMLInputElement;
+    const toggle = host.querySelector(
+      "button.admin-token-toggle",
+    ) as HTMLButtonElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        win.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(input, "secret-admin-token");
+      input.dispatchEvent(
+        new win.Event("input", { bubbles: true }) as unknown as Event,
+      );
+      toggle.click();
+    });
+    expect(input.type).toBe("text");
+
+    await act(async () => {
+      root.render(renderDialog(false));
+    });
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+
+    await act(async () => {
+      root.render(renderDialog(true));
+    });
+    const reopenedInput = host.querySelector(
+      "input.admin-token-input",
+    ) as HTMLInputElement;
+    const reopenedToggle = host.querySelector(
+      "button.admin-token-toggle",
+    ) as HTMLButtonElement;
+    expect(reopenedInput.value).toBe("");
+    expect(reopenedInput.type).toBe("password");
+    expect(reopenedToggle.getAttribute("aria-label")).toBe("Show token");
+  });
+
   test("AdminTokenBanner renders clickable Unlock recovery trigger", async () => {
     let unlocked = 0;
     await act(async () => {

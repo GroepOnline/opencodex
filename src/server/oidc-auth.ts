@@ -962,6 +962,15 @@ async function introspectAccessToken(
         retryAfterSeconds: error.retryAfterSeconds,
       };
     }
+    if (
+      error instanceof OidcRemoteError &&
+      (error.status === 401 || error.status === 403)
+    ) {
+      // Introspection authenticates this client rather than the end-user token.
+      // Client authentication/configuration failure is an upstream problem and
+      // must not be treated as proof that every user session was revoked.
+      return { status: "transient_error" };
+    }
     return { status: "revoked" };
   }
 }
@@ -2270,11 +2279,25 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
     const identity = verified.identity;
     const requiredGroups = oidcRequiredGroups();
     if (requiredGroups) {
-      const groups = await resolveCallbackGroups(
-        identity,
-        tokens.accessToken,
-        discovery,
-      );
+      let groups: string[] | undefined;
+      try {
+        groups = await resolveCallbackGroups(
+          identity,
+          tokens.accessToken,
+          discovery,
+        );
+      } catch (error) {
+        if (isTransientOidcError(error)) {
+          pending.completionStarted = false;
+          return oidcErrorResponse(
+            req,
+            503,
+            "OIDC group verification is temporarily unavailable",
+            { retryAfterSeconds: error.retryAfterSeconds },
+          );
+        }
+        throw error;
+      }
       if (!groupsSatisfyRequirement(groups, requiredGroups)) {
         consumePendingFlow(query.state);
         return clearFlowErrorResponse(
