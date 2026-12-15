@@ -18,12 +18,15 @@ const realGuiNodeModules = join(import.meta.dir, "../node_modules");
 
 type FixtureFile = [path: string, contents: string];
 
-function writeFixture(files: FixtureFile[]): {
+function writeFixture(
+  files: FixtureFile[],
+  rootPrefix = "ocx-page-reachability-",
+): {
   guiRoot: string;
   output: string;
   exitCode: number;
 } {
-  const root = mkdtempSync(join(tmpdir(), "ocx-page-reachability-"));
+  const root = mkdtempSync(join(tmpdir(), rootPrefix));
   const guiRoot = join(root, "gui");
   mkdirSync(join(guiRoot, "scripts"), { recursive: true });
   copyFileSync(
@@ -358,6 +361,46 @@ describe("check-page-reachability", () => {
 
     expect(fixture.output).toContain("Unsupported import.meta.glob options");
     expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("ignores non-code files matched by an import.meta.glob pattern", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Reachable.tsx",
+        "export default function Reachable() { return null; }\n",
+      ],
+      ["src/pages/notes.md", "# notes\n\nnot TypeScript\n"],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("does not reject a plain glob because the checkout path contains parentheses", () => {
+    const fixture = writeFixture(
+      [
+        [
+          "src/App.tsx",
+          'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
+        ],
+        ["src/app/DashboardShell.tsx", ""],
+        ["src/app/RouteOutlet.tsx", ""],
+        [
+          "src/pages/Reachable.tsx",
+          "export default function Reachable() { return null; }\n",
+        ],
+      ],
+      "ocx-page-reachability-(checkout)-",
+    );
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
   });
 
   it("fails closed on unsupported escaped or extglob syntax", () => {

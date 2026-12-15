@@ -97,6 +97,10 @@ function toPosixPath(filePath) {
   return filePath.split(sep).join("/");
 }
 
+function escapeLiteralGlobPathCharacters(pattern) {
+  return pattern.replace(/[{}[\]()\\]/g, "\\$&");
+}
+
 function resolveGlobBasePattern(fromFile, pattern) {
   if (pattern.startsWith("/")) {
     return resolve(GUI_ROOT, pattern.slice(1));
@@ -142,20 +146,27 @@ function extractGlobPatterns(node, sourceFile, filePath) {
 
   const positive = [];
   const negative = [];
+  const scanPatterns = [];
   for (const rawPattern of rawPatterns) {
     const negated = rawPattern.startsWith("!");
     const pattern = negated ? rawPattern.slice(1) : rawPattern;
+    if (/[{}[\]()]|\\/.test(pattern)) {
+      throw new Error(`unsupported glob syntax in ${rawPattern}`);
+    }
     const absolutePattern = toPosixPath(
       resolveGlobBasePattern(filePath, pattern),
     );
-    if (/[{}[\]()]|\\/.test(absolutePattern)) {
-      throw new Error(`unsupported glob syntax in ${rawPattern}`);
-    }
-    const target = `${negated ? "!" : ""}${absolutePattern}`;
+    const targetPrefix = negated ? "!" : "";
+    scanPatterns.push(targetPrefix + absolutePattern);
+    const target =
+      targetPrefix + escapeLiteralGlobPathCharacters(absolutePattern);
     if (negated) negative.push(target);
     else positive.push(target);
   }
-  return { patterns: [...positive, ...negative] };
+  return {
+    patterns: [...positive, ...negative],
+    scanPatterns,
+  };
 }
 
 function isImportMetaGlobCall(node) {
@@ -307,7 +318,7 @@ function modulesMatchedByImportMetaGlob(glob) {
   return new Set(
     globSync(glob.patterns, {
       absolute: true,
-      cwd: commonBaseForPositiveGlobs(glob.patterns) ?? GUI_ROOT,
+      cwd: commonBaseForPositiveGlobs(glob.scanPatterns) ?? GUI_ROOT,
       dot: false,
       expandDirectories: false,
       caseSensitiveMatch: true,
@@ -344,7 +355,7 @@ function collectReachableModules(entryPoints) {
     }
     for (const glob of references.importMetaGlobs) {
       for (const target of modulesMatchedByImportMetaGlob(glob)) {
-        if (!visited.has(target)) {
+        if (isCodeModule(target) && !visited.has(target)) {
           visited.add(target);
           queue.push(target);
         }
