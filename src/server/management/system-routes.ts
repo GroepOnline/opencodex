@@ -41,7 +41,12 @@ export async function handleSystemRoutes(
 
   if (url.pathname === "/api/whoami" && req.method === "GET") {
     return withNoStore(
-      jsonResponse(await resolveSessionIdentity(req), 200, req, config),
+      jsonResponse(
+        await resolveSessionIdentity(req, ctx.oidcIdentity),
+        200,
+        req,
+        config,
+      ),
     );
   }
 

@@ -2,11 +2,26 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import {
   buildOidcLoginUrl,
+  cancelAdminTokenRequest,
+  getAdminTokenRequestState,
   getOidcSessionExpired,
   installApiAuthFetch,
+  reopenAdminTokenRequest,
   resetApiAuthFetchForTests,
+  submitAdminToken,
+  settleAdminTokenRequestOnUnmount,
+  subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
 } from "../src/api";
+
+function bindTokenDialogResponder(respond: () => string | null): () => void {
+  return subscribeAdminTokenRequest(() => {
+    if (!getAdminTokenRequestState().open) return;
+    const value = respond();
+    if (value) submitAdminToken(value);
+    else cancelAdminTokenRequest();
+  });
+}
 
 const LEGACY_TOKEN_KEY = "opencodex-api-token";
 const globals = [
@@ -97,7 +112,7 @@ test("prompted API tokens stay memory-only and are not written to sessionStorage
     }
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => "fresh-token";
+  const unsubscribe = bindTokenDialogResponder(() => "fresh-token");
 
   await installMockAuthFetch(mockFetch);
 
@@ -106,6 +121,7 @@ test("prompted API tokens stay memory-only and are not written to sessionStorage
   expect(authorized).toBe(true);
   expect(sessionStorage.getItem(LEGACY_TOKEN_KEY)).toBeNull();
   expect(sessionStorage.length).toBe(0);
+  unsubscribe();
 });
 
 test("cross-origin /api/* requests do not receive the API key or token prompt", async () => {
@@ -122,10 +138,10 @@ test("cross-origin /api/* requests do not receive the API key or token prompt", 
     }
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
     return "local-token";
-  };
+  });
   await installMockAuthFetch(stateful);
 
   expect((await fetch("/api/config")).status).toBe(200);
@@ -138,13 +154,13 @@ test("cross-origin /api/* requests do not receive the API key or token prompt", 
   expect(cross.status).toBe(401);
   expect(seenHeaders).toEqual([null]);
   expect(promptCalls).toBe(beforeCrossPrompts);
+  unsubscribe();
 });
 
 test("concurrent 401s share one token prompt and all retry with the stored token", async () => {
   // Repro for #647: many /api/* requests start without a token (dashboard fan-out).
-  // Delivering 401s one-by-one after each auth cycle finishes matches the browser case where
-  // window.prompt blocks the main thread: each continuation still holds a captured null token
-  // and must reuse the in-memory token from an earlier request instead of prompting again.
+  // Delivering 401s one-by-one after each auth cycle finishes verifies each continuation
+  // reuses the in-memory token from an earlier request instead of opening another dialog.
   let promptCalls = 0;
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -167,10 +183,10 @@ test("concurrent 401s share one token prompt and all retry with the stored token
     });
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
     return "shared-token";
-  };
+  });
   await installMockAuthFetch(mockFetch);
 
   const endpoints = [
@@ -212,6 +228,7 @@ test("concurrent 401s share one token prompt and all retry with the stored token
   const statuses = await Promise.all(pending);
   expect(promptCalls).toBe(1);
   expect([...new Set(statuses)]).toEqual([200]);
+  unsubscribe();
 });
 
 test("stale concurrent 401 does not clear a token refreshed by another request", async () => {
@@ -219,6 +236,7 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
   // must not wipe T2 (clearTokenIfCurrent) before its re-read / shared gate join.
   let promptCalls = 0;
   let acceptV1 = true;
+  let nextToken = "token-v1";
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
@@ -234,20 +252,17 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
     }
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
-    return "token-v1";
-  };
+    return nextToken;
+  });
   await installMockAuthFetch(mockFetch);
   expect((await fetch("/api/config")).status).toBe(200);
   expect(promptCalls).toBe(1);
 
   acceptV1 = false;
   promptCalls = 0;
-  window.prompt = () => {
-    promptCalls += 1;
-    return "token-v2";
-  };
+  nextToken = "token-v2";
 
   const pending = [fetch("/api/config"), fetch("/api/providers")].map((p) =>
     p.then((r) => r.status),
@@ -273,22 +288,26 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
   const statuses = await Promise.all(pending);
   expect(promptCalls).toBe(1);
   expect([...new Set(statuses)]).toEqual([200]);
+  unsubscribe();
 });
 
-test("canceling the token prompt once does not reopen it for the rest of the 401 fan-out", async () => {
+test("canceling the token dialog suppresses the current 401 burst and allows reopening without page reload", async () => {
   let promptCalls = 0;
+  let dialogAnswer: string | null = null;
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
-    if (
-      new URL(
-        _input instanceof Request ? _input.url : String(_input),
-        "http://localhost/",
-      ).pathname === "/"
-    ) {
+    const pathname = new URL(
+      _input instanceof Request ? _input.url : String(_input),
+      "http://localhost/",
+    ).pathname;
+    if (pathname === "/") {
       return new Response("unauthorized", { status: 401 });
     }
-    if (headers.get("X-OpenCodex-API-Key")) {
+    if (pathname === "/api/health") {
+      return new Response("{}", { status: 200 });
+    }
+    if (headers.get("X-OpenCodex-API-Key") === "recovered-token") {
       return new Response("{}", { status: 200 });
     }
     await new Promise<void>((resolve) => {
@@ -296,10 +315,10 @@ test("canceling the token prompt once does not reopen it for the rest of the 401
     });
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
-    return null;
-  };
+    return dialogAnswer;
+  });
   await installMockAuthFetch(mockFetch);
 
   const endpoints = [
@@ -330,6 +349,44 @@ test("canceling the token prompt once does not reopen it for the rest of the 401
   const statuses = await Promise.all(pending);
   expect(promptCalls).toBe(1);
   expect([...new Set(statuses)]).toEqual([401]);
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+
+  // An unrelated 200 OK API response must not clear cancelled or reopen the dialog on subsequent 401s.
+  const okAfterCancel = await fetch("/api/health");
+  expect(okAfterCancel.status).toBe(200);
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+  const staggered401 = fetch("/api/config").then((r) => r.status);
+  for (let i = 0; i < 20 && release401.length < 1; i += 1) {
+    await Promise.resolve();
+  }
+  release401.shift()!();
+  expect(await staggered401).toBe(401);
+  expect(promptCalls).toBe(1);
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+
+  // Operator clicks Unlock to reopen the dialog without reloading the page.
+  unsubscribe();
+  reopenAdminTokenRequest();
+  expect(getAdminTokenRequestState()).toEqual({
+    open: true,
+    cancelled: false,
+  });
+  submitAdminToken("recovered-token");
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: false,
+  });
+  const recovered = await fetch("/api/config");
+  expect(recovered.status).toBe(200);
 });
 
 test("data-plane requests never receive the management token or prompt", async () => {
@@ -346,10 +403,10 @@ test("data-plane requests never receive the management token or prompt", async (
     }
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
     return "local-token";
-  };
+  });
   await installMockAuthFetch(stateful);
 
   expect((await fetch("/v1/models")).status).toBe(401);
@@ -363,6 +420,7 @@ test("data-plane requests never receive the management token or prompt", async (
   expect(cross.status).toBe(401);
   expect(seenHeaders).toEqual([null]);
   expect(promptCalls).toBe(beforeCrossPrompts);
+  unsubscribe();
 });
 
 function injectSessionMeta(token: string, csrf: string, origin: string): void {
@@ -433,10 +491,10 @@ test("expired session silently re-bootstraps from the served document without pr
     }
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
     return null;
-  };
+  });
   await installMockAuthFetch(mockFetch);
 
   const res = await fetch("/api/config");
@@ -445,11 +503,12 @@ test("expired session silently re-bootstraps from the served document without pr
   expect(bootstrapFetches).toBe(1);
   expect(seenApiKeys).toEqual(["ocx_session_stale", "ocx_session_fresh"]);
   expect(seenGuiOrigins).toEqual(["http://localhost", "http://localhost"]);
+  unsubscribe();
 });
 
-test("a session minted for another origin is rejected and the prompt fallback stays", async () => {
+test("a session minted for another origin is rejected and the token modal fallback stays", async () => {
   // Non-loopback dashboards never get server-minted sessions; a re-bootstrap document whose
-  // origin does not match must not be trusted, and the operator-only prompt remains.
+  // origin does not match must not be trusted, and the operator-only modal remains.
   let promptCalls = 0;
   const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = input instanceof Request ? input.url : String(input);
@@ -472,22 +531,27 @@ test("a session minted for another origin is rejected and the prompt fallback st
       return new Response("{}", { status: 200 });
     return new Response("unauthorized", { status: 401 });
   }) as typeof fetch;
-  window.prompt = () => {
+  const unsubscribe = bindTokenDialogResponder(() => {
     promptCalls += 1;
     return "manual-admin-token";
-  };
+  });
   await installMockAuthFetch(mockFetch);
 
   const res = await fetch("/api/config");
   expect(res.status).toBe(200);
   expect(promptCalls).toBe(1);
+  unsubscribe();
 });
 
-test("structured OIDC 401 suppresses window.prompt and notifies session-expired listeners", async () => {
+test("structured OIDC 401 suppresses token dialog and notifies session-expired listeners", async () => {
   let promptCalls = 0;
   let notifyCount = 0;
   const unsubscribe = subscribeOidcSessionExpired(() => {
     notifyCount += 1;
+  });
+  const unsubscribeDialog = bindTokenDialogResponder(() => {
+    promptCalls += 1;
+    return "should-never-be-called";
   });
 
   const mockFetch = (async () =>
@@ -500,10 +564,6 @@ test("structured OIDC 401 suppresses window.prompt and notifies session-expired 
       },
       { status: 401 },
     )) as typeof fetch;
-  window.prompt = () => {
-    promptCalls += 1;
-    return "should-never-be-called";
-  };
 
   await installMockAuthFetch(mockFetch);
   const res = await fetch("/api/providers");
@@ -518,4 +578,152 @@ test("structured OIDC 401 suppresses window.prompt and notifies session-expired 
   window.history.replaceState(null, "", "/#providers");
   expect(buildOidcLoginUrl()).toBe("/oauth/login?return_to=%2F%23providers");
   unsubscribe();
+  unsubscribeDialog();
+});
+
+test("manual token recovery settles the original 401 when no dialog listener is installed", async () => {
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/") {
+      return new Response("unauthorized", { status: 401 });
+    }
+    return new Response("unauthorized", { status: 401 });
+  }) as typeof fetch;
+  await installMockAuthFetch(mockFetch);
+
+  const res = await fetch("/api/config");
+  expect(res.status).toBe(401);
+  expect(getAdminTokenRequestState().open).toBe(false);
+});
+
+test("unmount settlement resolves waiters without marking user cancellation", async () => {
+  const mockFetch = (async () =>
+    new Response("unauthorized", { status: 401 })) as typeof fetch;
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    // Listener intentionally does not answer; unmount settlement owns settlement.
+  });
+  await installMockAuthFetch(mockFetch);
+
+  const first = fetch("/api/config");
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (getAdminTokenRequestState().open) break;
+    await Promise.resolve();
+  }
+  expect(getAdminTokenRequestState()).toEqual({ open: true, cancelled: false });
+
+  settleAdminTokenRequestOnUnmount();
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: false,
+  });
+  expect((await first).status).toBe(401);
+
+  const second = fetch("/api/config");
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (getAdminTokenRequestState().open) break;
+    await Promise.resolve();
+  }
+  expect(getAdminTokenRequestState()).toEqual({ open: true, cancelled: false });
+  cancelAdminTokenRequest();
+  expect((await second).status).toBe(401);
+  unsubscribe();
+});
+
+test("test reset notifies current admin-token subscribers before clearing them", () => {
+  const seen: { open: boolean; cancelled: boolean }[] = [];
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    seen.push({ ...getAdminTokenRequestState() });
+  });
+  reopenAdminTokenRequest();
+  expect(seen.at(-1)).toEqual({ open: true, cancelled: false });
+
+  resetApiAuthFetchForTests();
+  expect(seen.at(-1)).toEqual({ open: false, cancelled: false });
+  unsubscribe();
+});
+
+test("unmount settlement preserves an explicit user cancellation", () => {
+  reopenAdminTokenRequest();
+  cancelAdminTokenRequest();
+  settleAdminTokenRequestOnUnmount();
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+});
+
+test("cancelling during session re-bootstrap prevents a late admin-token dialog", async () => {
+  let resolveBootstrap: ((response: Response) => void) | undefined;
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/") {
+      return await new Promise<Response>((resolve) => {
+        resolveBootstrap = resolve;
+      });
+    }
+    return new Response("unauthorized", { status: 401 });
+  }) as typeof fetch;
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    // Listener intentionally does not answer; cancellation owns settlement.
+  });
+  await installMockAuthFetch(mockFetch);
+
+  const pending = fetch("/api/config");
+  for (let attempt = 0; attempt < 10 && !resolveBootstrap; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  expect(resolveBootstrap).toBeDefined();
+
+  cancelAdminTokenRequest();
+  resolveBootstrap!(new Response("unauthorized", { status: 401 }));
+  const res = await pending;
+  expect(res.status).toBe(401);
+  expect(getAdminTokenRequestState().open).toBe(false);
+  unsubscribe();
+});
+
+test("an older successful API response does not clear a newer OIDC expiry signal", async () => {
+  let resolveSlow: ((response: Response) => void) | undefined;
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/api/slow") {
+      return await new Promise<Response>((resolve) => {
+        resolveSlow = resolve;
+      });
+    }
+    if (url.pathname === "/api/expired") {
+      return Response.json(
+        {
+          error: "OIDC session expired",
+          code: "oidc_session_expired",
+          auth: "oidc",
+          loginUrl: "/oauth/login",
+        },
+        { status: 401 },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  await installMockAuthFetch(mockFetch);
+
+  const slow = fetch("/api/slow");
+  const expired = await fetch("/api/expired");
+  expect(expired.status).toBe(401);
+  expect(getOidcSessionExpired().expired).toBe(true);
+
+  resolveSlow!(new Response("{}", { status: 200 }));
+  expect((await slow).status).toBe(200);
+  expect(getOidcSessionExpired()).toEqual({
+    expired: true,
+    loginUrl: "/oauth/login",
+  });
 });

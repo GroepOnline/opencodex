@@ -69,6 +69,18 @@ export const en = {
   "session.expiredBanner":
     "Your ChefGroep Auth session expired. Sign in again to continue.",
   "session.signInAgain": "Sign in again",
+  "session.expiredChip": "Session expired",
+  "session.expiredStatus": "Session expired",
+  "session.expiredAccountMenu": "Session expired — open account menu",
+  "auth.adminDialogTitle": "Admin access required",
+  "auth.adminDialogBody": "Enter your OpenCodex admin token to continue.",
+  "auth.adminTokenLabel": "Admin token",
+  "auth.adminTokenPlaceholder": "Enter admin token",
+  "auth.showToken": "Show token",
+  "auth.hideToken": "Hide token",
+  "auth.unlock": "Unlock",
+  "auth.adminLockedBanner":
+    "Admin access is locked. Enter your admin token to continue.",
   "app.claudeOn": "Claude ON",
   "app.claudeOff": "Claude OFF",
   "theme.label": "Theme",

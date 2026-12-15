@@ -146,6 +146,7 @@ describe("SessionIdentity account menu", () => {
     expect(menu?.textContent).toContain("Ingelogd via Cloudflare Access");
     const signOut = menu?.querySelector('[role="menuitem"]');
     expect(signOut?.textContent).toBe("Uitloggen");
+    expect(signOut?.getAttribute("href")).toBe("/cdn-cgi/access/logout");
     expect(document.activeElement).toBe(signOut);
 
     const next = host.querySelector<HTMLButtonElement>("#next")!;
@@ -153,6 +154,65 @@ describe("SessionIdentity account menu", () => {
     expect(document.activeElement).toBe(next);
     expect(host.querySelector('[role="menu"]')).toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("omits Sign out item when source is none", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity email="operator@example.test" source="none" />
+        </LanguageProvider>,
+      );
+    });
+
+    const trigger = host.querySelector(
+      "button.session-identity-trigger",
+    ) as HTMLButtonElement | null;
+    expect(trigger).not.toBeNull();
+    await act(async () => {
+      trigger?.click();
+    });
+    const menu = host.querySelector('[role="menu"]');
+    expect(menu).not.toBeNull();
+    expect(menu?.textContent).toContain("operator@example.test");
+    expect(menu?.querySelector('[role="menuitem"]')).toBeNull();
+  });
+
+  test("renders expired badge and Sign in again link when session is expired", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity
+            email="operator@example.test"
+            source="oidc"
+            expired
+            signInHref="/oauth/login?return_to=%2F%23providers"
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const trigger = host.querySelector(
+      "button.session-identity-trigger",
+    ) as HTMLButtonElement | null;
+    expect(trigger).not.toBeNull();
+    expect(trigger?.className).toContain("session-identity--expired");
+    expect(trigger?.textContent).toContain("Session expired");
+
+    await act(async () => {
+      trigger?.click();
+    });
+    const menu = host.querySelector('[role="menu"]');
+    expect(menu).not.toBeNull();
+    expect(menu?.textContent).toContain("Session expired");
+    const signIn = menu?.querySelector(
+      'a[role="menuitem"]',
+    ) as HTMLAnchorElement | null;
+    expect(signIn).not.toBeNull();
+    expect(signIn?.getAttribute("href")).toBe(
+      "/oauth/login?return_to=%2F%23providers",
+    );
+    expect(signIn?.textContent).toContain("Sign in again");
   });
 
   test("drops an open menu when the signed-in account changes", async () => {
