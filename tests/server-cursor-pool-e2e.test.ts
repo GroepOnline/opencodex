@@ -269,10 +269,7 @@ describe("server Cursor account pool", () => {
           saveConfig(config(baseUrl));
           const server = startServer(0);
           try {
-            const response = await request(
-              server.url,
-              "cursor-pool-exhausted-cap",
-            );
+            await request(server.url, "cursor-pool-exhausted-cap");
             expect(attempts).toEqual(["Bearer token-a", "Bearer token-b"]);
             const live = loadConfig();
             expect(live.providerCooldowns?.cursor).toBeTruthy();

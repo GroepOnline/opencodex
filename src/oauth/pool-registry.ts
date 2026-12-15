@@ -175,7 +175,12 @@ const ANTHROPIC_ADAPTER: OAuthPoolAdapter = {
   },
   canRefreshAccount: canRefreshAnthropicFromSet,
   isCredentialUsable(account, set, now) {
-    if (account.credential.source !== "local-cli") return true;
+    if (account.credential.source !== "local-cli") {
+      return (
+        Boolean(account.credential.refresh.trim()) ||
+        account.credential.expires > now + OAUTH_POOL_TOKEN_SKEW_MS
+      );
+    }
     if (canRefreshAnthropicFromSet(account, set)) return true;
     return account.credential.expires > now + OAUTH_POOL_TOKEN_SKEW_MS;
   },

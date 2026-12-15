@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "5a35f1f6033b72a42c4bfac4ca874105acf6fd91",
-  "treeSha": "0f64352764fa105e1aca37ed366aa66a70f14772",
+  "headSha": "2fbbe7f8668a9e9a3733279a30b7d706e1ad16f7",
+  "treeSha": "ffbfc468f025793b81106a31b0b18c23caf96c0a",
   "changedFiles": [
     {
       "path": "scripts/bench-oauth-routing.ts",
@@ -51,8 +51,8 @@
     {
       "path": "src/oauth/pool-registry.ts",
       "status": "added",
-      "sha256": "b0e79c418db54c9501ab2930a47267afad01addfe91801e4da1ea8cde4eff73c",
-      "sizeBytes": 16520
+      "sha256": "f383fe25741dccefe92a7d650b2894728f81acf1921f69f6a98395acebd78ae4",
+      "sizeBytes": 16661
     },
     {
       "path": "src/providers/account-runtime.ts",
@@ -93,8 +93,8 @@
     {
       "path": "tests/anthropic-account-pool.test.ts",
       "status": "modified",
-      "sha256": "abcdc029842a88cd312e6fe9f1c70b3c8bbc2b3a33132a10fb1248931fdb93cc",
-      "sizeBytes": 20393
+      "sha256": "f7f594b6c4352b33a2767eb89795951a46d88407f3292c9877effea0ce5d3313",
+      "sizeBytes": 21171
     },
     {
       "path": "tests/availability.test.ts",
@@ -129,8 +129,8 @@
     {
       "path": "tests/server-cursor-pool-e2e.test.ts",
       "status": "modified",
-      "sha256": "dedff657526643a11878a9487374a2dfad2616b6f56dac22505c2c457fe09566",
-      "sizeBytes": 10475
+      "sha256": "63f61d1041771fee7c12df45bb0e67199ae711a315e9eb46649db9db0b998a76",
+      "sizeBytes": 10415
     },
     {
       "path": "tests/server-google-antigravity-pool-e2e.test.ts",

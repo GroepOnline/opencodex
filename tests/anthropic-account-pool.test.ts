@@ -142,6 +142,29 @@ async function seedThreeAccounts() {
 }
 
 describe("anthropic account pool", () => {
+  test("expired non-local-cli accounts without refresh tokens are not eligible", async () => {
+    await saveCredential("anthropic", {
+      access: "expired-access",
+      refresh: "",
+      expires: Date.now() - 1_000,
+      accountId: "uuid-expired",
+      email: "expired@example.test",
+    });
+    await saveCredential("anthropic", {
+      access: "expired-refreshable-access",
+      refresh: "refresh-token",
+      expires: Date.now() - 1_000,
+      accountId: "uuid-refreshable",
+      email: "refreshable@example.test",
+    });
+    const set = getAccountSet("anthropic")!;
+    const refreshable = set.accounts.find(
+      (acc) => acc.credential.accountId === "uuid-refreshable",
+    )!;
+
+    expect(getEligibleOAuthAccounts(PROVIDER)).toEqual([refreshable.id]);
+  });
+
   test("default off always returns the active account", async () => {
     const { aId, bId } = await seedTwoAccounts();
     expect(isOAuthAccountPoolEnabled(PROVIDER, cfg(false))).toBe(false);
