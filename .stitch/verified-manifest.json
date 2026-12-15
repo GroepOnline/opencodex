@@ -2,21 +2,45 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "0d107a5f654c7e8bd897b776546a9d50e8d6c82f",
+  "treeSha": "2919026fe28c951900a937f74debae752cfd53bf",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "f6780962b5e4b745b7382e3c38df69c3c5c5a3d57ff206e44a5c047f4c57f966",
+      "sizeBytes": 21509
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "095a69ebff679f9e6105177923379b2957baae98d3665ae852ece7f81668322b",
+      "sizeBytes": 8554
+    },
+    {
+      "path": "gui/src/i18n/en.ts",
+      "status": "modified",
+      "sha256": "2dbe605b4e3d887002579fda84dfa0127ae38af57d10e5f7a721e9c859814b61",
+      "sizeBytes": 118743
+    },
+    {
+      "path": "gui/src/i18n/nl.ts",
+      "status": "modified",
+      "sha256": "8e8be161da40f5e3f00a5f2c8ebdc93d802e2e1972979b4af74b213c6ab8899f",
+      "sizeBytes": 53482
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "2960495e1b93626c2b26f65183b4b9ced29bf2fa542f1a4bfe8f6e8c6d48c532",
+      "sizeBytes": 109556
+    },
+    {
+      "path": "gui/tests/usage-budgets-panel.test.tsx",
+      "status": "modified",
+      "sha256": "7312a5b13ecc2e152511ff1b47464e2c91afef3de1bdc7b34ba1c29ab1a2a056",
+      "sizeBytes": 17910
     }
   ],
   "proofArtifacts": [],
