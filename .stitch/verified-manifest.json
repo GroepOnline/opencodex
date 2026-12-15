@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "b8cc0fee82f51204fcbd3e1731a21774c4121c2a",
-  "treeSha": "e38c540fa192ee353b37a90a7dada7a4835ba80d",
+  "headSha": "d3f66453e5285725b1478a3b2c875568568df35c",
+  "treeSha": "cf7b2152c7aa01a03a3e85af89f0606cf2ac2dd3",
   "changedFiles": [
     {
       "path": "src/server/index.ts",
@@ -15,8 +15,8 @@
     {
       "path": "tests/usage-budgets.test.ts",
       "status": "modified",
-      "sha256": "d9357d26fc9fcf1646e96acaae20da491ca79f74d4fed695745860161fbba0d2",
-      "sizeBytes": 44997
+      "sha256": "b9b68760d6567f4a743c8e1f6dd0fd31ba9dc6e68938bd018e3cd597aad1f4b6",
+      "sizeBytes": 44981
     },
     {
       "path": "tests/verify-gate-hooks.test.ts",

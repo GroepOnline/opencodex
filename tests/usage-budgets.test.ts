@@ -859,8 +859,8 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       wsUrl.protocol = "ws:";
       ws = new WebSocket(wsUrl.toString());
 
-      const received: Array<Record<string, unknown>> = [];
-      const waiters: Array<() => void> = [];
+      const received: Record<string, unknown>[] = [];
+      const waiters: (() => void)[] = [];
       const notify = () => {
         while (waiters.length > 0) waiters.shift()?.();
       };
@@ -1069,8 +1069,8 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       wsUrl.protocol = "ws:";
       ws = new WebSocket(wsUrl.toString());
 
-      const received: Array<Record<string, unknown>> = [];
-      const waiters: Array<() => void> = [];
+      const received: Record<string, unknown>[] = [];
+      const waiters: (() => void)[] = [];
       const notify = () => {
         while (waiters.length > 0) waiters.shift()?.();
       };
