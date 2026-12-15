@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "480ddbf98716fa1e86afabdc8c621850aaf7fe79",
-  "treeSha": "42031638339fe71ea6424ee780c793cf3e624612",
+  "headSha": "c843ef911d095ba7d519c06e79f92a5ffb3df6c7",
+  "treeSha": "86c6f2c2f79905f82a79e8e534a77a622cc35c7c",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -21,8 +21,8 @@
     {
       "path": "gui/scripts/check-page-reachability.mjs",
       "status": "added",
-      "sha256": "e8adb076eff8188529c88173dfd1e4788b7b300baba29e9dd11121aafaed7bf4",
-      "sizeBytes": 4852
+      "sha256": "abddc4a174ff2edfd26fdc710ece9adbedee47b5a8e1cbf08b53b0fc6f489ade",
+      "sizeBytes": 7242
     },
     {
       "path": "gui/src/log-conversation-id.ts",
@@ -115,6 +115,12 @@
       "sizeBytes": 0
     },
     {
+      "path": "gui/tests/page-reachability.test.ts",
+      "status": "added",
+      "sha256": "38a8dc978468f3694285b0d686ef15666e69bb175c48912bad2d6b3a2263630b",
+      "sizeBytes": 4496
+    },
+    {
       "path": "gui/tests/settings-layout.test.ts",
       "status": "deleted",
       "sha256": null,
@@ -130,62 +136,8 @@
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "gui-check-reachability",
-      "command": "cd gui && bun run check:reachability",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-design-tokens",
-      "command": "cd gui && bun run lint:design-tokens",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-build",
-      "command": "cd gui && bun run build",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "ci-workflows-test",
-      "command": "bun test tests/ci-workflows.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "doctor-gui-if-changed",
-      "command": "bun run doctor:gui:if-changed",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     }
