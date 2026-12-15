@@ -112,6 +112,33 @@ describe("Codex config injection", () => {
     }
   });
 
+  test("CF Access trusted host entries accept URL-style and trailing-dot host spelling", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      process.env.CF_ACCESS_ALLOWED_HOSTS =
+        "https://ocx.chefgroep.online/, fallback.chefgroep.online.";
+      const block = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+      const fallbackBlock = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "fallback.chefgroep.online",
+      );
+
+      for (const value of [block, fallbackBlock]) {
+        expect(value).toContain('"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"');
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
   test("shouldInjectApiAuthHeader follows OPENCODEX_BIND_HOST when config.hostname is unset", () => {
     const previousBindHost = process.env.OPENCODEX_BIND_HOST;
     try {
