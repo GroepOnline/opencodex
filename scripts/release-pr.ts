@@ -23,6 +23,8 @@ interface ReleasePullRequest {
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPOSITORY = "GroepOnline/opencodex";
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Land a mechanical version commit through normal protected-branch admission.
@@ -167,8 +169,63 @@ export async function landReleasePullRequest({
   // Failed attempts leave same-version refs behind. Binding the ref to the
   // verified base lets identical retries be reused without ever overwriting
   // a stale branch created from an older main.
-  const branch = "release/v" + version + "-" + baseSha.slice(0, 12);
+  const baseBoundBranch = "release/v" + version + "-" + baseSha.slice(0, 12);
+  const legacyBranch = "release/v" + version;
+  const releaseBranchPattern = new RegExp(
+    "^release/v" + escapeRegExp(version) + "(?:-[0-9a-f]{12})?$",
+  );
+  const pullsPath = "repos/" + REPOSITORY + "/pulls";
+  const openListed = await api<ReleasePullRequest[]>(
+    pullsPath + "?state=open&base=main&per_page=100",
+  );
+  if (!Array.isArray(openListed) || openListed.length === 100) {
+    throw new Error(
+      "Open release pull-request inventory is ambiguous; refusing automatic selection",
+    );
+  }
+  const sameVersionOpenRefs = [
+    ...new Set(
+      openListed
+        .filter(
+          (value) =>
+            value.state === "open" &&
+            value.head?.repo?.full_name?.toLowerCase() ===
+              REPOSITORY.toLowerCase() &&
+            value.base?.ref === "main" &&
+            value.base?.repo?.full_name?.toLowerCase() ===
+              REPOSITORY.toLowerCase() &&
+            releaseBranchPattern.test(value.head?.ref ?? ""),
+        )
+        .map((value) => value.head.ref),
+    ),
+  ];
+  if (sameVersionOpenRefs.length > 1) {
+    throw new Error(
+      "Ambiguous open release pull requests for version " +
+        version +
+        "; refusing a duplicate release lane",
+    );
+  }
+  const openReleaseRef = sameVersionOpenRefs[0];
+  if (
+    openReleaseRef &&
+    openReleaseRef !== legacyBranch &&
+    openReleaseRef !== baseBoundBranch
+  ) {
+    throw new Error(
+      "Existing open release pull request for version " +
+        version +
+        "; refusing a duplicate release lane",
+    );
+  }
+  const branch = openReleaseRef ?? baseBoundBranch;
   let candidateSha = await remoteHead(branch, true);
+  if (openReleaseRef && !candidateSha) {
+    throw new Error(
+      "Existing open release pull-request branch is missing; it will not be recreated",
+    );
+  }
+
   if (candidateSha) {
     await command([
       "git",
@@ -199,7 +256,6 @@ export async function landReleasePullRequest({
     throw new Error("Release branch moved before pull-request creation");
   }
 
-  const pullsPath = "repos/" + REPOSITORY + "/pulls";
   const listed = await api<ReleasePullRequest[]>(
     pullsPath +
       "?state=all&head=" +

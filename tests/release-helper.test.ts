@@ -235,7 +235,9 @@ if (args[0] === "repo" && args[1] === "view") {
 if (args[0] === "api") {
   const method = args[2];
   const path = args[3];
-  if (method === "GET" && path.includes("?state=all")) {
+  if (method === "GET" && path.includes("?state=open")) {
+    stdout("[]");
+  } else if (method === "GET" && path.includes("?state=all")) {
     stdout(JSON.stringify(state.pr ? [pull()] : []));
   } else if (method === "POST" && path.endsWith("/pulls")) {
     if (process.env.FAKE_DENY_PR_CREATE === "1") {
