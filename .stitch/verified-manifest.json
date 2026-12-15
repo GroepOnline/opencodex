@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "15c52773ae68fa9307a12d52335ccb840f3c700d",
-  "headSha": "cb364031f81d8bc1740f0b93f407cba74aeed700",
-  "treeSha": "f1163f8441d15deaba0741593805a0907ecb9981",
+  "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
+  "headSha": "4f8d65de593b90630fa93691a7b755a8863efe6c",
+  "treeSha": "e2123c3264d97f80d5c4967b91165b8e840d637d",
   "changedFiles": [
     {
       "path": "gui/src/api.ts",
@@ -145,7 +145,14 @@
       "sizeBytes": 108010
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "typecheck",
