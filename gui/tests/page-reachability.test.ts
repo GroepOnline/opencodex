@@ -284,6 +284,24 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).toBe(0);
   });
 
+  it("applies Vite's default node_modules ignore to import.meta.glob", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/**/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/node_modules/pkg/Orphan.tsx",
+        "export default function Orphan() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/node_modules/pkg/Orphan.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
   it("fails closed instead of ignoring import.meta.glob options", () => {
     const fixture = writeFixture([
       [

@@ -374,6 +374,7 @@ function modulesMatchedByImportMetaGlob(glob, sourceModules) {
   const positiveMatches = new Set();
   for (const target of glob.positive) {
     for (const filePath of sourceModules) {
+      if (toPosixPath(filePath).split("/").includes("node_modules")) continue;
       if (target.regex.test(toPosixPath(filePath)))
         positiveMatches.add(filePath);
     }
