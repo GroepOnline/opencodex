@@ -1,0 +1,332 @@
+import { isDeepStrictEqual } from "node:util";
+
+export interface ReleasePrCommandResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface ReleasePrOptions {
+  version: string;
+  releaseSha: string;
+  run: (command: string[], input?: string) => Promise<ReleasePrCommandResult>;
+  waitForCi: (sha: string) => Promise<unknown>;
+}
+
+interface ReleasePullRequest {
+  number: number;
+  state: string;
+  draft: boolean;
+  head: { sha: string; ref: string; repo: { full_name: string } | null };
+  base: { sha: string; ref: string; repo: { full_name: string } | null };
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+const REPOSITORY = "GroepOnline/opencodex";
+
+/**
+ * Land a mechanical version commit through normal protected-branch admission.
+ * The caller has already completed preflight and, for the trusted train,
+ * token-free preparation and pre-push validation. This function never changes
+ * permissions, switches identities, force-pushes, or approves a review.
+ */
+export async function landReleasePullRequest({
+  version,
+  releaseSha,
+  run,
+  waitForCi,
+}: ReleasePrOptions): Promise<string> {
+  if (!SHA.test(releaseSha)) throw new Error("Invalid release commit SHA");
+  if (
+    !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-preview\.(0|[1-9][0-9]*))?$/.test(
+      version,
+    )
+  ) {
+    throw new Error("Invalid release pull-request version");
+  }
+
+  const command = async (args: string[], input?: string): Promise<string> => {
+    const result = await run(args, input);
+    if (result.exitCode !== 0) {
+      throw new Error(
+        "Release pull-request command failed: " + args.slice(0, 3).join(" "),
+      );
+    }
+    return result.stdout.trim();
+  };
+  const api = async <T>(
+    path: string,
+    method = "GET",
+    payload?: Record<string, unknown>,
+  ): Promise<T> => {
+    const args = ["gh", "api", "--method", method, path];
+    if (payload) args.push("--input", "-");
+    const result = await run(
+      args,
+      payload ? JSON.stringify(payload) : undefined,
+    );
+    if (result.exitCode !== 0) {
+      if (method === "POST" && path.endsWith("/pulls")) {
+        throw new Error(
+          "GitHub rejected release pull-request creation. Enterprise, organization, and repository policy must allow the release identity to create pull requests, and the publish job needs pull-requests: write. The isolated version branch is retained for a safe retry. No main push, merge, tag, or publish was attempted; no alternate token or identity will be used.",
+        );
+      }
+      throw new Error(
+        "GitHub rejected release pull-request " +
+          method +
+          "; no permission bypass or alternate identity will be used.",
+      );
+    }
+    return JSON.parse(result.stdout) as T;
+  };
+  const remoteHead = async (
+    branch: string,
+    optional = false,
+  ): Promise<string> => {
+    const text = await command([
+      "git",
+      "ls-remote",
+      "origin",
+      "refs/heads/" + branch,
+    ]);
+    if (!text && optional) return "";
+    const [sha, ref] = text.split(/\s+/);
+    if (!sha || !SHA.test(sha) || ref !== "refs/heads/" + branch) {
+      throw new Error("Could not resolve the exact remote release branch");
+    }
+    return sha;
+  };
+  const parentOf = async (sha: string): Promise<string> => {
+    const parents = (
+      await command(["git", "rev-list", "--parents", "-n", "1", sha])
+    ).split(/\s+/);
+    if (
+      parents.length !== 2 ||
+      parents[0] !== sha ||
+      !SHA.test(parents[1] ?? "")
+    ) {
+      throw new Error("Release bump must have exactly one verified parent");
+    }
+    return parents[1]!;
+  };
+  const treeOf = (sha: string) =>
+    command(["git", "rev-parse", sha + "^{tree}"]);
+  const packageAt = async (sha: string): Promise<Record<string, unknown>> =>
+    JSON.parse(await command(["git", "show", sha + ":package.json"])) as Record<
+      string,
+      unknown
+    >;
+
+  const repository = await command([
+    "gh",
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner",
+    "--jq",
+    ".nameWithOwner",
+  ]);
+  if (repository.toLowerCase() !== REPOSITORY.toLowerCase()) {
+    throw new Error("Release pull requests must target " + REPOSITORY);
+  }
+  const baseSha = await remoteHead("main");
+  if ((await parentOf(releaseSha)) !== baseSha) {
+    throw new Error(
+      "Main moved or the release includes unmerged commits; land source changes before preparing a new version",
+    );
+  }
+  const files = await command([
+    "git",
+    "diff",
+    "--name-only",
+    baseSha,
+    releaseSha,
+  ]);
+  const summary = await command([
+    "git",
+    "diff",
+    "--summary",
+    baseSha,
+    releaseSha,
+  ]);
+  const before = await packageAt(baseSha);
+  const after = await packageAt(releaseSha);
+  if (
+    files !== "package.json" ||
+    summary !== "" ||
+    after.version !== version ||
+    before.version === version ||
+    !isDeepStrictEqual({ ...before, version }, after)
+  ) {
+    throw new Error(
+      "Release pull request must change only the package.json version",
+    );
+  }
+  const expectedTree = await treeOf(releaseSha);
+  if (!SHA.test(expectedTree)) throw new Error("Invalid release tree SHA");
+  const branch = "release/v" + version;
+  let candidateSha = await remoteHead(branch, true);
+  if (candidateSha) {
+    await command([
+      "git",
+      "fetch",
+      "--no-tags",
+      "origin",
+      "refs/heads/" + branch,
+    ]);
+    if (
+      (await parentOf(candidateSha)) !== baseSha ||
+      (await treeOf(candidateSha)) !== expectedTree ||
+      (await packageAt(candidateSha)).version !== version
+    ) {
+      throw new Error(
+        "Existing release branch has different parent, tree, or version; it will not be overwritten",
+      );
+    }
+  } else {
+    await command([
+      "git",
+      "push",
+      "origin",
+      releaseSha + ":refs/heads/" + branch,
+    ]);
+    candidateSha = releaseSha;
+  }
+  if ((await remoteHead(branch)) !== candidateSha) {
+    throw new Error("Release branch moved before pull-request creation");
+  }
+
+  const pullsPath = "repos/" + REPOSITORY + "/pulls";
+  const listed = await api<ReleasePullRequest[]>(
+    pullsPath +
+      "?state=all&head=" +
+      encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
+      "&base=main&per_page=100",
+  );
+  if (!Array.isArray(listed) || listed.length > 1) {
+    throw new Error(
+      "Ambiguous existing release pull requests; refusing automatic selection",
+    );
+  }
+  let pr = listed[0];
+  if (!pr) {
+    pr = await api<ReleasePullRequest>(pullsPath, "POST", {
+      title: "release: v" + version,
+      head: branch,
+      base: "main",
+      draft: false,
+      body: [
+        "## Summary",
+        "",
+        "Prepare version " +
+          version +
+          " as a mechanical package.json-only change on the verified main base " +
+          baseSha +
+          ". Source, permissions, dependencies, and release behavior are unchanged.",
+        "",
+        "## Verification",
+        "",
+        "The release preflight and package-version-only validation completed before this request. Full cross-platform CI will run on the exact topic head, and normal protected-branch rules must permit the merge. The actual merged SHA receives full CI and service lifecycle verification before publication.",
+        "",
+        "## Security",
+        "",
+        "No direct main push, force update, administrative merge, review approval, token fallback, or permission change is performed. Changed branch heads and differing trees stop publication.",
+      ].join("\n"),
+    });
+  }
+  const validatePr = (value: ReleasePullRequest): void => {
+    if (
+      !Number.isSafeInteger(value.number) ||
+      value.number <= 0 ||
+      value.state !== "open" ||
+      value.draft !== false ||
+      value.head?.sha !== candidateSha ||
+      value.head?.ref !== branch ||
+      value.head?.repo?.full_name?.toLowerCase() !== REPOSITORY.toLowerCase() ||
+      value.base?.ref !== "main" ||
+      value.base?.sha !== baseSha ||
+      value.base?.repo?.full_name?.toLowerCase() !== REPOSITORY.toLowerCase()
+    ) {
+      throw new Error(
+        "Release pull-request identity, head, base, or state changed",
+      );
+    }
+  };
+  validatePr(pr);
+
+  // GITHUB_TOKEN-created PRs do not start their own PR workflows. Dispatch
+  // the existing read-only full-platform workflow explicitly on this exact ref.
+  await command(["gh", "workflow", "run", "ci.yml", "--ref", branch]);
+  await waitForCi(candidateSha);
+  pr = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
+  validatePr(pr);
+  if (
+    (await remoteHead(branch)) !== candidateSha ||
+    (await remoteHead("main")) !== baseSha
+  ) {
+    throw new Error(
+      "Release head or main base moved while waiting for branch CI",
+    );
+  }
+
+  const merged = await api<{ merged: boolean; sha?: string }>(
+    pullsPath + "/" + pr.number + "/merge",
+    "PUT",
+    {
+      sha: candidateSha,
+      merge_method: "merge",
+      commit_title: "release: v" + version + " (#" + pr.number + ")",
+      commit_message: [
+        "Mechanical version bump admitted through a normal protected pull request and exact-head CI.",
+        "",
+        "Agent: OpenCodex release helper",
+        "Linear: NONE",
+        "Run-Id: release-" + version + "-" + candidateSha,
+      ].join("\n"),
+    },
+  );
+  if (merged.merged !== true || !merged.sha || !SHA.test(merged.sha)) {
+    throw new Error(
+      "Release pull request was not merged; publication is blocked",
+    );
+  }
+  const mergedSha = merged.sha;
+  await command(["git", "fetch", "--no-tags", "origin", mergedSha]);
+  const parents = (
+    await command(["git", "rev-list", "--parents", "-n", "1", mergedSha])
+  ).split(/\s+/);
+  if (
+    parents.length !== 3 ||
+    parents[0] !== mergedSha ||
+    parents[1] !== baseSha ||
+    parents[2] !== candidateSha ||
+    (await treeOf(mergedSha)) !== expectedTree ||
+    (await packageAt(mergedSha)).version !== version ||
+    (await remoteHead("main")) !== mergedSha
+  ) {
+    throw new Error(
+      "Merged release ancestry, tree, version, or live main does not match the verified candidate",
+    );
+  }
+  if (
+    (await command(["git", "status", "--porcelain"])) !== "" ||
+    (await command(["git", "symbolic-ref", "--quiet", "HEAD"])) !==
+      "refs/heads/main" ||
+    (await command(["git", "rev-parse", "HEAD"])) !== releaseSha
+  ) {
+    throw new Error(
+      "Local release checkout changed while waiting for its pull request",
+    );
+  }
+  // The tree is identical, so only move the owned local ref atomically. Avoid
+  // checkout/merge hooks; the train's fresh publish workspace has no installed
+  // hooks and never installs dependencies while its write token is available.
+  await command([
+    "git",
+    "update-ref",
+    "refs/heads/main",
+    mergedSha,
+    releaseSha,
+  ]);
+  return mergedSha;
+}

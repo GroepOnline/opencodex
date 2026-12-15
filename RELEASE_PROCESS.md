@@ -6,7 +6,10 @@ helper automates the whole path but every step below is also executable by hand.
 ## Prerequisites
 
 - Working tree clean, on `main`.
-- `gh` CLI installed and authenticated.
+- `gh` CLI installed and authenticated with permission to create and merge ordinary pull requests.
+- Enterprise, organization, and repository policy must allow that identity to create pull requests.
+  The automated train uses `GITHUB_TOKEN` with `pull-requests: write` only in its trusted publish job;
+  adding this scope cannot override a provider policy that disables Actions-created pull requests.
 - No earlier version with the same number on npm, on the `v<version>` Git tag, or on GitHub
   Releases — the helper refuses to proceed if any of the three already exists.
 
@@ -29,14 +32,30 @@ The train validates the tag's immutable image digest artifact and independently
 inspects the OCI manifest for both `linux/amd64` and `linux/arm64`. npm alone is
 never sufficient for a successful release.
 
-GITHUB_TOKEN-authored version commits do not trigger push workflows, so the
-train dispatches full CI and service checks explicitly. The separate
-private production deployment remains gated.
+A new version lands through a normal protected pull request from `release/v<version>`.
+`GITHUB_TOKEN`-authored branches and pull requests do not start their own push/PR workflows,
+so the helper dispatches full CI explicitly for the exact topic SHA. It then requests a normal
+merge pinned to that SHA, verifies the actual merge commit, and dispatches full CI and service
+checks again on that merged SHA before publication. The separate private production deployment
+remains gated.
+
+If policy rejects PR creation, the run stops before merge, tags, or publication and retains only
+the isolated mechanical version branch. An authorized owner must resolve the provider policy;
+the helper never requests an administrative permission, changes policy, or switches identities.
+After policy is restored, retry from the unchanged main base: a branch with the exact same parent,
+tree, and package version is reused at its existing SHA, even if a freshly prepared commit has a
+different timestamp. A differing branch or an unexpected closed/draft/foreign PR stops the run.
+An already merged `--resume` candidate does not need to create another PR.
+
+Ordinary releasable main merges continue to trigger the train. The candidate is `next` when the
+package version equals the latest published stable release and `resume` when the package version
+is ahead. A successful source merge therefore does not prove that provider policy permits the
+subsequent automatic version PR or that a package was published.
 
 ## Quick start (recommended)
 
 ```bash
-bun scripts/release.ts 1.0.1                 # bump + push + CI wait + dry-run publish
+bun scripts/release.ts 1.0.1                 # bump + protected PR/merge + full CI + dry-run
 bun scripts/release.ts 1.0.1 --publish       # actually publish
 bun scripts/release.ts watch                 # watch the most recent Release run
 ```
@@ -44,10 +63,14 @@ bun scripts/release.ts watch                 # watch the most recent Release run
 What the helper does:
 
 1. **Preflight** — clean tree, on `main`, version shape and dist-tag valid, npm/tag/Release
-   unused, then local gates: `bun x tsc --noEmit`, `bun test --isolate tests`,
+   unused, then local gates: `bun x tsc --noEmit`, `bun run test`,
    `bun run privacy:scan`.
-2. **Bump** — `npm version <version> --no-git-tag-version`, commit `release: v<version>`, push.
-3. **CI wait** — waits for Cross-platform CI **and** Service lifecycle on the release SHA.
+2. **Bump and admit** — `npm version <version> --no-git-tag-version --ignore-scripts`, commit
+   `release: v<version>` with agent/issue/run trailers, and push only the isolated version branch.
+   Open/reuse the same-repository PR against the exact main base, run full CI on its exact head,
+   and merge through normal protected-branch rules. There is no direct push to `main`.
+3. **CI wait** — verify the resulting merge ancestry, unchanged candidate tree and package version,
+   then wait for Cross-platform CI **and** Service lifecycle on the actual merged SHA.
 4. **Dispatch** — re-verifies the live remote head still equals the release commit (the
    `expected-sha` guard), then dispatches `release.yml` with `dry-run=true` (default) or
    `dry-run=false` with `--publish`.
@@ -58,9 +81,10 @@ A dry run builds + packs the tarball but does **not** publish. Re-run with `--pu
 
 ## Manual dispatch (without the helper)
 
-1. Bump `version` in `package.json` on `main` and push. The release workflow only publishes the
-   exact `GITHUB_SHA` it runs on.
-2. Wait for Cross-platform CI to pass on that commit (`Actions → CI`).
+1. Bump only `version` in `package.json` on a topic branch and land it through a normal protected
+   pull request targeting `main`. The release workflow only publishes the exact `GITHUB_SHA` it runs on.
+2. Dispatch full Cross-platform CI and Service lifecycle on the resulting main commit and wait for
+   both to pass. Use that merged commit, not the pre-merge topic SHA.
 3. Dispatch `Actions → Release` with inputs:
    - `version`: must equal `package.json` version
    - `tag`: `latest` for stable, `preview` for prerelease
