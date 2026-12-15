@@ -12,10 +12,14 @@ import {
 import { clearPoolRotationState } from "../src/codex/pool-rotation";
 import { loadConfig, saveConfig } from "../src/config";
 import {
-  clearCursorAccountPoolState,
-  getCursorAccountHealthSnapshot,
-} from "../src/oauth/cursor-routing";
-import { getAccountSet, saveCredential, setActiveAccount } from "../src/oauth/store";
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+} from "../src/oauth/pool-registry";
+import {
+  getAccountSet,
+  saveCredential,
+  setActiveAccount,
+} from "../src/oauth/store";
 import { getProviderRegistryEntry } from "../src/providers/registry";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
@@ -49,7 +53,10 @@ function endStreamFrame(error?: { code: string; message: string }): Uint8Array {
 }
 
 async function withCursorServer<T>(
-  handler: (stream: http2.ServerHttp2Stream, headers: http2.IncomingHttpHeaders) => void,
+  handler: (
+    stream: http2.ServerHttp2Stream,
+    headers: http2.IncomingHttpHeaders,
+  ) => void,
   run: (baseUrl: string) => Promise<T>,
 ): Promise<T> {
   const server = http2.createServer();
@@ -59,11 +66,12 @@ async function withCursorServer<T>(
     server.listen(0, "127.0.0.1", resolve);
   });
   const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Cursor fixture did not bind");
+  if (!address || typeof address === "string")
+    throw new Error("Cursor fixture did not bind");
   try {
     return await run(`http://127.0.0.1:${address.port}`);
   } finally {
-    await new Promise<void>(resolve => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
 
@@ -95,7 +103,7 @@ async function seedAccounts(): Promise<string[]> {
       email: `${suffix}@example.test`,
     });
   }
-  const ids = getAccountSet(PROVIDER)!.accounts.map(account => account.id);
+  const ids = getAccountSet(PROVIDER)!.accounts.map((account) => account.id);
   await setActiveAccount(PROVIDER, ids[0]!);
   return ids;
 }
@@ -115,7 +123,10 @@ async function request(serverUrl: URL, threadId: string): Promise<Response> {
   });
 }
 
-async function withCursorRegistryBaseUrl<T>(baseUrl: string, run: () => Promise<T>): Promise<T> {
+async function withCursorRegistryBaseUrl<T>(
+  baseUrl: string,
+  run: () => Promise<T>,
+): Promise<T> {
   const entry = getProviderRegistryEntry(PROVIDER);
   if (!entry) throw new Error("Cursor registry entry is missing");
   const original = entry.baseUrl;
@@ -132,13 +143,13 @@ beforeEach(async () => {
   isolatedCodexHome = installIsolatedCodexHome("ocx-cursor-pool-e2e-codex-");
   home = mkdtempSync(join(tmpdir(), "ocx-cursor-pool-e2e-"));
   process.env.OPENCODEX_HOME = home;
-  clearCursorAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   clearPoolRotationState();
   await seedAccounts();
 });
 
 afterEach(() => {
-  clearCursorAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   clearPoolRotationState();
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
@@ -150,118 +161,167 @@ afterEach(() => {
 describe("server Cursor account pool", () => {
   test("RESOURCE_EXHAUSTED rotates before output and succeeds on the second account", async () => {
     const attempts: string[] = [];
-    await withCursorServer((stream, headers) => {
-      const authorization = String(headers.authorization ?? "");
-      attempts.push(authorization);
-      stream.respond({ ":status": 200, "content-type": "application/connect+proto" });
-      if (authorization === "Bearer token-a") {
-        stream.end(endStreamFrame({
-          code: "resource_exhausted",
-          message: "RESOURCE_EXHAUSTED: hard quota exhausted",
-        }));
-        return;
-      }
-      stream.end(Buffer.concat([
-        turnEndedFrame(),
-        endStreamFrame(),
-      ]));
-    }, baseUrl => withCursorRegistryBaseUrl(baseUrl, async () => {
-        saveConfig(config(baseUrl));
-        const server = startServer(0);
-        try {
-          const response = await request(server.url, "cursor-pool-429");
-          expect(response.status).toBe(200);
-          expect(attempts).toEqual(["Bearer token-a", "Bearer token-b"]);
-        } finally {
-          await server.stop(true);
+    await withCursorServer(
+      (stream, headers) => {
+        const authorization = String(headers.authorization ?? "");
+        attempts.push(authorization);
+        stream.respond({
+          ":status": 200,
+          "content-type": "application/connect+proto",
+        });
+        if (authorization === "Bearer token-a") {
+          stream.end(
+            endStreamFrame({
+              code: "resource_exhausted",
+              message: "RESOURCE_EXHAUSTED: hard quota exhausted",
+            }),
+          );
+          return;
         }
-      }));
+        stream.end(Buffer.concat([turnEndedFrame(), endStreamFrame()]));
+      },
+      (baseUrl) =>
+        withCursorRegistryBaseUrl(baseUrl, async () => {
+          saveConfig(config(baseUrl));
+          const server = startServer(0);
+          try {
+            const response = await request(server.url, "cursor-pool-429");
+            expect(response.status).toBe(200);
+            expect(attempts).toEqual(["Bearer token-a", "Bearer token-b"]);
+          } finally {
+            await server.stop(true);
+          }
+        }),
+    );
   });
 
   test("an upstream Retry-After drives the cooldown of the rotated-away account", async () => {
     // Full chain: HTTP/2 `retry-after` response header → transport capture → error event →
     // rotateCursorAccountOnQuota. Without the header the cooldown falls back to the 60s default,
     // so asserting the source proves the interval is not being discarded en route.
-    const [firstId] = getAccountSet(PROVIDER)!.accounts.map(account => account.id);
-    await withCursorServer((stream, headers) => {
-      const authorization = String(headers.authorization ?? "");
-      if (authorization === "Bearer token-a") {
-        stream.respond({ ":status": 200, "content-type": "application/connect+proto", "retry-after": "120" });
-        stream.end(endStreamFrame({
-          code: "resource_exhausted",
-          message: "RESOURCE_EXHAUSTED: hard quota exhausted",
-        }));
-        return;
-      }
-      stream.respond({ ":status": 200, "content-type": "application/connect+proto" });
-      stream.end(Buffer.concat([turnEndedFrame(), endStreamFrame()]));
-    }, baseUrl => withCursorRegistryBaseUrl(baseUrl, async () => {
-        saveConfig(config(baseUrl));
-        const server = startServer(0);
-        try {
-          const response = await request(server.url, "cursor-pool-retry-after");
-          expect(response.status).toBe(200);
-          const snapshot = getCursorAccountHealthSnapshot(firstId!);
-          expect(snapshot?.cooldownSource).toBe("retry-after");
-          expect(snapshot!.cooldownUntil!).toBeGreaterThan(Date.now() + 90_000);
-        } finally {
-          await server.stop(true);
+    const [firstId] = getAccountSet(PROVIDER)!.accounts.map(
+      (account) => account.id,
+    );
+    await withCursorServer(
+      (stream, headers) => {
+        const authorization = String(headers.authorization ?? "");
+        if (authorization === "Bearer token-a") {
+          stream.respond({
+            ":status": 200,
+            "content-type": "application/connect+proto",
+            "retry-after": "120",
+          });
+          stream.end(
+            endStreamFrame({
+              code: "resource_exhausted",
+              message: "RESOURCE_EXHAUSTED: hard quota exhausted",
+            }),
+          );
+          return;
         }
-      }));
+        stream.respond({
+          ":status": 200,
+          "content-type": "application/connect+proto",
+        });
+        stream.end(Buffer.concat([turnEndedFrame(), endStreamFrame()]));
+      },
+      (baseUrl) =>
+        withCursorRegistryBaseUrl(baseUrl, async () => {
+          saveConfig(config(baseUrl));
+          const server = startServer(0);
+          try {
+            const response = await request(
+              server.url,
+              "cursor-pool-retry-after",
+            );
+            expect(response.status).toBe(200);
+            const snapshot = getOAuthAccountHealthSnapshot(PROVIDER, firstId!);
+            expect(snapshot?.cooldownSource).toBe("retry-after");
+            expect(snapshot!.cooldownUntil!).toBeGreaterThan(
+              Date.now() + 90_000,
+            );
+          } finally {
+            await server.stop(true);
+          }
+        }),
+    );
   });
 
   test("exhausted pool records provider cap cooldown with allowPooled", async () => {
     const attempts: string[] = [];
-    await withCursorServer((stream, headers) => {
-      attempts.push(String(headers.authorization ?? ""));
-      stream.respond({ ":status": 200, "content-type": "application/connect+proto" });
-      stream.end(endStreamFrame({
-        code: "resource_exhausted",
-        message: "You have reached your weekly limit. The limit resets in 1d 22h.",
-      }));
-    }, baseUrl => withCursorRegistryBaseUrl(baseUrl, async () => {
-        saveConfig(config(baseUrl));
-        const server = startServer(0);
-        try {
-          const response = await request(server.url, "cursor-pool-exhausted-cap");
-          expect(attempts).toEqual(["Bearer token-a", "Bearer token-b"]);
-          const live = loadConfig();
-          expect(live.providerCooldowns?.cursor).toBeTruthy();
-          expect(live.providers.cursor?.disabled).toBeUndefined();
-        } finally {
-          await server.stop(true);
-        }
-      }));
+    await withCursorServer(
+      (stream, headers) => {
+        attempts.push(String(headers.authorization ?? ""));
+        stream.respond({
+          ":status": 200,
+          "content-type": "application/connect+proto",
+        });
+        stream.end(
+          endStreamFrame({
+            code: "resource_exhausted",
+            message:
+              "You have reached your weekly limit. The limit resets in 1d 22h.",
+          }),
+        );
+      },
+      (baseUrl) =>
+        withCursorRegistryBaseUrl(baseUrl, async () => {
+          saveConfig(config(baseUrl));
+          const server = startServer(0);
+          try {
+            await request(server.url, "cursor-pool-exhausted-cap");
+            expect(attempts).toEqual(["Bearer token-a", "Bearer token-b"]);
+            const live = loadConfig();
+            expect(live.providerCooldowns?.cursor).toBeTruthy();
+            expect(live.providers.cursor?.disabled).toBeUndefined();
+          } finally {
+            await server.stop(true);
+          }
+        }),
+    );
   });
 
   test("EOF and generic 502 errors do not rotate or cool the account", async () => {
-    const [firstId] = getAccountSet(PROVIDER)!.accounts.map(account => account.id);
+    const [firstId] = getAccountSet(PROVIDER)!.accounts.map(
+      (account) => account.id,
+    );
     const attempts: string[] = [];
     let outcome: "eof" | "502" = "eof";
-    await withCursorServer((stream, headers) => {
-      attempts.push(String(headers.authorization ?? ""));
-      stream.respond({ ":status": 200, "content-type": "application/connect+proto" });
-      if (outcome === "eof") {
-        stream.end();
-      } else {
-        stream.end(endStreamFrame({
-          code: "internal",
-          message: "generic upstream error: post-commit 502",
-        }));
-      }
-    }, baseUrl => withCursorRegistryBaseUrl(baseUrl, async () => {
-        saveConfig(config(baseUrl));
-        const server = startServer(0);
-        try {
-          for (outcome of ["eof", "502"]) {
-            attempts.length = 0;
-            await request(server.url, `cursor-pool-${outcome}`);
-            expect(attempts).toEqual(["Bearer token-a"]);
-            expect(getCursorAccountHealthSnapshot(firstId!)).toBeNull();
-          }
-        } finally {
-          await server.stop(true);
+    await withCursorServer(
+      (stream, headers) => {
+        attempts.push(String(headers.authorization ?? ""));
+        stream.respond({
+          ":status": 200,
+          "content-type": "application/connect+proto",
+        });
+        if (outcome === "eof") {
+          stream.end();
+        } else {
+          stream.end(
+            endStreamFrame({
+              code: "internal",
+              message: "generic upstream error: post-commit 502",
+            }),
+          );
         }
-      }));
+      },
+      (baseUrl) =>
+        withCursorRegistryBaseUrl(baseUrl, async () => {
+          saveConfig(config(baseUrl));
+          const server = startServer(0);
+          try {
+            for (outcome of ["eof", "502"]) {
+              attempts.length = 0;
+              await request(server.url, `cursor-pool-${outcome}`);
+              expect(attempts).toEqual(["Bearer token-a"]);
+              expect(
+                getOAuthAccountHealthSnapshot(PROVIDER, firstId!),
+              ).toBeNull();
+            }
+          } finally {
+            await server.stop(true);
+          }
+        }),
+    );
   });
 });

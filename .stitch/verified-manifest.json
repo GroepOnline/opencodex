@@ -2,27 +2,147 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "d3f66453e5285725b1478a3b2c875568568df35c",
-  "treeSha": "cf7b2152c7aa01a03a3e85af89f0606cf2ac2dd3",
+  "baseSha": "4e076b88ca12f429675dc9bdcb47d5cf36fa64c3",
+  "headSha": "e3d5de695e8f68325c1be498abc305fa69e8293b",
+  "treeSha": "5423c47366ed56cc154cb245a39c9b2a4436c47e",
   "changedFiles": [
     {
-      "path": "src/server/index.ts",
+      "path": "scripts/bench-oauth-routing.ts",
       "status": "modified",
-      "sha256": "f7e3b281040d55ef3f4dccbdd998154840db2e7b05f60fb5008e5dd6bb33d91d",
-      "sizeBytes": 79199
+      "sha256": "39435e86a758c27fc8df6dbda6aef853a826a1afb5c1d46af69028ec835ebed4",
+      "sizeBytes": 5902
     },
     {
-      "path": "tests/usage-budgets.test.ts",
+      "path": "src/availability/chain.ts",
       "status": "modified",
-      "sha256": "b9b68760d6567f4a743c8e1f6dd0fd31ba9dc6e68938bd018e3cd597aad1f4b6",
-      "sizeBytes": 44981
+      "sha256": "fa7f2a2ba4911d40c8b8edb4ef2e4656f65c889b9a0702afd1dce837a3bc2549",
+      "sizeBytes": 3826
     },
     {
-      "path": "tests/verify-gate-hooks.test.ts",
+      "path": "src/availability/oauth-pool.ts",
       "status": "modified",
-      "sha256": "85ecc344bec302509c4acea220def3675eeb41ed0de280b52bb0f7e0f66173b8",
-      "sizeBytes": 20436
+      "sha256": "5d43c9f2cefa9a104e900e497c30b2ea4dc97e5f34b7608d78d65e50ecddedb1",
+      "sizeBytes": 6592
+    },
+    {
+      "path": "src/oauth/anthropic-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/cursor-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/google-antigravity-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/health.ts",
+      "status": "modified",
+      "sha256": "ed32d0973b142ab5022710eb7d0fc6484ce9084553af9291cd384f7fd0ccbb51",
+      "sizeBytes": 15540
+    },
+    {
+      "path": "src/oauth/pool-registry.ts",
+      "status": "added",
+      "sha256": "f383fe25741dccefe92a7d650b2894728f81acf1921f69f6a98395acebd78ae4",
+      "sizeBytes": 16661
+    },
+    {
+      "path": "src/providers/account-runtime.ts",
+      "status": "modified",
+      "sha256": "bbfbec77fca13c044e267b56d37274b67c94d0ee15a853d742711c61c9b22b8c",
+      "sizeBytes": 6120
+    },
+    {
+      "path": "src/providers/cap-cooldown.ts",
+      "status": "modified",
+      "sha256": "abd8b08954ce8599c7b81328fe14f6734995c26cb48a941838e1805c6b914e3f",
+      "sizeBytes": 13240
+    },
+    {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "a64c2f1fba477f66dce9babb12ebf297a9440395ee3f556f4dd4bff73297227e",
+      "sizeBytes": 32376
+    },
+    {
+      "path": "src/server/responses/core.ts",
+      "status": "modified",
+      "sha256": "fb3d36837187eaa82ce31fcf263607a91bf8d7df1046adfb38ff9593be0b9d17",
+      "sizeBytes": 148193
+    },
+    {
+      "path": "tests/account-pool-management-api.test.ts",
+      "status": "modified",
+      "sha256": "6975a474a974c4cc81e933364ee3d9496a470902496f68755b3d6eea8fc70887",
+      "sizeBytes": 25662
+    },
+    {
+      "path": "tests/account-runtime.test.ts",
+      "status": "modified",
+      "sha256": "88d0e230992039118261f0dbb243ff2e347024f9355962a1c33e6d12c18c9b17",
+      "sizeBytes": 15317
+    },
+    {
+      "path": "tests/anthropic-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "f7f594b6c4352b33a2767eb89795951a46d88407f3292c9877effea0ce5d3313",
+      "sizeBytes": 21171
+    },
+    {
+      "path": "tests/availability.test.ts",
+      "status": "modified",
+      "sha256": "5331dac55825e1e58057e6872daf6f6c4da43dbf3e1b4e3400ddf1271e3b99ff",
+      "sizeBytes": 42241
+    },
+    {
+      "path": "tests/cursor-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "01b2817c0173d8905bf51a8f2082917414ad54732ceb1f5cc7ee4648f52e4033",
+      "sizeBytes": 6870
+    },
+    {
+      "path": "tests/google-antigravity-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "379fcefb20c1ffe4788ee7a36f6010887d4b58b6119cdbdbd541b2b71eb02cd5",
+      "sizeBytes": 9486
+    },
+    {
+      "path": "tests/oauth-routing-store-cache.test.ts",
+      "status": "modified",
+      "sha256": "77e0921f215dfdc83268830139640608992f0cf6e9811a40aa41972814eaab8b",
+      "sizeBytes": 18944
+    },
+    {
+      "path": "tests/oauth-runtime-persistence.test.ts",
+      "status": "modified",
+      "sha256": "a2392718244a2225d490df56aee3c53b716e8043781ca163a7947eeb7bbfd515",
+      "sizeBytes": 9274
+    },
+    {
+      "path": "tests/server-cursor-pool-e2e.test.ts",
+      "status": "modified",
+      "sha256": "63f61d1041771fee7c12df45bb0e67199ae711a315e9eb46649db9db0b998a76",
+      "sizeBytes": 10415
+    },
+    {
+      "path": "tests/server-google-antigravity-pool-e2e.test.ts",
+      "status": "modified",
+      "sha256": "11d72d546a0cda3aa0c324e48de25ca72ec83901933055b237cddfc360dd3f75",
+      "sizeBytes": 11474
+    },
+    {
+      "path": "tests/server-oauth-runtime-persistence.test.ts",
+      "status": "modified",
+      "sha256": "7645966277a6ce016bddfa0a75a7af83f34a9319ec342399ec48562b23fb27ea",
+      "sizeBytes": 3220
     }
   ],
   "proofArtifacts": [
@@ -35,8 +155,44 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oauth-and-merged-tests",
+      "command": "bun test --isolate tests/oauth-pool-routing.test.ts tests/anthropic-account-pool.test.ts tests/cursor-account-pool.test.ts tests/google-antigravity-account-pool.test.ts tests/account-runtime.test.ts tests/availability.test.ts tests/account-pool-management-api.test.ts tests/server-google-antigravity-pool-e2e.test.ts tests/server-cursor-pool-e2e.test.ts tests/oauth-runtime-persistence.test.ts tests/oauth-routing-store-cache.test.ts tests/server-oauth-runtime-persistence.test.ts tests/usage-budgets.test.ts tests/verify-gate-hooks.test.ts tests/request-decompress.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bench-oauth-routing",
+      "command": "bun scripts/bench-oauth-routing.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
       "exitCode": 0,
       "skipped": 0
     },

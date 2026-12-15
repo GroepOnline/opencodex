@@ -16,9 +16,10 @@ import { saveConfigPreservingClaudeCode } from "../config";
 import type { OcxConfig, ProviderCapCooldown } from "../types";
 import { hasKeyPoolFailover } from "./api-keys";
 import { expireKeyPoolCooldowns } from "./key-failover";
-import { isAnthropicAccountPoolEnabled } from "../oauth/anthropic-routing";
-import { isCursorAccountPoolEnabled } from "../oauth/cursor-routing";
-import { isGoogleAntigravityAccountPoolEnabled } from "../oauth/google-antigravity-routing";
+import {
+  isOAuthAccountPoolEnabled,
+  isOAuthPoolProvider,
+} from "../oauth/pool-registry";
 import { OAUTH_PROVIDERS } from "../oauth";
 
 export type { ProviderCapCooldown };
@@ -33,14 +34,24 @@ const COOLDOWN_EXTEND_TOLERANCE_MS = HOUR_MS;
 const DEFAULT_SWEEP_MS = 60 * 1000;
 
 /** Parse "resets in 1d 22h" / "resets in 2d" / "resets in 3h" style phrases. */
-export function parseResetsInMs(message: string, now = Date.now()): number | undefined {
+export function parseResetsInMs(
+  message: string,
+  now = Date.now(),
+): number | undefined {
   const text = message.replace(/\s+/g, " ");
-  const m = text.match(/resets?\s+in\s+(?:(\d+)\s*d(?:ays?)?)?(?:\s*)?(?:(\d+)\s*h(?:ours?)?)?(?:\s*)?(?:(\d+)\s*m(?:in(?:utes?)?)?)?/i);
+  const m = text.match(
+    /resets?\s+in\s+(?:(\d+)\s*d(?:ays?)?)?(?:\s*)?(?:(\d+)\s*h(?:ours?)?)?(?:\s*)?(?:(\d+)\s*m(?:in(?:utes?)?)?)?/i,
+  );
   if (!m) return undefined;
   const days = Number(m[1] || 0);
   const hours = Number(m[2] || 0);
   const mins = Number(m[3] || 0);
-  if (!Number.isFinite(days) || !Number.isFinite(hours) || !Number.isFinite(mins)) return undefined;
+  if (
+    !Number.isFinite(days) ||
+    !Number.isFinite(hours) ||
+    !Number.isFinite(mins)
+  )
+    return undefined;
   if (days === 0 && hours === 0 && mins === 0) return undefined;
   return now + days * DAY_MS + hours * HOUR_MS + mins * MIN_MS;
 }
@@ -50,23 +61,33 @@ export function parseResetsInMs(message: string, now = Date.now()): number | und
  * or explicit package-expired / out-of-usage phrases. Bare "usage limit" 429s are ignored
  * so temporary rate limits do not auto-disable a provider for 24h.
  */
-export function isHardCapMessage(status: number, upstreamError?: string): boolean {
+export function isHardCapMessage(
+  status: number,
+  upstreamError?: string,
+): boolean {
   if (status !== 429 && status !== 402) return false;
   const text = (upstreamError || "").toLowerCase();
   if (text.includes("inference_cap")) return true;
-  if (text.includes("package has expired") || text.includes("out of usage")) return true;
-  const weekly = text.includes("weekly") && (text.includes("limit") || text.includes("cap"));
+  if (text.includes("package has expired") || text.includes("out of usage"))
+    return true;
+  const weekly =
+    text.includes("weekly") && (text.includes("limit") || text.includes("cap"));
   if (weekly && parseResetsInMs(upstreamError || "") !== undefined) return true;
   return false;
 }
 
 /** Map log labels like `openai-work` back to a config.providers key. */
-export function resolveProviderConfigKey(config: OcxConfig, logProvider: string): string | null {
+export function resolveProviderConfigKey(
+  config: OcxConfig,
+  logProvider: string,
+): string | null {
   if (!logProvider || logProvider === "combo") return null;
   // Own-property only: `providers` is a plain record, so a log label like `constructor` or
   // `toString` would otherwise resolve to an inherited function and be treated as a provider.
   if (Object.hasOwn(config.providers, logProvider)) return logProvider;
-  const names = Object.keys(config.providers).sort((a, b) => b.length - a.length);
+  const names = Object.keys(config.providers).sort(
+    (a, b) => b.length - a.length,
+  );
   for (const name of names) {
     if (logProvider.startsWith(`${name}-`)) return name;
   }
@@ -81,7 +102,12 @@ export function activeProviderCooldowns(
   if (!raw || typeof raw !== "object") return {};
   const out: Record<string, ProviderCapCooldown> = {};
   for (const [name, entry] of Object.entries(raw)) {
-    if (!entry || typeof entry.until !== "number" || !Number.isFinite(entry.until)) continue;
+    if (
+      !entry ||
+      typeof entry.until !== "number" ||
+      !Number.isFinite(entry.until)
+    )
+      continue;
     if (entry.until <= now) continue;
     out[name] = entry;
   }
@@ -92,12 +118,16 @@ export function activeProviderCooldowns(
  * Expire stale cooldowns. Re-enables providers this path auto-disabled when the window ends.
  * Returns true when config was mutated.
  */
-export function expireProviderCooldowns(config: OcxConfig, now = Date.now()): boolean {
+export function expireProviderCooldowns(
+  config: OcxConfig,
+  now = Date.now(),
+): boolean {
   const bag = config.providerCooldowns;
   if (!bag) return false;
   let changed = false;
   for (const [name, entry] of Object.entries(bag)) {
-    if (!entry || typeof entry.until !== "number" || entry.until > now) continue;
+    if (!entry || typeof entry.until !== "number" || entry.until > now)
+      continue;
     delete bag[name];
     changed = true;
     if (entry.disabledProvider && config.providers[name]?.disabled === true) {
@@ -115,7 +145,10 @@ export function expireProviderCooldowns(config: OcxConfig, now = Date.now()): bo
  * sweeps: `expireProviderCooldowns(config) || expireKeyPoolCooldowns(config)`
  * would skip the key-pool bag whenever a provider window already expired.
  */
-export function expireRecordedCooldowns(config: OcxConfig, now = Date.now()): boolean {
+export function expireRecordedCooldowns(
+  config: OcxConfig,
+  now = Date.now(),
+): boolean {
   const expiredProvider = expireProviderCooldowns(config, now);
   const expiredKeys = expireKeyPoolCooldowns(config, now);
   return expiredProvider || expiredKeys;
@@ -129,7 +162,10 @@ export function expireRecordedCooldowns(config: OcxConfig, now = Date.now()): bo
  * flag is a lie: leaving it set lets the expiry sweep silently re-enable a provider the
  * operator deliberately turned off. Returns true when the flag was cleared.
  */
-export function releaseProviderCooldownDisableOwnership(config: OcxConfig, providerName: string): boolean {
+export function releaseProviderCooldownDisableOwnership(
+  config: OcxConfig,
+  providerName: string,
+): boolean {
   const entry = config.providerCooldowns?.[providerName];
   if (!entry || entry.disabledProvider !== true) return false;
   entry.disabledProvider = false;
@@ -145,7 +181,10 @@ export function releaseProviderCooldownDisableOwnership(config: OcxConfig, provi
  * belonged to the old configuration (and its credentials), so it dies with it.
  * Returns true when config was mutated.
  */
-export function clearProviderCapCooldown(config: OcxConfig, providerName: string): boolean {
+export function clearProviderCapCooldown(
+  config: OcxConfig,
+  providerName: string,
+): boolean {
   const bag = config.providerCooldowns;
   if (!bag || !Object.hasOwn(bag, providerName)) return false;
   delete bag[providerName];
@@ -218,11 +257,9 @@ export interface RecordProviderCapCooldownOpts {
  */
 function hasOauthAccountPoolFailover(config: OcxConfig, key: string): boolean {
   // Consult the canonical OAuth registry and actual provider routing before suppressing cooldowns.
-  if (!OAUTH_PROVIDERS[key] || config.providers[key]?.authMode !== "oauth") return false;
-  if (key === "anthropic") return isAnthropicAccountPoolEnabled(config);
-  if (key === "google-antigravity") return isGoogleAntigravityAccountPoolEnabled(config);
-  if (key === "cursor") return isCursorAccountPoolEnabled(config);
-  return false;
+  if (!OAUTH_PROVIDERS[key] || config.providers[key]?.authMode !== "oauth")
+    return false;
+  return isOAuthPoolProvider(key) && isOAuthAccountPoolEnabled(key, config);
 }
 
 /** Record a hard-cap 429/402 onto the live provider config and optionally disable until reset. */
@@ -237,32 +274,38 @@ export function recordProviderCapCooldown(
   if (!key || !isHardCapMessage(status, upstreamError)) return null;
   const pooled = config.providers[key];
   if (
-    pooled
-    && (hasKeyPoolFailover(pooled)
-      || (hasOauthAccountPoolFailover(config, key) && (status === 429 || status === 402)))
-    && opts?.allowPooled !== true
-  ) return null;
+    pooled &&
+    (hasKeyPoolFailover(pooled) ||
+      (hasOauthAccountPoolFailover(config, key) &&
+        (status === 429 || status === 402))) &&
+    opts?.allowPooled !== true
+  )
+    return null;
   const now = opts?.now ?? Date.now();
   const rawMessage = (upstreamError || "Usage limit reached").slice(0, 400);
   const until = parseResetsInMs(rawMessage, now);
-  if (until === undefined && !/inference_cap/i.test(rawMessage)
-    && !/package has expired/i.test(rawMessage)
-    && !/out of usage/i.test(rawMessage)) {
+  if (
+    until === undefined &&
+    !/inference_cap/i.test(rawMessage) &&
+    !/package has expired/i.test(rawMessage) &&
+    !/out of usage/i.test(rawMessage)
+  ) {
     // Weekly phrases without a parseable reset are not strong enough to auto-pause.
     return null;
   }
-  const untilMs = until ?? (now + DAY_MS);
+  const untilMs = until ?? now + DAY_MS;
   const reason = /inference_cap/i.test(rawMessage)
     ? "INFERENCE_CAP_ERROR"
     : /weekly/i.test(rawMessage)
       ? "weekly_usage_limit"
       : "usage_cap";
   // Short GUI-safe summary — avoid echoing long upstream bodies (emails, org ids).
-  const message = reason === "INFERENCE_CAP_ERROR"
-    ? "Weekly inference cap reached."
-    : reason === "weekly_usage_limit"
-      ? "Weekly usage limit reached."
-      : "Usage cap reached.";
+  const message =
+    reason === "INFERENCE_CAP_ERROR"
+      ? "Weekly inference cap reached."
+      : reason === "weekly_usage_limit"
+        ? "Weekly usage limit reached."
+        : "Usage cap reached.";
 
   expireProviderCooldowns(config, now);
   const bag = (config.providerCooldowns ??= {});
@@ -275,10 +318,11 @@ export function recordProviderCapCooldown(
   if (prev && prev.until + COOLDOWN_EXTEND_TOLERANCE_MS >= untilMs) return prev;
 
   const wantDisable = opts?.disable !== false;
-  const didDisable = wantDisable
-    && !!config.providers[key]
-    && config.defaultProvider !== key
-    && config.providers[key].disabled !== true;
+  const didDisable =
+    wantDisable &&
+    !!config.providers[key] &&
+    config.defaultProvider !== key &&
+    config.providers[key].disabled !== true;
 
   if (didDisable) {
     config.providers[key].disabled = true;
@@ -289,12 +333,18 @@ export function recordProviderCapCooldown(
     reason,
     message: `${message} Resets ~${new Date(untilMs).toISOString()}.`,
     source: status === 402 ? "upstream-402" : "upstream-429",
-    disabledProvider: didDisable || (prev?.disabledProvider === true && config.providers[key]?.disabled === true),
+    disabledProvider:
+      didDisable ||
+      (prev?.disabledProvider === true &&
+        config.providers[key]?.disabled === true),
     recordedAt: now,
   };
   bag[key] = entry;
   if (opts?.save !== false) {
-    const save = typeof opts?.save === "function" ? opts.save : saveConfigPreservingClaudeCode;
+    const save =
+      typeof opts?.save === "function"
+        ? opts.save
+        : saveConfigPreservingClaudeCode;
     save(config);
   }
   console.warn(
