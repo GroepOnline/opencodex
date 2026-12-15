@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "29dbc11eb0490eeefb8fae4f4584ddeee977b661",
-  "headSha": "ead456d337f4b1cc13e26b76fa25a94ff348a175",
-  "treeSha": "d53a38de2bbed850b00fb2b5892f005fe1d27eac",
+  "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
+  "headSha": "8108481f0753c6ab405bfa2c44ffe07859e3b7c3",
+  "treeSha": "688a7528fe19cb3d686bb3342aec82fcc3c34043",
   "changedFiles": [
     {
       "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
