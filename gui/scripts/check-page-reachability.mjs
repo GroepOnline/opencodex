@@ -10,12 +10,14 @@ import {
   dirname,
   extname,
   join,
+  posix,
   relative,
   resolve,
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import picomatch from "picomatch";
 import { globSync } from "tinyglobby";
 
 const GUI_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -274,11 +276,38 @@ function walkPageModules(dir, out = []) {
   return out;
 }
 
+function commonBaseForPositiveGlobs(patterns) {
+  const bases = patterns
+    .filter((pattern) => !pattern.startsWith("!"))
+    .map((pattern) => {
+      let { base } = picomatch.scan(pattern);
+      if (posix.basename(base).includes(".")) base = posix.dirname(base);
+      return base;
+    });
+  if (bases.length === 0) return null;
+
+  let commonAncestor = "";
+  const firstSegments = bases[0].split("/");
+  for (let index = 0; index < firstSegments.length; index += 1) {
+    const candidate = firstSegments.slice(0, index + 1).join("/");
+    if (
+      bases.every(
+        (base) => base === candidate || base.startsWith(`${candidate}/`),
+      )
+    ) {
+      commonAncestor = candidate;
+    } else {
+      break;
+    }
+  }
+  return commonAncestor || "/";
+}
+
 function modulesMatchedByImportMetaGlob(glob) {
   return new Set(
     globSync(glob.patterns, {
       absolute: true,
-      cwd: GUI_ROOT,
+      cwd: commonBaseForPositiveGlobs(glob.patterns) ?? GUI_ROOT,
       dot: false,
       expandDirectories: false,
       caseSensitiveMatch: true,

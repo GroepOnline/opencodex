@@ -320,6 +320,28 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).not.toBe(0);
   });
 
+  it("uses Vite's positive-glob common base for the node_modules ignore", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("../../shared/pages/**/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "../shared/pages/node_modules/pkg/N.tsx",
+        'import "../../../../gui/src/pages/Orphan";\nexport default function N() { return null; }\n',
+      ],
+      [
+        "src/pages/Orphan.tsx",
+        "export default function Orphan() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/Orphan.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
   it("fails closed instead of ignoring import.meta.glob options", () => {
     const fixture = writeFixture([
       [
