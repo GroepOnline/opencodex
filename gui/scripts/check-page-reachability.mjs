@@ -90,6 +90,164 @@ function resolveModuleSpecifier(fromFile, specifier) {
   return isCodeModule(resolved) ? resolved : null;
 }
 
+function toPosixPath(filePath) {
+  return filePath.split(sep).join("/");
+}
+
+function escapeRegExp(char) {
+  return char.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
+}
+
+function globSegmentToRegExp(segment) {
+  let source = "";
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index];
+    if (char === "*") {
+      const atSegmentStart = index === 0;
+      while (segment[index + 1] === "*") index += 1;
+      source += atSegmentStart ? "(?!\\.)[^/]*" : "[^/]*";
+    } else if (char === "?") {
+      source += index === 0 ? "(?!\\.)[^/]" : "[^/]";
+    } else {
+      source += escapeRegExp(char);
+    }
+  }
+  return new RegExp(`^${source}$`);
+}
+
+function globPatternToMatcher(pattern) {
+  if (/[{}[\]()]|\\/.test(pattern)) {
+    throw new Error(`unsupported glob syntax in ${pattern}`);
+  }
+  const segments = pattern.split("/").map((segment) => {
+    if (segment === "**") return { globstar: true };
+    return {
+      globstar: false,
+      hiddenBoundary: segment.startsWith("."),
+      regex: globSegmentToRegExp(segment),
+    };
+  });
+
+  function matchSegments(patternIndex, pathIndex, pathSegments) {
+    if (patternIndex === segments.length) {
+      return pathIndex === pathSegments.length;
+    }
+    const segment = segments[patternIndex];
+    if (!segment.globstar) {
+      return (
+        pathIndex < pathSegments.length &&
+        segment.regex.test(pathSegments[pathIndex]) &&
+        matchSegments(patternIndex + 1, pathIndex + 1, pathSegments)
+      );
+    }
+    for (
+      let consumedEnd = pathIndex;
+      consumedEnd <= pathSegments.length;
+      consumedEnd += 1
+    ) {
+      let consumesDotEntry = false;
+      for (let index = pathIndex; index < consumedEnd; index += 1) {
+        if (pathSegments[index].startsWith(".")) {
+          consumesDotEntry = true;
+          break;
+        }
+      }
+      const nextSegment = segments[patternIndex + 1];
+      const zeroWidthHiddenDirectory =
+        consumedEnd === pathIndex &&
+        nextSegment &&
+        !nextSegment.globstar &&
+        nextSegment.hiddenBoundary &&
+        patternIndex + 1 < segments.length - 1;
+      if (
+        !consumesDotEntry &&
+        !zeroWidthHiddenDirectory &&
+        matchSegments(patternIndex + 1, consumedEnd, pathSegments)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return {
+    test(filePath) {
+      return matchSegments(0, 0, filePath.split("/"));
+    },
+  };
+}
+
+function resolveGlobBasePattern(fromFile, pattern) {
+  if (pattern.startsWith("/")) {
+    return resolve(GUI_ROOT, pattern.slice(1));
+  }
+  if (pattern.startsWith(".")) {
+    return resolve(dirname(fromFile), pattern);
+  }
+  throw new Error(
+    `unsupported non-relative import.meta.glob pattern ${pattern}`,
+  );
+}
+
+function extractGlobPatterns(node, sourceFile, filePath) {
+  const firstArgument = node.arguments[0];
+  const rawPatterns = [];
+  if (!firstArgument) return rawPatterns;
+  if (node.arguments.length > 1) {
+    const optionsArgument = node.arguments[1];
+    const position = ts.getLineAndCharacterOfPosition(
+      sourceFile,
+      optionsArgument.getStart(sourceFile),
+    );
+    throw new Error(
+      `Unsupported import.meta.glob options in ${relative(GUI_ROOT, filePath)}:${position.line + 1}:${position.character + 1}`,
+    );
+  }
+  if (ts.isStringLiteralLike(firstArgument)) {
+    rawPatterns.push(firstArgument.text);
+  } else if (
+    ts.isArrayLiteralExpression(firstArgument) &&
+    firstArgument.elements.every((element) => ts.isStringLiteralLike(element))
+  ) {
+    rawPatterns.push(...firstArgument.elements.map((element) => element.text));
+  } else {
+    const position = ts.getLineAndCharacterOfPosition(
+      sourceFile,
+      firstArgument.getStart(sourceFile),
+    );
+    throw new Error(
+      `Unsupported non-literal import.meta.glob pattern in ${relative(GUI_ROOT, filePath)}:${position.line + 1}:${position.character + 1}`,
+    );
+  }
+
+  const positive = [];
+  const negative = [];
+  for (const rawPattern of rawPatterns) {
+    const negated = rawPattern.startsWith("!");
+    const pattern = negated ? rawPattern.slice(1) : rawPattern;
+    const target = {
+      regex: globPatternToMatcher(
+        toPosixPath(resolveGlobBasePattern(filePath, pattern)),
+      ),
+      rawPattern,
+    };
+    if (negated) negative.push(target);
+    else positive.push(target);
+  }
+  return { positive, negative };
+}
+
+function isImportMetaGlobCall(node) {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    node.expression.name.text === "glob" &&
+    ts.isMetaProperty(node.expression.expression) &&
+    node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    node.expression.expression.name.text === "meta"
+  );
+}
+
 function extractSpecifiers(filePath) {
   const sourceText = readFileSync(filePath, "utf8");
   const extension = extname(filePath);
@@ -115,6 +273,7 @@ function extractSpecifiers(filePath) {
     );
   }
   const specifiers = [];
+  const importMetaGlobs = [];
 
   function importHasRuntimeBinding(node) {
     const clause = node.importClause;
@@ -151,6 +310,8 @@ function extractSpecifiers(filePath) {
       exportHasRuntimeBinding(node)
     ) {
       specifiers.push(node.moduleSpecifier.text);
+    } else if (isImportMetaGlobCall(node)) {
+      importMetaGlobs.push(extractGlobPatterns(node, sourceFile, filePath));
     } else if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
@@ -173,7 +334,7 @@ function extractSpecifiers(filePath) {
   }
 
   visit(sourceFile);
-  return specifiers;
+  return { specifiers, importMetaGlobs };
 }
 
 function isNonProductionPageModule(filePath) {
@@ -194,9 +355,40 @@ function walkPageModules(dir, out = []) {
   return out;
 }
 
+function walkSourceModules(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const fullPath = join(dir, name);
+    const stat = statSync(fullPath);
+    if (stat.isDirectory()) {
+      walkSourceModules(fullPath, out);
+    } else if (isCodeModule(fullPath)) {
+      out.push(fullPath);
+    }
+  }
+  return out;
+}
+
+function modulesMatchedByImportMetaGlob(glob, sourceModules) {
+  const positiveMatches = new Set();
+  for (const target of glob.positive) {
+    for (const filePath of sourceModules) {
+      if (target.regex.test(toPosixPath(filePath)))
+        positiveMatches.add(filePath);
+    }
+  }
+  for (const target of glob.negative) {
+    for (const filePath of [...positiveMatches]) {
+      if (target.regex.test(toPosixPath(filePath)))
+        positiveMatches.delete(filePath);
+    }
+  }
+  return positiveMatches;
+}
+
 function collectReachableModules(entryPoints) {
   const visited = new Set();
   const queue = [];
+  const sourceModules = walkSourceModules(SRC_ROOT);
 
   for (const entry of entryPoints) {
     if (!isFile(entry)) {
@@ -212,11 +404,23 @@ function collectReachableModules(entryPoints) {
 
   while (queue.length > 0) {
     const current = queue.shift();
-    for (const specifier of extractSpecifiers(current)) {
+    const references = extractSpecifiers(current);
+    for (const specifier of references.specifiers) {
       const target = resolveModuleSpecifier(current, specifier);
       if (target && !visited.has(target)) {
         visited.add(target);
         queue.push(target);
+      }
+    }
+    for (const glob of references.importMetaGlobs) {
+      for (const target of modulesMatchedByImportMetaGlob(
+        glob,
+        sourceModules,
+      )) {
+        if (!visited.has(target)) {
+          visited.add(target);
+          queue.push(target);
+        }
       }
     }
   }

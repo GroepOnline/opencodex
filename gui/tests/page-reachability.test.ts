@@ -122,6 +122,168 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).not.toBe(0);
   });
 
+  it("counts pages matched by a literal import.meta.glob pattern", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Reachable.tsx",
+        "export default function Reachable() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("honors negative import.meta.glob patterns", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob(["./pages/*.tsx", "!./pages/Excluded.tsx"]);\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Excluded.tsx",
+        "export default function Excluded() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/Excluded.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("does not treat a non-segment globstar as recursive", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/**.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/sub/Nested.tsx",
+        "export default function Nested() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/sub/Nested.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("treats a globstar path segment as recursive", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/**/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/sub/Nested.tsx",
+        "export default function Nested() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("does not match leading-dot files with a wildcard by default", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/.Hidden.tsx",
+        "export default function Hidden() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/.Hidden.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("does not let a zero-width globstar enter an explicit hidden directory", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/**/.hidden/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/.hidden/Inside.tsx",
+        "export default function Inside() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/.hidden/Inside.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("matches an explicit hidden directory after a consumed non-hidden segment", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/**/.hidden/*.tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/sub/.hidden/Inside.tsx",
+        "export default function Inside() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("fails closed instead of ignoring import.meta.glob options", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*.TSX", { caseSensitive: false });\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Reachable.tsx",
+        "export default function Reachable() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("Unsupported import.meta.glob options");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("fails closed on unsupported escaped or extglob syntax", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/@(Reachable).tsx");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Reachable.tsx",
+        "export default function Reachable() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("unsupported glob syntax");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
   it("fails closed on a non-literal dynamic import instead of silently skipping it", () => {
     const fixture = writeFixture([
       ...emptyEntries.slice(1),
