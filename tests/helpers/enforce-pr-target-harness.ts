@@ -303,7 +303,7 @@ function nodeLikeProcess(): Record<string, unknown> {
       GITHUB_ACTOR: "contributor",
       GITHUB_API_URL: "https://api.github.com",
       GITHUB_BASE_REF: "dev",
-      GITHUB_EVENT_NAME: "pull_request_target",
+      GITHUB_EVENT_NAME: "pull_request",
       GITHUB_EVENT_PATH: "/home/runner/work/_temp/_github_workflow/event.json",
       GITHUB_GRAPHQL_URL: "https://api.github.com/graphql",
       GITHUB_HEAD_REF: "feature",
@@ -722,7 +722,7 @@ export async function runEnforcePrTarget(
       organization: undefined,
       installation: undefined,
     };
-    eventName = "pull_request_target";
+    eventName = "pull_request";
     sha = "3f1c0de0a6a4d0a3f9a1b2c3d4e5f60718293a4b";
     ref = "refs/pull/42/merge";
     workflow = "Enforce PR target branch";
