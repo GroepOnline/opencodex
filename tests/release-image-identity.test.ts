@@ -67,6 +67,12 @@ const identity = {
 };
 const bash = Bun.which("bash");
 const python = Bun.which("python3");
+// Hosted Windows can need several seconds merely to start Git Bash/Python under
+// contention. Keep the child timeout below the test timeout so a real hang still
+// returns a diagnosable spawn failure instead of Bun wedging the whole isolate.
+const workflowScriptTimeoutMs = 15_000;
+const workflowTestTimeoutMs = 20_000;
+const workflowRoundTripTimeoutMs = 35_000;
 
 describe("production dispatch gate", () => {
   test.each([
@@ -132,7 +138,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
         ...env,
       },
       encoding: "utf8",
-      timeout: 5000,
+      timeout: workflowScriptTimeoutMs,
     });
     expect(result.error).toBeUndefined();
     expect(result.signal).toBeNull();
@@ -175,7 +181,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
     expect(readFileSync(output, "utf8").replace(/\r\n/g, "\n")).toBe(
       `previous_output=preserved\nimage_digest=${imageDigest}\n`,
     );
-  });
+  }, { timeout: workflowRoundTripTimeoutMs });
 
   test.each(["refs/heads/main", "refs/pull/370/merge"])(
     "non-release ref %s emits no release artifact",
@@ -185,6 +191,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       ).toBe(0);
       expect(existsSync(join(directory, "release-image.json"))).toBe(false);
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each([
@@ -204,6 +211,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       expect(existsSync(join(directory, "release-image.json"))).toBe(false);
       expect(readFileSync(summary, "utf8")).toBe("");
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each([
@@ -225,6 +233,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       );
       expect(readFileSync(output, "utf8")).toBe("");
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each(Object.keys(identity))(
@@ -236,6 +245,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       expect(run(verifyIdentity).status).toBe(1);
       expect(readFileSync(output, "utf8")).toBe("");
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each([
@@ -260,7 +270,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       "release-image digest is missing or invalid",
     );
     expect(readFileSync(output, "utf8")).toBe("");
-  });
+  }, { timeout: workflowTestTimeoutMs });
 
   test.each(["missing", "invalid JSON", "null", "array"])(
     "unreadable artifact (%s) produces no verified output",
@@ -277,6 +287,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       expect(result.status).not.toBe(0);
       expect(readFileSync(output, "utf8")).toBe("");
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each([
@@ -297,6 +308,7 @@ describeUnless(!bash || !python, "release image scripts", () => {
       );
       expect(readFileSync(summary, "utf8")).toBe("");
     },
+    { timeout: workflowTestTimeoutMs },
   );
 
   test.each([0, 1])(
@@ -352,5 +364,6 @@ describeUnless(!bash || !python, "release image scripts", () => {
         expect(acknowledgement).toBe("");
       }
     },
+    { timeout: workflowTestTimeoutMs },
   );
 });
