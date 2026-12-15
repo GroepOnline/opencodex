@@ -1,17 +1,34 @@
 import type { Server } from "bun";
-import { bridgeToResponsesSSE, buildResponseJSON, formatErrorResponse, type ResponsesTerminalStatus } from "../../bridge";
-import { formatPassthroughUpstreamError, relayUnreadPassthroughUpstreamError } from "./passthrough-error";
-import { describeUpstreamConnectFailure } from "./upstream-error";
 import {
-  multiAgentGuidanceEnabled,
-  resolveEnvValue,
-} from "../../config";
+  bridgeToResponsesSSE,
+  buildResponseJSON,
+  formatErrorResponse,
+  type ResponsesTerminalStatus,
+} from "../../bridge";
+import {
+  formatPassthroughUpstreamError,
+  relayUnreadPassthroughUpstreamError,
+} from "./passthrough-error";
+import { describeUpstreamConnectFailure } from "./upstream-error";
+import { multiAgentGuidanceEnabled, resolveEnvValue } from "../../config";
 import { parseRequest } from "../../responses/parser";
-import { buildCompactV1Output, COMPACT_PROMPT, decodeCompactionSummary, extractCompactUserMessages } from "../../responses/compaction";
-import { FORWARD_HEADERS, sanitizeReasoningInputContent } from "../../adapters/openai-responses";
+import {
+  buildCompactV1Output,
+  COMPACT_PROMPT,
+  decodeCompactionSummary,
+  extractCompactUserMessages,
+} from "../../responses/compaction";
+import {
+  FORWARD_HEADERS,
+  sanitizeReasoningInputContent,
+} from "../../adapters/openai-responses";
 import type { AdapterRequest } from "../../adapters/base";
 import { sanitizeCloudflareBlockPayload } from "../../adapters/upstream-http-error";
-import { expandPreviousResponseInput, previousResponseProviderState, rememberResponseState } from "../../responses/state";
+import {
+  expandPreviousResponseInput,
+  previousResponseProviderState,
+  rememberResponseState,
+} from "../../responses/state";
 import { routeModel, type RouteResult } from "../../router";
 import {
   advanceComboAfterFailure,
@@ -58,35 +75,55 @@ import {
 import { injectionDebugLog } from "../../lib/injection-debug-log";
 import { resolveClientRetryAfter } from "../../lib/retry-after";
 import { modelInList, namespacedToolName } from "../../types";
-import type { AdapterEvent, OcxConfig, OcxParsedRequest, OcxProviderConfig, OcxProviderContinuationState, OcxUsage } from "../../types";
+import type {
+  AdapterEvent,
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+  OcxProviderContinuationState,
+  OcxUsage,
+} from "../../types";
 import {
   forceRefreshOAuthAccessSnapshot,
   getOAuthCredentialApiBaseUrl,
   type OAuthAccessSnapshot,
 } from "../../oauth";
 import {
-  ANTHROPIC_POOL_MAX_FAILOVERS_PER_REQUEST,
-  anthropicSessionKeyFromParts,
-  isAnthropicAccountPoolEnabled,
-} from "../../oauth/anthropic-routing";
-import {
-  GOOGLE_ANTIGRAVITY_POOL_MAX_FAILOVERS_PER_REQUEST,
-  googleAntigravitySessionKey,
-  isGoogleAntigravityAccountPoolEnabled,
-} from "../../oauth/google-antigravity-routing";
-import {
-  CURSOR_POOL_MAX_FAILOVERS_PER_REQUEST,
-  cursorSessionKeyFromParts,
-  isCursorAccountPoolEnabled,
-  isCursorPoolRotationError,
-} from "../../oauth/cursor-routing";
+  buildOAuthPoolSessionKey,
+  getOAuthPoolMaxFailoversPerRequest,
+  isOAuthAccountPoolEnabled,
+  isOAuthPoolProvider,
+  isOAuthPoolRotationError,
+} from "../../oauth/pool-registry";
 import { isHardCapMessage } from "../../providers/cap-cooldown";
 import { releaseRequestProviderAccount } from "../../providers/account-runtime";
 import { findKeyPoolEntryId } from "../../providers/api-keys";
-import { buildWebSearchTool, planWebSearch, runWithWebSearch, shouldResolveOpenAiWebSearchSidecar } from "../../web-search";
-import { buildImageTool, buildVideoTool, planImageBridge, planVideoBridge, runWithImageBridge, clampImageMaxRounds, IMAGE_GEN_TOOL_NAME, VIDEO_GEN_TOOL_NAME } from "../../images";
-import { describeImagesInPlace, planVisionSidecar, shouldResolveOpenAiVisionSidecar, stripImagesInPlace } from "../../vision";
-import { createAdapterEventQueue, preflightAdapterEvents } from "../../adapters/run-turn-queue";
+import {
+  buildWebSearchTool,
+  planWebSearch,
+  runWithWebSearch,
+  shouldResolveOpenAiWebSearchSidecar,
+} from "../../web-search";
+import {
+  buildImageTool,
+  buildVideoTool,
+  planImageBridge,
+  planVideoBridge,
+  runWithImageBridge,
+  clampImageMaxRounds,
+  IMAGE_GEN_TOOL_NAME,
+  VIDEO_GEN_TOOL_NAME,
+} from "../../images";
+import {
+  describeImagesInPlace,
+  planVisionSidecar,
+  shouldResolveOpenAiVisionSidecar,
+  stripImagesInPlace,
+} from "../../vision";
+import {
+  createAdapterEventQueue,
+  preflightAdapterEvents,
+} from "../../adapters/run-turn-queue";
 import {
   CodexAccountCooldownError,
   cooldownErrorResponse,
@@ -104,8 +141,15 @@ import {
   recordCodexUpstreamOutcome,
   type CodexUpstreamOutcome,
 } from "../../codex/routing";
-import { codexPaceBeforeSend, configuredCodexPoolSize } from "../../codex/pacer";
-import { fetchWithResetRetry, fetchWithTransientRetry, applyUpstreamRecoveryInit } from "../../lib/upstream-retry";
+import {
+  codexPaceBeforeSend,
+  configuredCodexPoolSize,
+} from "../../codex/pacer";
+import {
+  fetchWithResetRetry,
+  fetchWithTransientRetry,
+  applyUpstreamRecoveryInit,
+} from "../../lib/upstream-retry";
 import {
   createUpstreamAttemptBudget,
   type UpstreamAttemptBudget,
@@ -115,22 +159,44 @@ import {
   upstreamOutcomePolicy,
   type UpstreamRail,
 } from "../../lib/upstream-outcome";
-import { ForwardAdmissionCredentialError, validateForwardAdmissionCredential } from "../auth-cors";
+import {
+  ForwardAdmissionCredentialError,
+  validateForwardAdmissionCredential,
+} from "../auth-cors";
 import { selectCandidateFailResponse } from "./select-http";
-import { listOpenAiForwardSidecarCandidates, resolveFirstUsableOpenAiSidecar, type ResolvedOpenAiForwardSidecar } from "../../providers/openai-sidecar";
+import {
+  listOpenAiForwardSidecarCandidates,
+  resolveFirstUsableOpenAiSidecar,
+  type ResolvedOpenAiForwardSidecar,
+} from "../../providers/openai-sidecar";
 import {
   isCanonicalOpenAiForwardProvider,
   supportsNativeRemoteCompactionV2,
 } from "../../providers/openai-tiers";
 import { slugsEquivalent } from "../../providers/slug-codec";
-import { applyOpenAiVirtualModel, resolveOpenAiCompactModel } from "../../providers/openai-virtual-models";
+import {
+  applyOpenAiVirtualModel,
+  resolveOpenAiCompactModel,
+} from "../../providers/openai-virtual-models";
 import { isUsageDebugEnabled } from "../../usage/debug";
-import { readJsonRequestBody, CompressedBodyTooLargeError, DecompressedBodyTooLargeError, UnsupportedContentEncodingError } from "../request-decompress";
-import { resolveAdapter, resolveWireProtocolOverride } from "../adapter-resolve";
+import {
+  readJsonRequestBody,
+  CompressedBodyTooLargeError,
+  DecompressedBodyTooLargeError,
+  UnsupportedContentEncodingError,
+} from "../request-decompress";
+import {
+  resolveAdapter,
+  resolveWireProtocolOverride,
+} from "../adapter-resolve";
 import { shouldAttemptImageTierRetry } from "../image-retry";
 import { resolveProviderTransport } from "../../providers/xai-transport";
 import type { WsData } from "../ws-bridge";
-import { registerTurn, trackStreamLifetime, unregisterTurn } from "../lifecycle";
+import {
+  registerTurn,
+  trackStreamLifetime,
+  unregisterTurn,
+} from "../lifecycle";
 import { redactSecretString } from "../../lib/redact";
 import {
   readBoundedErrorText,
@@ -188,12 +254,31 @@ import {
   imageGenToolCallAliases,
   restoreImageGenCallsInJson,
 } from "../responses-image-gen-repair";
-import { composeSsePayloadRewrites, relaySseWithPayloadRewrite } from "../sse-payload-rewrite";
-import type { EffectiveSubagentRoster, SpawnAgentSurface } from "../../codex/catalog";
+import {
+  composeSsePayloadRewrites,
+  relaySseWithPayloadRewrite,
+} from "../sse-payload-rewrite";
+import type {
+  EffectiveSubagentRoster,
+  SpawnAgentSurface,
+} from "../../codex/catalog";
 
-import { buildToolBridgeMaps, collabSurface, injectDeveloperMessage, multiAgentGuidanceText } from "./collaboration";
-import { hasUnreadableEncryptedAgentTask, looksLikeBackendCiphertext, sanitizeEncryptedContentInPlace } from "./encrypted-payload";
-import { fetchWithHeaderTimeout, providerFetch, safeHostLabel } from "./fetch-helpers";
+import {
+  buildToolBridgeMaps,
+  collabSurface,
+  injectDeveloperMessage,
+  multiAgentGuidanceText,
+} from "./collaboration";
+import {
+  hasUnreadableEncryptedAgentTask,
+  looksLikeBackendCiphertext,
+  sanitizeEncryptedContentInPlace,
+} from "./encrypted-payload";
+import {
+  fetchWithHeaderTimeout,
+  providerFetch,
+  safeHostLabel,
+} from "./fetch-helpers";
 import { guardTerminalEventStream } from "./terminal-guard";
 
 /**
@@ -233,40 +318,51 @@ export function sidecarOutcomeRecorder(
   threadId?: string | null,
 ): ((outcome: CodexUpstreamOutcome) => void) | undefined {
   return authCtx.kind === "pool" || authCtx.kind === "main-pool"
-    ? outcome => recordCodexUpstreamOutcome(config, authCtx.accountId, outcome, {
-      threadId,
-      probeLeaseId: authCtx.probeLeaseId,
-    })
+    ? (outcome) =>
+        recordCodexUpstreamOutcome(config, authCtx.accountId, outcome, {
+          threadId,
+          probeLeaseId: authCtx.probeLeaseId,
+        })
     : undefined;
 }
 
+export const DEFAULT_SHADOW_SOURCE_MODELS = [
+  "gpt-5.4-mini",
+  "gpt-5.6-luna",
+] as const;
 
-
-export const DEFAULT_SHADOW_SOURCE_MODELS = ["gpt-5.4-mini", "gpt-5.6-luna"] as const;
-
-export function isShadowSourceModel(modelId: string, configured?: unknown): boolean {
+export function isShadowSourceModel(
+  modelId: string,
+  configured?: unknown,
+): boolean {
   if (modelId.includes("/")) return false;
   const configuredStrings = Array.isArray(configured)
-    ? configured.filter((v): v is string => typeof v === "string" && v.trim() !== "")
+    ? configured.filter(
+        (v): v is string => typeof v === "string" && v.trim() !== "",
+      )
     : [];
-  const prefixes = configuredStrings.length > 0 ? configuredStrings : DEFAULT_SHADOW_SOURCE_MODELS;
-  return prefixes.some(prefix => modelId.startsWith(prefix.trim()));
+  const prefixes =
+    configuredStrings.length > 0
+      ? configuredStrings
+      : DEFAULT_SHADOW_SOURCE_MODELS;
+  return prefixes.some((prefix) => modelId.startsWith(prefix.trim()));
 }
-
-
 
 export function codexLogAccountId(authCtx: CodexAuthContext): string | null {
-  return authCtx.kind === "pool" || authCtx.kind === "main-pool" ? authCtx.accountId : null;
+  return authCtx.kind === "pool" || authCtx.kind === "main-pool"
+    ? authCtx.accountId
+    : null;
 }
-
-
 
 export function usesCodexForwardPoolAuth(
   authCtx: CodexAuthContext,
   provider: OcxProviderConfig,
 ): authCtx is Extract<CodexAuthContext, { kind: "pool" | "main-pool" }> {
-  return (authCtx.kind === "pool" || authCtx.kind === "main-pool")
-    && provider.authMode === "forward" && provider.adapter === "openai-responses";
+  return (
+    (authCtx.kind === "pool" || authCtx.kind === "main-pool") &&
+    provider.authMode === "forward" &&
+    provider.adapter === "openai-responses"
+  );
 }
 
 function normalizeCodexUnsupportedModelDetail(value: string): string {
@@ -281,18 +377,24 @@ function isAllowListedCodexAccountModel400(
   if (status !== 400) return false;
   try {
     const payload = JSON.parse(bodyText) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload))
+      return false;
     const detail = (payload as { detail?: unknown }).detail;
     if (typeof detail !== "string") return false;
     const expected = `The '${modelId}' model is not supported when using Codex with a ChatGPT account.`;
-    return normalizeCodexUnsupportedModelDetail(detail)
-      === normalizeCodexUnsupportedModelDetail(expected);
+    return (
+      normalizeCodexUnsupportedModelDetail(detail) ===
+      normalizeCodexUnsupportedModelDetail(expected)
+    );
   } catch {
     return false;
   }
 }
 
-async function peekUpstreamErrorText(response: Response, signal?: AbortSignal): Promise<string | undefined> {
+async function peekUpstreamErrorText(
+  response: Response,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
   try {
     const body = await readBoundedResponseBody(response.clone(), { signal });
     return body.displaySafe ? body.text : undefined;
@@ -309,9 +411,11 @@ async function shouldRetryCodexPoolAccountModel400(
   if (response.status !== 400) return false;
   try {
     const body = await readBoundedResponseBody(response.clone(), { signal });
-    return body.displaySafe
-      && !body.truncated
-      && isAllowListedCodexAccountModel400(response.status, body.text, modelId);
+    return (
+      body.displaySafe &&
+      !body.truncated &&
+      isAllowListedCodexAccountModel400(response.status, body.text, modelId)
+    );
   } catch {
     return false;
   }
@@ -350,22 +454,24 @@ interface CodexPoolAccountRetryArgs {
 
 type CodexPoolAccountRetryResult =
   | {
-    kind: "retried";
-    authCtx: Extract<CodexAuthContext, { kind: "pool" | "main-pool" }>;
-    request: Awaited<ReturnType<ReturnType<typeof resolveAdapter>["buildRequest"]>>;
-    upstreamResponse: Response;
-    selectedForwardHeaders: Headers;
-  }
+      kind: "retried";
+      authCtx: Extract<CodexAuthContext, { kind: "pool" | "main-pool" }>;
+      request: Awaited<
+        ReturnType<ReturnType<typeof resolveAdapter>["buildRequest"]>
+      >;
+      upstreamResponse: Response;
+      selectedForwardHeaders: Headers;
+    }
   | { kind: "no-alternate" }
   | {
-    kind: "transport";
-    error: unknown;
-    authCtx: Extract<CodexAuthContext, { kind: "pool" | "main-pool" }>;
-  }
+      kind: "transport";
+      error: unknown;
+      authCtx: Extract<CodexAuthContext, { kind: "pool" | "main-pool" }>;
+    }
   | {
-    kind: "build-request-failed";
-    response: Response;
-  };
+      kind: "build-request-failed";
+      response: Response;
+    };
 
 /**
  * One bounded alternate-account retry for Codex pool auth. Used for allow-listed
@@ -375,8 +481,19 @@ async function retryCodexPoolOnAlternateAccount(
   args: CodexPoolAccountRetryArgs,
 ): Promise<CodexPoolAccountRetryResult> {
   const {
-    req, config, route, parsed, logCtx, options, firstAuthCtx, firstResponse,
-    outcomeStatus, upstream, connectMs, passthroughEstimate, stream,
+    req,
+    config,
+    route,
+    parsed,
+    logCtx,
+    options,
+    firstAuthCtx,
+    firstResponse,
+    outcomeStatus,
+    upstream,
+    connectMs,
+    passthroughEstimate,
+    stream,
   } = args;
   if (options.attemptBudget?.remaining === 0) return { kind: "no-alternate" };
   const hop = await resolveCodexPoolOutcome({
@@ -394,14 +511,23 @@ async function retryCodexPoolOnAlternateAccount(
   const retryHeaders = hop.headers;
   const retryProvider = hop.provider;
   const retryAdapter = resolveAdapter(
-    resolveWireProtocolOverride(route.providerName, route.modelId, retryProvider),
+    resolveWireProtocolOverride(
+      route.providerName,
+      route.modelId,
+      retryProvider,
+    ),
     config.cacheRetention,
   );
   let request;
   try {
-    request = await retryAdapter.buildRequest(parsed, { headers: retryHeaders });
+    request = await retryAdapter.buildRequest(parsed, {
+      headers: retryHeaders,
+    });
   } catch (err) {
-    return { kind: "build-request-failed", response: resolveAdapterBuildRequestError(err, options.abortSignal) };
+    return {
+      kind: "build-request-failed",
+      response: resolveAdapterBuildRequestError(err, options.abortSignal),
+    };
   }
   recordAdapterRequestMetadata(logCtx, request);
 
@@ -444,8 +570,6 @@ async function retryCodexPoolOnAlternateAccount(
   }
 }
 
-
-
 export function codexForwardTerminalOutcomeRecorder(
   config: OcxConfig,
   authCtx: CodexAuthContext,
@@ -453,7 +577,9 @@ export function codexForwardTerminalOutcomeRecorder(
   modelId?: string,
   logCtx?: RequestLogContext,
   threadId?: string | null,
-): ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void) | undefined {
+):
+  | ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void)
+  | undefined {
   if (!usesCodexForwardPoolAuth(authCtx, provider)) return undefined;
   return (status, httpStatusOverride) => {
     if (status === "incomplete") {
@@ -477,9 +603,10 @@ export function codexForwardTerminalOutcomeRecorder(
     // httpStatusOverride: the combo WS path inspects SSE payloads into the parent
     // logCtx, but this recorder closes over the child logCtx. The caller passes
     // the parent's terminalHttpStatus so the semantic status is not lost.
-    const outcome = status === "completed"
-      ? 200
-      : (httpStatusOverride ?? logCtx?.terminalHttpStatus ?? 502);
+    const outcome =
+      status === "completed"
+        ? 200
+        : (httpStatusOverride ?? logCtx?.terminalHttpStatus ?? 502);
     recordCodexUpstreamOutcome(config, authCtx.accountId, outcome, {
       threadId,
       modelId,
@@ -489,20 +616,24 @@ export function codexForwardTerminalOutcomeRecorder(
   };
 }
 
-
-
-export function decodeRequestErrorResponse(err: unknown, label: string): Response {
+export function decodeRequestErrorResponse(
+  err: unknown,
+  label: string,
+): Response {
   if (err instanceof UnsupportedContentEncodingError) {
     return formatErrorResponse(415, "invalid_request_error", err.message);
   }
-  if (err instanceof DecompressedBodyTooLargeError || err instanceof CompressedBodyTooLargeError) {
+  if (
+    err instanceof DecompressedBodyTooLargeError ||
+    err instanceof CompressedBodyTooLargeError
+  ) {
     return formatErrorResponse(413, "invalid_request_error", err.message);
   }
-  console.warn(`[${label}] request body decode/parse failed: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`);
+  console.warn(
+    `[${label}] request body decode/parse failed: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`,
+  );
   return formatErrorResponse(400, "invalid_request_error", "Invalid JSON body");
 }
-
-
 
 export function comboUnavailableResponse(message: string): Response {
   return new Response(
@@ -512,8 +643,6 @@ export function comboUnavailableResponse(message: string): Response {
     { status: 503, headers: { "Content-Type": "application/json" } },
   );
 }
-
-
 
 export interface ConsumedComboFailure {
   response: Response;
@@ -526,8 +655,6 @@ export interface ConsumedComboFailure {
   usage?: OcxUsage;
 }
 
-
-
 export interface HandleResponsesOptions {
   forceEmptyResponseId?: boolean;
   abortSignal?: AbortSignal;
@@ -535,7 +662,11 @@ export interface HandleResponsesOptions {
   onFirstOutput?: () => void;
   onCodexAuthContextResolved?: (context: CodexAuthContext | undefined) => void;
   recordTerminalOutcomes?: boolean;
-  setTerminalOutcomeRecorder?: (recorder: ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void) | undefined) => void;
+  setTerminalOutcomeRecorder?: (
+    recorder:
+      | ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void)
+      | undefined,
+  ) => void;
   onNativePassthroughTerminal?: (status: ResponsesTerminalStatus) => void;
   onNativePassthroughCancel?: () => void;
   /**
@@ -570,29 +701,34 @@ export interface HandleResponsesOptions {
   onComboTargetSelected?: (route: RouteResult, headers: Headers) => void;
 }
 
-
-
 export function clientCancelledResponse(): Response {
-  return formatErrorResponse(499, "client_cancelled", "Client cancelled request");
+  return formatErrorResponse(
+    499,
+    "client_cancelled",
+    "Client cancelled request",
+  );
 }
 
 const ADAPTER_MISSING_CREDENTIAL_MESSAGE =
   /requires a non-empty credential|requires a non-empty api\s*key|requires a non-empty apikey|\boauth token missing\b|\btoken missing\b|requires a Cursor access token|auth is required but unavailable/i;
 
-function isAdapterMissingCredentialError(err: unknown, message: string): boolean {
+function isAdapterMissingCredentialError(
+  err: unknown,
+  message: string,
+): boolean {
   if (
-    err instanceof CodexAuthContextError
-    || err instanceof CodexPoolAuthenticationError
-    || err instanceof CodexDirectAuthenticationError
-    || err instanceof ForwardAdmissionCredentialError
+    err instanceof CodexAuthContextError ||
+    err instanceof CodexPoolAuthenticationError ||
+    err instanceof CodexDirectAuthenticationError ||
+    err instanceof ForwardAdmissionCredentialError
   ) {
     return true;
   }
   if (
-    typeof err === "object"
-    && err !== null
-    && "code" in err
-    && (err as { code?: unknown }).code === "cursor_missing_credential"
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "cursor_missing_credential"
   ) {
     return true;
   }
@@ -604,13 +740,18 @@ function classifyAdapterBuildRequestError(
   abortSignal?: AbortSignal,
 ): { status: number; errorType: string; message: string } {
   if (
-    abortSignal?.aborted
-    || (err instanceof Error && err.name === "AbortError")
+    abortSignal?.aborted ||
+    (err instanceof Error && err.name === "AbortError")
   ) {
-    return { status: 499, errorType: "client_cancelled", message: "Client cancelled request" };
+    return {
+      status: 499,
+      errorType: "client_cancelled",
+      message: "Client cancelled request",
+    };
   }
-  const message = redactSecretString(err instanceof Error ? err.message : String(err))
-    .replace(/(https?:\/\/)[^/\s"'@]*@/g, "$1<redacted>@");
+  const message = redactSecretString(
+    err instanceof Error ? err.message : String(err),
+  ).replace(/(https?:\/\/)[^/\s"'@]*@/g, "$1<redacted>@");
   const missingCred = isAdapterMissingCredentialError(err, message);
   return {
     status: missingCred ? 401 : 500,
@@ -630,20 +771,25 @@ export function adapterBuildRequestError(err: unknown): Response {
 }
 
 /** Maps buildRequest throws to JSON responses; honors client abort as 499. */
-export function resolveAdapterBuildRequestError(err: unknown, abortSignal?: AbortSignal): Response {
-  const { status, errorType, message } = classifyAdapterBuildRequestError(err, abortSignal);
+export function resolveAdapterBuildRequestError(
+  err: unknown,
+  abortSignal?: AbortSignal,
+): Response {
+  const { status, errorType, message } = classifyAdapterBuildRequestError(
+    err,
+    abortSignal,
+  );
   return formatErrorResponse(status, errorType, message);
 }
 
-
-
-export function sanitizedRetryAfter(value: string | null, now: number): string | undefined {
+export function sanitizedRetryAfter(
+  value: string | null,
+  now: number,
+): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed || trimmed.length > 128) return undefined;
   return parseRetryAfterMs(trimmed, now) !== undefined ? trimmed : undefined;
 }
-
-
 
 export async function consumeComboFailure(
   response: Response,
@@ -660,12 +806,20 @@ export async function consumeComboFailure(
     if (body.displaySafe) {
       // Cloudflare edge HTML must not become the first 500 chars of a
       // client-facing "Provider error 403: …" message.
-      const safeText = redactSecretString(sanitizeCloudflareBlockPayload(body.text, response.status)).slice(0, 500);
+      const safeText = redactSecretString(
+        sanitizeCloudflareBlockPayload(body.text, response.status),
+      ).slice(0, 500);
       if (safeText) classificationText = safeText;
       try {
-        const parsed = JSON.parse(body.text) as { error?: { code?: unknown } | string };
-        const nested = typeof parsed?.error === "object" && parsed.error ? parsed.error.code : undefined;
-        if (typeof nested === "string" && nested.length > 0) upstreamCode = nested;
+        const parsed = JSON.parse(body.text) as {
+          error?: { code?: unknown } | string;
+        };
+        const nested =
+          typeof parsed?.error === "object" && parsed.error
+            ? parsed.error.code
+            : undefined;
+        if (typeof nested === "string" && nested.length > 0)
+          upstreamCode = nested;
       } catch {
         /* non-JSON upstream body — message-only classification */
       }
@@ -674,9 +828,10 @@ export async function consumeComboFailure(
     if (signal?.aborted) throw error;
     classificationText = fallback;
   }
-  const message = classificationText === fallback
-    ? fallback
-    : `${fallback}: ${classificationText}`;
+  const message =
+    classificationText === fallback
+      ? fallback
+      : `${fallback}: ${classificationText}`;
   const upstreamRetryAfter = response.headers.get("retry-after");
   // Client response may get the synthetic "2" fallback; cooldown metadata must not —
   // otherwise coolComboTarget treats it as a 2s cooldown instead of the 60s default.
@@ -696,41 +851,44 @@ export async function consumeComboFailure(
   return {
     response: formatErrorResponse(response.status, "upstream_error", message, {
       ...(upstreamCode !== undefined ? { code: upstreamCode } : {}),
-      ...(clientRetryAfter !== undefined ? { retryAfter: clientRetryAfter } : {}),
+      ...(clientRetryAfter !== undefined
+        ? { retryAfter: clientRetryAfter }
+        : {}),
     }),
     classificationText,
     ...(upstreamCode !== undefined ? { upstreamCode } : {}),
-    ...(cooldownRetryAfter !== undefined ? { retryAfter: cooldownRetryAfter } : {}),
+    ...(cooldownRetryAfter !== undefined
+      ? { retryAfter: cooldownRetryAfter }
+      : {}),
     ...(usage ? { usage } : {}),
   };
 }
-
-
 
 export function usageFromComboFailureText(text: string): OcxUsage | undefined {
   try {
     const payload = JSON.parse(text) as Record<string, unknown>;
     const nested = payload.response;
-    const source = nested && typeof nested === "object" && !Array.isArray(nested)
-      ? nested as Record<string, unknown>
-      : payload;
+    const source =
+      nested && typeof nested === "object" && !Array.isArray(nested)
+        ? (nested as Record<string, unknown>)
+        : payload;
     return usageFromResponsesPayload(source.usage);
   } catch {
     return undefined;
   }
 }
 
-
-
-export function createChildPassthroughCallbackGate(options: HandleResponsesOptions) {
+export function createChildPassthroughCallbackGate(
+  options: HandleResponsesOptions,
+) {
   type Pending =
-    | { kind: "terminal"; status: ResponsesTerminalStatus }
-    | { kind: "cancel" };
+    { kind: "terminal"; status: ResponsesTerminalStatus } | { kind: "cancel" };
   let state: "pending" | "committed" | "discarded" = "pending";
   let pending: Pending | undefined;
   let accepted = false;
   const publish = (value: Pending): void => {
-    if (value.kind === "terminal") options.onNativePassthroughTerminal?.(value.status);
+    if (value.kind === "terminal")
+      options.onNativePassthroughTerminal?.(value.status);
     else options.onNativePassthroughCancel?.();
   };
   const receive = (value: Pending): void => {
@@ -740,7 +898,8 @@ export function createChildPassthroughCallbackGate(options: HandleResponsesOptio
     pending ??= value;
   };
   return {
-    onTerminal: (status: ResponsesTerminalStatus) => receive({ kind: "terminal", status }),
+    onTerminal: (status: ResponsesTerminalStatus) =>
+      receive({ kind: "terminal", status }),
     onCancel: () => receive({ kind: "cancel" }),
     commit: () => {
       if (state !== "pending") return;
@@ -754,8 +913,6 @@ export function createChildPassthroughCallbackGate(options: HandleResponsesOptio
     },
   };
 }
-
-
 
 export function buildComboChildHeaders(parentHeaders: HeadersInit): Headers {
   const childHeaders = new Headers(parentHeaders);
@@ -804,12 +961,19 @@ async function applyFinalRouteRequestNormalization(args: {
   }
   // Settle the wire once so logging, fast-mode, auth, and sidecars read the adapter
   // this request will actually use (#404).
-  route.provider = resolveWireProtocolOverride(route.providerName, route.modelId, route.provider);
+  route.provider = resolveWireProtocolOverride(
+    route.providerName,
+    route.modelId,
+    route.provider,
+  );
   // Claude Messages is translated into a public Responses body before routing. The
   // canonical ChatGPT backend has a stricter private allowlist, so remove the same
   // sampling fields the direct Claude preflight strips — but only after the combo
   // has selected its final backend.
-  if (logCtx.surface === "claude" && isCanonicalOpenAiForwardProvider(route.provider)) {
+  if (
+    logCtx.surface === "claude" &&
+    isCanonicalOpenAiForwardProvider(route.provider)
+  ) {
     const raw = parsed._rawBody as Record<string, unknown> | undefined;
     if (raw) {
       delete raw.max_output_tokens;
@@ -837,10 +1001,14 @@ async function applyFinalRouteRequestNormalization(args: {
   applyOpenAiVirtualModel(parsed, route, logCtx);
 
   // Fast mode override for OpenAI-routed models.
-  if (config.fastMode !== undefined && route.provider.adapter === "openai-responses") {
+  if (
+    config.fastMode !== undefined &&
+    route.provider.adapter === "openai-responses"
+  ) {
     const tier = config.fastMode ? "priority" : undefined;
     if (parsed._rawBody && typeof parsed._rawBody === "object") {
-      if (tier) (parsed._rawBody as Record<string, unknown>).service_tier = tier;
+      if (tier)
+        (parsed._rawBody as Record<string, unknown>).service_tier = tier;
       else delete (parsed._rawBody as Record<string, unknown>).service_tier;
     }
     parsed.options.serviceTier = tier;
@@ -858,32 +1026,60 @@ async function applyFinalRouteRequestNormalization(args: {
     if (guidance) {
       injectDeveloperMessage(parsed, guidance);
       if (isInjectionDebugEnabled()) {
-        injectionDebugLog(`[opencodex] ${route.modelId}: multi-agent guidance injected (surface=${collabSurface(parsed)}, guidanceEnabled=${multiAgentGuidanceEnabled(config)}, ${guidance.length} chars)`);
+        injectionDebugLog(
+          `[opencodex] ${route.modelId}: multi-agent guidance injected (surface=${collabSurface(parsed)}, guidanceEnabled=${multiAgentGuidanceEnabled(config)}, ${guidance.length} chars)`,
+        );
       }
     } else if (isInjectionDebugEnabled() && collabSurface(parsed) !== null) {
-      injectionDebugLog(`[opencodex] ${route.modelId}: collab surface=${collabSurface(parsed)}, guidance silent (effort=${parsed.options.reasoning ?? "unset"}, injectionModel=${config.injectionModel ?? "unset"})`);
+      injectionDebugLog(
+        `[opencodex] ${route.modelId}: collab surface=${collabSurface(parsed)}, guidance silent (effort=${parsed.options.reasoning ?? "unset"}, injectionModel=${config.injectionModel ?? "unset"})`,
+      );
     }
   }
 
   {
-    const { applyEffortCap, effortCapAppliesTo, supportedLadderFor } = await import("../effort-policy");
+    const { applyEffortCap, effortCapAppliesTo, supportedLadderFor } =
+      await import("../effort-policy");
     const surface = collabSurface(parsed);
-    if (effortCapAppliesTo(surface, req.headers, config, parsed._compactionRequest === true)) {
-      const capped = applyEffortCap(parsed, req.headers, config, supportedLadderFor(route));
+    if (
+      effortCapAppliesTo(
+        surface,
+        req.headers,
+        config,
+        parsed._compactionRequest === true,
+      )
+    ) {
+      const capped = applyEffortCap(
+        parsed,
+        req.headers,
+        config,
+        supportedLadderFor(route),
+      );
       if (capped) {
         logCtx.requestedEffort = `${capped.from}->${capped.to}`;
         if (isInjectionDebugEnabled()) {
-          injectionDebugLog(`[opencodex] ${route.modelId}: effort cap applied (${capped.from} -> ${capped.to}, ${capped.subagent ? "sub-agent" : "main"} turn)`);
+          injectionDebugLog(
+            `[opencodex] ${route.modelId}: effort cap applied (${capped.from} -> ${capped.to}, ${capped.subagent ? "sub-agent" : "main"} turn)`,
+          );
         }
       }
-    } else if (isInjectionDebugEnabled() && (config.effortCap || config.subagentEffortCap)) {
-      injectionDebugLog(`[opencodex] ${route.modelId}: effort cap skipped (surface=${surface ?? "none"}, v2 feature only)`);
+    } else if (
+      isInjectionDebugEnabled() &&
+      (config.effortCap || config.subagentEffortCap)
+    ) {
+      injectionDebugLog(
+        `[opencodex] ${route.modelId}: effort cap skipped (surface=${surface ?? "none"}, v2 feature only)`,
+      );
     }
   }
 
   {
     const ladder = supportedLadderFor(route);
-    if (ladder !== undefined && ladder.length === 0 && parsed.options.reasoning !== undefined) {
+    if (
+      ladder !== undefined &&
+      ladder.length === 0 &&
+      parsed.options.reasoning !== undefined
+    ) {
       delete parsed.options.reasoning;
       const raw = parsed._rawBody as Record<string, unknown> | undefined;
       if (raw) delete raw.reasoning;
@@ -891,14 +1087,21 @@ async function applyFinalRouteRequestNormalization(args: {
   }
 
   {
-    const { nativeEffortClamp, shouldApplyNativeEffortClamp } = await import("../../codex/catalog");
-    const clamped = shouldApplyNativeEffortClamp(route.providerName, route.provider, finalSelectedModelId)
+    const { nativeEffortClamp, shouldApplyNativeEffortClamp } =
+      await import("../../codex/catalog");
+    const clamped = shouldApplyNativeEffortClamp(
+      route.providerName,
+      route.provider,
+      finalSelectedModelId,
+    )
       ? nativeEffortClamp(route.modelId, parsed.options.reasoning)
       : null;
     if (clamped) {
       parsed.options.reasoning = clamped;
-      const raw = parsed._rawBody as { reasoning?: { effort?: string } } | undefined;
-      if (raw?.reasoning && typeof raw.reasoning === "object") raw.reasoning.effort = clamped;
+      const raw = parsed._rawBody as
+        { reasoning?: { effort?: string } } | undefined;
+      if (raw?.reasoning && typeof raw.reasoning === "object")
+        raw.reasoning.effort = clamped;
       logCtx.requestedEffort = `${logCtx.requestedEffort ?? "max"}->${clamped}`;
     }
   }
@@ -931,9 +1134,10 @@ function acquireComboTargetWithFamilyAdmission(args: {
     selected = pickComboTarget(config, comboId, {
       exclude: selected.attempted,
       rotateOnPick,
-      eligible: target => payloadEligible(target)
-        && !isComboTargetInCooldown(comboId, target, now)
-        && !isProviderFamilyCooling(config, target.provider, now),
+      eligible: (target) =>
+        payloadEligible(target) &&
+        !isComboTargetInCooldown(comboId, target, now) &&
+        !isProviderFamilyCooling(config, target.provider, now),
     });
   }
   return null;
@@ -947,21 +1151,27 @@ export async function handleComboResponses(
   logCtx: RequestLogContext,
   options: HandleResponsesOptions,
 ): Promise<Response> {
-  const requestedModel = typeof (rawBody as { model?: unknown } | null)?.model === "string"
-    ? (rawBody as { model: string }).model
-    : `combo/${comboId}`;
+  const requestedModel =
+    typeof (rawBody as { model?: unknown } | null)?.model === "string"
+      ? (rawBody as { model: string }).model
+      : `combo/${comboId}`;
   // A per-provider fallback chain runs on this same hop loop but is not a combo the user
   // configured: the log row must keep the winning target's own provider/model rather than
   // collapsing into a synthetic `combo` row nothing in the GUI can open.
-  const providerFallbackChain = options.providerFallbackAttempt === true
-    || isProviderFallbackComboId(comboId);
+  const providerFallbackChain =
+    options.providerFallbackAttempt === true ||
+    isProviderFallbackComboId(comboId);
   const comboIdentity = providerFallbackChain
     ? { requestedModel }
     : { requestedModel, model: requestedModel, provider: "combo", comboId };
   Object.assign(logCtx, comboIdentity);
   const combo = getCombo(config, comboId);
   if (!combo) {
-    return formatErrorResponse(404, "invalid_request_error", `Unknown combo: ${comboIdLabel(comboId)}`);
+    return formatErrorResponse(
+      404,
+      "invalid_request_error",
+      `Unknown combo: ${comboIdLabel(comboId)}`,
+    );
   }
   const adoptFailedChildLog = (childLog: RequestLogContext): void => {
     // Attempts remain the complete physical history; the logical row mirrors the most recent
@@ -977,7 +1187,9 @@ export async function handleComboResponses(
   const unreadableEncryptedAgentTask = hasUnreadableEncryptedAgentTask(
     (rawBody as { input?: unknown } | undefined)?.input,
   );
-  const canDecryptUnreadableAgentTask = (target: (typeof combo.targets)[number]): boolean => {
+  const canDecryptUnreadableAgentTask = (
+    target: (typeof combo.targets)[number],
+  ): boolean => {
     const provider = config.providers[target.provider];
     if (!provider || provider.disabled === true) return false;
     try {
@@ -990,16 +1202,20 @@ export async function handleComboResponses(
   const payloadEligible = (target: (typeof combo.targets)[number]): boolean =>
     !unreadableEncryptedAgentTask || canDecryptUnreadableAgentTask(target);
 
-  if (unreadableEncryptedAgentTask && !combo.targets.some(canDecryptUnreadableAgentTask)) {
+  if (
+    unreadableEncryptedAgentTask &&
+    !combo.targets.some(canDecryptUnreadableAgentTask)
+  ) {
     return unreadableEncryptedAgentTaskResponse();
   }
 
   const initialNow = Date.now();
   const initialCandidate = pickComboTarget(config, comboId, {
     rotateOnPick: options.rotateComboOnPick,
-    eligible: target => payloadEligible(target)
-      && !isComboTargetInCooldown(comboId, target, initialNow)
-      && !isProviderFamilyCooling(config, target.provider, initialNow),
+    eligible: (target) =>
+      payloadEligible(target) &&
+      !isComboTargetInCooldown(comboId, target, initialNow) &&
+      !isProviderFamilyCooling(config, target.provider, initialNow),
   });
   const initial = acquireComboTargetWithFamilyAdmission({
     config,
@@ -1010,7 +1226,9 @@ export async function handleComboResponses(
     payloadEligible,
   });
   if (!initial) {
-    return comboUnavailableResponse(`No available targets for combo: ${comboIdLabel(comboId)}`);
+    return comboUnavailableResponse(
+      `No available targets for combo: ${comboIdLabel(comboId)}`,
+    );
   }
 
   let pick: ReturnType<typeof pickComboTarget> = initial.pick;
@@ -1025,26 +1243,39 @@ export async function handleComboResponses(
     }
     if (options.attemptBudget?.remaining === 0) {
       settleProviderFamilyRecovery(attemptRecoveryLease, false);
-      return lastFailure ?? formatErrorResponse(
-        502,
-        "upstream_error",
-        "OCX upstream attempt budget exhausted",
+      return (
+        lastFailure ??
+        formatErrorResponse(
+          502,
+          "upstream_error",
+          "OCX upstream attempt budget exhausted",
+        )
       );
     }
     const childLog: RequestLogContext = {
       model: pick.target.model,
       provider: pick.target.provider,
-      ...(logCtx.conversationId ? { conversationId: logCtx.conversationId } : {}),
+      ...(logCtx.conversationId
+        ? { conversationId: logCtx.conversationId }
+        : {}),
       ...(logCtx.surface ? { surface: logCtx.surface } : {}),
       ...(logCtx.clientAddress ? { clientAddress: logCtx.clientAddress } : {}),
-      ...(logCtx.clientUserAgent ? { clientUserAgent: logCtx.clientUserAgent } : {}),
+      ...(logCtx.clientUserAgent
+        ? { clientUserAgent: logCtx.clientUserAgent }
+        : {}),
     };
-    const targetRoute = routeModel(config, `${pick.target.provider}/${pick.target.model}`);
+    const targetRoute = routeModel(
+      config,
+      `${pick.target.provider}/${pick.target.model}`,
+    );
     const childBody = concreteComboRequestBody(
       rawBody,
       pick.target,
       comboDefaultEffort(config, comboId),
-      supportedLadderFor({ provider: targetRoute.provider, modelId: targetRoute.modelId }),
+      supportedLadderFor({
+        provider: targetRoute.provider,
+        modelId: targetRoute.modelId,
+      }),
     );
     const childHeaders = buildComboChildHeaders(req.headers);
     options.onComboTargetSelected?.(targetRoute, childHeaders);
@@ -1054,7 +1285,9 @@ export async function handleComboResponses(
       body: JSON.stringify(childBody),
     });
     let resolvedAuth: CodexAuthContext | undefined;
-    let terminalRecorder: ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void) | undefined;
+    let terminalRecorder:
+      | ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void)
+      | undefined;
     const started = Date.now();
     const attempt = beginRequestAttempt(
       (logCtx.attempts?.length ?? 0) + 1,
@@ -1081,13 +1314,17 @@ export async function handleComboResponses(
     let bindingAdopted = false;
     try {
       const currentTargetProvider = pick.target.provider;
-      const deferCodexResetDerivedCooldown = combo.strategy === "failover"
-        && combo.targets.slice(pick.targetIndex + 1).some(target =>
-          target.provider === currentTargetProvider
-          && payloadEligible(target)
-          && !isComboTargetInCooldown(comboId, target)
-          && !isProviderFamilyCooling(config, target.provider),
-        );
+      const deferCodexResetDerivedCooldown =
+        combo.strategy === "failover" &&
+        combo.targets
+          .slice(pick.targetIndex + 1)
+          .some(
+            (target) =>
+              target.provider === currentTargetProvider &&
+              payloadEligible(target) &&
+              !isComboTargetInCooldown(comboId, target) &&
+              !isProviderFamilyCooling(config, target.provider),
+          );
       response = await handleResponses(childRequest, config, childLog, {
         ...options,
         comboAttempt: true,
@@ -1111,9 +1348,15 @@ export async function handleComboResponses(
           }
           options.onFirstOutput?.();
         },
-        onCodexAuthContextResolved: value => { resolvedAuth = value; },
-        setTerminalOutcomeRecorder: value => { terminalRecorder = value; },
-        onConsumedComboFailure: value => { consumedChildFailure = value; },
+        onCodexAuthContextResolved: (value) => {
+          resolvedAuth = value;
+        },
+        setTerminalOutcomeRecorder: (value) => {
+          terminalRecorder = value;
+        },
+        onConsumedComboFailure: (value) => {
+          consumedChildFailure = value;
+        },
         onNativePassthroughTerminal: callbackGate.onTerminal,
         onNativePassthroughCancel: callbackGate.onCancel,
       });
@@ -1156,8 +1399,9 @@ export async function handleComboResponses(
       }
       let failure: ConsumedComboFailure;
       try {
-        failure = consumedChildFailure
-          ?? await consumeComboFailure(response, options.abortSignal);
+        failure =
+          consumedChildFailure ??
+          (await consumeComboFailure(response, options.abortSignal));
       } catch (error) {
         if (options.abortSignal?.aborted) {
           retainCancelledAttempt();
@@ -1183,11 +1427,13 @@ export async function handleComboResponses(
       (logCtx.attempts ??= []).push(attempt);
       attemptRetained = true;
       lastFailure = failure.response;
-      if (classifyAttempt({
-        status: failure.response.status,
-        message: failure.classificationText,
-        code: failure.upstreamCode,
-      }) === "surface") {
+      if (
+        classifyAttempt({
+          status: failure.response.status,
+          message: failure.classificationText,
+          code: failure.upstreamCode,
+        }) === "surface"
+      ) {
         settleProviderFamilyRecovery(attemptRecoveryLease, false);
         attemptRecoveryLease = undefined;
         adoptFailedChildLog(childLog);
@@ -1213,8 +1459,9 @@ export async function handleComboResponses(
         retryAfter: failure.retryAfter,
         now: failureNow,
         rotateOnPick: options.rotateComboOnPick,
-        eligible: target => payloadEligible(target)
-          && !isProviderFamilyCooling(config, target.provider, failureNow),
+        eligible: (target) =>
+          payloadEligible(target) &&
+          !isProviderFamilyCooling(config, target.provider, failureNow),
       });
       const next = acquireComboTargetWithFamilyAdmission({
         config,
@@ -1249,8 +1496,6 @@ export async function handleComboResponses(
   return lastFailure!;
 }
 
-
-
 /**
  * Processes a Responses API request through routing, authentication, provider failover, sidecars,
  * streaming or non-streaming adaptation, continuation handling, and response normalization.
@@ -1278,7 +1523,9 @@ export async function handleResponses(
   }
   const rawStream = (body as { stream?: unknown } | null)?.stream;
   if (typeof rawStream === "boolean") logCtx.stream ??= rawStream;
-  const comboId = !options.comboAttempt ? comboIdFromRawBody(body, config) : null;
+  const comboId = !options.comboAttempt
+    ? comboIdFromRawBody(body, config)
+    : null;
   if (comboId && Object.hasOwn(config.combos ?? {}, comboId)) {
     return handleComboResponses(req, body, comboId, config, logCtx, options);
   }
@@ -1307,9 +1554,13 @@ export async function handleResponses(
   let parsed;
   try {
     parsed = parseRequest(body);
-    if (previousResponseInputExpanded) parsed._previousResponseInputExpanded = true;
-    parsed._providerContinuation = previousResponseProviderState(parsed.previousResponseId);
-    parsed._cursorConversationId = parsed._providerContinuation?.cursor?.conversationId;
+    if (previousResponseInputExpanded)
+      parsed._previousResponseInputExpanded = true;
+    parsed._providerContinuation = previousResponseProviderState(
+      parsed.previousResponseId,
+    );
+    parsed._cursorConversationId =
+      parsed._providerContinuation?.cursor?.conversationId;
     const clientThreadId = req.headers.get("x-codex-parent-thread-id")?.trim();
     if (clientThreadId) parsed._clientThreadId = clientThreadId;
   } catch (err) {
@@ -1318,7 +1569,11 @@ export async function handleResponses(
       logCtx.requestedModel = rawModel.trim();
       logCtx.model = rawModel.trim();
     }
-    return formatErrorResponse(400, "invalid_request_error", err instanceof Error ? err.message : String(err));
+    return formatErrorResponse(
+      400,
+      "invalid_request_error",
+      err instanceof Error ? err.message : String(err),
+    );
   }
   // Prefer a pre-populated id (routed Claude) over Responses headers that may be
   // absent or synthetically injected (session_id from prompt_cache_key).
@@ -1336,12 +1591,18 @@ export async function handleResponses(
   logCtx.requestedServiceTier = parsed.options.serviceTier;
   logCtx.requestedSpeedLabel = requestLogSpeedLabel(parsed.options.serviceTier);
   logCtx.configuredServiceTier = readConfiguredCodexServiceTier();
-  logCtx.configuredSpeedLabel = requestLogSpeedLabel(logCtx.configuredServiceTier);
+  logCtx.configuredSpeedLabel = requestLogSpeedLabel(
+    logCtx.configuredServiceTier,
+  );
 
   // Shadow call intercept: rewrite Codex's hard-coded helper calls
   // (gpt-5.4-mini on older clients, gpt-5.6-luna on 0.145.0+)
   const _sci = config.shadowCallIntercept;
-  if (_sci?.enabled && _sci.model && isShadowSourceModel(parsed.modelId, _sci.sourceModels)) {
+  if (
+    _sci?.enabled &&
+    _sci.model &&
+    isShadowSourceModel(parsed.modelId, _sci.sourceModels)
+  ) {
     const _sciOriginal = parsed.modelId;
     parsed.modelId = _sci.model;
     if (parsed._rawBody && typeof parsed._rawBody === "object") {
@@ -1350,13 +1611,17 @@ export async function handleResponses(
     // Force effort to low for shadow/helper calls (matching upstream behavior)
     parsed.options.reasoning = "low";
     if (parsed._rawBody && typeof parsed._rawBody === "object") {
-      (parsed._rawBody as Record<string, unknown>).reasoning = { effort: "low" };
+      (parsed._rawBody as Record<string, unknown>).reasoning = {
+        effort: "low",
+      };
     }
-    (logCtx as unknown as Record<string, unknown>).shadowCallRewrittenFrom = _sciOriginal;
+    (logCtx as unknown as Record<string, unknown>).shadowCallRewrittenFrom =
+      _sciOriginal;
     // Helpers must not resume/append into the parent thread's Cursor conversation.
     parsed._cursorIsolateConversation = true;
   }
-  if (parsed._compactionRequest === true) parsed._cursorIsolateConversation = true;
+  if (parsed._compactionRequest === true)
+    parsed._cursorIsolateConversation = true;
 
   let route: RouteResult;
   try {
@@ -1365,7 +1630,11 @@ export async function handleResponses(
     if (err instanceof NoAvailableComboTargetsError) {
       return comboUnavailableResponse(err.message);
     }
-    return formatErrorResponse(404, "invalid_request_error", err instanceof Error ? err.message : String(err));
+    return formatErrorResponse(
+      404,
+      "invalid_request_error",
+      err instanceof Error ? err.message : String(err),
+    );
   }
   logCtx.model = route.modelId;
   logCtx.provider = route.providerName;
@@ -1374,13 +1643,17 @@ export async function handleResponses(
 
   const persistConfig = options.persistConfig ?? config;
 
-  const hasUnexpandedPreviousResponse = !!parsed.previousResponseId
-    && parsed._previousResponseInputExpanded !== true;
+  const hasUnexpandedPreviousResponse =
+    !!parsed.previousResponseId &&
+    parsed._previousResponseInputExpanded !== true;
   // A canonical replay miss must not poll quota upstream before the final fail-closed decision.
   // Cached fallback state can still select a provider with native continuation support below.
   if (
-    isThreadSpawnRequest(req.headers)
-    && !(hasUnexpandedPreviousResponse && isCanonicalOpenAiForwardProvider(route.provider))
+    isThreadSpawnRequest(req.headers) &&
+    !(
+      hasUnexpandedPreviousResponse &&
+      isCanonicalOpenAiForwardProvider(route.provider)
+    )
   ) {
     await maybePrimeSubagentQuota(config);
   }
@@ -1389,17 +1662,27 @@ export async function handleResponses(
   // combo hop loop. Thread spawns are excluded: they carry their own Codex account/model fallback
   // below, which the combo path deliberately skips.
   if (!options.comboAttempt && !isThreadSpawnRequest(req.headers)) {
-    const chain = selectHopChain(config, { provider: route.providerName, modelId: route.modelId });
+    const chain = selectHopChain(config, {
+      provider: route.providerName,
+      modelId: route.modelId,
+    });
     if (chain) {
       // Hand the hop loop the PRE-expansion body, exactly as the `combo/<id>` entry point does.
       // `expandPreviousResponseInput` is not idempotent and leaves `previous_response_id` in
       // place, so replaying an already-expanded body would prepend the restored history a second
       // time in every child request.
-      return handleComboResponses(req, originalBody, chain.comboId, chain.config, logCtx, {
-        ...options,
-        providerFallbackAttempt: chain.preservePhysicalIdentity,
-        persistConfig: options.persistConfig ?? config,
-      });
+      return handleComboResponses(
+        req,
+        originalBody,
+        chain.comboId,
+        chain.config,
+        logCtx,
+        {
+          ...options,
+          providerFallbackAttempt: chain.preservePhysicalIdentity,
+          persistConfig: options.persistConfig ?? config,
+        },
+      );
     }
   }
 
@@ -1415,7 +1698,8 @@ export async function handleResponses(
   if (isThreadSpawnRequest(req.headers) && !options.comboAttempt) {
     const threadId = req.headers.get("x-codex-parent-thread-id");
     const previewAccountId = previewCodexAccountForRequest(threadId, config);
-    subagentFallbackAccountId = previewAccountId ?? config.activeCodexAccountId ?? null;
+    subagentFallbackAccountId =
+      previewAccountId ?? config.activeCodexAccountId ?? null;
     const fallback = applySubagentModelFallback(
       parsed,
       req.headers,
@@ -1425,10 +1709,14 @@ export async function handleResponses(
       unreadableEncryptedAgentTask,
     );
     if (fallback) {
-      (logCtx as unknown as Record<string, unknown>).subagentModelFallbackFrom = fallback.from;
-      (logCtx as unknown as Record<string, unknown>).subagentModelFallbackTo = fallback.to;
+      (logCtx as unknown as Record<string, unknown>).subagentModelFallbackFrom =
+        fallback.from;
+      (logCtx as unknown as Record<string, unknown>).subagentModelFallbackTo =
+        fallback.to;
       if (isInjectionDebugEnabled()) {
-        injectionDebugLog(`[opencodex] subagent model fallback ${fallback.from} -> ${fallback.to}`);
+        injectionDebugLog(
+          `[opencodex] subagent model fallback ${fallback.from} -> ${fallback.to}`,
+        );
       }
     }
     subagentQuotaFailureModel = fallback?.to ?? parsed.modelId;
@@ -1440,14 +1728,21 @@ export async function handleResponses(
         if (err instanceof NoAvailableComboTargetsError) {
           return comboUnavailableResponse(err.message);
         }
-        return formatErrorResponse(404, "invalid_request_error", err instanceof Error ? err.message : String(err));
+        return formatErrorResponse(
+          404,
+          "invalid_request_error",
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
   }
 
   // Encrypted child tasks may only reach the canonical native backend. This check
   // runs against the FINAL route so native-only fallback can rescue a routed primary.
-  if (!isCanonicalOpenAiForwardProvider(route.provider) && unreadableEncryptedAgentTask) {
+  if (
+    !isCanonicalOpenAiForwardProvider(route.provider) &&
+    unreadableEncryptedAgentTask
+  ) {
     return unreadableEncryptedAgentTaskResponse();
   }
 
@@ -1455,8 +1750,8 @@ export async function handleResponses(
   // safe way to recover the omitted history. Fail before auth, adapter construction, or upstream
   // I/O instead of stripping the id and silently forwarding a context-free delta (#702).
   if (
-    hasUnexpandedPreviousResponse
-    && isCanonicalOpenAiForwardProvider(route.provider)
+    hasUnexpandedPreviousResponse &&
+    isCanonicalOpenAiForwardProvider(route.provider)
   ) {
     return formatErrorResponse(
       400,
@@ -1465,7 +1760,13 @@ export async function handleResponses(
     );
   }
 
-  await applyFinalRouteRequestNormalization({ parsed, route, config, req, logCtx });
+  await applyFinalRouteRequestNormalization({
+    parsed,
+    route,
+    config,
+    req,
+    logCtx,
+  });
 
   if (route.codexAccountMode === "direct") {
     try {
@@ -1481,8 +1782,11 @@ export async function handleResponses(
   // Availability first-picks the fetch-ready candidate (Codex, OAuth pool,
   // ChefVault lease, key pool). Session keys are request evidence, not adapter choice.
   // Direct admission (caller credential present) stays on the turn.
-  const isOAuth401ReplayProvider = (route.providerName === "xai" || route.providerName === "github-copilot" || route.providerName === "kiro")
-    && route.provider.authMode === "oauth";
+  const isOAuth401ReplayProvider =
+    (route.providerName === "xai" ||
+      route.providerName === "github-copilot" ||
+      route.providerName === "kiro") &&
+    route.provider.authMode === "oauth";
   let sentOAuthSnapshot: OAuthAccessSnapshot | undefined;
   let anthropicPoolAccountId: string | null = null;
   let anthropicPoolFailovers = 0;
@@ -1490,76 +1794,94 @@ export async function handleResponses(
   let googleAntigravityPoolFailovers = 0;
   let cursorPoolAccountId: string | null = null;
   let cursorPoolFailovers = 0;
-  const anthropicSessionKey = route.providerName === "anthropic" && route.provider.authMode === "oauth"
-    ? anthropicSessionKeyFromParts({
-      sessionIdHeader: sessionIdHeaderFromRequest(req.headers),
-      threadIdHeader: req.headers.get("thread-id"),
-      promptCacheKey: typeof parsed.options.promptCacheKey === "string" ? parsed.options.promptCacheKey : null,
-      clientThreadId: typeof parsed._clientThreadId === "string" ? parsed._clientThreadId : null,
-      promptCacheKeyIsSharedCohort: options.promptCacheKeyIsSharedCohort === true,
-    })
+  const oauthPoolProvider =
+    isOAuthPoolProvider(route.providerName) &&
+    route.provider.authMode === "oauth"
+      ? route.providerName
+      : null;
+  const oauthPoolSessionKey = oauthPoolProvider
+    ? buildOAuthPoolSessionKey(oauthPoolProvider, {
+        sessionIdHeader: sessionIdHeaderFromRequest(req.headers),
+        threadIdHeader: req.headers.get("thread-id"),
+        promptCacheKey:
+          typeof parsed.options.promptCacheKey === "string"
+            ? parsed.options.promptCacheKey
+            : null,
+        clientThreadId:
+          typeof parsed._clientThreadId === "string"
+            ? parsed._clientThreadId
+            : null,
+        promptCacheKeyIsSharedCohort:
+          options.promptCacheKeyIsSharedCohort === true,
+        cursorConversationId: parsed._cursorConversationId,
+        parsed,
+      })
     : null;
-  const antigravitySessionKey = route.providerName === "google-antigravity"
-    && route.provider.authMode === "oauth"
-    ? googleAntigravitySessionKey(parsed)
-    : null;
-  const antigravityPoolOwns429 = route.providerName === "google-antigravity"
-    && isGoogleAntigravityAccountPoolEnabled(config);
-  const cursorSessionKey = route.providerName === "cursor" && route.provider.authMode === "oauth"
-    ? cursorSessionKeyFromParts({
-      clientThreadId: parsed._clientThreadId,
-      sessionIdHeader: sessionIdHeaderFromRequest(req.headers),
-      threadIdHeader: req.headers.get("thread-id"),
-      promptCacheKey: parsed.options.promptCacheKey,
-      cursorConversationId: parsed._cursorConversationId,
-    })
-    : null;
+  const antigravityPoolOwns429 =
+    route.providerName === "google-antigravity" &&
+    isOAuthAccountPoolEnabled("google-antigravity", config);
   const pick = await selectCandidate({
     providerName: route.providerName,
     config,
     routedProvider: route.provider,
-    sessionKey: route.providerName === "anthropic"
-      ? anthropicSessionKey
-      : route.providerName === "google-antigravity"
-        ? antigravitySessionKey
-        : route.providerName === "cursor"
-          ? cursorSessionKey
-          : null,
+    sessionKey: oauthPoolSessionKey,
     promptCacheKey: parsed.options.promptCacheKey,
     headers: req.headers,
     mode: route.codexAccountMode,
     modelId: route.modelId,
   });
-  if (!pick.ok) return selectCandidateFailResponse(pick, { providerName: route.providerName, config });
+  if (!pick.ok)
+    return selectCandidateFailResponse(pick, {
+      providerName: route.providerName,
+      config,
+    });
   route.provider = pick.provider;
   authCtx = pick.authCtx ?? { kind: "main", accountId: null };
   selectedForwardHeaders = pick.headers ?? req.headers;
-  options.onCodexAuthContextResolved?.(route.codexAccountMode ? pick.authCtx : undefined);
-  logCtx.provider = formatCodexProviderForLog(route.providerName, codexLogAccountId(authCtx), config);
+  options.onCodexAuthContextResolved?.(
+    route.codexAccountMode ? pick.authCtx : undefined,
+  );
+  logCtx.provider = formatCodexProviderForLog(
+    route.providerName,
+    codexLogAccountId(authCtx),
+    config,
+  );
   // Prefer Codex pool account as the Cursor thread namespace when present. Cursor routes without
   // codexAccountMode still get a credential-derived scope inside the Cursor adapter.
   const identityScope = codexLogAccountId(authCtx);
   if (identityScope) parsed._cursorIdentityScope = identityScope;
-  subagentFallbackAccountId = authCtx.kind === "pool" || authCtx.kind === "main-pool"
-    ? authCtx.accountId
-    : config.activeCodexAccountId ?? null;
+  subagentFallbackAccountId =
+    authCtx.kind === "pool" || authCtx.kind === "main-pool"
+      ? authCtx.accountId
+      : (config.activeCodexAccountId ?? null);
   if (pick.logProvider) logCtx.provider = pick.logProvider;
-  if (pick.oauthPool?.pool === "anthropic") anthropicPoolAccountId = pick.oauthPool.accountId;
-  else if (pick.oauthPool?.pool === "google-antigravity") googleAntigravityPoolAccountId = pick.oauthPool.accountId;
+  if (pick.oauthPool?.pool === "anthropic")
+    anthropicPoolAccountId = pick.oauthPool.accountId;
+  else if (pick.oauthPool?.pool === "google-antigravity")
+    googleAntigravityPoolAccountId = pick.oauthPool.accountId;
   else if (pick.oauthPool?.pool === "cursor") {
     cursorPoolAccountId = pick.oauthPool.accountId;
     parsed._cursorIdentityScope = pick.oauthPool.accountId;
   }
   bindLogFromSelectCandidate(logCtx, pick, { config });
-  if (isOAuth401ReplayProvider && pick.oauthSnapshot) sentOAuthSnapshot = pick.oauthSnapshot;
+  if (isOAuth401ReplayProvider && pick.oauthSnapshot)
+    sentOAuthSnapshot = pick.oauthSnapshot;
   if (route.providerName === "kiro" && pick.oauthSnapshot) {
     // `{}` is intentional: this is an account-scoped request with no stored routing metadata.
     parsed._kiroAuthContext = { ...(pick.oauthSnapshot.kiro ?? {}) };
   }
-  const adapterProvider = resolveWireProtocolOverride(route.providerName, route.modelId, route.provider);
+  const adapterProvider = resolveWireProtocolOverride(
+    route.providerName,
+    route.modelId,
+    route.provider,
+  );
   const adapter = resolveAdapter(adapterProvider, config.cacheRetention);
   logCtx.providerAdapter = adapter.name;
-  sealRequestAttemptIdentity(logCtx.activeAttempt, logCtx.provider, adapter.name);
+  sealRequestAttemptIdentity(
+    logCtx.activeAttempt,
+    logCtx.provider,
+    adapter.name,
+  );
   const persistHardCap = async (response: Response): Promise<void> => {
     if (response.status !== 429 && response.status !== 402) return;
     recordCapOutcome({
@@ -1568,14 +1890,22 @@ export async function handleResponses(
       providerName: route.providerName,
       status: response.status,
       message: await peekUpstreamErrorText(response, options.abortSignal),
-      ...(isOauthAccountPoolExhausted(config, route.providerName, route.provider)
+      ...(isOauthAccountPoolExhausted(
+        config,
+        route.providerName,
+        route.provider,
+      )
         ? { allowPooled: true }
         : {}),
     });
   };
   const isPassthrough = "passthrough" in adapter && !!adapter.passthrough;
 
-  if (adapter.name === "kiro" && parsed.previousResponseId && !parsed._previousResponseInputExpanded) {
+  if (
+    adapter.name === "kiro" &&
+    parsed.previousResponseId &&
+    !parsed._previousResponseInputExpanded
+  ) {
     return formatErrorResponse(
       400,
       "invalid_request_error",
@@ -1584,8 +1914,17 @@ export async function handleResponses(
   }
 
   let openAiSidecar: ResolvedOpenAiForwardSidecar | undefined;
-  const needsOpenAiVision = shouldResolveOpenAiVisionSidecar(config, route.provider, route.modelId, parsed);
-  const needsOpenAiSearch = shouldResolveOpenAiWebSearchSidecar(config, parsed, isPassthrough);
+  const needsOpenAiVision = shouldResolveOpenAiVisionSidecar(
+    config,
+    route.provider,
+    route.modelId,
+    parsed,
+  );
+  const needsOpenAiSearch = shouldResolveOpenAiWebSearchSidecar(
+    config,
+    parsed,
+    isPassthrough,
+  );
   if (needsOpenAiVision || needsOpenAiSearch) {
     try {
       openAiSidecar = await resolveFirstUsableOpenAiSidecar(
@@ -1598,21 +1937,34 @@ export async function handleResponses(
       // An unavailable/cooling/expired Multi credential disables the helper; it
       // must not turn a valid routed-provider request into a Codex-auth failure.
       if (
-        !(err instanceof CodexPoolAuthenticationError)
-        && !(err instanceof CodexAuthContextError)
-        && !(err instanceof CodexAccountCooldownError)
-        && !(err instanceof CodexThreadAffinityExpiredError)
-      ) throw err;
+        !(err instanceof CodexPoolAuthenticationError) &&
+        !(err instanceof CodexAuthContextError) &&
+        !(err instanceof CodexAccountCooldownError) &&
+        !(err instanceof CodexThreadAffinityExpiredError)
+      )
+        throw err;
     }
   }
 
   // Vision sidecar: the routed model can't see images (provider.noVisionModels). Describe each
   // attached image through the selected sidecar backend and replace it with text BEFORE the main
   // call, so the text-only model can reason about it.
-  const visionPlan = planVisionSidecar(config, route.provider, route.modelId, parsed, openAiSidecar);
+  const visionPlan = planVisionSidecar(
+    config,
+    route.provider,
+    route.modelId,
+    parsed,
+    openAiSidecar,
+  );
   const recordSidecarOutcome = openAiSidecar?.recordOutcome;
   if (visionPlan) {
-    await describeImagesInPlace(parsed, visionPlan, openAiSidecar?.headers ?? selectedForwardHeaders, options.abortSignal, recordSidecarOutcome);
+    await describeImagesInPlace(
+      parsed,
+      visionPlan,
+      openAiSidecar?.headers ?? selectedForwardHeaders,
+      options.abortSignal,
+      recordSidecarOutcome,
+    );
   } else if (modelInList(route.provider.noVisionModels, route.modelId)) {
     // Sidecar-covered model but NO plan (no forward provider / missing forwarded auth / sidecar
     // disabled): fail closed — never forward raw images to a text-only upstream.
@@ -1630,7 +1982,7 @@ export async function handleResponses(
     return {
       ...(inherited ?? {}),
       ...(emitted ?? {}),
-      ...((inherited?.kiro || emitted?.kiro)
+      ...(inherited?.kiro || emitted?.kiro
         ? { kiro: { ...(inherited?.kiro ?? {}), ...(emitted?.kiro ?? {}) } }
         : {}),
       ...(cursorConversationId
@@ -1653,20 +2005,29 @@ export async function handleResponses(
   // `compaction_trigger` item — only the canonical ChatGPT backend speaks that
   // contract. An API-key gateway would receive the trigger, answer with an ordinary
   // message, and leave Codex fataling on a missing compaction item (#422).
-  const routedCompaction = parsed._compactionRequest === true
-    && !supportsNativeRemoteCompactionV2(route.providerName, route.provider);
+  const routedCompaction =
+    parsed._compactionRequest === true &&
+    !supportsNativeRemoteCompactionV2(route.providerName, route.provider);
   if (routedCompaction) {
     delete parsed.context.tools;
     delete parsed._webSearch;
     delete parsed.options.toolChoice;
     delete parsed.options.parallelToolCalls;
-    parsed.context.messages.push({ role: "user", content: COMPACT_PROMPT, timestamp: Date.now() });
+    parsed.context.messages.push({
+      role: "user",
+      content: COMPACT_PROMPT,
+      timestamp: Date.now(),
+    });
   }
 
   if ("passthrough" in adapter && adapter.passthrough && !routedCompaction) {
-    const imageGenCallAliases = route.provider.authMode === "forward"
-      ? new Map<string, { namespace: string; name: string }>()
-      : imageGenToolCallAliases(buildToolBridgeMaps(parsed).toolNsMap, parsed._rawBody);
+    const imageGenCallAliases =
+      route.provider.authMode === "forward"
+        ? new Map<string, { namespace: string; name: string }>()
+        : imageGenToolCallAliases(
+            buildToolBridgeMaps(parsed).toolNsMap,
+            parsed._rawBody,
+          );
     // Local continuation cache for the ChatGPT passthrough. Codex WS turns chain with
     // previous_response_id, ocx converts them to internal HTTP requests, and the ChatGPT Codex
     // REST backend rejects the parameter — the adapter strips it in forward mode, so the ONLY
@@ -1676,28 +2037,35 @@ export async function handleResponses(
     // expand: its input is a delta, and storing it would replay a truncated conversation.
     // Compaction turns are excluded: _rawBody still carries the full pre-compaction history and
     // recording it would let a later expansion rehydrate the chain Codex just replaced.
-    const passthroughRecordEligible = parsed._compactionRequest !== true
-      && (!parsed.previousResponseId || parsed._previousResponseInputExpanded === true);
+    const passthroughRecordEligible =
+      parsed._compactionRequest !== true &&
+      (!parsed.previousResponseId ||
+        parsed._previousResponseInputExpanded === true);
     const rememberPassthroughResponse = passthroughRecordEligible
       ? (response: { id?: unknown; output?: unknown; status?: unknown }) =>
-        rememberResponseState(parsed._rawBody, response, undefined, { force: true })
+          rememberResponseState(parsed._rawBody, response, undefined, {
+            force: true,
+          })
       : undefined;
     if (parsed.previousResponseId && !parsed._previousResponseInputExpanded) {
       console.warn(
-        `[responses] previous_response_id ${parsed.previousResponseId} not found in local replay state `
-        + `(model ${parsed.modelId}); forwarding without it — earlier turns may be missing from this request`,
+        `[responses] previous_response_id ${parsed.previousResponseId} not found in local replay state ` +
+          `(model ${parsed.modelId}); forwarding without it — earlier turns may be missing from this request`,
       );
     }
     let request: AdapterRequest;
     try {
-      request = await adapter.buildRequest(parsed, { headers: selectedForwardHeaders });
+      request = await adapter.buildRequest(parsed, {
+        headers: selectedForwardHeaders,
+      });
     } catch (err) {
       return resolveAdapterBuildRequestError(err, options.abortSignal);
     }
     recordAdapterRequestMetadata(logCtx, request);
-    const passthroughEstimate = typeof request.usageLog?.inputTokens === "number"
-      ? request.usageLog.inputTokens
-      : undefined;
+    const passthroughEstimate =
+      typeof request.usageLog?.inputTokens === "number"
+        ? request.usageLog.inputTokens
+        : undefined;
     if (passthroughEstimate !== undefined) {
       logCtx.usageLogInputTokens = passthroughEstimate;
     }
@@ -1712,6 +2080,7 @@ export async function handleResponses(
     // The linked upstream signal makes a queued wait abortable: a client
     // disconnect stops the pacing wait and we bail before the upstream fetch.
     if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
+      // prettier-ignore
       await codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), upstream.signal);
       if (upstream.signal.aborted) return clientCancelledResponse();
     }
@@ -1719,7 +2088,10 @@ export async function handleResponses(
     const transportFailureResponse = (err: unknown): Response => {
       upstream.abort();
       if (options.abortSignal?.aborted) return clientCancelledResponse();
-      const outcome = err instanceof Error && err.name === "TimeoutError" ? "timeout" : "connect_error";
+      const outcome =
+        err instanceof Error && err.name === "TimeoutError"
+          ? "timeout"
+          : "connect_error";
       if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
         recordCodexUpstreamOutcome(config, authCtx.accountId, outcome, {
           threadId: req.headers.get("x-codex-parent-thread-id"),
@@ -1728,9 +2100,10 @@ export async function handleResponses(
           probeQuotaScope: codexProbeQuotaScope(authCtx),
         });
       }
-      const msg = outcome === "timeout"
-        ? `Provider connect timeout after ${connectMs}ms`
-        : describeUpstreamConnectFailure(err, connectMs);
+      const msg =
+        outcome === "timeout"
+          ? `Provider connect timeout after ${connectMs}ms`
+          : describeUpstreamConnectFailure(err, connectMs);
       return formatErrorResponse(502, "upstream_error", msg);
     };
     try {
@@ -1738,13 +2111,23 @@ export async function handleResponses(
       // the ChatGPT backend emits transient 502/520s that an immediate retry absorbs.
       // Body is a replayable string; nothing has streamed to the client yet.
       upstreamResponse = await fetchWithTransientRetry(
-        recovery => {
+        (recovery) => {
           noteAttemptSend(logCtx.activeAttempt, passthroughEstimate, recovery);
-          return fetchWithHeaderTimeout(request.url, applyUpstreamRecoveryInit({
-            method: request.method,
-            headers: request.headers,
-            body: request.body,
-          }, recovery), upstream.signal, connectMs, parsed.stream, providerFetch(route.provider));
+          return fetchWithHeaderTimeout(
+            request.url,
+            applyUpstreamRecoveryInit(
+              {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+              },
+              recovery,
+            ),
+            upstream.signal,
+            connectMs,
+            parsed.stream,
+            providerFetch(route.provider),
+          );
         },
         {
           abortSignal: upstream.signal,
@@ -1758,16 +2141,20 @@ export async function handleResponses(
 
     if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
       let poolRetryOutcome: number | undefined;
-      if (await shouldRetryCodexPoolAccountModel400(
-        upstreamResponse,
-        route.modelId,
-        options.abortSignal,
-      )) {
+      if (
+        await shouldRetryCodexPoolAccountModel400(
+          upstreamResponse,
+          route.modelId,
+          options.abortSignal,
+        )
+      ) {
         poolRetryOutcome = 400;
-      } else if (await shouldRetryCodexPoolAccountQuota(
-        upstreamResponse,
-        options.abortSignal,
-      )) {
+      } else if (
+        await shouldRetryCodexPoolAccountQuota(
+          upstreamResponse,
+          options.abortSignal,
+        )
+      ) {
         // Pre-stream only: once SSE has begun, mid-stream quota stays terminal.
         poolRetryOutcome = upstreamResponse.status;
       }
@@ -1810,13 +2197,18 @@ export async function handleResponses(
     if (resolvedModel) logCtx.resolvedModel = resolvedModel;
     if (isUsageDebugEnabled()) {
       const upstreamContentType = upstreamResponse.headers.get("content-type");
-      if (upstreamContentType) logCtx.usageDebugContentType = upstreamContentType;
+      if (upstreamContentType)
+        logCtx.usageDebugContentType = upstreamContentType;
     }
     // The chatgpt backend may omit Content-Type on SSE responses. Fall back to
     // treating a successful body as SSE when the caller requested streaming.
     const passthroughCt = headers.get("content-type")?.toLowerCase();
-    const isEventStream = passthroughCt?.includes("text/event-stream")
-      || (upstreamResponse.ok && !!upstreamResponse.body && !passthroughCt && parsed.stream);
+    const isEventStream =
+      passthroughCt?.includes("text/event-stream") ||
+      (upstreamResponse.ok &&
+        !!upstreamResponse.body &&
+        !passthroughCt &&
+        parsed.stream);
     const terminalRecorder = codexForwardTerminalOutcomeRecorder(
       config,
       authCtx,
@@ -1825,23 +2217,30 @@ export async function handleResponses(
       logCtx,
       req.headers.get("x-codex-parent-thread-id"),
     );
-    const terminalBodyWillRecord = !!terminalRecorder && upstreamResponse.ok && isEventStream;
+    const terminalBodyWillRecord =
+      !!terminalRecorder && upstreamResponse.ok && isEventStream;
     // Capture quota from upstream response for multi-account tracking
-   if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
+    if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
       // primary was the 5h window; it now carries weekly data for GPT plans.
       // Prefer primary when present, fall back to secondary for compatibility.
       const quotaMeta = codexQuotaOutcomeMeta(upstreamResponse);
-      const { applyAccountQuotaFromUpstreamHeaders } = await import("../../codex/auth-api");
-      applyAccountQuotaFromUpstreamHeaders(authCtx.accountId, upstreamResponse.headers);
+      const { applyAccountQuotaFromUpstreamHeaders } =
+        await import("../../codex/auth-api");
+      applyAccountQuotaFromUpstreamHeaders(
+        authCtx.accountId,
+        upstreamResponse.headers,
+      );
       if (terminalBodyWillRecord) {
         options.setTerminalOutcomeRecorder?.((status, httpStatusOverride) => {
           terminalRecorder(status, httpStatusOverride);
           if (status === "failed") {
-            const quotaFailureMessage = httpStatusOverride === 429 || httpStatusOverride === 402
-              || logCtx.terminalHttpStatus === 429
-              || logCtx.terminalHttpStatus === 402
-              ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
-              : undefined;
+            const quotaFailureMessage =
+              httpStatusOverride === 429 ||
+              httpStatusOverride === 402 ||
+              logCtx.terminalHttpStatus === 429 ||
+              logCtx.terminalHttpStatus === 402
+                ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
+                : undefined;
             if (quotaFailureMessage !== undefined) {
               recordSubagentQuotaFailureForThreadSpawn(
                 req.headers,
@@ -1854,17 +2253,24 @@ export async function handleResponses(
           }
           options.onNativePassthroughTerminal?.(status);
         });
-      } else if (!shouldDeferCodexResetDerivedCooldown(
-        upstreamResponse,
-        options.deferCodexResetDerivedCooldown,
-      )) {
-        recordCodexUpstreamOutcome(config, authCtx.accountId, upstreamResponse.status, {
-          ...quotaMeta,
-          threadId: req.headers.get("x-codex-parent-thread-id"),
-          modelId: route.modelId,
-          probeLeaseId: codexProbeLeaseId(authCtx),
-          probeQuotaScope: codexProbeQuotaScope(authCtx),
-        });
+      } else if (
+        !shouldDeferCodexResetDerivedCooldown(
+          upstreamResponse,
+          options.deferCodexResetDerivedCooldown,
+        )
+      ) {
+        recordCodexUpstreamOutcome(
+          config,
+          authCtx.accountId,
+          upstreamResponse.status,
+          {
+            ...quotaMeta,
+            threadId: req.headers.get("x-codex-parent-thread-id"),
+            modelId: route.modelId,
+            probeLeaseId: codexProbeLeaseId(authCtx),
+            probeQuotaScope: codexProbeQuotaScope(authCtx),
+          },
+        );
       }
     }
 
@@ -1878,7 +2284,10 @@ export async function handleResponses(
     // of being buffered in full or being replaced by the empty-body envelope.
     if (!upstreamResponse.ok) {
       if (options.comboAttempt) {
-        const failure = await consumeComboFailure(upstreamResponse, options.abortSignal);
+        const failure = await consumeComboFailure(
+          upstreamResponse,
+          options.abortSignal,
+        );
         options.onConsumedComboFailure?.(failure);
         return failure.response;
       }
@@ -1905,10 +2314,14 @@ export async function handleResponses(
       // The full body was captured for inspection; drop the leftover tee branch
       // so the remaining chunks do not buffer behind it.
       void relayBody?.cancel().catch(() => {});
-      return formatPassthroughUpstreamError(upstreamResponse.status, errorText ?? "", {
-        statusText: upstreamResponse.statusText,
-        headers,
-      });
+      return formatPassthroughUpstreamError(
+        upstreamResponse.status,
+        errorText ?? "",
+        {
+          statusText: upstreamResponse.statusText,
+          headers,
+        },
+      );
     }
 
     // Bun#32111 workaround: passthrough SSE uses tee()+native relay to avoid the
@@ -1923,34 +2336,40 @@ export async function handleResponses(
     // known-bad runtime remains the tee path below.
     if (isEventStream && upstreamResponse.body) {
       const repairConfig = route.provider.responsesItemIdRepair;
-      const needsClientRewrite = imageGenCallAliases.size > 0 || hasResponsesItemIdRepair(repairConfig);
-      const winNoClientRewrite = process.platform === "win32" && !needsClientRewrite;
-      const eagerDecision = winNoClientRewrite ? decideEagerRelay(config.streamMode ?? "auto") : null;
+      const needsClientRewrite =
+        imageGenCallAliases.size > 0 || hasResponsesItemIdRepair(repairConfig);
+      const winNoClientRewrite =
+        process.platform === "win32" && !needsClientRewrite;
+      const eagerDecision = winNoClientRewrite
+        ? decideEagerRelay(config.streamMode ?? "auto")
+        : null;
       if (eagerDecision?.useEagerRelay) {
         const turnAc = new AbortController();
         linkAbortSignal(upstream, turnAc.signal);
         registerTurn(turnAc);
         const reportNativeTerminal = recordTerminalOutcomes
           ? (status: ResponsesTerminalStatus, httpStatusOverride?: number) => {
-            terminalRecorder?.(status, httpStatusOverride);
-            if (status === "failed") {
-              const quotaFailureMessage = httpStatusOverride === 429 || httpStatusOverride === 402
-                || logCtx.terminalHttpStatus === 429
-                || logCtx.terminalHttpStatus === 402
-                ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
-                : undefined;
-              if (quotaFailureMessage !== undefined) {
-                recordSubagentQuotaFailureForThreadSpawn(
-                  req.headers,
-                  subagentQuotaFailureModel,
-                  quotaFailureMessage,
-                  config,
-                  subagentFallbackAccountId,
-                );
+              terminalRecorder?.(status, httpStatusOverride);
+              if (status === "failed") {
+                const quotaFailureMessage =
+                  httpStatusOverride === 429 ||
+                  httpStatusOverride === 402 ||
+                  logCtx.terminalHttpStatus === 429 ||
+                  logCtx.terminalHttpStatus === 402
+                    ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
+                    : undefined;
+                if (quotaFailureMessage !== undefined) {
+                  recordSubagentQuotaFailureForThreadSpawn(
+                    req.headers,
+                    subagentQuotaFailureModel,
+                    quotaFailureMessage,
+                    config,
+                    subagentFallbackAccountId,
+                  );
+                }
               }
+              options.onNativePassthroughTerminal?.(status);
             }
-            options.onNativePassthroughTerminal?.(status);
-          }
           : undefined;
         const inspector = createSseInspector({
           onTerminal: reportNativeTerminal,
@@ -1959,10 +2378,10 @@ export async function handleResponses(
           onFirstOutput: options.onFirstOutput,
         });
         const eagerBody = relaySseEagerBounded(upstreamResponse.body, turnAc, {
-          inspectChunk: chunk => inspector.feed(chunk),
+          inspectChunk: (chunk) => inspector.feed(chunk),
           finishInspection: () => inspector.finish(),
           sawTerminal: () => inspector.reported(),
-          onSynthetic: kind => {
+          onSynthetic: (kind) => {
             if (!reportNativeTerminal) return;
             if (kind === "incomplete") {
               logCtx.terminalSource = "synthetic";
@@ -1978,11 +2397,14 @@ export async function handleResponses(
         });
         // The eager branch is reachable only through winNoClientRewrite, so it must stay a pure
         // native relay without an image-gen or item-id JS pull wrapper on win32 (Bun#32111).
-        if (!headers.has("content-type")) headers.set("content-type", "text/event-stream");
-        return markNativePassthroughSseResponse(new Response(eagerBody, {
-          status: upstreamResponse.status,
-          headers,
-        }));
+        if (!headers.has("content-type"))
+          headers.set("content-type", "text/event-stream");
+        return markNativePassthroughSseResponse(
+          new Response(eagerBody, {
+            status: upstreamResponse.status,
+            headers,
+          }),
+        );
       }
       const [nativeBody, inspectBody] = upstreamResponse.body.tee();
       const turnAc = new AbortController();
@@ -1993,14 +2415,19 @@ export async function handleResponses(
         // even if the client has already disconnected: the turn genuinely reached that terminal, so
         // it must log as completed/failed, not be dropped or downgraded to a cancel (#44). A pure
         // client-cancel (no terminal seen) is finalized separately via consumeForInspection's onCancel.
-        const reportNativeTerminal = (status: ResponsesTerminalStatus, httpStatusOverride?: number) => {
+        const reportNativeTerminal = (
+          status: ResponsesTerminalStatus,
+          httpStatusOverride?: number,
+        ) => {
           terminalRecorder?.(status, httpStatusOverride);
           if (status === "failed") {
-            const quotaFailureMessage = httpStatusOverride === 429 || httpStatusOverride === 402
-              || logCtx.terminalHttpStatus === 429
-              || logCtx.terminalHttpStatus === 402
-              ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
-              : undefined;
+            const quotaFailureMessage =
+              httpStatusOverride === 429 ||
+              httpStatusOverride === 402 ||
+              logCtx.terminalHttpStatus === 429 ||
+              logCtx.terminalHttpStatus === 402
+                ? (httpStatusOverride ?? logCtx.terminalHttpStatus)
+                : undefined;
             if (quotaFailureMessage !== undefined) {
               recordSubagentQuotaFailureForThreadSpawn(
                 req.headers,
@@ -2033,7 +2460,8 @@ export async function handleResponses(
           options.onFirstOutput,
         );
       }
-      if (!headers.has("content-type")) headers.set("content-type", "text/event-stream");
+      if (!headers.has("content-type"))
+        headers.set("content-type", "text/event-stream");
       // win32 must keep the pure native relay (Bun#32111 JS-sink segfault); elsewhere a JS pull
       // relay is established practice (relayWithAbort, relaySseWithHeartbeat) and lets a
       // mid-stream reset end with a clean response.failed terminal instead of a raw socket error.
@@ -2043,37 +2471,66 @@ export async function handleResponses(
         hasResponsesItemIdRepair(repairConfig)
           ? createResponsesItemIdPayloadRewrite(repairConfig!)
           : undefined,
-      ].filter((rewrite): rewrite is NonNullable<typeof rewrite> => rewrite !== undefined);
-      const rewrittenBody = payloadRewrites.length > 0
-        ? relaySseWithPayloadRewrite(nativeBody, composeSsePayloadRewrites(...payloadRewrites))
-        : nativeBody;
-      const clientBody = process.platform === "win32" && !needsClientRewrite
-        ? nativeBody
-        : relaySseWithFailedTail(rewrittenBody, upstream);
-      return markNativePassthroughSseResponse(new Response(clientBody, {
-        status: upstreamResponse.status,
-        headers,
-      }));
+      ].filter(
+        (rewrite): rewrite is NonNullable<typeof rewrite> =>
+          rewrite !== undefined,
+      );
+      const rewrittenBody =
+        payloadRewrites.length > 0
+          ? relaySseWithPayloadRewrite(
+              nativeBody,
+              composeSsePayloadRewrites(...payloadRewrites),
+            )
+          : nativeBody;
+      const clientBody =
+        process.platform === "win32" && !needsClientRewrite
+          ? nativeBody
+          : relaySseWithFailedTail(rewrittenBody, upstream);
+      return markNativePassthroughSseResponse(
+        new Response(clientBody, {
+          status: upstreamResponse.status,
+          headers,
+        }),
+      );
     }
-    if (headers.get("content-type")?.toLowerCase().includes("application/json")) {
+    if (
+      headers.get("content-type")?.toLowerCase().includes("application/json")
+    ) {
       let text: string;
       try {
-        text = await readCappedResponseText(upstreamResponse, { signal: upstream.signal });
+        text = await readCappedResponseText(upstreamResponse, {
+          signal: upstream.signal,
+        });
       } catch (error) {
         if (!(error instanceof UpstreamBodyTooLargeError)) throw error;
-        return formatErrorResponse(error.status, "upstream_error", error.message);
+        return formatErrorResponse(
+          error.status,
+          "upstream_error",
+          error.message,
+        );
       }
       inspectResponseLogJson(logCtx, text);
       if (rememberPassthroughResponse) {
         try {
-          rememberPassthroughResponse(JSON.parse(text) as { id?: unknown; output?: unknown; status?: unknown });
-        } catch { /* non-JSON despite content-type; recording is best-effort */ }
+          rememberPassthroughResponse(
+            JSON.parse(text) as {
+              id?: unknown;
+              output?: unknown;
+              status?: unknown;
+            },
+          );
+        } catch {
+          /* non-JSON despite content-type; recording is best-effort */
+        }
       }
-      return new Response(restoreImageGenCallsInJson(text, imageGenCallAliases), {
-        status: upstreamResponse.status,
-        statusText: upstreamResponse.statusText,
-        headers,
-      });
+      return new Response(
+        restoreImageGenCallsInJson(text, imageGenCallAliases),
+        {
+          status: upstreamResponse.status,
+          statusText: upstreamResponse.statusText,
+          headers,
+        },
+      );
     }
     const body = relayWithAbort(upstreamResponse.body, upstream);
     const turnAc = new AbortController();
@@ -2095,18 +2552,35 @@ export async function handleResponses(
   //   - runTurn: image bridge may run (it supports runTurn); web-search is skipped so runTurn
   //     can proceed for web-search-only turns
   const wsPlan = !routedCompaction
-    ? planWebSearch(config, parsed, false, route.provider, route.modelId, openAiSidecar)
+    ? planWebSearch(
+        config,
+        parsed,
+        false,
+        route.provider,
+        route.modelId,
+        openAiSidecar,
+      )
     : undefined;
-  const imgPlan = !routedCompaction ? await planImageBridge(config, parsed, route.provider) : undefined;
-  const vidPlan = !routedCompaction ? await planVideoBridge(config, parsed, route.provider) : undefined;
+  const imgPlan = !routedCompaction
+    ? await planImageBridge(config, parsed, route.provider)
+    : undefined;
+  const vidPlan = !routedCompaction
+    ? await planVideoBridge(config, parsed, route.provider)
+    : undefined;
   const canRunWebSearch = !!wsPlan && !adapter.runTurn;
   if ((imgPlan || vidPlan) && canRunWebSearch) {
     // Web search takes priority when both are active — the media bridge cannot run
     // alongside runWithWebSearch. Surface a runtime signal so the user knows their
     // configured video/image bridge was skipped for this turn, rather than silently
     // dropping a paid capability.
-    if (vidPlan) console.warn("[videos] video bridge skipped: web search is active for this turn");
-    if (imgPlan) console.warn("[images] image bridge skipped: web search is active for this turn");
+    if (vidPlan)
+      console.warn(
+        "[videos] video bridge skipped: web search is active for this turn",
+      );
+    if (imgPlan)
+      console.warn(
+        "[images] image bridge skipped: web search is active for this turn",
+      );
   }
   if ((imgPlan || vidPlan) && (!wsPlan || adapter.runTurn)) {
     // The image bridge detects a hosted image_generation tool and requires streaming.
@@ -2115,115 +2589,170 @@ export async function handleResponses(
     // the bridge entirely so enabling the feature doesn't break ordinary non-streaming traffic.
     if (!parsed.stream) {
       if (imgPlan) {
-        return formatErrorResponse(400, "invalid_request_error", "image bridge requires stream=true");
+        return formatErrorResponse(
+          400,
+          "invalid_request_error",
+          "image bridge requires stream=true",
+        );
       }
       // Video-only: skip bridge for non-streaming requests
     } else {
-    // Replace any pre-existing image_gen/video_gen aliases instead of appending duplicate wire names.
-    const priorTools = parsed.context.tools ?? [];
-    const bridgeTools = [...priorTools.filter(t => {
-      if (t.imageGeneration) return false;
-      if (t.videoGeneration) return false;
-      if (imgPlan && imgPlan.toolNames.has(t.name)) return false;
-      if (imgPlan && t.namespace && imgPlan.toolNames.has(namespacedToolName(t.namespace, t.name))) return false;
-      // Only strip unnamespaced video_gen aliases — a namespaced MCP video_gen is left alone.
-      if (vidPlan && !t.namespace && vidPlan.toolNames.has(t.name)) return false;
-      return true;
-    })];
-    const existingNames = new Set(bridgeTools.map(t => t.name));
-    if (imgPlan && !existingNames.has(IMAGE_GEN_TOOL_NAME)) bridgeTools.push(buildImageTool());
-    if (vidPlan && !existingNames.has(VIDEO_GEN_TOOL_NAME)) bridgeTools.push(buildVideoTool());
-    parsed.context.tools = bridgeTools;
-    // Hosted image_generation tool_choice / allowed_tools must target the synthetic function name.
-    // Gate on imgPlan — in a video-only turn buildImageTool() was never injected, so rewriting
-    // image_generation/image_gen aliases would add an undeclared tool that strict upstreams reject.
-    const tc = parsed.options.toolChoice;
-    if (imgPlan && tc && typeof tc === "object" && "allowedTools" in tc && Array.isArray(tc.allowedTools)) {
-      const mapped = tc.allowedTools.map(name =>
-        name === "image_generation" || name === "image_gen" || (imgPlan.toolNames.has(name) ?? false)
-          ? IMAGE_GEN_TOOL_NAME
-          : name,
-      );
-      parsed.options.toolChoice = { ...tc, allowedTools: [...new Set(mapped)] };
-    } else if (imgPlan && tc && typeof tc === "object" && "name" in tc && typeof tc.name === "string"
-      && (tc.name === "image_generation" || imgPlan.toolNames.has(tc.name))) {
-      parsed.options.toolChoice = { ...tc, name: IMAGE_GEN_TOOL_NAME };
-    }
-    const imgResponse = await runWithImageBridge({
-      parsed, adapter,
-      ...(imgPlan ? { plan: imgPlan } : {}),
-      ...(vidPlan ? { videoPlan: vidPlan } : {}),
-      forwardHeaders: selectedForwardHeaders,
-      onAttemptSend: () => noteAttemptSend(logCtx.activeAttempt, logCtx.usageLogInputTokens),
-      abortSignal: options.abortSignal,
-      maxRounds: imgPlan && vidPlan
-        ? clampImageMaxRounds(Math.min(config.images?.maxRounds ?? 3, config.images?.videoMaxRounds ?? 2))
-        : imgPlan
-          ? clampImageMaxRounds(config.images?.maxRounds)
-          : clampImageMaxRounds(config.images?.videoMaxRounds ?? 2),
-      connectTimeoutMs: config.connectTimeoutMs ?? 200_000,
-      stallTimeoutSec: config.stallTimeoutSec,
-      fetchImpl: providerFetch(route.provider),
-      onRequestBuilt: request => recordAdapterRequestMetadata(logCtx, request),
-      ...(vidPlan?.timeoutMs ? { videoTimeoutMs: vidPlan.timeoutMs } : {}),
-      onUsage: usage => {
-        // Cursor may assign _cursorConversationId inside the image loop's first runTurn;
-        // backfill so Logs can filter/total that opening request (parity with the normal
-        // runTurn branch).
-        if (!logCtx.conversationId && parsed._cursorConversationId) {
-          logCtx.conversationId = normalizeLogConversationId(parsed._cursorConversationId);
-        }
-        logCtx.usageFromBridge = true;
-        if (usage) {
-          logCtx.usage = usage;
-          if (logCtx.activeAttempt) logCtx.activeAttempt.usage = usage;
-        }
-      },
-      on429: (retryAfter, hop) => {
-        // Fase C: provider-specific rate-limit signal parsed from the hop HEADERS (no body read).
-        const hopRateLimit = hop?.headers
-          ? rateLimitForFailure(route.providerName, hop.status ?? 429, hop.headers, adapter)
-          : null;
-        const rotated = resolveOutcome({
-          config,
-          persistConfig,
-          providerName: route.providerName,
-          routedProvider: route.provider,
-          status: hop?.status ?? 429,
-          retryAfter,
-          now: Date.now(),
-          attemptedKey: route.provider.apiKey,
-          promptCacheKey: parsed.options.promptCacheKey,
-          message: hop?.message,
-          rateLimit: hopRateLimit,
-        });
-        if (!rotated) return null;
-        route.provider = rotated;
-        return resolveAdapter(
-          resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
-          config.cacheRetention,
+      // Replace any pre-existing image_gen/video_gen aliases instead of appending duplicate wire names.
+      const priorTools = parsed.context.tools ?? [];
+      const bridgeTools = [
+        ...priorTools.filter((t) => {
+          if (t.imageGeneration) return false;
+          if (t.videoGeneration) return false;
+          if (imgPlan && imgPlan.toolNames.has(t.name)) return false;
+          if (
+            imgPlan &&
+            t.namespace &&
+            imgPlan.toolNames.has(namespacedToolName(t.namespace, t.name))
+          )
+            return false;
+          // Only strip unnamespaced video_gen aliases — a namespaced MCP video_gen is left alone.
+          if (vidPlan && !t.namespace && vidPlan.toolNames.has(t.name))
+            return false;
+          return true;
+        }),
+      ];
+      const existingNames = new Set(bridgeTools.map((t) => t.name));
+      if (imgPlan && !existingNames.has(IMAGE_GEN_TOOL_NAME))
+        bridgeTools.push(buildImageTool());
+      if (vidPlan && !existingNames.has(VIDEO_GEN_TOOL_NAME))
+        bridgeTools.push(buildVideoTool());
+      parsed.context.tools = bridgeTools;
+      // Hosted image_generation tool_choice / allowed_tools must target the synthetic function name.
+      // Gate on imgPlan — in a video-only turn buildImageTool() was never injected, so rewriting
+      // image_generation/image_gen aliases would add an undeclared tool that strict upstreams reject.
+      const tc = parsed.options.toolChoice;
+      if (
+        imgPlan &&
+        tc &&
+        typeof tc === "object" &&
+        "allowedTools" in tc &&
+        Array.isArray(tc.allowedTools)
+      ) {
+        const mapped = tc.allowedTools.map((name) =>
+          name === "image_generation" ||
+          name === "image_gen" ||
+          (imgPlan.toolNames.has(name) ?? false)
+            ? IMAGE_GEN_TOOL_NAME
+            : name,
         );
-      },
-      ...(options.onFirstOutput ? { onFirstOutput: options.onFirstOutput } : {}),
-      ...(options.forceEmptyResponseId ? { forceEmptyResponseId: true } : {}),
-      onCompletedResponse: (response, providerState) =>
-        rememberResponseState(
-          parsed._rawBody,
-          response,
-          continuationStateForResponse(providerState),
-          adapterNeedsForcedContinuation(adapter.name) ? { force: true } : undefined,
-        ),
-    });
-    if (imgResponse.body) {
-      await persistHardCap(imgResponse);
-      const imgTurnAc = new AbortController();
-      return new Response(trackStreamLifetime(imgResponse.body, imgTurnAc), {
-        status: imgResponse.status,
-        headers: imgResponse.headers,
+        parsed.options.toolChoice = {
+          ...tc,
+          allowedTools: [...new Set(mapped)],
+        };
+      } else if (
+        imgPlan &&
+        tc &&
+        typeof tc === "object" &&
+        "name" in tc &&
+        typeof tc.name === "string" &&
+        (tc.name === "image_generation" || imgPlan.toolNames.has(tc.name))
+      ) {
+        parsed.options.toolChoice = { ...tc, name: IMAGE_GEN_TOOL_NAME };
+      }
+      const imgResponse = await runWithImageBridge({
+        parsed,
+        adapter,
+        ...(imgPlan ? { plan: imgPlan } : {}),
+        ...(vidPlan ? { videoPlan: vidPlan } : {}),
+        forwardHeaders: selectedForwardHeaders,
+        onAttemptSend: () =>
+          noteAttemptSend(logCtx.activeAttempt, logCtx.usageLogInputTokens),
+        abortSignal: options.abortSignal,
+        maxRounds:
+          imgPlan && vidPlan
+            ? clampImageMaxRounds(
+                Math.min(
+                  config.images?.maxRounds ?? 3,
+                  config.images?.videoMaxRounds ?? 2,
+                ),
+              )
+            : imgPlan
+              ? clampImageMaxRounds(config.images?.maxRounds)
+              : clampImageMaxRounds(config.images?.videoMaxRounds ?? 2),
+        connectTimeoutMs: config.connectTimeoutMs ?? 200_000,
+        stallTimeoutSec: config.stallTimeoutSec,
+        fetchImpl: providerFetch(route.provider),
+        onRequestBuilt: (request) =>
+          recordAdapterRequestMetadata(logCtx, request),
+        ...(vidPlan?.timeoutMs ? { videoTimeoutMs: vidPlan.timeoutMs } : {}),
+        onUsage: (usage) => {
+          // Cursor may assign _cursorConversationId inside the image loop's first runTurn;
+          // backfill so Logs can filter/total that opening request (parity with the normal
+          // runTurn branch).
+          if (!logCtx.conversationId && parsed._cursorConversationId) {
+            logCtx.conversationId = normalizeLogConversationId(
+              parsed._cursorConversationId,
+            );
+          }
+          logCtx.usageFromBridge = true;
+          if (usage) {
+            logCtx.usage = usage;
+            if (logCtx.activeAttempt) logCtx.activeAttempt.usage = usage;
+          }
+        },
+        on429: (retryAfter, hop) => {
+          // Fase C: provider-specific rate-limit signal parsed from the hop HEADERS (no body read).
+          const hopRateLimit = hop?.headers
+            ? rateLimitForFailure(
+                route.providerName,
+                hop.status ?? 429,
+                hop.headers,
+                adapter,
+              )
+            : null;
+          const rotated = resolveOutcome({
+            config,
+            persistConfig,
+            providerName: route.providerName,
+            routedProvider: route.provider,
+            status: hop?.status ?? 429,
+            retryAfter,
+            now: Date.now(),
+            attemptedKey: route.provider.apiKey,
+            promptCacheKey: parsed.options.promptCacheKey,
+            message: hop?.message,
+            rateLimit: hopRateLimit,
+          });
+          if (!rotated) return null;
+          route.provider = rotated;
+          return resolveAdapter(
+            resolveWireProtocolOverride(
+              route.providerName,
+              route.modelId,
+              route.provider,
+            ),
+            config.cacheRetention,
+          );
+        },
+        ...(options.onFirstOutput
+          ? { onFirstOutput: options.onFirstOutput }
+          : {}),
+        ...(options.forceEmptyResponseId ? { forceEmptyResponseId: true } : {}),
+        onCompletedResponse: (response, providerState) =>
+          rememberResponseState(
+            parsed._rawBody,
+            response,
+            continuationStateForResponse(providerState),
+            adapterNeedsForcedContinuation(adapter.name)
+              ? { force: true }
+              : undefined,
+          ),
       });
-    }
-    await persistHardCap(imgResponse);
-    return imgResponse;
+      if (imgResponse.body) {
+        await persistHardCap(imgResponse);
+        const imgTurnAc = new AbortController();
+        return new Response(trackStreamLifetime(imgResponse.body, imgTurnAc), {
+          status: imgResponse.status,
+          headers: imgResponse.headers,
+        });
+      }
+      await persistHardCap(imgResponse);
+      return imgResponse;
     } // end else (streaming bridge)
   }
 
@@ -2233,22 +2762,30 @@ export async function handleResponses(
   // Placed BEFORE the runTurn early-return for non-runTurn adapters so dual-tool turns dispatch
   // through web-search instead of being swallowed. runTurn adapters never enter this branch.
   if (canRunWebSearch && wsPlan) {
-    parsed.context.tools = [...(parsed.context.tools ?? []), buildWebSearchTool()];
+    parsed.context.tools = [
+      ...(parsed.context.tools ?? []),
+      buildWebSearchTool(),
+    ];
     noteAttemptSend(logCtx.activeAttempt, logCtx.usageLogInputTokens);
     const wsResponse = await runWithWebSearch({
-      parsed, adapter,
+      parsed,
+      adapter,
       backend: wsPlan.backend,
       forwardProvider: wsPlan.forwardSidecar?.provider,
       anthropicSidecar: wsPlan.anthropicSidecar,
       hostedTool: wsPlan.hostedTool,
-      selectedForwardHeaders: wsPlan.forwardSidecar?.headers ?? selectedForwardHeaders,
+      selectedForwardHeaders:
+        wsPlan.forwardSidecar?.headers ?? selectedForwardHeaders,
       settings: wsPlan.settings,
       maxSearches: wsPlan.maxSearches,
       forceEmptyResponseId: true,
       abortSignal: options.abortSignal,
-      ...(options.onFirstOutput ? { onFirstOutput: options.onFirstOutput } : {}),
-      onRequestBuilt: request => recordAdapterRequestMetadata(logCtx, request),
-      onUsage: usage => {
+      ...(options.onFirstOutput
+        ? { onFirstOutput: options.onFirstOutput }
+        : {}),
+      onRequestBuilt: (request) =>
+        recordAdapterRequestMetadata(logCtx, request),
+      onUsage: (usage) => {
         logCtx.usageFromBridge = true;
         if (usage) {
           logCtx.usage = usage;
@@ -2262,7 +2799,12 @@ export async function handleResponses(
       on429: (retryAfter, hop) => {
         // Fase C: provider-specific rate-limit signal parsed from the hop HEADERS (no body read).
         const hopRateLimit = hop?.headers
-          ? rateLimitForFailure(route.providerName, hop.status ?? 429, hop.headers, adapter)
+          ? rateLimitForFailure(
+              route.providerName,
+              hop.status ?? 429,
+              hop.headers,
+              adapter,
+            )
           : null;
         const rotated = resolveOutcome({
           config,
@@ -2280,7 +2822,11 @@ export async function handleResponses(
         if (!rotated) return null;
         route.provider = rotated;
         return resolveAdapter(
-          resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
+          resolveWireProtocolOverride(
+            route.providerName,
+            route.modelId,
+            route.provider,
+          ),
           config.cacheRetention,
         );
       },
@@ -2330,7 +2876,9 @@ export async function handleResponses(
           // Cursor assigns a stable conversation id inside runTurn on the first headerless
           // turn; backfill so Logs can filter/total that opening request (#330 / #522).
           if (!logCtx.conversationId && parsed._cursorConversationId) {
-            logCtx.conversationId = normalizeLogConversationId(parsed._cursorConversationId);
+            logCtx.conversationId = normalizeLogConversationId(
+              parsed._cursorConversationId,
+            );
           }
           queue.close();
         }
@@ -2339,21 +2887,30 @@ export async function handleResponses(
     };
     const cursorPoolCapStatus = (message: string): number => {
       const lower = message.toLowerCase();
-      if (lower.includes("402") || lower.includes("payment required") || isHardCapMessage(402, message)) {
+      if (
+        lower.includes("402") ||
+        lower.includes("payment required") ||
+        isHardCapMessage(402, message)
+      ) {
         return 402;
       }
       return 429;
     };
     const recordCursorRunTurnCapOutcome = (message: string): void => {
-      if (!cursorPoolAccountId || !isCursorAccountPoolEnabled(config)) return;
-      if (!isCursorPoolRotationError(message)) return;
+      if (!cursorPoolAccountId || !isOAuthAccountPoolEnabled("cursor", config))
+        return;
+      if (!isOAuthPoolRotationError("cursor", message)) return;
       recordCapOutcome({
         config,
         persistConfig,
         providerName: route.providerName,
         status: cursorPoolCapStatus(message),
         message,
-        ...(isOauthAccountPoolExhausted(config, route.providerName, route.provider)
+        ...(isOauthAccountPoolExhausted(
+          config,
+          route.providerName,
+          route.provider,
+        )
           ? { allowPooled: true }
           : {}),
       });
@@ -2363,9 +2920,9 @@ export async function handleResponses(
       retryAfter?: string | null,
     ): Promise<boolean> => {
       if (
-        !cursorPoolAccountId
-        || cursorPoolFailovers >= CURSOR_POOL_MAX_FAILOVERS_PER_REQUEST
-        || options.abortSignal?.aborted
+        !cursorPoolAccountId ||
+        cursorPoolFailovers >= getOAuthPoolMaxFailoversPerRequest("cursor") ||
+        options.abortSignal?.aborted
       ) {
         return false;
       }
@@ -2375,7 +2932,7 @@ export async function handleResponses(
         failedAccountId: cursorPoolAccountId,
         routedProvider: route.provider,
         retryAfter: retryAfter ?? null,
-        sessionKey: cursorSessionKey,
+        sessionKey: oauthPoolSessionKey,
       });
       if (!hop) return false;
       cursorPoolAccountId = hop.accountId;
@@ -2385,7 +2942,11 @@ export async function handleResponses(
       logCtx.provider = hop.logProvider;
       bindLogProviderAccount(logCtx, "oauth", "cursor", hop.accountId);
       activeRunTurnAdapter = resolveAdapter(
-        resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
+        resolveWireProtocolOverride(
+          route.providerName,
+          route.modelId,
+          route.provider,
+        ),
         config.cacheRetention,
       );
       sealRequestAttemptIdentity(
@@ -2396,7 +2957,8 @@ export async function handleResponses(
       );
       return true;
     };
-    const { toolNsMap, freeformToolNames, toolSearchToolNames } = buildToolBridgeMaps(parsed);
+    const { toolNsMap, freeformToolNames, toolSearchToolNames } =
+      buildToolBridgeMaps(parsed);
     if (parsed.stream) {
       let attempt = startRunTurnAttempt();
       let eventSource: AsyncIterable<AdapterEvent>;
@@ -2405,7 +2967,12 @@ export async function handleResponses(
         if (!options.comboAttempt && !cursorPoolAccountId) break;
         const preflight = await preflightAdapterEvents(eventSource);
         if (preflight.error) {
-          if (await rotateCursorRunTurn(preflight.error.message, preflight.error.retryAfter)) {
+          if (
+            await rotateCursorRunTurn(
+              preflight.error.message,
+              preflight.error.retryAfter,
+            )
+          ) {
             attempt.runTurnAbort.abort();
             attempt.queue.close();
             await attempt.done;
@@ -2418,26 +2985,39 @@ export async function handleResponses(
           if (options.comboAttempt) {
             attempt.runTurnAbort.abort();
             attempt.queue.close();
-            const message = preflight.error?.message ?? "Adapter ended before producing a response";
-            return formatErrorResponse(502, "upstream_error", redactSecretString(message));
+            const message =
+              preflight.error?.message ??
+              "Adapter ended before producing a response";
+            return formatErrorResponse(
+              502,
+              "upstream_error",
+              redactSecretString(message),
+            );
           }
         }
         eventSource = preflight.stream;
         break;
       }
       const sseStream = bridgeToResponsesSSE(
-        eventSource, parsed.modelId, toolNsMap, freeformToolNames, toolSearchToolNames,
+        eventSource,
+        parsed.modelId,
+        toolNsMap,
+        freeformToolNames,
+        toolSearchToolNames,
         () => {
           attempt.runTurnAbort.abort();
           attempt.queue.close();
-        }, 2_000,
+        },
+        2_000,
         {
           ...(options.forceEmptyResponseId ? { responseId: "" } : {}),
           stallTimeoutSec: config.stallTimeoutSec,
           hideThinkingSummary: parsed.options.hideThinkingSummary,
-          ...(options.onFirstOutput ? { onFirstOutput: options.onFirstOutput } : {}),
+          ...(options.onFirstOutput
+            ? { onFirstOutput: options.onFirstOutput }
+            : {}),
           ...(routedCompaction ? { compaction: true } : {}),
-          onUsage: usage => {
+          onUsage: (usage) => {
             // Raw adapter usage, pre wire-normalization: the bridged SSE now always carries
             // zero-default detail objects, so provenance must come from here (cache_detail_missing).
             logCtx.usageFromBridge = true;
@@ -2446,21 +3026,33 @@ export async function handleResponses(
               if (logCtx.activeAttempt) logCtx.activeAttempt.usage = usage;
             }
           },
-          ...(routedCompaction ? {} : {
-            onCompletedResponse: (response: Record<string, unknown>, providerState?: OcxProviderContinuationState) =>
-              rememberResponseState(
-                parsed._rawBody,
-                response,
-                continuationStateForResponse(providerState),
-                adapterNeedsForcedContinuation(activeRunTurnAdapter.name) ? { force: true } : undefined,
-              ),
-          }),
+          ...(routedCompaction
+            ? {}
+            : {
+                onCompletedResponse: (
+                  response: Record<string, unknown>,
+                  providerState?: OcxProviderContinuationState,
+                ) =>
+                  rememberResponseState(
+                    parsed._rawBody,
+                    response,
+                    continuationStateForResponse(providerState),
+                    adapterNeedsForcedContinuation(activeRunTurnAdapter.name)
+                      ? { force: true }
+                      : undefined,
+                  ),
+              }),
         },
       );
       const bridgeTurnAc = new AbortController();
       const trackedSse = trackStreamLifetime(sseStream, bridgeTurnAc);
       return new Response(trackedSse, {
-        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no" },
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
       });
     }
 
@@ -2469,9 +3061,16 @@ export async function handleResponses(
       const attempt = startRunTurnAttempt();
       await attempt.done;
       events = await attempt.queue.collect();
-      const firstMeaningful = events.find(event => event.type !== "heartbeat");
+      const firstMeaningful = events.find(
+        (event) => event.type !== "heartbeat",
+      );
       if (firstMeaningful?.type === "error") {
-        if (await rotateCursorRunTurn(firstMeaningful.message, firstMeaningful.retryAfter)) {
+        if (
+          await rotateCursorRunTurn(
+            firstMeaningful.message,
+            firstMeaningful.retryAfter,
+          )
+        ) {
           continue;
         }
         recordCursorRunTurnCapOutcome(firstMeaningful.message);
@@ -2479,12 +3078,19 @@ export async function handleResponses(
       break;
     }
     if (options.comboAttempt) {
-      const firstMeaningful = events.find(event => event.type !== "heartbeat");
+      const firstMeaningful = events.find(
+        (event) => event.type !== "heartbeat",
+      );
       if (!firstMeaningful || firstMeaningful.type === "error") {
-        const message = firstMeaningful?.type === "error"
-          ? firstMeaningful.message
-          : "Adapter ended before producing a response";
-        return formatErrorResponse(502, "upstream_error", redactSecretString(message));
+        const message =
+          firstMeaningful?.type === "error"
+            ? firstMeaningful.message
+            : "Adapter ended before producing a response";
+        return formatErrorResponse(
+          502,
+          "upstream_error",
+          redactSecretString(message),
+        );
       }
     }
     let providerState: OcxProviderContinuationState | undefined;
@@ -2494,8 +3100,10 @@ export async function handleResponses(
       freeformToolNames,
       toolSearchToolNames,
       ...(routedCompaction ? { compaction: true } : {}),
-      onProviderState: state => { providerState = state; },
-      onUsage: usage => {
+      onProviderState: (state) => {
+        providerState = state;
+      },
+      onUsage: (usage) => {
         logCtx.usageFromBridge = true;
         if (usage) {
           logCtx.usage = usage;
@@ -2508,10 +3116,14 @@ export async function handleResponses(
         parsed._rawBody,
         json,
         continuationStateForResponse(providerState),
-        adapterNeedsForcedContinuation(activeRunTurnAdapter.name) ? { force: true } : undefined,
+        adapterNeedsForcedContinuation(activeRunTurnAdapter.name)
+          ? { force: true }
+          : undefined,
       );
     }
-    return new Response(JSON.stringify(json), { headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify(json), {
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
   const upstream = new AbortController();
@@ -2521,23 +3133,27 @@ export async function handleResponses(
 
   let request;
   try {
-    request = await activeAdapter.buildRequest(parsed, { headers: selectedForwardHeaders });
+    request = await activeAdapter.buildRequest(parsed, {
+      headers: selectedForwardHeaders,
+    });
   } catch (err) {
     cleanupUpstreamAbort();
     return resolveAdapterBuildRequestError(err, options.abortSignal);
   }
   recordAdapterRequestMetadata(logCtx, request);
-  const inputTokenEstimate = typeof request.usageLog?.inputTokens === "number"
-    ? request.usageLog.inputTokens
-    : undefined;
-  if (inputTokenEstimate !== undefined) logCtx.usageLogInputTokens = inputTokenEstimate;
+  const inputTokenEstimate =
+    typeof request.usageLog?.inputTokens === "number"
+      ? request.usageLog.inputTokens
+      : undefined;
+  if (inputTokenEstimate !== undefined)
+    logCtx.usageLogInputTokens = inputTokenEstimate;
   let upstreamResponse: Response;
   try {
     if (activeAdapter.fetchResponse) {
       if (
-        !adapterOwnsAttemptBudget(activeAdapter.name)
-        && options.attemptBudget
-        && !options.attemptBudget.tryBegin()
+        !adapterOwnsAttemptBudget(activeAdapter.name) &&
+        options.attemptBudget &&
+        !options.attemptBudget.tryBegin()
       ) {
         return formatErrorResponse(
           502,
@@ -2557,13 +3173,23 @@ export async function handleResponses(
       });
     } else {
       upstreamResponse = await fetchWithResetRetry(
-        recovery => {
+        (recovery) => {
           noteAttemptSend(logCtx.activeAttempt, inputTokenEstimate, recovery);
-          return fetchWithHeaderTimeout(request.url, applyUpstreamRecoveryInit({
-            method: request.method,
-            headers: request.headers,
-            body: request.body,
-          }, recovery), upstream.signal, connectMs, parsed.stream, providerFetch(route.provider));
+          return fetchWithHeaderTimeout(
+            request.url,
+            applyUpstreamRecoveryInit(
+              {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+              },
+              recovery,
+            ),
+            upstream.signal,
+            connectMs,
+            parsed.stream,
+            providerFetch(route.provider),
+          );
         },
         {
           abortSignal: upstream.signal,
@@ -2600,22 +3226,30 @@ export async function handleResponses(
         });
       } catch (err) {
         cleanupUpstreamAbort();
-        return { failed: resolveAdapterBuildRequestError(err, options.abortSignal) };
+        return {
+          failed: resolveAdapterBuildRequestError(err, options.abortSignal),
+        };
       }
       recordAdapterRequestMetadata(logCtx, retryRequest);
-      const retryEstimate = typeof retryRequest.usageLog?.inputTokens === "number"
-        ? retryRequest.usageLog.inputTokens
-        : undefined;
-      if (retryEstimate !== undefined) logCtx.usageLogInputTokens = retryEstimate;
+      const retryEstimate =
+        typeof retryRequest.usageLog?.inputTokens === "number"
+          ? retryRequest.usageLog.inputTokens
+          : undefined;
+      if (retryEstimate !== undefined)
+        logCtx.usageLogInputTokens = retryEstimate;
       logCtx.providerAdapter = activeAdapter.name;
-      sealRequestAttemptIdentity(logCtx.activeAttempt, logCtx.provider, activeAdapter.name);
+      sealRequestAttemptIdentity(
+        logCtx.activeAttempt,
+        logCtx.provider,
+        activeAdapter.name,
+      );
       noteAttemptSend(logCtx.activeAttempt, retryEstimate, recovery);
       try {
         if (activeAdapter.fetchResponse) {
           if (
-            !adapterOwnsAttemptBudget(activeAdapter.name)
-            && options.attemptBudget
-            && !options.attemptBudget.tryBegin()
+            !adapterOwnsAttemptBudget(activeAdapter.name) &&
+            options.attemptBudget &&
+            !options.attemptBudget.tryBegin()
           ) {
             return {
               failed: formatErrorResponse(
@@ -2644,9 +3278,18 @@ export async function handleResponses(
             ),
           };
         }
-        return await fetchWithHeaderTimeout(retryRequest.url, {
-          method: retryRequest.method, headers: retryRequest.headers, body: retryRequest.body,
-        }, upstream.signal, connectMs, parsed.stream, providerFetch(route.provider));
+        return await fetchWithHeaderTimeout(
+          retryRequest.url,
+          {
+            method: retryRequest.method,
+            headers: retryRequest.headers,
+            body: retryRequest.body,
+          },
+          upstream.signal,
+          connectMs,
+          parsed.stream,
+          providerFetch(route.provider),
+        );
       } catch (err) {
         cleanupUpstreamAbort();
         upstream.abort();
@@ -2657,26 +3300,40 @@ export async function handleResponses(
         return { failed: formatErrorResponse(502, "upstream_error", msg) };
       }
     };
-    const canRotateOrCoolFailure = async (response: Response): Promise<boolean> => {
+    const canRotateOrCoolFailure = async (
+      response: Response,
+    ): Promise<boolean> => {
       if ((options.attemptBudget?.remaining ?? 0) === 0) return false;
-      return upstreamAllowsRotateOrCool(activeAdapter.name, response, options.abortSignal);
+      return upstreamAllowsRotateOrCool(
+        activeAdapter.name,
+        response,
+        options.abortSignal,
+      );
     };
     recovery: for (;;) {
       if (
-        upstreamResponse.status === 401
-        && isOAuth401ReplayProvider
-        && sentOAuthSnapshot
-        && !oauth401ReplayAttempted
-        && (options.attemptBudget?.remaining ?? 1) > 0
+        upstreamResponse.status === 401 &&
+        isOAuth401ReplayProvider &&
+        sentOAuthSnapshot &&
+        !oauth401ReplayAttempted &&
+        (options.attemptBudget?.remaining ?? 1) > 0
       ) {
         oauth401ReplayAttempted = true;
-        try { void upstreamResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
+        try {
+          void upstreamResponse.body?.cancel().catch(() => {});
+        } catch {
+          /* already consumed/closed */
+        }
         let refreshed: OAuthAccessSnapshot;
         try {
           refreshed = await forceRefreshOAuthAccessSnapshot(sentOAuthSnapshot);
         } catch (err) {
           cleanupUpstreamAbort();
-          return formatErrorResponse(401, "authentication_error", err instanceof Error ? err.message : String(err));
+          return formatErrorResponse(
+            401,
+            "authentication_error",
+            err instanceof Error ? err.message : String(err),
+          );
         }
         sentOAuthSnapshot = refreshed;
         if (route.providerName === "kiro") {
@@ -2686,11 +3343,17 @@ export async function handleResponses(
           route.providerName,
           { ...route.provider, apiKey: refreshed.accessToken },
           parsed.options.promptCacheKey,
-          route.providerName === "github-copilot" ? getOAuthCredentialApiBaseUrl(route.providerName) : undefined,
+          route.providerName === "github-copilot"
+            ? getOAuthCredentialApiBaseUrl(route.providerName)
+            : undefined,
         );
         route.provider = refreshedProvider;
         activeAdapter = resolveAdapter(
-          resolveWireProtocolOverride(route.providerName, route.modelId, refreshedProvider),
+          resolveWireProtocolOverride(
+            route.providerName,
+            route.modelId,
+            refreshedProvider,
+          ),
           config.cacheRetention,
         );
         const result = await rebuildAndRefetch("oauth-401");
@@ -2702,11 +3365,14 @@ export async function handleResponses(
       // Multi-key 429/529 hop: Availability records the failed key and returns the next
       // fetch-ready provider, or null to surface. OAuth/forward and single-key pools no-op.
       while (
-        isAccountPoolHopStatus(upstreamResponse.status)
-        && keyPoolCanHop(route.provider)
-        && await canRotateOrCoolFailure(upstreamResponse)
+        isAccountPoolHopStatus(upstreamResponse.status) &&
+        keyPoolCanHop(route.provider) &&
+        (await canRotateOrCoolFailure(upstreamResponse))
       ) {
-        const hopMessage = await peekUpstreamErrorText(upstreamResponse, options.abortSignal);
+        const hopMessage = await peekUpstreamErrorText(
+          upstreamResponse,
+          options.abortSignal,
+        );
         // Fase C: read the provider-specific rate-limit signal (anthropic-ratelimit-*, OpenAI
         // x-ratelimit-*, spend-cap vs window exhaustion) so the cooldown math uses the real
         // upstream signal instead of a generic 429 default.
@@ -2732,17 +3398,31 @@ export async function handleResponses(
         if (!rotated) break;
         // Release the failed response's socket before retrying; unread bodies otherwise linger
         // until runtime cleanup (one per rotated key under a rate-limit storm).
-        try { void upstreamResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
+        try {
+          void upstreamResponse.body?.cancel().catch(() => {});
+        } catch {
+          /* already consumed/closed */
+        }
         route.provider = rotated;
         activeAdapter = resolveAdapter(
-          resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
+          resolveWireProtocolOverride(
+            route.providerName,
+            route.modelId,
+            route.provider,
+          ),
           config.cacheRetention,
         );
         const hoppedKeyId = findKeyPoolEntryId(
           config.providers[route.providerName] ?? rotated,
           rotated.apiKey,
         );
-        if (hoppedKeyId) bindLogProviderAccount(logCtx, "key-pool", route.providerName, hoppedKeyId);
+        if (hoppedKeyId)
+          bindLogProviderAccount(
+            logCtx,
+            "key-pool",
+            route.providerName,
+            hoppedKeyId,
+          );
         const result = await rebuildAndRefetch("key-429");
         if ("failed" in result) return result.failed;
         upstreamResponse = result;
@@ -2751,11 +3431,12 @@ export async function handleResponses(
       // Opt-in Anthropic OAuth account pool (#294): cool the failed account and retry
       // with another eligible OAuth account (bounded per request). Disabled by default.
       while (
-        isOauthAccountPoolHopStatus(upstreamResponse.status)
-        && anthropicPoolAccountId
-        && isAnthropicAccountPoolEnabled(config)
-        && anthropicPoolFailovers < ANTHROPIC_POOL_MAX_FAILOVERS_PER_REQUEST
-        && await canRotateOrCoolFailure(upstreamResponse)
+        isOauthAccountPoolHopStatus(upstreamResponse.status) &&
+        anthropicPoolAccountId &&
+        isOAuthAccountPoolEnabled("anthropic", config) &&
+        anthropicPoolFailovers <
+          getOAuthPoolMaxFailoversPerRequest("anthropic") &&
+        (await canRotateOrCoolFailure(upstreamResponse))
       ) {
         const hop = await resolveAnthropicPoolOutcome({
           config,
@@ -2763,15 +3444,24 @@ export async function handleResponses(
           failedAccountId: anthropicPoolAccountId,
           routedProvider: route.provider,
           retryAfter: upstreamResponse.headers.get("retry-after"),
-          sessionKey: anthropicSessionKey,
+          sessionKey: oauthPoolSessionKey,
         });
         if (!hop) break;
         try {
           const nextAdapter = resolveAdapter(
-            resolveWireProtocolOverride(route.providerName, route.modelId, hop.provider),
+            resolveWireProtocolOverride(
+              route.providerName,
+              route.modelId,
+              hop.provider,
+            ),
             config.cacheRetention,
           );
-          sealRequestAttemptIdentity(logCtx.activeAttempt, hop.logProvider, nextAdapter.name, hop.accountId);
+          sealRequestAttemptIdentity(
+            logCtx.activeAttempt,
+            hop.logProvider,
+            nextAdapter.name,
+            hop.accountId,
+          );
           anthropicPoolAccountId = hop.accountId;
           anthropicPoolFailovers += 1;
           bindLogProviderAccount(logCtx, "oauth", "anthropic", hop.accountId);
@@ -2783,7 +3473,11 @@ export async function handleResponses(
         }
         // Cancel only after a next account is bound. Cancelling first drops the
         // 429 body, and the surface path then reports "unknown error".
-        try { void upstreamResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
+        try {
+          void upstreamResponse.body?.cancel().catch(() => {});
+        } catch {
+          /* already consumed/closed */
+        }
         const result = await rebuildAndRefetch("anthropic-oauth-429");
         if ("failed" in result) return result.failed;
         upstreamResponse = result;
@@ -2792,12 +3486,12 @@ export async function handleResponses(
       // overload. Transport failures, client aborts, and 4xx never enter this
       // block. Keep the shared Antigravity session id so replay state survives.
       while (
-        isOauthAccountPoolHopStatus(upstreamResponse.status)
-        && googleAntigravityPoolAccountId
-        && isGoogleAntigravityAccountPoolEnabled(config)
-        && googleAntigravityPoolFailovers
-          < GOOGLE_ANTIGRAVITY_POOL_MAX_FAILOVERS_PER_REQUEST
-        && await canRotateOrCoolFailure(upstreamResponse)
+        isOauthAccountPoolHopStatus(upstreamResponse.status) &&
+        googleAntigravityPoolAccountId &&
+        isOAuthAccountPoolEnabled("google-antigravity", config) &&
+        googleAntigravityPoolFailovers <
+          getOAuthPoolMaxFailoversPerRequest("google-antigravity") &&
+        (await canRotateOrCoolFailure(upstreamResponse))
       ) {
         const hop = await resolveGoogleAntigravityPoolOutcome({
           config,
@@ -2805,7 +3499,7 @@ export async function handleResponses(
           failedAccountId: googleAntigravityPoolAccountId,
           routedProvider: route.provider,
           retryAfter: upstreamResponse.headers.get("retry-after"),
-          sessionKey: antigravitySessionKey,
+          sessionKey: oauthPoolSessionKey,
         });
         if (!hop) break;
         try {
@@ -2825,7 +3519,12 @@ export async function handleResponses(
           );
           googleAntigravityPoolAccountId = hop.accountId;
           googleAntigravityPoolFailovers += 1;
-          bindLogProviderAccount(logCtx, "oauth", "google-antigravity", hop.accountId);
+          bindLogProviderAccount(
+            logCtx,
+            "oauth",
+            "google-antigravity",
+            hop.accountId,
+          );
           route.provider = hop.provider;
           logCtx.provider = hop.logProvider;
           activeAdapter = nextAdapter;
@@ -2843,15 +3542,21 @@ export async function handleResponses(
       }
       // Anthropic 413 request_too_large: rebuild once with every image one tier lower
       // (spiral guard: single attempt). The biased response re-enters the 429 check above.
-      if (shouldAttemptImageTierRetry({
-        status: upstreamResponse.status,
-        adapterName: activeAdapter.name,
-        parsed,
-        alreadyAttempted: imageRetryAttempted,
-      })) {
+      if (
+        shouldAttemptImageTierRetry({
+          status: upstreamResponse.status,
+          adapterName: activeAdapter.name,
+          parsed,
+          alreadyAttempted: imageRetryAttempted,
+        })
+      ) {
         imageRetryAttempted = true;
         imageTierBias = 1;
-        try { void upstreamResponse.body?.cancel().catch(() => {}); } catch { /* already consumed/closed */ }
+        try {
+          void upstreamResponse.body?.cancel().catch(() => {});
+        } catch {
+          /* already consumed/closed */
+        }
         const result = await rebuildAndRefetch("image-413");
         if ("failed" in result) return result.failed;
         upstreamResponse = result;
@@ -2861,22 +3566,30 @@ export async function handleResponses(
     }
     if (!upstreamResponse.ok) {
       if (options.comboAttempt) {
-        const failure = await consumeComboFailure(upstreamResponse, options.abortSignal)
-          .finally(cleanupUpstreamAbort);
+        const failure = await consumeComboFailure(
+          upstreamResponse,
+          options.abortSignal,
+        ).finally(cleanupUpstreamAbort);
         recordCapOutcome({
           config,
           persistConfig,
           providerName: route.providerName,
           status: failure.response.status,
           message: failure.classificationText,
-          ...(isOauthAccountPoolExhausted(config, route.providerName, route.provider)
+          ...(isOauthAccountPoolExhausted(
+            config,
+            route.providerName,
+            route.provider,
+          )
             ? { allowPooled: true }
             : {}),
         });
         options.onConsumedComboFailure?.(failure);
         return failure.response;
       }
-      const errorText = await readBoundedErrorText(upstreamResponse, upstream.signal) ?? "unknown error";
+      const errorText =
+        (await readBoundedErrorText(upstreamResponse, upstream.signal)) ??
+        "unknown error";
       // Cloudflare edge HTML must not become the first 500 chars of a
       // client-facing "Provider error N: …" message.
       const safeUpstreamText = redactSecretString(
@@ -2888,7 +3601,11 @@ export async function handleResponses(
         providerName: route.providerName,
         status: upstreamResponse.status,
         message: errorText,
-        ...(isOauthAccountPoolExhausted(config, route.providerName, route.provider)
+        ...(isOauthAccountPoolExhausted(
+          config,
+          route.providerName,
+          route.provider,
+        )
           ? { allowPooled: true }
           : {}),
       });
@@ -2910,9 +3627,14 @@ export async function handleResponses(
         message,
         upstreamRetryAfter: upstreamResponse.headers.get("retry-after"),
       });
-      return formatErrorResponse(upstreamResponse.status, "upstream_error", message, {
-        ...(retryAfter !== undefined ? { retryAfter } : {}),
-      });
+      return formatErrorResponse(
+        upstreamResponse.status,
+        "upstream_error",
+        message,
+        {
+          ...(retryAfter !== undefined ? { retryAfter } : {}),
+        },
+      );
     }
   }
 
@@ -2924,10 +3646,13 @@ export async function handleResponses(
   // the client never sees a second hidden HTTP response or an unbounded retry loop.
   // A per-provider fallback hop is a plain request wearing a combo's clothes, so it keeps the
   // guard; a user-configured combo target does not (the parent hop loop owns that turn).
-  const terminalGuardEnabled = activeAdapter.name === "anthropic"
-    && (!options.comboAttempt || options.providerFallbackAttempt === true)
-    && !routedCompaction;
-  const fetchTerminalGuardContinuation = async function* (nextParsed: OcxParsedRequest): AsyncGenerator<AdapterEvent> {
+  const terminalGuardEnabled =
+    activeAdapter.name === "anthropic" &&
+    (!options.comboAttempt || options.providerFallbackAttempt === true) &&
+    !routedCompaction;
+  const fetchTerminalGuardContinuation = async function* (
+    nextParsed: OcxParsedRequest,
+  ): AsyncGenerator<AdapterEvent> {
     let imageTierBias = 0;
     let response: Response | undefined;
     while (true) {
@@ -2938,7 +3663,10 @@ export async function handleResponses(
           ...(imageTierBias > 0 ? { imageTierBias } : {}),
         });
       } catch (error) {
-        const classified = classifyAdapterBuildRequestError(error, options.abortSignal);
+        const classified = classifyAdapterBuildRequestError(
+          error,
+          options.abortSignal,
+        );
         yield {
           type: "error",
           message: classified.message,
@@ -2947,44 +3675,63 @@ export async function handleResponses(
         return;
       }
       recordAdapterRequestMetadata(logCtx, continuationRequest);
-      const continuationEstimate = typeof continuationRequest.usageLog?.inputTokens === "number"
-        ? continuationRequest.usageLog.inputTokens
-        : undefined;
-      if (continuationEstimate !== undefined) logCtx.usageLogInputTokens = continuationEstimate;
+      const continuationEstimate =
+        typeof continuationRequest.usageLog?.inputTokens === "number"
+          ? continuationRequest.usageLog.inputTokens
+          : undefined;
+      if (continuationEstimate !== undefined)
+        logCtx.usageLogInputTokens = continuationEstimate;
       try {
         if (activeAdapter.fetchResponse) {
           noteAttemptSend(logCtx.activeAttempt, continuationEstimate);
           response = await activeAdapter.fetchResponse(continuationRequest, {
-              abortSignal: upstream.signal,
-              timeoutMs: connectMs,
-              skip429Retry: antigravityPoolOwns429,
-              stream: nextParsed.stream,
-            });
+            abortSignal: upstream.signal,
+            timeoutMs: connectMs,
+            skip429Retry: antigravityPoolOwns429,
+            stream: nextParsed.stream,
+          });
         } else {
           response = await fetchWithResetRetry(
-              recovery => {
-                noteAttemptSend(logCtx.activeAttempt, continuationEstimate, recovery);
-                return fetchWithHeaderTimeout(
-                  continuationRequest.url,
-                  applyUpstreamRecoveryInit({
+            (recovery) => {
+              noteAttemptSend(
+                logCtx.activeAttempt,
+                continuationEstimate,
+                recovery,
+              );
+              return fetchWithHeaderTimeout(
+                continuationRequest.url,
+                applyUpstreamRecoveryInit(
+                  {
                     method: continuationRequest.method,
                     headers: continuationRequest.headers,
                     body: continuationRequest.body,
-                  }, recovery),
-                  upstream.signal,
-                  connectMs,
-                  nextParsed.stream,
-                  providerFetch(route.provider),
-                );
-              },
-              { abortSignal: upstream.signal, label: safeHostLabel(continuationRequest.url) },
-            );
+                  },
+                  recovery,
+                ),
+                upstream.signal,
+                connectMs,
+                nextParsed.stream,
+                providerFetch(route.provider),
+              );
+            },
+            {
+              abortSignal: upstream.signal,
+              label: safeHostLabel(continuationRequest.url),
+            },
+          );
         }
       } catch (error) {
         if (options.abortSignal?.aborted) {
-          yield { type: "error", message: "client closed request during terminal continuation", status: 499 };
+          yield {
+            type: "error",
+            message: "client closed request during terminal continuation",
+            status: 499,
+          };
         } else {
-          yield { type: "error", message: `Provider continuation failed: ${error instanceof Error ? error.message : String(error)}` };
+          yield {
+            type: "error",
+            message: `Provider continuation failed: ${error instanceof Error ? error.message : String(error)}`,
+          };
         }
         return;
       }
@@ -2992,7 +3739,8 @@ export async function handleResponses(
       // Peeking clones the body (up to the bounded-read stall). Success/5xx
       // continuations never hop or record a cap, so skip the clone and the
       // resolveOutcome call. 402 still cools the attempted key without hopping.
-      const needsPoolOutcome = isAccountPoolHopStatus(response.status) || response.status === 402;
+      const needsPoolOutcome =
+        isAccountPoolHopStatus(response.status) || response.status === 402;
       const hopMessage = needsPoolOutcome
         ? await peekUpstreamErrorText(response, options.abortSignal)
         : undefined;
@@ -3010,21 +3758,34 @@ export async function handleResponses(
           message: hopMessage,
         });
         if (rotated) {
-          try { void response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
+          try {
+            void response.body?.cancel().catch(() => {});
+          } catch {
+            /* already closed */
+          }
           route.provider = rotated;
           activeAdapter = resolveAdapter(
-            resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
+            resolveWireProtocolOverride(
+              route.providerName,
+              route.modelId,
+              route.provider,
+            ),
             config.cacheRetention,
           );
           continue;
         }
       }
       if (
-        isOauthAccountPoolHopStatus(response.status)
-        && anthropicPoolAccountId
-        && isAnthropicAccountPoolEnabled(config)
-        && anthropicPoolFailovers < ANTHROPIC_POOL_MAX_FAILOVERS_PER_REQUEST
-        && await upstreamAllowsRotateOrCool(activeAdapter.name, response, options.abortSignal)
+        isOauthAccountPoolHopStatus(response.status) &&
+        anthropicPoolAccountId &&
+        isOAuthAccountPoolEnabled("anthropic", config) &&
+        anthropicPoolFailovers <
+          getOAuthPoolMaxFailoversPerRequest("anthropic") &&
+        (await upstreamAllowsRotateOrCool(
+          activeAdapter.name,
+          response,
+          options.abortSignal,
+        ))
       ) {
         const hop = await resolveAnthropicPoolOutcome({
           config,
@@ -3032,20 +3793,33 @@ export async function handleResponses(
           failedAccountId: anthropicPoolAccountId,
           routedProvider: route.provider,
           retryAfter: response.headers.get("retry-after"),
-          sessionKey: anthropicSessionKey,
+          sessionKey: oauthPoolSessionKey,
         });
         if (hop) {
-          try { void response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
+          try {
+            void response.body?.cancel().catch(() => {});
+          } catch {
+            /* already closed */
+          }
           anthropicPoolAccountId = hop.accountId;
           anthropicPoolFailovers += 1;
           route.provider = hop.provider;
           logCtx.provider = hop.logProvider;
           bindLogProviderAccount(logCtx, "oauth", "anthropic", hop.accountId);
           activeAdapter = resolveAdapter(
-            resolveWireProtocolOverride(route.providerName, route.modelId, route.provider),
+            resolveWireProtocolOverride(
+              route.providerName,
+              route.modelId,
+              route.provider,
+            ),
             config.cacheRetention,
           );
-          sealRequestAttemptIdentity(logCtx.activeAttempt, logCtx.provider, activeAdapter.name, hop.accountId);
+          sealRequestAttemptIdentity(
+            logCtx.activeAttempt,
+            logCtx.provider,
+            activeAdapter.name,
+            hop.accountId,
+          );
           continue;
         }
         if (needsPoolOutcome || isOauthAccountPoolHopStatus(response.status)) {
@@ -3055,32 +3829,47 @@ export async function handleResponses(
             providerName: route.providerName,
             status: response.status,
             message: hopMessage,
-            ...(isOauthAccountPoolExhausted(config, route.providerName, route.provider)
+            ...(isOauthAccountPoolExhausted(
+              config,
+              route.providerName,
+              route.provider,
+            )
               ? { allowPooled: true }
               : {}),
           });
         }
       }
-      if (shouldAttemptImageTierRetry({
-        status: response.status,
-        adapterName: activeAdapter.name,
-        parsed: nextParsed,
-        alreadyAttempted: imageTierBias > 0,
-      })) {
+      if (
+        shouldAttemptImageTierRetry({
+          status: response.status,
+          adapterName: activeAdapter.name,
+          parsed: nextParsed,
+          alreadyAttempted: imageTierBias > 0,
+        })
+      ) {
         imageTierBias = 1;
-        try { void response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
+        try {
+          void response.body?.cancel().catch(() => {});
+        } catch {
+          /* already closed */
+        }
         continue;
       }
       break;
     }
 
     if (!response.ok) {
-      const errorText = await readBoundedErrorText(response, upstream.signal) ?? "unknown error";
+      const errorText =
+        (await readBoundedErrorText(response, upstream.signal)) ??
+        "unknown error";
       yield {
         type: "error",
         status: response.status,
         message: `Provider continuation error ${response.status}: ${redactSecretString(
-          sanitizeCloudflareBlockPayload(errorText, response.status).slice(0, 500),
+          sanitizeCloudflareBlockPayload(errorText, response.status).slice(
+            0,
+            500,
+          ),
         )}`,
       };
       return;
@@ -3090,23 +3879,36 @@ export async function handleResponses(
       // Protect the continuation body against a client abort landing between fetch resolution and
       // reader attach, exactly as the initial response is guarded above (#390/366e3053). Without
       // this, a client cancel during the continuation reopens the Bun fetch-to-reader abort race.
-      const detachContinuationBodyGuard = cancelBodyOnAbort(response.body, upstream.signal);
+      const detachContinuationBodyGuard = cancelBodyOnAbort(
+        response.body,
+        upstream.signal,
+      );
       try {
         if (nextParsed.stream) {
           yield* activeAdapter.parseStream(response);
         } else if (activeAdapter.parseResponse) {
           yield* await activeAdapter.parseResponse(response);
         } else {
-          yield { type: "error", message: "Provider continuation does not support response parsing" };
+          yield {
+            type: "error",
+            message: "Provider continuation does not support response parsing",
+          };
         }
       } finally {
         detachContinuationBodyGuard();
       }
     } catch (error) {
       if (options.abortSignal?.aborted) {
-        yield { type: "error", message: "client closed request during terminal continuation", status: 499 };
+        yield {
+          type: "error",
+          message: "client closed request during terminal continuation",
+          status: 499,
+        };
       } else {
-        yield { type: "error", message: `Provider continuation parse failed: ${redactSecretString(error instanceof Error ? error.message : String(error))}` };
+        yield {
+          type: "error",
+          message: `Provider continuation parse failed: ${redactSecretString(error instanceof Error ? error.message : String(error))}`,
+        };
       }
     }
   };
@@ -3120,7 +3922,11 @@ export async function handleResponses(
     // once through the same fetch path as the initial attempt. A combo attempt does not retry
     // here: it returns 502 so the hop engine cools this target and hops to the next one.
     const refetchFreshResponse = async (): Promise<Response> => {
-      noteAttemptSend(logCtx.activeAttempt, inputTokenEstimate, "connection-reset");
+      noteAttemptSend(
+        logCtx.activeAttempt,
+        inputTokenEstimate,
+        "connection-reset",
+      );
       if (activeAdapter.fetchResponse) {
         return activeAdapter.fetchResponse(request, {
           abortSignal: upstream.signal,
@@ -3133,15 +3939,18 @@ export async function handleResponses(
         });
       }
       return fetchWithResetRetry(
-        recovery => {
+        (recovery) => {
           noteAttemptSend(logCtx.activeAttempt, inputTokenEstimate, recovery);
           return fetchWithHeaderTimeout(
             request.url,
-            applyUpstreamRecoveryInit({
-              method: request.method,
-              headers: request.headers,
-              body: request.body,
-            }, recovery),
+            applyUpstreamRecoveryInit(
+              {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+              },
+              recovery,
+            ),
             upstream.signal,
             connectMs,
             parsed.stream,
@@ -3160,11 +3969,23 @@ export async function handleResponses(
       streamAttempt += 1;
       const initialEventStream = activeAdapter.parseStream(upstreamResponse);
       const preflight = await preflightAdapterEvents(initialEventStream);
-      if ((preflight.error || preflight.empty) && streamAttempt === 1 && !options.abortSignal?.aborted) {
-        try { void upstreamResponse.body?.cancel?.().catch(() => {}); } catch { /* already closed */ }
+      if (
+        (preflight.error || preflight.empty) &&
+        streamAttempt === 1 &&
+        !options.abortSignal?.aborted
+      ) {
+        try {
+          void upstreamResponse.body?.cancel?.().catch(() => {});
+        } catch {
+          /* already closed */
+        }
         if (options.comboAttempt) {
           cleanupUpstreamAbort();
-          return formatErrorResponse(502, "upstream_error", "Provider stream ended before its first event");
+          return formatErrorResponse(
+            502,
+            "upstream_error",
+            "Provider stream ended before its first event",
+          );
         }
         // Single transparent retry on a fresh connection; the request body is a replayable
         // string. If the retry also fails pre-commit, the leading error streams to the client.
@@ -3191,17 +4012,25 @@ export async function handleResponses(
             continuation: fetchTerminalGuardContinuation,
           })
         : committedStream;
-      const { toolNsMap, freeformToolNames, toolSearchToolNames } = buildToolBridgeMaps(parsed);
+      const { toolNsMap, freeformToolNames, toolSearchToolNames } =
+        buildToolBridgeMaps(parsed);
       const sseStream = bridgeToResponsesSSE(
-        eventStream, parsed.modelId, toolNsMap, freeformToolNames, toolSearchToolNames,
-        () => upstream.abort(), 2_000,
+        eventStream,
+        parsed.modelId,
+        toolNsMap,
+        freeformToolNames,
+        toolSearchToolNames,
+        () => upstream.abort(),
+        2_000,
         {
           ...(options.forceEmptyResponseId ? { responseId: "" } : {}),
           stallTimeoutSec: config.stallTimeoutSec,
           hideThinkingSummary: parsed.options.hideThinkingSummary,
-          ...(options.onFirstOutput ? { onFirstOutput: options.onFirstOutput } : {}),
+          ...(options.onFirstOutput
+            ? { onFirstOutput: options.onFirstOutput }
+            : {}),
           ...(routedCompaction ? { compaction: true } : {}),
-          onUsage: usage => {
+          onUsage: (usage) => {
             // Raw adapter usage, pre wire-normalization (see the runTurn branch above).
             logCtx.usageFromBridge = true;
             if (usage) {
@@ -3212,21 +4041,35 @@ export async function handleResponses(
           // Compaction turns must NOT enter the continuation cache: _rawBody still holds the full
           // PRE-compaction history, and a later previous_response_id expansion would rehydrate the
           // giant stale chain Codex just replaced.
-          ...(routedCompaction ? {} : {
-            onCompletedResponse: (response: Record<string, unknown>, providerState?: OcxProviderContinuationState) =>
-              rememberResponseState(
-                parsed._rawBody,
-                response,
-                continuationStateForResponse(providerState),
-                activeAdapter.name === "kiro" ? { force: true } : undefined,
-              ),
-          }),
+          ...(routedCompaction
+            ? {}
+            : {
+                onCompletedResponse: (
+                  response: Record<string, unknown>,
+                  providerState?: OcxProviderContinuationState,
+                ) =>
+                  rememberResponseState(
+                    parsed._rawBody,
+                    response,
+                    continuationStateForResponse(providerState),
+                    activeAdapter.name === "kiro" ? { force: true } : undefined,
+                  ),
+              }),
         },
       );
       const bridgeTurnAc = new AbortController();
-      const trackedSse = trackStreamLifetime(sseStream, bridgeTurnAc, cleanupUpstreamAbort);
+      const trackedSse = trackStreamLifetime(
+        sseStream,
+        bridgeTurnAc,
+        cleanupUpstreamAbort,
+      );
       return new Response(trackedSse, {
-        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no" },
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
       });
     }
   }
@@ -3239,11 +4082,14 @@ export async function handleResponses(
         events = [];
         for await (const event of guardTerminalEventStream({
           parsed,
-          firstEvents: (async function* () { yield* initialEvents; })(),
+          firstEvents: (async function* () {
+            yield* initialEvents;
+          })(),
           adapterName: activeAdapter.name,
           maxAutoContinuations: 1,
           continuation: fetchTerminalGuardContinuation,
-        })) events.push(event);
+        }))
+          events.push(event);
       } else {
         events = initialEvents;
       }
@@ -3253,7 +4099,8 @@ export async function handleResponses(
     } finally {
       cleanupUpstreamAbort();
     }
-    const { toolNsMap, freeformToolNames, toolSearchToolNames } = buildToolBridgeMaps(parsed);
+    const { toolNsMap, freeformToolNames, toolSearchToolNames } =
+      buildToolBridgeMaps(parsed);
     let providerState: OcxProviderContinuationState | undefined;
     const json = buildResponseJSON(events, parsed.modelId, {
       hideThinkingSummary: parsed.options.hideThinkingSummary,
@@ -3261,8 +4108,10 @@ export async function handleResponses(
       freeformToolNames,
       toolSearchToolNames,
       ...(routedCompaction ? { compaction: true } : {}),
-      onProviderState: state => { providerState = state; },
-      onUsage: usage => {
+      onProviderState: (state) => {
+        providerState = state;
+      },
+      onUsage: (usage) => {
         logCtx.usageFromBridge = true;
         if (usage) {
           logCtx.usage = usage;
@@ -3279,15 +4128,22 @@ export async function handleResponses(
         activeAdapter.name === "kiro" ? { force: true } : undefined,
       );
     }
-    return new Response(JSON.stringify(json), { headers: { "Content-Type": "application/json" } });
+    return new Response(JSON.stringify(json), {
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
-  return formatErrorResponse(400, "invalid_request_error", "Non-streaming not supported by this adapter");
+  return formatErrorResponse(
+    400,
+    "invalid_request_error",
+    "Non-streaming not supported by this adapter",
+  );
 }
 
-
-
-export function linkAbortSignal(upstream: AbortController, signal?: AbortSignal): () => void {
+export function linkAbortSignal(
+  upstream: AbortController,
+  signal?: AbortSignal,
+): () => void {
   if (!signal) return () => {};
   if (signal.aborted) {
     upstream.abort(signal.reason);

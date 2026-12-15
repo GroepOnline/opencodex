@@ -11,20 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spyOn } from "bun:test";
 import {
-  clearAnthropicAccountPoolState,
-  resolveAnthropicAccountForSession,
-} from "../src/oauth/anthropic-routing";
-import {
-  clearCursorAccountPoolState,
-  resolveCursorAccountForSession,
-} from "../src/oauth/cursor-routing";
-import {
-  clearGoogleAntigravityAccountPoolState,
-  resolveGoogleAntigravityAccountForSession,
-} from "../src/oauth/google-antigravity-routing";
+  clearOAuthAccountPoolState,
+  OAUTH_POOL_PROVIDERS,
+  resolveOAuthAccountForSession,
+  type OAuthPoolProvider,
+} from "../src/oauth/pool-registry";
 import type { OcxConfig } from "../src/types";
 
-type ProviderKind = "anthropic" | "cursor" | "google-antigravity";
+type ProviderKind = OAuthPoolProvider;
 
 const POOL_SIZES = [1, 10, 50] as const;
 const ITERATIONS = 200;
@@ -82,27 +76,6 @@ function buildStoreFixture(
   };
 }
 
-function resolveForProvider(
-  provider: ProviderKind,
-  sessionKey: string,
-  config: OcxConfig,
-  now: number,
-): void {
-  if (provider === "anthropic") {
-    resolveAnthropicAccountForSession(sessionKey, config, now);
-  } else if (provider === "cursor") {
-    resolveCursorAccountForSession(sessionKey, config, now);
-  } else {
-    resolveGoogleAntigravityAccountForSession(sessionKey, config, now);
-  }
-}
-
-function clearForProvider(provider: ProviderKind): void {
-  if (provider === "anthropic") clearAnthropicAccountPoolState();
-  else if (provider === "cursor") clearCursorAccountPoolState();
-  else clearGoogleAntigravityAccountPoolState();
-}
-
 function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
   const dir = mkdtempSync(join(tmpdir(), `ocx-bench-${provider}-${poolSize}-`));
   const authPath = join(dir, "auth.json");
@@ -117,7 +90,7 @@ function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
         mode: 0o600,
       },
     );
-    clearForProvider(provider);
+    clearOAuthAccountPoolState(provider);
     const config = makeConfig();
     const now = Date.now();
 
@@ -136,7 +109,7 @@ function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
       chmodSpy.mockClear();
       parseSpy.mockClear();
 
-      resolveForProvider(provider, "cold-session", config, now);
+      resolveOAuthAccountForSession(provider, "cold-session", config, now);
       const coldReads = countAuthPath(readSpy.mock.calls);
       const coldStats = countAuthPath(statSpy.mock.calls);
       const coldChmods = countAuthPath(chmodSpy.mock.calls);
@@ -149,7 +122,12 @@ function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
 
       const startNs = Bun.nanoseconds();
       for (let i = 0; i < ITERATIONS; i++) {
-        resolveForProvider(provider, `steady-session-${i}`, config, now);
+        resolveOAuthAccountForSession(
+          provider,
+          `steady-session-${i}`,
+          config,
+          now,
+        );
       }
       const elapsedNs = Bun.nanoseconds() - startNs;
 
@@ -177,7 +155,7 @@ function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
       parseSpy.mockRestore();
     }
   } finally {
-    clearForProvider(provider);
+    clearOAuthAccountPoolState(provider);
     if (prevHome === undefined) delete process.env.OPENCODEX_HOME;
     else process.env.OPENCODEX_HOME = prevHome;
     rmSync(dir, { recursive: true, force: true });
@@ -185,13 +163,8 @@ function runBenchFor(provider: ProviderKind, poolSize: number): BenchRow {
 }
 
 function main(): void {
-  const providers: ProviderKind[] = [
-    "anthropic",
-    "cursor",
-    "google-antigravity",
-  ];
   const rows: BenchRow[] = [];
-  for (const provider of providers) {
+  for (const provider of OAUTH_POOL_PROVIDERS) {
     for (const poolSize of POOL_SIZES) {
       rows.push(runBenchFor(provider, poolSize));
     }
