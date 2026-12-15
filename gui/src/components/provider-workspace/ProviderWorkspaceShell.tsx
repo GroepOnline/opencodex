@@ -4,9 +4,24 @@
  * empty state, and a render-prop `detail` slot. Detail/Overview panel bodies
  * arrive in WP090/091; until then the slot renders a real placeholder message.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useT } from "../../i18n/shared";
-import { IconFilter, IconSearch, IconBoxes, IconGlobe, IconLock, IconKey, IconTrash } from "../../icons";
+import {
+  IconFilter,
+  IconSearch,
+  IconBoxes,
+  IconGlobe,
+  IconLock,
+  IconKey,
+  IconTrash,
+} from "../../icons";
 import {
   applyActiveAccountReauth,
   buildProviderWorkspace,
@@ -21,13 +36,31 @@ import {
 } from "../../provider-workspace/catalog";
 import { providerKind } from "../../provider-workspace/kind";
 import { readJsonIfOk, readJsonOrThrow } from "../../fetch-json";
-import { readSessionListCache, writeSessionListCache } from "../../session-list-cache";
-import { countAvailableModels, parseAvailableModels, parseLiveModelCounts, parseSelectedModels, type ProviderAvailableModels, type ProviderLiveModelCounts, type ProviderModelCounts, type ProviderSelectedModels } from "../../provider-workspace/usage";
+import {
+  readSessionListCache,
+  writeSessionListCache,
+} from "../../session-list-cache";
+import {
+  countAvailableModels,
+  parseAvailableModels,
+  parseLiveModelCounts,
+  parseSelectedModels,
+  type ProviderAvailableModels,
+  type ProviderLiveModelCounts,
+  type ProviderModelCounts,
+  type ProviderSelectedModels,
+} from "../../provider-workspace/usage";
 import type { ProviderQuotaReportView } from "../../provider-workspace/report";
 import { useProviderQuotas } from "./use-provider-quotas";
 import { formatProviderDisplayName } from "../../provider-icons";
 import { RailRow } from "./ProviderRail";
-import type { PricingFilter, ProviderModelUsageRow, ProviderUsageTotals, StatusFilter, TypeFilter } from "./types";
+import type {
+  PricingFilter,
+  ProviderModelUsageRow,
+  ProviderUsageTotals,
+  StatusFilter,
+  TypeFilter,
+} from "./types";
 import ProviderOverviewDashboard from "./ProviderOverviewDashboard";
 import ProviderJsonEditor, { type JsonEditorState } from "./ProviderJsonEditor";
 import {
@@ -39,7 +72,10 @@ import {
   EmptyTitle,
 } from "../primitives/empty";
 
-export type AddProviderIntent = { tier?: "accounts" | "free" | "paid"; custom?: boolean };
+export type AddProviderIntent = {
+  tier?: "accounts" | "free" | "paid";
+  custom?: boolean;
+};
 
 /** Detail-slot data plumbed per selected provider (props-down; no shared hook). */
 export interface DetailSlotData {
@@ -60,7 +96,15 @@ export interface DetailSlotData {
   onRefreshQuota?: () => void;
 }
 
-const SORT_DEFS: { id: ProviderSortMode; labelKey: "pws.sort.az" | "pws.sort.za" | "pws.sort.freePaid" | "pws.sort.paidFree" | "pws.sort.accountsFirst" }[] = [
+const SORT_DEFS: {
+  id: ProviderSortMode;
+  labelKey:
+    | "pws.sort.az"
+    | "pws.sort.za"
+    | "pws.sort.freePaid"
+    | "pws.sort.paidFree"
+    | "pws.sort.accountsFirst";
+}[] = [
   { id: "az", labelKey: "pws.sort.az" },
   { id: "za", labelKey: "pws.sort.za" },
   { id: "free-paid", labelKey: "pws.sort.freePaid" },
@@ -78,7 +122,6 @@ export default function ProviderWorkspaceShell({
   onAddProvider,
   onEditConfig,
   jsonEditor,
-  jsonSaving = false,
   modelsRefreshToken = 0,
   activeAccountNeedsReauth,
   oauthAccountPresence,
@@ -98,13 +141,15 @@ export default function ProviderWorkspaceShell({
   onAddProvider: (intent?: AddProviderIntent) => void;
   onEditConfig?: () => void;
   jsonEditor?: JsonEditorState;
-  jsonSaving?: boolean;
   /** Bump after login/config changes so /api/selected-models is refetched. */
   modelsRefreshToken?: number;
   activeAccountNeedsReauth?: Record<string, boolean>;
   oauthAccountPresence?: OAuthAccountPresence;
   /** Active weekly/inference-cap cooldowns from /api/config. */
-  providerCooldowns?: Record<string, import("../../pages/providers-shared").ProviderCapCooldown>;
+  providerCooldowns?: Record<
+    string,
+    import("../../pages/providers-shared").ProviderCapCooldown
+  >;
   /** Live routing read-model from GET /api/availability. */
   availability?: import("../../pages/providers-shared").AvailabilityProviderView[];
   /**
@@ -117,37 +162,68 @@ export default function ProviderWorkspaceShell({
 }) {
   const t = useT();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>({ ready: true, needsSetup: true, disabled: true });
-  const [pricingFilter, setPricingFilter] = useState<PricingFilter>({ free: true, paid: true });
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>({ cloud: true, local: true, selfHosted: true, login: true });
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>({
+    ready: true,
+    needsSetup: true,
+    disabled: true,
+  });
+  const [pricingFilter, setPricingFilter] = useState<PricingFilter>({
+    free: true,
+    paid: true,
+  });
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>({
+    cloud: true,
+    local: true,
+    selfHosted: true,
+    login: true,
+  });
   const [sortMode, setSortMode] = useState<ProviderSortMode>("az");
   const [filterOpen, setFilterOpen] = useState(false);
   const [railFocusName, setRailFocusName] = useState<string | null>(null);
   const [modelCounts, setModelCounts] = useState<ProviderModelCounts>({});
-  const [availableModels, setAvailableModels] = useState<ProviderAvailableModels>({});
-  const [liveModelCounts, setLiveModelCounts] = useState<ProviderLiveModelCounts>({});
-  const [selectedModels, setSelectedModels] = useState<ProviderSelectedModels>({});
+  const [availableModels, setAvailableModels] =
+    useState<ProviderAvailableModels>({});
+  const [liveModelCounts, setLiveModelCounts] =
+    useState<ProviderLiveModelCounts>({});
+  const [selectedModels, setSelectedModels] = useState<ProviderSelectedModels>(
+    {},
+  );
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsLoadFailed, setModelsLoadFailed] = useState(false);
   const quotasCacheKey = `ocx.providers.quotas.v1:${apiBase}`;
   const usageCacheKey = `ocx.providers.usage.v1:${apiBase}`;
-  const [usageTotals, setUsageTotals] = useState<Record<string, ProviderUsageTotals>>(() => (
-    readSessionListCache<{ totals: Record<string, ProviderUsageTotals> }>(usageCacheKey)?.totals ?? {}
-  ));
-  const [usageModels, setUsageModels] = useState<Record<string, ProviderModelUsageRow[]>>(() => (
-    readSessionListCache<{ models: Record<string, ProviderModelUsageRow[]> }>(usageCacheKey)?.models ?? {}
-  ));
-  const [usageLoading, setUsageLoading] = useState(() => !readSessionListCache(usageCacheKey));
+  const [usageTotals, setUsageTotals] = useState<
+    Record<string, ProviderUsageTotals>
+  >(
+    () =>
+      readSessionListCache<{ totals: Record<string, ProviderUsageTotals> }>(
+        usageCacheKey,
+      )?.totals ?? {},
+  );
+  const [usageModels, setUsageModels] = useState<
+    Record<string, ProviderModelUsageRow[]>
+  >(
+    () =>
+      readSessionListCache<{ models: Record<string, ProviderModelUsageRow[]> }>(
+        usageCacheKey,
+      )?.models ?? {},
+  );
+  const [usageLoading, setUsageLoading] = useState(
+    () => !readSessionListCache(usageCacheKey),
+  );
   const [modelsLoadEpoch, setModelsLoadEpoch] = useState(0);
   const filterWrapRef = useRef<HTMLDivElement>(null);
 
   const sections = useMemo(() => {
-    const base = buildProviderWorkspace(hideRedundantChatGptForwardProviders(providers), oauthAccountPresence);
+    const base = buildProviderWorkspace(
+      hideRedundantChatGptForwardProviders(providers),
+      oauthAccountPresence,
+    );
     return applyActiveAccountReauth(base, activeAccountNeedsReauth ?? {});
   }, [providers, oauthAccountPresence, activeAccountNeedsReauth]);
 
   const retryModels = useCallback(() => {
-    setModelsLoadEpoch(epoch => epoch + 1);
+    setModelsLoadEpoch((epoch) => epoch + 1);
   }, []);
 
   useEffect(() => {
@@ -188,14 +264,34 @@ export default function ProviderWorkspaceShell({
       // closing over an unstable cachedUsage render value.
       if (!readSessionListCache(usageCacheKey)) setUsageLoading(true);
       void fetch(`${apiBase}/api/usage?range=30d`)
-        .then(r => readJsonIfOk<{
-          providers?: Array<{ provider: string; requests: number; totalTokens?: number }>;
-          models?: Array<{ provider: string; model: string; resolvedModel?: string; requests: number; totalTokens: number; inputTokens: number; outputTokens: number; shareRatio: number; estimatedCostUsd?: number }>;
-        }>(r))
+        .then((r) =>
+          readJsonIfOk<{
+            providers?: Array<{
+              provider: string;
+              requests: number;
+              totalTokens?: number;
+            }>;
+            models?: Array<{
+              provider: string;
+              model: string;
+              resolvedModel?: string;
+              requests: number;
+              totalTokens: number;
+              inputTokens: number;
+              outputTokens: number;
+              shareRatio: number;
+              estimatedCostUsd?: number;
+            }>;
+          }>(r),
+        )
         .then((data) => {
           if (cancelled || !data) return;
           const byProvider: Record<string, ProviderUsageTotals> = {};
-          for (const p of data.providers ?? []) byProvider[p.provider] = { requests: p.requests, totalTokens: p.totalTokens };
+          for (const p of data.providers ?? [])
+            byProvider[p.provider] = {
+              requests: p.requests,
+              totalTokens: p.totalTokens,
+            };
           setUsageTotals(byProvider);
           // Group model rows by provider
           const byProviderModels: Record<string, ProviderModelUsageRow[]> = {};
@@ -210,14 +306,21 @@ export default function ProviderWorkspaceShell({
               inputTokens: m.inputTokens,
               outputTokens: m.outputTokens,
               shareRatio: m.shareRatio,
-              ...(m.estimatedCostUsd !== undefined ? { estimatedCostUsd: m.estimatedCostUsd } : {}),
+              ...(m.estimatedCostUsd !== undefined
+                ? { estimatedCostUsd: m.estimatedCostUsd }
+                : {}),
             });
           }
           setUsageModels(byProviderModels);
-          writeSessionListCache(usageCacheKey, { totals: byProvider, models: byProviderModels });
+          writeSessionListCache(usageCacheKey, {
+            totals: byProvider,
+            models: byProviderModels,
+          });
         })
         .catch(() => {})
-        .finally(() => { if (!cancelled) setUsageLoading(false); });
+        .finally(() => {
+          if (!cancelled) setUsageLoading(false);
+        });
     }, 0);
     return () => {
       cancelled = true;
@@ -228,9 +331,15 @@ export default function ProviderWorkspaceShell({
   useEffect(() => {
     if (!filterOpen) return;
     const onDoc = (e: MouseEvent) => {
-      if (filterWrapRef.current && !filterWrapRef.current.contains(e.target as Node)) setFilterOpen(false);
+      if (
+        filterWrapRef.current &&
+        !filterWrapRef.current.contains(e.target as Node)
+      )
+        setFilterOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFilterOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -243,12 +352,18 @@ export default function ProviderWorkspaceShell({
     () => [...sections.ready, ...sections.needsSetup, ...sections.disabled],
     [sections],
   );
-  const freeCount = useMemo(() => allItems.filter(isFreeProvider).length, [allItems]);
+  const freeCount = useMemo(
+    () => allItems.filter(isFreeProvider).length,
+    [allItems],
+  );
 
   // Per-provider quota fan-out (design-system opencodex brief): each card fetches
   // independently so a slow provider never blocks another. The controller owns race
   // protection, dedupe, bounded backoff, and the VERS/VEROUDERD stale ticker.
-  const providerNames = useMemo(() => Object.keys(hideRedundantChatGptForwardProviders(providers)).sort(), [providers]);
+  const providerNames = useMemo(
+    () => Object.keys(hideRedundantChatGptForwardProviders(providers)).sort(),
+    [providers],
+  );
   const { cards: quotaCards, refresh: refreshQuota } = useProviderQuotas({
     apiBase,
     providers: providerNames,
@@ -262,7 +377,7 @@ export default function ProviderWorkspaceShell({
     return map;
   }, [quotaCards]);
   const quotasLoading = useMemo(
-    () => Object.values(quotaCards).some(c => c.status === "loading"),
+    () => Object.values(quotaCards).some((c) => c.status === "loading"),
     [quotaCards],
   );
   // An active-account switch changes which quota each provider should show; re-probe
@@ -286,8 +401,13 @@ export default function ProviderWorkspaceShell({
   const filteredSections = useMemo((): WorkspaceSections => {
     const q = search.trim().toLowerCase();
     const byQueryAndFacets = (items: WorkspaceItem[]) => {
-      const filtered = items.filter(p => {
-        if (q && !p.name.toLowerCase().includes(q) && !p.adapter.toLowerCase().includes(q)) return false;
+      const filtered = items.filter((p) => {
+        if (
+          q &&
+          !p.name.toLowerCase().includes(q) &&
+          !p.adapter.toLowerCase().includes(q)
+        )
+          return false;
         const free = isFreeProvider(p);
         if (free && !pricingFilter.free) return false;
         if (!free && !pricingFilter.paid) return false;
@@ -298,16 +418,26 @@ export default function ProviderWorkspaceShell({
     };
     return {
       ready: statusFilter.ready ? byQueryAndFacets(sections.ready) : [],
-      needsSetup: statusFilter.needsSetup ? byQueryAndFacets(sections.needsSetup) : [],
-      disabled: statusFilter.disabled ? byQueryAndFacets(sections.disabled) : [],
+      needsSetup: statusFilter.needsSetup
+        ? byQueryAndFacets(sections.needsSetup)
+        : [],
+      disabled: statusFilter.disabled
+        ? byQueryAndFacets(sections.disabled)
+        : [],
     };
   }, [sections, search, statusFilter, pricingFilter, typeFilter, sortMode]);
 
   const filterActive =
-    !statusFilter.ready || !statusFilter.needsSetup || !statusFilter.disabled
-    || !pricingFilter.free || !pricingFilter.paid
-    || !typeFilter.cloud || !typeFilter.local || !typeFilter.selfHosted || !typeFilter.login
-    || sortMode !== "az";
+    !statusFilter.ready ||
+    !statusFilter.needsSetup ||
+    !statusFilter.disabled ||
+    !pricingFilter.free ||
+    !pricingFilter.paid ||
+    !typeFilter.cloud ||
+    !typeFilter.local ||
+    !typeFilter.selfHosted ||
+    !typeFilter.login ||
+    sortMode !== "az";
 
   const resetFilters = () => {
     setStatusFilter({ ready: true, needsSetup: true, disabled: true });
@@ -317,7 +447,10 @@ export default function ProviderWorkspaceShell({
   };
 
   const selectedItem = useMemo(
-    () => selectedName ? allItems.find(p => p.name === selectedName) ?? null : null,
+    () =>
+      selectedName
+        ? (allItems.find((p) => p.name === selectedName) ?? null)
+        : null,
     [selectedName, allItems],
   );
 
@@ -339,255 +472,398 @@ export default function ProviderWorkspaceShell({
   }
 
   const statusFilterOptions = [
-    { key: "ready" as const, label: t("pws.status.ready"), count: sections.ready.length },
-    { key: "needsSetup" as const, label: t("pws.status.needsSetup"), count: sections.needsSetup.length },
-    { key: "disabled" as const, label: t("prov.disabledBadge"), count: sections.disabled.length },
+    {
+      key: "ready" as const,
+      label: t("pws.status.ready"),
+      count: sections.ready.length,
+    },
+    {
+      key: "needsSetup" as const,
+      label: t("pws.status.needsSetup"),
+      count: sections.needsSetup.length,
+    },
+    {
+      key: "disabled" as const,
+      label: t("prov.disabledBadge"),
+      count: sections.disabled.length,
+    },
   ];
   const railGroups = [
-    { id: "ready", label: t("pws.status.ready"), count: filteredSections.ready.length, ariaLabel: t("pws.groupReady", { count: filteredSections.ready.length }), items: filteredSections.ready },
-    { id: "needs-setup", label: t("pws.status.needsSetup"), count: filteredSections.needsSetup.length, ariaLabel: t("pws.groupNeedsSetup", { count: filteredSections.needsSetup.length }), items: filteredSections.needsSetup },
-    { id: "disabled", label: t("prov.disabledBadge"), count: filteredSections.disabled.length, ariaLabel: t("pws.groupDisabled", { count: filteredSections.disabled.length }), items: filteredSections.disabled },
+    {
+      id: "ready",
+      label: t("pws.status.ready"),
+      count: filteredSections.ready.length,
+      ariaLabel: t("pws.groupReady", { count: filteredSections.ready.length }),
+      items: filteredSections.ready,
+    },
+    {
+      id: "needs-setup",
+      label: t("pws.status.needsSetup"),
+      count: filteredSections.needsSetup.length,
+      ariaLabel: t("pws.groupNeedsSetup", {
+        count: filteredSections.needsSetup.length,
+      }),
+      items: filteredSections.needsSetup,
+    },
+    {
+      id: "disabled",
+      label: t("prov.disabledBadge"),
+      count: filteredSections.disabled.length,
+      ariaLabel: t("pws.groupDisabled", {
+        count: filteredSections.disabled.length,
+      }),
+      items: filteredSections.disabled,
+    },
   ];
-  const visibleRailNames = railGroups.flatMap(group => group.items.map(item => item.name));
-  const railTabbableName = railFocusName && visibleRailNames.includes(railFocusName)
-    ? railFocusName
-    : selectedName && visibleRailNames.includes(selectedName)
-      ? selectedName
-      : visibleRailNames[0] ?? null;
+  const visibleRailNames = railGroups.flatMap((group) =>
+    group.items.map((item) => item.name),
+  );
+  const railTabbableName =
+    railFocusName && visibleRailNames.includes(railFocusName)
+      ? railFocusName
+      : selectedName && visibleRailNames.includes(selectedName)
+        ? selectedName
+        : (visibleRailNames[0] ?? null);
 
   return (
     <div className="pws-shell-container">
       <div className="pws-root">
         <aside className="pws-rail" aria-label={t("pws.providerList")}>
-        <div className="pws-search-row">
-          <div className="pws-search-wrap">
-            <IconSearch className="pws-search-icon" width={15} height={15} aria-hidden="true" />
-            <input
-              type="search"
-              className="input pws-search-input"
-              placeholder={t("pws.searchPlaceholder")}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              aria-label={t("pws.searchPlaceholder")}
-            />
-          </div>
-          <div className="pws-filter-wrap" ref={filterWrapRef}>
-            <button
-              type="button"
-              className={`pws-filter-btn${filterActive || filterOpen ? " pws-filter-btn--active" : ""}`}
-              onClick={() => setFilterOpen(open => !open)}
-              aria-label={t("pws.filterAria")}
-              aria-expanded={filterOpen}
-              aria-controls="pws-provider-filters"
-            >
-              <IconFilter width={18} height={18} aria-hidden="true" />
-              {filterActive && <span className="pws-filter-dot" aria-hidden="true" />}
-            </button>
-            {filterOpen && (
-              <div id="pws-provider-filters" className="pws-filter-menu" role="group" aria-label={t("pws.providerFiltersAria")}>
-                <div className="pws-filter-title">{t("pws.filters")}</div>
-                <div className="pws-filter-head">{t("pws.filterStatus")}</div>
-                {statusFilterOptions.map(({ key, label, count }) => (
-                  <label key={key} className="pws-filter-option">
+          <div className="pws-search-row">
+            <div className="pws-search-wrap">
+              <IconSearch
+                className="pws-search-icon"
+                width={15}
+                height={15}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                className="input pws-search-input"
+                placeholder={t("pws.searchPlaceholder")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label={t("pws.searchPlaceholder")}
+              />
+            </div>
+            <div className="pws-filter-wrap" ref={filterWrapRef}>
+              <button
+                type="button"
+                className={`pws-filter-btn${filterActive || filterOpen ? " pws-filter-btn--active" : ""}`}
+                onClick={() => setFilterOpen((open) => !open)}
+                aria-label={t("pws.filterAria")}
+                aria-expanded={filterOpen}
+                aria-controls="pws-provider-filters"
+              >
+                <IconFilter width={18} height={18} aria-hidden="true" />
+                {filterActive && (
+                  <span className="pws-filter-dot" aria-hidden="true" />
+                )}
+              </button>
+              {filterOpen && (
+                <div
+                  id="pws-provider-filters"
+                  className="pws-filter-menu"
+                  role="group"
+                  aria-label={t("pws.providerFiltersAria")}
+                >
+                  <div className="pws-filter-title">{t("pws.filters")}</div>
+                  <div className="pws-filter-head">{t("pws.filterStatus")}</div>
+                  {statusFilterOptions.map(({ key, label, count }) => (
+                    <label key={key} className="pws-filter-option">
+                      <input
+                        type="checkbox"
+                        checked={statusFilter[key]}
+                        onChange={() =>
+                          setStatusFilter((prev) => ({
+                            ...prev,
+                            [key]: !prev[key],
+                          }))
+                        }
+                      />
+                      <span className="pws-filter-label">{label}</span>
+                      <span className="pws-filter-count">{count}</span>
+                    </label>
+                  ))}
+                  <div className="pws-filter-head">{t("pws.pricing")}</div>
+                  <label className="pws-filter-option">
                     <input
                       type="checkbox"
-                      checked={statusFilter[key]}
-                      onChange={() => setStatusFilter(prev => ({ ...prev, [key]: !prev[key] }))}
+                      checked={pricingFilter.free}
+                      onChange={() =>
+                        setPricingFilter((prev) => ({
+                          ...prev,
+                          free: !prev.free,
+                        }))
+                      }
                     />
-                    <span className="pws-filter-label">{label}</span>
-                    <span className="pws-filter-count">{count}</span>
+                    <span className="pws-filter-label">
+                      {t("modal.badge.free")}
+                    </span>
+                    <span className="pws-filter-count">{freeCount}</span>
                   </label>
-                ))}
-                <div className="pws-filter-head">{t("pws.pricing")}</div>
-                <label className="pws-filter-option">
-                  <input type="checkbox" checked={pricingFilter.free} onChange={() => setPricingFilter(prev => ({ ...prev, free: !prev.free }))} />
-                  <span className="pws-filter-label">{t("modal.badge.free")}</span>
-                  <span className="pws-filter-count">{freeCount}</span>
-                </label>
-                <label className="pws-filter-option">
-                  <input type="checkbox" checked={pricingFilter.paid} onChange={() => setPricingFilter(prev => ({ ...prev, paid: !prev.paid }))} />
-                  <span className="pws-filter-label">{t("pws.paid")}</span>
-                  <span className="pws-filter-count">{paidCount}</span>
-                </label>
-                <div className="pws-filter-head">{t("pws.filterType")}</div>
-                {([
-                  { key: "cloud" as const, label: t("pws.type.cloud"), count: typeCounts.cloud },
-                  { key: "local" as const, label: t("pws.type.local"), count: typeCounts.local },
-                  { key: "selfHosted" as const, label: t("pws.type.selfHosted"), count: typeCounts.selfHosted },
-                  { key: "login" as const, label: t("pws.type.login"), count: typeCounts.login },
-                ]).map(({ key, label, count }) => (
-                  <label key={key} className="pws-filter-option">
+                  <label className="pws-filter-option">
                     <input
                       type="checkbox"
-                      checked={typeFilter[key]}
-                      onChange={() => setTypeFilter(prev => ({ ...prev, [key]: !prev[key] }))}
+                      checked={pricingFilter.paid}
+                      onChange={() =>
+                        setPricingFilter((prev) => ({
+                          ...prev,
+                          paid: !prev.paid,
+                        }))
+                      }
                     />
-                    <span className="pws-filter-label">{label}</span>
-                    <span className="pws-filter-count">{count}</span>
+                    <span className="pws-filter-label">{t("pws.paid")}</span>
+                    <span className="pws-filter-count">{paidCount}</span>
                   </label>
-                ))}
-                <div className="pws-filter-head">{t("pws.sort")}</div>
-                <div className="pws-sort-grid" role="group" aria-label={t("pws.sortProvidersAria")}>
-                  {SORT_DEFS.map(opt => (
+                  <div className="pws-filter-head">{t("pws.filterType")}</div>
+                  {[
+                    {
+                      key: "cloud" as const,
+                      label: t("pws.type.cloud"),
+                      count: typeCounts.cloud,
+                    },
+                    {
+                      key: "local" as const,
+                      label: t("pws.type.local"),
+                      count: typeCounts.local,
+                    },
+                    {
+                      key: "selfHosted" as const,
+                      label: t("pws.type.selfHosted"),
+                      count: typeCounts.selfHosted,
+                    },
+                    {
+                      key: "login" as const,
+                      label: t("pws.type.login"),
+                      count: typeCounts.login,
+                    },
+                  ].map(({ key, label, count }) => (
+                    <label key={key} className="pws-filter-option">
+                      <input
+                        type="checkbox"
+                        checked={typeFilter[key]}
+                        onChange={() =>
+                          setTypeFilter((prev) => ({
+                            ...prev,
+                            [key]: !prev[key],
+                          }))
+                        }
+                      />
+                      <span className="pws-filter-label">{label}</span>
+                      <span className="pws-filter-count">{count}</span>
+                    </label>
+                  ))}
+                  <div className="pws-filter-head">{t("pws.sort")}</div>
+                  <div
+                    className="pws-sort-grid"
+                    role="group"
+                    aria-label={t("pws.sortProvidersAria")}
+                  >
+                    {SORT_DEFS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`pws-sort-btn${sortMode === opt.id ? " pws-sort-btn--active" : ""}`}
+                        onClick={() => setSortMode(opt.id)}
+                        aria-pressed={sortMode === opt.id}
+                      >
+                        {t(opt.labelKey)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="pws-filter-footer">
                     <button
-                      key={opt.id}
                       type="button"
-                      className={`pws-sort-btn${sortMode === opt.id ? " pws-sort-btn--active" : ""}`}
-                      onClick={() => setSortMode(opt.id)}
-                      aria-pressed={sortMode === opt.id}
+                      className="link-btn"
+                      onClick={resetFilters}
+                      disabled={!filterActive}
                     >
-                      {t(opt.labelKey)}
+                      {t("pws.resetAll")}
                     </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          <div
+            className="pws-rail-list ocx-reveal-list"
+            role="listbox"
+            aria-label={t("pws.providersAria")}
+            onKeyDown={(e) => {
+              const options = Array.from(
+                e.currentTarget.querySelectorAll<HTMLElement>(
+                  '[role="option"]',
+                ),
+              );
+              if (options.length === 0) return;
+              const active = document.activeElement as HTMLElement | null;
+              const idx = options.findIndex(
+                (el) => el === active || el.contains(active),
+              );
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const delta = e.key === "ArrowDown" ? 1 : -1;
+                const next =
+                  idx < 0
+                    ? delta > 0
+                      ? 0
+                      : options.length - 1
+                    : (idx + delta + options.length) % options.length;
+                options[next]?.focus();
+                return;
+              }
+              if (e.key === "Home") {
+                e.preventDefault();
+                options[0]?.focus();
+                return;
+              }
+              if (e.key === "End") {
+                e.preventDefault();
+                options[options.length - 1]?.focus();
+              }
+            }}
+          >
+            {Object.values(filteredSections).every(
+              (items) => items.length === 0,
+            ) && (
+              <Empty className="pws-rail-empty-state" role="status">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <IconSearch aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    {search
+                      ? t("pws.noSearchResults")
+                      : filterActive
+                        ? t("pws.noMatchFilters")
+                        : t("pws.noProvidersConfigured")}
+                  </EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            )}
+            {railGroups.map(({ id, label, count, ariaLabel, items }) => {
+              if (items.length === 0) return null;
+              return (
+                <div
+                  key={id}
+                  className="pws-rail-group"
+                  role="group"
+                  aria-label={ariaLabel}
+                >
+                  <div className="pws-rail-group-head caps" aria-hidden="true">
+                    <span className="pws-rail-group-label">{label}</span>
+                    <span className="pws-rail-group-count">{count}</span>
+                  </div>
+                  {items.map((item) => (
+                    // The wrapper exists so the delete control can be a SIBLING of the row.
+                    // The row is a <button role="option">, so nesting an interactive child
+                    // inside it would be invalid HTML, break listbox focus tracking
+                    // (el.contains(active) would treat the trash button as the option), and
+                    // let one click both select and delete.
+                    <div key={item.name} className="pws-rail-row-wrap">
+                      <RailRow
+                        item={item}
+                        selected={selectedName === item.name}
+                        tabbable={railTabbableName === item.name}
+                        modelCount={modelCounts[item.name]}
+                        isDefault={defaultProvider === item.name}
+                        capped={Boolean(providerCooldowns?.[item.name])}
+                        showConfigId={duplicateDisplayNames.has(
+                          formatProviderDisplayName(item.name),
+                        )}
+                        onClick={() => onSelect(item.name)}
+                        onFocus={() => setRailFocusName(item.name)}
+                      />
+                      {onRemoveProvider && (
+                        <button
+                          type="button"
+                          className="pws-rail-row-remove"
+                          // Mouse accelerator only. Keyboard and screen-reader users already
+                          // have the labelled delete control in the provider detail header,
+                          // and adding this to the tab order would disturb option roving.
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          onClick={(event) => {
+                            // Defensive only: as a sibling this never reaches the row's
+                            // handler, but it keeps the intent explicit if the wrapper ever
+                            // gains a click handler of its own.
+                            event.stopPropagation();
+                            onRemoveProvider(item.name);
+                          }}
+                          title={t("pws.removeConfirmTitle")}
+                        >
+                          <IconTrash width={15} height={15} />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
-                <div className="pws-filter-footer">
-                  <button type="button" className="link-btn" onClick={resetFilters} disabled={!filterActive}>
-                    {t("pws.resetAll")}
-                  </button>
-                </div>
-              </div>
-            )}
+              );
+            })}
           </div>
-        </div>
-        <div
-          className="pws-rail-list ocx-reveal-list"
-          role="listbox"
-          aria-label={t("pws.providersAria")}
-          onKeyDown={e => {
-            const options = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'));
-            if (options.length === 0) return;
-            const active = document.activeElement as HTMLElement | null;
-            const idx = options.findIndex(el => el === active || el.contains(active));
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const delta = e.key === "ArrowDown" ? 1 : -1;
-              const next = idx < 0 ? (delta > 0 ? 0 : options.length - 1) : (idx + delta + options.length) % options.length;
-              options[next]?.focus();
-              return;
-            }
-            if (e.key === "Home") { e.preventDefault(); options[0]?.focus(); return; }
-            if (e.key === "End") { e.preventDefault(); options[options.length - 1]?.focus(); }
-          }}
-        >
-          {Object.values(filteredSections).every(items => items.length === 0) && (
-            <Empty className="pws-rail-empty-state" role="status">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconSearch aria-hidden="true" />
-                </EmptyMedia>
-                <EmptyTitle>
-                  {search ? t("pws.noSearchResults") : filterActive ? t("pws.noMatchFilters") : t("pws.noProvidersConfigured")}
-                </EmptyTitle>
-              </EmptyHeader>
-            </Empty>
-          )}
-          {railGroups.map(({ id, label, count, ariaLabel, items }) => {
-            if (items.length === 0) return null;
-            return (
-              <div key={id} className="pws-rail-group" role="group" aria-label={ariaLabel}>
-                <div className="pws-rail-group-head caps" aria-hidden="true">
-                  <span className="pws-rail-group-label">{label}</span>
-                  <span className="pws-rail-group-count">{count}</span>
-                </div>
-                {items.map(item => (
-                  // The wrapper exists so the delete control can be a SIBLING of the row.
-                  // The row is a <button role="option">, so nesting an interactive child
-                  // inside it would be invalid HTML, break listbox focus tracking
-                  // (el.contains(active) would treat the trash button as the option), and
-                  // let one click both select and delete.
-                  <div key={item.name} className="pws-rail-row-wrap">
-                    <RailRow
-                      item={item}
-                      selected={selectedName === item.name}
-                      tabbable={railTabbableName === item.name}
-                      modelCount={modelCounts[item.name]}
-                      isDefault={defaultProvider === item.name}
-                      capped={Boolean(providerCooldowns?.[item.name])}
-                      showConfigId={duplicateDisplayNames.has(formatProviderDisplayName(item.name))}
-                      onClick={() => onSelect(item.name)}
-                      onFocus={() => setRailFocusName(item.name)}
-                    />
-                    {onRemoveProvider && (
-                      <button
-                        type="button"
-                        className="pws-rail-row-remove"
-                        // Mouse accelerator only. Keyboard and screen-reader users already
-                        // have the labelled delete control in the provider detail header,
-                        // and adding this to the tab order would disturb option roving.
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        onClick={event => {
-                          // Defensive only: as a sibling this never reaches the row's
-                          // handler, but it keeps the intent explicit if the wrapper ever
-                          // gains a click handler of its own.
-                          event.stopPropagation();
-                          onRemoveProvider(item.name);
-                        }}
-                        title={t("pws.removeConfirmTitle")}
-                      >
-                        <IconTrash width={15} height={15} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
         </aside>
         <main className="pws-main" aria-label={t("pws.workspaceMainAria")}>
-        {jsonEditor?.open ? (
-          <ProviderJsonEditor
-            editor={jsonEditor}
-            providerName={t("nav.providers")}
-            saving={jsonSaving}
-            onSave={() => { void jsonEditor.onSave(); }}
-          />
-        ) : selectedItem ? (
-          detail?.(selectedItem, {
-            usageTotals: usageTotals[selectedItem.name],
-            modelUsage: usageModels[selectedItem.name],
-            quotaReport: quotaReports[selectedItem.name],
-            availableModels: availableModels[selectedItem.name] ?? [],
-            hasLiveModels: (liveModelCounts[selectedItem.name] ?? 0) > 0,
-            selectedModels: selectedModels[selectedItem.name] ?? [],
-            modelsLoading,
-            modelsLoadFailed,
-            onRetryModels: retryModels,
-            capCooldown: providerCooldowns?.[selectedItem.name],
-            quotaRefreshing: quotaCards[selectedItem.name]?.status === "loading",
-            quotaFailed: quotaCards[selectedItem.name]?.status === "error",
-            onRefreshQuota: () => refreshQuota(selectedItem.name, { force: true }),
-          }) ?? (
-            <div className="pws-detail-placeholder">
-              <h3>{formatProviderDisplayName(selectedItem.name)}</h3>
-              <p className="muted">{t("pws.detailComingSoon")}</p>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSelect(null)}>
-                {t("modal.back")}
-              </button>
-            </div>
-          )
-        ) : (
-          <ProviderOverviewDashboard
-            sections={sections}
-            quotaCards={quotaCards}
-            usageTotals={usageTotals}
-            providerCooldowns={providerCooldowns}
-            availability={availability}
-            usageLoading={usageLoading}
-            quotasLoading={quotasLoading}
-            onSelectProvider={(name) => onSelect(name)}
-            onRefreshQuota={(name) => refreshQuota(name, { force: true })}
-            onEditConfig={onEditConfig}
-          />
-        )}
+          {jsonEditor?.open ? (
+            <ProviderJsonEditor
+              editor={jsonEditor}
+              providerName={t("nav.providers")}
+            />
+          ) : selectedItem ? (
+            (detail?.(selectedItem, {
+              usageTotals: usageTotals[selectedItem.name],
+              modelUsage: usageModels[selectedItem.name],
+              quotaReport: quotaReports[selectedItem.name],
+              availableModels: availableModels[selectedItem.name] ?? [],
+              hasLiveModels: (liveModelCounts[selectedItem.name] ?? 0) > 0,
+              selectedModels: selectedModels[selectedItem.name] ?? [],
+              modelsLoading,
+              modelsLoadFailed,
+              onRetryModels: retryModels,
+              capCooldown: providerCooldowns?.[selectedItem.name],
+              quotaRefreshing:
+                quotaCards[selectedItem.name]?.status === "loading",
+              quotaFailed: quotaCards[selectedItem.name]?.status === "error",
+              onRefreshQuota: () =>
+                refreshQuota(selectedItem.name, { force: true }),
+            }) ?? (
+              <div className="pws-detail-placeholder">
+                <h3>{formatProviderDisplayName(selectedItem.name)}</h3>
+                <p className="muted">{t("pws.detailComingSoon")}</p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onSelect(null)}
+                >
+                  {t("modal.back")}
+                </button>
+              </div>
+            ))
+          ) : (
+            <ProviderOverviewDashboard
+              sections={sections}
+              quotaCards={quotaCards}
+              usageTotals={usageTotals}
+              providerCooldowns={providerCooldowns}
+              availability={availability}
+              usageLoading={usageLoading}
+              quotasLoading={quotasLoading}
+              onSelectProvider={(name) => onSelect(name)}
+              onRefreshQuota={(name) => refreshQuota(name, { force: true })}
+              onEditConfig={onEditConfig}
+            />
+          )}
         </main>
       </div>
     </div>
   );
 }
 
-function WorkspaceEmptyState({ onAddProvider }: { onAddProvider: (intent?: AddProviderIntent) => void }) {
+function WorkspaceEmptyState({
+  onAddProvider,
+}: {
+  onAddProvider: (intent?: AddProviderIntent) => void;
+}) {
   const t = useT();
   return (
     <Empty className="pws-empty-root">
@@ -601,20 +877,48 @@ function WorkspaceEmptyState({ onAddProvider }: { onAddProvider: (intent?: AddPr
       </EmptyHeader>
       <EmptyContent>
         <div className="pws-empty-tiles">
-          <button type="button" className="pws-empty-tile" onClick={() => onAddProvider({ tier: "free" })}>
-            <span aria-hidden="true"><IconGlobe width={18} height={18} /></span>
-            <span className="pws-empty-tile-label">{t("pws.empty.browseFree")}</span>
+          <button
+            type="button"
+            className="pws-empty-tile"
+            onClick={() => onAddProvider({ tier: "free" })}
+          >
+            <span aria-hidden="true">
+              <IconGlobe width={18} height={18} />
+            </span>
+            <span className="pws-empty-tile-label">
+              {t("pws.empty.browseFree")}
+            </span>
             <EmptyDescription>{t("pws.empty.browseFreeDesc")}</EmptyDescription>
           </button>
-          <button type="button" className="pws-empty-tile" onClick={() => onAddProvider({ tier: "accounts" })}>
-            <span aria-hidden="true"><IconLock width={18} height={18} /></span>
-            <span className="pws-empty-tile-label">{t("pws.empty.connectAccount")}</span>
-            <EmptyDescription>{t("pws.empty.connectAccountDesc")}</EmptyDescription>
+          <button
+            type="button"
+            className="pws-empty-tile"
+            onClick={() => onAddProvider({ tier: "accounts" })}
+          >
+            <span aria-hidden="true">
+              <IconLock width={18} height={18} />
+            </span>
+            <span className="pws-empty-tile-label">
+              {t("pws.empty.connectAccount")}
+            </span>
+            <EmptyDescription>
+              {t("pws.empty.connectAccountDesc")}
+            </EmptyDescription>
           </button>
-          <button type="button" className="pws-empty-tile" onClick={() => onAddProvider({ custom: true })}>
-            <span aria-hidden="true"><IconKey width={18} height={18} /></span>
-            <span className="pws-empty-tile-label">{t("pws.empty.addEndpoint")}</span>
-            <EmptyDescription>{t("pws.empty.addEndpointDesc")}</EmptyDescription>
+          <button
+            type="button"
+            className="pws-empty-tile"
+            onClick={() => onAddProvider({ custom: true })}
+          >
+            <span aria-hidden="true">
+              <IconKey width={18} height={18} />
+            </span>
+            <span className="pws-empty-tile-label">
+              {t("pws.empty.addEndpoint")}
+            </span>
+            <EmptyDescription>
+              {t("pws.empty.addEndpointDesc")}
+            </EmptyDescription>
           </button>
         </div>
       </EmptyContent>

@@ -100,7 +100,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "common.github": "GitHub",
   "common.save": "Bewaar",
   "prov.add": "Leverancier toevoegen",
-  "prov.editJson": "JSON bewerken",
+  "prov.editJson": "JSON bekijken",
   "prov.subtitle":
     "Zet upstream-leveranciers klaar waar OpenCodex naartoe routeert. Log in, voeg er een toe, of bewerk de ruwe config.",
   "prov.accountLogin": "Account-login",
@@ -1084,5 +1084,13 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "landing.cta.dashboard": "Open het dashboard",
   "landing.footer.aria": "Footer",
   "landing.footer.license": "MIT-licentie",
+  "pws.jsonEditorDesc":
+    "Alleen-lezen, opgeschoonde provider-JSON-configuratie. Geheimen en tokens zijn weggelaten.",
+  "pws.jsonEditorTitle": "JSON-configuratie (alleen-lezen) — {name}",
+  "pws.jsonCopy": "JSON kopiëren",
+  "pws.jsonDownload": "JSON downloaden",
+  "pws.jsonCopied": "JSON gekopieerd naar klembord.",
+  "pws.jsonCopyUnavailable":
+    "Kan JSON niet kopiëren — klembord niet beschikbaar.",
   "landing.footer.note": "Een GroepOnline-project.",
 };

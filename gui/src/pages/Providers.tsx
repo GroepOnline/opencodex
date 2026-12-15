@@ -229,27 +229,17 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     [accountSets, quotaEpoch],
   );
   const jsonEditor = useJsonConfigEditor({
-    apiBase,
     config,
     notify,
-    fetchConfig,
-    fetchProviderQuotas,
-    onSaved: () => setModelsRefreshToken((n) => n + 1),
     t: t as unknown as Parameters<typeof useJsonConfigEditor>[0]["t"],
   });
   const {
     draft,
-    setDraft,
     jsonEditorOpen,
-    jsonSaving,
-    jsonLeaveOpen,
-    saveConfig,
     openJsonEditor,
-    discardJsonEditor,
-    requestCloseJsonEditor,
-    restoreJsonEditor,
-    jsonIsDirty,
-    setJsonLeaveOpen,
+    closeJsonEditor,
+    copyJson,
+    downloadJson,
   } = jsonEditor;
 
   useEffect(() => {
@@ -425,13 +415,10 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         jsonEditor={{
           open: jsonEditorOpen,
           draft,
-          isDirty: jsonIsDirty,
-          onDraftChange: setDraft,
-          onSave: () => saveConfig(),
-          onClose: requestCloseJsonEditor,
-          onRestore: restoreJsonEditor,
+          onCopy: copyJson,
+          onDownload: downloadJson,
+          onClose: closeJsonEditor,
         }}
-        jsonSaving={jsonSaving}
         modelsRefreshToken={modelsRefreshToken}
         activeAccountNeedsReauth={activeAccountNeedsReauth}
         oauthAccountPresence={accountSets}
@@ -516,8 +503,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         accountLoginStatus={accountLoginStatus}
         removeConfirmName={removeConfirmName}
         codexLoginOpen={codexLoginOpen}
-        jsonLeaveOpen={jsonLeaveOpen}
-        jsonSaving={jsonSaving}
         oauthTosPending={oauthTosPending}
         onCloseAdd={() => {
           if (busy) void cancelLoginOAuth(busy);
@@ -559,13 +544,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         onCancelRemove={() => setRemoveConfirmName(null)}
         onConfirmRemove={() => {
           void confirmRemoveProvider(removeConfirmName);
-        }}
-        onCancelJsonLeave={() => {
-          if (!jsonSaving) setJsonLeaveOpen(false);
-        }}
-        onDiscardJson={discardJsonEditor}
-        onSaveJson={() => {
-          void saveConfig();
         }}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {
