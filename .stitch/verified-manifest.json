@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "e0fce6d9eda6125a1d5b54460fdb5b7c87854dfb",
-  "treeSha": "59e3db091d3b478c25ba5b4171a5ad53632c5016",
+  "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
+  "headSha": "2b9a9dc2032429cd564c230075610c04e3cb07a7",
+  "treeSha": "24668551ffccd3c495d384d3d9a6185f4293d529",
   "changedFiles": [
     {
       "path": "gui/src/components/provider-workspace/ProviderJsonEditor.tsx",
@@ -73,11 +73,24 @@
       "sizeBytes": 11405
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
