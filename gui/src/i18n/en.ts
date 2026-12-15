@@ -1356,9 +1356,27 @@ export const en = {
   "pws.discardSettings": "Discard",
   "pws.jsonEditorDesc":
     "Edit the raw provider JSON config. Changes are saved immediately.",
-  "pws.jsonEditorTitle": "JSON editor — {name}",
+  "pws.jsonEditorTitle": "Edit Config JSON — {name}",
+  "pws.jsonScopeNotice":
+    "Edits apply to non-secret fields only. API keys and headers stay protected in per-provider settings.",
   "pws.jsonRestore": "Restore",
   "pws.jsonSave": "Save",
+  "pws.jsonSaved": "Configuration saved and applied to live routing.",
+  "pws.jsonErrorInvalidSyntax":
+    "Invalid JSON syntax. Fix the formatting and try saving again.",
+  "pws.jsonErrorNetwork":
+    "Could not reach the proxy server to save changes. Check that OpenCodex is running and try again.",
+  "pws.jsonErrorSecretField":
+    "Could not save: secret fields such as {field} cannot be edited in JSON. Update credentials in the provider Settings tab.",
+  "pws.jsonErrorUnknownField":
+    'Could not save: unknown field "{field}" is not allowed in non-secret JSON config.',
+  "pws.jsonErrorReadOnlyField":
+    'Could not save: "{field}" is read-only and cannot be changed here.',
+  "pws.jsonErrorInvalidDefaultProvider":
+    "Could not save: defaultProvider must reference an enabled configured provider.",
+  "pws.jsonErrorInvalidDestination":
+    "Could not save: provider destination rejected ({detail}).",
+  "pws.jsonErrorValidation": "Could not save: {detail}",
   "pws.loggedInTitle": "Logged in",
   "pws.notLoggedInTitle": "Not logged in",
   "pws.note": "Note",

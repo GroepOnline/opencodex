@@ -3,7 +3,68 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export interface Config {
   port: number;
   defaultProvider: string;
-  providers: Record<string, { adapter: string; baseUrl: string; hasApiKey?: boolean; credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault"; hasHeaders?: boolean; defaultModel?: string; models?: string[]; liveModels?: boolean; authMode?: string; keyOptional?: boolean; disabled?: boolean; note?: string; codexAccountMode?: "direct" | "pool" }>;
+  providers: Record<
+    string,
+    {
+      adapter: string;
+      baseUrl: string;
+      hasApiKey?: boolean;
+      credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault";
+      hasHeaders?: boolean;
+      defaultModel?: string;
+      models?: string[];
+      liveModels?: boolean;
+      authMode?: string;
+      keyOptional?: boolean;
+      disabled?: boolean;
+      note?: string;
+      codexAccountMode?: "direct" | "pool";
+    }
+  >;
+}
+
+export interface JsonEditorMessage {
+  ok: boolean;
+  text: string;
+}
+
+interface NonSecretPatchErrorBody {
+  error?: string;
+  code?: string;
+  field?: string;
+  key?: string;
+}
+
+function mapNonSecretPatchError(
+  data: NonSecretPatchErrorBody,
+  t: (key: string, values?: Record<string, string>) => string,
+): string {
+  const field = data.key || data.field || "";
+  switch (data.code) {
+    case "secret_field_forbidden":
+      return t("pws.jsonErrorSecretField", { field: field || "apiKey" });
+    case "unknown_field":
+      return t("pws.jsonErrorUnknownField", { field: data.field || field });
+    case "read_only_field":
+      return t("pws.jsonErrorReadOnlyField", { field: data.field || field });
+    case "invalid_default_provider":
+      return t("pws.jsonErrorInvalidDefaultProvider");
+    case "invalid_provider_destination":
+      return t("pws.jsonErrorInvalidDestination", {
+        detail: data.error || t("prov.saveFailed"),
+      });
+    case "invalid_field_type":
+    case "invalid_provider_config":
+    case "invalid_provider_name":
+    case "namespace_collision":
+    case "invalid_payload":
+    case "invalid_json":
+      return t("pws.jsonErrorValidation", {
+        detail: data.error || t("prov.saveFailed"),
+      });
+    default:
+      return data.error || t("prov.saveFailed");
+  }
 }
 
 export function useJsonConfigEditor(deps: {
@@ -15,56 +76,105 @@ export function useJsonConfigEditor(deps: {
   onSaved: () => void;
   t: (key: string, values?: Record<string, string>) => string;
 }) {
-  const { apiBase, config, notify, fetchConfig, fetchProviderQuotas, onSaved, t } = deps;
+  const {
+    apiBase,
+    config,
+    notify,
+    fetchConfig,
+    fetchProviderQuotas,
+    onSaved,
+    t,
+  } = deps;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [jsonEditorOpen, setJsonEditorOpen] = useState(false);
   const [jsonBaseline, setJsonBaseline] = useState("");
   const [jsonSaving, setJsonSaving] = useState(false);
   const [jsonLeaveOpen, setJsonLeaveOpen] = useState(false);
+  const [jsonMessage, setJsonMessage] = useState<JsonEditorMessage | null>(
+    null,
+  );
   const jsonEditorOpenRef = useRef(false);
 
   useEffect(() => {
-    if (config && !jsonEditorOpenRef.current) setDraft(JSON.stringify(config, null, 2));
+    if (config && !jsonEditorOpenRef.current)
+      setDraft(JSON.stringify(config, null, 2));
   }, [config]);
 
-  const saveConfig = useCallback(async (): Promise<boolean> => {
-    setJsonSaving(true);
-    try {
-      const parsed = JSON.parse(draft);
-      const res = await fetch(`${apiBase}/api/config`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
-        notify(data.error || t("prov.saveFailed"), false);
-        return false;
+  const saveConfig = useCallback(
+    async (options?: { closeOnSuccess?: boolean }): Promise<boolean> => {
+      const closeOnSuccess = options?.closeOnSuccess === true;
+      setJsonSaving(true);
+      setJsonMessage(null);
+      try {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(draft);
+        } catch {
+          const text = t("pws.jsonErrorInvalidSyntax");
+          setJsonMessage({ ok: false, text });
+          setJsonLeaveOpen(false);
+          return false;
+        }
+
+        let res: Response;
+        try {
+          res = await fetch(`${apiBase}/api/config/non-secret`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(parsed),
+          });
+        } catch {
+          const text = t("pws.jsonErrorNetwork");
+          setJsonMessage({ ok: false, text });
+          setJsonLeaveOpen(false);
+          return false;
+        }
+
+        if (!res.ok) {
+          const data = (await res
+            .json()
+            .catch(() => ({}))) as NonSecretPatchErrorBody;
+          const text = mapNonSecretPatchError(data, t);
+          setJsonMessage({ ok: false, text });
+          setJsonLeaveOpen(false);
+          return false;
+        }
+
+        const body = (await res.json().catch(() => ({}))) as {
+          config?: unknown;
+        };
+        const savedFormatted = JSON.stringify(body.config ?? parsed, null, 2);
+        const savedMsg = t("pws.jsonSaved");
+        setJsonBaseline(savedFormatted);
+        setDraft(savedFormatted);
+        setJsonLeaveOpen(false);
+        setEditing(false);
+        if (closeOnSuccess) {
+          setJsonEditorOpen(false);
+          jsonEditorOpenRef.current = false;
+          setJsonMessage(null);
+          notify(savedMsg, true);
+        } else {
+          setJsonMessage({ ok: true, text: savedMsg });
+        }
+        void fetchConfig();
+        void fetchProviderQuotas(true);
+        onSaved();
+        return true;
+      } finally {
+        setJsonSaving(false);
       }
-      notify(t("prov.saved"), true);
-      setEditing(false);
-      setJsonEditorOpen(false);
-      jsonEditorOpenRef.current = false;
-      setJsonLeaveOpen(false);
-      setJsonBaseline(JSON.stringify(parsed, null, 2));
-      fetchConfig();
-      fetchProviderQuotas(true);
-      onSaved();
-      return true;
-    } catch {
-      notify(t("prov.invalidJson"), false);
-      return false;
-    } finally {
-      setJsonSaving(false);
-    }
-  }, [apiBase, draft, fetchConfig, fetchProviderQuotas, notify, onSaved, t]);
+    },
+    [apiBase, draft, fetchConfig, fetchProviderQuotas, notify, onSaved, t],
+  );
 
   const openJsonEditor = useCallback(() => {
     const baseline = config ? JSON.stringify(config, null, 2) : draft;
     setJsonBaseline(baseline);
     setDraft(baseline);
     setJsonLeaveOpen(false);
+    setJsonMessage(null);
     setJsonEditorOpen(true);
     jsonEditorOpenRef.current = true;
   }, [config, draft]);
@@ -72,6 +182,7 @@ export function useJsonConfigEditor(deps: {
   const discardJsonEditor = useCallback(() => {
     setJsonLeaveOpen(false);
     setJsonEditorOpen(false);
+    setJsonMessage(null);
     jsonEditorOpenRef.current = false;
     const baseline = config ? JSON.stringify(config, null, 2) : jsonBaseline;
     setJsonBaseline(baseline);
@@ -88,13 +199,28 @@ export function useJsonConfigEditor(deps: {
 
   const restoreJsonEditor = useCallback(() => {
     setDraft(jsonBaseline);
+    setJsonMessage(null);
   }, [jsonBaseline]);
 
   const jsonIsDirty = jsonEditorOpen && draft !== jsonBaseline;
 
   return {
-    editing, setEditing, draft, setDraft, jsonEditorOpen, jsonBaseline, jsonSaving, jsonLeaveOpen,
-    jsonEditorOpenRef, saveConfig, openJsonEditor, discardJsonEditor, requestCloseJsonEditor,
-    restoreJsonEditor, jsonIsDirty, setJsonLeaveOpen,
+    editing,
+    setEditing,
+    draft,
+    setDraft,
+    jsonEditorOpen,
+    jsonBaseline,
+    jsonSaving,
+    jsonLeaveOpen,
+    jsonMessage,
+    jsonEditorOpenRef,
+    saveConfig,
+    openJsonEditor,
+    discardJsonEditor,
+    requestCloseJsonEditor,
+    restoreJsonEditor,
+    jsonIsDirty,
+    setJsonLeaveOpen,
   };
 }

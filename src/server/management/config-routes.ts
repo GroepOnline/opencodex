@@ -24,6 +24,7 @@ import {
   resolveCodexRuntime,
 } from "../../codex/runtime";
 import { jsonResponse, safeConfigDTO } from "../auth-cors";
+import { applyNonSecretConfigPatch } from "./config-non-secret-patch";
 import { isPlainRecord } from "./shared";
 import type { ManagementContext } from "./context";
 
@@ -44,6 +45,35 @@ export async function handleConfigRoutes(
       },
       405,
     );
+  }
+
+  if (url.pathname === "/api/config/non-secret" && req.method === "PATCH") {
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBodyCapped(req);
+    } catch (err) {
+      if (err instanceof RequestBodyTooLargeError) throw err;
+      return jsonResponse(
+        { code: "invalid_json", error: "invalid JSON body" },
+        400,
+      );
+    }
+    const result = await applyNonSecretConfigPatch(rawBody, config);
+    if (!result.ok) {
+      return jsonResponse(
+        {
+          code: result.code,
+          error: result.error,
+          ...(result.field ? { field: result.field } : {}),
+          ...(result.key ? { key: result.key } : {}),
+        },
+        result.status,
+      );
+    }
+    if (result.changedProviders.length > 0) {
+      await ctx.refreshCodexCatalogBestEffort();
+    }
+    return jsonResponse({ ok: true, config: result.config });
   }
 
   if (url.pathname === "/api/settings" && req.method === "GET") {

@@ -2,21 +2,75 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "e0fce6d9eda6125a1d5b54460fdb5b7c87854dfb",
+  "treeSha": "59e3db091d3b478c25ba5b4171a5ad53632c5016",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "gui/src/components/provider-workspace/ProviderJsonEditor.tsx",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "f8aa467a91f4aa89c92690642d07f02acadc7a53e271d2f4957455dbc6cc16cc",
+      "sizeBytes": 3404
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "c974a73058d737a57146445fc5981750a2863937668f358895b2d7aeea2097a5",
+      "sizeBytes": 33859
+    },
+    {
+      "path": "gui/src/hooks/useJsonConfigEditor.ts",
+      "status": "modified",
+      "sha256": "f28aa8aea766bc7d6ed27d4f9f77e7985f8e2f266c2089573099633d9a6d8356",
+      "sizeBytes": 6498
+    },
+    {
+      "path": "gui/src/i18n/en.ts",
+      "status": "modified",
+      "sha256": "7624e4ddfde476aad79fa2dec7314ce67f488f897bccbf03fe3e0ec285ab6f47",
+      "sizeBytes": 119173
+    },
+    {
+      "path": "gui/src/i18n/nl.ts",
+      "status": "modified",
+      "sha256": "7c112aace9e1379b44a71e9751a7cef60ed4b4de0173fba0858e75f48bb784f5",
+      "sizeBytes": 54032
+    },
+    {
+      "path": "gui/src/pages/Providers.tsx",
+      "status": "modified",
+      "sha256": "3658f8bece1f6b9b03793ae9a7db6488b6e9bae36bdcf6049de5993601ecb05f",
+      "sizeBytes": 18953
+    },
+    {
+      "path": "gui/src/styles/provider-workspace-settings.css",
+      "status": "modified",
+      "sha256": "2f87c33f9ed77755ca179d611c6fe5d43ed48c2cf1c4c31bf7290ec9afc54c14",
+      "sizeBytes": 10049
+    },
+    {
+      "path": "gui/tests/json-config-editor.test.tsx",
+      "status": "added",
+      "sha256": "fb9f52547643cf85039dcab95938f7164948f0bc98b678c3dae4c80ca0d1b084",
+      "sizeBytes": 10096
+    },
+    {
+      "path": "src/server/management/config-non-secret-patch.ts",
+      "status": "added",
+      "sha256": "31cd853adcdc2aea6843c244066b72da117875bd4699c75284dad9a8952c6e58",
+      "sizeBytes": 25834
+    },
+    {
+      "path": "src/server/management/config-routes.ts",
+      "status": "modified",
+      "sha256": "aeb9c38d9b0b24c199fe39bad4cc8224a7a51dcaad826b1e018769c5eb32045f",
+      "sizeBytes": 18872
+    },
+    {
+      "path": "tests/config-non-secret-patch.test.ts",
+      "status": "added",
+      "sha256": "c33a5540046e44ecdb363e07273b0eccb09ed866bf6ab9c2d877c2b435e430e2",
+      "sizeBytes": 11405
     }
   ],
   "proofArtifacts": [],

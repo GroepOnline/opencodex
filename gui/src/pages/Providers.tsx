@@ -243,6 +243,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     jsonEditorOpen,
     jsonSaving,
     jsonLeaveOpen,
+    jsonMessage,
     saveConfig,
     openJsonEditor,
     discardJsonEditor,
@@ -426,6 +427,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           open: jsonEditorOpen,
           draft,
           isDirty: jsonIsDirty,
+          message: jsonMessage,
           onDraftChange: setDraft,
           onSave: () => saveConfig(),
           onClose: requestCloseJsonEditor,
@@ -565,7 +567,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         }}
         onDiscardJson={discardJsonEditor}
         onSaveJson={() => {
-          void saveConfig();
+          void saveConfig({ closeOnSuccess: true });
         }}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {

@@ -1084,5 +1084,25 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "landing.cta.dashboard": "Open het dashboard",
   "landing.footer.aria": "Footer",
   "landing.footer.license": "MIT-licentie",
+  "pws.jsonEditorTitle": "Configuratie-JSON bewerken — {name}",
+  "pws.jsonScopeNotice":
+    "Bewerkingen gelden alleen voor niet-geheime velden. API-sleutels en headers blijven beschermd in de providerinstellingen.",
+  "pws.jsonSaved":
+    "Configuratie opgeslagen en direct toegepast op live routering.",
+  "pws.jsonErrorInvalidSyntax":
+    "Ongeldige JSON-syntaxis. Herstel de opmaak en probeer opnieuw op te slaan.",
+  "pws.jsonErrorNetwork":
+    "Kan de proxyserver niet bereiken om wijzigingen op te slaan. Controleer of OpenCodex draait en probeer opnieuw.",
+  "pws.jsonErrorSecretField":
+    "Opslaan mislukt: geheime velden zoals {field} kunnen niet in JSON worden bewerkt. Werk credentials bij op het tabblad Instellingen van de provider.",
+  "pws.jsonErrorUnknownField":
+    'Opslaan mislukt: onbekend veld "{field}" is niet toegestaan in niet-geheime JSON-configuratie.',
+  "pws.jsonErrorReadOnlyField":
+    'Opslaan mislukt: "{field}" is alleen-lezen en kan hier niet worden gewijzigd.',
+  "pws.jsonErrorInvalidDefaultProvider":
+    "Opslaan mislukt: defaultProvider moet verwijzen naar een ingeschakelde geconfigureerde provider.",
+  "pws.jsonErrorInvalidDestination":
+    "Opslaan mislukt: providerbestemming geweigerd ({detail}).",
+  "pws.jsonErrorValidation": "Opslaan mislukt: {detail}",
   "landing.footer.note": "Een GroepOnline-project.",
 };
