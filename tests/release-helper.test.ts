@@ -434,7 +434,11 @@ describe("release helper", () => {
     expect(pushes).toEqual([
       {
         name: "git",
-        args: ["push", "origin", "2".repeat(40) + ":refs/heads/release/v9.9.9"],
+        args: [
+          "push",
+          "origin",
+          "2".repeat(40) + ":refs/heads/release/v9.9.9-111111111111",
+        ],
       },
     ]);
     const createIndex = findCallIndex(calls, "gh", (call) =>
@@ -496,7 +500,7 @@ describe("release helper", () => {
           args: [
             "push",
             "origin",
-            "2".repeat(40) + ":refs/heads/release/v9.9.9",
+            "2".repeat(40) + ":refs/heads/release/v9.9.9-111111111111",
           ],
         },
       ]);
@@ -646,7 +650,8 @@ describe("release helper", () => {
       calls,
       "gh",
       (call) =>
-        call.args.join(" ") === "workflow run ci.yml --ref release/v9.9.9",
+        call.args.join(" ") ===
+        "workflow run ci.yml --ref release/v9.9.9-111111111111",
     );
     expect(listIndex).toBeGreaterThan(branchDispatchIndex);
     const mainListIndex = calls.findIndex(

@@ -164,7 +164,10 @@ export async function landReleasePullRequest({
   }
   const expectedTree = await treeOf(releaseSha);
   if (!SHA.test(expectedTree)) throw new Error("Invalid release tree SHA");
-  const branch = "release/v" + version;
+  // Failed attempts leave same-version refs behind. Binding the ref to the
+  // verified base lets identical retries be reused without ever overwriting
+  // a stale branch created from an older main.
+  const branch = "release/v" + version + "-" + baseSha.slice(0, 12);
   let candidateSha = await remoteHead(branch, true);
   if (candidateSha) {
     await command([

@@ -12,7 +12,7 @@ const RETRY = "5".repeat(40);
 const OTHER = "9".repeat(40);
 const TREE = "a".repeat(40);
 const VERSION = "1.0.1";
-const BRANCH = "release/v" + VERSION;
+const BRANCH = "release/v" + VERSION + "-" + BASE.slice(0, 12);
 const REPO = "GroepOnline/opencodex";
 
 interface Call {
