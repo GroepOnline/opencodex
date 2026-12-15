@@ -3,8 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../src/config";
-import { clearGoogleAntigravityAccountPoolState } from "../src/oauth/google-antigravity-routing";
-import { saveCredential, setActiveAccount, getAccountSet } from "../src/oauth/store";
+import {
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+} from "../src/oauth/pool-registry";
+import {
+  saveCredential,
+  setActiveAccount,
+  getAccountSet,
+} from "../src/oauth/store";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
 import {
@@ -54,36 +61,43 @@ async function seedTwoAccounts(): Promise<void> {
 }
 
 function successfulAntigravityResponse(): Response {
-  return new Response(JSON.stringify({
-    response: {
-      candidates: [{
-        content: { role: "model", parts: [{ text: "ok after rotation" }] },
-        finishReason: "STOP",
-      }],
-      usageMetadata: {
-        promptTokenCount: 2,
-        candidatesTokenCount: 3,
-        totalTokenCount: 5,
+  return new Response(
+    JSON.stringify({
+      response: {
+        candidates: [
+          {
+            content: { role: "model", parts: [{ text: "ok after rotation" }] },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: {
+          promptTokenCount: 2,
+          candidatesTokenCount: 3,
+          totalTokenCount: 5,
+        },
       },
+    }),
+    {
+      status: 200,
+      headers: { "content-type": "application/json" },
     },
-  }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  );
 }
 
 beforeEach(async () => {
   previousHome = process.env.OPENCODEX_HOME;
-  isolatedCodexHome = installIsolatedCodexHome("ocx-antigravity-pool-e2e-codex-");
+  isolatedCodexHome = installIsolatedCodexHome(
+    "ocx-antigravity-pool-e2e-codex-",
+  );
   testDir = mkdtempSync(join(tmpdir(), "ocx-antigravity-pool-e2e-"));
   process.env.OPENCODEX_HOME = testDir;
-  clearGoogleAntigravityAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   await seedTwoAccounts();
   saveConfig(config());
 });
 
 afterEach(() => {
-  clearGoogleAntigravityAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
   isolatedCodexHome?.restore();
@@ -109,13 +123,16 @@ describe("server Google Antigravity account pool", () => {
           sessionId: envelope.request?.sessionId,
         });
         if (attempts.length === 1) {
-          return new Response(JSON.stringify({ error: { message: "quota exhausted" } }), {
-            status: 429,
-            headers: {
-              "content-type": "application/json",
-              "retry-after": "30",
+          return new Response(
+            JSON.stringify({ error: { message: "quota exhausted" } }),
+            {
+              status: 429,
+              headers: {
+                "content-type": "application/json",
+                "retry-after": "30",
+              },
             },
-          });
+          );
         }
         return successfulAntigravityResponse();
       }
@@ -124,22 +141,25 @@ describe("server Google Antigravity account pool", () => {
 
     const server = startServer(0);
     try {
-      const response = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "google-antigravity/gemini-3.1-pro",
-          input: "keep this session stable",
-          stream: false,
-        }),
-      });
+      const response = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "google-antigravity/gemini-3.1-pro",
+            input: "keep this session stable",
+            stream: false,
+          }),
+        },
+      );
       expect(response.status).toBe(200);
       expect(attempts).toHaveLength(2);
-      expect(attempts.map(attempt => attempt.authorization)).toEqual([
+      expect(attempts.map((attempt) => attempt.authorization)).toEqual([
         "Bearer token-a",
         "Bearer token-b",
       ]);
-      expect(attempts.map(attempt => attempt.project)).toEqual([
+      expect(attempts.map((attempt) => attempt.project)).toEqual([
         "project-a",
         "project-b",
       ]);
@@ -155,28 +175,34 @@ describe("server Google Antigravity account pool", () => {
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.startsWith("https://daily-cloudcode-pa.googleapis.com/")) {
-        return new Response(JSON.stringify({ error: { message: "quota exhausted" } }), {
-          status: 429,
-          headers: {
-            "content-type": "application/json",
-            "retry-after": "30",
+        return new Response(
+          JSON.stringify({ error: { message: "quota exhausted" } }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "30",
+            },
           },
-        });
+        );
       }
       return originalFetch(input, init);
     };
 
     const server = startServer(0);
     try {
-      const response = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "google-antigravity/gemini-3.1-pro",
-          input: "both accounts are capped",
-          stream: false,
-        }),
-      });
+      const response = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "google-antigravity/gemini-3.1-pro",
+            input: "both accounts are capped",
+            stream: false,
+          }),
+        },
+      );
       expect(response.status).toBe(429);
       const text = await response.text();
       expect(text.toLowerCase()).not.toContain("unknown error");
@@ -195,10 +221,13 @@ describe("server Google Antigravity account pool", () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.startsWith("https://daily-cloudcode-pa.googleapis.com/")) {
         attempts.push(new Headers(init?.headers).get("authorization") ?? "");
-        return new Response(JSON.stringify({ error: { message: "not a quota error" } }), {
-          status: upstreamStatus,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: { message: "not a quota error" } }),
+          {
+            status: upstreamStatus,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }
       return originalFetch(input, init);
     };
@@ -208,18 +237,21 @@ describe("server Google Antigravity account pool", () => {
       for (const status of [400, 502]) {
         upstreamStatus = status;
         attempts.length = 0;
-        const response = await originalFetch(new URL("/v1/responses", server.url), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            model: "google-antigravity/gemini-3.1-pro",
-            input: `status ${status}`,
-            stream: false,
-          }),
-        });
+        const response = await originalFetch(
+          new URL("/v1/responses", server.url),
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              model: "google-antigravity/gemini-3.1-pro",
+              input: `status ${status}`,
+              stream: false,
+            }),
+          },
+        );
         expect(response.status).toBe(status);
         expect(attempts.length).toBeGreaterThan(0);
-        expect(attempts.every(auth => auth === "Bearer token-a")).toBe(true);
+        expect(attempts.every((auth) => auth === "Bearer token-a")).toBe(true);
       }
     } finally {
       server.stop(true);
@@ -246,28 +278,34 @@ describe("server Google Antigravity account pool", () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.startsWith("https://daily-cloudcode-pa.googleapis.com/")) {
         attempts.push(new Headers(init?.headers).get("authorization") ?? "");
-        return new Response(JSON.stringify({ error: { message: "quota exhausted" } }), {
-          status: 429,
-          headers: {
-            "content-type": "application/json",
-            "retry-after": "30",
+        return new Response(
+          JSON.stringify({ error: { message: "quota exhausted" } }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "30",
+            },
           },
-        });
+        );
       }
       return originalFetch(input, init);
     };
 
     const server = startServer(0);
     try {
-      const response = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "google-antigravity/gemini-3.1-pro",
-          input: "bounded failover",
-          stream: false,
-        }),
-      });
+      const response = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "google-antigravity/gemini-3.1-pro",
+            input: "bounded failover",
+            stream: false,
+          }),
+        },
+      );
       expect(response.status).toBe(429);
       expect(attempts).toHaveLength(3);
       expect(new Set(attempts).size).toBe(3);
@@ -284,39 +322,43 @@ describe("server Google Antigravity account pool", () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.startsWith("https://daily-cloudcode-pa.googleapis.com/")) {
         attempts.push(new Headers(init?.headers).get("authorization") ?? "");
-        return new Response(JSON.stringify({
-          error: {
-            message: "RESOURCE_EXHAUSTED: Your input exceeds the context window of this model",
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "RESOURCE_EXHAUSTED: Your input exceeds the context window of this model",
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "30",
+            },
           },
-        }), {
-          status: 429,
-          headers: {
-            "content-type": "application/json",
-            "retry-after": "30",
-          },
-        });
+        );
       }
       return originalFetch(input, init);
     };
 
     const server = startServer(0);
     try {
-      const response = await originalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "google-antigravity/gemini-3.1-pro",
-          input: "overflow must not cool",
-          stream: false,
-        }),
-      });
+      const response = await originalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "google-antigravity/gemini-3.1-pro",
+            input: "overflow must not cool",
+            stream: false,
+          }),
+        },
+      );
       expect(response.status).toBe(429);
       expect(attempts).toEqual(["Bearer token-a"]);
-      const { getGoogleAntigravityAccountHealthSnapshot } = await import(
-        "../src/oauth/google-antigravity-routing"
-      );
       const firstId = getAccountSet(PROVIDER)!.accounts[0]!.id;
-      expect(getGoogleAntigravityAccountHealthSnapshot(firstId)).toBeNull();
+      expect(getOAuthAccountHealthSnapshot(PROVIDER, firstId)).toBeNull();
     } finally {
       server.stop(true);
       globalThis.fetch = originalFetch;
