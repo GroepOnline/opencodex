@@ -2,59 +2,34 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "e149268670bda2cceae32fb1005a082bd24e2c8b",
-  "treeSha": "f46c7ad70fc56a0b3565b1cb590bb7f59becd79e",
+  "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
+  "headSha": "6640c2594e60637cd002f852c2f6f52ac18f3712",
+  "treeSha": "826c63143553bc20efeebe8685796097fd300717",
   "changedFiles": [
     {
-      "path": "src/oauth/anthropic-routing.ts",
+      "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "0f9a56a4fcde30b26911896fe066e58ab2ebda906f57abf07b096f8901c5e2a3",
-      "sizeBytes": 6398
+      "sha256": "a52f37ebb9b945a643a9075b0cfc313d799cd738e31e0f8cb41bba0d462295f3",
+      "sizeBytes": 14690
     },
     {
-      "path": "src/oauth/cursor-routing.ts",
+      "path": "MAINTAINERS.md",
       "status": "modified",
-      "sha256": "58837cbbd42f8b13634348f4a09b57eb80124135cc4f74b96889017d1517e920",
-      "sizeBytes": 3784
+      "sha256": "53219add4ec4cad7a04140810d85cac27a006354d875c6bec569eb8bb6f8effb",
+      "sizeBytes": 8649
     },
     {
-      "path": "src/oauth/google-antigravity-routing.ts",
+      "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "72b5dc2d071a2a6d295a2931238b24ec3904fd760f8405c9b42273d7de265aa4",
-      "sizeBytes": 4382
-    },
-    {
-      "path": "src/oauth/pool-routing.ts",
-      "status": "added",
-      "sha256": "75321b0af83800cec430c425221017d9dfc1573da73c8c8b8be714f05f2ce62a",
-      "sizeBytes": 18703
-    },
-    {
-      "path": "tests/oauth-pool-routing.test.ts",
-      "status": "added",
-      "sha256": "c95ecd084ba163c1ccde37837e1a82410f8375b2781cb01fb2edcdcb977726fa",
-      "sizeBytes": 11333
+      "sha256": "83ee00d325ee253f55932ed60604e6b8f8ddb8d6c32e20ebb5eb34611dab33ec",
+      "sizeBytes": 182482
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
