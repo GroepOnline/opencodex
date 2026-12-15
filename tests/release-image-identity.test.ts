@@ -165,23 +165,27 @@ describeUnless(!bash || !python, "release image scripts", () => {
     });
   }
 
-  test("published artifact round-trips into the exact verified output", () => {
-    expect(publish().status).toBe(0);
-    const artifact = readFileSync(
-      join(directory, "release-image.json"),
-      "utf8",
-    );
-    expect(JSON.parse(artifact)).toEqual(identity);
-    expect(artifact.endsWith("\n")).toBe(true);
-    writeIdentity(JSON.parse(artifact));
-    // Writing to GITHUB_OUTPUT must append rather than erase earlier step outputs.
-    writeFileSync(output, "previous_output=preserved\n");
-    expect(run(verifyIdentity).status).toBe(0);
-    // Git Bash can append CRLF to GITHUB_OUTPUT on Windows; compare logical output lines.
-    expect(readFileSync(output, "utf8").replace(/\r\n/g, "\n")).toBe(
-      `previous_output=preserved\nimage_digest=${imageDigest}\n`,
-    );
-  }, { timeout: workflowRoundTripTimeoutMs });
+  test(
+    "published artifact round-trips into the exact verified output",
+    () => {
+      expect(publish().status).toBe(0);
+      const artifact = readFileSync(
+        join(directory, "release-image.json"),
+        "utf8",
+      );
+      expect(JSON.parse(artifact)).toEqual(identity);
+      expect(artifact.endsWith("\n")).toBe(true);
+      writeIdentity(JSON.parse(artifact));
+      // Writing to GITHUB_OUTPUT must append rather than erase earlier step outputs.
+      writeFileSync(output, "previous_output=preserved\n");
+      expect(run(verifyIdentity).status).toBe(0);
+      // Git Bash can append CRLF to GITHUB_OUTPUT on Windows; compare logical output lines.
+      expect(readFileSync(output, "utf8").replace(/\r\n/g, "\n")).toBe(
+        `previous_output=preserved\nimage_digest=${imageDigest}\n`,
+      );
+    },
+    { timeout: workflowRoundTripTimeoutMs },
+  );
 
   test.each(["refs/heads/main", "refs/pull/370/merge"])(
     "non-release ref %s emits no release artifact",
@@ -262,15 +266,19 @@ describeUnless(!bash || !python, "release image scripts", () => {
     ` ${imageDigest}`,
     `${imageDigest}\n`,
     `${imageDigest}\nimage_digest=other`,
-  ])("rejects malformed digest %j", (digest) => {
-    writeIdentity({ ...identity, imageDigest: digest });
-    const result = run(verifyIdentity);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(
-      "release-image digest is missing or invalid",
-    );
-    expect(readFileSync(output, "utf8")).toBe("");
-  }, { timeout: workflowTestTimeoutMs });
+  ])(
+    "rejects malformed digest %j",
+    (digest) => {
+      writeIdentity({ ...identity, imageDigest: digest });
+      const result = run(verifyIdentity);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        "release-image digest is missing or invalid",
+      );
+      expect(readFileSync(output, "utf8")).toBe("");
+    },
+    { timeout: workflowTestTimeoutMs },
+  );
 
   test.each(["missing", "invalid JSON", "null", "array"])(
     "unreadable artifact (%s) produces no verified output",

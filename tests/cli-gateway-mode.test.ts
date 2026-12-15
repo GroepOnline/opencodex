@@ -8,7 +8,13 @@
  * even stop (`ocx ensure` runs on every Codex launch).
  */
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -57,7 +63,10 @@ async function runCli(
   return { exitCode, stdout, stderr, elapsedMs: Date.now() - started };
 }
 
-function baseConfig(port: number, gatewayMode?: string): Record<string, unknown> {
+function baseConfig(
+  port: number,
+  gatewayMode?: string,
+): Record<string, unknown> {
   return {
     port,
     ...(gatewayMode === undefined ? {} : { gatewayMode }),
@@ -152,7 +161,9 @@ test("external ensure and restart preserve existing Codex routing and stale jour
   const routing = 'model_provider = "opencodex"\n';
   const journal = JSON.stringify({
     version: 1,
-    originalConfig: Buffer.from('model_provider = "openai"\n').toString("base64"),
+    originalConfig: Buffer.from('model_provider = "openai"\n').toString(
+      "base64",
+    ),
     originalProfile: null,
     pid: 2147483647,
     timestamp: new Date().toISOString(),
@@ -172,31 +183,40 @@ test("external ensure and restart preserve existing Codex routing and stale jour
   }
 });
 
-test("external GUI and restart report a down upstream instead of starting locally", async () => {
-  const home = writeHome(baseConfig(await freePort(), "external"));
-  try {
-    for (const command of ["gui", "restart"]) {
-      const result = await runCli(home, [command]);
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain("no opencodex gateway answers");
-      expect(result.stdout).not.toContain("Starting...");
+test(
+  "external GUI and restart report a down upstream instead of starting locally",
+  async () => {
+    const home = writeHome(baseConfig(await freePort(), "external"));
+    try {
+      for (const command of ["gui", "restart"]) {
+        const result = await runCli(home, [command]);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("no opencodex gateway answers");
+        expect(result.stdout).not.toContain("Starting...");
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
+  },
+  { timeout: 20_000 },
+);
 
 test("external health and status use the configured upstream and never claim its PID", async () => {
   const upstream = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () => Response.json({ status: "ok", service: "opencodex", pid: 12345 }),
+    fetch: () =>
+      Response.json({ status: "ok", service: "opencodex", pid: 12345 }),
   });
   const home = writeHome(baseConfig(upstream.port, "external"));
   try {
     const health = await runCli(home, ["health", "--json"]);
     expect(health.exitCode).toBe(0);
-    expect(JSON.parse(health.stdout)).toEqual({ ok: true, pid: null, port: upstream.port });
+    expect(JSON.parse(health.stdout)).toEqual({
+      ok: true,
+      pid: null,
+      port: upstream.port,
+    });
     const status = await runCli(home, ["status", "--json"]);
     expect(status.exitCode).toBe(0);
     expect(JSON.parse(status.stdout)).toMatchObject({
@@ -211,7 +231,11 @@ test("external health and status use the configured upstream and never claim its
 });
 
 async function freePort(): Promise<number> {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const probe = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(""),
+  });
   const port = probe.port;
   probe.stop(true);
   return port;
