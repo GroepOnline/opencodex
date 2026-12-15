@@ -1,0 +1,712 @@
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { Window } from "happy-dom";
+import { act, useState } from "react";
+import type { Root } from "react-dom/client";
+import { LanguageProvider } from "../src/i18n/provider";
+import { useT } from "../src/i18n/shared";
+import AddProviderModal from "../src/components/AddProviderModal";
+import ProviderAuthPanel from "../src/components/provider-workspace/ProviderAuthPanel";
+import type { WorkspaceItem } from "../src/provider-workspace/catalog";
+import type { ProviderAuthHandlers } from "../src/components/provider-workspace/types";
+import { OAUTH_LOGIN_POLL_INTERVAL_MS } from "../src/hooks/useOAuthLoginSession";
+import { useProvidersOAuth } from "../src/pages/use-providers-oauth";
+import type { OAuthAccount, OAuthStatus } from "../src/pages/providers-shared";
+
+import { seedDicts } from "./helpers/locales";
+
+await seedDicts();
+
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
+
+let previous: Record<(typeof globals)[number], unknown>;
+let win: Window;
+let host: HTMLElement;
+let root: Root | null = null;
+let originalFetch: typeof globalThis.fetch;
+let clipboardWrites: string[] = [];
+
+const PRESETS = [
+  {
+    id: "github-copilot",
+    label: "GitHub Copilot",
+    adapter: "openai-chat",
+    baseUrl: "https://api.githubcopilot.com",
+    auth: "oauth",
+    oauthProvider: "github-copilot",
+  },
+  {
+    id: "kimi",
+    label: "Kimi",
+    adapter: "openai-chat",
+    baseUrl: "https://api.moonshot.ai/v1",
+    auth: "oauth",
+    oauthProvider: "kimi",
+  },
+  {
+    id: "kiro",
+    label: "Kiro",
+    adapter: "openai-chat",
+    baseUrl: "https://codewhisperer.us-east-1.amazonaws.com",
+    auth: "oauth",
+    oauthProvider: "kiro",
+  },
+];
+
+beforeEach(() => {
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
+  originalFetch = globalThis.fetch;
+  win = new Window({ url: "http://localhost/" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
+  clipboardWrites = [];
+  Object.defineProperty(win.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        clipboardWrites.push(text);
+      },
+    },
+  });
+  Object.defineProperties(globalThis, {
+    document: { configurable: true, value: win.document },
+    window: { configurable: true, value: win },
+    navigator: { configurable: true, value: win.navigator },
+    localStorage: { configurable: true, value: win.localStorage },
+  });
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  host = win.document.createElement("div") as unknown as HTMLElement;
+  win.document.body.appendChild(host as never);
+});
+
+afterEach(async () => {
+  if (root) {
+    const current = root;
+    await act(async () => {
+      current.unmount();
+    });
+    root = null;
+  }
+  for (const key of globals) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
+  }
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: originalFetch,
+  });
+  await win.happyDOM?.close?.();
+});
+
+async function flush(ms = 30) {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+}
+
+function clickButton(fragment: string) {
+  const el = Array.from(host.querySelectorAll("button, [role='button']")).find(
+    (node) => (node.textContent ?? "").includes(fragment),
+  );
+  expect(el).toBeTruthy();
+  (el as HTMLElement).dispatchEvent(
+    new win.MouseEvent("click", { bubbles: true }),
+  );
+}
+
+async function startGithubCopilotLogin() {
+  await act(async () => {
+    clickButton("Log in with GitHub Copilot");
+  });
+  await flush();
+  const checkbox = host.querySelector(
+    "input[type='checkbox']",
+  ) as HTMLInputElement | null;
+  if (checkbox) {
+    await act(async () => {
+      checkbox.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    });
+    await flush(10);
+    await act(async () => {
+      clickButton("Continue with OAuth");
+    });
+    await flush();
+  }
+}
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    win.HTMLInputElement.prototype,
+    "value",
+  )?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new win.Event("input", { bubbles: true }));
+}
+
+function installStatefulOAuthFetch(options: {
+  loginResponses: Record<
+    string,
+    { url?: string; instructions?: string; deviceCode?: string }
+  >;
+  statusResponse?: () => Record<string, unknown>;
+  codeHandler?: (body: { provider?: string; input?: string }) => Response;
+}) {
+  const activeProviders = new Set<string>();
+  const cancelCalls: string[] = [];
+  const loginCalls: Array<{
+    provider?: string;
+    addAccount?: boolean;
+    accountId?: string;
+    reauth?: boolean;
+  }> = [];
+  const codeCalls: Array<{ provider?: string; input?: string }> = [];
+
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/oauth/providers") {
+        return Response.json({
+          providers: ["github-copilot", "kimi", "kiro", "anthropic"],
+        });
+      }
+      if (url.pathname === "/api/provider-presets") {
+        return Response.json({ providers: PRESETS });
+      }
+      if (url.pathname === "/api/usage") {
+        return Response.json({ providers: [] });
+      }
+      if (url.pathname === "/api/oauth/login" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          provider?: string;
+          addAccount?: boolean;
+          accountId?: string;
+          reauth?: boolean;
+        };
+        loginCalls.push(body);
+        const provider = body.provider ?? "";
+        if (activeProviders.has(provider)) {
+          return Response.json(
+            { error: "Login already in progress" },
+            { status: 409 },
+          );
+        }
+        activeProviders.add(provider);
+        return Response.json(options.loginResponses[provider] ?? {});
+      }
+      if (url.pathname === "/api/oauth/login/cancel" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          provider?: string;
+        };
+        const provider = body.provider ?? "";
+        cancelCalls.push(provider);
+        activeProviders.delete(provider);
+        return Response.json({ ok: true, cancelled: true });
+      }
+      if (url.pathname === "/api/oauth/login/code" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          provider?: string;
+          input?: string;
+        };
+        codeCalls.push(body);
+        if (options.codeHandler) return options.codeHandler(body);
+        return Response.json({ ok: true });
+      }
+      if (url.pathname === "/api/oauth/status" && method === "GET") {
+        return Response.json(
+          options.statusResponse
+            ? options.statusResponse()
+            : { loggedIn: false },
+        );
+      }
+      return Response.json({});
+    },
+  });
+
+  return { activeProviders, cancelCalls, loginCalls, codeCalls };
+}
+
+async function mountAddModal(
+  onClose = () => {},
+  onAdded: (n: string) => void = () => {},
+) {
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <AddProviderModal
+          apiBase=""
+          existingNames={[]}
+          initialTier="paid"
+          onClose={onClose}
+          onAdded={onAdded}
+        />
+      </LanguageProvider>,
+    );
+  });
+  await flush(40);
+}
+
+test("GitHub Copilot onboarding renders instructions, copyable deviceCode, LoginUrlBlock, manual paste, and Cancel", async () => {
+  const { cancelCalls } = installStatefulOAuthFetch({
+    loginResponses: {
+      "github-copilot": {
+        url: "https://github.com/login/device",
+        instructions: "Enter code: ABCD-1234",
+        deviceCode: "ABCD-1234",
+      },
+    },
+  });
+
+  await mountAddModal();
+  await act(async () => {
+    clickButton("GitHub Copilot");
+  });
+  await flush();
+  await startGithubCopilotLogin();
+
+  expect(host.textContent).toContain("Enter code: ABCD-1234");
+  expect(host.querySelector(".pwi-device-code")?.textContent).toBe("ABCD-1234");
+  expect(host.querySelector(".login-url-block-text")?.textContent).toBe(
+    "https://github.com/login/device",
+  );
+  expect(
+    host.querySelector("input[placeholder='Paste redirect URL or code']"),
+  ).toBeTruthy();
+
+  const copyCodeBtn = host.querySelector(
+    ".pwi-device-code-wrap button",
+  ) as HTMLButtonElement;
+  expect(copyCodeBtn).toBeTruthy();
+  await act(async () => {
+    copyCodeBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(clipboardWrites).toEqual(["ABCD-1234"]);
+  expect(host.textContent).toContain("Code copied");
+
+  await act(async () => {
+    clickButton("Cancel");
+  });
+  await flush();
+  expect(cancelCalls).toEqual(["github-copilot"]);
+  expect(host.textContent).toContain("Log in with GitHub Copilot");
+
+  // Retrying immediately succeeds without HTTP 409.
+  await startGithubCopilotLogin();
+  expect(host.querySelector(".pwi-device-code")?.textContent).toBe("ABCD-1234");
+});
+
+test("Kimi onboarding preserves instructions when url is truthy", async () => {
+  installStatefulOAuthFetch({
+    loginResponses: {
+      kimi: {
+        url: "https://auth.kimi.test/verify?user_code=KIMI-8888",
+        instructions: "Enter code: KIMI-8888",
+      },
+    },
+  });
+
+  await mountAddModal();
+  await act(async () => {
+    clickButton("Kimi");
+  });
+  await flush();
+  await act(async () => {
+    clickButton("Log in with Kimi");
+  });
+  await flush();
+
+  expect(host.textContent).toContain("Enter code: KIMI-8888");
+  expect(host.querySelector(".login-url-block-text")?.textContent).toBe(
+    "https://auth.kimi.test/verify?user_code=KIMI-8888",
+  );
+});
+
+test("AddProviderModal cancels active server login on Back, API-key switch, modal close, unmount, and poll timeout", async () => {
+  const { cancelCalls } = installStatefulOAuthFetch({
+    loginResponses: {
+      "github-copilot": {
+        url: "https://github.com/login/device",
+        instructions: "Enter code: RETRY-1",
+        deviceCode: "RETRY-1",
+      },
+    },
+  });
+
+  let closedCount = 0;
+  await mountAddModal(() => {
+    closedCount += 1;
+  });
+
+  // 1. Back cancels login, allowing immediate retry without 409
+  await act(async () => {
+    clickButton("GitHub Copilot");
+  });
+  await flush();
+  await startGithubCopilotLogin();
+  await act(async () => {
+    clickButton("Back");
+  });
+  await flush();
+  expect(cancelCalls).toEqual(["github-copilot"]);
+
+  // 2. Switch to API key cancels login
+  await act(async () => {
+    clickButton("GitHub Copilot");
+  });
+  await flush();
+  await startGithubCopilotLogin();
+  await act(async () => {
+    clickButton("Use an API key instead");
+  });
+  await flush();
+  expect(cancelCalls).toEqual(["github-copilot", "github-copilot"]);
+
+  // 3. Close button cancels login
+  await act(async () => {
+    clickButton("Use OAuth login");
+  });
+  await flush();
+  await startGithubCopilotLogin();
+  const closeBtn = host.querySelector(
+    "button[aria-label='Close']",
+  ) as HTMLButtonElement;
+  expect(closeBtn).toBeTruthy();
+  await act(async () => {
+    closeBtn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  });
+  await flush();
+  expect(closedCount).toBe(1);
+  expect(cancelCalls).toEqual([
+    "github-copilot",
+    "github-copilot",
+    "github-copilot",
+  ]);
+
+  // 4. Unmount cancels login
+  await startGithubCopilotLogin();
+  const current = root!;
+  root = null;
+  await act(async () => {
+    current.unmount();
+  });
+  await flush();
+  expect(cancelCalls).toEqual([
+    "github-copilot",
+    "github-copilot",
+    "github-copilot",
+    "github-copilot",
+  ]);
+});
+
+test("AddProviderModal cancels active login on poll timeout and allows immediate retry", async () => {
+  const { cancelCalls } = installStatefulOAuthFetch({
+    loginResponses: {
+      "github-copilot": {
+        url: "https://github.com/login/device",
+        instructions: "Enter code: TIME-1",
+        deviceCode: "TIME-1",
+      },
+    },
+    statusResponse: () => ({ loggedIn: false }),
+  });
+
+  const realSetTimeout = globalThis.setTimeout;
+  const timeoutSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: (...args: unknown[]) => void,
+    delay?: number,
+    ...args: unknown[]
+  ) => {
+    if (delay === OAUTH_LOGIN_POLL_INTERVAL_MS) {
+      queueMicrotask(() => callback(...args));
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return realSetTimeout(callback, delay, ...args);
+  }) as typeof setTimeout);
+
+  try {
+    await mountAddModal();
+    await act(async () => {
+      clickButton("GitHub Copilot");
+    });
+    await flush();
+    await startGithubCopilotLogin();
+    await flush(80);
+
+    expect(cancelCalls).toContain("github-copilot");
+    expect(host.textContent).toContain("timed out");
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});
+
+test("manual code submission updates message and status atomically without stale closure", async () => {
+  let attempt = 0;
+  const { codeCalls } = installStatefulOAuthFetch({
+    loginResponses: {
+      kiro: {
+        url: "",
+        instructions: "Paste a Kiro access token below.",
+      },
+    },
+    codeHandler: () => {
+      attempt += 1;
+      if (attempt === 1) {
+        return Response.json({ error: "invalid code" }, { status: 409 });
+      }
+      return Response.json({ ok: true });
+    },
+  });
+
+  await mountAddModal();
+  await act(async () => {
+    clickButton("Kiro");
+  });
+  await flush();
+  await act(async () => {
+    clickButton("Log in with Kiro");
+  });
+  await flush();
+
+  const input = host.querySelector(
+    "input[placeholder='Paste redirect URL or code']",
+  ) as HTMLInputElement;
+  expect(input).toBeTruthy();
+
+  // First submission fails -> role="alert" with error text
+  await act(async () => {
+    setInputValue(input, "bad-token");
+  });
+  await act(async () => {
+    clickButton("Submit");
+  });
+  await flush();
+
+  const errEl = host.querySelector(".oauth-session-manual-feedback");
+  expect(errEl?.getAttribute("role")).toBe("alert");
+  expect(errEl?.textContent).toContain("invalid code");
+  expect(codeCalls[0]).toEqual({ provider: "kiro", input: "bad-token" });
+
+  // Second submission succeeds -> role="status" with ok text and cleared input
+  await act(async () => {
+    setInputValue(input, "aoa_valid_token");
+  });
+  await act(async () => {
+    clickButton("Submit");
+  });
+  await flush();
+
+  const okEl = host.querySelector(".oauth-session-manual-feedback");
+  expect(okEl?.getAttribute("role")).toBe("status");
+  expect(okEl?.textContent).toContain("Code submitted");
+  expect(input.value).toBe("");
+  expect(codeCalls[1]).toEqual({ provider: "kiro", input: "aoa_valid_token" });
+});
+
+test("ProviderAuthPanel renders Kiro instructions, manual token paste, Submit, and Cancel without empty URL block", async () => {
+  const { codeCalls } = installStatefulOAuthFetch({
+    loginResponses: {},
+  });
+  const cancelled: string[] = [];
+  const item: WorkspaceItem = {
+    name: "kiro",
+    adapter: "openai-chat",
+    baseUrl: "https://codewhisperer.us-east-1.amazonaws.com",
+    authMode: "oauth",
+  };
+  const handlers: ProviderAuthHandlers = {
+    onLogin: () => {},
+    onCancelLogin: (provider) => {
+      cancelled.push(provider);
+    },
+    onLogout: () => {},
+    onReauth: () => {},
+    onSwitchAccount: () => {},
+    onRemoveAccount: () => {},
+    onAddApiKey: async () => true,
+    onSwitchApiKey: () => {},
+    onRemoveApiKey: () => {},
+    onEditAlias: () => {},
+  };
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <ProviderAuthPanel
+          item={item}
+          apiBase=""
+          busy
+          loginHint={{
+            provider: "kiro",
+            url: "",
+            instructions:
+              "No kiro-cli token found. Paste a Kiro access token below (starts with 'aoa').",
+          }}
+          authHandlers={handlers}
+        />
+      </LanguageProvider>,
+    );
+  });
+
+  expect(host.textContent).toContain("No kiro-cli token found.");
+  expect(host.querySelector(".login-url-block")).toBeNull();
+
+  const input = host.querySelector(
+    "input[placeholder='Paste redirect URL or code']",
+  ) as HTMLInputElement;
+  expect(input).toBeTruthy();
+
+  await act(async () => {
+    setInputValue(input, "aoa_workspace_token");
+  });
+  await act(async () => {
+    clickButton("Submit");
+  });
+  await flush();
+
+  expect(codeCalls).toEqual([
+    { provider: "kiro", input: "aoa_workspace_token" },
+  ]);
+  expect(host.textContent).toContain("Code submitted");
+
+  await act(async () => {
+    clickButton("Cancel");
+  });
+  expect(cancelled).toEqual(["kiro"]);
+});
+
+test("useProvidersOAuth preserves multi-account add, reauth identity checks, and refreshes on completion", async () => {
+  let statusPayload: OAuthStatus & { accounts?: OAuthAccount[] } = {
+    loggedIn: true,
+    done: true,
+    activeAccountId: "acct-2",
+    accounts: [
+      { id: "acct-1", active: false, needsReauth: false },
+      { id: "acct-2", active: true, needsReauth: false },
+    ],
+  };
+
+  const { loginCalls } = installStatefulOAuthFetch({
+    loginResponses: {
+      anthropic: { url: "https://claude.ai/oauth/authorize" },
+    },
+    statusResponse: () => statusPayload as Record<string, unknown>,
+  });
+
+  const realSetTimeout = globalThis.setTimeout;
+  const timeoutSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: (...args: unknown[]) => void,
+    delay?: number,
+    ...args: unknown[]
+  ) => {
+    if (delay === OAUTH_LOGIN_POLL_INTERVAL_MS) {
+      queueMicrotask(() => callback(...args));
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return realSetTimeout(callback, delay, ...args);
+  }) as typeof setTimeout);
+
+  const notifications: Array<{ msg: string; ok: boolean }> = [];
+  let configRefreshes = 0;
+  let quotaRefreshes = 0;
+  let modelRefreshes = 0;
+  const accountRefreshes: string[][] = [];
+  let hookApi: ReturnType<typeof useProvidersOAuth> | null = null;
+
+  function Harness() {
+    const t = useT();
+    const [, setStatus] = useState("");
+    const [, setOauthStatus] = useState<Record<string, OAuthStatus>>({});
+    const api = useProvidersOAuth({
+      apiBase: "",
+      t,
+      accountSets: {
+        anthropic: { accounts: [{ id: "acct-1", active: true }] },
+      },
+      setStatus,
+      setOauthStatus,
+      notify: (msg, ok) => notifications.push({ msg, ok }),
+      fetchConfig: async () => {
+        configRefreshes += 1;
+      },
+      fetchOauth: async () => {},
+      fetchAccountSets: async (providers) => {
+        accountRefreshes.push(providers);
+      },
+      fetchProviderQuotas: async () => {
+        quotaRefreshes += 1;
+      },
+      bumpModelsRefresh: () => {
+        modelRefreshes += 1;
+      },
+    });
+    hookApi = api;
+    return null;
+  }
+
+  try {
+    const { createRoot } = await import("react-dom/client");
+    await act(async () => {
+      root = createRoot(host);
+      root.render(
+        <LanguageProvider>
+          <Harness />
+        </LanguageProvider>,
+      );
+    });
+
+    // 1. Multi-account add + targeted reauth succeeds when account exists and needsReauth is false
+    await act(async () => {
+      await hookApi!.loginOAuth("anthropic", true, "acct-2");
+    });
+
+    expect(loginCalls[0]).toEqual({
+      provider: "anthropic",
+      addAccount: true,
+      accountId: "acct-2",
+      reauth: true,
+    });
+    expect(notifications[0]?.ok).toBe(true);
+    expect(configRefreshes).toBe(1);
+    expect(quotaRefreshes).toBe(1);
+    expect(modelRefreshes).toBe(1);
+    expect(accountRefreshes).toEqual([["anthropic"]]);
+
+    // 2. Targeted reauth fails when target account still has needsReauth: true
+    statusPayload = {
+      loggedIn: true,
+      done: true,
+      activeAccountId: "acct-1",
+      accounts: [
+        { id: "acct-1", active: true, needsReauth: false },
+        { id: "acct-2", active: false, needsReauth: true },
+      ],
+    };
+    await act(async () => {
+      await hookApi!.loginOAuth("anthropic", true, "acct-2");
+    });
+    expect(notifications[1]?.ok).toBe(false);
+    expect(configRefreshes).toBe(1);
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});

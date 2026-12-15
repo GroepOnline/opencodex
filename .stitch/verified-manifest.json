@@ -2,28 +2,142 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "180fd81763a5bd973e258ce200960def3b5ecfe5",
+  "treeSha": "f3280a26ec98d2b57f7a8fcc2bb3373482452418",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "gui/src/components/add-provider-modal-reducer.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "834a66367db85f14a230e0882dfddc997c2a4388bade48f0869575596851f2c3",
+      "sizeBytes": 3301
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "gui/src/components/add-provider-oauth-pane.tsx",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "ac3503ea53950313cec08423f89f272380fe68afc02db66d93db41290ad1f4a1",
+      "sizeBytes": 3943
+    },
+    {
+      "path": "gui/src/components/AddProviderModal.tsx",
+      "status": "modified",
+      "sha256": "c8e06440eed4ecf3cd54a27ae55dc257901ccd97c046b9e3083cf68934c17614",
+      "sizeBytes": 13540
+    },
+    {
+      "path": "gui/src/components/OAuthLoginSessionPanel.tsx",
+      "status": "added",
+      "sha256": "8773744c780d2821b5da10f1ceb04d26c5d10350e4ece914703ced56bf5fe649",
+      "sizeBytes": 5015
+    },
+    {
+      "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+      "status": "modified",
+      "sha256": "5876175b7da7c8fb41540d35c9bf078801796e96390c255cb591a11a0cf68be0",
+      "sizeBytes": 33385
+    },
+    {
+      "path": "gui/src/components/provider-workspace/types.ts",
+      "status": "modified",
+      "sha256": "e4f03e4eeca30edcd5f408f3a494e63e47721d8bb3c266755410b9a4ef08900b",
+      "sizeBytes": 3954
+    },
+    {
+      "path": "gui/src/components/use-add-provider-oauth.ts",
+      "status": "modified",
+      "sha256": "d3278b433c10b6e537d14ca6b0c1ecfd8136960263dc2503027bfc36f5e06fcf",
+      "sizeBytes": 78
+    },
+    {
+      "path": "gui/src/hooks/useOAuthLoginSession.ts",
+      "status": "added",
+      "sha256": "d08813e4716b5def003d1116d042c55b4d49bb074582913558568dc588647ad7",
+      "sizeBytes": 10381
+    },
+    {
+      "path": "gui/src/pages/Providers.tsx",
+      "status": "modified",
+      "sha256": "e048cf8d85841887ef9c96c9bff44ea12cabefea716eca21a395d3d4699bbb9d",
+      "sizeBytes": 18975
+    },
+    {
+      "path": "gui/src/pages/use-providers-oauth.ts",
+      "status": "modified",
+      "sha256": "afd322a6e93c8a5f7845f17d1c3881ba556f0dc8c0abeed7d5d0d9125c265529",
+      "sizeBytes": 6058
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "e49f78f0a0e051569c704ad2e820bf5f6b0431214fc631242a6c6f865ef4f792",
+      "sizeBytes": 109060
+    },
+    {
+      "path": "gui/src/styles/oauth-login-session-panel.css",
+      "status": "added",
+      "sha256": "709742a23123471cd752e03736b9ab37124952dedee960a94550780cfec23ea4",
+      "sizeBytes": 2170
+    },
+    {
+      "path": "gui/tests/oauth-login-session-unification.test.tsx",
+      "status": "added",
+      "sha256": "60358eccd0f1eeb32e7448d38b6cd6e1209400252cf219e318b1912263acd726",
+      "sizeBytes": 20760
+    },
+    {
+      "path": "tests/provider-workspace-auth.test.ts",
+      "status": "modified",
+      "sha256": "1dc363b7fbe108d9d7e277c9fd5875a6306b9e198b1c6e7f8011e0e3288585a4",
+      "sizeBytes": 12692
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oauth-and-seam-tests",
+      "command": "bun test tests/provider-workspace-auth.test.ts tests/oauth-manual-code.test.ts tests/oauth-accounts-api.test.ts tests/oauth-public-surface.test.ts tests/github-copilot-oauth.test.ts tests/kimi-oauth-identity.test.ts tests/kiro-oauth.test.ts tests/request-decompress.test.ts",
       "exitCode": 0,
       "skipped": 0
     }

@@ -70,13 +70,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     [],
   );
   const [quotaEpoch, setQuotaEpoch] = useState(0);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [loginInfo, setLoginInfo] = useState<{
-    provider: string;
-    url?: string;
-    instructions?: string;
-    deviceCode?: string;
-  } | null>(null);
+  const [openaiBusy, setOpenaiBusy] = useState(false);
   const [workspaceSelected, setWorkspaceSelected] = useState<string | null>(
     null,
   );
@@ -93,7 +87,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   } | null>(null);
   const aliveRef = useRef(true);
   const removeBusyRef = useRef(false);
-  const oauthLoginGenerationRef = useRef<Map<string, number>>(new Map());
 
   const notify = useCallback((msg: string, ok: boolean = true) => {
     setStatus(msg);
@@ -269,15 +262,22 @@ export default function Providers({ apiBase }: { apiBase: string }) {
 
   const bumpModelsRefresh = () => setModelsRefreshToken((n) => n + 1);
 
-  const { cancelLoginOAuth, loginOAuth, logoutOAuth } = useProvidersOAuth({
+  const {
+    busyProvider: oauthBusyProvider,
+    loginInfo,
+    manualCode,
+    manualCodeBusy,
+    manualCodeFeedback,
+    setManualCode,
+    submitManualCode,
+    cancelLoginOAuth,
+    loginOAuth,
+    logoutOAuth,
+  } = useProvidersOAuth({
     apiBase,
     t,
-    aliveRef,
-    oauthLoginGenerationRef,
     accountSets,
-    setBusy,
     setStatus,
-    setLoginInfo,
     setOauthStatus,
     notify,
     fetchConfig,
@@ -286,6 +286,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     fetchProviderQuotas,
     bumpModelsRefresh,
   });
+
+  const busy = openaiBusy ? "openai" : oauthBusyProvider;
 
   const {
     removeProvider,
@@ -358,7 +360,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         return;
       }
       if (state === "absent" || state === "disabled") {
-        setBusy("openai");
+        setOpenaiBusy(true);
         try {
           await ensureOpenAiProvider(apiBase, state);
           await fetchConfig();
@@ -373,8 +375,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           }
           return;
         } finally {
-          if (aliveRef.current)
-            setBusy((current) => (current === "openai" ? null : current));
+          if (aliveRef.current) setOpenaiBusy(false);
         }
       }
       setCodexLoginOpen(true);
@@ -484,6 +485,11 @@ export default function Providers({ apiBase }: { apiBase: string }) {
               authHandlers={{
                 onLogin: requestLoginOAuth,
                 onCancelLogin: cancelLoginOAuth,
+                manualCode,
+                manualCodeBusy,
+                manualCodeFeedback,
+                onManualCodeChange: setManualCode,
+                onSubmitManualCode: submitManualCode,
                 onLogout: logoutOAuth,
                 onReauth: (provider, accountId) =>
                   loginOAuth(provider, true, accountId),
@@ -520,7 +526,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         jsonSaving={jsonSaving}
         oauthTosPending={oauthTosPending}
         onCloseAdd={() => {
-          if (busy) void cancelLoginOAuth(busy);
+          if (oauthBusyProvider) void cancelLoginOAuth(oauthBusyProvider);
           setAdding(false);
           setAddIntent(null);
         }}
