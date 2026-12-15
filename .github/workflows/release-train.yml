@@ -182,6 +182,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      pull-requests: write # normal protected version-bump PR; provider policy still applies
       packages: read # registry manifest verification
     steps:
       - name: Checkout exact candidate
