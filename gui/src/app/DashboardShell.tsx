@@ -1,4 +1,10 @@
-import { Suspense, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import ErrorBoundary from "../components/ErrorBoundary";
 import SettingsSheet from "../components/SettingsSheet";
 import SkipLink from "../components/SkipLink";
@@ -10,6 +16,7 @@ import {
   getAdminTokenRequestState,
   getOidcSessionExpired,
   reopenAdminTokenRequest,
+  settleAdminTokenRequestOnUnmount,
   submitAdminToken,
   subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
@@ -58,6 +65,12 @@ export default function DashboardShell({
   const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
   const showAdminLockedBanner =
     adminTokenState.cancelled && !oidcExpired.expired;
+
+  useEffect(() => {
+    return () => {
+      settleAdminTokenRequestOnUnmount();
+    };
+  }, []);
 
   const activeTkey =
     SUB_TABS[route.view].find((s) => s.sub === route.sub)?.tkey ??

@@ -459,7 +459,11 @@ export function clearOidcSessionStore(): void {
   lastPruneAt = 0;
   if (activeHandle) {
     try {
+      const rows = activeHandle.db
+        .query("SELECT session_id_hash FROM oidc_sessions")
+        .all() as { session_id_hash: string }[];
       activeHandle.db.exec("DELETE FROM oidc_sessions;");
+      for (const row of rows) notifySessionDeleted(row.session_id_hash);
     } catch {
       /* ignore */
     }
@@ -688,6 +692,15 @@ export function updateOidcSessionTokens(
         .run(sessionIdHash);
       return null;
     }
+    const accessTokenRotated =
+      patch.accessToken !== undefined &&
+      patch.accessToken !== existing.accessToken;
+    const keepVerifiedAt =
+      patch.lastVerifiedAt !== undefined
+        ? { lastVerifiedAt: patch.lastVerifiedAt }
+        : !accessTokenRotated && existing.lastVerifiedAt !== undefined
+          ? { lastVerifiedAt: existing.lastVerifiedAt }
+          : {};
     const next: StoredOidcSession = {
       identity: patch.identity ?? existing.identity,
       accessToken: patch.accessToken ?? existing.accessToken,
@@ -695,11 +708,7 @@ export function updateOidcSessionTokens(
       accessTokenExpiresAt:
         patch.accessTokenExpiresAt ?? existing.accessTokenExpiresAt,
       expiresAt: patch.expiresAt ?? existing.expiresAt,
-      ...(patch.lastVerifiedAt !== undefined
-        ? { lastVerifiedAt: patch.lastVerifiedAt }
-        : existing.lastVerifiedAt !== undefined
-          ? { lastVerifiedAt: existing.lastVerifiedAt }
-          : {}),
+      ...keepVerifiedAt,
       transientErrorCount:
         patch.transientErrorCount ?? existing.transientErrorCount ?? 0,
     };
@@ -755,8 +764,8 @@ export function updateOidcSessionTokens(
 export function deleteOidcSession(token: string): void {
   const handle = openHandle();
   const sessionIdHash = hashOidcSessionToken(token);
-  handle.db
+  const result = handle.db
     .query("DELETE FROM oidc_sessions WHERE session_id_hash = ?1")
     .run(sessionIdHash);
-  notifySessionDeleted(sessionIdHash);
+  if (result.changes > 0) notifySessionDeleted(sessionIdHash);
 }

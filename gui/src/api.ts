@@ -66,11 +66,20 @@ export function cancelAdminTokenRequest(): void {
   resolvePendingAdminTokenWaiters(null);
 }
 
+export function settleAdminTokenRequestOnUnmount(): void {
+  if (!adminTokenRequestState.open && pendingAdminTokenResolvers.length === 0) {
+    return;
+  }
+  setAdminTokenRequestState({ open: false, cancelled: false });
+  resolvePendingAdminTokenWaiters(null);
+}
+
 export function reopenAdminTokenRequest(): void {
   setAdminTokenRequestState({ open: true, cancelled: false });
 }
 
 function requestAdminTokenFromDialog(): Promise<string | null> {
+  if (adminTokenListeners.size === 0) return Promise.resolve(null);
   return new Promise<string | null>((resolve) => {
     pendingAdminTokenResolvers.push(resolve);
     setAdminTokenRequestState({ open: true, cancelled: false });
@@ -87,6 +96,7 @@ let oidcSessionExpired: OidcSessionExpiredState = {
   expired: false,
   loginUrl: DEFAULT_OIDC_LOGIN_URL,
 };
+let oidcSessionExpiredGeneration = 0;
 const oidcExpiredListeners = new Set<() => void>();
 
 function safeLocalLoginPath(value: unknown): string {
@@ -105,6 +115,7 @@ function setOidcSessionExpired(
   loginUrl = DEFAULT_OIDC_LOGIN_URL,
 ): void {
   const safeLogin = safeLocalLoginPath(loginUrl);
+  if (expired) oidcSessionExpiredGeneration += 1;
   if (
     oidcSessionExpired.expired === expired &&
     oidcSessionExpired.loginUrl === safeLogin
@@ -353,7 +364,9 @@ async function resolveTokenAfter401(
 
     const renewed = await reBootstrapSessionToken();
     if (renewed) return renewed;
-    if (oidcSessionExpired.expired) return null;
+    if (oidcSessionExpired.expired || adminTokenRequestState.cancelled) {
+      return null;
+    }
 
     return requestAdminTokenFromDialog();
   })().finally(() => {
@@ -378,9 +391,14 @@ export function installApiAuthFetch(): void {
     const [firstInput, firstInit] = token
       ? withToken(input, init, token)
       : [input, init];
+    const firstExpiryGeneration = oidcSessionExpiredGeneration;
     const response = await originalFetch(firstInput, firstInit);
     if (response.status !== 401) {
-      if (response.ok && oidcSessionExpired.expired) {
+      if (
+        response.ok &&
+        oidcSessionExpired.expired &&
+        firstExpiryGeneration === oidcSessionExpiredGeneration
+      ) {
         setOidcSessionExpired(false);
       }
       return response;
@@ -397,9 +415,14 @@ export function installApiAuthFetch(): void {
     const refreshed = readToken();
     if (refreshed && refreshed !== token) {
       const [retryInput, retryInit] = withToken(input, init, refreshed);
+      const retryExpiryGeneration = oidcSessionExpiredGeneration;
       const retry = await originalFetch(retryInput, retryInit);
       if (retry.status !== 401) {
-        if (retry.ok && oidcSessionExpired.expired)
+        if (
+          retry.ok &&
+          oidcSessionExpired.expired &&
+          retryExpiryGeneration === oidcSessionExpiredGeneration
+        )
           setOidcSessionExpired(false);
         return retry;
       }
@@ -418,12 +441,17 @@ export function installApiAuthFetch(): void {
     if (!nextToken) return response;
 
     const [retryInput, retryInit] = withToken(input, init, nextToken);
+    const finalRetryExpiryGeneration = oidcSessionExpiredGeneration;
     const retry = await originalFetch(retryInput, retryInit);
     if (retry.status === 401) {
       clearTokenIfCurrent(nextToken);
       const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
       if (retryOidcLoginUrl) setOidcSessionExpired(true, retryOidcLoginUrl);
-    } else if (retry.ok && oidcSessionExpired.expired) {
+    } else if (
+      retry.ok &&
+      oidcSessionExpired.expired &&
+      finalRetryExpiryGeneration === oidcSessionExpiredGeneration
+    ) {
       setOidcSessionExpired(false);
     }
     return retry;
@@ -442,5 +470,6 @@ export function resetApiAuthFetchForTests(): void {
   adminTokenRequestState = { open: false, cancelled: false };
   adminTokenListeners.clear();
   oidcSessionExpired = { expired: false, loginUrl: DEFAULT_OIDC_LOGIN_URL };
+  oidcSessionExpiredGeneration = 0;
   oidcExpiredListeners.clear();
 }

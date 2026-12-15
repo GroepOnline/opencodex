@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "76ceee80fb2bb9893aa71fca6d7ac6a67f44b6dd",
-  "treeSha": "5d2dd090b678a7806d205d80210e1f9e3c8d5a6c",
+  "headSha": "39ca4b918f65ac447b2ac54048bf6030f21d9bbd",
+  "treeSha": "a810756832f2f4180df92d1e0ac287f0105182e6",
   "changedFiles": [
     {
       "path": "gui/src/api.ts",
       "status": "modified",
-      "sha256": "583680633abf3990ca81cbf89ed178ac0a4f8afb7d97309d336f475fd56d64b1",
-      "sizeBytes": 14150
+      "sha256": "7adf8a0f96eb24a8dc394ee541cd374eb73614f1ec3b068064fb3d14432d23a7",
+      "sizeBytes": 15130
     },
     {
       "path": "gui/src/app/AdminTokenBanner.tsx",
@@ -27,8 +27,8 @@
     {
       "path": "gui/src/app/DashboardShell.tsx",
       "status": "modified",
-      "sha256": "78106ecbd1e20f003d556f6682965875395c21eb5d1ed55f3e910cccb8dd26be",
-      "sizeBytes": 5759
+      "sha256": "6de643b33c96ab9c5ea7937e402c15e95fdfd98850f96356969bbff1ae4a8584",
+      "sizeBytes": 5916
     },
     {
       "path": "gui/src/app/header/ProductHeader.tsx",
@@ -81,8 +81,8 @@
     {
       "path": "gui/tests/api-auth-memory.test.ts",
       "status": "modified",
-      "sha256": "adb083d2418121cf43e42ea7fb467b7e4c15be0c7c905aae8a447470e7d228e4",
-      "sizeBytes": 19351
+      "sha256": "d86eeaee4d511cc17603455c7fcb5b62083c70dd530beef75fff475872e4d40a",
+      "sizeBytes": 23892
     },
     {
       "path": "gui/tests/session-account-menu.test.tsx",
@@ -123,14 +123,14 @@
     {
       "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "bcaf40aea5709d0dc8a1d4399043964c82cac1702cd29dc517cdaf35ed4eee9e",
-      "sizeBytes": 65636
+      "sha256": "9f188591b23551ae25aa8ac08aaf22e7c6ab3c17c8db51219fc7b575166919cb",
+      "sizeBytes": 68233
     },
     {
       "path": "src/server/oidc-session-store.ts",
       "status": "modified",
-      "sha256": "3651550145c9bcb818101a133146897c69a5628d105c6267f3e37e0170893b7a",
-      "sizeBytes": 21677
+      "sha256": "69ca7ce83807b59a6ccc51df6bd8830d9414cab6878db3076108946037387bb1",
+      "sizeBytes": 22125
     },
     {
       "path": "src/server/session-identity.ts",
@@ -141,8 +141,8 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "9d4d8ceb5f23bc9eeaaa89d3e8324a6b92229ab54323a3ed458d64ccdf50baf9",
-      "sizeBytes": 108690
+      "sha256": "7100442ad3f762c57d116973f8bbfaf73dface30c1bea6c3cf66a24c13fa504c",
+      "sizeBytes": 125253
     }
   ],
   "proofArtifacts": [
@@ -155,38 +155,14 @@
   ],
   "checks": [
     {
-      "name": "typecheck",
-      "command": "bun run typecheck",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "oidc-auth-tests",
-      "command": "bun test --isolate tests/oidc-auth.test.ts tests/session-identity.test.ts tests/server-management-auth.test.ts tests/server-auth.test.ts tests/gui-management-session.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-tests-lint-build",
-      "command": "cd gui && bun test tests --isolate && bun run lint && bun run lint:design-tokens && bun run lint:i18n && bun run build",
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

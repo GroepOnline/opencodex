@@ -9,6 +9,7 @@ import {
   reopenAdminTokenRequest,
   resetApiAuthFetchForTests,
   submitAdminToken,
+  settleAdminTokenRequestOnUnmount,
   subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
 } from "../src/api";
@@ -578,4 +579,138 @@ test("structured OIDC 401 suppresses token dialog and notifies session-expired l
   expect(buildOidcLoginUrl()).toBe("/oauth/login?return_to=%2F%23providers");
   unsubscribe();
   unsubscribeDialog();
+});
+
+test("manual token recovery settles the original 401 when no dialog listener is installed", async () => {
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/") {
+      return new Response("unauthorized", { status: 401 });
+    }
+    return new Response("unauthorized", { status: 401 });
+  }) as typeof fetch;
+  await installMockAuthFetch(mockFetch);
+
+  const res = await fetch("/api/config");
+  expect(res.status).toBe(401);
+  expect(getAdminTokenRequestState().open).toBe(false);
+});
+
+test("unmount settlement resolves waiters without marking user cancellation", async () => {
+  const mockFetch = (async () =>
+    new Response("unauthorized", { status: 401 })) as typeof fetch;
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    // Listener intentionally does not answer; unmount settlement owns settlement.
+  });
+  await installMockAuthFetch(mockFetch);
+
+  const first = fetch("/api/config");
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (getAdminTokenRequestState().open) break;
+    await Promise.resolve();
+  }
+  expect(getAdminTokenRequestState()).toEqual({ open: true, cancelled: false });
+
+  settleAdminTokenRequestOnUnmount();
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: false,
+  });
+  expect((await first).status).toBe(401);
+
+  const second = fetch("/api/config");
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (getAdminTokenRequestState().open) break;
+    await Promise.resolve();
+  }
+  expect(getAdminTokenRequestState()).toEqual({ open: true, cancelled: false });
+  cancelAdminTokenRequest();
+  expect((await second).status).toBe(401);
+  unsubscribe();
+});
+
+test("unmount settlement preserves an explicit user cancellation", () => {
+  reopenAdminTokenRequest();
+  cancelAdminTokenRequest();
+  settleAdminTokenRequestOnUnmount();
+  expect(getAdminTokenRequestState()).toEqual({
+    open: false,
+    cancelled: true,
+  });
+});
+
+test("cancelling during session re-bootstrap prevents a late admin-token dialog", async () => {
+  let resolveBootstrap: ((response: Response) => void) | undefined;
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/") {
+      return await new Promise<Response>((resolve) => {
+        resolveBootstrap = resolve;
+      });
+    }
+    return new Response("unauthorized", { status: 401 });
+  }) as typeof fetch;
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    // Listener intentionally does not answer; cancellation owns settlement.
+  });
+  await installMockAuthFetch(mockFetch);
+
+  const pending = fetch("/api/config");
+  for (let attempt = 0; attempt < 10 && !resolveBootstrap; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  expect(resolveBootstrap).toBeDefined();
+
+  cancelAdminTokenRequest();
+  resolveBootstrap!(new Response("unauthorized", { status: 401 }));
+  const res = await pending;
+  expect(res.status).toBe(401);
+  expect(getAdminTokenRequestState().open).toBe(false);
+  unsubscribe();
+});
+
+test("an older successful API response does not clear a newer OIDC expiry signal", async () => {
+  let resolveSlow: ((response: Response) => void) | undefined;
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      input instanceof Request ? input.url : String(input),
+      "http://localhost/",
+    );
+    if (url.pathname === "/api/slow") {
+      return await new Promise<Response>((resolve) => {
+        resolveSlow = resolve;
+      });
+    }
+    if (url.pathname === "/api/expired") {
+      return Response.json(
+        {
+          error: "OIDC session expired",
+          code: "oidc_session_expired",
+          auth: "oidc",
+          loginUrl: "/oauth/login",
+        },
+        { status: 401 },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  await installMockAuthFetch(mockFetch);
+
+  const slow = fetch("/api/slow");
+  const expired = await fetch("/api/expired");
+  expect(expired.status).toBe(401);
+  expect(getOidcSessionExpired().expired).toBe(true);
+
+  resolveSlow!(new Response("{}", { status: 200 }));
+  expect((await slow).status).toBe(200);
+  expect(getOidcSessionExpired()).toEqual({
+    expired: true,
+    loginUrl: "/oauth/login",
+  });
 });

@@ -75,6 +75,9 @@ type PendingFlow = {
   browserBinding: string;
   returnTo: string;
   expiresAt: number;
+  exchangeStarted?: boolean;
+  tokens?: TokenExchangeResult;
+  completionStarted?: boolean;
 };
 
 type OidcSessionRecord = StoredOidcSession;
@@ -1218,6 +1221,10 @@ async function performSessionRefresh(
     return { status: "revoked" };
   }
 
+  const nextExpiresAt = Math.max(
+    current.expiresAt,
+    now + REFRESH_SESSION_TTL_MS,
+  );
   let nextIdentity = current.identity;
   if (refreshed.idToken) {
     const verified = await verifyOidcIdTokenDetailed(
@@ -1226,6 +1233,18 @@ async function performSessionRefresh(
       { isGroupCheckSkipped: true },
     );
     if (verified.status === "upstream_unavailable") {
+      const preserved = updateOidcSessionTokens(
+        token,
+        {
+          identity: current.identity,
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken ?? current.refreshToken,
+          accessTokenExpiresAt: refreshed.accessTokenExpiresAt,
+          expiresAt: nextExpiresAt,
+        },
+        now,
+      );
+      if (!preserved) return { status: "revoked" };
       recordOidcSessionTransientError(token, now);
       return {
         status: "transient_error",
@@ -1239,8 +1258,10 @@ async function performSessionRefresh(
       deleteOidcSession(token);
       return { status: "revoked" };
     }
+    const { groups: _previousGroups, ...identityWithoutGroups } =
+      current.identity;
     nextIdentity = {
-      ...current.identity,
+      ...identityWithoutGroups,
       email: verified.identity.email,
       ...(verified.identity.groups !== undefined
         ? { groups: verified.identity.groups }
@@ -1248,10 +1269,6 @@ async function performSessionRefresh(
     };
   }
 
-  const nextExpiresAt = Math.max(
-    current.expiresAt,
-    now + REFRESH_SESSION_TTL_MS,
-  );
   const updated = updateOidcSessionTokens(
     token,
     {
@@ -1361,6 +1378,19 @@ function hasFreshRevalidation(
   return false;
 }
 
+function sameSessionValidationState(
+  left: OidcSessionRecord,
+  right: OidcSessionRecord,
+): boolean {
+  return (
+    left.accessToken === right.accessToken &&
+    left.refreshToken === right.refreshToken &&
+    left.accessTokenExpiresAt === right.accessTokenExpiresAt &&
+    left.expiresAt === right.expiresAt &&
+    JSON.stringify(left.identity) === JSON.stringify(right.identity)
+  );
+}
+
 function validateSessionSingleFlight(
   key: string,
   token: string,
@@ -1374,9 +1404,14 @@ function validateSessionSingleFlight(
     .then((result): SessionActiveCheckResult => {
       const stillCurrent = inFlightValidations.get(key) === task;
       if (result.status === "active") {
-        if (!stillCurrent || !getOidcSession(token, currentNow())) {
+        const current = getOidcSession(token, currentNow());
+        if (!current) {
           sessionValidationCache.delete(key);
           return { status: "revoked" };
+        }
+        if (!sameSessionValidationState(current, session)) {
+          sessionValidationCache.delete(key);
+          return result;
         }
         const verifiedAt = currentNow();
         touchOidcSessionVerified(token, verifiedAt);
@@ -1682,7 +1717,11 @@ function oidcErrorResponse(
   req: Request,
   status: number,
   message: string,
-  options?: { isClearFlowCookie?: boolean; title?: string },
+  options?: {
+    isClearFlowCookie?: boolean;
+    title?: string;
+    retryAfterSeconds?: number;
+  },
 ): Response {
   const isHtml = wantsHtmlResponse(req);
   const headers = new Headers({
@@ -1700,6 +1739,9 @@ function oidcErrorResponse(
   });
   if (options?.isClearFlowCookie) {
     headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
+  }
+  if (options?.retryAfterSeconds !== undefined) {
+    headers.set("Retry-After", String(options.retryAfterSeconds));
   }
   const body = isHtml
     ? renderOidcErrorHtml(
@@ -2016,10 +2058,7 @@ function readCallbackQuery(
   return { ok: true, code, state };
 }
 
-function consumePendingFlow(
-  req: Request,
-  state: string,
-): PendingFlow | Response {
+function readPendingFlow(req: Request, state: string): PendingFlow | Response {
   pruneMaps(pendingFlows, PENDING_LIMIT);
   const pending = pendingFlows.get(state);
   if (
@@ -2028,8 +2067,11 @@ function consumePendingFlow(
   ) {
     return oidcErrorResponse(req, 400, "OIDC callback state is invalid");
   }
-  pendingFlows.delete(state);
   return pending;
+}
+
+function consumePendingFlow(state: string): void {
+  pendingFlows.delete(state);
 }
 
 async function exchangeAuthorizationCode(
@@ -2115,8 +2157,12 @@ function clearFlowErrorResponse(
   req: Request,
   status: number,
   message: string,
+  retryAfterSeconds?: number,
 ): Response {
-  return oidcErrorResponse(req, status, message, { isClearFlowCookie: true });
+  return oidcErrorResponse(req, status, message, {
+    isClearFlowCookie: true,
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+  });
 }
 
 async function resolveCallbackGroups(
@@ -2166,26 +2212,61 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
   const query = readCallbackQuery(req, issuer, requireIss);
   if (!query.ok) return query.response;
 
-  const pending = consumePendingFlow(req, query.state);
+  const pending = readPendingFlow(req, query.state);
   if (pending instanceof Response) return pending;
 
   const clientId = oidcClientId();
   if (!clientId) {
+    consumePendingFlow(query.state);
     return clearFlowErrorResponse(req, 503, "OIDC client id is not configured");
   }
 
   try {
-    const tokens = await exchangeAuthorizationCode(
-      pending,
-      query.code,
-      clientId,
+    let tokens = pending.tokens;
+    if (!tokens) {
+      if (pending.exchangeStarted) {
+        return oidcErrorResponse(
+          req,
+          409,
+          "OIDC callback token exchange is already in progress",
+        );
+      }
+      pending.exchangeStarted = true;
+      try {
+        tokens = await exchangeAuthorizationCode(pending, query.code, clientId);
+        pending.tokens = tokens;
+      } catch (error) {
+        consumePendingFlow(query.state);
+        throw error;
+      }
+    }
+
+    const verified = await verifyOidcIdTokenDetailed(
+      tokens.idToken,
+      pending.nonce,
+      { isGroupCheckSkipped: true },
     );
-    const identity = await verifyOidcIdToken(tokens.idToken, pending.nonce, {
-      isGroupCheckSkipped: true,
-    });
-    if (!identity) {
+    if (verified.status === "upstream_unavailable") {
+      return oidcErrorResponse(
+        req,
+        503,
+        "OIDC identity verification is temporarily unavailable",
+        { retryAfterSeconds: verified.retryAfterSeconds },
+      );
+    }
+    if (verified.status !== "authenticated") {
+      consumePendingFlow(query.state);
       return clearFlowErrorResponse(req, 401, "OIDC identity token is invalid");
     }
+    if (pending.completionStarted) {
+      return oidcErrorResponse(
+        req,
+        409,
+        "OIDC callback completion is already in progress",
+      );
+    }
+    pending.completionStarted = true;
+    const identity = verified.identity;
     const requiredGroups = oidcRequiredGroups();
     if (requiredGroups) {
       const groups = await resolveCallbackGroups(
@@ -2194,6 +2275,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
         discovery,
       );
       if (!groupsSatisfyRequirement(groups, requiredGroups)) {
+        consumePendingFlow(query.state);
         return clearFlowErrorResponse(
           req,
           403,
@@ -2202,8 +2284,10 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       }
       if (groups !== undefined) identity.groups = groups;
     }
+    consumePendingFlow(query.state);
     return callbackSessionRedirect(req, pending, identity, tokens);
   } catch (error) {
+    consumePendingFlow(query.state);
     console.warn(
       "OIDC callback failed",
       error instanceof Error ? error.message : "unknown error",
