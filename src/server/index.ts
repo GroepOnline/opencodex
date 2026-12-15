@@ -1177,6 +1177,8 @@ export function startServer(port?: number) {
         }
         const imagesRateDeny = imagesGate.commit();
         if (imagesRateDeny) return withCors(imagesRateDeny, req, config);
+        const imagesBudgetDeny = budgetBlockResponse(req, "openai");
+        if (imagesBudgetDeny) return imagesBudgetDeny;
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1291,6 +1293,8 @@ export function startServer(port?: number) {
         }
         const searchRateDeny = searchGate.commit();
         if (searchRateDeny) return withCors(searchRateDeny, req, config);
+        const searchBudgetDeny = budgetBlockResponse(req, "openai");
+        if (searchBudgetDeny) return searchBudgetDeny;
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1627,6 +1631,8 @@ export function startServer(port?: number) {
         }
         const liveRateDeny = liveGate.commit();
         if (liveRateDeny) return withCors(liveRateDeny, req, config);
+        const liveBudgetDeny = budgetBlockResponse(req, "openai");
+        if (liveBudgetDeny) return liveBudgetDeny;
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1687,6 +1693,8 @@ export function startServer(port?: number) {
         }
         const sidebandRateDeny = sidebandGate.commit();
         if (sidebandRateDeny) return withCors(sidebandRateDeny, req, config);
+        const sidebandBudgetDeny = budgetBlockResponse(req, "openai");
+        if (sidebandBudgetDeny) return sidebandBudgetDeny;
         const start = Date.now();
         const requestId = nextRequestLogId(start);
         const logCtx: RequestLogContext = {
@@ -1816,6 +1824,10 @@ export function startServer(port?: number) {
       },
       message(ws: ServerWebSocket<WsData>, raw: string | Buffer) {
         if (ws.data.kind === "live-sideband") {
+          if (getBudgetTracker(config.budgets).checkEnforcement()) {
+            closeLiveSideband(ws, 1008, "budget_exceeded");
+            return;
+          }
           logLiveSidebandFrame("c2u", raw);
           const upstream = ws.data.liveUpstream;
           if (
@@ -1884,6 +1896,43 @@ export function startServer(port?: number) {
           for (const payload of buildWarmupCompletionFrames(frame)) {
             if (!isCurrent()) return;
             sendTextFrame(ws, payload);
+          }
+          if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;
+          return;
+        }
+
+        const budgetDecision = getBudgetTracker(
+          config.budgets,
+        ).checkEnforcement();
+        if (budgetDecision) {
+          const start = Date.now();
+          const requestId = nextRequestLogId(start);
+          const logCtx: RequestLogContext = {
+            model: typeof frame.model === "string" ? frame.model : "unknown",
+            provider: "unknown",
+            ...(ws.data.clientAttribution ?? {}),
+          };
+          addFinalRequestLog(requestId, start, logCtx, 429);
+          try {
+            sendJsonFrame(
+              ws,
+              buildWsErrorFrame(
+                429,
+                {
+                  type: "rate_limit_error",
+                  code: "budget_exceeded",
+                  message: budgetDecision.message,
+                  budget_type: budgetDecision.type,
+                  threshold: budgetDecision.threshold,
+                  actual: budgetDecision.actual,
+                },
+                new Headers({
+                  "Retry-After": String(budgetDecision.retryAfterSec),
+                }),
+              ),
+            );
+          } catch {
+            /* socket already gone or send dropped */
           }
           if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;
           return;
