@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "2fbbe7f8668a9e9a3733279a30b7d706e1ad16f7",
-  "treeSha": "ffbfc468f025793b81106a31b0b18c23caf96c0a",
+  "baseSha": "4e076b88ca12f429675dc9bdcb47d5cf36fa64c3",
+  "headSha": "e3d5de695e8f68325c1be498abc305fa69e8293b",
+  "treeSha": "5423c47366ed56cc154cb245a39c9b2a4436c47e",
   "changedFiles": [
     {
       "path": "scripts/bench-oauth-routing.ts",
@@ -155,8 +155,44 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oauth-and-merged-tests",
+      "command": "bun test --isolate tests/oauth-pool-routing.test.ts tests/anthropic-account-pool.test.ts tests/cursor-account-pool.test.ts tests/google-antigravity-account-pool.test.ts tests/account-runtime.test.ts tests/availability.test.ts tests/account-pool-management-api.test.ts tests/server-google-antigravity-pool-e2e.test.ts tests/server-cursor-pool-e2e.test.ts tests/oauth-runtime-persistence.test.ts tests/oauth-routing-store-cache.test.ts tests/server-oauth-runtime-persistence.test.ts tests/usage-budgets.test.ts tests/verify-gate-hooks.test.ts tests/request-decompress.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bench-oauth-routing",
+      "command": "bun scripts/bench-oauth-routing.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
       "exitCode": 0,
       "skipped": 0
     },
