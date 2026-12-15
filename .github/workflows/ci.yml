@@ -1,27 +1,9 @@
 name: Cross-platform CI
 
 on:
+  # Required admission must report for every PR, including docs and metadata.
   pull_request:
     branches: [main]
-    paths:
-      - ".bun-version"
-      - "src/**"
-      - "bin/**"
-      - "tests/**"
-      - "scripts/**"
-      - "gui/**"
-      - "docs-site/**"
-      - ".gitattributes"
-      - ".npmignore"
-      - "package.json"
-      - "bun.lock"
-      - "tsconfig.json"
-      # Glob, not a per-file list. The enumerated list silently drifted:
-      # container.yml and deploy-docs.yml were omitted, so a PR that only
-      # bumped an action pin in one of them ran NO tests at all — which is how
-      # three dependabot merges landed a commit that broke
-      # tests/ci-workflows.test.ts without anything noticing.
-      - ".github/workflows/**"
   push:
     branches: [main, preview]
     paths:
@@ -37,8 +19,8 @@ on:
       - "package.json"
       - "bun.lock"
       - "tsconfig.json"
-      # Must stay identical to the pull_request list above, or a change lands
-      # on main having been checked on one trigger and not the other.
+      # Push verification remains scoped to runtime/build inputs; PR admission
+      # above is unfiltered so a required merge-gate can never be absent.
       - ".github/workflows/**"
   workflow_dispatch:
 
@@ -372,3 +354,33 @@ jobs:
         uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c # v3.1.1
         with:
           config_file: .yamllint.yml
+
+  merge-gate:
+    name: merge-gate
+    if: always()
+    needs:
+      [test, desktop-clients, npm-global-smoke, security, lint-github-actions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require all CI jobs to succeed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module <<'JS'
+          const needs = JSON.parse(process.env.NEEDS_JSON || "null");
+          if (!needs || typeof needs !== "object" || Array.isArray(needs) || Object.keys(needs).length === 0) {
+            throw new Error("Missing CI dependency evidence");
+          }
+          const required = new Set(["test", "desktop-clients", "npm-global-smoke", "security", "lint-github-actions"]);
+          const names = Object.keys(needs);
+          if (names.length !== required.size || names.some((name) => !required.has(name))) {
+            throw new Error("Incomplete or unexpected CI dependency evidence");
+          }
+          const failed = Object.entries(needs).filter(([, job]) => job?.result !== "success");
+          if (failed.length > 0) {
+            console.error("Required CI jobs did not succeed:", JSON.stringify(Object.fromEntries(failed)));
+            process.exit(1);
+          }
+          console.log("All required CI jobs succeeded.");
+          JS
