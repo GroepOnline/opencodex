@@ -23,6 +23,8 @@ interface ReleasePullRequest {
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPOSITORY = "GroepOnline/opencodex";
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Land a mechanical version commit through normal protected-branch admission.
@@ -78,6 +80,25 @@ export async function landReleasePullRequest({
       );
     }
     return JSON.parse(result.stdout) as T;
+  };
+  const apiList = async <T>(path: string): Promise<T[]> => {
+    const items: T[] = [];
+    const separator = path.includes("?") ? "&" : "?";
+    for (let page = 1; page <= 1000; page += 1) {
+      const pageItems = await api<T[]>(
+        path + separator + "page=" + String(page),
+      );
+      if (!Array.isArray(pageItems)) {
+        throw new Error(
+          "GitHub pull-request inventory response is not a list; refusing automatic selection",
+        );
+      }
+      items.push(...pageItems);
+      if (pageItems.length < 100) return items;
+    }
+    throw new Error(
+      "GitHub pull-request inventory exceeds the bounded pagination scan; refusing automatic selection",
+    );
   };
   const remoteHead = async (
     branch: string,
@@ -164,8 +185,61 @@ export async function landReleasePullRequest({
   }
   const expectedTree = await treeOf(releaseSha);
   if (!SHA.test(expectedTree)) throw new Error("Invalid release tree SHA");
-  const branch = "release/v" + version;
+  // Failed attempts leave same-version refs behind. Binding the ref to the
+  // verified base lets identical retries be reused without ever overwriting
+  // a stale branch created from an older main.
+  const baseBoundBranch = "release/v" + version + "-" + baseSha.slice(0, 12);
+  const legacyBranch = "release/v" + version;
+  const releaseBranchPattern = new RegExp(
+    "^release/v" + escapeRegExp(version) + "(?:-[0-9a-f]{12})?$",
+  );
+  const pullsPath = "repos/" + REPOSITORY + "/pulls";
+  const openListed = await apiList<ReleasePullRequest>(
+    pullsPath + "?state=open&base=main&per_page=100",
+  );
+  const sameVersionOpenRefs = [
+    ...new Set(
+      openListed
+        .filter(
+          (value) =>
+            value.state === "open" &&
+            value.head?.repo?.full_name?.toLowerCase() ===
+              REPOSITORY.toLowerCase() &&
+            value.base?.ref === "main" &&
+            value.base?.repo?.full_name?.toLowerCase() ===
+              REPOSITORY.toLowerCase() &&
+            releaseBranchPattern.test(value.head?.ref ?? ""),
+        )
+        .map((value) => value.head.ref),
+    ),
+  ];
+  if (sameVersionOpenRefs.length > 1) {
+    throw new Error(
+      "Ambiguous open release pull requests for version " +
+        version +
+        "; refusing a duplicate release lane",
+    );
+  }
+  const openReleaseRef = sameVersionOpenRefs[0];
+  if (
+    openReleaseRef &&
+    openReleaseRef !== legacyBranch &&
+    openReleaseRef !== baseBoundBranch
+  ) {
+    throw new Error(
+      "Existing open release pull request for version " +
+        version +
+        "; refusing a duplicate release lane",
+    );
+  }
+  const branch = openReleaseRef ?? baseBoundBranch;
   let candidateSha = await remoteHead(branch, true);
+  if (openReleaseRef && !candidateSha) {
+    throw new Error(
+      "Existing open release pull-request branch is missing; it will not be recreated",
+    );
+  }
+
   if (candidateSha) {
     await command([
       "git",
@@ -196,19 +270,21 @@ export async function landReleasePullRequest({
     throw new Error("Release branch moved before pull-request creation");
   }
 
-  const pullsPath = "repos/" + REPOSITORY + "/pulls";
-  const listed = await api<ReleasePullRequest[]>(
+  const listed = await apiList<ReleasePullRequest>(
     pullsPath +
       "?state=all&head=" +
       encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
       "&base=main&per_page=100",
   );
-  if (!Array.isArray(listed) || listed.length > 1) {
+  const matchingOpenPulls = Array.isArray(listed)
+    ? listed.filter((candidate) => candidate.state === "open")
+    : listed;
+  if (!Array.isArray(matchingOpenPulls) || matchingOpenPulls.length > 1) {
     throw new Error(
       "Ambiguous existing release pull requests; refusing automatic selection",
     );
   }
-  let pr = listed[0];
+  let pr = matchingOpenPulls[0];
   if (!pr) {
     pr = await api<ReleasePullRequest>(pullsPath, "POST", {
       title: "release: v" + version,
