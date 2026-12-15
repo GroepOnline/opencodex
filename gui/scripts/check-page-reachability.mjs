@@ -18,7 +18,7 @@ import {
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import picomatch from "picomatch";
-import { globSync } from "tinyglobby";
+import { escapePath, globSync } from "tinyglobby";
 
 const GUI_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SRC_ROOT = join(GUI_ROOT, "src");
@@ -97,16 +97,20 @@ function toPosixPath(filePath) {
   return filePath.split(sep).join("/");
 }
 
-function escapeLiteralGlobPathCharacters(pattern) {
-  return pattern.replace(/[{}[\]()\\]/g, "\\$&");
+function globSafePath(filePath) {
+  return escapePath(toPosixPath(filePath));
 }
 
-function resolveGlobBasePattern(fromFile, pattern) {
+function resolveAbsoluteImportGlobPattern(fromFile, pattern) {
   if (pattern.startsWith("/")) {
-    return resolve(GUI_ROOT, pattern.slice(1));
+    return posix.join(globSafePath(GUI_ROOT), pattern.slice(1));
   }
-  if (pattern.startsWith(".")) {
-    return resolve(dirname(fromFile), pattern);
+  const importerDir = globSafePath(dirname(fromFile));
+  if (pattern.startsWith("./")) {
+    return posix.join(importerDir, pattern.slice(2));
+  }
+  if (pattern.startsWith("../")) {
+    return posix.join(importerDir, pattern);
   }
   throw new Error(
     `unsupported non-relative import.meta.glob pattern ${pattern}`,
@@ -153,13 +157,10 @@ function extractGlobPatterns(node, sourceFile, filePath) {
     if (/[{}[\]()]|\\/.test(pattern)) {
       throw new Error(`unsupported glob syntax in ${rawPattern}`);
     }
-    const absolutePattern = toPosixPath(
-      resolveGlobBasePattern(filePath, pattern),
-    );
+    const absolutePattern = resolveAbsoluteImportGlobPattern(filePath, pattern);
     const targetPrefix = negated ? "!" : "";
     scanPatterns.push(targetPrefix + absolutePattern);
-    const target =
-      targetPrefix + escapeLiteralGlobPathCharacters(absolutePattern);
+    const target = targetPrefix + absolutePattern;
     if (negated) negative.push(target);
     else positive.push(target);
   }

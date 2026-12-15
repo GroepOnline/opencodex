@@ -21,13 +21,17 @@ type FixtureFile = [path: string, contents: string];
 function writeFixture(
   files: FixtureFile[],
   rootPrefix = "ocx-page-reachability-",
+  options?: {
+    guiSubdir?: string;
+    prepare?: (root: string, guiRoot: string) => void;
+  },
 ): {
   guiRoot: string;
   output: string;
   exitCode: number;
 } {
   const root = mkdtempSync(join(tmpdir(), rootPrefix));
-  const guiRoot = join(root, "gui");
+  const guiRoot = join(root, options?.guiSubdir ?? "gui");
   mkdirSync(join(guiRoot, "scripts"), { recursive: true });
   copyFileSync(
     sourceScript,
@@ -39,6 +43,7 @@ function writeFixture(
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, contents);
   }
+  options?.prepare?.(root, guiRoot);
   const result = Bun.spawnSync(
     [process.execPath, join(guiRoot, "scripts", "check-page-reachability.mjs")],
     { cwd: guiRoot, stdout: "pipe", stderr: "pipe" },
@@ -401,6 +406,38 @@ describe("check-page-reachability", () => {
 
     expect(fixture.output).toContain("PASS");
     expect(fixture.exitCode).toBe(0);
+  });
+
+  it("does not let literal checkout glob characters match foreign sibling checkouts", () => {
+    const fixture = writeFixture(
+      [
+        [
+          "src/App.tsx",
+          'const pages = import.meta.glob("./pages/Helper.tsx");\nvoid pages;\n',
+        ],
+        ["src/app/DashboardShell.tsx", ""],
+        ["src/app/RouteOutlet.tsx", ""],
+        [
+          "src/pages/Orphan.tsx",
+          "export default function Orphan() { return null; }\n",
+        ],
+      ],
+      "ocx-star-checkout-",
+      {
+        guiSubdir: "ocx*checkout/gui",
+        prepare(root) {
+          const foreignPage = join(
+            root,
+            "ocxAcheckout/gui/src/pages/Helper.tsx",
+          );
+          mkdirSync(dirname(foreignPage), { recursive: true });
+          writeFileSync(foreignPage, 'import "@/pages/Orphan";\n');
+        },
+      },
+    );
+
+    expect(fixture.output).toContain("src/pages/Orphan.tsx");
+    expect(fixture.exitCode).not.toBe(0);
   });
 
   it("fails closed on unsupported escaped or extglob syntax", () => {

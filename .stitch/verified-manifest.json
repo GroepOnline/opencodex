@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "456baafeeceb2870d8d161ec4da99b6f6591c6bc",
-  "treeSha": "19862c71278154da8708a33c98c6ac3ec922e9db",
+  "headSha": "0421c1c1a74300c9669bbbb1af09934fb70ccc90",
+  "treeSha": "4810bbcb7012af42fac393da846a0fe3a59b55e9",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -27,8 +27,8 @@
     {
       "path": "gui/scripts/check-page-reachability.mjs",
       "status": "added",
-      "sha256": "140a074d41770654bc50eb2ed6f7ca2c347a7db256a3e92475c591ce65614a38",
-      "sizeBytes": 11730
+      "sha256": "86302cf2555660e4fe278dc3f234459d725d6ba5315547b2f8c5073c551dc8fd",
+      "sizeBytes": 11836
     },
     {
       "path": "gui/src/log-conversation-id.ts",
@@ -123,8 +123,8 @@
     {
       "path": "gui/tests/page-reachability.test.ts",
       "status": "added",
-      "sha256": "a0b1ebedaa35e95361fb9646c066f8aa9893d18b3d469da86a050aee9fdabfa3",
-      "sizeBytes": 13608
+      "sha256": "22ed658210c061324a866817ebdfbc9cb8fd8d371f5b5041359d8da4b170baa4",
+      "sizeBytes": 14733
     },
     {
       "path": "gui/tests/settings-layout.test.ts",
