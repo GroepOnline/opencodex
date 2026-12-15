@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "78255988d31e9ed7a3219c3c0d52ae1cfd20b20c",
-  "treeSha": "ba7538dfee7e5a1f9896188846ea0237f0f106b8",
+  "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
+  "headSha": "5fb173764a0f7092f8f862e33e696a56527313d9",
+  "treeSha": "a1a95f94fe6bcd7602d1c212adb019d222a3dda0",
   "changedFiles": [
     {
       "path": "gui/src/components/provider-workspace/ProviderJsonEditor.tsx",
