@@ -1360,8 +1360,9 @@ describe("GitHub Actions hardening", () => {
   /**
    * `enforce-pr-target.yml` had no test at all, and it is the one workflow that
    * mutates a contributor's pull request — it rewrites the title and converts the
-   * PR to a draft. It also runs on `pull_request_target`, so it holds the base
-   * repository's write token while doing it.
+   * PR to a draft. It runs on `pull_request` (with trusted default-branch
+   * scripts checked out explicitly) so same-repo PRs get the write token while
+   * avoiding `pull_request_target` startup failures.
    *
    * These assertions pin the CURRENT behaviour rather than a desired one. The
    * gate is being redesigned (devlog/_plan/260727_governance_intake/040), and a
@@ -1385,7 +1386,7 @@ describe("GitHub Actions hardening", () => {
     steps?: WorkflowStep[];
   };
   type WorkflowShape = Record<string, unknown> & {
-    on?: { pull_request_target?: { types?: string[] } };
+    on?: { pull_request?: { types?: string[] } };
     permissions?: Record<string, string> | string;
     concurrency?: Record<string, unknown> & { group?: string };
     jobs?: Record<string, WorkflowJob>;
@@ -1551,9 +1552,9 @@ describe("GitHub Actions hardening", () => {
       "permissions",
     ]);
 
-    // pull_request_target runs with the base repo's token. Checking out or
-    // executing the PR's code under it is the classic escalation.
-    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request_target"]);
+    // Uses `pull_request` (avoiding `pull_request_target` startup_failure under
+    // repo Actions policy) while still checking out only default-branch trusted scripts.
+    expect(Object.keys(workflow.on ?? {})).toEqual(["pull_request"]);
 
     // And the trigger is exactly a `types:` list — nothing else.
     //
@@ -1564,7 +1565,7 @@ describe("GitHub Actions hardening", () => {
     // particular files change, which on a docs-only PR means never. Both are
     // additive, both look like ordinary scoping in a diff, and neither failed a
     // single assertion.
-    expect(Object.keys(workflow.on?.pull_request_target ?? {})).toEqual([
+    expect(Object.keys(workflow.on?.pull_request ?? {})).toEqual([
       "types",
     ]);
 
@@ -1655,7 +1656,7 @@ describe("GitHub Actions hardening", () => {
     // `edited` is what catches a retarget; `ready_for_review` is what re-applies
     // the draft when someone undoes it by hand. Dropping either silently makes
     // the gate one-shot.
-    const types = workflow.on?.pull_request_target?.types ?? [];
+    const types = workflow.on?.pull_request?.types ?? [];
     expect([...types].sort()).toEqual([
       "edited",
       "opened",
