@@ -5,11 +5,11 @@ review and merge policy.
 
 ## Current maintainers
 
-| GitHub account | Project role | Responsibilities |
-| --- | --- | --- |
-| [@GroepOnline](https://github.com/GroepOnline) | Organization owner | Project direction and governance |
+| GitHub account                                   | Project role                  | Responsibilities                                |
+| ------------------------------------------------ | ----------------------------- | ----------------------------------------------- |
+| [@GroepOnline](https://github.com/GroepOnline)   | Organization owner            | Project direction and governance                |
 | [@MisterWanted](https://github.com/MisterWanted) | Maintainer / repository admin | Integration, release decisions, security triage |
-| [@ChefGroep](https://github.com/ChefGroep) | Maintainer / repository admin | Repository operations, review routing, releases |
+| [@ChefGroep](https://github.com/ChefGroep)       | Maintainer / repository admin | Repository operations, review routing, releases |
 
 These are the current review contacts, not an exhaustive list of every
 account with repository access. CODEOWNERS can only route requests to
@@ -34,6 +34,9 @@ see [The retired `dev2-go` line](#the-retired-dev2-go-line).
   pull-request base; authors with repository push permission skip the ancestry
   check only. Required technical checks must succeed on the exact
   head being merged, whether enforced by branch protection or by the operator.
+  The stable `merge-gate` check runs for every PR to `main` and requires all
+  cross-platform CI jobs to succeed, including security and workflow linting.
+  Failed, cancelled, skipped, or missing dependency results cannot admit a merge.
 - External review and GitHub approval are advisory, never a prerequisite for
   authorized execution, merge, release, or deployment. Missing, delayed, stale,
   or unavailable external review must not stop the work.
