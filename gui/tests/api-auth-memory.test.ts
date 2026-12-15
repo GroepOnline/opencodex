@@ -632,6 +632,19 @@ test("unmount settlement resolves waiters without marking user cancellation", as
   unsubscribe();
 });
 
+test("test reset notifies current admin-token subscribers before clearing them", () => {
+  const seen: { open: boolean; cancelled: boolean }[] = [];
+  const unsubscribe = subscribeAdminTokenRequest(() => {
+    seen.push({ ...getAdminTokenRequestState() });
+  });
+  reopenAdminTokenRequest();
+  expect(seen.at(-1)).toEqual({ open: true, cancelled: false });
+
+  resetApiAuthFetchForTests();
+  expect(seen.at(-1)).toEqual({ open: false, cancelled: false });
+  unsubscribe();
+});
+
 test("unmount settlement preserves an explicit user cancellation", () => {
   reopenAdminTokenRequest();
   cancelAdminTokenRequest();

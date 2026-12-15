@@ -2822,6 +2822,51 @@ describe("OIDC consumer", () => {
     expect(refreshCalls).toBe(1);
   });
 
+  test("malformed userinfo groups do not revoke a session when group enforcement is disabled", async () => {
+    configureOidc(true);
+    process.env.OIDC_REVALIDATION_TTL_MS = "0";
+    const token = "ocx_oidc_malformed_groups_no_enforcement";
+    const baseNow = 1_800_000_000_000;
+    setOidcNowForTests(() => baseNow);
+    putOidcSession(
+      token,
+      {
+        identity: { email: "operator@example.test", sub: "user-1" },
+        accessToken: "access-userinfo-groups",
+        expiresAt: baseNow + 120_000,
+      },
+      128,
+      baseNow,
+    );
+    const userinfo = "https://auth.chefgroep.online/application/o/userinfo/";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json({
+          ...discoveryDocument(false),
+          userinfo_endpoint: userinfo,
+        });
+      }
+      if (url === userinfo) {
+        return Response.json({
+          sub: "user-1",
+          groups: Array.from({ length: 65 }, (_, index) => `group-${index}`),
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const result = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Authorization: `Bearer ${token}`,
+        },
+      }),
+    );
+    expect(result.status).toBe("authenticated");
+  });
+
   test("an unvalidated rotated access token does not inherit prior validation freshness", async () => {
     configureOidc(true);
     process.env.OIDC_REVALIDATION_TTL_MS = "60000";

@@ -467,7 +467,7 @@ export function resetApiAuthFetchForTests(): void {
   resolutionInFlight = null;
   rawFetch = null;
   resolvePendingAdminTokenWaiters(null);
-  adminTokenRequestState = { open: false, cancelled: false };
+  setAdminTokenRequestState({ open: false, cancelled: false });
   adminTokenListeners.clear();
   oidcSessionExpired = { expired: false, loginUrl: DEFAULT_OIDC_LOGIN_URL };
   oidcSessionExpiredGeneration = 0;

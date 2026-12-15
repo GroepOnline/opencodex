@@ -985,7 +985,8 @@ async function verifyUserinfoSession(
     ) {
       return { status: "revoked" };
     }
-    const groups = parseGroupsClaim(info.groups);
+    const groups =
+      requiredGroups === null ? undefined : parseGroupsClaim(info.groups);
     if (groups === null) return { status: "revoked" };
     return groupsSatisfyRequirement(groups, requiredGroups)
       ? { status: "active" }
