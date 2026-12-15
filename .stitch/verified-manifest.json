@@ -2,39 +2,33 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "90c371c3b839e1c921cd248495b183a98e45f313",
-  "treeSha": "b7e1ecbe1d5c12ceaecb334173847b1e3e793f98",
+  "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
+  "headSha": "98df839d981b6d1288404e58c6da1a641cb9ad25",
+  "treeSha": "ecf73ae8b358a46a5e6489613d3341ca2cf0e579",
   "changedFiles": [
     {
-      "path": "RELEASE_PROCESS.md",
+      "path": "gui/src/hooks/useJsonConfigEditor.ts",
       "status": "modified",
-      "sha256": "de0f85cf0170c5efd2a419a5149a341f02e9e66a38c817db87a0bc87b6b1f194",
-      "sizeBytes": 11283
+      "sha256": "67303fed71453e87a69c5562c18f883907ef16cf9cb2be7297221dd4ee34114a",
+      "sizeBytes": 3902
     },
     {
-      "path": "scripts/release-pr.ts",
-      "status": "modified",
-      "sha256": "aca17858d0887cd75409c6f45257b126cbe7a87b175d94385be92202b8a4e342",
-      "sizeBytes": 13492
+      "path": "src/server/management/config-patch.ts",
+      "status": "added",
+      "sha256": "83889253c32f84d02c156fb85dce9426545a4f7fdb17919220692af8dfd5ae3b",
+      "sizeBytes": 19553
     },
     {
-      "path": "structure/06_docs-and-release.md",
+      "path": "src/server/management/config-routes.ts",
       "status": "modified",
-      "sha256": "2b31604eb274cb0647be5dffcfb10ba84a92223a534300b7025561077000267c",
-      "sizeBytes": 17480
+      "sha256": "ef8146134d4bebfec3892b4a4cb5ccf15dc23c43884f5d549a32d5ec5b0e333f",
+      "sizeBytes": 18325
     },
     {
-      "path": "tests/release-helper.test.ts",
-      "status": "modified",
-      "sha256": "7b789933470f4264ddb1743c7c5267147acefd227e33c621f6c3cc87dcc0c1b6",
-      "sizeBytes": 34238
-    },
-    {
-      "path": "tests/release-pr.test.ts",
-      "status": "modified",
-      "sha256": "ecba675b1b1aa39d4e42081d05b964266c9cea9bb93f209a4c05b923a0bed017",
-      "sizeBytes": 19078
+      "path": "tests/management-config-patch.test.ts",
+      "status": "added",
+      "sha256": "4d6ffe3f8344acb781a088aaafc5ead1bb66b5028a91951953699abd352efab6",
+      "sizeBytes": 15859
     }
   ],
   "proofArtifacts": [

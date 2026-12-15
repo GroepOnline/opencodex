@@ -3,7 +3,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export interface Config {
   port: number;
   defaultProvider: string;
-  providers: Record<string, { adapter: string; baseUrl: string; hasApiKey?: boolean; credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault"; hasHeaders?: boolean; defaultModel?: string; models?: string[]; liveModels?: boolean; authMode?: string; keyOptional?: boolean; disabled?: boolean; note?: string; codexAccountMode?: "direct" | "pool" }>;
+  providers: Record<
+    string,
+    {
+      adapter: string;
+      baseUrl: string;
+      hasApiKey?: boolean;
+      credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault";
+      hasHeaders?: boolean;
+      defaultModel?: string;
+      models?: string[];
+      liveModels?: boolean;
+      authMode?: string;
+      keyOptional?: boolean;
+      disabled?: boolean;
+      note?: string;
+      codexAccountMode?: "direct" | "pool";
+    }
+  >;
 }
 
 export function useJsonConfigEditor(deps: {
@@ -15,7 +32,15 @@ export function useJsonConfigEditor(deps: {
   onSaved: () => void;
   t: (key: string, values?: Record<string, string>) => string;
 }) {
-  const { apiBase, config, notify, fetchConfig, fetchProviderQuotas, onSaved, t } = deps;
+  const {
+    apiBase,
+    config,
+    notify,
+    fetchConfig,
+    fetchProviderQuotas,
+    onSaved,
+    t,
+  } = deps;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [jsonEditorOpen, setJsonEditorOpen] = useState(false);
@@ -25,7 +50,8 @@ export function useJsonConfigEditor(deps: {
   const jsonEditorOpenRef = useRef(false);
 
   useEffect(() => {
-    if (config && !jsonEditorOpenRef.current) setDraft(JSON.stringify(config, null, 2));
+    if (config && !jsonEditorOpenRef.current)
+      setDraft(JSON.stringify(config, null, 2));
   }, [config]);
 
   const saveConfig = useCallback(async (): Promise<boolean> => {
@@ -33,12 +59,12 @@ export function useJsonConfigEditor(deps: {
     try {
       const parsed = JSON.parse(draft);
       const res = await fetch(`${apiBase}/api/config`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
         notify(data.error || t("prov.saveFailed"), false);
         return false;
       }
@@ -93,8 +119,21 @@ export function useJsonConfigEditor(deps: {
   const jsonIsDirty = jsonEditorOpen && draft !== jsonBaseline;
 
   return {
-    editing, setEditing, draft, setDraft, jsonEditorOpen, jsonBaseline, jsonSaving, jsonLeaveOpen,
-    jsonEditorOpenRef, saveConfig, openJsonEditor, discardJsonEditor, requestCloseJsonEditor,
-    restoreJsonEditor, jsonIsDirty, setJsonLeaveOpen,
+    editing,
+    setEditing,
+    draft,
+    setDraft,
+    jsonEditorOpen,
+    jsonBaseline,
+    jsonSaving,
+    jsonLeaveOpen,
+    jsonEditorOpenRef,
+    saveConfig,
+    openJsonEditor,
+    discardJsonEditor,
+    requestCloseJsonEditor,
+    restoreJsonEditor,
+    jsonIsDirty,
+    setJsonLeaveOpen,
   };
 }
