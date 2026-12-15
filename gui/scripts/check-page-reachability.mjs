@@ -140,8 +140,10 @@ function globPatternToMatcher(pattern) {
         matchSegments(patternIndex + 1, pathIndex + 1, pathSegments)
       );
     }
+    const minimumConsumedEnd =
+      patternIndex === segments.length - 1 ? pathIndex + 1 : pathIndex;
     for (
-      let consumedEnd = pathIndex;
+      let consumedEnd = minimumConsumedEnd;
       consumedEnd <= pathSegments.length;
       consumedEnd += 1
     ) {

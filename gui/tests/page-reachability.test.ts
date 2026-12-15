@@ -176,6 +176,42 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).not.toBe(0);
   });
 
+  it("does not let a trailing globstar match zero path segments", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*/**");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/Orphan.tsx",
+        "export default function Orphan() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/pages/Orphan.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("lets a trailing globstar consume a final file segment", () => {
+    const fixture = writeFixture([
+      [
+        "src/App.tsx",
+        'const pages = import.meta.glob("./pages/*/**");\nvoid pages;\n',
+      ],
+      ["src/app/DashboardShell.tsx", ""],
+      ["src/app/RouteOutlet.tsx", ""],
+      [
+        "src/pages/sub/Nested.tsx",
+        "export default function Nested() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
   it("treats a globstar path segment as recursive", () => {
     const fixture = writeFixture([
       [
