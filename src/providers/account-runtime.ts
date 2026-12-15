@@ -11,9 +11,13 @@ import {
   isProviderAccountSelectable,
 } from "../oauth/account-expiry";
 import type { ProviderAccount } from "../oauth/types";
-import { getAnthropicAccountHealthSnapshot, getAnthropicAccountLastUsedAt } from "../oauth/anthropic-routing";
-import { getCursorAccountHealthSnapshot, getCursorAccountLastUsedAt } from "../oauth/cursor-routing";
-import { getGoogleAntigravityAccountHealthSnapshot, getGoogleAntigravityAccountLastUsedAt } from "../oauth/google-antigravity-routing";
+import {
+  getOAuthAccountHealthSnapshot,
+  getOAuthAccountLastUsedAt,
+  isOAuthPoolProvider,
+  OAUTH_POOL_PROVIDERS,
+  type OAuthPoolProvider,
+} from "../oauth/pool-registry";
 import { getKeyCooldownUntil } from "./key-failover";
 import { listProviderApiKeys } from "./api-keys";
 import {
@@ -33,15 +37,18 @@ export {
   clearProviderAccountRuntimeState,
 } from "./account-runtime-state";
 
-const OAUTH_RUNTIME_PROVIDERS = ["anthropic", "cursor", "google-antigravity"] as const;
-export type OauthRuntimeProvider = (typeof OAUTH_RUNTIME_PROVIDERS)[number];
+const OAUTH_RUNTIME_PROVIDERS = OAUTH_POOL_PROVIDERS;
+export type OauthRuntimeProvider = OAuthPoolProvider;
 
-export function isOauthRuntimeProvider(provider: string): provider is OauthRuntimeProvider {
-  return (OAUTH_RUNTIME_PROVIDERS as readonly string[]).includes(provider);
+export function isOauthRuntimeProvider(
+  provider: string,
+): provider is OauthRuntimeProvider {
+  return isOAuthPoolProvider(provider);
 }
 
 export type ProviderAccountDisabledReason = "expired" | "needs_reauth";
-export type ProviderAccountCooldownSource = "retry-after" | "default" | "hard-cap";
+export type ProviderAccountCooldownSource =
+  "retry-after" | "default" | "hard-cap";
 
 export interface ProviderAccountRuntime {
   provider: string;
@@ -63,27 +70,26 @@ function oauthCooldown(
   accountId: string,
   now: number,
 ): { cooldownUntil?: number; cooldownSource?: ProviderAccountCooldownSource } {
-  const snap = provider === "anthropic"
-    ? getAnthropicAccountHealthSnapshot(accountId, now)
-    : provider === "cursor"
-      ? getCursorAccountHealthSnapshot(accountId, now)
-      : getGoogleAntigravityAccountHealthSnapshot(accountId, now);
+  const snap = getOAuthAccountHealthSnapshot(provider, accountId, now);
   if (!snap?.cooldownUntil) return {};
   return {
     cooldownUntil: snap.cooldownUntil,
-    cooldownSource: snap.cooldownSource === "retry-after" ? "retry-after" : "default",
+    cooldownSource:
+      snap.cooldownSource === "retry-after" ? "retry-after" : "default",
   };
 }
 
-function oauthAffinityLastUsed(provider: OauthRuntimeProvider, accountId: string): number | undefined {
-  return provider === "anthropic"
-    ? getAnthropicAccountLastUsedAt(accountId)
-    : provider === "cursor"
-      ? getCursorAccountLastUsedAt(accountId)
-      : getGoogleAntigravityAccountLastUsedAt(accountId);
+function oauthAffinityLastUsed(
+  provider: OauthRuntimeProvider,
+  accountId: string,
+): number | undefined {
+  return getOAuthAccountLastUsedAt(provider, accountId);
 }
 
-function disabledReasonFor(account: ProviderAccount, now: number): ProviderAccountDisabledReason | undefined {
+function disabledReasonFor(
+  account: ProviderAccount,
+  now: number,
+): ProviderAccountDisabledReason | undefined {
   if (account.needsReauth === true) return "needs_reauth";
   if (isAccountDisabledForRouting(account, now)) return "expired";
   return undefined;
@@ -105,7 +111,9 @@ export function runtimeForOAuthAccount(
     inFlight: occ.inFlight,
     ...(lastUsedAt ? { lastUsedAt } : {}),
     ...oauthCooldown(provider, account.id, now),
-    ...(typeof account.accountExpiresAt === "number" ? { accountExpiresAt: account.accountExpiresAt } : {}),
+    ...(typeof account.accountExpiresAt === "number"
+      ? { accountExpiresAt: account.accountExpiresAt }
+      : {}),
     ...(account.autoDisableOnExpiry ? { autoDisableOnExpiry: true } : {}),
     disabled: reason !== undefined,
     ...(reason ? { disabledReason: reason } : {}),
@@ -159,17 +167,33 @@ export function oauthAccountRuntimeFields(
   provider: string,
   accountId: string,
   now = Date.now(),
-): Pick<ProviderAccountRuntime, "inFlight" | "lastUsedAt" | "cooldownUntil" | "cooldownSource" | "disabled" | "disabledReason" | "selectable"> | null {
+): Pick<
+  ProviderAccountRuntime,
+  | "inFlight"
+  | "lastUsedAt"
+  | "cooldownUntil"
+  | "cooldownSource"
+  | "disabled"
+  | "disabledReason"
+  | "selectable"
+> | null {
   if (!isOauthRuntimeProvider(provider)) return null;
-  const account = listAccounts(provider).find(row => row.id === accountId);
+  const account = listAccounts(provider).find((row) => row.id === accountId);
   if (!account) return null;
   const runtime = runtimeForOAuthAccount(provider, account, now);
   return {
     inFlight: runtime.inFlight,
     ...(runtime.lastUsedAt ? { lastUsedAt: runtime.lastUsedAt } : {}),
-    ...(runtime.cooldownUntil ? { cooldownUntil: runtime.cooldownUntil, cooldownSource: runtime.cooldownSource } : {}),
+    ...(runtime.cooldownUntil
+      ? {
+          cooldownUntil: runtime.cooldownUntil,
+          cooldownSource: runtime.cooldownSource,
+        }
+      : {}),
     disabled: runtime.disabled,
-    ...(runtime.disabledReason ? { disabledReason: runtime.disabledReason } : {}),
+    ...(runtime.disabledReason
+      ? { disabledReason: runtime.disabledReason }
+      : {}),
     selectable: runtime.selectable,
   };
 }

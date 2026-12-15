@@ -1,6 +1,13 @@
-import { isAnthropicAccountPoolEnabled } from "../oauth/anthropic-routing";
-import { providerFallbackPlan, usableProviderFallbackTargets } from "../providers/fallback";
-import { autoRouterEnabled, reorderChainTargets, type ProviderLatencyHistory } from "../router-auto";
+import { isOAuthAccountPoolEnabled } from "../oauth/pool-registry";
+import {
+  providerFallbackPlan,
+  usableProviderFallbackTargets,
+} from "../providers/fallback";
+import {
+  autoRouterEnabled,
+  reorderChainTargets,
+  type ProviderLatencyHistory,
+} from "../router-auto";
 import type { OcxComboTarget, OcxConfig } from "../types";
 
 /**
@@ -17,7 +24,9 @@ export type HopChain = {
 /** Injectable latency-history seam; production wires the usage-log p50 reader. */
 let latencyHistory: ProviderLatencyHistory | null = null;
 
-export function installAutoRouterLatencyHistory(history: ProviderLatencyHistory | null): void {
+export function installAutoRouterLatencyHistory(
+  history: ProviderLatencyHistory | null,
+): void {
   latencyHistory = history;
 }
 
@@ -46,8 +55,19 @@ export function selectHopChain(
     if (targets) {
       const now = Date.now();
       if (latencyHistory) {
-        const scored = reorderChainTargets(config, targets, latencyHistory, now).map(s => s.target);
-        if (scored.some((target, i) => target.provider !== targets[i]!.provider || target.model !== targets[i]!.model)) {
+        const scored = reorderChainTargets(
+          config,
+          targets,
+          latencyHistory,
+          now,
+        ).map((s) => s.target);
+        if (
+          scored.some(
+            (target, i) =>
+              target.provider !== targets[i]!.provider ||
+              target.model !== targets[i]!.model,
+          )
+        ) {
           const combos = { ...plan.config.combos };
           combos[plan.comboId]!.targets = scored;
           return {
@@ -76,9 +96,14 @@ export function selectHopChain(
  * anthropic row or a hop chain with no remaining usable targets returns false.
  */
 export function canHopNativeClaudePierce(config: OcxConfig): boolean {
-  if (isAnthropicAccountPoolEnabled(config)) return true;
+  if (isOAuthAccountPoolEnabled("anthropic", config)) return true;
   const anthropic = config.providers.anthropic;
   if (!anthropic) return false;
   const modelId = anthropic.defaultModel ?? anthropic.models?.[0] ?? "claude";
-  return usableProviderFallbackTargets(config, { provider: "anthropic", modelId }) !== null;
+  return (
+    usableProviderFallbackTargets(config, {
+      provider: "anthropic",
+      modelId,
+    }) !== null
+  );
 }
