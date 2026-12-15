@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "c276a4140a56246869f341d11faa1a96046de0b2",
-  "treeSha": "f4762651001539ac28ffbc2ace79b86448e4503f",
+  "baseSha": "29dbc11eb0490eeefb8fae4f4584ddeee977b661",
+  "headSha": "34d15da1077c697b35430358d87ca9ce6616d5b3",
+  "treeSha": "1101e34657c55d21de205d55644967a8655b5093",
   "changedFiles": [
     {
       "path": "src/server/oidc-auth.ts",
@@ -47,8 +47,8 @@
       "skipped": 0
     },
     {
-      "name": "test-shard-0",
-      "command": "bun run scripts/ci-test-shard.ts 0 2",
+      "name": "oidc-and-receipt-tests",
+      "command": "bun test --isolate tests/oidc-auth.test.ts tests/server-management-auth.test.ts tests/session-identity.test.ts tests/preflight-receipt.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
