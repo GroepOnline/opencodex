@@ -1094,6 +1094,164 @@ function securityHeaders(): Record<string, string> {
   };
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function wantsHtmlResponse(req: Request): boolean {
+  const accept = req.headers.get("accept")?.toLowerCase() ?? "";
+  return accept.includes("text/html");
+}
+
+function defaultOidcErrorTitle(status: number): string {
+  if (status === 403) return "Access denied";
+  if (status >= 500) return "Sign-in temporarily unavailable";
+  return "Sign-in could not be completed";
+}
+
+function renderOidcErrorHtml(
+  status: number,
+  title: string,
+  message: string,
+): string {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
+  const safeStatus = escapeHtml(String(status));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle} — opencodex</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: light-dark(#faf9f5, #141413);
+    color: light-dark(#1b1c1a, #f2f1ed);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    background: light-dark(#ffffff, #1e1f1d);
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: light-dark(#5f5e5e, #a8a8a4);
+  }
+  .status {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    font-variant-numeric: tabular-nums;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+  p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: light-dark(#444748, #c4c7c7);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .primary {
+    background: light-dark(#000000, #f2f1ed);
+    color: light-dark(#ffffff, #141413);
+  }
+  .secondary {
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    color: light-dark(#1b1c1a, #f2f1ed);
+  }
+</style>
+</head>
+<body>
+  <main class="card" role="main">
+    <div class="eyebrow">
+      <span>opencodex</span>
+      <span class="status">HTTP ${safeStatus}</span>
+    </div>
+    <h1>${safeTitle}</h1>
+    <p>${safeMessage}</p>
+    <div class="actions">
+      <a class="primary" href="/oauth/login">Sign in again</a>
+      <a class="secondary" href="/">Back to dashboard</a>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+function oidcErrorResponse(
+  req: Request,
+  status: number,
+  message: string,
+  options?: { clearFlowCookie?: boolean; title?: string },
+): Response {
+  const isHtml = wantsHtmlResponse(req);
+  const headers = new Headers({
+    "Content-Type": isHtml
+      ? "text/html; charset=utf-8"
+      : "text/plain; charset=utf-8",
+    ...securityHeaders(),
+    ...(isHtml
+      ? {
+          "Content-Security-Policy":
+            "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+          "X-Content-Type-Options": "nosniff",
+        }
+      : {}),
+  });
+  if (options?.clearFlowCookie) {
+    headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
+  }
+  const body = isHtml
+    ? renderOidcErrorHtml(
+        status,
+        options?.title ?? defaultOidcErrorTitle(status),
+        message,
+      )
+    : message;
+  return new Response(body, { status, headers });
+}
+
 function textResponse(status: number, message: string): Response {
   return new Response(message, {
     status,
@@ -1217,12 +1375,18 @@ function requireOidcCodeFlow(
   req: Request,
   unavailableMessage: string,
 ): Response | null {
-  if (!oidcConfigured()) return textResponse(404, "OIDC is not configured");
+  if (!oidcConfigured()) {
+    return oidcErrorResponse(req, 404, "OIDC is not configured");
+  }
   if (!oidcCodeFlowConfigured()) {
-    return textResponse(503, "OIDC authorization-code flow is not configured");
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC authorization-code flow is not configured",
+    );
   }
   if (!hostAllowedForFlow(req)) {
-    return textResponse(403, unavailableMessage);
+    return oidcErrorResponse(req, 403, unavailableMessage);
   }
   return null;
 }
@@ -1237,16 +1401,21 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
   const redirectUri = oidcRedirectUri();
   const clientId = oidcClientId();
   if (!redirectUri || !clientId) {
-    return textResponse(503, "OIDC authorization-code flow is not configured");
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC authorization-code flow is not configured",
+    );
   }
   if (Bun.env.OIDC_RESOURCE?.trim() && !oidcResource()) {
-    return textResponse(503, "OIDC resource indicator is invalid");
+    return oidcErrorResponse(req, 503, "OIDC resource indicator is invalid");
   }
 
   try {
     const discovery = await loadDiscovery();
     if (!tokenEndpointAuthMode(discovery)) {
-      return textResponse(
+      return oidcErrorResponse(
+        req,
         503,
         "OIDC token endpoint authentication is not supported",
       );
@@ -1291,7 +1460,7 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
       "OIDC authorize start failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return textResponse(502, "OIDC discovery failed");
+    return oidcErrorResponse(req, 502, "OIDC discovery failed");
   }
 }
 
@@ -1357,20 +1526,20 @@ function readCallbackQuery(
   } catch {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback URL is invalid"),
+      response: oidcErrorResponse(req, 400, "OIDC callback URL is invalid"),
     };
   }
   const iss = url.searchParams.get("iss")?.trim();
   if ((iss !== undefined || requireIss) && !issuerEquals(iss, expectedIssuer)) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback issuer mismatch"),
+      response: oidcErrorResponse(req, 400, "OIDC callback issuer mismatch"),
     };
   }
   if (url.searchParams.get("error")) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC authorization was denied"),
+      response: oidcErrorResponse(req, 400, "OIDC authorization was denied"),
     };
   }
   const code = url.searchParams.get("code")?.trim();
@@ -1378,7 +1547,11 @@ function readCallbackQuery(
   if (!code || !state) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback is missing code or state"),
+      response: oidcErrorResponse(
+        req,
+        400,
+        "OIDC callback is missing code or state",
+      ),
     };
   }
   return { ok: true, code, state };
@@ -1394,7 +1567,7 @@ function consumePendingFlow(
     !pending ||
     extractOidcCookie(req, FLOW_COOKIE) !== pending.browserBinding
   ) {
-    return textResponse(400, "OIDC callback state is invalid");
+    return oidcErrorResponse(req, 400, "OIDC callback state is invalid");
   }
   pendingFlows.delete(state);
   return pending;
@@ -1479,17 +1652,12 @@ function callbackSessionRedirect(
   ]);
 }
 
-function clearFlowTextResponse(
+function clearFlowErrorResponse(
   req: Request,
   status: number,
   message: string,
 ): Response {
-  const headers = new Headers({
-    "Content-Type": "text/plain; charset=utf-8",
-    ...securityHeaders(),
-  });
-  headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
-  return new Response(message, { status, headers });
+  return oidcErrorResponse(req, status, message, { clearFlowCookie: true });
 }
 
 async function resolveCallbackGroups(
@@ -1523,13 +1691,15 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
   if (gated) return gated;
 
   const issuer = oidcIssuer();
-  if (!issuer) return textResponse(503, "OIDC issuer is not configured");
+  if (!issuer) {
+    return oidcErrorResponse(req, 503, "OIDC issuer is not configured");
+  }
 
   let discovery: OidcDiscovery;
   try {
     discovery = await loadDiscovery();
   } catch {
-    return textResponse(503, "OIDC discovery unavailable");
+    return oidcErrorResponse(req, 503, "OIDC discovery unavailable");
   }
   const requireIss =
     discovery.authorization_response_iss_parameter_supported === true;
@@ -1542,7 +1712,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
 
   const clientId = oidcClientId();
   if (!clientId) {
-    return clearFlowTextResponse(req, 503, "OIDC client id is not configured");
+    return clearFlowErrorResponse(req, 503, "OIDC client id is not configured");
   }
 
   try {
@@ -1555,7 +1725,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       isGroupCheckSkipped: true,
     });
     if (!identity) {
-      return clearFlowTextResponse(req, 401, "OIDC identity token is invalid");
+      return clearFlowErrorResponse(req, 401, "OIDC identity token is invalid");
     }
     const requiredGroups = oidcRequiredGroups();
     if (requiredGroups) {
@@ -1565,7 +1735,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
         discovery,
       );
       if (!groupsSatisfyRequirement(groups, requiredGroups)) {
-        return clearFlowTextResponse(
+        return clearFlowErrorResponse(
           req,
           403,
           "OIDC group membership required",
@@ -1579,7 +1749,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       "OIDC callback failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return clearFlowTextResponse(req, 502, "OIDC token exchange failed");
+    return clearFlowErrorResponse(req, 502, "OIDC token exchange failed");
   }
 }
 
@@ -1621,7 +1791,12 @@ export function handleOidcClientMetadata(req: Request): Response {
 
 export async function handleOidcLogout(req: Request): Promise<Response> {
   if (!hostAllowedForFlow(req)) {
-    return textResponse(403, "OIDC logout is not available on this host");
+    return oidcErrorResponse(
+      req,
+      403,
+      "OIDC logout is not available on this host",
+      { title: "Sign-out unavailable" },
+    );
   }
   const cookie = extractOidcCookie(req);
   if (cookie) deleteOidcSession(cookie);

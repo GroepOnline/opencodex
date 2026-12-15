@@ -1665,4 +1665,78 @@ describe("OIDC consumer", () => {
     expect(deniedGroup?.status).toBe(401);
     expect(getOidcSession(tok2)).toBeNull();
   });
+
+  test("returns styled HTML recovery pages for browser clients and text/plain for non-browser clients", async () => {
+    configureOidc(true);
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const htmlDenied = await handleOidcCallback(
+      new Request("http://127.0.0.1:10100/oauth/callback?error=access_denied", {
+        headers: {
+          Host: "127.0.0.1:10100",
+          Accept:
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+      }),
+    );
+    expect(htmlDenied.status).toBe(400);
+    expect(htmlDenied.headers.get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(htmlDenied.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(htmlDenied.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(htmlDenied.headers.get("Cache-Control")).toBe("no-store");
+    const deniedBody = await htmlDenied.text();
+    expect(deniedBody).toContain("<!DOCTYPE html>");
+    expect(deniedBody).toContain("OIDC authorization was denied");
+    expect(deniedBody).toContain('href="/oauth/login"');
+    expect(deniedBody).toContain("Sign in again");
+    expect(deniedBody).toContain('href="/"');
+
+    const htmlLogout = await handleOidcLogout(
+      new Request("https://untrusted.example/oauth/logout", {
+        headers: {
+          Host: "untrusted.example",
+          Accept: "text/html",
+        },
+      }),
+    );
+    expect(htmlLogout.status).toBe(403);
+    expect(htmlLogout.headers.get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(htmlLogout.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(htmlLogout.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(htmlLogout.headers.get("Cache-Control")).toBe("no-store");
+    const logoutBody = await htmlLogout.text();
+    expect(logoutBody).toContain("OIDC logout is not available on this host");
+    expect(logoutBody).toContain('href="/oauth/login"');
+    expect(logoutBody).toContain('href="/"');
+
+    const textLogout = await handleOidcLogout(
+      new Request("https://untrusted.example/oauth/logout", {
+        headers: {
+          Host: "untrusted.example",
+          Accept: "application/json",
+        },
+      }),
+    );
+    expect(textLogout.status).toBe(403);
+    expect(textLogout.headers.get("Content-Type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(await textLogout.text()).toBe(
+      "OIDC logout is not available on this host",
+    );
+  });
 });
