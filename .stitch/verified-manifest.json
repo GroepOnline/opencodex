@@ -2,28 +2,197 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "6eaa82e045a123c59c0853587cbd79b416e9c1fb",
+  "treeSha": "d2102df551187edd4f059838312a51fdf8464715",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "scripts/bench-oauth-routing.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "39435e86a758c27fc8df6dbda6aef853a826a1afb5c1d46af69028ec835ebed4",
+      "sizeBytes": 5902
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "src/availability/chain.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "fa7f2a2ba4911d40c8b8edb4ef2e4656f65c889b9a0702afd1dce837a3bc2549",
+      "sizeBytes": 3826
+    },
+    {
+      "path": "src/availability/oauth-pool.ts",
+      "status": "modified",
+      "sha256": "5d43c9f2cefa9a104e900e497c30b2ea4dc97e5f34b7608d78d65e50ecddedb1",
+      "sizeBytes": 6592
+    },
+    {
+      "path": "src/oauth/anthropic-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/cursor-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/google-antigravity-routing.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/oauth/health.ts",
+      "status": "modified",
+      "sha256": "ed32d0973b142ab5022710eb7d0fc6484ce9084553af9291cd384f7fd0ccbb51",
+      "sizeBytes": 15540
+    },
+    {
+      "path": "src/oauth/pool-registry.ts",
+      "status": "added",
+      "sha256": "f47f5cdef6b8ea7ad090fdde4117e253775bcef11d75e14a472b5ce34eab9279",
+      "sizeBytes": 31652
+    },
+    {
+      "path": "src/providers/account-runtime.ts",
+      "status": "modified",
+      "sha256": "bbfbec77fca13c044e267b56d37274b67c94d0ee15a853d742711c61c9b22b8c",
+      "sizeBytes": 6120
+    },
+    {
+      "path": "src/providers/cap-cooldown.ts",
+      "status": "modified",
+      "sha256": "abd8b08954ce8599c7b81328fe14f6734995c26cb48a941838e1805c6b914e3f",
+      "sizeBytes": 13240
+    },
+    {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "a64c2f1fba477f66dce9babb12ebf297a9440395ee3f556f4dd4bff73297227e",
+      "sizeBytes": 32376
+    },
+    {
+      "path": "src/server/responses/core.ts",
+      "status": "modified",
+      "sha256": "fb3d36837187eaa82ce31fcf263607a91bf8d7df1046adfb38ff9593be0b9d17",
+      "sizeBytes": 148193
+    },
+    {
+      "path": "tests/account-pool-management-api.test.ts",
+      "status": "modified",
+      "sha256": "6975a474a974c4cc81e933364ee3d9496a470902496f68755b3d6eea8fc70887",
+      "sizeBytes": 25662
+    },
+    {
+      "path": "tests/account-runtime.test.ts",
+      "status": "modified",
+      "sha256": "88d0e230992039118261f0dbb243ff2e347024f9355962a1c33e6d12c18c9b17",
+      "sizeBytes": 15317
+    },
+    {
+      "path": "tests/anthropic-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "8626f9033478b129d037bbbf77fac5aa317b7ebc70766d8dd8a12522169dc47b",
+      "sizeBytes": 19924
+    },
+    {
+      "path": "tests/availability.test.ts",
+      "status": "modified",
+      "sha256": "5331dac55825e1e58057e6872daf6f6c4da43dbf3e1b4e3400ddf1271e3b99ff",
+      "sizeBytes": 42241
+    },
+    {
+      "path": "tests/cursor-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "b00685f439cbaad2d5d931babd4041c207cd5a8f68bae637a4d72cb716884bab",
+      "sizeBytes": 6176
+    },
+    {
+      "path": "tests/google-antigravity-account-pool.test.ts",
+      "status": "modified",
+      "sha256": "379fcefb20c1ffe4788ee7a36f6010887d4b58b6119cdbdbd541b2b71eb02cd5",
+      "sizeBytes": 9486
+    },
+    {
+      "path": "tests/oauth-routing-store-cache.test.ts",
+      "status": "modified",
+      "sha256": "77e0921f215dfdc83268830139640608992f0cf6e9811a40aa41972814eaab8b",
+      "sizeBytes": 18944
+    },
+    {
+      "path": "tests/oauth-runtime-persistence.test.ts",
+      "status": "modified",
+      "sha256": "a2392718244a2225d490df56aee3c53b716e8043781ca163a7947eeb7bbfd515",
+      "sizeBytes": 9274
+    },
+    {
+      "path": "tests/server-cursor-pool-e2e.test.ts",
+      "status": "modified",
+      "sha256": "dedff657526643a11878a9487374a2dfad2616b6f56dac22505c2c457fe09566",
+      "sizeBytes": 10475
+    },
+    {
+      "path": "tests/server-google-antigravity-pool-e2e.test.ts",
+      "status": "modified",
+      "sha256": "11d72d546a0cda3aa0c324e48de25ca72ec83901933055b237cddfc360dd3f75",
+      "sizeBytes": 11474
+    },
+    {
+      "path": "tests/server-oauth-runtime-persistence.test.ts",
+      "status": "modified",
+      "sha256": "7645966277a6ce016bddfa0a75a7af83f34a9319ec342399ec48562b23fb27ea",
+      "sizeBytes": 3220
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "test-shard-0",
+      "command": "bun run scripts/ci-test-shard.ts 0 2",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "test-shard-1",
+      "command": "bun run scripts/ci-test-shard.ts 1 2",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-checks",
+      "command": "sh -c (cd gui && bun test tests --isolate && bun run lint:design-tokens && bun run build) && bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check && bun run src/cli/index.ts help >/dev/null && bun run doctor:gui:if-changed && bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
