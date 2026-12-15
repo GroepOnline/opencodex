@@ -437,9 +437,9 @@ export const en = {
 
   // providers
   "prov.subtitle":
-    "Configure the upstream providers opencodex routes into Codex. Log in with an account, add a provider, or edit the raw config.",
+    "Configure the upstream providers opencodex routes into Codex. Log in with an account, add a provider, or inspect the redacted config.",
   "prov.add": "Add Provider",
-  "prov.editJson": "Edit JSON",
+  "prov.editJson": "View JSON",
   "prov.accountLogin": "Account login",
   "prov.noOauth": "No OAuth providers available.",
   "prov.loggedIn": "logged in",
@@ -1355,10 +1355,14 @@ export const en = {
   "pws.defaultModelNone": "None (use provider default)",
   "pws.discardSettings": "Discard",
   "pws.jsonEditorDesc":
-    "Edit the raw provider JSON config. Changes are saved immediately.",
-  "pws.jsonEditorTitle": "JSON editor — {name}",
-  "pws.jsonRestore": "Restore",
-  "pws.jsonSave": "Save",
+    "Read-only redacted snapshot. API keys are hidden; edit providers in their Settings tab.",
+  "pws.jsonEditorTitle": "Config JSON — {name}",
+  "pws.jsonCopy": "Copy JSON",
+  "pws.jsonDownload": "Download JSON",
+  "pws.jsonCopied": "Copied redacted config JSON to clipboard.",
+  "pws.jsonCopyFailed":
+    "Could not copy to clipboard. Select and copy the JSON manually.",
+  "pws.jsonCodeAria": "Redacted configuration JSON",
   "pws.loggedInTitle": "Logged in",
   "pws.notLoggedInTitle": "Not logged in",
   "pws.note": "Note",

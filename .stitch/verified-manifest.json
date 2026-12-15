@@ -2,28 +2,130 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "1684c6a780624329f76cf86bb27543a6034d84a3",
+  "treeSha": "f978597192fd96b9d4f4557a7bc71e7859de5267",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "gui/src/components/provider-workspace/ProviderJsonEditor.tsx",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "c0b698ff1d985d28b73739a6f6dbbfc91b1cb0e6a3dc6b229f3414be0c7fb3c5",
+      "sizeBytes": 3204
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "gui/src/components/provider-workspace/ProviderOverviewDashboard.tsx",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "a197e7623dd2ddcfc8746eb70e506efba52d0044b93764f0a37762b17bee8e93",
+      "sizeBytes": 25641
+    },
+    {
+      "path": "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
+      "status": "modified",
+      "sha256": "774d0ac911aa02dc6e522511c43b1f0a790657ce42c780afcf0582d2010c137f",
+      "sizeBytes": 34101
+    },
+    {
+      "path": "gui/src/hooks/useJsonConfigEditor.ts",
+      "status": "modified",
+      "sha256": "b1c058e0fe8f40ad9e27c6990d748138db6fa1cc0cf68de4e89e1e86e295c72e",
+      "sizeBytes": 2448
+    },
+    {
+      "path": "gui/src/i18n/en.ts",
+      "status": "modified",
+      "sha256": "fc1654632803b70de45904c742b81c29e1ee7e2bcd622fba63af551cb5c4140e",
+      "sizeBytes": 118318
+    },
+    {
+      "path": "gui/src/i18n/nl.ts",
+      "status": "modified",
+      "sha256": "9ed40e247129b59050a7f1c13fac4297eb8ac42cd60f5d9f5937404d44bc0e44",
+      "sizeBytes": 53246
+    },
+    {
+      "path": "gui/src/icons.tsx",
+      "status": "modified",
+      "sha256": "3bd337ac4d8f553e0dfccada8b7b5ea125b90933032bc91c0b718226b346364f",
+      "sizeBytes": 8959
+    },
+    {
+      "path": "gui/src/pages/Providers.tsx",
+      "status": "modified",
+      "sha256": "d8fc53b5f86d8931b984e5a66e405d055d7e244bd5a3756437849915af028d28",
+      "sizeBytes": 18281
+    },
+    {
+      "path": "gui/src/pages/providers-page-modals.tsx",
+      "status": "modified",
+      "sha256": "360a5729e7b6856c85b53718727e9cd55497cba7158fcbaaa697c990949d955c",
+      "sizeBytes": 3155
+    },
+    {
+      "path": "gui/src/styles/provider-workspace-settings.css",
+      "status": "modified",
+      "sha256": "60f1ceb668cb7ed963efcc6cb294dc36dd3b45ba9d76d9871d264e27467df1f7",
+      "sizeBytes": 9844
+    },
+    {
+      "path": "gui/tests/provider-json-viewer.test.tsx",
+      "status": "added",
+      "sha256": "1d6b9e15cbd9c1bb3ac75d6def08e6be7528babf2901dca7b9ab8f53fc622d1b",
+      "sizeBytes": 9992
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun run test",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-i18n",
+      "command": "cd gui && bun run lint:i18n",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high",
       "exitCode": 0,
       "skipped": 0
     }

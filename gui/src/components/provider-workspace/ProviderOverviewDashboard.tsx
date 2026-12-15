@@ -1,7 +1,7 @@
 /**
  * ProviderOverviewDashboard — operate view: who may take the next attempt.
  */
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import { useT, useI18n } from "../../i18n/shared";
 import {
   IconAlert,
@@ -83,7 +83,8 @@ function StatusMark({ tone }: { tone: "ready" | "warn" | "cool" | "off" }) {
  * @param quotasLoading - Whether quota data is loading
  * @param onSelectProvider - Handles navigation to a provider
  * @param onRefreshQuota - Retries loading quota data for a provider
- * @param onEditConfig - Optionally opens the provider configuration editor
+ * @param onEditConfig - Optionally opens the read-only provider configuration viewer
+ * @param viewJsonButtonRef - Optional ref for restoring keyboard focus after closing the viewer
  * @returns The provider overview dashboard
  */
 export default function ProviderOverviewDashboard({
@@ -97,6 +98,7 @@ export default function ProviderOverviewDashboard({
   onSelectProvider,
   onRefreshQuota,
   onEditConfig,
+  viewJsonButtonRef,
 }: {
   sections: WorkspaceSections;
   quotaCards: Record<string, QuotaCardState>;
@@ -108,6 +110,7 @@ export default function ProviderOverviewDashboard({
   onSelectProvider: (name: string) => void;
   onRefreshQuota: (name: string) => void;
   onEditConfig?: () => void;
+  viewJsonButtonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useT();
   const { locale } = useI18n();
@@ -293,6 +296,7 @@ export default function ProviderOverviewDashboard({
         </div>
         {onEditConfig && (
           <button
+            ref={viewJsonButtonRef}
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onEditConfig}

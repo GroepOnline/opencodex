@@ -328,51 +328,81 @@
   color: var(--amber);
 }
 
-/* ── ProviderJsonEditor ────────────────────────────────────── */
+/* ── ProviderJsonEditor (read-only viewer) ─────────────────── */
 
 .pwi-json-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-group);
 }
 .pwi-json-panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 .pwi-json-panel-title {
-  font-size: var(--text-control);
+  margin: 0;
+  font-size: var(--text-subtitle);
   font-weight: var(--weight-semibold);
   color: var(--text);
+  outline: none;
+}
+.pwi-json-panel-title:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-ring);
+  border-radius: var(--radius-xs);
 }
 .pwi-json-panel-actions {
   display: flex;
-  gap: var(--space-1-5);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.pwi-json-action-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface);
 }
 .pwi-json-panel-desc {
+  margin: 0;
   font-size: var(--text-caption);
   color: var(--muted);
-  line-height: 1.4;
+  line-height: 1.5;
 }
-.pwi-json-textarea {
+.pwi-json-viewer {
   width: 100%;
-  min-height: calc(var(--space-16) * 2 + var(--space-12) + var(--space-1));
-  padding: var(--space-3);
+  max-height: min(26rem, 48vh);
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+.pwi-json-code {
+  margin: 0;
   font-family: var(--font-code);
   font-size: var(--text-label);
   line-height: 1.55;
   tab-size: 2;
   color: var(--text);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  resize: vertical;
-  transition: border-color var(--motion-fast);
-}
-.pwi-json-textarea:focus {
-  border-color: var(--accent-ring);
+  white-space: pre;
+  user-select: text;
   outline: none;
+}
+.pwi-json-code:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-ring);
+  border-radius: var(--radius-xs);
+}
+.pwi-json-msg {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-md);
 }
 
 /* ── ProviderDialogs (only if absent globally) ─────────────── */

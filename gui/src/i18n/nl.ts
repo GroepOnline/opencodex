@@ -100,9 +100,9 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "common.github": "GitHub",
   "common.save": "Bewaar",
   "prov.add": "Leverancier toevoegen",
-  "prov.editJson": "JSON bewerken",
+  "prov.editJson": "JSON bekijken",
   "prov.subtitle":
-    "Zet upstream-leveranciers klaar waar OpenCodex naartoe routeert. Log in, voeg er een toe, of bewerk de ruwe config.",
+    "Zet upstream-leveranciers klaar waar OpenCodex naartoe routeert. Log in, voeg er een toe, of bekijk de gecensureerde config.",
   "prov.accountLogin": "Account-login",
   "prov.noOauth": "Geen OAuth-leveranciers beschikbaar.",
   "prov.loggedIn": "ingelogd",
@@ -1085,4 +1085,13 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "landing.footer.aria": "Footer",
   "landing.footer.license": "MIT-licentie",
   "landing.footer.note": "Een GroepOnline-project.",
+  "pws.jsonEditorTitle": "Config JSON — {name}",
+  "pws.jsonEditorDesc":
+    "Alleen-lezen gecensureerde weergave. API-sleutels blijven verborgen; bewerk leveranciers in hun tabblad Instellingen.",
+  "pws.jsonCopy": "JSON kopiëren",
+  "pws.jsonDownload": "JSON downloaden",
+  "pws.jsonCopied": "Gecensureerde config-JSON gekopieerd naar klembord.",
+  "pws.jsonCopyFailed":
+    "Kopiëren naar klembord mislukt. Selecteer en kopieer de JSON handmatig.",
+  "pws.jsonCodeAria": "Gecensureerde configuratie-JSON",
 };
