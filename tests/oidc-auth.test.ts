@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { createSign, generateKeyPairSync } from "node:crypto";
 import {
   lstatSync,
@@ -59,6 +60,8 @@ const oidcEnvKeys = [
   "OIDC_ALLOWED_HOSTS",
   "OIDC_RESOURCE",
   "OIDC_REQUIRED_GROUPS",
+  "OIDC_REVALIDATION_CACHE_TTL_MS",
+  "OIDC_SESSION_PRUNE_INTERVAL_MS",
 ] as const;
 const previousOidc = Object.fromEntries(
   oidcEnvKeys.map((key) => [key, process.env[key]]),
@@ -815,6 +818,7 @@ describe("OIDC consumer", () => {
       ),
     ).toEqual({ email: "operator@example.test", sub: "user-1" });
     introspectActive = false;
+    resetOidcMemoryCachesForTests();
     expect(
       await verifyOidcRequest(
         new Request("http://127.0.0.1:10100/", {
@@ -991,6 +995,7 @@ describe("OIDC consumer", () => {
       client_name: "OpenCodex",
       client_uri: "https://ocx.chefgroep.online/",
       redirect_uris: ["https://ocx.chefgroep.online/oauth/callback"],
+      post_logout_redirect_uris: ["https://ocx.chefgroep.online/"],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -1112,8 +1117,9 @@ describe("OIDC consumer", () => {
     expect(identity?.email).toBe("operator@example.test");
     expect(identity?.groups).toEqual(["operator"]);
 
-    // 5. Removing group in userinfo fails closed immediately
+    // 5. Removing group in userinfo fails closed once the revalidation window expires
     userinfoGroups = ["viewer"];
+    resetOidcMemoryCachesForTests();
     await expect(verifyOidcRequest(authedReq)).resolves.toBeNull();
 
     // 6. Central revocation (401 from userinfo) fails closed immediately
@@ -1263,6 +1269,7 @@ describe("OIDC consumer", () => {
     ).toEqual({ email: "operator@example.test", sub: "user-1" });
 
     failIntrospect = true;
+    resetOidcMemoryCachesForTests();
     await expect(
       verifyOidcRequest(
         new Request("http://127.0.0.1:10100/", {
@@ -1664,5 +1671,415 @@ describe("OIDC consumer", () => {
     );
     expect(deniedGroup?.status).toBe(401);
     expect(getOidcSession(tok2)).toBeNull();
+  });
+
+  test("transient 429, 503, and timeout errors during revalidation and refresh fail closed without deleting persisted sessions", async () => {
+    configureOidc(true);
+    process.env.OIDC_REVALIDATION_CACHE_TTL_MS = "0";
+    let capturedNonce = "";
+    let introspectMode: "ok" | "429" | "503" | "timeout" = "ok";
+    let refreshMode: "ok" | "429" | "503" | "timeout" = "429";
+    let accessTokenExpiresIn = 300;
+    let refreshCount = 0;
+
+    setOidcFetchForTests(async (input, init) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        const params = new URLSearchParams(String(init?.body ?? ""));
+        if (params.get("grant_type") === "authorization_code") {
+          return Response.json({
+            id_token: signJwt(validPayload({ nonce: capturedNonce })),
+            access_token: "access-initial",
+            refresh_token: "refresh-initial",
+            expires_in: accessTokenExpiresIn,
+          });
+        }
+        if (params.get("grant_type") === "refresh_token") {
+          refreshCount += 1;
+          if (refreshMode === "429") {
+            return new Response("rate limited", { status: 429 });
+          }
+          if (refreshMode === "503") {
+            return new Response("service unavailable", { status: 503 });
+          }
+          if (refreshMode === "timeout") {
+            const abortErr = new Error("The operation was aborted");
+            abortErr.name = "AbortError";
+            throw abortErr;
+          }
+          return Response.json({
+            id_token: signJwt(validPayload()),
+            access_token: "access-refreshed",
+            refresh_token: "refresh-rotated",
+            expires_in: 300,
+          });
+        }
+      }
+      if (url === INTROSPECT) {
+        if (introspectMode === "429") {
+          return new Response("rate limited", { status: 429 });
+        }
+        if (introspectMode === "503") {
+          return new Response("service unavailable", { status: 503 });
+        }
+        if (introspectMode === "timeout") {
+          const abortErr = new Error("The operation was aborted");
+          abortErr.name = "AbortError";
+          throw abortErr;
+        }
+        return Response.json({
+          active: true,
+          sub: "user-1",
+          client_id: CLIENT_ID,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // Part 1: Transient errors during revalidation preserve the 30-day session row
+    const started1 = await startLogin("/");
+    capturedNonce = started1.nonce;
+    const cb1 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c1&state=${started1.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started1.flow } },
+      ),
+    );
+    const pair1 = cookiePair(cb1, "ocx_oidc") ?? "";
+    const tok1 = pair1.slice("ocx_oidc=".length);
+    const makeReq1 = () =>
+      new Request("http://127.0.0.1:10100/api/providers", {
+        headers: { Host: "127.0.0.1:10100", Cookie: pair1 },
+      });
+
+    for (const mode of ["429", "503", "timeout"] as const) {
+      introspectMode = mode;
+      await expect(verifyOidcRequest(makeReq1())).resolves.toBeNull();
+      const preserved = getOidcSession(tok1);
+      expect(preserved).not.toBeNull();
+      expect(preserved?.refreshToken).toBe("refresh-initial");
+    }
+
+    introspectMode = "ok";
+    await expect(verifyOidcRequest(makeReq1())).resolves.toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+    });
+
+    // Part 2: Transient errors during token refresh preserve the 30-day session row and recover
+    accessTokenExpiresIn = 1; // triggers proactive refresh immediately
+    const started2 = await startLogin("/");
+    capturedNonce = started2.nonce;
+    const cb2 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${started2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started2.flow } },
+      ),
+    );
+    const pair2 = cookiePair(cb2, "ocx_oidc") ?? "";
+    const tok2 = pair2.slice("ocx_oidc=".length);
+    const makeReq2 = () =>
+      new Request("http://127.0.0.1:10100/api/providers", {
+        headers: { Host: "127.0.0.1:10100", Cookie: pair2 },
+      });
+
+    for (const mode of ["429", "503", "timeout"] as const) {
+      refreshMode = mode;
+      await expect(verifyOidcRequest(makeReq2())).resolves.toBeNull();
+      const preserved = getOidcSession(tok2);
+      expect(preserved).not.toBeNull();
+      expect(preserved?.refreshToken).toBe("refresh-initial");
+    }
+
+    // Transient error on post-refresh introspection preserves the newly rotated tokens
+    refreshMode = "ok";
+    introspectMode = "503";
+    await expect(verifyOidcRequest(makeReq2())).resolves.toBeNull();
+    const afterPostRefresh503 = getOidcSession(tok2);
+    expect(afterPostRefresh503?.accessToken).toBe("access-refreshed");
+    expect(afterPostRefresh503?.refreshToken).toBe("refresh-rotated");
+
+    // Once IdP recovers, the next request succeeds seamlessly
+    introspectMode = "ok";
+    await expect(verifyOidcRequest(makeReq2())).resolves.toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+    });
+    expect(refreshCount).toBe(4);
+  });
+
+  test("revalidation cache reuses positive checks, caps TTL by accessTokenExpiresAt, and avoids per-request SQLite DELETEs", async () => {
+    configureOidc(true);
+    process.env.OIDC_REVALIDATION_CACHE_TTL_MS = "30000";
+    process.env.OIDC_SESSION_PRUNE_INTERVAL_MS = "60000";
+    let capturedNonce = "";
+    let introspectCalls = 0;
+    let introspectActive = true;
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-cached",
+          expires_in: 300,
+        });
+      }
+      if (url === INTROSPECT) {
+        introspectCalls += 1;
+        return Response.json({
+          active: introspectActive,
+          sub: "user-1",
+          client_id: CLIENT_ID,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=cache-code&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    const pair = cookiePair(cb, "ocx_oidc") ?? "";
+    const tok = pair.slice("ocx_oidc=".length);
+
+    // Insert an already-expired sentinel row directly into SQLite to prove lookupSession runs zero DELETEs
+    const db = new Database(oidcSessionDbPath());
+    try {
+      db.query(
+        `INSERT INTO oidc_sessions (
+          session_id_hash, identity_json, access_token_enc, refresh_token_enc,
+          access_token_expires_at, expires_at, created_at, updated_at
+        ) VALUES (?1, ?2, NULL, NULL, NULL, ?3, ?3, ?3)`,
+      ).run(
+        "expired-sentinel-hash",
+        JSON.stringify({ email: "old@example.test", sub: "old-user" }),
+        Date.now() - 10_000,
+      );
+
+      for (let i = 0; i < 5; i += 1) {
+        const id = await verifyOidcRequest(
+          new Request(`http://127.0.0.1:10100/api/providers?n=${i}`, {
+            headers: { Host: "127.0.0.1:10100", Cookie: pair },
+          }),
+        );
+        expect(id).toEqual({ email: "operator@example.test", sub: "user-1" });
+      }
+      expect(introspectCalls).toBe(1);
+
+      const sentinel = db
+        .query(
+          "SELECT session_id_hash FROM oidc_sessions WHERE session_id_hash = ?1",
+        )
+        .get("expired-sentinel-hash");
+      expect(sentinel).not.toBeNull();
+    } finally {
+      db.close();
+    }
+
+    // Permanent rejection (active: false) after cache expiry deletes session row and evicts cache
+    introspectActive = false;
+    resetOidcMemoryCachesForTests();
+    await expect(
+      verifyOidcRequest(
+        new Request("http://127.0.0.1:10100/api/providers", {
+          headers: { Host: "127.0.0.1:10100", Cookie: pair },
+        }),
+      ),
+    ).resolves.toBeNull();
+    expect(getOidcSession(tok)).toBeNull();
+
+    // Cache TTL is capped by accessTokenExpiresAt even when configured TTL is much longer
+    introspectActive = true;
+    introspectCalls = 0;
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-short-lived",
+          expires_in: 0.25,
+        });
+      }
+      if (url === INTROSPECT) {
+        introspectCalls += 1;
+        return Response.json({
+          active: true,
+          sub: "user-1",
+          client_id: CLIENT_ID,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const shortStart = await startLogin("/");
+    capturedNonce = shortStart.nonce;
+    const shortCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=short-code&state=${shortStart.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: shortStart.flow } },
+      ),
+    );
+    const shortPair = cookiePair(shortCb, "ocx_oidc") ?? "";
+    const shortReq = () =>
+      new Request("http://127.0.0.1:10100/api/providers", {
+        headers: { Host: "127.0.0.1:10100", Cookie: shortPair },
+      });
+
+    await expect(verifyOidcRequest(shortReq())).resolves.toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+    });
+    expect(introspectCalls).toBe(1);
+
+    // Wait past accessTokenExpiresAt (250ms) while well within OIDC_REVALIDATION_CACHE_TTL_MS (30s)
+    await new Promise((r) => setTimeout(r, 300));
+    await expect(verifyOidcRequest(shortReq())).resolves.toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+    });
+    expect(introspectCalls).toBe(2);
+  });
+
+  test("periodic session pruning deletes expired rows after the throttle interval without running on every request", async () => {
+    configureOidc(true);
+    process.env.OIDC_REVALIDATION_CACHE_TTL_MS = "30000";
+    process.env.OIDC_SESSION_PRUNE_INTERVAL_MS = "300";
+    let capturedNonce = "";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-prune",
+          expires_in: 300,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=prune-code&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    const pair = cookiePair(cb, "ocx_oidc") ?? "";
+
+    const db = new Database(oidcSessionDbPath());
+    try {
+      const insertExpired = (hash: string) => {
+        db.query(
+          `INSERT INTO oidc_sessions (
+            session_id_hash, identity_json, access_token_enc, refresh_token_enc,
+            access_token_expires_at, expires_at, created_at, updated_at
+          ) VALUES (?1, ?2, NULL, NULL, NULL, ?3, ?3, ?3)`,
+        ).run(
+          hash,
+          JSON.stringify({ email: "old@example.test", sub: "old-user" }),
+          Date.now() - 10_000,
+        );
+      };
+      const rowExists = (hash: string) =>
+        db
+          .query(
+            "SELECT session_id_hash FROM oidc_sessions WHERE session_id_hash = ?1",
+          )
+          .get(hash) !== null;
+
+      insertExpired("expired-row-1");
+      // Immediate request within throttle interval must NOT delete expired rows
+      await expect(
+        verifyOidcRequest(
+          new Request("http://127.0.0.1:10100/api/providers", {
+            headers: { Host: "127.0.0.1:10100", Cookie: pair },
+          }),
+        ),
+      ).resolves.toEqual({ email: "operator@example.test", sub: "user-1" });
+      expect(rowExists("expired-row-1")).toBe(true);
+
+      // After throttle interval elapses, lookup triggers periodic pruning
+      await new Promise((r) => setTimeout(r, 350));
+      await expect(
+        verifyOidcRequest(
+          new Request("http://127.0.0.1:10100/api/providers", {
+            headers: { Host: "127.0.0.1:10100", Cookie: pair },
+          }),
+        ),
+      ).resolves.toEqual({ email: "operator@example.test", sub: "user-1" });
+      expect(rowExists("expired-row-1")).toBe(false);
+
+      // Next request immediately after pruning is throttled again
+      insertExpired("expired-row-2");
+      await expect(
+        verifyOidcRequest(
+          new Request("http://127.0.0.1:10100/api/providers", {
+            headers: { Host: "127.0.0.1:10100", Cookie: pair },
+          }),
+        ),
+      ).resolves.toEqual({ email: "operator@example.test", sub: "user-1" });
+      expect(rowExists("expired-row-2")).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("GET /oauth/client.json post_logout_redirect_uris matches handleOidcLogout post_logout_redirect_uri", async () => {
+    process.env.OIDC_ISSUER = ISSUER;
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_REDIRECT_URI =
+      "https://ocx.chefgroep.online/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+    mockOidcNetwork();
+
+    const metadataRes = handleOidcClientMetadata(
+      new Request("https://ocx.chefgroep.online/oauth/client.json", {
+        headers: { Host: "ocx.chefgroep.online" },
+      }),
+    );
+    expect(metadataRes.status).toBe(200);
+    const metadata = (await metadataRes.json()) as {
+      post_logout_redirect_uris?: string[];
+    };
+    expect(metadata.post_logout_redirect_uris).toEqual([
+      "https://ocx.chefgroep.online/",
+    ]);
+
+    const logoutRes = await handleOidcLogout(
+      new Request("https://ocx.chefgroep.online/oauth/logout", {
+        headers: { Host: "ocx.chefgroep.online" },
+      }),
+    );
+    expect(logoutRes.status).toBe(302);
+    const logoutLocation = new URL(logoutRes.headers.get("Location") ?? "");
+    const postLogoutUri = logoutLocation.searchParams.get(
+      "post_logout_redirect_uri",
+    );
+    expect(postLogoutUri).toBe("https://ocx.chefgroep.online/");
+    expect(metadata.post_logout_redirect_uris).toContain(postLogoutUri ?? "");
   });
 });

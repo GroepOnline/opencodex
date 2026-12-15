@@ -2,28 +2,107 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "c276a4140a56246869f341d11faa1a96046de0b2",
+  "treeSha": "f4762651001539ac28ffbc2ace79b86448e4503f",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "4c9c6f05bfd81a8819853dac16f4f5495e6fec3d27e5d72c93ef8c74332e1d80",
+      "sizeBytes": 54179
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "c1df90275a86f37ff42e999116d33ddc06e4956e1cb5182baad7959f955dc63d",
+      "sizeBytes": 74476
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "bun x prettier --ignore-unknown --check src/server/oidc-auth.ts tests/oidc-auth.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "test-shard-0",
+      "command": "bun run scripts/ci-test-shard.ts 0 2",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "test-shard-1",
+      "command": "bun run scripts/ci-test-shard.ts 1 2",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "sh -c cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "sh -c cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "sh -c cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "sh -c bun run src/cli/index.ts help >/dev/null",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "sh -c bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
