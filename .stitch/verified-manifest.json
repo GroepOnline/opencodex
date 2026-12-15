@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "4e076b88ca12f429675dc9bdcb47d5cf36fa64c3",
-  "headSha": "a46e25f2fbbb6cadda1fa8a452b8c4ee704ce3bb",
-  "treeSha": "3d0aece1ab39832da7649cfca78175c48affeb72",
+  "headSha": "50c178a1b8c25b763341cbb12216802910ce4fe7",
+  "treeSha": "abbfcb02f31e2aac0ee429de7573deaa89d4a2c7",
   "changedFiles": [
     {
       "path": "RELEASE_PROCESS.md",
@@ -15,8 +15,8 @@
     {
       "path": "scripts/release-pr.ts",
       "status": "modified",
-      "sha256": "d08497ec1e004f9023a858c54fc617460435a8cb34d3eaf676fe7645f6aa879f",
-      "sizeBytes": 12818
+      "sha256": "fc53d5fcf16511add21b9d9da5be9b2064ca6b83d0004f6f3834354579534317",
+      "sizeBytes": 12978
     },
     {
       "path": "structure/06_docs-and-release.md",
@@ -27,8 +27,8 @@
     {
       "path": "tests/release-helper.test.ts",
       "status": "modified",
-      "sha256": "836e25b6d38709ec6d65aff1530bc2db7daa13f9d25de91a78495a28d93d7d54",
-      "sizeBytes": 33009
+      "sha256": "7b789933470f4264ddb1743c7c5267147acefd227e33c621f6c3cc87dcc0c1b6",
+      "sizeBytes": 34238
     },
     {
       "path": "tests/release-pr.test.ts",

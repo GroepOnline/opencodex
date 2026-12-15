@@ -262,12 +262,15 @@ export async function landReleasePullRequest({
       encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +
       "&base=main&per_page=100",
   );
-  if (!Array.isArray(listed) || listed.length > 1) {
+  const matchingOpenPulls = Array.isArray(listed)
+    ? listed.filter((candidate) => candidate.state === "open")
+    : listed;
+  if (!Array.isArray(matchingOpenPulls) || matchingOpenPulls.length > 1) {
     throw new Error(
       "Ambiguous existing release pull requests; refusing automatic selection",
     );
   }
-  let pr = listed[0];
+  let pr = matchingOpenPulls[0];
   if (!pr) {
     pr = await api<ReleasePullRequest>(pullsPath, "POST", {
       title: "release: v" + version,
