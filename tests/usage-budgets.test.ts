@@ -20,6 +20,10 @@ import { configuredAdminToken } from "../src/lib/admin-secrets";
 import { startServer } from "../src/server/index";
 import { drainAndShutdown } from "../src/server/lifecycle";
 import {
+  clearRequestLogsForTests,
+  getRequestLogEntries,
+} from "../src/server/request-log";
+import {
   BudgetTracker,
   ensureBudgetUsageObserver,
   resetBudgetTracker,
@@ -591,6 +595,763 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       expect(putJson.config.hasWebhookSecret).toBe(true);
     } finally {
       await drainAndShutdown(server, 1_000);
+    }
+  });
+
+  it("enforces HTTP 429 on non-chat billable routes and live sideband upgrades in block mode", async () => {
+    const cfg = getDefaultConfig();
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "block",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-nonchat",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+
+    try {
+      const assertBudgetBlocked = async (res: Response) => {
+        expect(res.status).toBe(429);
+        expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
+        const body = (await res.json()) as {
+          error?: {
+            type?: string;
+            code?: string;
+            budget_type?: string;
+            threshold?: number;
+            actual?: number;
+          };
+        };
+        expect(body.error?.type).toBe("rate_limit_error");
+        expect(body.error?.code).toBe("budget_exceeded");
+        expect(body.error?.budget_type).toBe("token-daily");
+        expect(body.error?.threshold).toBe(1_000);
+        expect(body.error?.actual).toBe(1_200);
+      };
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/images/generations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "a cat" }),
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/images/edits`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "edit cat" }),
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/alpha/search`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: "opencodex" }),
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/live`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sdp: "v=0" }),
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/realtime/calls`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sdp: "v=0" }),
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/live/rtc_budget_upgrade`, {
+          method: "GET",
+          headers: {
+            Upgrade: "websocket",
+            Connection: "Upgrade",
+          },
+        }),
+      );
+
+      await assertBudgetBlocked(
+        await fetch(`${baseUrl}/v1/realtime?call_id=rtc_budget_upgrade`, {
+          method: "GET",
+          headers: {
+            Upgrade: "websocket",
+            Connection: "Upgrade",
+          },
+        }),
+      );
+
+      // Non-billable health and model discovery routes stay reachable.
+      const healthz = await fetch(`${baseUrl}/healthz`);
+      expect(healthz.status).toBe(200);
+      const models = await fetch(`${baseUrl}/v1/models`);
+      expect(models.status).toBe(200);
+    } finally {
+      await drainAndShutdown(server, 1_000);
+    }
+  });
+
+  it("does not consume request-rate budget when budget enforcement rejects data-plane routes", async () => {
+    const cfg = getDefaultConfig();
+    cfg.rateLimit = {
+      enabled: true,
+      loopbackBypass: false,
+      surfaces: {
+        images: { requestsPerMinute: 1, burst: 1 },
+        "responses-http": { requestsPerMinute: 1, burst: 1 },
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "block",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-rate-order",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const postImage = () =>
+      fetch(`${baseUrl}/v1/images/generations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "a cat" }),
+      });
+    const postResponse = () =>
+      fetch(`${baseUrl}/v1/responses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+
+    try {
+      for (const postDataPlaneRequest of [postImage, postResponse]) {
+        const blocked = await postDataPlaneRequest();
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers.get("Access-Control-Allow-Origin")).toBeTruthy();
+        const blockedBody = (await blocked.json()) as {
+          error?: { code?: string; budget_type?: string };
+        };
+        expect(blockedBody.error?.code).toBe("budget_exceeded");
+        expect(blockedBody.error?.budget_type).toBe("token-daily");
+      }
+
+      const alertPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+        },
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "alert",
+          alertActions: ["log"],
+        }),
+      });
+      expect(alertPut.status).toBe(200);
+
+      for (const postDataPlaneRequest of [postImage, postResponse]) {
+        const admitted = await postDataPlaneRequest();
+        expect(admitted.status).not.toBe(429);
+      }
+    } finally {
+      await drainAndShutdown(server, 1_000);
+    }
+  });
+
+  it("enforces budget caps per turn on open /v1/responses WebSockets and recovers in alert mode", async () => {
+    clearRequestLogsForTests();
+    let upstreamHits = 0;
+    const upstream = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url);
+        if (req.method === "POST" && url.pathname === "/v1/responses") {
+          upstreamHits += 1;
+          const sse = [
+            'event: response.created\ndata: {"type":"response.created","sequence_number":0,"response":{"id":"resp_ok","status":"in_progress"}}\n\n',
+            'event: response.completed\ndata: {"type":"response.completed","sequence_number":1,"response":{"id":"resp_ok","status":"completed","output":[]}}\n\n',
+          ].join("");
+          return new Response(sse, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    });
+
+    const cfg = getDefaultConfig();
+    cfg.websockets = true;
+    cfg.defaultProvider = "openai-budget-test";
+    cfg.providers = {
+      "openai-budget-test": {
+        adapter: "openai-responses",
+        baseUrl: `${upstream.url.origin}/v1`,
+        apiKey: "sk-test-budget",
+        allowPrivateNetwork: true,
+        models: ["gpt-4o"],
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "alert",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-ws",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const mgmtHeaders = (extra?: Record<string, string>) => ({
+      ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+      ...extra,
+    });
+
+    let ws: WebSocket | undefined;
+    try {
+      const wsUrl = new URL("/v1/responses", server.url);
+      wsUrl.protocol = "ws:";
+      ws = new WebSocket(wsUrl.toString());
+
+      const received: Record<string, unknown>[] = [];
+      const waiters: (() => void)[] = [];
+      const notify = () => {
+        while (waiters.length > 0) waiters.shift()?.();
+      };
+      const nextFrame = async (): Promise<Record<string, unknown>> => {
+        if (received.length > 0) return received.shift()!;
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("timed out waiting for WS frame")),
+            5_000,
+          );
+          waiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        return received.shift()!;
+      };
+
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("timed out opening /v1/responses WS")),
+          5_000,
+        );
+        ws!.addEventListener("open", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        ws!.addEventListener("message", (event) => {
+          received.push(
+            JSON.parse(String(event.data)) as Record<string, unknown>,
+          );
+          notify();
+        });
+        ws!.addEventListener("error", () => {
+          clearTimeout(timer);
+          reject(new Error("WS open error"));
+        });
+      });
+
+      // Switch to block mode while the WebSocket stays open.
+      const blockPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "block",
+          alertActions: ["log"],
+        }),
+      });
+      expect(blockPut.status).toBe(200);
+
+      // Warmup frames (generate: false) stay non-billable even in block mode.
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-4o",
+          generate: false,
+        }),
+      );
+      const warmupCreated = await nextFrame();
+      const warmupCompleted = await nextFrame();
+      expect(warmupCreated.type).toBe("response.created");
+      expect(warmupCompleted.type).toBe("response.completed");
+      expect(upstreamHits).toBe(0);
+
+      // Billable response.create turn is rejected with structured 429 error frame while socket stays open.
+      clearRequestLogsForTests();
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-4o",
+          input: "hello",
+        }),
+      );
+      const errFrame = (await nextFrame()) as {
+        type?: string;
+        status?: number;
+        error?: {
+          type?: string;
+          code?: string;
+          budget_type?: string;
+          threshold?: number;
+          actual?: number;
+        };
+        headers?: Record<string, string>;
+      };
+      expect(errFrame.type).toBe("error");
+      expect(errFrame.status).toBe(429);
+      expect(errFrame.error?.type).toBe("rate_limit_error");
+      expect(errFrame.error?.code).toBe("budget_exceeded");
+      expect(errFrame.error?.budget_type).toBe("token-daily");
+      expect(errFrame.error?.threshold).toBe(1_000);
+      expect(errFrame.error?.actual).toBe(1_200);
+      expect(Number(errFrame.headers?.["retry-after"])).toBeGreaterThan(0);
+      expect(upstreamHits).toBe(0);
+      expect(ws.readyState).toBe(WebSocket.OPEN);
+
+      const blockedLog = getRequestLogEntries().at(-1);
+      expect(blockedLog?.status).toBe(429);
+      expect(blockedLog?.model).toBe("gpt-4o");
+
+      // Switch back to alert mode and verify the same open socket recovers.
+      const alertPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "alert",
+          alertActions: ["log"],
+        }),
+      });
+      expect(alertPut.status).toBe(200);
+
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "openai-budget-test/gpt-4o",
+          input: "recovered",
+        }),
+      );
+      const created = await nextFrame();
+      expect(created).toMatchObject({ type: "response.created" });
+      const completed = await nextFrame();
+      expect(completed.type).toBe("response.completed");
+      expect(upstreamHits).toBe(1);
+    } finally {
+      ws?.close();
+      await drainAndShutdown(server, 1_000);
+      await upstream.stop(true);
+    }
+  });
+
+  it("does not cancel an in-flight WebSocket turn when budget rejects its replacement", async () => {
+    let upstreamHits = 0;
+    let releaseFirstResponse: (() => void) | undefined;
+    const upstream = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url);
+        if (req.method === "POST" && url.pathname === "/v1/responses") {
+          upstreamHits += 1;
+          const stream = new ReadableStream<string>({
+            start(controller) {
+              controller.enqueue(
+                'event: response.created\ndata: {"type":"response.created","sequence_number":0,"response":{"id":"resp_first","status":"in_progress"}}\n\n',
+              );
+              releaseFirstResponse = () => {
+                controller.enqueue(
+                  'event: response.completed\ndata: {"type":"response.completed","sequence_number":1,"response":{"id":"resp_first","status":"completed","output":[]}}\n\n',
+                );
+                controller.close();
+              };
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    });
+
+    const cfg = getDefaultConfig();
+    cfg.websockets = true;
+    cfg.defaultProvider = "openai-budget-test";
+    cfg.providers = {
+      "openai-budget-test": {
+        adapter: "openai-responses",
+        baseUrl: `${upstream.url.origin}/v1`,
+        apiKey: "sk-test-budget",
+        allowPrivateNetwork: true,
+        models: ["gpt-4o"],
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "alert",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-ws-replacement",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const mgmtHeaders = (extra?: Record<string, string>) => ({
+      ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+      ...extra,
+    });
+
+    let ws: WebSocket | undefined;
+    try {
+      const wsUrl = new URL("/v1/responses", server.url);
+      wsUrl.protocol = "ws:";
+      ws = new WebSocket(wsUrl.toString());
+
+      const received: Record<string, unknown>[] = [];
+      const waiters: (() => void)[] = [];
+      const notify = () => {
+        while (waiters.length > 0) waiters.shift()?.();
+      };
+      const nextFrame = async (): Promise<Record<string, unknown>> => {
+        if (received.length > 0) return received.shift()!;
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("timed out waiting for WS frame")),
+            5_000,
+          );
+          waiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        return received.shift()!;
+      };
+      const nextFrameMatching = async (
+        predicate: (frame: Record<string, unknown>) => boolean,
+      ): Promise<Record<string, unknown>> => {
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+          const frame = await nextFrame();
+          if (predicate(frame)) return frame;
+        }
+        throw new Error("timed out waiting for matching WS frame");
+      };
+
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("timed out opening /v1/responses WS")),
+          5_000,
+        );
+        ws!.addEventListener("open", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        ws!.addEventListener("message", (event) => {
+          received.push(
+            JSON.parse(String(event.data)) as Record<string, unknown>,
+          );
+          notify();
+        });
+        ws!.addEventListener("error", () => {
+          clearTimeout(timer);
+          reject(new Error("WS open error"));
+        });
+      });
+
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "openai-budget-test/gpt-4o",
+          input: "first",
+        }),
+      );
+      const firstCreated = await nextFrameMatching(
+        (frame) => frame.type === "response.created",
+      );
+      expect(firstCreated.type).toBe("response.created");
+      expect(upstreamHits).toBe(1);
+
+      const blockPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "block",
+          alertActions: ["log"],
+        }),
+      });
+      expect(blockPut.status).toBe(200);
+
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-4o",
+          input: "budget-rejected replacement",
+        }),
+      );
+      const budgetError = (await nextFrameMatching((frame) => {
+        const error = frame.error as { code?: string } | undefined;
+        return frame.type === "error" && error?.code === "budget_exceeded";
+      })) as { status?: number };
+      expect(budgetError.status).toBe(429);
+
+      let releaseError: unknown;
+      try {
+        releaseFirstResponse?.();
+      } catch (error) {
+        releaseError = error;
+      }
+      expect(releaseError).toBeUndefined();
+      const firstCompleted = await nextFrameMatching(
+        (frame) => frame.type === "response.completed",
+      );
+      expect(firstCompleted.type).toBe("response.completed");
+      expect(upstreamHits).toBe(1);
+    } finally {
+      ws?.close();
+      await drainAndShutdown(server, 1_000);
+      await upstream.stop(true);
+    }
+  });
+
+  it("closes active live sideband WebSockets with 1008 budget_exceeded and recovers in alert mode", async () => {
+    const upstreamMessages: string[] = [];
+    const upstream = Bun.serve({
+      port: 0,
+      fetch(req, srv) {
+        if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
+          if (srv.upgrade(req, { data: {} })) {
+            return undefined as unknown as Response;
+          }
+          return new Response("upgrade failed", { status: 500 });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+      websocket: {
+        message(ws, message) {
+          const text =
+            typeof message === "string" ? message : message.toString();
+          upstreamMessages.push(text);
+          ws.send(`echo:${text}`);
+        },
+      },
+    });
+
+    const cfg = getDefaultConfig();
+    cfg.defaultProvider = "openai-apikey";
+    cfg.providers = {
+      "openai-apikey": {
+        adapter: "openai-responses",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "sk-test-live-budget",
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "alert",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-sideband",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const RealWebSocket = globalThis.WebSocket;
+    const upstreamPort = upstream.port;
+    globalThis.WebSocket = class extends RealWebSocket {
+      constructor(
+        url: string | URL,
+        protocols?: string | string[] | Record<string, unknown>,
+      ) {
+        const parsed = new URL(String(url));
+        const target =
+          parsed.hostname === "api.openai.com" &&
+          parsed.pathname.startsWith("/v1/live/")
+            ? `ws://127.0.0.1:${upstreamPort}${parsed.pathname}${parsed.search}`
+            : String(url);
+        super(target, protocols as string[]);
+      }
+    } as typeof WebSocket;
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const mgmtHeaders = (extra?: Record<string, string>) => ({
+      ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+      ...extra,
+    });
+
+    try {
+      const wsUrl = new URL("/v1/live/rtc_budget_active", server.url);
+      wsUrl.protocol = "ws:";
+      const client = new RealWebSocket(wsUrl.toString());
+
+      // In alert mode, active sideband relay forwards frames normally.
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("sideband echo timeout")),
+          5_000,
+        );
+        client.addEventListener("open", () => {
+          client.send("ping-allowed");
+        });
+        const onMsg = (event: MessageEvent) => {
+          if (String(event.data) === "echo:ping-allowed") {
+            clearTimeout(timer);
+            client.removeEventListener("message", onMsg);
+            resolve();
+          }
+        };
+        client.addEventListener("message", onMsg);
+        client.addEventListener("error", () => {
+          clearTimeout(timer);
+          reject(new Error("sideband client error"));
+        });
+      });
+
+      // Switch to block mode while the sideband socket is open.
+      const blockPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "block",
+          alertActions: ["log"],
+        }),
+      });
+      expect(blockPut.status).toBe(200);
+
+      // Sending a frame in block mode closes the socket with 1008 budget_exceeded without forwarding.
+      const closeEvent = await new Promise<{ code: number; reason: string }>(
+        (resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("sideband close timeout")),
+            5_000,
+          );
+          client.addEventListener("close", (event) => {
+            clearTimeout(timer);
+            resolve({ code: event.code, reason: event.reason });
+          });
+          client.send("ping-blocked");
+        },
+      );
+      expect(closeEvent.code).toBe(1008);
+      expect(closeEvent.reason).toBe("budget_exceeded");
+      expect(upstreamMessages).toEqual(["ping-allowed"]);
+
+      // Switching back to alert mode allows new sideband connections again.
+      const alertPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "alert",
+          alertActions: ["log"],
+        }),
+      });
+      expect(alertPut.status).toBe(200);
+
+      const recoveredUrl = new URL("/v1/live/rtc_budget_recovered", server.url);
+      recoveredUrl.protocol = "ws:";
+      const recoveredClient = new RealWebSocket(recoveredUrl.toString());
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("sideband recovery timeout")),
+            5_000,
+          );
+          recoveredClient.addEventListener("open", () => {
+            recoveredClient.send("ping-recovered");
+          });
+          recoveredClient.addEventListener("message", (event) => {
+            if (String(event.data) === "echo:ping-recovered") {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+          recoveredClient.addEventListener("error", () => {
+            clearTimeout(timer);
+            reject(new Error("sideband recovery error"));
+          });
+        });
+      } finally {
+        recoveredClient.close();
+      }
+    } finally {
+      globalThis.WebSocket = RealWebSocket;
+      await drainAndShutdown(server, 1_000);
+      await upstream.stop(true);
     }
   });
 });
