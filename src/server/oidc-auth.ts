@@ -26,6 +26,7 @@ import {
   hashOidcSessionToken,
   pruneOidcSessions,
   putOidcSession,
+  setOidcSessionDeleteListener,
   updateOidcSessionTokens,
   type StoredOidcSession,
 } from "./oidc-session-store";
@@ -71,6 +72,11 @@ type PendingFlow = {
 
 type OidcSessionRecord = StoredOidcSession;
 
+type SessionValidationCacheEntry = {
+  identity: OidcIdentity;
+  validUntil: number;
+};
+
 const JWKS_TTL_MS = 60 * 60_000;
 const DISCOVERY_TTL_MS = 60 * 60_000;
 const FETCH_TIMEOUT_MS = 3_000;
@@ -80,6 +86,8 @@ const SESSION_LIMIT = 128;
 const SESSION_TTL_CAP_MS = 60 * 60_000;
 const REFRESH_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
+const DEFAULT_SESSION_REVALIDATE_TTL_MS = 15_000;
+const OIDC_SESSION_PRUNE_INTERVAL_MS = 60_000;
 const SECRET_FILE_MAX_BYTES = 4_096;
 const OIDC_COOKIE = "ocx_oidc";
 const FLOW_COOKIE = "ocx_oidc_flow";
@@ -89,6 +97,15 @@ let jwksCache: JwksCache | null = null;
 let discoveryCache: DiscoveryCache | null = null;
 const pendingFlows = new Map<string, PendingFlow>();
 const inFlightRefreshes = new Map<string, Promise<OidcSessionRecord | null>>();
+const sessionValidationCache = new Map<string, SessionValidationCacheEntry>();
+const inFlightValidations = new Map<string, Promise<boolean>>();
+
+function evictSessionValidation(key: string): void {
+  sessionValidationCache.delete(key);
+  inFlightValidations.delete(key);
+}
+
+setOidcSessionDeleteListener(evictSessionValidation);
 
 type FetchFn = (
   input: RequestInfo | URL,
@@ -104,6 +121,8 @@ export function resetOidcStateForTests(): void {
   discoveryCache = null;
   pendingFlows.clear();
   inFlightRefreshes.clear();
+  sessionValidationCache.clear();
+  inFlightValidations.clear();
   clearOidcSessionStore();
   fetchOverrideForTests = null;
   verifyOverrideForTests = null;
@@ -115,6 +134,8 @@ export function resetOidcMemoryCachesForTests(): void {
   discoveryCache = null;
   pendingFlows.clear();
   inFlightRefreshes.clear();
+  sessionValidationCache.clear();
+  inFlightValidations.clear();
   closeOidcSessionStore();
 }
 
@@ -250,6 +271,14 @@ export function isOidcTrustedHost(hostname: string | undefined): boolean {
   return oidcTrustedHosts().has(
     hostname.trim().toLowerCase().replace(/\.$/, ""),
   );
+}
+
+export function oidcSessionRevalidateTtlMs(): number {
+  const raw = Bun.env.OIDC_SESSION_REVALIDATE_TTL_MS?.trim();
+  if (!raw) return DEFAULT_SESSION_REVALIDATE_TTL_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.floor(parsed);
 }
 
 export function oidcCodeFlowConfigured(): boolean {
@@ -803,24 +832,34 @@ async function sessionStillActive(
   const secret = readClientSecret();
   const clientId = oidcClientId();
   if (discovery.introspection_endpoint && secret && clientId) {
-    const active = await introspectAccessToken(
-      discovery.introspection_endpoint,
-      clientId,
-      secret,
-      session.accessToken,
-      session.identity.sub,
-    );
-    if (!active) return false;
-    if (requiredGroups === null) return true;
+    if (requiredGroups === null) {
+      return introspectAccessToken(
+        discovery.introspection_endpoint,
+        clientId,
+        secret,
+        session.accessToken,
+        session.identity.sub,
+      );
+    }
     // Introspection alone does not revalidate OIDC_REQUIRED_GROUPS; require
     // userinfo revalidation fail-closed when group enforcement is active.
     if (!discovery.userinfo_endpoint) return false;
-    return verifyUserinfoSession(
-      discovery.userinfo_endpoint,
-      session.accessToken,
-      session.identity.sub,
-      requiredGroups,
-    );
+    const [active, userinfoOk] = await Promise.all([
+      introspectAccessToken(
+        discovery.introspection_endpoint,
+        clientId,
+        secret,
+        session.accessToken,
+        session.identity.sub,
+      ),
+      verifyUserinfoSession(
+        discovery.userinfo_endpoint,
+        session.accessToken,
+        session.identity.sub,
+        requiredGroups,
+      ),
+    ]);
+    return active && userinfoOk;
   }
   if (discovery.userinfo_endpoint) {
     return verifyUserinfoSession(
@@ -1007,11 +1046,83 @@ async function performSessionRefresh(
   return updated;
 }
 
+function computeRevalidationExpiry(
+  session: OidcSessionRecord,
+  now: number,
+  ttlMs: number,
+): number {
+  let validUntil = Math.min(now + ttlMs, session.expiresAt);
+  if (typeof session.accessTokenExpiresAt === "number") {
+    validUntil = Math.min(
+      validUntil,
+      session.accessTokenExpiresAt - ACCESS_TOKEN_REFRESH_SKEW_MS,
+    );
+  }
+  return validUntil;
+}
+
+function cacheSessionValidation(
+  key: string,
+  session: OidcSessionRecord,
+  now: number,
+): void {
+  const ttlMs = oidcSessionRevalidateTtlMs();
+  if (ttlMs <= 0) return;
+  const validUntil = computeRevalidationExpiry(session, now, ttlMs);
+  if (validUntil <= now) return;
+
+  sessionValidationCache.delete(key);
+  if (sessionValidationCache.size >= SESSION_LIMIT) {
+    for (const [entryKey, entry] of sessionValidationCache) {
+      if (entry.validUntil <= now) sessionValidationCache.delete(entryKey);
+    }
+    if (sessionValidationCache.size >= SESSION_LIMIT) {
+      const oldest = sessionValidationCache.keys().next().value;
+      if (oldest !== undefined) sessionValidationCache.delete(oldest);
+    }
+  }
+  sessionValidationCache.set(key, {
+    identity: session.identity,
+    validUntil,
+  });
+}
+
+function validateSessionSingleFlight(
+  key: string,
+  session: OidcSessionRecord,
+  now: number,
+): Promise<boolean> {
+  const existing = inFlightValidations.get(key);
+  if (existing) return existing;
+
+  const task = sessionStillActive(session)
+    .then((active) => {
+      if (active && inFlightValidations.get(key) === task) {
+        cacheSessionValidation(key, session, now);
+      } else if (!active) {
+        sessionValidationCache.delete(key);
+      }
+      return active;
+    })
+    .catch(() => {
+      sessionValidationCache.delete(key);
+      return false;
+    })
+    .finally(() => {
+      if (inFlightValidations.get(key) === task) {
+        inFlightValidations.delete(key);
+      }
+    });
+  inFlightValidations.set(key, task);
+  return task;
+}
+
 function refreshSessionSingleFlight(
   token: string,
   now: number,
 ): Promise<OidcSessionRecord | null> {
   const key = hashOidcSessionToken(token);
+  evictSessionValidation(key);
   const existing = inFlightRefreshes.get(key);
   if (existing) return existing;
 
@@ -1038,7 +1149,16 @@ async function lookupSession(
     return refreshed && refreshed.expiresAt > now ? refreshed.identity : null;
   }
 
-  pruneOidcSessions(now);
+  const ttlMs = oidcSessionRevalidateTtlMs();
+  if (ttlMs > 0) {
+    const cached = sessionValidationCache.get(key);
+    if (cached) {
+      if (cached.validUntil > now) return cached.identity;
+      sessionValidationCache.delete(key);
+    }
+  }
+
+  pruneOidcSessions(now, OIDC_SESSION_PRUNE_INTERVAL_MS);
   const session = getOidcSession(token, now);
   if (!session || session.expiresAt <= now) {
     if (session) deleteOidcSession(token);
@@ -1053,7 +1173,7 @@ async function lookupSession(
     return refreshed?.identity ?? null;
   }
 
-  if (await sessionStillActive(session)) {
+  if (await validateSessionSingleFlight(key, session, now)) {
     return session.identity;
   }
 

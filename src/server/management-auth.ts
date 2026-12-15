@@ -34,6 +34,7 @@ import {
   oidcBrowserSessionPresent,
   oidcConfigured,
   verifyOidcRequest,
+  type OidcIdentity,
 } from "./oidc-auth";
 
 const GUI_SESSION_TTL_MS = 5 * 60_000;
@@ -308,10 +309,15 @@ function oidcSessionExpiredResponse(): Response {
   );
 }
 
+export interface ManagementAuthContext {
+  oidcIdentity?: OidcIdentity | null;
+}
+
 export async function requireManagementAuth(
   req: Request,
   state: ManagementAuthState,
   config?: OcxConfig,
+  authOut?: ManagementAuthContext,
 ): Promise<Response | null> {
   if (!state.available) {
     return Response.json(
@@ -330,12 +336,13 @@ export async function requireManagementAuth(
     removeExpiredSessions(state);
     const session = state.sessions.get(actual);
     if (session) {
-      if (
-        session.oidcSubject &&
-        (await verifyOidcRequest(req))?.sub !== session.oidcSubject
-      ) {
-        state.sessions.delete(actual);
-        return oidcSessionExpiredResponse();
+      let verifiedOidc: OidcIdentity | null | undefined;
+      if (session.oidcSubject) {
+        verifiedOidc = await verifyOidcRequest(req);
+        if (verifiedOidc?.sub !== session.oidcSubject) {
+          state.sessions.delete(actual);
+          return oidcSessionExpiredResponse();
+        }
       }
       const requestOrigin = managementRequestOrigin(req, config);
       const claimedOrigin = req.headers.get("x-opencodex-gui-origin");
@@ -353,6 +360,9 @@ export async function requireManagementAuth(
             !!csrf &&
             equalSecret(csrf, session.csrfToken)))
       ) {
+        if (authOut && verifiedOidc !== undefined) {
+          authOut.oidcIdentity = verifiedOidc;
+        }
         return null;
       }
     }
@@ -370,7 +380,9 @@ export async function requireManagementAuth(
     (safeMethod || !!origin)
   ) {
     if (oidcConfigured() && isOidcTrustedHost(host.hostname)) {
-      if (await verifyOidcRequest(req)) {
+      const verifiedOidc = await verifyOidcRequest(req);
+      if (verifiedOidc) {
+        if (authOut) authOut.oidcIdentity = verifiedOidc;
         return null;
       }
       if (

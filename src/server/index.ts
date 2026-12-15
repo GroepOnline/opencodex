@@ -205,6 +205,7 @@ import {
   initializeManagementAuthState,
   issueGuiSession,
   requireManagementAuth,
+  type ManagementAuthContext,
 } from "./management-auth";
 import {
   handleOidcAuthorize,
@@ -797,10 +798,12 @@ export function startServer(port?: number) {
         }
         const mgmtGate = admission.gate("management", req, requestServer);
         if (mgmtGate.preAuthDeny) return wrapManagement(mgmtGate.preAuthDeny);
+        const authContext: ManagementAuthContext = {};
         const apiAuthError = await requireManagementAuth(
           req,
           managementAuth,
           config,
+          authContext,
         );
         if (apiAuthError)
           return wrapManagement(
@@ -830,6 +833,7 @@ export function startServer(port?: number) {
             listenPort,
             managementAuthAvailable: managementAuth.available,
             provenanceAuthenticated: true,
+            oidcIdentity: authContext.oidcIdentity,
           },
         );
         if (mgmtResponse) return wrapManagement(mgmtResponse);

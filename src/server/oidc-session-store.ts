@@ -364,7 +364,17 @@ function decodeSessionRow(
   };
 }
 
+let lastPruneAt = 0;
+let onSessionDeleted: ((sessionIdHash: string) => void) | null = null;
+
+export function setOidcSessionDeleteListener(
+  listener: ((sessionIdHash: string) => void) | null,
+): void {
+  onSessionDeleted = listener;
+}
+
 export function closeOidcSessionStore(): void {
+  lastPruneAt = 0;
   if (!activeHandle) return;
   try {
     activeHandle.db.close();
@@ -375,6 +385,7 @@ export function closeOidcSessionStore(): void {
 }
 
 export function clearOidcSessionStore(): void {
+  lastPruneAt = 0;
   if (activeHandle) {
     try {
       activeHandle.db.exec("DELETE FROM oidc_sessions;");
@@ -385,9 +396,21 @@ export function clearOidcSessionStore(): void {
   closeOidcSessionStore();
 }
 
-export function pruneOidcSessions(now = Date.now()): void {
+export function pruneOidcSessions(
+  now = Date.now(),
+  minIntervalMs = 0,
+): boolean {
+  if (
+    minIntervalMs > 0 &&
+    lastPruneAt > 0 &&
+    now - lastPruneAt < minIntervalMs
+  ) {
+    return false;
+  }
   const handle = openHandle();
   handle.db.query("DELETE FROM oidc_sessions WHERE expires_at <= ?1").run(now);
+  lastPruneAt = now;
+  return true;
 }
 
 export function putOidcSession(
@@ -572,4 +595,5 @@ export function deleteOidcSession(token: string): void {
   handle.db
     .query("DELETE FROM oidc_sessions WHERE session_id_hash = ?1")
     .run(sessionIdHash);
+  onSessionDeleted?.(sessionIdHash);
 }
