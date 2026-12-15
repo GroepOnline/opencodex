@@ -81,6 +81,11 @@ jobs:
               return;
             }
 
+            if (livePr.head?.repo?.full_name !== livePr.base?.repo?.full_name) {
+              core.info(`Skipping type-label write for fork PR #${pr} (read-only GITHUB_TOKEN).`);
+              return;
+            }
+
             // Ensure the target label exists (create if missing).
             try {
               await github.rest.issues.getLabel({ owner, repo, name: plan.detected });

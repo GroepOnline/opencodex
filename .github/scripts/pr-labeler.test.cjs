@@ -178,5 +178,7 @@ describe("pr-labeler workflow", () => {
     // contents stays read — the labeler never pushes.
     assert.match(workflow, /contents:\s*read/);
     assert.doesNotMatch(workflow, /contents:\s*write/);
+    // Fork PRs receive a read-only token under pull_request; skip writes cleanly.
+    assert.match(workflow, /livePr\.head\?\.repo\?\.full_name\s*!==\s*livePr\.base\?\.repo\?\.full_name/);
   });
 });

@@ -1360,8 +1360,9 @@ describe("GitHub Actions hardening", () => {
   /**
    * `enforce-pr-target.yml` had no test at all, and it is the one workflow that
    * mutates a contributor's pull request — it rewrites the title and converts the
-   * PR to a draft. It also runs on `pull_request_target`, so it holds the base
-   * repository's write token while doing it.
+   * PR to a draft. It runs on `pull_request` (with trusted default-branch
+   * scripts checked out explicitly) so same-repo PRs get the write token while
+   * avoiding `pull_request_target` startup failures.
    *
    * These assertions pin the CURRENT behaviour rather than a desired one. The
    * gate is being redesigned (devlog/_plan/260727_governance_intake/040), and a
