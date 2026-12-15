@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
-  "headSha": "5d4343f34f6a827c1e1f2e7af2b94ca6b6d822d5",
-  "treeSha": "f61122997f2e261075ed0d4f253e8d785fb7fc8c",
+  "baseSha": "06c58934a00280f1935d8f0a5d8f449dd783d8db",
+  "headSha": "e899fe5d024215c8a956dfe8fa776035de50f0dd",
+  "treeSha": "c50d7228b9efdddeba527f76f8e6d7594d332dce",
   "changedFiles": [
     {
       "path": "src/server/management-auth.ts",
@@ -31,7 +31,14 @@
       "sizeBytes": 80621
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "typecheck",
@@ -66,6 +73,12 @@
     {
       "name": "gui-checks",
       "command": "cd gui && bun test tests --isolate && bun run lint:design-tokens && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
