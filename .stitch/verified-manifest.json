@@ -2,28 +2,70 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "5d4343f34f6a827c1e1f2e7af2b94ca6b6d822d5",
+  "treeSha": "f61122997f2e261075ed0d4f253e8d785fb7fc8c",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": "src/server/management-auth.ts",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "e216c7871a7f4058886eefd4d2cf7e2b638ce62fe30a9e643856a2e17cbd6e01",
+      "sizeBytes": 13251
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "27dcc65a9692a3daedd54e41f892d4a4323767b9e788fccf643bb0e208142383",
+      "sizeBytes": 57342
+    },
+    {
+      "path": "src/server/oidc-session-store.ts",
+      "status": "modified",
+      "sha256": "52e1c10bfb84365bd50b1ae268229b51d487395a8b73f2b32213db6655d67da7",
+      "sizeBytes": 19544
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "72865028da29d6f243067be37f3317319804e0f3efed3332e359097b7defb516",
+      "sizeBytes": 80621
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oidc-auth-tests",
+      "command": "bun test tests/oidc-auth.test.ts tests/server-management-auth.test.ts tests/session-identity.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-checks",
+      "command": "cd gui && bun test tests --isolate && bun run lint:design-tokens && bun run build",
       "exitCode": 0,
       "skipped": 0
     }

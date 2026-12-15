@@ -33,7 +33,7 @@ import {
   isOidcTrustedHost,
   oidcBrowserSessionPresent,
   oidcConfigured,
-  verifyOidcRequest,
+  verifyOidcRequestDetailed,
 } from "./oidc-auth";
 
 const GUI_SESSION_TTL_MS = 5 * 60_000;
@@ -204,19 +204,35 @@ function randomSessionSecret(prefix: "ocx_session_"): string {
 async function resolvePublicDashboardAccess(
   req: Request,
   hostname: string,
-): Promise<{ accessSession: boolean; oidcSubject?: string }> {
+): Promise<{
+  accessSession: boolean;
+  oidcSubject?: string;
+  upstreamUnavailable?: boolean;
+  retryAfterSeconds?: number;
+}> {
   // Public trusted host (ChefGroep Auth OIDC PKCE): mint only when a valid
   // human OIDC identity is present. Cloudflare Access is retired as the public
   // browser gate.
   if (oidcConfigured() && isOidcTrustedHost(hostname)) {
-    const identity = await verifyOidcRequest(req);
-    if (!identity) return { accessSession: false };
+    const verification = await verifyOidcRequestDetailed(req);
+    if (verification.status === "upstream_unavailable") {
+      return {
+        accessSession: false,
+        upstreamUnavailable: true,
+        retryAfterSeconds: verification.retryAfterSeconds,
+      };
+    }
+    if (verification.status !== "authenticated") {
+      return { accessSession: false };
+    }
     // Bind revocation only to a browser OIDC session (cookie / ocx_oidc_
     // bearer). A one-shot ID-token Bearer cannot be re-checked after the GUI
     // session token replaces it on later /api/* calls.
     return {
       accessSession: true,
-      ...(oidcBrowserSessionPresent(req) ? { oidcSubject: identity.sub } : {}),
+      ...(oidcBrowserSessionPresent(req)
+        ? { oidcSubject: verification.identity.sub }
+        : {}),
     };
   }
   return { accessSession: false };
@@ -308,6 +324,24 @@ function oidcSessionExpiredResponse(): Response {
   );
 }
 
+function oidcUpstreamUnavailableResponse(retryAfterSeconds: number): Response {
+  const retryAfter = Math.max(1, Math.floor(retryAfterSeconds));
+  return Response.json(
+    {
+      error: "Identity provider temporarily unavailable",
+      code: "oidc_upstream_unavailable",
+      auth: "oidc",
+      retryAfterSeconds: retryAfter,
+    },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": String(retryAfter),
+      },
+    },
+  );
+}
+
 export async function requireManagementAuth(
   req: Request,
   state: ManagementAuthState,
@@ -330,12 +364,20 @@ export async function requireManagementAuth(
     removeExpiredSessions(state);
     const session = state.sessions.get(actual);
     if (session) {
-      if (
-        session.oidcSubject &&
-        (await verifyOidcRequest(req))?.sub !== session.oidcSubject
-      ) {
-        state.sessions.delete(actual);
-        return oidcSessionExpiredResponse();
+      if (session.oidcSubject) {
+        const verification = await verifyOidcRequestDetailed(req);
+        if (verification.status === "upstream_unavailable") {
+          return oidcUpstreamUnavailableResponse(
+            verification.retryAfterSeconds,
+          );
+        }
+        if (
+          verification.status !== "authenticated" ||
+          verification.identity.sub !== session.oidcSubject
+        ) {
+          state.sessions.delete(actual);
+          return oidcSessionExpiredResponse();
+        }
       }
       const requestOrigin = managementRequestOrigin(req, config);
       const claimedOrigin = req.headers.get("x-opencodex-gui-origin");
@@ -370,8 +412,12 @@ export async function requireManagementAuth(
     (safeMethod || !!origin)
   ) {
     if (oidcConfigured() && isOidcTrustedHost(host.hostname)) {
-      if (await verifyOidcRequest(req)) {
+      const verification = await verifyOidcRequestDetailed(req);
+      if (verification.status === "authenticated") {
         return null;
+      }
+      if (verification.status === "upstream_unavailable") {
+        return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
       }
       if (
         !isLoopbackHostname(host.hostname) ||
