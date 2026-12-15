@@ -1,11 +1,11 @@
 name: PR Labeler
 
-# pull_request_target always loads this workflow from the repository DEFAULT
-# branch (currently `main`). Landing here on a non-default branch alone does
-# not change live labeler behavior until the change is also on that default
-# branch — same promotion model as enforce-issue-quality.yml.
+# Runs on `pull_request` (switching away from `pull_request_target` which
+# triggers GitHub Actions startup_failure under the repository's current
+# pull_request_target policy). Still checks out the default branch's trusted
+# scripts and skips label writes gracefully if a fork PR has a read-only token.
 on:
-  pull_request_target:
+  pull_request:
     # labeled/unlabeled let a human type-label change enqueue a fresher run in the
     # per-PR concurrency group, cancelling any in-flight title sync that started
     # before the override (PR #518 race).
@@ -78,6 +78,11 @@ jobs:
 
             if (plan.skip) {
               core.info(`Skipping type-label sync for PR #${pr}: ${plan.reason}`);
+              return;
+            }
+
+            if (livePr.head?.repo?.full_name !== livePr.base?.repo?.full_name) {
+              core.info(`Skipping type-label write for fork PR #${pr} (read-only GITHUB_TOKEN).`);
               return;
             }
 
