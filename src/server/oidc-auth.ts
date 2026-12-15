@@ -24,9 +24,11 @@ import {
   deleteOidcSession,
   getOidcSession,
   hashOidcSessionToken,
-  pruneOidcSessions,
   putOidcSession,
+  recordOidcSessionTransientError,
+  setOidcPruneIntervalForTests,
   setOidcSessionDeleteListener,
+  touchOidcSessionVerified,
   updateOidcSessionTokens,
   type StoredOidcSession,
 } from "./oidc-session-store";
@@ -36,6 +38,11 @@ export type OidcIdentity = {
   sub: string;
   groups?: string[];
 };
+
+export type OidcVerificationResult =
+  | { status: "authenticated"; identity: OidcIdentity }
+  | { status: "unauthenticated" }
+  | { status: "upstream_unavailable"; retryAfterSeconds: number };
 
 type Jwk = JsonWebKey & {
   kid?: string;
@@ -87,18 +94,33 @@ const SESSION_TTL_CAP_MS = 60 * 60_000;
 const REFRESH_SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const ACCESS_TOKEN_REFRESH_SKEW_MS = 30_000;
 const DEFAULT_SESSION_REVALIDATE_TTL_MS = 15_000;
-const OIDC_SESSION_PRUNE_INTERVAL_MS = 60_000;
+const MAX_SESSION_REVALIDATE_TTL_MS = 5 * 60_000;
+const DEFAULT_RETRY_AFTER_SECONDS = 5;
+const MAX_RETRY_AFTER_SECONDS = 300;
 const SECRET_FILE_MAX_BYTES = 4_096;
 const OIDC_COOKIE = "ocx_oidc";
 const FLOW_COOKIE = "ocx_oidc_flow";
 const OIDC_SCOPES = "openid profile email";
 
+type SessionActiveCheckResult =
+  | { status: "active" }
+  | { status: "revoked" }
+  | { status: "transient_error"; retryAfterSeconds?: number };
+
+type RefreshResult =
+  | { status: "refreshed"; session: OidcSessionRecord }
+  | { status: "revoked" }
+  | { status: "transient_error"; retryAfterSeconds?: number };
+
 let jwksCache: JwksCache | null = null;
 let discoveryCache: DiscoveryCache | null = null;
 const pendingFlows = new Map<string, PendingFlow>();
-const inFlightRefreshes = new Map<string, Promise<OidcSessionRecord | null>>();
+const inFlightRefreshes = new Map<string, Promise<RefreshResult>>();
 const sessionValidationCache = new Map<string, SessionValidationCacheEntry>();
-const inFlightValidations = new Map<string, Promise<boolean>>();
+const inFlightValidations = new Map<
+  string,
+  Promise<SessionActiveCheckResult>
+>();
 
 function evictSessionValidation(key: string): void {
   sessionValidationCache.delete(key);
@@ -112,9 +134,15 @@ type FetchFn = (
   init?: RequestInit,
 ) => Promise<Response>;
 let fetchOverrideForTests: FetchFn | null = null;
+let fetchTimeoutOverrideForTests: number | null = null;
+let nowOverrideForTests: (() => number) | null = null;
 
 type VerifyFn = (req: Request) => Promise<OidcIdentity | null>;
 let verifyOverrideForTests: VerifyFn | null = null;
+
+function currentNow(): number {
+  return nowOverrideForTests ? nowOverrideForTests() : Date.now();
+}
 
 export function resetOidcStateForTests(): void {
   jwksCache = null;
@@ -123,8 +151,12 @@ export function resetOidcStateForTests(): void {
   inFlightRefreshes.clear();
   sessionValidationCache.clear();
   inFlightValidations.clear();
+  setOidcSessionDeleteListener(evictSessionValidation);
+  setOidcPruneIntervalForTests(null);
   clearOidcSessionStore();
   fetchOverrideForTests = null;
+  fetchTimeoutOverrideForTests = null;
+  nowOverrideForTests = null;
   verifyOverrideForTests = null;
 }
 
@@ -141,6 +173,15 @@ export function resetOidcMemoryCachesForTests(): void {
 
 export function setOidcFetchForTests(fn: FetchFn | null): void {
   fetchOverrideForTests = fn;
+}
+
+export function setOidcFetchTimeoutForTests(ms: number | null): void {
+  fetchTimeoutOverrideForTests =
+    typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+export function setOidcNowForTests(fn: (() => number) | null): void {
+  nowOverrideForTests = fn;
 }
 
 export function setVerifyOidcRequestForTests(fn: VerifyFn | null): void {
@@ -274,11 +315,13 @@ export function isOidcTrustedHost(hostname: string | undefined): boolean {
 }
 
 export function oidcSessionRevalidateTtlMs(): number {
-  const raw = Bun.env.OIDC_SESSION_REVALIDATE_TTL_MS?.trim();
+  const raw =
+    Bun.env.OIDC_SESSION_REVALIDATE_TTL_MS?.trim() ||
+    Bun.env.OIDC_REVALIDATION_TTL_MS?.trim();
   if (!raw) return DEFAULT_SESSION_REVALIDATE_TTL_MS;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return Math.floor(parsed);
+  return Math.min(MAX_SESSION_REVALIDATE_TTL_MS, Math.floor(parsed));
 }
 
 export function oidcCodeFlowConfigured(): boolean {
@@ -363,19 +406,127 @@ function discoveryUrl(issuer: string): string {
   return `${normalizeIssuer(issuer)}.well-known/openid-configuration`;
 }
 
+type OidcRemoteErrorKind = "transient" | "permanent";
+
+class OidcRemoteError extends Error {
+  readonly kind: OidcRemoteErrorKind;
+  readonly status?: number;
+  readonly retryAfterSeconds?: number;
+  readonly oauthError?: string;
+
+  constructor(
+    kind: OidcRemoteErrorKind,
+    message: string,
+    options?: {
+      status?: number;
+      retryAfterSeconds?: number;
+      oauthError?: string;
+    },
+  ) {
+    super(message);
+    this.name = "OidcRemoteError";
+    this.kind = kind;
+    this.status = options?.status;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
+    this.oauthError = options?.oauthError;
+  }
+}
+
+function isTransientOidcError(error: unknown): error is OidcRemoteError {
+  return error instanceof OidcRemoteError && error.kind === "transient";
+}
+
+function parseRetryAfterSeconds(
+  header: string | null,
+  now = currentNow(),
+): number | undefined {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.min(MAX_RETRY_AFTER_SECONDS, parsed);
+    }
+    return undefined;
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    const deltaSeconds = Math.ceil((dateMs - now) / 1000);
+    if (deltaSeconds > 0) {
+      return Math.min(MAX_RETRY_AFTER_SECONDS, deltaSeconds);
+    }
+  }
+  return undefined;
+}
+
+async function parseOAuthErrorCode(
+  response: Response,
+): Promise<string | undefined> {
+  try {
+    const body = (await response.json()) as { error?: unknown } | null;
+    if (body && typeof body === "object" && typeof body.error === "string") {
+      const code = body.error.trim();
+      return code || undefined;
+    }
+  } catch {
+    /* response body may not be JSON */
+  }
+  return undefined;
+}
+
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timeoutMs = fetchTimeoutOverrideForTests ?? FETCH_TIMEOUT_MS;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await oidcFetch(url, {
-      ...init,
-      headers: { Accept: "application/json", ...(init?.headers ?? {}) },
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`OIDC fetch failed: ${response.status}`);
+    let response: Response;
+    try {
+      response = await oidcFetch(url, {
+        ...init,
+        headers: { Accept: "application/json", ...(init?.headers ?? {}) },
+        signal: controller.signal,
+      });
+    } catch {
+      throw new OidcRemoteError(
+        "transient",
+        controller.signal.aborted
+          ? "OIDC fetch timed out"
+          : "OIDC fetch network error",
+      );
     }
-    return await response.json();
+    if (!response.ok) {
+      if (response.status === 429 || response.status >= 500) {
+        const retryAfterSeconds = parseRetryAfterSeconds(
+          response.headers.get("Retry-After"),
+        );
+        throw new OidcRemoteError(
+          "transient",
+          `OIDC fetch failed: ${response.status}`,
+          {
+            status: response.status,
+            retryAfterSeconds,
+          },
+        );
+      }
+      const oauthError = await parseOAuthErrorCode(response);
+      throw new OidcRemoteError(
+        "permanent",
+        `OIDC fetch failed: ${response.status}`,
+        {
+          status: response.status,
+          oauthError,
+        },
+      );
+    }
+    try {
+      return await response.json();
+    } catch {
+      throw new OidcRemoteError(
+        "transient",
+        "OIDC fetch returned invalid JSON",
+      );
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -663,36 +814,38 @@ async function verifyOidcSignature(
   );
 }
 
-export async function verifyOidcIdToken(
+async function verifyOidcIdTokenDetailed(
   token: string,
   expectedNonce?: string,
   options?: { isGroupCheckSkipped?: boolean },
-): Promise<OidcIdentity | null> {
+): Promise<OidcVerificationResult> {
   const issuer = oidcIssuer();
   const clientId = oidcClientId();
-  if (!issuer || !clientId) return null;
+  if (!issuer || !clientId) return { status: "unauthenticated" };
 
   const parsed = parseOidcJwt(token);
   const alg = parsed?.header.alg;
   if (!parsed || (alg !== "RS256" && alg !== "ES256") || !parsed.header.kid) {
-    return null;
+    return { status: "unauthenticated" };
   }
   if (!oidcClaimsMatch(parsed.payload, issuer, clientId, expectedNonce)) {
-    return null;
+    return { status: "unauthenticated" };
   }
   const identity = identityFromPayload(parsed.payload);
-  if (!identity) return null;
+  if (!identity) return { status: "unauthenticated" };
   if (
     !options?.isGroupCheckSkipped &&
     !groupsSatisfyRequirement(identity.groups, oidcRequiredGroups())
   ) {
-    return null;
+    return { status: "unauthenticated" };
   }
 
   try {
     const discovery = await loadDiscovery();
     const advertised = discovery.id_token_signing_alg_values_supported;
-    if (advertised?.length && !advertised.includes(alg)) return null;
+    if (advertised?.length && !advertised.includes(alg)) {
+      return { status: "unauthenticated" };
+    }
     const ok = await verifyOidcSignature(
       parsed.headerB64,
       parsed.payloadB64,
@@ -700,14 +853,32 @@ export async function verifyOidcIdToken(
       parsed.header.kid,
       alg,
     );
-    return ok ? identity : null;
+    return ok
+      ? { status: "authenticated", identity }
+      : { status: "unauthenticated" };
   } catch (error) {
     console.warn(
       "OIDC verification failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return null;
+    if (isTransientOidcError(error)) {
+      return {
+        status: "upstream_unavailable",
+        retryAfterSeconds:
+          error.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS,
+      };
+    }
+    return { status: "unauthenticated" };
   }
+}
+
+export async function verifyOidcIdToken(
+  token: string,
+  expectedNonce?: string,
+  options?: { isGroupCheckSkipped?: boolean },
+): Promise<OidcIdentity | null> {
+  const result = await verifyOidcIdTokenDetailed(token, expectedNonce, options);
+  return result.status === "authenticated" ? result.identity : null;
 }
 
 function extractOidcBearer(req: Request): string | null {
@@ -760,7 +931,7 @@ async function introspectAccessToken(
   secret: string,
   accessToken: string,
   expectedSub: string,
-): Promise<boolean> {
+): Promise<SessionActiveCheckResult> {
   try {
     const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
       "base64",
@@ -776,13 +947,19 @@ async function introspectAccessToken(
         token_type_hint: "access_token",
       }),
     })) as { active?: unknown; sub?: unknown; client_id?: unknown };
-    return (
+    const active =
       result.active === true &&
       (result.sub === undefined || result.sub === expectedSub) &&
-      (result.client_id === undefined || result.client_id === clientId)
-    );
-  } catch {
-    return false;
+      (result.client_id === undefined || result.client_id === clientId);
+    return active ? { status: "active" } : { status: "revoked" };
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      return {
+        status: "transient_error",
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
+    }
+    return { status: "revoked" };
   }
 }
 
@@ -791,7 +968,7 @@ async function verifyUserinfoSession(
   accessToken: string,
   expectedSub: string,
   requiredGroups: Set<string> | null,
-): Promise<boolean> {
+): Promise<SessionActiveCheckResult> {
   try {
     const info = (await fetchJson(endpoint, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -803,31 +980,59 @@ async function verifyUserinfoSession(
       "error" in info ||
       info.sub !== expectedSub
     ) {
-      return false;
+      return { status: "revoked" };
     }
     const groups = parseGroupsClaim(info.groups);
-    if (groups === null) return false;
-    return groupsSatisfyRequirement(groups, requiredGroups);
-  } catch {
+    if (groups === null) return { status: "revoked" };
+    return groupsSatisfyRequirement(groups, requiredGroups)
+      ? { status: "active" }
+      : { status: "revoked" };
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      return {
+        status: "transient_error",
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
+    }
     // Central revocation / group revalidation via /oauth/userinfo is fail-closed.
-    return false;
+    return { status: "revoked" };
   }
+}
+
+function combineParallelActiveChecks(
+  introspect: SessionActiveCheckResult,
+  userinfo: SessionActiveCheckResult,
+): SessionActiveCheckResult {
+  if (introspect.status === "revoked" || userinfo.status === "revoked") {
+    return { status: "revoked" };
+  }
+  if (introspect.status === "transient_error") return introspect;
+  if (userinfo.status === "transient_error") return userinfo;
+  return { status: "active" };
 }
 
 async function sessionStillActive(
   session: OidcSessionRecord,
-): Promise<boolean> {
+): Promise<SessionActiveCheckResult> {
   const requiredGroups = oidcRequiredGroups();
   if (!session.accessToken) {
     // Fail closed when OIDC_REQUIRED_GROUPS is enforced: cannot revalidate
     // central revocation or group membership without an access token.
-    return requiredGroups === null;
+    return requiredGroups === null
+      ? { status: "active" }
+      : { status: "revoked" };
   }
   let discovery: OidcDiscovery;
   try {
     discovery = await loadDiscovery();
-  } catch {
-    return false;
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      return {
+        status: "transient_error",
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
+    }
+    return { status: "revoked" };
   }
   const secret = readClientSecret();
   const clientId = oidcClientId();
@@ -843,8 +1048,8 @@ async function sessionStillActive(
     }
     // Introspection alone does not revalidate OIDC_REQUIRED_GROUPS; require
     // userinfo revalidation fail-closed when group enforcement is active.
-    if (!discovery.userinfo_endpoint) return false;
-    const [active, userinfoOk] = await Promise.all([
+    if (!discovery.userinfo_endpoint) return { status: "revoked" };
+    const [introspect, userinfo] = await Promise.all([
       introspectAccessToken(
         discovery.introspection_endpoint,
         clientId,
@@ -859,7 +1064,7 @@ async function sessionStillActive(
         requiredGroups,
       ),
     ]);
-    return active && userinfoOk;
+    return combineParallelActiveChecks(introspect, userinfo);
   }
   if (discovery.userinfo_endpoint) {
     return verifyUserinfoSession(
@@ -871,7 +1076,7 @@ async function sessionStillActive(
   }
   // Fail closed when OIDC_REQUIRED_GROUPS is enforced and neither revocation
   // nor userinfo endpoint is advertised by discovery.
-  return requiredGroups === null;
+  return requiredGroups === null ? { status: "active" } : { status: "revoked" };
 }
 
 type TokenExchangeResult = {
@@ -990,35 +1195,56 @@ async function requestRefreshToken(
 async function performSessionRefresh(
   token: string,
   now: number,
-): Promise<OidcSessionRecord | null> {
+): Promise<RefreshResult> {
   const clientId = oidcClientId();
   const current = getOidcSession(token, now);
   if (!clientId || !current || !current.refreshToken) {
     deleteOidcSession(token);
-    return null;
+    return { status: "revoked" };
   }
 
   let refreshed: Awaited<ReturnType<typeof requestRefreshToken>>;
   try {
     refreshed = await requestRefreshToken(current.refreshToken, clientId, now);
-  } catch {
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      recordOidcSessionTransientError(token, now);
+      return {
+        status: "transient_error",
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
+    }
     deleteOidcSession(token);
-    return null;
+    return { status: "revoked" };
   }
 
   let nextIdentity = current.identity;
   if (refreshed.idToken) {
-    const verified = await verifyOidcIdToken(refreshed.idToken, undefined, {
-      isGroupCheckSkipped: true,
-    });
-    if (!verified || verified.sub !== current.identity.sub) {
+    const verified = await verifyOidcIdTokenDetailed(
+      refreshed.idToken,
+      undefined,
+      { isGroupCheckSkipped: true },
+    );
+    if (verified.status === "upstream_unavailable") {
+      recordOidcSessionTransientError(token, now);
+      return {
+        status: "transient_error",
+        retryAfterSeconds: verified.retryAfterSeconds,
+      };
+    }
+    if (
+      verified.status !== "authenticated" ||
+      verified.identity.sub !== current.identity.sub
+    ) {
       deleteOidcSession(token);
-      return null;
+      return { status: "revoked" };
     }
     nextIdentity = {
       ...current.identity,
-      email: verified.email,
-      ...(verified.groups !== undefined ? { groups: verified.groups } : {}),
+      email: verified.identity.email,
+      ...(verified.identity.groups !== undefined
+        ? { groups: verified.identity.groups }
+        : {}),
     };
   }
 
@@ -1034,24 +1260,42 @@ async function performSessionRefresh(
       refreshToken: refreshed.refreshToken ?? current.refreshToken,
       accessTokenExpiresAt: refreshed.accessTokenExpiresAt,
       expiresAt: nextExpiresAt,
+      transientErrorCount: 0,
     },
     now,
   );
-  if (!updated) return null;
+  if (!updated) return { status: "revoked" };
 
-  if (!(await sessionStillActive(updated))) {
-    deleteOidcSession(token);
-    return null;
+  const activeCheck = await sessionStillActive(updated);
+  if (activeCheck.status === "transient_error") {
+    recordOidcSessionTransientError(token, now);
+    return {
+      status: "transient_error",
+      retryAfterSeconds: activeCheck.retryAfterSeconds,
+    };
   }
-  return updated;
+  if (activeCheck.status !== "active") {
+    deleteOidcSession(token);
+    return { status: "revoked" };
+  }
+
+  const key = hashOidcSessionToken(token);
+  const verifiedSession: OidcSessionRecord = {
+    ...updated,
+    lastVerifiedAt: now,
+    transientErrorCount: 0,
+  };
+  touchOidcSessionVerified(token, now);
+  cacheSessionValidation(key, verifiedSession, now);
+  return { status: "refreshed", session: verifiedSession };
 }
 
 function computeRevalidationExpiry(
   session: OidcSessionRecord,
-  now: number,
+  verifiedAt: number,
   ttlMs: number,
 ): number {
-  let validUntil = Math.min(now + ttlMs, session.expiresAt);
+  let validUntil = Math.min(verifiedAt + ttlMs, session.expiresAt);
   if (typeof session.accessTokenExpiresAt === "number") {
     validUntil = Math.min(
       validUntil,
@@ -1064,11 +1308,12 @@ function computeRevalidationExpiry(
 function cacheSessionValidation(
   key: string,
   session: OidcSessionRecord,
-  now: number,
+  verifiedAt: number,
 ): void {
   const ttlMs = oidcSessionRevalidateTtlMs();
   if (ttlMs <= 0) return;
-  const validUntil = computeRevalidationExpiry(session, now, ttlMs);
+  const now = currentNow();
+  const validUntil = computeRevalidationExpiry(session, verifiedAt, ttlMs);
   if (validUntil <= now) return;
 
   sessionValidationCache.delete(key);
@@ -1087,26 +1332,75 @@ function cacheSessionValidation(
   });
 }
 
-function validateSessionSingleFlight(
+function hasFreshRevalidation(
   key: string,
   session: OidcSessionRecord,
   now: number,
-): Promise<boolean> {
+): boolean {
+  const ttlMs = oidcSessionRevalidateTtlMs();
+  if (ttlMs <= 0) return false;
+  const cached = sessionValidationCache.get(key);
+  if (cached) {
+    if (cached.validUntil > now) return true;
+    sessionValidationCache.delete(key);
+  }
+  if (
+    typeof session.lastVerifiedAt === "number" &&
+    session.lastVerifiedAt > 0
+  ) {
+    const validUntil = computeRevalidationExpiry(
+      session,
+      session.lastVerifiedAt,
+      ttlMs,
+    );
+    if (validUntil > now) {
+      cacheSessionValidation(key, session, session.lastVerifiedAt);
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateSessionSingleFlight(
+  key: string,
+  token: string,
+  session: OidcSessionRecord,
+  now: number,
+): Promise<SessionActiveCheckResult> {
   const existing = inFlightValidations.get(key);
   if (existing) return existing;
 
   const task = sessionStillActive(session)
-    .then((active) => {
-      if (active && inFlightValidations.get(key) === task) {
-        cacheSessionValidation(key, session, now);
-      } else if (!active) {
-        sessionValidationCache.delete(key);
+    .then((result): SessionActiveCheckResult => {
+      const stillCurrent = inFlightValidations.get(key) === task;
+      if (result.status === "active") {
+        if (!stillCurrent || !getOidcSession(token, currentNow())) {
+          sessionValidationCache.delete(key);
+          return { status: "revoked" };
+        }
+        const verifiedAt = currentNow();
+        touchOidcSessionVerified(token, verifiedAt);
+        cacheSessionValidation(key, session, verifiedAt);
+        return result;
       }
-      return active;
-    })
-    .catch(() => {
       sessionValidationCache.delete(key);
-      return false;
+      if (result.status === "transient_error" && stillCurrent) {
+        recordOidcSessionTransientError(token, now);
+      }
+      return result;
+    })
+    .catch((error): SessionActiveCheckResult => {
+      sessionValidationCache.delete(key);
+      if (isTransientOidcError(error)) {
+        if (inFlightValidations.get(key) === task) {
+          recordOidcSessionTransientError(token, now);
+        }
+        return {
+          status: "transient_error",
+          retryAfterSeconds: error.retryAfterSeconds,
+        };
+      }
+      return { status: "revoked" };
     })
     .finally(() => {
       if (inFlightValidations.get(key) === task) {
@@ -1120,16 +1414,23 @@ function validateSessionSingleFlight(
 function refreshSessionSingleFlight(
   token: string,
   now: number,
-): Promise<OidcSessionRecord | null> {
+): Promise<RefreshResult> {
   const key = hashOidcSessionToken(token);
   evictSessionValidation(key);
   const existing = inFlightRefreshes.get(key);
   if (existing) return existing;
 
   const task = performSessionRefresh(token, now)
-    .catch(() => {
+    .catch((error): RefreshResult => {
+      if (isTransientOidcError(error)) {
+        recordOidcSessionTransientError(token, now);
+        return {
+          status: "transient_error",
+          retryAfterSeconds: error.retryAfterSeconds,
+        };
+      }
       deleteOidcSession(token);
-      return null;
+      return { status: "revoked" };
     })
     .finally(() => {
       inFlightRefreshes.delete(key);
@@ -1138,31 +1439,40 @@ function refreshSessionSingleFlight(
   return task;
 }
 
+function refreshResultToVerification(
+  refreshed: RefreshResult,
+  now: number,
+): OidcVerificationResult {
+  if (refreshed.status === "refreshed" && refreshed.session.expiresAt > now) {
+    return { status: "authenticated", identity: refreshed.session.identity };
+  }
+  if (refreshed.status === "transient_error") {
+    return {
+      status: "upstream_unavailable",
+      retryAfterSeconds:
+        refreshed.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS,
+    };
+  }
+  return { status: "unauthenticated" };
+}
+
 async function lookupSession(
   token: string,
-  now = Date.now(),
-): Promise<OidcIdentity | null> {
+  now = currentNow(),
+): Promise<OidcVerificationResult> {
   const key = hashOidcSessionToken(token);
   const inFlight = inFlightRefreshes.get(key);
   if (inFlight) {
-    const refreshed = await inFlight;
-    return refreshed && refreshed.expiresAt > now ? refreshed.identity : null;
+    return refreshResultToVerification(await inFlight, now);
   }
 
-  const ttlMs = oidcSessionRevalidateTtlMs();
-  if (ttlMs > 0) {
-    const cached = sessionValidationCache.get(key);
-    if (cached) {
-      if (cached.validUntil > now) return cached.identity;
-      sessionValidationCache.delete(key);
-    }
-  }
-
-  pruneOidcSessions(now, OIDC_SESSION_PRUNE_INTERVAL_MS);
+  // Always check authoritative session existence in SQLite before accepting
+  // any cached revalidation state so capacity-evicted or deleted sessions
+  // fail closed immediately.
   const session = getOidcSession(token, now);
   if (!session || session.expiresAt <= now) {
-    if (session) deleteOidcSession(token);
-    return null;
+    evictSessionValidation(key);
+    return { status: "unauthenticated" };
   }
 
   const accessExpiring =
@@ -1170,40 +1480,69 @@ async function lookupSession(
     session.accessTokenExpiresAt <= now + ACCESS_TOKEN_REFRESH_SKEW_MS;
   if (accessExpiring && session.refreshToken) {
     const refreshed = await refreshSessionSingleFlight(token, now);
-    return refreshed?.identity ?? null;
+    return refreshResultToVerification(refreshed, now);
   }
 
-  if (await validateSessionSingleFlight(key, session, now)) {
-    return session.identity;
+  if (hasFreshRevalidation(key, session, now)) {
+    return { status: "authenticated", identity: session.identity };
   }
 
-  if (session.refreshToken) {
+  const activeCheck = await validateSessionSingleFlight(
+    key,
+    token,
+    session,
+    now,
+  );
+  if (activeCheck.status === "active") {
+    return { status: "authenticated", identity: session.identity };
+  }
+  if (activeCheck.status === "transient_error") {
+    return {
+      status: "upstream_unavailable",
+      retryAfterSeconds:
+        activeCheck.retryAfterSeconds ?? DEFAULT_RETRY_AFTER_SECONDS,
+    };
+  }
+
+  if (session.refreshToken && getOidcSession(token, currentNow())) {
     const refreshed = await refreshSessionSingleFlight(token, now);
-    return refreshed?.identity ?? null;
+    return refreshResultToVerification(refreshed, now);
   }
 
   deleteOidcSession(token);
-  return null;
+  return { status: "unauthenticated" };
+}
+
+export async function verifyOidcRequestDetailed(
+  req: Request,
+): Promise<OidcVerificationResult> {
+  if (verifyOverrideForTests) {
+    const identity = await verifyOverrideForTests(req);
+    return identity
+      ? { status: "authenticated", identity }
+      : { status: "unauthenticated" };
+  }
+  if (!oidcConfigured() || !isOidcTrustedHost(requestHostname(req))) {
+    return { status: "unauthenticated" };
+  }
+
+  const cookie = extractOidcCookie(req);
+  if (cookie) {
+    const result = await lookupSession(cookie);
+    if (result.status !== "unauthenticated") return result;
+  }
+
+  const bearer = extractOidcBearer(req);
+  if (bearer?.startsWith("ocx_oidc_")) return lookupSession(bearer);
+  if (bearer?.includes(".")) return verifyOidcIdTokenDetailed(bearer);
+  return { status: "unauthenticated" };
 }
 
 export async function verifyOidcRequest(
   req: Request,
 ): Promise<OidcIdentity | null> {
-  if (verifyOverrideForTests) return verifyOverrideForTests(req);
-  if (!oidcConfigured() || !isOidcTrustedHost(requestHostname(req))) {
-    return null;
-  }
-
-  const cookie = extractOidcCookie(req);
-  if (cookie) {
-    const identity = await lookupSession(cookie);
-    if (identity) return identity;
-  }
-
-  const bearer = extractOidcBearer(req);
-  if (bearer?.startsWith("ocx_oidc_")) return lookupSession(bearer);
-  if (bearer?.includes(".")) return verifyOidcIdToken(bearer);
-  return null;
+  const result = await verifyOidcRequestDetailed(req);
+  return result.status === "authenticated" ? result.identity : null;
 }
 
 function securityHeaders(): Record<string, string> {
@@ -1212,6 +1551,164 @@ function securityHeaders(): Record<string, string> {
     "Content-Security-Policy": "frame-ancestors 'none'",
     "Cache-Control": "no-store",
   };
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function wantsHtmlResponse(req: Request): boolean {
+  const accept = req.headers.get("accept")?.toLowerCase() ?? "";
+  return accept.includes("text/html");
+}
+
+function defaultOidcErrorTitle(status: number): string {
+  if (status === 403) return "Access denied";
+  if (status >= 500) return "Sign-in temporarily unavailable";
+  return "Sign-in could not be completed";
+}
+
+function renderOidcErrorHtml(
+  status: number,
+  title: string,
+  message: string,
+): string {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
+  const safeStatus = escapeHtml(String(status));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle} — opencodex</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: light-dark(#faf9f5, #141413);
+    color: light-dark(#1b1c1a, #f2f1ed);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    background: light-dark(#ffffff, #1e1f1d);
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  }
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: light-dark(#5f5e5e, #a8a8a4);
+  }
+  .status {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    font-variant-numeric: tabular-nums;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 600;
+  }
+  p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: light-dark(#444748, #c4c7c7);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .primary {
+    background: light-dark(#000000, #f2f1ed);
+    color: light-dark(#ffffff, #141413);
+  }
+  .secondary {
+    border: 1px solid light-dark(#c4c7c7, #363836);
+    color: light-dark(#1b1c1a, #f2f1ed);
+  }
+</style>
+</head>
+<body>
+  <main class="card" role="main">
+    <div class="eyebrow">
+      <span>opencodex</span>
+      <span class="status">HTTP ${safeStatus}</span>
+    </div>
+    <h1>${safeTitle}</h1>
+    <p>${safeMessage}</p>
+    <div class="actions">
+      <a class="primary" href="/oauth/login">Sign in again</a>
+      <a class="secondary" href="/">Back to dashboard</a>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
+function oidcErrorResponse(
+  req: Request,
+  status: number,
+  message: string,
+  options?: { isClearFlowCookie?: boolean; title?: string },
+): Response {
+  const isHtml = wantsHtmlResponse(req);
+  const headers = new Headers({
+    "Content-Type": isHtml
+      ? "text/html; charset=utf-8"
+      : "text/plain; charset=utf-8",
+    ...securityHeaders(),
+    ...(isHtml
+      ? {
+          "Content-Security-Policy":
+            "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+          "X-Content-Type-Options": "nosniff",
+        }
+      : {}),
+  });
+  if (options?.isClearFlowCookie) {
+    headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
+  }
+  const body = isHtml
+    ? renderOidcErrorHtml(
+        status,
+        options?.title ?? defaultOidcErrorTitle(status),
+        message,
+      )
+    : message;
+  return new Response(body, { status, headers });
 }
 
 function textResponse(status: number, message: string): Response {
@@ -1337,12 +1834,18 @@ function requireOidcCodeFlow(
   req: Request,
   unavailableMessage: string,
 ): Response | null {
-  if (!oidcConfigured()) return textResponse(404, "OIDC is not configured");
+  if (!oidcConfigured()) {
+    return oidcErrorResponse(req, 404, "OIDC is not configured");
+  }
   if (!oidcCodeFlowConfigured()) {
-    return textResponse(503, "OIDC authorization-code flow is not configured");
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC authorization-code flow is not configured",
+    );
   }
   if (!hostAllowedForFlow(req)) {
-    return textResponse(403, unavailableMessage);
+    return oidcErrorResponse(req, 403, unavailableMessage);
   }
   return null;
 }
@@ -1357,16 +1860,21 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
   const redirectUri = oidcRedirectUri();
   const clientId = oidcClientId();
   if (!redirectUri || !clientId) {
-    return textResponse(503, "OIDC authorization-code flow is not configured");
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC authorization-code flow is not configured",
+    );
   }
   if (Bun.env.OIDC_RESOURCE?.trim() && !oidcResource()) {
-    return textResponse(503, "OIDC resource indicator is invalid");
+    return oidcErrorResponse(req, 503, "OIDC resource indicator is invalid");
   }
 
   try {
     const discovery = await loadDiscovery();
     if (!tokenEndpointAuthMode(discovery)) {
-      return textResponse(
+      return oidcErrorResponse(
+        req,
         503,
         "OIDC token endpoint authentication is not supported",
       );
@@ -1411,7 +1919,7 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
       "OIDC authorize start failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return textResponse(502, "OIDC discovery failed");
+    return oidcErrorResponse(req, 502, "OIDC discovery failed");
   }
 }
 
@@ -1477,20 +1985,20 @@ function readCallbackQuery(
   } catch {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback URL is invalid"),
+      response: oidcErrorResponse(req, 400, "OIDC callback URL is invalid"),
     };
   }
   const iss = url.searchParams.get("iss")?.trim();
   if ((iss !== undefined || requireIss) && !issuerEquals(iss, expectedIssuer)) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback issuer mismatch"),
+      response: oidcErrorResponse(req, 400, "OIDC callback issuer mismatch"),
     };
   }
   if (url.searchParams.get("error")) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC authorization was denied"),
+      response: oidcErrorResponse(req, 400, "OIDC authorization was denied"),
     };
   }
   const code = url.searchParams.get("code")?.trim();
@@ -1498,7 +2006,11 @@ function readCallbackQuery(
   if (!code || !state) {
     return {
       ok: false,
-      response: textResponse(400, "OIDC callback is missing code or state"),
+      response: oidcErrorResponse(
+        req,
+        400,
+        "OIDC callback is missing code or state",
+      ),
     };
   }
   return { ok: true, code, state };
@@ -1514,7 +2026,7 @@ function consumePendingFlow(
     !pending ||
     extractOidcCookie(req, FLOW_COOKIE) !== pending.browserBinding
   ) {
-    return textResponse(400, "OIDC callback state is invalid");
+    return oidcErrorResponse(req, 400, "OIDC callback state is invalid");
   }
   pendingFlows.delete(state);
   return pending;
@@ -1599,17 +2111,12 @@ function callbackSessionRedirect(
   ]);
 }
 
-function clearFlowTextResponse(
+function clearFlowErrorResponse(
   req: Request,
   status: number,
   message: string,
 ): Response {
-  const headers = new Headers({
-    "Content-Type": "text/plain; charset=utf-8",
-    ...securityHeaders(),
-  });
-  headers.append("Set-Cookie", sessionCookie(req, "", 0, FLOW_COOKIE));
-  return new Response(message, { status, headers });
+  return oidcErrorResponse(req, status, message, { isClearFlowCookie: true });
 }
 
 async function resolveCallbackGroups(
@@ -1643,13 +2150,15 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
   if (gated) return gated;
 
   const issuer = oidcIssuer();
-  if (!issuer) return textResponse(503, "OIDC issuer is not configured");
+  if (!issuer) {
+    return oidcErrorResponse(req, 503, "OIDC issuer is not configured");
+  }
 
   let discovery: OidcDiscovery;
   try {
     discovery = await loadDiscovery();
   } catch {
-    return textResponse(503, "OIDC discovery unavailable");
+    return oidcErrorResponse(req, 503, "OIDC discovery unavailable");
   }
   const requireIss =
     discovery.authorization_response_iss_parameter_supported === true;
@@ -1662,7 +2171,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
 
   const clientId = oidcClientId();
   if (!clientId) {
-    return clearFlowTextResponse(req, 503, "OIDC client id is not configured");
+    return clearFlowErrorResponse(req, 503, "OIDC client id is not configured");
   }
 
   try {
@@ -1675,7 +2184,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       isGroupCheckSkipped: true,
     });
     if (!identity) {
-      return clearFlowTextResponse(req, 401, "OIDC identity token is invalid");
+      return clearFlowErrorResponse(req, 401, "OIDC identity token is invalid");
     }
     const requiredGroups = oidcRequiredGroups();
     if (requiredGroups) {
@@ -1685,7 +2194,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
         discovery,
       );
       if (!groupsSatisfyRequirement(groups, requiredGroups)) {
-        return clearFlowTextResponse(
+        return clearFlowErrorResponse(
           req,
           403,
           "OIDC group membership required",
@@ -1699,7 +2208,18 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
       "OIDC callback failed",
       error instanceof Error ? error.message : "unknown error",
     );
-    return clearFlowTextResponse(req, 502, "OIDC token exchange failed");
+    return clearFlowErrorResponse(req, 502, "OIDC token exchange failed");
+  }
+}
+
+function oidcPostLogoutRedirectUri(
+  redirectUri = oidcRedirectUri(),
+): string | null {
+  if (!redirectUri) return null;
+  try {
+    return new URL("/", redirectUri).toString();
+  } catch {
+    return null;
   }
 }
 
@@ -1718,12 +2238,16 @@ export function handleOidcClientMetadata(req: Request): Response {
   if (clientId !== `${origin}/oauth/client.json`) {
     return textResponse(404, "OIDC client metadata is not configured");
   }
+  const postLogoutRedirectUri = oidcPostLogoutRedirectUri(redirectUri);
   return new Response(
     JSON.stringify({
       client_id: clientId,
       client_name: "OpenCodex",
       client_uri: `${origin}/`,
       redirect_uris: [redirectUri],
+      ...(postLogoutRedirectUri
+        ? { post_logout_redirect_uris: [postLogoutRedirectUri] }
+        : {}),
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -1741,22 +2265,19 @@ export function handleOidcClientMetadata(req: Request): Response {
 
 export async function handleOidcLogout(req: Request): Promise<Response> {
   if (!hostAllowedForFlow(req)) {
-    return textResponse(403, "OIDC logout is not available on this host");
+    return oidcErrorResponse(
+      req,
+      403,
+      "OIDC logout is not available on this host",
+      { title: "Sign-out unavailable" },
+    );
   }
   const cookie = extractOidcCookie(req);
   if (cookie) deleteOidcSession(cookie);
   const bearer = extractOidcBearer(req);
   if (bearer?.startsWith("ocx_oidc_")) deleteOidcSession(bearer);
 
-  let location = "/";
-  const redirect = oidcRedirectUri();
-  if (redirect) {
-    try {
-      location = new URL("/", redirect).toString();
-    } catch {
-      location = "/";
-    }
-  }
+  const location = oidcPostLogoutRedirectUri() ?? "/";
 
   if (oidcConfigured()) {
     try {
