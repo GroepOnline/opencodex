@@ -36,9 +36,10 @@ interface NonSecretPatchErrorBody {
 }
 
 function mapNonSecretPatchError(
-  data: NonSecretPatchErrorBody,
+  data: NonSecretPatchErrorBody | null,
   t: (key: string, values?: Record<string, string>) => string,
 ): string {
+  if (!data || typeof data !== "object") return t("prov.saveFailed");
   const field = data.key || data.field || "";
   switch (data.code) {
     case "secret_field_forbidden":
@@ -95,6 +96,12 @@ export function useJsonConfigEditor(deps: {
     null,
   );
   const jsonEditorOpenRef = useRef(false);
+  const draftRef = useRef(draft);
+  const jsonSavingRef = useRef(false);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   useEffect(() => {
     if (config && !jsonEditorOpenRef.current)
@@ -103,16 +110,20 @@ export function useJsonConfigEditor(deps: {
 
   const saveConfig = useCallback(
     async (options?: { closeOnSuccess?: boolean }): Promise<boolean> => {
+      if (jsonSavingRef.current) return false;
       const closeOnSuccess = options?.closeOnSuccess === true;
+      jsonSavingRef.current = true;
       setJsonSaving(true);
       setJsonMessage(null);
+      const submittedDraft = draft;
       try {
         let parsed: unknown;
         try {
-          parsed = JSON.parse(draft);
+          parsed = JSON.parse(submittedDraft);
         } catch {
           const text = t("pws.jsonErrorInvalidSyntax");
           setJsonMessage({ ok: false, text });
+          notify(text, false);
           setJsonLeaveOpen(false);
           return false;
         }
@@ -127,6 +138,7 @@ export function useJsonConfigEditor(deps: {
         } catch {
           const text = t("pws.jsonErrorNetwork");
           setJsonMessage({ ok: false, text });
+          notify(text, false);
           setJsonLeaveOpen(false);
           return false;
         }
@@ -134,20 +146,23 @@ export function useJsonConfigEditor(deps: {
         if (!res.ok) {
           const data = (await res
             .json()
-            .catch(() => ({}))) as NonSecretPatchErrorBody;
+            .catch(() => null)) as NonSecretPatchErrorBody | null;
           const text = mapNonSecretPatchError(data, t);
           setJsonMessage({ ok: false, text });
+          notify(text, false);
           setJsonLeaveOpen(false);
           return false;
         }
 
-        const body = (await res.json().catch(() => ({}))) as {
+        const body = (await res.json().catch(() => null)) as {
           config?: unknown;
-        };
-        const savedFormatted = JSON.stringify(body.config ?? parsed, null, 2);
+        } | null;
+        const savedFormatted = JSON.stringify(body?.config ?? parsed, null, 2);
         const savedMsg = t("pws.jsonSaved");
         setJsonBaseline(savedFormatted);
-        setDraft(savedFormatted);
+        if (draftRef.current === submittedDraft) {
+          setDraft(savedFormatted);
+        }
         setJsonLeaveOpen(false);
         setEditing(false);
         if (closeOnSuccess) {
@@ -163,6 +178,7 @@ export function useJsonConfigEditor(deps: {
         onSaved();
         return true;
       } finally {
+        jsonSavingRef.current = false;
         setJsonSaving(false);
       }
     },

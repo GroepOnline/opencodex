@@ -1355,7 +1355,7 @@ export const en = {
   "pws.defaultModelNone": "None (use provider default)",
   "pws.discardSettings": "Discard",
   "pws.jsonEditorDesc":
-    "Edit the raw provider JSON config. Changes are saved immediately.",
+    "Edit non-secret provider JSON configuration. Secret credentials stay in provider settings.",
   "pws.jsonEditorTitle": "Edit Config JSON — {name}",
   "pws.jsonScopeNotice":
     "Edits apply to non-secret fields only. API keys and headers stay protected in per-provider settings.",

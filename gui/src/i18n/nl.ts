@@ -1084,6 +1084,8 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "landing.cta.dashboard": "Open het dashboard",
   "landing.footer.aria": "Footer",
   "landing.footer.license": "MIT-licentie",
+  "pws.jsonEditorDesc":
+    "Bewerk niet-geheime provider-JSON-configuratie. Geheime credentials blijven in providerinstellingen.",
   "pws.jsonEditorTitle": "Configuratie-JSON bewerken — {name}",
   "pws.jsonScopeNotice":
     "Bewerkingen gelden alleen voor niet-geheime velden. API-sleutels en headers blijven beschermd in de providerinstellingen.",

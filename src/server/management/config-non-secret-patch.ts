@@ -40,7 +40,8 @@ export type NonSecretPatchErrorCode =
   | "invalid_provider_name"
   | "namespace_collision"
   | "invalid_provider_config"
-  | "invalid_provider_destination";
+  | "invalid_provider_destination"
+  | "concurrent_provider_conflict";
 
 export type NonSecretPatchResult =
   | { ok: true; config: unknown; changedProviders: string[] }
@@ -209,7 +210,91 @@ function normalizeStringArray(values: string[]): string[] {
   return [...new Set(values.map((item) => item.trim()))];
 }
 
+function normalizeStringKeyRecord<T>(
+  values: Record<string, T>,
+): Record<string, T> | null {
+  const normalized: Record<string, T> = {};
+  for (const [rawKey, value] of Object.entries(values)) {
+    const key = rawKey.trim();
+    if (Object.hasOwn(normalized, key)) return null;
+    normalized[key] = value;
+  }
+  return normalized;
+}
+
+function normalizeStringArrayRecord(
+  values: Record<string, string[]>,
+): Record<string, string[]> | null {
+  const keyed = normalizeStringKeyRecord(values);
+  if (!keyed) return null;
+  return Object.fromEntries(
+    Object.entries(keyed).map(([key, items]) => [
+      key,
+      normalizeStringArray(items),
+    ]),
+  );
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableJson(item)).join(",")}]`;
+  }
+  if (isPlainRecord(value)) {
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
+function nonSecretProviderFingerprint(provider: OcxProviderConfig): string {
+  const copy: Record<string, unknown> = { ...provider };
+  for (const key of PROVIDER_SECRET_KEYS) delete copy[key];
+  delete copy.credentialRef;
+  return stableJson(copy);
+}
+
+function preserveLatestProviderSecrets(
+  target: OcxProviderConfig,
+  latest: OcxProviderConfig,
+): OcxProviderConfig {
+  const result = { ...target };
+  if (latest.apiKey === undefined) delete result.apiKey;
+  else result.apiKey = latest.apiKey;
+  if (latest.apiKeyPool === undefined) delete result.apiKeyPool;
+  else result.apiKeyPool = latest.apiKeyPool;
+  if (latest.headers === undefined) delete result.headers;
+  else result.headers = latest.headers;
+  if (latest.awsAccessKeyId === undefined) delete result.awsAccessKeyId;
+  else result.awsAccessKeyId = latest.awsAccessKeyId;
+  if (latest.awsSecretAccessKey === undefined) delete result.awsSecretAccessKey;
+  else result.awsSecretAccessKey = latest.awsSecretAccessKey;
+  if (latest.awsSessionToken === undefined) delete result.awsSessionToken;
+  else result.awsSessionToken = latest.awsSessionToken;
+  if (latest.credentialRef === undefined) delete result.credentialRef;
+  else result.credentialRef = latest.credentialRef;
+  return result;
+}
+
+let nonSecretPatchQueue: Promise<void> = Promise.resolve();
+
 export async function applyNonSecretConfigPatch(
+  rawBody: unknown,
+  config: OcxConfig,
+): Promise<NonSecretPatchResult> {
+  const result = nonSecretPatchQueue.then(() =>
+    applyNonSecretConfigPatchInner(rawBody, config),
+  );
+  nonSecretPatchQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+async function applyNonSecretConfigPatchInner(
   rawBody: unknown,
   config: OcxConfig,
 ): Promise<NonSecretPatchResult> {
@@ -261,6 +346,7 @@ export async function applyNonSecretConfigPatch(
     }
   }
 
+  let defaultProviderValidationRequired = false;
   let nextDefaultProvider = config.defaultProvider;
   if (Object.hasOwn(rawBody, "defaultProvider")) {
     if (
@@ -274,6 +360,8 @@ export async function applyNonSecretConfigPatch(
       );
     }
     nextDefaultProvider = rawBody.defaultProvider.trim();
+    defaultProviderValidationRequired =
+      nextDefaultProvider !== config.defaultProvider;
   }
 
   let nextCodexAutoStart = config.codexAutoStart;
@@ -313,8 +401,11 @@ export async function applyNonSecretConfigPatch(
 
   const changedProviders = new Set<string>();
   const addedProviders = new Set<string>();
+  const providerPresenceAtStart = new Map<string, boolean>();
+  const providerNonSecretAtStart = new Map<string, string | null>();
   const providersNeedingFullValidation = new Set<string>();
   const providersNeedingFallbackCheck = new Map<string, unknown>();
+  const fallbackProviderDependencies = new Set<string>();
 
   if (Object.hasOwn(rawBody, "providers")) {
     if (!isPlainRecord(rawBody.providers)) {
@@ -346,6 +437,11 @@ export async function applyNonSecretConfigPatch(
         ? config.providers[name]!
         : undefined;
       const isNew = !existing;
+      providerPresenceAtStart.set(name, !isNew);
+      providerNonSecretAtStart.set(
+        name,
+        existing ? nonSecretProviderFingerprint(existing) : null,
+      );
 
       // Reject secret and unknown keys first so the error is always specific.
       for (const key of Object.keys(rawPatch)) {
@@ -400,7 +496,6 @@ export async function applyNonSecretConfigPatch(
         ? { ...existing }
         : ({ adapter: "", baseUrl: "" } as OcxProviderConfig);
       const changedFields = new Set<string>();
-
       if (Object.hasOwn(rawPatch, "adapter")) {
         if (typeof rawPatch.adapter !== "string" || !rawPatch.adapter.trim()) {
           return fail(
@@ -478,6 +573,10 @@ export async function applyNonSecretConfigPatch(
           next[field] = val;
           changedFields.add(field);
         }
+      }
+
+      if (changedFields.has("disabled")) {
+        defaultProviderValidationRequired = true;
       }
 
       if (Object.hasOwn(rawPatch, "authMode")) {
@@ -633,8 +732,16 @@ export async function applyNonSecretConfigPatch(
             { field: `providers.${name}.${field}` },
           );
         }
-        if (!jsonEqual(val, next[field])) {
-          next[field] = { ...val };
+        const normalized = normalizeStringKeyRecord(val);
+        if (!normalized) {
+          return fail(
+            "invalid_field_type",
+            `providers.${name}.${field} contains duplicate model names after trimming`,
+            { field: `providers.${name}.${field}` },
+          );
+        }
+        if (!jsonEqual(normalized, next[field])) {
+          next[field] = normalized;
           changedFields.add(field);
         }
       }
@@ -652,9 +759,19 @@ export async function applyNonSecretConfigPatch(
             `providers.${name}.modelReasoningEfforts must be a map of model names to string arrays`,
             { field: `providers.${name}.modelReasoningEfforts` },
           );
-        } else if (!jsonEqual(val, next.modelReasoningEfforts)) {
-          next.modelReasoningEfforts = { ...val };
-          changedFields.add("modelReasoningEfforts");
+        } else {
+          const normalized = normalizeStringArrayRecord(val);
+          if (!normalized) {
+            return fail(
+              "invalid_field_type",
+              `providers.${name}.modelReasoningEfforts contains duplicate model names after trimming`,
+              { field: `providers.${name}.modelReasoningEfforts` },
+            );
+          }
+          if (!jsonEqual(normalized, next.modelReasoningEfforts)) {
+            next.modelReasoningEfforts = normalized;
+            changedFields.add("modelReasoningEfforts");
+          }
         }
       }
 
@@ -693,12 +810,21 @@ export async function applyNonSecretConfigPatch(
             `providers.${name}.modelOpenRouterRouting must be a map of model names to objects`,
             { field: `providers.${name}.modelOpenRouterRouting` },
           );
-        } else if (!jsonEqual(val, next.modelOpenRouterRouting)) {
-          next.modelOpenRouterRouting = val as Record<
-            string,
-            OpenRouterProviderRouting
-          >;
-          changedFields.add("modelOpenRouterRouting");
+        } else {
+          const normalized = normalizeStringKeyRecord(
+            val as Record<string, OpenRouterProviderRouting>,
+          );
+          if (!normalized) {
+            return fail(
+              "invalid_field_type",
+              `providers.${name}.modelOpenRouterRouting contains duplicate model names after trimming`,
+              { field: `providers.${name}.modelOpenRouterRouting` },
+            );
+          }
+          if (!jsonEqual(normalized, next.modelOpenRouterRouting)) {
+            next.modelOpenRouterRouting = normalized;
+            changedFields.add("modelOpenRouterRouting");
+          }
         }
       }
 
@@ -722,7 +848,9 @@ export async function applyNonSecretConfigPatch(
         const nonDisabledChanged = [...changedFields].some(
           (field) => field !== "disabled",
         );
-        if (nonDisabledChanged) {
+        const reenablingProvider =
+          changedFields.has("disabled") && next.disabled !== true;
+        if (nonDisabledChanged || reenablingProvider) {
           providersNeedingFullValidation.add(name);
         }
       }
@@ -744,13 +872,16 @@ export async function applyNonSecretConfigPatch(
       });
     }
     const targets: OcxComboTarget[] = Array.isArray(rawFallback)
-      ? (rawFallback as Array<{ provider: string; model: string }>).map(
+      ? (rawFallback as { provider: string; model: string }[]).map(
           (target) => ({
             provider: target.provider.trim(),
             model: target.model.trim(),
           }),
         )
       : [];
+    for (const target of targets) {
+      fallbackProviderDependencies.add(target.provider);
+    }
     const targetProvider = nextProviders[name]!;
     if (targets.length > 0) {
       if (!jsonEqual(targets, targetProvider.fallback)) {
@@ -765,8 +896,9 @@ export async function applyNonSecretConfigPatch(
 
   // Validate defaultProvider against the merged providers map.
   if (
-    !hasOwnProvider(nextProviders, nextDefaultProvider) ||
-    nextProviders[nextDefaultProvider]?.disabled === true
+    defaultProviderValidationRequired &&
+    (!hasOwnProvider(nextProviders, nextDefaultProvider) ||
+      nextProviders[nextDefaultProvider]?.disabled === true)
   ) {
     return fail(
       "invalid_default_provider",
@@ -774,6 +906,8 @@ export async function applyNonSecretConfigPatch(
       { field: "defaultProvider" },
     );
   }
+
+  const defaultProviderAtStart = config.defaultProvider;
 
   // Run provider config validation + DNS-resolved SSRF checks for added/modified providers.
   for (const name of providersNeedingFullValidation) {
@@ -800,12 +934,103 @@ export async function applyNonSecretConfigPatch(
     }
   }
 
-  // Commit atomically to live in-memory config and persist.
-  config.defaultProvider = nextDefaultProvider;
+  // Commit atomically to live in-memory config and persist. Validation can
+  // await DNS/SSRF resolution, so copy credential-bearing fields back from the
+  // latest live provider object immediately before committing the non-secret
+  // patch; key rotation/removal during validation must not be undone.
+  const originalDefaultProvider = config.defaultProvider;
+  const originalCodexAutoStart = config.codexAutoStart;
+  const hadCodexAutoStart = Object.hasOwn(config, "codexAutoStart");
+  const originalWebsockets = config.websockets;
+  const hadWebsockets = Object.hasOwn(config, "websockets");
+  const originalProviders = new Map<
+    string,
+    { present: boolean; value?: OcxProviderConfig }
+  >();
+  for (const name of changedProviders) {
+    originalProviders.set(
+      name,
+      hasOwnProvider(config.providers, name)
+        ? { present: true, value: config.providers[name] }
+        : { present: false },
+    );
+  }
+
+  for (const name of changedProviders) {
+    const currentlyPresent = hasOwnProvider(config.providers, name);
+    if (currentlyPresent !== providerPresenceAtStart.get(name)) {
+      return fail(
+        "concurrent_provider_conflict",
+        `provider "${name}" was ${currentlyPresent ? "created" : "deleted"} while the patch was being validated`,
+        { field: `providers.${name}` },
+      );
+    }
+    const initialNonSecret = providerNonSecretAtStart.get(name);
+    if (
+      currentlyPresent &&
+      initialNonSecret !== null &&
+      nonSecretProviderFingerprint(config.providers[name]!) !== initialNonSecret
+    ) {
+      return fail(
+        "concurrent_provider_conflict",
+        `provider "${name}" non-secret configuration changed while the patch was being validated`,
+        { field: `providers.${name}` },
+      );
+    }
+  }
+
+  if (
+    config.defaultProvider !== defaultProviderAtStart &&
+    (Object.hasOwn(rawBody, "defaultProvider") ||
+      changedProviders.has(config.defaultProvider))
+  ) {
+    return fail(
+      "concurrent_provider_conflict",
+      "defaultProvider changed while the patch was being validated",
+      { field: "defaultProvider" },
+    );
+  }
+
+  const providersAtCommit: Record<string, OcxProviderConfig> = {
+    ...config.providers,
+  };
+  for (const name of changedProviders) {
+    providersAtCommit[name] = nextProviders[name]!;
+  }
+  if (
+    defaultProviderValidationRequired &&
+    (!hasOwnProvider(providersAtCommit, nextDefaultProvider) ||
+      providersAtCommit[nextDefaultProvider]?.disabled === true)
+  ) {
+    return fail(
+      "concurrent_provider_conflict",
+      `defaultProvider target "${nextDefaultProvider}" became unavailable while the patch was being validated`,
+      { field: "defaultProvider" },
+    );
+  }
+  for (const name of fallbackProviderDependencies) {
+    if (!hasOwnProvider(providersAtCommit, name)) {
+      return fail(
+        "concurrent_provider_conflict",
+        `fallback target provider "${name}" became unavailable while the patch was being validated`,
+        { field: `providers.${name}` },
+      );
+    }
+  }
+
+  const defaultProviderChanged =
+    Object.hasOwn(rawBody, "defaultProvider") &&
+    nextDefaultProvider !== originalDefaultProvider;
+  if (defaultProviderChanged) {
+    config.defaultProvider = nextDefaultProvider;
+  }
   if (codexAutoStartChanged) {
     config.codexAutoStart = nextCodexAutoStart;
   }
-  if (Object.hasOwn(rawBody, "websockets")) {
+  const websocketsChanged =
+    Object.hasOwn(rawBody, "websockets") &&
+    !jsonEqual(nextWebsockets, originalWebsockets);
+  if (websocketsChanged) {
     if (nextWebsockets === undefined) delete config.websockets;
     else config.websockets = nextWebsockets;
   }
@@ -813,10 +1038,28 @@ export async function applyNonSecretConfigPatch(
     if (addedProviders.has(name)) {
       clearProviderCapCooldown(config, name);
     }
-    config.providers[name] = nextProviders[name]!;
+    const latest = hasOwnProvider(config.providers, name)
+      ? config.providers[name]!
+      : undefined;
+    config.providers[name] = latest
+      ? preserveLatestProviderSecrets(nextProviders[name]!, latest)
+      : nextProviders[name]!;
   }
 
-  saveConfigPreservingClaudeCode(config);
+  try {
+    saveConfigPreservingClaudeCode(config);
+  } catch (error) {
+    config.defaultProvider = originalDefaultProvider;
+    if (hadCodexAutoStart) config.codexAutoStart = originalCodexAutoStart;
+    else delete config.codexAutoStart;
+    if (hadWebsockets) config.websockets = originalWebsockets;
+    else delete config.websockets;
+    for (const [name, previous] of originalProviders) {
+      if (previous.present) config.providers[name] = previous.value!;
+      else delete config.providers[name];
+    }
+    throw error;
+  }
 
   for (const name of changedProviders) {
     clearModelCache(name);

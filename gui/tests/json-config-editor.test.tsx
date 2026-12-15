@@ -65,17 +65,19 @@ function Harness({
   fetchConfig = async () => undefined,
   fetchProviderQuotas = async () => undefined,
   onSaved = () => undefined,
+  notify = () => undefined,
 }: {
   onRef: (api: ReturnType<typeof useJsonConfigEditor>) => void;
   fetchConfig?: () => Promise<void>;
   fetchProviderQuotas?: (refresh?: boolean) => Promise<void>;
   onSaved?: () => void;
+  notify?: (msg: string, ok?: boolean) => void;
 }) {
   const t = useT();
   const editor = useJsonConfigEditor({
     apiBase: "http://127.0.0.1:10100",
     config: SAMPLE_CONFIG,
-    notify: () => undefined,
+    notify,
     fetchConfig,
     fetchProviderQuotas,
     onSaved,
@@ -199,6 +201,9 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
     expect(host.textContent).toContain(
       "Edits apply to non-secret fields only. API keys and headers stay protected in per-provider settings.",
     );
+    expect(host.querySelector("textarea")?.getAttribute("aria-label")).toBe(
+      "Edit non-secret provider JSON configuration. Secret credentials stay in provider settings.",
+    );
 
     await act(async () => {
       getApi().setDraft("{broken json");
@@ -286,6 +291,202 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
     expect(alert?.textContent).toContain(
       "secret fields such as apiKey cannot be edited in JSON",
     );
+  });
+
+  test("keeps text typed while a save request is still in flight", async () => {
+    let resolveFetch: ((response: Response) => void) | undefined;
+    let sentConfig: unknown;
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      sentConfig = JSON.parse(String(init?.body ?? "{}"));
+      return await new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    const savedConfig = { ...SAMPLE_CONFIG, defaultProvider: "anthropic" };
+    const savedDraft = JSON.stringify(savedConfig, null, 2);
+    await act(async () => {
+      getApi().setDraft(savedDraft);
+    });
+
+    let savePromise!: Promise<boolean>;
+    await act(async () => {
+      savePromise = getApi().saveConfig();
+      await Promise.resolve();
+    });
+    const typedDuringSave = `${savedDraft}\n`;
+    await act(async () => {
+      getApi().setDraft(typedDuringSave);
+    });
+    await act(async () => {
+      resolveFetch?.(Response.json({ ok: true, config: sentConfig }));
+      await savePromise;
+    });
+
+    expect(getApi().draft).toBe(typedDuringSave);
+    expect(getApi().jsonBaseline).toBe(JSON.stringify(sentConfig, null, 2));
+    expect(getApi().jsonIsDirty).toBe(true);
+  });
+
+  test("ignores a second save while the first request is still running", async () => {
+    const resolvers: ((response: Response) => void)[] = [];
+    let fetchCount = 0;
+    globalThis.fetch = (async () => {
+      fetchCount += 1;
+      return await new Promise<Response>((resolve) => {
+        resolvers.push(resolve);
+      });
+    }) as unknown as typeof fetch;
+
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    const validDraft = JSON.stringify(
+      { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+      null,
+      2,
+    );
+    await act(async () => {
+      getApi().setDraft(validDraft);
+    });
+
+    let firstSave!: Promise<boolean>;
+    let secondSave!: Promise<boolean>;
+    await act(async () => {
+      firstSave = getApi().saveConfig();
+      secondSave = getApi().saveConfig();
+      await Promise.resolve();
+    });
+    expect(fetchCount).toBe(1);
+    expect(getApi().jsonSaving).toBe(true);
+
+    await act(async () => {
+      for (const resolve of resolvers) {
+        resolve(Response.json({ ok: true, config: JSON.parse(validDraft) }));
+      }
+      await Promise.all([firstSave, secondSave]);
+    });
+    expect(getApi().jsonSaving).toBe(false);
+  });
+
+  test("explicit null message clears a stale editor message", async () => {
+    const { createRoot } = await import("react-dom/client");
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <LanguageProvider>
+          <ProviderJsonEditor
+            editor={{
+              open: true,
+              draft: "{}",
+              isDirty: false,
+              message: { ok: true, text: "stale saved banner" },
+              onDraftChange: () => undefined,
+              onSave: async () => true,
+              onClose: () => undefined,
+            }}
+            providerName="Providers"
+            saving={false}
+            message={null}
+            onSave={() => undefined}
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    expect(host.textContent).not.toContain("stale saved banner");
+  });
+
+  test("notifies failed saves as well as showing the inline error", async () => {
+    const notifications: [string, boolean | undefined][] = [];
+    globalThis.fetch = (async () =>
+      Response.json(
+        {
+          code: "invalid_payload",
+          error: "body must be a JSON object",
+        },
+        { status: 400 },
+      )) as unknown as typeof fetch;
+
+    const getApi = await mountHarness({
+      notify: (msg, ok) => {
+        notifications.push([msg, ok]);
+      },
+    });
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    await act(async () => {
+      getApi().setDraft(JSON.stringify([], null, 2));
+    });
+
+    const ok = await act(async () => getApi().saveConfig());
+    expect(ok).toBe(false);
+    expect(notifications).toEqual([
+      ["Could not save: body must be a JSON object", false],
+    ]);
+  });
+
+  test("treats a null successful response body as a saved echo of the submitted config", async () => {
+    globalThis.fetch = (async () =>
+      Response.json(null)) as unknown as typeof fetch;
+
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    const validDraft = JSON.stringify(
+      { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+      null,
+      2,
+    );
+    await act(async () => {
+      getApi().setDraft(validDraft);
+    });
+
+    const ok = await act(async () => getApi().saveConfig());
+    expect(ok).toBe(true);
+    expect(getApi().jsonBaseline).toBe(validDraft);
+    expect(getApi().jsonIsDirty).toBe(false);
+  });
+
+  test("shows a generic inline error when an error response body is null", async () => {
+    const notifications: [string, boolean | undefined][] = [];
+    globalThis.fetch = (async () =>
+      Response.json(null, { status: 500 })) as unknown as typeof fetch;
+
+    const getApi = await mountHarness({
+      notify: (msg, ok) => {
+        notifications.push([msg, ok]);
+      },
+    });
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    await act(async () => {
+      getApi().setDraft(
+        JSON.stringify(
+          { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+          null,
+          2,
+        ),
+      );
+    });
+
+    const ok = await act(async () => getApi().saveConfig());
+    expect(ok).toBe(false);
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBeTruthy();
+    expect(notifications.length).toBe(1);
+    expect(notifications[0]?.[1]).toBe(false);
   });
 
   test("saves valid non-secret edits via PATCH, shows inline confirmation, and UnsavedLeaveDialog Save closes cleanly", async () => {

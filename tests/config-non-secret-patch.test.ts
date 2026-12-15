@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as configModule from "../src/config";
 import { loadConfig, saveConfig } from "../src/config";
 import * as destinationPolicy from "../src/lib/destination-policy";
 import { handleManagementAPI } from "../src/server/management-api";
@@ -323,6 +324,366 @@ describe("PATCH /api/config/non-secret", () => {
     const body = (await res.json()) as { code?: string };
     expect(body.code).toBe("invalid_default_provider");
     expect(cfg.providers.anthropic.disabled).toBe(false);
+  });
+
+  test("normalizes modelReasoningEfforts entries before persisting them", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+
+    const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+      providers: {
+        anthropic: {
+          modelReasoningEfforts: {
+            " claude-3-5-sonnet-20241022 ": [" low ", "low", " high "],
+          },
+          modelContextWindows: {
+            " claude-3-5-sonnet-20241022 ": 200000,
+          },
+        },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(
+      cfg.providers.anthropic.modelReasoningEfforts?.[
+        "claude-3-5-sonnet-20241022"
+      ],
+    ).toEqual(["low", "high"]);
+    expect(cfg.providers.anthropic.modelContextWindows).toEqual({
+      "claude-3-5-sonnet-20241022": 200000,
+    });
+  });
+
+  test("restores the live config when persistence fails", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const saveSpy = spyOn(
+      configModule,
+      "saveConfigPreservingClaudeCode",
+    ).mockImplementation(() => {
+      throw new Error("simulated disk failure");
+    });
+    try {
+      await expect(
+        callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+          defaultProvider: "deepseek",
+          providers: {
+            anthropic: { disabled: true },
+          },
+        }),
+      ).rejects.toThrow("simulated disk failure");
+      expect(cfg.defaultProvider).toBe("anthropic");
+      expect(cfg.providers.anthropic.disabled).toBe(false);
+    } finally {
+      saveSpy.mockRestore();
+    }
+  });
+
+  test("does not overwrite an unchanged defaultProvider that changed during validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      cfg.defaultProvider = "deepseek";
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(cfg.defaultProvider).toBe("deepseek");
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("preserves provider credentials rotated while async validation is running", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      cfg.providers.anthropic.apiKeyPool = [
+        cfg.providers.anthropic.apiKeyPool![1]!,
+      ];
+      cfg.providers.anthropic.apiKey = "sk-ant-backup-key-456";
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(200);
+      expect(cfg.providers.anthropic.apiKey).toBe("sk-ant-backup-key-456");
+      expect(cfg.providers.anthropic.apiKeyPool).toEqual([
+        { id: "k2", key: "sk-ant-backup-key-456", label: "backup" },
+      ]);
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("does not resurrect a provider deleted while async validation is running", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      delete cfg.providers.anthropic;
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.providers.anthropic).toBeUndefined();
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("fails closed when provider non-secret fields change during validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      cfg.providers.anthropic.disabled = true;
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.providers.anthropic.disabled).toBe(true);
+      expect(cfg.providers.anthropic.models).toEqual([
+        "claude-3-5-sonnet-20241022",
+      ]);
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("fails closed when a requested defaultProvider change races another default update", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      cfg.defaultProvider = "deepseek";
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        defaultProvider: "anthropic",
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.defaultProvider).toBe("deepseek");
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("fails closed when a requested defaultProvider target is deleted during validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      delete cfg.providers.deepseek;
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        defaultProvider: "deepseek",
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.defaultProvider).toBe("anthropic");
+      expect(cfg.providers.deepseek).toBeUndefined();
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("fails closed when a requested defaultProvider target is disabled during validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      cfg.providers.deepseek.disabled = true;
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        defaultProvider: "deepseek",
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.defaultProvider).toBe("anthropic");
+      expect(cfg.providers.deepseek.disabled).toBe(true);
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("fails closed when a fallback provider target is deleted during validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      delete cfg.providers.deepseek;
+      return null;
+    });
+    try {
+      const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+        providers: {
+          anthropic: {
+            models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+            fallback: [{ provider: "deepseek", model: "deepseek-chat" }],
+          },
+        },
+      });
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { code?: string };
+      expect(body.code).toBe("concurrent_provider_conflict");
+      expect(cfg.providers.deepseek).toBeUndefined();
+      expect(cfg.providers.anthropic.fallback).toBeUndefined();
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("serializes concurrent non-secret patches across async validation", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+    let activeValidations = 0;
+    let maxActiveValidations = 0;
+    const ssrfSpy = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async () => {
+      activeValidations += 1;
+      maxActiveValidations = Math.max(maxActiveValidations, activeValidations);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      activeValidations -= 1;
+      return null;
+    });
+    try {
+      const [first, second] = await Promise.all([
+        callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+          providers: {
+            anthropic: {
+              models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+            },
+          },
+        }),
+        callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+          providers: {
+            deepseek: {
+              models: ["deepseek-chat", "deepseek-reasoner"],
+            },
+          },
+        }),
+      ]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(maxActiveValidations).toBe(1);
+    } finally {
+      ssrfSpy.mockRestore();
+    }
+  });
+
+  test("validates config and destination before re-enabling a disabled provider", async () => {
+    const cfg = baseConfig();
+    cfg.providers.deepseek.disabled = true;
+    cfg.providers.deepseek.baseUrl = "http://169.254.169.254/latest/meta-data";
+    saveConfig(cfg);
+
+    const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+      providers: {
+        deepseek: { disabled: false },
+      },
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code?: string };
+    expect([
+      "invalid_provider_config",
+      "invalid_provider_destination",
+    ]).toContain(body.code);
+    expect(cfg.providers.deepseek.disabled).toBe(true);
+  });
+
+  test("allows an unrelated patch when the stored default provider is already invalid", async () => {
+    const cfg = baseConfig();
+    cfg.defaultProvider = "missing-provider";
+    saveConfig(cfg);
+
+    const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+      providers: {
+        anthropic: {
+          models: ["claude-3-5-sonnet-20241022", "claude-3-7-sonnet"],
+        },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.anthropic.models).toEqual([
+      "claude-3-5-sonnet-20241022",
+      "claude-3-7-sonnet",
+    ]);
+    expect(cfg.defaultProvider).toBe("missing-provider");
   });
 
   test("rejects malformed JSON body with HTTP 400 invalid_json", async () => {

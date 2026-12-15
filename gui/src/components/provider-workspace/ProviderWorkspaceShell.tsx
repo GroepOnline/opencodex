@@ -261,19 +261,25 @@ export default function ProviderWorkspaceShell({
   useEffect(() => {
     let cancelled = false;
     const timeout = window.setTimeout(() => {
-      // Keep last-good paint when sessionStorage already seeded — don't flash loading skeletons.
-      // Read inside the effect (keyed by usageCacheKey) so the seed check stays correct without
-      // closing over an unstable cachedUsage render value.
-      if (!readSessionListCache(usageCacheKey)) setUsageLoading(true);
+      // Re-key the visible rows to this API base before the network round trip.
+      // Otherwise a slow/unreachable new server leaves the previous server's
+      // usage figures on screen until its fetch happens to finish.
+      const cachedUsage = readSessionListCache<{
+        totals: Record<string, ProviderUsageTotals>;
+        models: Record<string, ProviderModelUsageRow[]>;
+      }>(usageCacheKey);
+      setUsageTotals(cachedUsage?.totals ?? {});
+      setUsageModels(cachedUsage?.models ?? {});
+      if (!cachedUsage) setUsageLoading(true);
       void fetch(`${apiBase}/api/usage?range=30d`)
         .then((r) =>
           readJsonIfOk<{
-            providers?: Array<{
+            providers?: {
               provider: string;
               requests: number;
               totalTokens?: number;
-            }>;
-            models?: Array<{
+            }[];
+            models?: {
               provider: string;
               model: string;
               resolvedModel?: string;
@@ -283,7 +289,7 @@ export default function ProviderWorkspaceShell({
               outputTokens: number;
               shareRatio: number;
               estimatedCostUsd?: number;
-            }>;
+            }[];
           }>(r),
         )
         .then((data) => {
@@ -555,7 +561,9 @@ export default function ProviderWorkspaceShell({
                 onClick={() => setFilterOpen((open) => !open)}
                 aria-label={t("pws.filterAria")}
                 aria-expanded={filterOpen}
-                aria-controls="pws-provider-filters"
+                {...(filterOpen
+                  ? { "aria-controls": "pws-provider-filters" }
+                  : {})}
               >
                 <IconFilter width={18} height={18} aria-hidden="true" />
                 {filterActive && (

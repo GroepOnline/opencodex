@@ -597,6 +597,60 @@ test("ProviderWorkspaceShell renders overview data after usage and quota APIs su
 
     expect(env.container.textContent ?? "").toContain("Demo");
     expect(env.container.textContent ?? "").toContain("4 requests");
+    const filterButton = env.container.querySelector(
+      'button[aria-expanded="false"]',
+    );
+    expect(filterButton?.hasAttribute("aria-controls")).toBe(false);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test("ProviderWorkspaceShell clears usage rows immediately when apiBase switches", async () => {
+  const env = await setupEnv();
+  try {
+    const { default: ProviderWorkspaceShell } =
+      await import("../src/components/provider-workspace/ProviderWorkspaceShell");
+    mockFetch((url) => {
+      if (url.startsWith("http://one.test/") && url.includes("/api/usage")) {
+        return Response.json({
+          providers: [{ provider: "demo", requests: 4, totalTokens: 900 }],
+          models: [],
+        });
+      }
+      if (url.startsWith("http://two.test/") && url.includes("/api/usage")) {
+        return new Promise<Response>(() => {});
+      }
+      if (url.includes("/api/selected-models")) return Response.json({});
+      if (url.includes("/api/provider-quotas"))
+        return Response.json({ unsupported: true });
+      return Response.json({});
+    });
+
+    const element = (apiBase: string) => (
+      <ProviderWorkspaceShell
+        providers={{ demo: DEMO_PROVIDER }}
+        apiBase={apiBase}
+        defaultProvider="demo"
+        selectedName={null}
+        onSelect={() => {}}
+        onAddProvider={() => {}}
+      />
+    );
+    await mount(env, element("http://one.test"));
+    expect(env.container.textContent ?? "").toContain("4 requests");
+
+    await act(async () => {
+      env.root.render(
+        <LanguageProvider>{element("http://two.test")}</LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        env.testWindow.setTimeout(resolve, 20),
+      );
+    });
+    expect(env.container.textContent ?? "").not.toContain("4 requests");
   } finally {
     await env.cleanup();
   }

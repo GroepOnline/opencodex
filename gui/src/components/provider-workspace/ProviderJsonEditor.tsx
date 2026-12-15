@@ -39,7 +39,8 @@ export default function ProviderJsonEditor({
 
   if (!editor.open) return null;
 
-  const activeMessage = message ?? editor.message ?? null;
+  const activeMessage =
+    message === undefined ? (editor.message ?? null) : message;
 
   return (
     <div className="pwi-json-panel">
@@ -89,7 +90,7 @@ export default function ProviderJsonEditor({
         onChange={(e) => editor.onDraftChange(e.target.value)}
         spellCheck={false}
         rows={20}
-        aria-label={t("pws.jsonEditorTitle", { name: providerName })}
+        aria-label={t("pws.jsonEditorDesc")}
       />
       {activeMessage && (
         <div
