@@ -11,21 +11,28 @@ import {
 import { handleCodexAuthAPI } from "../src/codex/auth-api";
 import { saveConfig } from "../src/config";
 import {
-  clearGoogleAntigravityAccountPoolState,
-  getGoogleAntigravityAccountHealthSnapshot,
-  rotateGoogleAntigravityAccountOn429,
-} from "../src/oauth/google-antigravity-routing";
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+  rotateOAuthPoolAccount,
+} from "../src/oauth/pool-registry";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 function cursorJwt(sub: string): string {
-  const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
-  const payload = Buffer.from(JSON.stringify({
-    sub,
-    email: `${sub.replace(/[^a-z0-9]+/gi, "-")}@example.test`,
-    exp: Math.floor(Date.now() / 1000) + 3600,
-  })).toString("base64url");
+  const header = Buffer.from(
+    JSON.stringify({ alg: "none", typ: "JWT" }),
+  ).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub,
+      email: `${sub.replace(/[^a-z0-9]+/gi, "-")}@example.test`,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
+  ).toString("base64url");
   return `${header}.${payload}.sig`;
 }
 
@@ -55,8 +62,14 @@ describe("Codex account pool strategy management API", () => {
   });
 
   test("GET /api/codex-auth/active surfaces strategy defaults", async () => {
-    const req = new Request("http://localhost/api/codex-auth/active", { method: "GET" });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), makeCodexConfig());
+    const req = new Request("http://localhost/api/codex-auth/active", {
+      method: "GET",
+    });
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      makeCodexConfig(),
+    );
     expect(resp!.status).toBe(200);
     expect(await resp!.json()).toMatchObject({
       accountPoolStrategy: "quota",
@@ -69,7 +82,9 @@ describe("Codex account pool strategy management API", () => {
       accountPoolStrategy: "round-robin",
       accountPoolStickyLimit: 3,
     });
-    const req = new Request("http://localhost/api/codex-auth/active", { method: "GET" });
+    const req = new Request("http://localhost/api/codex-auth/active", {
+      method: "GET",
+    });
     const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
     expect(await resp!.json()).toMatchObject({
       accountPoolStrategy: "round-robin",
@@ -84,7 +99,11 @@ describe("Codex account pool strategy management API", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ strategy: bad }),
       });
-      const resp = await handleCodexAuthAPI(req, new URL(req.url), makeCodexConfig());
+      const resp = await handleCodexAuthAPI(
+        req,
+        new URL(req.url),
+        makeCodexConfig(),
+      );
       expect(resp!.status).toBe(400);
     }
   });
@@ -96,7 +115,11 @@ describe("Codex account pool strategy management API", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stickyLimit: bad }),
       });
-      const resp = await handleCodexAuthAPI(req, new URL(req.url), makeCodexConfig());
+      const resp = await handleCodexAuthAPI(
+        req,
+        new URL(req.url),
+        makeCodexConfig(),
+      );
       expect(resp!.status).toBe(400);
     }
   });
@@ -120,7 +143,10 @@ describe("Codex account pool strategy management API", () => {
   });
 
   test("PATCH /api/codex-auth/pool-strategy accepts round-robin", async () => {
-    const config = makeCodexConfig({ accountPoolStrategy: "quota", accountPoolStickyLimit: 1 });
+    const config = makeCodexConfig({
+      accountPoolStrategy: "quota",
+      accountPoolStickyLimit: 1,
+    });
     const req = new Request("http://localhost/api/codex-auth/pool-strategy", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -133,7 +159,10 @@ describe("Codex account pool strategy management API", () => {
   });
 
   test("PUT rejects invalid stickyLimit without mutating a valid strategy in the same body", async () => {
-    const config = makeCodexConfig({ accountPoolStrategy: "quota", accountPoolStickyLimit: 1 });
+    const config = makeCodexConfig({
+      accountPoolStrategy: "quota",
+      accountPoolStickyLimit: 1,
+    });
     const req = new Request("http://localhost/api/codex-auth/pool-strategy", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -146,15 +175,21 @@ describe("Codex account pool strategy management API", () => {
   });
 
   test("PUT /api/codex-auth/pool-strategy rejects non-object JSON bodies with 400", async () => {
-    for (const raw of ["null", "[]", "\"round-robin\"", "1"]) {
+    for (const raw of ["null", "[]", '"round-robin"', "1"]) {
       const req = new Request("http://localhost/api/codex-auth/pool-strategy", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: raw,
       });
-      const resp = await handleCodexAuthAPI(req, new URL(req.url), makeCodexConfig());
+      const resp = await handleCodexAuthAPI(
+        req,
+        new URL(req.url),
+        makeCodexConfig(),
+      );
       expect(resp!.status).toBe(400);
-      expect(await resp!.json()).toMatchObject({ error: "body must be an object" });
+      expect(await resp!.json()).toMatchObject({
+        error: "body must be an object",
+      });
     }
   });
 });
@@ -169,7 +204,11 @@ describe("Anthropic account pool strategy management API", () => {
       hostname: "127.0.0.1",
       defaultProvider: "anthropic",
       providers: {
-        anthropic: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" },
+        anthropic: {
+          adapter: "anthropic",
+          baseUrl: "https://api.anthropic.com",
+          authMode: "oauth",
+        },
         "google-antigravity": {
           adapter: "google",
           baseUrl: "https://daily-cloudcode-pa.googleapis.com",
@@ -185,23 +224,56 @@ describe("Anthropic account pool strategy management API", () => {
     isolatedCodexHome = installIsolatedCodexHome("ocx-pool-mgmt-codex-");
     testDir = mkdtempSync(join(tmpdir(), "ocx-pool-mgmt-"));
     process.env.OPENCODEX_HOME = testDir;
-    clearGoogleAntigravityAccountPoolState();
+    clearOAuthAccountPoolState("google-antigravity");
     saveConfig(baseConfig());
-    writeFileSync(join(testDir, "auth.json"), JSON.stringify({
-      anthropic: {
-        activeAccountId: "aaaa1111",
-        accounts: [
-          { id: "aaaa1111", credential: { access: "t1", refresh: "r1", expires: 9999999999999, email: "a@example.com", accountId: "acct-1" } },
-        ],
-      },
-      "google-antigravity": {
-        activeAccountId: "google-a",
-        accounts: [
-          { id: "google-a", credential: { access: "gt1", refresh: "gr1", expires: 9999999999999, email: "ga@example.com", accountId: "google-acct-1", projectId: "project-a" } },
-          { id: "google-b", credential: { access: "gt2", refresh: "gr2", expires: 9999999999999, email: "gb@example.com", accountId: "google-acct-2", projectId: "project-b" } },
-        ],
-      },
-    }), { mode: 0o600 });
+    writeFileSync(
+      join(testDir, "auth.json"),
+      JSON.stringify({
+        anthropic: {
+          activeAccountId: "aaaa1111",
+          accounts: [
+            {
+              id: "aaaa1111",
+              credential: {
+                access: "t1",
+                refresh: "r1",
+                expires: 9999999999999,
+                email: "a@example.com",
+                accountId: "acct-1",
+              },
+            },
+          ],
+        },
+        "google-antigravity": {
+          activeAccountId: "google-a",
+          accounts: [
+            {
+              id: "google-a",
+              credential: {
+                access: "gt1",
+                refresh: "gr1",
+                expires: 9999999999999,
+                email: "ga@example.com",
+                accountId: "google-acct-1",
+                projectId: "project-a",
+              },
+            },
+            {
+              id: "google-b",
+              credential: {
+                access: "gt2",
+                refresh: "gr2",
+                expires: 9999999999999,
+                email: "gb@example.com",
+                accountId: "google-acct-2",
+                projectId: "project-b",
+              },
+            },
+          ],
+        },
+      }),
+      { mode: 0o600 },
+    );
   });
 
   afterEach(() => {
@@ -209,14 +281,16 @@ describe("Anthropic account pool strategy management API", () => {
     else process.env.OPENCODEX_HOME = previousHome;
     isolatedCodexHome?.restore();
     isolatedCodexHome = null;
-    clearGoogleAntigravityAccountPoolState();
+    clearOAuthAccountPoolState("google-antigravity");
     if (testDir) rmSync(testDir, { recursive: true, force: true });
   });
 
   test("GET /api/oauth/accounts/pool surfaces strategy defaults", async () => {
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/oauth/accounts/pool?provider=anthropic", server.url));
+      const res = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=anthropic", server.url),
+      );
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({
         strategy: "quota",
@@ -248,14 +322,19 @@ describe("Anthropic account pool strategy management API", () => {
   test("PUT /api/oauth/accounts/pool rejects non-object JSON bodies with 400", async () => {
     const server = startServer(0);
     try {
-      for (const raw of ["null", "[]", "\"round-robin\""]) {
-        const res = await fetch(new URL("/api/oauth/accounts/pool", server.url), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: raw,
-        });
+      for (const raw of ["null", "[]", '"round-robin"']) {
+        const res = await fetch(
+          new URL("/api/oauth/accounts/pool", server.url),
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: raw,
+          },
+        );
         expect(res.status).toBe(400);
-        expect(await res.json()).toMatchObject({ error: "body must be an object" });
+        expect(await res.json()).toMatchObject({
+          error: "body must be an object",
+        });
       }
     } finally {
       await server.stop(true);
@@ -266,15 +345,18 @@ describe("Anthropic account pool strategy management API", () => {
     const server = startServer(0);
     try {
       for (const bad of [0, 101, 2.5]) {
-        const res = await fetch(new URL("/api/oauth/accounts/pool", server.url), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider: "anthropic",
-            enabled: false,
-            stickyLimit: bad,
-          }),
-        });
+        const res = await fetch(
+          new URL("/api/oauth/accounts/pool", server.url),
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: "anthropic",
+              enabled: false,
+              stickyLimit: bad,
+            }),
+          },
+        );
         expect(res.status).toBe(400);
       }
     } finally {
@@ -305,7 +387,9 @@ describe("Anthropic account pool strategy management API", () => {
         stickyLimit: 4,
       });
 
-      const get = await fetch(new URL("/api/oauth/accounts/pool?provider=anthropic", server.url));
+      const get = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=anthropic", server.url),
+      );
       expect(await get.json()).toMatchObject({
         enabled: true,
         autoSwitchThreshold: 70,
@@ -340,7 +424,9 @@ describe("Anthropic account pool strategy management API", () => {
         }),
       });
       expect(put.status).toBe(200);
-      const get = await fetch(new URL("/api/oauth/accounts/pool?provider=anthropic", server.url));
+      const get = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=anthropic", server.url),
+      );
       expect(await get.json()).toMatchObject({
         enabled: false,
         autoSwitchThreshold: 50,
@@ -364,21 +450,26 @@ describe("Anthropic account pool strategy management API", () => {
           strategy: "quota",
         }),
       });
-      const patch = await fetch(new URL("/api/oauth/accounts/pool", server.url), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "anthropic",
-          strategy: "round-robin",
-        }),
-      });
+      const patch = await fetch(
+        new URL("/api/oauth/accounts/pool", server.url),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "anthropic",
+            strategy: "round-robin",
+          }),
+        },
+      );
       expect(patch.status).toBe(200);
       expect(await patch.json()).toMatchObject({
         ok: true,
         enabled: true,
         strategy: "round-robin",
       });
-      const get = await fetch(new URL("/api/oauth/accounts/pool?provider=anthropic", server.url));
+      const get = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=anthropic", server.url),
+      );
       expect(await get.json()).toMatchObject({
         enabled: true,
         strategy: "round-robin",
@@ -391,10 +482,12 @@ describe("Anthropic account pool strategy management API", () => {
   test("Google Antigravity pool defaults off and persists independent settings", async () => {
     const server = startServer(0);
     try {
-      const initial = await fetch(new URL(
-        "/api/oauth/accounts/pool?provider=google-antigravity",
-        server.url,
-      ));
+      const initial = await fetch(
+        new URL(
+          "/api/oauth/accounts/pool?provider=google-antigravity",
+          server.url,
+        ),
+      );
       expect(initial.status).toBe(200);
       expect(await initial.json()).toMatchObject({
         provider: "google-antigravity",
@@ -424,10 +517,9 @@ describe("Anthropic account pool strategy management API", () => {
         stickyLimit: 3,
       });
 
-      const anthropic = await fetch(new URL(
-        "/api/oauth/accounts/pool?provider=anthropic",
-        server.url,
-      ));
+      const anthropic = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=anthropic", server.url),
+      );
       expect(await anthropic.json()).toMatchObject({
         provider: "anthropic",
         enabled: false,
@@ -441,10 +533,9 @@ describe("Anthropic account pool strategy management API", () => {
   test("Cursor pool defaults off and persists independent settings", async () => {
     const server = startServer(0);
     try {
-      const initial = await fetch(new URL(
-        "/api/oauth/accounts/pool?provider=cursor",
-        server.url,
-      ));
+      const initial = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=cursor", server.url),
+      );
       expect(initial.status).toBe(200);
       expect(await initial.json()).toMatchObject({
         provider: "cursor",
@@ -474,10 +565,12 @@ describe("Anthropic account pool strategy management API", () => {
         stickyLimit: 2,
       });
 
-      const antigravity = await fetch(new URL(
-        "/api/oauth/accounts/pool?provider=google-antigravity",
-        server.url,
-      ));
+      const antigravity = await fetch(
+        new URL(
+          "/api/oauth/accounts/pool?provider=google-antigravity",
+          server.url,
+        ),
+      );
       expect(await antigravity.json()).toMatchObject({
         provider: "google-antigravity",
         enabled: false,
@@ -491,13 +584,16 @@ describe("Anthropic account pool strategy management API", () => {
     const server = startServer(0);
     try {
       const firstKey = cursorJwt("google-oauth2|cursor-a");
-      const first = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "cursor", apiKey: firstKey }),
-      });
+      const first = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "cursor", apiKey: firstKey }),
+        },
+      );
       expect(first.status).toBe(200);
-      const firstBody = await first.json() as Record<string, unknown>;
+      const firstBody = (await first.json()) as Record<string, unknown>;
       expect(firstBody).toMatchObject({
         ok: true,
         provider: "cursor",
@@ -507,7 +603,9 @@ describe("Anthropic account pool strategy management API", () => {
       expect(JSON.stringify(firstBody)).not.toContain(firstKey);
       expect(JSON.stringify(firstBody)).not.toContain("apiKey");
 
-      const pool = await fetch(new URL("/api/oauth/accounts/pool?provider=cursor", server.url));
+      const pool = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=cursor", server.url),
+      );
       expect(await pool.json()).toMatchObject({ enabled: false });
     } finally {
       await server.stop(true);
@@ -517,30 +615,53 @@ describe("Anthropic account pool strategy management API", () => {
   test("Cursor import-key auto-enables the pool on the second distinct account", async () => {
     const server = startServer(0);
     try {
-      const first = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "cursor", apiKey: cursorJwt("google-oauth2|cursor-a") }),
-      });
+      const first = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "cursor",
+            apiKey: cursorJwt("google-oauth2|cursor-a"),
+          }),
+        },
+      );
       expect(first.status).toBe(200);
       expect(await first.json()).toMatchObject({ poolEnabled: false });
 
-      const second = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "cursor", apiKey: cursorJwt("google-oauth2|cursor-b") }),
-      });
+      const second = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "cursor",
+            apiKey: cursorJwt("google-oauth2|cursor-b"),
+          }),
+        },
+      );
       expect(second.status).toBe(200);
       expect(await second.json()).toMatchObject({ poolEnabled: true });
 
-      const pool = await fetch(new URL("/api/oauth/accounts/pool?provider=cursor", server.url));
-      expect(await pool.json()).toMatchObject({ provider: "cursor", enabled: true });
-
-      const sameAgain = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "cursor", apiKey: cursorJwt("google-oauth2|cursor-b") }),
+      const pool = await fetch(
+        new URL("/api/oauth/accounts/pool?provider=cursor", server.url),
+      );
+      expect(await pool.json()).toMatchObject({
+        provider: "cursor",
+        enabled: true,
       });
+
+      const sameAgain = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "cursor",
+            apiKey: cursorJwt("google-oauth2|cursor-b"),
+          }),
+        },
+      );
       expect(sameAgain.status).toBe(200);
       expect(await sameAgain.json()).toMatchObject({ poolEnabled: true });
     } finally {
@@ -551,21 +672,30 @@ describe("Anthropic account pool strategy management API", () => {
   test("Cursor import-key rejects non-JWT material and other providers", async () => {
     const server = startServer(0);
     try {
-      const missing = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "cursor", apiKey: "not-a-jwt" }),
-      });
+      const missing = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "cursor", apiKey: "not-a-jwt" }),
+        },
+      );
       expect(missing.status).toBe(400);
       expect(await missing.json()).toMatchObject({
         error: "Cursor API key must be a JWT with a sub claim",
       });
 
-      const anthropic = await fetch(new URL("/api/oauth/accounts/import-key", server.url), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "anthropic", apiKey: cursorJwt("google-oauth2|nope") }),
-      });
+      const anthropic = await fetch(
+        new URL("/api/oauth/accounts/import-key", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "anthropic",
+            apiKey: cursorJwt("google-oauth2|nope"),
+          }),
+        },
+      );
       expect(anthropic.status).toBe(400);
       expect(await anthropic.json()).toMatchObject({
         error: "import-key is only supported for cursor",
@@ -582,35 +712,37 @@ describe("Anthropic account pool strategy management API", () => {
     };
     saveConfig(poolConfig);
     expect(
-      rotateGoogleAntigravityAccountOn429(
-        poolConfig,
-        "google-a",
-        "120",
-        "management-session",
-      ),
+      rotateOAuthPoolAccount("google-antigravity", poolConfig, "google-a", {
+        retryAfter: "120",
+        sessionKey: "management-session",
+      }),
     ).toBe("google-b");
-    expect(getGoogleAntigravityAccountHealthSnapshot("google-a")).not.toBeNull();
+    expect(
+      getOAuthAccountHealthSnapshot("google-antigravity", "google-a"),
+    ).not.toBeNull();
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL(
-        "/api/oauth/accounts/clear-cooldown",
-        server.url,
-      ), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          accountId: "google-a",
-        }),
-      });
+      const response = await fetch(
+        new URL("/api/oauth/accounts/clear-cooldown", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "google-antigravity",
+            accountId: "google-a",
+          }),
+        },
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         ok: true,
         cleared: true,
         persistenceApplied: true,
       });
-      expect(getGoogleAntigravityAccountHealthSnapshot("google-a")).toBeNull();
+      expect(
+        getOAuthAccountHealthSnapshot("google-antigravity", "google-a"),
+      ).toBeNull();
     } finally {
       await server.stop(true);
     }
@@ -622,12 +754,10 @@ describe("Anthropic account pool strategy management API", () => {
       googleAntigravityAccountPool: { enabled: true },
     };
     saveConfig(poolConfig);
-    rotateGoogleAntigravityAccountOn429(
-      poolConfig,
-      "google-a",
-      "120",
-      "management-session",
-    );
+    rotateOAuthPoolAccount("google-antigravity", poolConfig, "google-a", {
+      retryAfter: "120",
+      sessionKey: "management-session",
+    });
 
     const server = startServer(0);
     try {
@@ -637,25 +767,28 @@ describe("Anthropic account pool strategy management API", () => {
       installRuntimeHealthPersistence(
         join(blocker, ACCOUNT_RUNTIME_HEALTH_FILENAME),
       );
-      const response = await fetch(new URL(
-        "/api/oauth/accounts/clear-cooldown",
-        server.url,
-      ), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          accountId: "google-a",
-        }),
-      });
+      const response = await fetch(
+        new URL("/api/oauth/accounts/clear-cooldown", server.url),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "google-antigravity",
+            accountId: "google-a",
+          }),
+        },
+      );
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({
         ok: false,
         cleared: true,
         persistenceApplied: false,
-        error: "cooldown cleared in memory but persisted runtime health could not be updated",
+        error:
+          "cooldown cleared in memory but persisted runtime health could not be updated",
       });
-      expect(getGoogleAntigravityAccountHealthSnapshot("google-a")).toBeNull();
+      expect(
+        getOAuthAccountHealthSnapshot("google-antigravity", "google-a"),
+      ).toBeNull();
     } finally {
       uninstallRuntimeHealthPersistence();
       await server.stop(true);
@@ -665,17 +798,17 @@ describe("Anthropic account pool strategy management API", () => {
   test("Google Antigravity active selection resets routing state", async () => {
     const server = startServer(0);
     try {
-      const response = await fetch(new URL(
-        "/api/oauth/accounts/active",
-        server.url,
-      ), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "google-antigravity",
-          accountId: "google-b",
-        }),
-      });
+      const response = await fetch(
+        new URL("/api/oauth/accounts/active", server.url),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "google-antigravity",
+            accountId: "google-b",
+          }),
+        },
+      );
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         ok: true,

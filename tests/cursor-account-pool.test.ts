@@ -4,16 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearPoolRotationState } from "../src/codex/pool-rotation";
 import {
-  bindCursorSessionAffinity,
-  clearCursorAccountPoolState,
-  cursorSessionKeyFromParts,
-  getCursorAccountHealthSnapshot,
-  isCursorAccountPoolEnabled,
-  isCursorPoolRotationError,
-  resolveCursorAccountForSession,
-  rotateCursorAccountOnQuota,
-} from "../src/oauth/cursor-routing";
-import { getAccountSet, saveCredential, setActiveAccount } from "../src/oauth/store";
+  bindOAuthSessionAffinity,
+  buildOAuthPoolSessionKey,
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+  isOAuthAccountPoolEnabled,
+  isOAuthPoolRotationError,
+  resolveOAuthAccountForSession,
+  rotateOAuthPoolAccount,
+} from "../src/oauth/pool-registry";
+import {
+  getAccountSet,
+  saveCredential,
+  setActiveAccount,
+} from "../src/oauth/store";
 import type { OcxConfig } from "../src/types";
 
 const PROVIDER = "cursor";
@@ -45,7 +49,7 @@ async function seedAccounts(): Promise<string[]> {
       email: `${suffix}@example.test`,
     });
   }
-  const ids = getAccountSet(PROVIDER)!.accounts.map(account => account.id);
+  const ids = getAccountSet(PROVIDER)!.accounts.map((account) => account.id);
   await setActiveAccount(PROVIDER, ids[0]!);
   return ids;
 }
@@ -53,12 +57,12 @@ async function seedAccounts(): Promise<string[]> {
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ocx-cursor-pool-"));
   process.env.OPENCODEX_HOME = home;
-  clearCursorAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   clearPoolRotationState();
 });
 
 afterEach(() => {
-  clearCursorAccountPoolState();
+  clearOAuthAccountPoolState(PROVIDER);
   clearPoolRotationState();
   if (originalHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = originalHome;
@@ -68,8 +72,10 @@ afterEach(() => {
 describe("Cursor account pool", () => {
   test("is default-off and keeps the active account", async () => {
     const [activeId] = await seedAccounts();
-    expect(isCursorAccountPoolEnabled(config(false))).toBe(false);
-    expect(resolveCursorAccountForSession("session", config(false))).toEqual({
+    expect(isOAuthAccountPoolEnabled(PROVIDER, config(false))).toBe(false);
+    expect(
+      resolveOAuthAccountForSession(PROVIDER, "session", config(false)),
+    ).toEqual({
       accountId: activeId,
       reason: "pool-disabled",
     });
@@ -77,22 +83,31 @@ describe("Cursor account pool", () => {
 
   test("keeps sticky session affinity", async () => {
     const [firstId, secondId] = await seedAccounts();
-    bindCursorSessionAffinity("sticky", secondId!);
-    expect(resolveCursorAccountForSession("sticky", config(true))).toEqual({
+    bindOAuthSessionAffinity(PROVIDER, "sticky", secondId!);
+    expect(
+      resolveOAuthAccountForSession(PROVIDER, "sticky", config(true)),
+    ).toEqual({
       accountId: secondId,
       reason: "affinity",
     });
-    expect(resolveCursorAccountForSession("other", config(true)).accountId).toBe(firstId);
+    expect(
+      resolveOAuthAccountForSession(PROVIDER, "other", config(true)).accountId,
+    ).toBe(firstId);
   });
 
   test("quota rotation cools the failed account and rebinds affinity", async () => {
     const [firstId, secondId] = await seedAccounts();
-    bindCursorSessionAffinity("quota-session", firstId!);
+    bindOAuthSessionAffinity(PROVIDER, "quota-session", firstId!);
     expect(
-      rotateCursorAccountOnQuota(config(true), firstId!, "30", "quota-session"),
+      rotateOAuthPoolAccount(PROVIDER, config(true), firstId!, {
+        retryAfter: "30",
+        sessionKey: "quota-session",
+      }),
     ).toBe(secondId);
-    expect(getCursorAccountHealthSnapshot(firstId!)).not.toBeNull();
-    expect(resolveCursorAccountForSession("quota-session", config(true))).toEqual({
+    expect(getOAuthAccountHealthSnapshot(PROVIDER, firstId!)).not.toBeNull();
+    expect(
+      resolveOAuthAccountForSession(PROVIDER, "quota-session", config(true)),
+    ).toEqual({
       accountId: secondId,
       reason: "affinity",
     });
@@ -101,8 +116,11 @@ describe("Cursor account pool", () => {
   test("an upstream Retry-After sets the cooldown instead of the default", async () => {
     const [firstId] = await seedAccounts();
     const before = Date.now();
-    rotateCursorAccountOnQuota(config(true), firstId!, "120", "retry-after-session");
-    const snapshot = getCursorAccountHealthSnapshot(firstId!);
+    rotateOAuthPoolAccount(PROVIDER, config(true), firstId!, {
+      retryAfter: "120",
+      sessionKey: "retry-after-session",
+    });
+    const snapshot = getOAuthAccountHealthSnapshot(PROVIDER, firstId!);
     expect(snapshot?.cooldownSource).toBe("retry-after");
     // 120s from the server, not the 60s default: assert the window lands past the default so a
     // regression that drops the header cannot pass.
@@ -113,8 +131,11 @@ describe("Cursor account pool", () => {
   test("a missing Retry-After falls back to the default cooldown", async () => {
     const [firstId] = await seedAccounts();
     const before = Date.now();
-    rotateCursorAccountOnQuota(config(true), firstId!, null, "default-session");
-    const snapshot = getCursorAccountHealthSnapshot(firstId!);
+    rotateOAuthPoolAccount(PROVIDER, config(true), firstId!, {
+      retryAfter: null,
+      sessionKey: "default-session",
+    });
+    const snapshot = getOAuthAccountHealthSnapshot(PROVIDER, firstId!);
     expect(snapshot?.cooldownSource).toBe("default");
     // Bound with a timestamp taken after the rotation: the clock can tick between
     // `before` and the rotation's own Date.now(), so `before + 60_000` is racy.
@@ -129,7 +150,7 @@ describe("Cursor account pool", () => {
       "Cursor quota exhausted: usage limit has been reached",
       "overloaded_error: Overloaded",
     ]) {
-      expect(isCursorPoolRotationError(message)).toBe(true);
+      expect(isOAuthPoolRotationError(PROVIDER, message)).toBe(true);
     }
     for (const message of [
       "adapter_eof",
@@ -138,18 +159,20 @@ describe("Cursor account pool", () => {
       "Cursor upstream error",
       "Cursor resource limit exceeded: tool catalog too large",
     ]) {
-      expect(isCursorPoolRotationError(message)).toBe(false);
+      expect(isOAuthPoolRotationError(PROVIDER, message)).toBe(false);
     }
   });
 
   test("builds one stable, opaque affinity key per session source", () => {
-    const first = cursorSessionKeyFromParts({ clientThreadId: "thread-1" });
-    const second = cursorSessionKeyFromParts({
+    const first = buildOAuthPoolSessionKey(PROVIDER, {
+      clientThreadId: "thread-1",
+    });
+    const second = buildOAuthPoolSessionKey(PROVIDER, {
       clientThreadId: "thread-1",
       sessionIdHeader: "ignored-lower-priority",
     });
     expect(first).toBe(second);
     expect(first).toMatch(/^[0-9a-f]{64}$/);
-    expect(cursorSessionKeyFromParts({})).toBeNull();
+    expect(buildOAuthPoolSessionKey(PROVIDER, {})).toBeNull();
   });
 });

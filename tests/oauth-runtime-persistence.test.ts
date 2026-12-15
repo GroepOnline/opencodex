@@ -20,21 +20,13 @@ import {
 } from "../src/accounts/runtime-health";
 import { clearPoolRotationState } from "../src/codex/pool-rotation";
 import {
-  clearAnthropicAccountCooldown,
-  clearAnthropicAccountPoolState,
-  getAnthropicAccountHealthSnapshot,
-  rotateAnthropicAccountOn429,
-} from "../src/oauth/anthropic-routing";
-import {
-  clearCursorAccountPoolState,
-  getCursorAccountHealthSnapshot,
-  rotateCursorAccountOnQuota,
-} from "../src/oauth/cursor-routing";
-import {
-  clearGoogleAntigravityAccountPoolState,
-  getGoogleAntigravityAccountHealthSnapshot,
-  rotateGoogleAntigravityAccountOn429,
-} from "../src/oauth/google-antigravity-routing";
+  clearOAuthAccountCooldown,
+  clearOAuthAccountPoolState,
+  getOAuthAccountHealthSnapshot,
+  OAUTH_POOL_PROVIDERS,
+  rotateOAuthPoolAccount,
+  type OAuthPoolProvider,
+} from "../src/oauth/pool-registry";
 import {
   getAccountSet,
   saveCredential,
@@ -50,26 +42,24 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ocx-oauth-runtime-persistence-"));
   process.env.OPENCODEX_HOME = home;
   statePath = join(home, ACCOUNT_RUNTIME_HEALTH_FILENAME);
-  clearAnthropicAccountPoolState();
-  clearCursorAccountPoolState();
-  clearGoogleAntigravityAccountPoolState();
+  for (const provider of OAUTH_POOL_PROVIDERS) {
+    clearOAuthAccountPoolState(provider);
+  }
   clearPoolRotationState();
 });
 
 afterEach(() => {
   uninstallRuntimeHealthPersistence();
-  clearAnthropicAccountPoolState();
-  clearCursorAccountPoolState();
-  clearGoogleAntigravityAccountPoolState();
+  for (const provider of OAUTH_POOL_PROVIDERS) {
+    clearOAuthAccountPoolState(provider);
+  }
   clearPoolRotationState();
   if (originalHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = originalHome;
   rmSync(home, { recursive: true, force: true });
 });
 
-function config(
-  provider: "anthropic" | "cursor" | "google-antigravity",
-): OcxConfig {
+function config(provider: OAuthPoolProvider): OcxConfig {
   return {
     port: 0,
     defaultProvider: provider,
@@ -89,9 +79,7 @@ function config(
   } as OcxConfig;
 }
 
-async function seedAccounts(
-  provider: "anthropic" | "cursor" | "google-antigravity",
-): Promise<string[]> {
+async function seedAccounts(provider: OAuthPoolProvider): Promise<string[]> {
   for (const suffix of ["a", "b"]) {
     await saveCredential(provider, {
       access: `access-${suffix}`,
@@ -128,20 +116,18 @@ describe("OAuth runtime health persistence", () => {
   test("anthropic cooldown survives a process restart", async () => {
     const [firstId] = await seedAccounts("anthropic");
     installRuntimeHealthPersistence(statePath);
-    rotateAnthropicAccountOn429(
-      config("anthropic"),
-      firstId!,
-      "120",
-      "session",
-    );
+    rotateOAuthPoolAccount("anthropic", config("anthropic"), firstId!, {
+      retryAfter: "120",
+      sessionKey: "session",
+    });
 
-    const before = getAnthropicAccountHealthSnapshot(firstId!);
+    const before = getOAuthAccountHealthSnapshot("anthropic", firstId!);
     expect(before?.cooldownSource).toBe("retry-after");
     expect(existsSync(statePath)).toBe(true);
 
-    simulateRestart(clearAnthropicAccountPoolState);
+    simulateRestart(() => clearOAuthAccountPoolState("anthropic"));
 
-    const after = getAnthropicAccountHealthSnapshot(firstId!);
+    const after = getOAuthAccountHealthSnapshot("anthropic", firstId!);
     expect(after?.cooldownUntil).toBe(before!.cooldownUntil!);
     expect(after?.cooldownSource).toBe("retry-after");
   });
@@ -149,14 +135,17 @@ describe("OAuth runtime health persistence", () => {
   test("cursor cooldown survives a process restart", async () => {
     const [firstId] = await seedAccounts("cursor");
     installRuntimeHealthPersistence(statePath);
-    rotateCursorAccountOnQuota(config("cursor"), firstId!, "120", "session");
+    rotateOAuthPoolAccount("cursor", config("cursor"), firstId!, {
+      retryAfter: "120",
+      sessionKey: "session",
+    });
 
-    const before = getCursorAccountHealthSnapshot(firstId!);
+    const before = getOAuthAccountHealthSnapshot("cursor", firstId!);
     expect(before?.cooldownSource).toBe("retry-after");
 
-    simulateRestart(clearCursorAccountPoolState);
+    simulateRestart(() => clearOAuthAccountPoolState("cursor"));
 
-    const after = getCursorAccountHealthSnapshot(firstId!);
+    const after = getOAuthAccountHealthSnapshot("cursor", firstId!);
     expect(after?.cooldownUntil).toBe(before!.cooldownUntil!);
     expect(after?.cooldownSource).toBe("retry-after");
   });
@@ -164,19 +153,22 @@ describe("OAuth runtime health persistence", () => {
   test("google antigravity cooldown survives a process restart", async () => {
     const [firstId] = await seedAccounts("google-antigravity");
     installRuntimeHealthPersistence(statePath);
-    rotateGoogleAntigravityAccountOn429(
+    rotateOAuthPoolAccount(
+      "google-antigravity",
       config("google-antigravity"),
       firstId!,
-      "120",
-      "session",
+      { retryAfter: "120", sessionKey: "session" },
     );
 
-    const before = getGoogleAntigravityAccountHealthSnapshot(firstId!);
+    const before = getOAuthAccountHealthSnapshot(
+      "google-antigravity",
+      firstId!,
+    );
     expect(before?.cooldownSource).toBe("retry-after");
 
-    simulateRestart(clearGoogleAntigravityAccountPoolState);
+    simulateRestart(() => clearOAuthAccountPoolState("google-antigravity"));
 
-    const after = getGoogleAntigravityAccountHealthSnapshot(firstId!);
+    const after = getOAuthAccountHealthSnapshot("google-antigravity", firstId!);
     expect(after?.cooldownUntil).toBe(before!.cooldownUntil!);
     expect(after?.cooldownSource).toBe("retry-after");
   });
@@ -184,20 +176,18 @@ describe("OAuth runtime health persistence", () => {
   test("manual cooldown clear is persisted", async () => {
     const [firstId] = await seedAccounts("anthropic");
     installRuntimeHealthPersistence(statePath);
-    rotateAnthropicAccountOn429(
-      config("anthropic"),
-      firstId!,
-      "120",
-      "session",
-    );
-    expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+    rotateOAuthPoolAccount("anthropic", config("anthropic"), firstId!, {
+      retryAfter: "120",
+      sessionKey: "session",
+    });
+    expect(clearOAuthAccountCooldown("anthropic", firstId!)).toEqual({
       cleared: true,
       persistenceApplied: true,
     });
 
-    simulateRestart(clearAnthropicAccountPoolState);
+    simulateRestart(() => clearOAuthAccountPoolState("anthropic"));
 
-    expect(getAnthropicAccountHealthSnapshot(firstId!)).toBeNull();
+    expect(getOAuthAccountHealthSnapshot("anthropic", firstId!)).toBeNull();
   });
 
   test("manual cooldown clear reports persistence failure", async () => {
@@ -208,14 +198,12 @@ describe("OAuth runtime health persistence", () => {
     installRuntimeHealthPersistence(
       join(blocker, ACCOUNT_RUNTIME_HEALTH_FILENAME),
     );
-    rotateAnthropicAccountOn429(
-      config("anthropic"),
-      firstId!,
-      "120",
-      "session",
-    );
+    rotateOAuthPoolAccount("anthropic", config("anthropic"), firstId!, {
+      retryAfter: "120",
+      sessionKey: "session",
+    });
 
-    expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+    expect(clearOAuthAccountCooldown("anthropic", firstId!)).toEqual({
       cleared: true,
       persistenceApplied: false,
     });
@@ -235,15 +223,13 @@ describe("OAuth runtime health persistence", () => {
       installRuntimeHealthPersistence(
         join(parentLink, ACCOUNT_RUNTIME_HEALTH_FILENAME),
       );
-      rotateAnthropicAccountOn429(
-        config("anthropic"),
-        firstId!,
-        "120",
-        "session",
-      );
+      rotateOAuthPoolAccount("anthropic", config("anthropic"), firstId!, {
+        retryAfter: "120",
+        sessionKey: "session",
+      });
       renameSync(target, movedTarget);
 
-      expect(clearAnthropicAccountCooldown(firstId!)).toEqual({
+      expect(clearOAuthAccountCooldown("anthropic", firstId!)).toEqual({
         cleared: true,
         persistenceApplied: false,
       });
@@ -272,7 +258,7 @@ describe("OAuth runtime health persistence", () => {
 
     installRuntimeHealthPersistence(statePath);
 
-    expect(getAnthropicAccountHealthSnapshot(firstId!)).toBeNull();
+    expect(getOAuthAccountHealthSnapshot("anthropic", firstId!)).toBeNull();
   });
 
   test("corrupt runtime health state is treated as absent", () => {
@@ -283,7 +269,10 @@ describe("OAuth runtime health persistence", () => {
   test("persisted runtime health contains no credential material", async () => {
     const [firstId] = await seedAccounts("cursor");
     installRuntimeHealthPersistence(statePath);
-    rotateCursorAccountOnQuota(config("cursor"), firstId!, "120", "session");
+    rotateOAuthPoolAccount("cursor", config("cursor"), firstId!, {
+      retryAfter: "120",
+      sessionKey: "session",
+    });
 
     const raw = readFileSync(statePath, "utf8");
     expect(raw).toContain(firstId);

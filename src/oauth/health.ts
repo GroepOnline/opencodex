@@ -2,9 +2,10 @@ import {
   getCodexAccountHealthSnapshot,
   type CodexCooldownSource,
 } from "../codex/routing";
-import { getAnthropicAccountHealthSnapshot } from "./anthropic-routing";
-import { getGoogleAntigravityAccountHealthSnapshot } from "./google-antigravity-routing";
-import { getCursorAccountHealthSnapshot } from "./cursor-routing";
+import {
+  getOAuthAccountHealthSnapshot,
+  isOAuthPoolProvider,
+} from "./pool-registry";
 import { isAccountNeedsReauth } from "../codex/account-runtime-state";
 import {
   getCodexAccountCredential,
@@ -239,14 +240,9 @@ export function projectStoredOAuthAccountHealth(
   now = Date.now(),
   opts: { observeOnly?: boolean } = {},
 ): OAuthAccountHealth {
-  const poolSnapshot =
-    provider === "anthropic"
-      ? getAnthropicAccountHealthSnapshot(account.id, now)
-      : provider === "google-antigravity"
-        ? getGoogleAntigravityAccountHealthSnapshot(account.id, now)
-        : provider === "cursor"
-          ? getCursorAccountHealthSnapshot(account.id, now)
-          : null;
+  const poolSnapshot = isOAuthPoolProvider(provider)
+    ? getOAuthAccountHealthSnapshot(provider, account.id, now)
+    : null;
   return projectOAuthAccountHealth({
     needsReauth: account.needsReauth === true,
     reauthReason: account.needsReauth === true ? "refresh_failed" : undefined,
