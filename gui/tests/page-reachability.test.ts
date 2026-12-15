@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -32,25 +33,31 @@ function writeFixture(
 } {
   const root = mkdtempSync(join(tmpdir(), rootPrefix));
   const guiRoot = join(root, options?.guiSubdir ?? "gui");
-  mkdirSync(join(guiRoot, "scripts"), { recursive: true });
-  copyFileSync(
-    sourceScript,
-    join(guiRoot, "scripts", "check-page-reachability.mjs"),
-  );
-  symlinkSync(realGuiNodeModules, join(guiRoot, "node_modules"));
-  for (const [path, contents] of files) {
-    const target = join(guiRoot, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, contents);
+  try {
+    mkdirSync(join(guiRoot, "scripts"), { recursive: true });
+    copyFileSync(
+      sourceScript,
+      join(guiRoot, "scripts", "check-page-reachability.mjs"),
+    );
+    symlinkSync(realGuiNodeModules, join(guiRoot, "node_modules"));
+    for (const [path, contents] of files) {
+      const target = join(guiRoot, path);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, contents);
+    }
+    options?.prepare?.(root, guiRoot);
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        join(guiRoot, "scripts", "check-page-reachability.mjs"),
+      ],
+      { cwd: guiRoot, stdout: "pipe", stderr: "pipe" },
+    );
+    const output = `${result.stdout.toString()}\n${result.stderr.toString()}`;
+    return { guiRoot, output, exitCode: result.exitCode };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-  options?.prepare?.(root, guiRoot);
-  const result = Bun.spawnSync(
-    [process.execPath, join(guiRoot, "scripts", "check-page-reachability.mjs")],
-    { cwd: guiRoot, stdout: "pipe", stderr: "pipe" },
-  );
-  const output = `${result.stdout.toString()}\n${result.stderr.toString()}`;
-  rmSync(root, { recursive: true, force: true });
-  return { guiRoot, output, exitCode: result.exitCode };
 }
 
 const emptyEntries: FixtureFile[] = [
@@ -60,6 +67,20 @@ const emptyEntries: FixtureFile[] = [
 ];
 
 describe("check-page-reachability", () => {
+  it("cleans the temporary fixture when setup throws", () => {
+    let fixtureRoot = "";
+    expect(() =>
+      writeFixture(emptyEntries, "ocx-page-reachability-throw-", {
+        prepare(root) {
+          fixtureRoot = root;
+          throw new Error("fixture setup failed");
+        },
+      }),
+    ).toThrow("fixture setup failed");
+    expect(fixtureRoot).not.toBe("");
+    expect(existsSync(fixtureRoot)).toBe(false);
+  });
+
   it("resolves a .js page import to a TypeScript source module", () => {
     const fixture = writeFixture([
       ["src/App.tsx", 'import "./pages/Reachable.js";\n'],

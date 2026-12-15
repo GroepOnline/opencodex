@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
-  "headSha": "5d155c1542fcb4f9c56f604391ec473ed9117abf",
-  "treeSha": "ed42b0ace1d8399960e38ecc150368bec1cec98f",
+  "headSha": "86bff11eff4813fe5c4d725edbd5dd0c868cd472",
+  "treeSha": "31a36e9e9135375b2b2239d1b6bc26bd994b0120",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -123,8 +123,8 @@
     {
       "path": "gui/tests/page-reachability.test.ts",
       "status": "added",
-      "sha256": "22ed658210c061324a866817ebdfbc9cb8fd8d371f5b5041359d8da4b170baa4",
-      "sizeBytes": 14733
+      "sha256": "a86e6435d8234d0c996645f8ae1fac16d8a7ad49f40b837fbe6ff79382033842",
+      "sizeBytes": 15268
     },
     {
       "path": "gui/tests/settings-layout.test.ts",
