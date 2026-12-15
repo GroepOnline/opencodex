@@ -71,6 +71,7 @@ describe("OpenCodex automated release train", () => {
     expect(publish.permissions).toEqual({
       contents: "write",
       actions: "write",
+      "pull-requests": "write",
       packages: "read",
     });
     // npm OIDC belongs to release.yml. This job only dispatches that workflow.
