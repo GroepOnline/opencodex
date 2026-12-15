@@ -12,8 +12,9 @@ describe("enforce-pr-target workflow", () => {
   );
   const workflow = fs.readFileSync(workflowPath, "utf8");
 
-  it("uses pull_request_target without checking out PR head code", () => {
-    assert.match(workflow, /pull_request_target:/);
+  it("uses pull_request without checking out PR head code", () => {
+    assert.match(workflow, /pull_request:/);
+    assert.doesNotMatch(workflow, /pull_request_target:/);
     assert.doesNotMatch(
       workflow,
       /ref:\s*\$\{\{\s*github\.event\.pull_request\.head/,
