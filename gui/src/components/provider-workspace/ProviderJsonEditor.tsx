@@ -2,7 +2,7 @@
  * ProviderJsonEditor — raw JSON config editor pane for the workspace (WP091).
  * Dirty/leave/save guards are managed via the parent's jsonEditor prop contract.
  */
-import { useRef, useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { IconAlert, IconCheck, IconInfo } from "../../icons";
 import { useT } from "../../i18n/shared";
 
@@ -32,6 +32,7 @@ export default function ProviderJsonEditor({
 }) {
   const t = useT();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const descriptionId = useId();
 
   useEffect(() => {
     if (editor.open) textareaRef.current?.focus();
@@ -75,6 +76,9 @@ export default function ProviderJsonEditor({
           </button>
         </div>
       </div>
+      <p id={descriptionId} className="pwi-json-panel-desc">
+        {t("pws.jsonEditorDesc")}
+      </p>
       <div className="pwi-json-scope-notice" role="note">
         <IconInfo
           size={15}
@@ -90,7 +94,8 @@ export default function ProviderJsonEditor({
         onChange={(e) => editor.onDraftChange(e.target.value)}
         spellCheck={false}
         rows={20}
-        aria-label={t("pws.jsonEditorDesc")}
+        aria-label={t("pws.jsonEditorTitle", { name: providerName })}
+        aria-describedby={descriptionId}
       />
       {activeMessage && (
         <div

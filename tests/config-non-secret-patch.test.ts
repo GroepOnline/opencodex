@@ -84,6 +84,22 @@ afterEach(() => {
 });
 
 describe("PATCH /api/config/non-secret", () => {
+  test("rejects prototype-polluting model override keys instead of silently dropping them", async () => {
+    const cfg = baseConfig();
+    saveConfig(cfg);
+
+    const res = await callMgmt(cfg, "PATCH", "/api/config/non-secret", {
+      providers: {
+        anthropic: {
+          modelContextWindows: JSON.parse('{"__proto__":131072}'),
+        },
+      },
+    });
+
+    expect(res.status).toBe(400);
+    expect(cfg.providers.anthropic.modelContextWindows).toBeUndefined();
+  });
+
   test("keeps PUT /api/config disabled with HTTP 405", async () => {
     const cfg = baseConfig();
     saveConfig(cfg);

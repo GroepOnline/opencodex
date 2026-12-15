@@ -202,7 +202,7 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
       "Edits apply to non-secret fields only. API keys and headers stay protected in per-provider settings.",
     );
     expect(host.querySelector("textarea")?.getAttribute("aria-label")).toBe(
-      "Edit non-secret provider JSON configuration. Secret credentials stay in provider settings.",
+      "Edit Config JSON — Providers",
     );
 
     await act(async () => {
@@ -484,8 +484,9 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
     const ok = await act(async () => getApi().saveConfig());
     expect(ok).toBe(false);
     const alert = host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toBeTruthy();
+    expect(alert?.textContent).toContain("Save failed");
     expect(notifications.length).toBe(1);
+    expect(notifications[0]?.[0]).toBe("Save failed");
     expect(notifications[0]?.[1]).toBe(false);
   });
 
@@ -547,11 +548,117 @@ describe("ProviderJsonEditor + useJsonConfigEditor", () => {
     });
     expect(getApi().jsonLeaveOpen).toBe(true);
 
-    const closedOk = await act(async () =>
-      getApi().saveConfig({ closeOnSuccess: true }),
-    );
-    expect(closedOk).toBe(true);
+    const dialogSave = host.querySelector(
+      '[role="alertdialog"] .btn-primary',
+    ) as HTMLButtonElement | null;
+    expect(dialogSave).toBeTruthy();
+    await act(async () => {
+      dialogSave!.dispatchEvent(
+        new testWindow.MouseEvent("click", {
+          bubbles: true,
+        }) as unknown as MouseEvent,
+      );
+      await Promise.resolve();
+    });
+    expect(getApi().jsonEditorOpen).toBe(false);
     expect(getApi().jsonLeaveOpen).toBe(false);
     expect(getApi().jsonEditorOpen).toBe(false);
+  });
+
+  test("shows the visible JSON editor description and links it to the textarea", async () => {
+    globalThis.fetch = (async () =>
+      Response.json(null, { status: 500 })) as unknown as typeof fetch;
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+
+    const description = host.querySelector(".pwi-json-panel-desc");
+    expect(description?.textContent).toContain(
+      "Edit non-secret provider JSON configuration",
+    );
+    const textarea = host.querySelector("textarea");
+    expect(textarea?.getAttribute("aria-describedby")).toBe(description?.id);
+  });
+
+  test("honors save-and-close requested while another save is in flight", async () => {
+    let resolveFetch: ((response: Response) => void) | undefined;
+    let submitted: unknown;
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      submitted = JSON.parse(String(init?.body ?? "{}"));
+      return await new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      });
+    }) as unknown as typeof fetch;
+
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    await act(async () => {
+      getApi().setDraft(
+        JSON.stringify(
+          { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+          null,
+          2,
+        ),
+      );
+    });
+
+    let firstSave: Promise<boolean> | undefined;
+    await act(async () => {
+      firstSave = getApi().saveConfig();
+      await Promise.resolve();
+    });
+    expect(getApi().jsonSaving).toBe(true);
+    expect(resolveFetch).toBeDefined();
+
+    await act(async () => {
+      void getApi().saveConfig({ closeOnSuccess: true });
+      await Promise.resolve();
+    });
+
+    let firstResult: boolean | undefined;
+    await act(async () => {
+      resolveFetch!(
+        Response.json({ ok: true, config: submitted }, { status: 200 }),
+      );
+      firstResult = await firstSave!;
+    });
+    expect(firstResult).toBe(true);
+    expect(getApi().jsonEditorOpen).toBe(false);
+  });
+
+  test("maps unrecognized server error codes to localized generic text", async () => {
+    globalThis.fetch = (async () =>
+      Response.json(
+        {
+          code: "unrecognized_future_code",
+          error: "raw english server detail",
+        },
+        { status: 400 },
+      )) as unknown as typeof fetch;
+    const getApi = await mountHarness();
+    await act(async () => {
+      getApi().openJsonEditor();
+    });
+    await act(async () => {
+      getApi().setDraft(
+        JSON.stringify(
+          { ...SAMPLE_CONFIG, defaultProvider: "anthropic" },
+          null,
+          2,
+        ),
+      );
+    });
+
+    const ok = await act(async () => getApi().saveConfig());
+    expect(ok).toBe(false);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "Save failed",
+    );
   });
 });

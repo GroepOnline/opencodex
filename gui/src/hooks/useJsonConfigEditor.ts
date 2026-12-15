@@ -64,7 +64,7 @@ function mapNonSecretPatchError(
         detail: data.error || t("prov.saveFailed"),
       });
     default:
-      return data.error || t("prov.saveFailed");
+      return t("prov.saveFailed");
   }
 }
 
@@ -98,6 +98,7 @@ export function useJsonConfigEditor(deps: {
   const jsonEditorOpenRef = useRef(false);
   const draftRef = useRef(draft);
   const jsonSavingRef = useRef(false);
+  const jsonCloseAfterSaveRef = useRef(false);
 
   useEffect(() => {
     draftRef.current = draft;
@@ -110,8 +111,12 @@ export function useJsonConfigEditor(deps: {
 
   const saveConfig = useCallback(
     async (options?: { closeOnSuccess?: boolean }): Promise<boolean> => {
-      if (jsonSavingRef.current) return false;
       const closeOnSuccess = options?.closeOnSuccess === true;
+      if (jsonSavingRef.current) {
+        if (closeOnSuccess) jsonCloseAfterSaveRef.current = true;
+        return false;
+      }
+      jsonCloseAfterSaveRef.current = false;
       jsonSavingRef.current = true;
       setJsonSaving(true);
       setJsonMessage(null);
@@ -125,6 +130,7 @@ export function useJsonConfigEditor(deps: {
           setJsonMessage({ ok: false, text });
           notify(text, false);
           setJsonLeaveOpen(false);
+          jsonCloseAfterSaveRef.current = false;
           return false;
         }
 
@@ -140,6 +146,7 @@ export function useJsonConfigEditor(deps: {
           setJsonMessage({ ok: false, text });
           notify(text, false);
           setJsonLeaveOpen(false);
+          jsonCloseAfterSaveRef.current = false;
           return false;
         }
 
@@ -151,6 +158,7 @@ export function useJsonConfigEditor(deps: {
           setJsonMessage({ ok: false, text });
           notify(text, false);
           setJsonLeaveOpen(false);
+          jsonCloseAfterSaveRef.current = false;
           return false;
         }
 
@@ -165,7 +173,9 @@ export function useJsonConfigEditor(deps: {
         }
         setJsonLeaveOpen(false);
         setEditing(false);
-        if (closeOnSuccess) {
+        const shouldClose = closeOnSuccess || jsonCloseAfterSaveRef.current;
+        jsonCloseAfterSaveRef.current = false;
+        if (shouldClose) {
           setJsonEditorOpen(false);
           jsonEditorOpenRef.current = false;
           setJsonMessage(null);

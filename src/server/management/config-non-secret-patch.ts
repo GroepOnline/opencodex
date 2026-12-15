@@ -216,7 +216,7 @@ function normalizeStringKeyRecord<T>(
   const normalized: Record<string, T> = {};
   for (const [rawKey, value] of Object.entries(values)) {
     const key = rawKey.trim();
-    if (Object.hasOwn(normalized, key)) return null;
+    if (key === "__proto__" || Object.hasOwn(normalized, key)) return null;
     normalized[key] = value;
   }
   return normalized;
@@ -736,7 +736,7 @@ async function applyNonSecretConfigPatchInner(
         if (!normalized) {
           return fail(
             "invalid_field_type",
-            `providers.${name}.${field} contains duplicate model names after trimming`,
+            `providers.${name}.${field} contains duplicate or reserved model names after trimming`,
             { field: `providers.${name}.${field}` },
           );
         }
@@ -764,7 +764,7 @@ async function applyNonSecretConfigPatchInner(
           if (!normalized) {
             return fail(
               "invalid_field_type",
-              `providers.${name}.modelReasoningEfforts contains duplicate model names after trimming`,
+              `providers.${name}.modelReasoningEfforts contains duplicate or reserved model names after trimming`,
               { field: `providers.${name}.modelReasoningEfforts` },
             );
           }
@@ -817,7 +817,7 @@ async function applyNonSecretConfigPatchInner(
           if (!normalized) {
             return fail(
               "invalid_field_type",
-              `providers.${name}.modelOpenRouterRouting contains duplicate model names after trimming`,
+              `providers.${name}.modelOpenRouterRouting contains duplicate or reserved model names after trimming`,
               { field: `providers.${name}.modelOpenRouterRouting` },
             );
           }
