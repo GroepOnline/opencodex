@@ -2,28 +2,190 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "b4e1860e6d946aa31b5d3d8a67fb0e7aa43ae2ff",
-  "headSha": "90d973a4929066f182f4487cf54f61f5980f2448",
-  "treeSha": "345f72aa12c086ba16ad5c81af9d62339988d2ac",
+  "baseSha": "2406c03c49060e1a8b1ac6eeeae2ec4baca5ab1e",
+  "headSha": "3cd488f04493d2876a6304e6a00f476ac184a817",
+  "treeSha": "cf74d90bfe95ef5af9485b76846a053e8d1da078",
   "changedFiles": [
     {
-      "path": "tests/cli-gateway-mode.test.ts",
+      "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "cb3b3fe760bf52e1dae8d71935854a90a61e1494986343ac46200c037cb453d0",
-      "sizeBytes": 7910
+      "sha256": "a0c5cd48c846621392f6afdddefe77ef59fd8476e73bd8532212e82d9f6f459c",
+      "sizeBytes": 14054
     },
     {
-      "path": "tests/release-image-identity.test.ts",
+      "path": "gui/package.json",
       "status": "modified",
-      "sha256": "cf00a5dd626115f16f00ea827370f4398ab5fbee9dbb34da3c84dfe3c583a8b8",
-      "sizeBytes": 11473
+      "sha256": "ef6cdf8cd5d0b24a5c24ba899a961e1ef6b5d79350f27bc44bfd9a7abf7be38b",
+      "sizeBytes": 1913
+    },
+    {
+      "path": "gui/scripts/check-page-reachability.mjs",
+      "status": "added",
+      "sha256": "e8adb076eff8188529c88173dfd1e4788b7b300baba29e9dd11121aafaed7bf4",
+      "sizeBytes": 4852
+    },
+    {
+      "path": "gui/src/log-conversation-id.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Instellingen.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-speed-label.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-surface-filter.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-tab-keydown.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Logs.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Modellen.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/status-codes.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/frontend-component-coverage.test.tsx",
+      "status": "modified",
+      "sha256": "a897b2efe2bce1add7e618249ce3a967889aba92187e8d348079ee3ddfb313ff",
+      "sizeBytes": 18022
+    },
+    {
+      "path": "gui/tests/logs-auto-refresh.test.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-speed-label.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-surface-filter.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-tab-keydown.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/modellen-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/settings-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/workspace-tab-targets.test.tsx",
+      "status": "modified",
+      "sha256": "3d1c1430fc76351fb1b1d843193decec4fba68c3ecda58444498dfd5bc0c64df",
+      "sizeBytes": 3846
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "gui-check-reachability",
+      "command": "cd gui && bun run check:reachability",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "ci-workflows-test",
+      "command": "bun test tests/ci-workflows.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
       "exitCode": 0,
       "skipped": 0
     }
