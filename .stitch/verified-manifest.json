@@ -3,20 +3,20 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "8108481f0753c6ab405bfa2c44ffe07859e3b7c3",
-  "treeSha": "688a7528fe19cb3d686bb3342aec82fcc3c34043",
+  "headSha": "81540d54235c69815b9d7e5b918e96bd11df9809",
+  "treeSha": "20e515886376528a1064be7b895a59354104f3f3",
   "changedFiles": [
     {
       "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
       "status": "modified",
-      "sha256": "f6780962b5e4b745b7382e3c38df69c3c5c5a3d57ff206e44a5c047f4c57f966",
-      "sizeBytes": 21509
+      "sha256": "82e7dc11b1a1f28b2b1613ef60e7d9b088b705548ce9778db545f572fd5fa5d1",
+      "sizeBytes": 23013
     },
     {
       "path": "gui/src/features/usage/hooks/useBudgetData.ts",
       "status": "modified",
-      "sha256": "095a69ebff679f9e6105177923379b2957baae98d3665ae852ece7f81668322b",
-      "sizeBytes": 8554
+      "sha256": "c68f383c05256b67843ebf4c9a34abf2de767c2a5d214a668c4c5bf9a35be72e",
+      "sizeBytes": 9106
     },
     {
       "path": "gui/src/i18n/en.ts",
@@ -33,21 +33,58 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "2960495e1b93626c2b26f65183b4b9ced29bf2fa542f1a4bfe8f6e8c6d48c532",
-      "sizeBytes": 109556
+      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
+      "sizeBytes": 109600
     },
     {
       "path": "gui/tests/usage-budgets-panel.test.tsx",
       "status": "modified",
-      "sha256": "7312a5b13ecc2e152511ff1b47464e2c91afef3de1bdc7b34ba1c29ab1a2a056",
-      "sizeBytes": 17910
+      "sha256": "14b16b845311c184880bc1321bb8304b83f01155da8bf0005f4f922287ecfaed",
+      "sizeBytes": 34899
+    },
+    {
+      "path": "src/server/management/logs-usage-routes.ts",
+      "status": "modified",
+      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
+      "sizeBytes": 24961
+    },
+    {
+      "path": "src/usage/budgets.ts",
+      "status": "modified",
+      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
+      "sizeBytes": 16787
+    },
+    {
+      "path": "tests/usage-budgets.test.ts",
+      "status": "modified",
+      "sha256": "0b1c23cb2360c9a8717156c2e4f23ebc205f72f76bed17622b15dfa72c3e5838",
+      "sizeBytes": 20798
+    },
+    {
+      "path": "tests/verify-gate-hooks.test.ts",
+      "status": "modified",
+      "sha256": "85ecc344bec302509c4acea220def3675eeb41ed0de280b52bb0f7e0f66173b8",
+      "sizeBytes": 20436
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

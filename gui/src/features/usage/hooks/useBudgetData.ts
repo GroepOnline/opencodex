@@ -33,6 +33,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     error?: string;
   } | null>(null);
   const generationRef = useRef(0);
+  const webhookTestGenerationRef = useRef(0);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -86,22 +87,21 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
         try {
           const deliveriesJson = (await deliveriesRes.json()) as {
             deliveries?: WebhookDeliveryRecord[];
-          };
+          } | null;
           if (signal?.aborted || gen !== generationRef.current) return;
-          setDeliveries(
-            Array.isArray(deliveriesJson.deliveries)
-              ? deliveriesJson.deliveries
-              : [],
-          );
+          if (
+            !deliveriesJson ||
+            typeof deliveriesJson !== "object" ||
+            !Array.isArray(deliveriesJson.deliveries)
+          ) {
+            setDeliveriesError(t("usage.budgets.deliveriesLoadError"));
+            return;
+          }
+          setDeliveries(deliveriesJson.deliveries);
           setDeliveriesError(null);
-        } catch (cause) {
+        } catch {
           if (signal?.aborted || gen !== generationRef.current) return;
-          const detail = cause instanceof Error ? cause.message : "";
-          setDeliveriesError(
-            detail
-              ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
-              : t("usage.budgets.deliveriesLoadError"),
-          );
+          setDeliveriesError(t("usage.budgets.deliveriesLoadError"));
         }
       } catch (cause) {
         if (signal?.aborted || gen !== generationRef.current) return;
@@ -180,7 +180,14 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
   );
 
   const testWebhook = useCallback(
-    async (override?: { webhookUrl?: string; webhookSecret?: string }) => {
+    async (override?: {
+      webhookUrl?: string;
+      webhookSecret?: string;
+      clearWebhookSecret?: boolean;
+    }) => {
+      const testGeneration = ++webhookTestGenerationRef.current;
+      const isCurrentTest = () =>
+        testGeneration === webhookTestGenerationRef.current;
       setIsTestingWebhook(true);
       setTestResult(null);
       try {
@@ -205,6 +212,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           } catch {
             // Fall back to HTTP status text when error body is not JSON.
           }
+          if (!isCurrentTest()) return;
           setTestResult({
             isOk: false,
             delivery,
@@ -218,6 +226,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           delivery?: WebhookDeliveryRecord;
           error?: string;
         };
+        if (!isCurrentTest()) return;
         setTestResult({
           isOk: Boolean(json.ok),
           delivery: json.delivery,
@@ -225,6 +234,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
         });
         await load();
       } catch (cause) {
+        if (!isCurrentTest()) return;
         setTestResult({
           isOk: false,
           error:
@@ -233,11 +243,17 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
               : t("usage.budgets.webhookFailed"),
         });
       } finally {
-        setIsTestingWebhook(false);
+        if (isCurrentTest()) setIsTestingWebhook(false);
       }
     },
     [apiBase, load, t],
   );
+
+  const clearTestResult = useCallback(() => {
+    webhookTestGenerationRef.current += 1;
+    setTestResult(null);
+    setIsTestingWebhook(false);
+  }, []);
 
   const reload = useCallback(() => {
     setIsLoading(true);
@@ -254,6 +270,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     deliveriesError,
     saveMessage,
     testResult,
+    clearTestResult,
     reload,
     saveBudgets,
     testWebhook,

@@ -14,6 +14,50 @@ function PanelHarness({ apiBase }: { apiBase: string }) {
   return <UsageBudgetsPanel apiBase={apiBase} locale={locale} t={t} />;
 }
 
+async function setReactInputValue(
+  happyWindow: Window,
+  input: HTMLInputElement,
+  value: string,
+) {
+  Object.getOwnPropertyDescriptor(
+    happyWindow.HTMLInputElement.prototype,
+    "value",
+  )!.set!.call(input, value);
+  const reactPropsKey = Object.keys(input).find((key) =>
+    key.startsWith("__reactProps$"),
+  );
+  expect(reactPropsKey).toBeDefined();
+  const reactProps = (
+    input as unknown as Record<
+      string,
+      { onChange?: (event: { target: HTMLInputElement }) => void }
+    >
+  )[reactPropsKey!];
+  await act(async () => {
+    reactProps.onChange?.({ target: input });
+  });
+}
+
+function budgetStatusPayload(overrides?: Record<string, unknown>) {
+  return {
+    todayTokens: 5_000,
+    weekTokens: 15_000,
+    todayCostEur: 0.5,
+    dayStart: Date.now(),
+    weekStart: Date.now(),
+    enforcementMode: "alert",
+    exceeded: [],
+    limits: {},
+    config: {
+      alertActions: ["log"],
+      webhookUrl: "https://hooks.example.com/budget",
+      hasWebhookSecret: false,
+      enforcementMode: "alert",
+    },
+    ...overrides,
+  };
+}
+
 describe("UsageBudgetsPanel", () => {
   let happyWindow: Window;
   let container: HTMLDivElement;
@@ -343,6 +387,487 @@ describe("UsageBudgetsPanel", () => {
     );
   });
 
+  test("shows a localized delivery error for a malformed null deliveries body", async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets")) {
+        return new Response(JSON.stringify(budgetStatusPayload()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response("null", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    expect(container.textContent).toContain(
+      "Could not load webhook deliveries.",
+    );
+    expect(container.textContent).not.toContain("not an object");
+  });
+
+  test("clears webhook test state when the webhook URL changes", async () => {
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets") && init?.method !== "PUT") {
+        return new Response(
+          JSON.stringify({
+            todayTokens: 5_000,
+            weekTokens: 15_000,
+            todayCostEur: 0.5,
+            dayStart: Date.now(),
+            weekStart: Date.now(),
+            enforcementMode: "alert",
+            exceeded: [],
+            limits: {},
+            config: {
+              alertActions: ["log"],
+              webhookUrl: "https://hooks.example.com/budget",
+              hasWebhookSecret: false,
+              enforcementMode: "alert",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/budgets/test-webhook")) {
+        return new Response(
+          JSON.stringify({ ok: true, delivery: { id: "test-delivery" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const testBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Test webhook",
+    )!;
+    await act(async () => {
+      testBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(container.textContent).toContain("Test webhook delivered.");
+
+    const urlInput =
+      container.querySelector<HTMLInputElement>('input[type="url"]')!;
+    Object.getOwnPropertyDescriptor(
+      happyWindow.HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(urlInput, "");
+    const reactPropsKey = Object.keys(urlInput).find((key) =>
+      key.startsWith("__reactProps$"),
+    );
+    expect(reactPropsKey).toBeDefined();
+    const reactProps = (
+      urlInput as unknown as Record<
+        string,
+        { onChange?: (event: { target: HTMLInputElement }) => void }
+      >
+    )[reactPropsKey!];
+    await act(async () => {
+      reactProps.onChange?.({ target: urlInput });
+    });
+    expect(urlInput.value).toBe("");
+    expect(container.textContent).not.toContain(
+      "Webhook alerts are off. Live alerts will not fire until Webhook is enabled.",
+    );
+    expect(container.textContent).not.toContain("Test webhook delivered.");
+  });
+
+  test("clears webhook test state when the webhook secret changes", async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets")) {
+        return new Response(JSON.stringify(budgetStatusPayload()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/test-webhook")) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const testBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Test webhook",
+    )!;
+    await act(async () => {
+      testBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(container.textContent).toContain("Test webhook delivered.");
+
+    const secretInput = container.querySelector<HTMLInputElement>(
+      'input[type="password"]',
+    )!;
+    await setReactInputValue(happyWindow, secretInput, "new-secret");
+    expect(container.textContent).not.toContain("Test webhook delivered.");
+  });
+
+  test("ignores a webhook test result that finishes after webhook input changes", async () => {
+    let finishTest: ((response: Response) => void) | undefined;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets")) {
+        return new Response(JSON.stringify(budgetStatusPayload()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/test-webhook")) {
+        return new Promise<Response>((resolve) => {
+          finishTest = resolve;
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const testBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Test webhook",
+    )!;
+    await act(async () => {
+      testBtn.click();
+    });
+    expect(finishTest).toBeDefined();
+
+    const urlInput =
+      container.querySelector<HTMLInputElement>('input[type="url"]')!;
+    await setReactInputValue(
+      happyWindow,
+      urlInput,
+      "https://hooks.example.com/other",
+    );
+
+    await act(async () => {
+      finishTest?.(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    expect(container.textContent).not.toContain("Test webhook delivered.");
+  });
+
+  test("preserves edits typed while a save is in flight", async () => {
+    const initialPayload = budgetStatusPayload({
+      limits: { tokenDaily: 100_000 },
+      config: {
+        tokenDaily: 100_000,
+        alertActions: ["log"],
+        webhookUrl: "https://hooks.example.com/budget",
+        hasWebhookSecret: false,
+        enforcementMode: "alert",
+      },
+    });
+    const savedPayload = budgetStatusPayload({
+      limits: { tokenDaily: 90_000 },
+      config: {
+        tokenDaily: 90_000,
+        alertActions: ["log"],
+        webhookUrl: "https://hooks.example.com/budget",
+        hasWebhookSecret: false,
+        enforcementMode: "alert",
+      },
+    });
+    let finishSave: ((response: Response) => void) | undefined;
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets") && init?.method === "PUT") {
+        return new Promise<Response>((resolve) => {
+          finishSave = resolve;
+        });
+      }
+      if (url.endsWith("/api/budgets")) {
+        return new Response(JSON.stringify(initialPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const dailyInput = container.querySelector<HTMLInputElement>(
+      'input[type="number"]',
+    )!;
+    await setReactInputValue(happyWindow, dailyInput, "90000");
+    const saveBtn = container.querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    )!;
+    expect(saveBtn.disabled).toBe(false);
+    await act(async () => {
+      saveBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(finishSave).toBeDefined();
+
+    await setReactInputValue(happyWindow, dailyInput, "80000");
+    await act(async () => {
+      finishSave?.(
+        new Response(JSON.stringify(savedPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    expect(dailyInput.value).toBe("80000");
+  });
+
+  test("tests the webhook unsigned after clicking Clear secret", async () => {
+    const testBodies: Record<string, unknown>[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets")) {
+        return new Response(
+          JSON.stringify(
+            budgetStatusPayload({
+              config: {
+                alertActions: ["log", "webhook"],
+                webhookUrl: "https://hooks.example.com/budget",
+                hasWebhookSecret: true,
+                enforcementMode: "alert",
+              },
+            }),
+          ),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/budgets/test-webhook")) {
+        testBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/budgets/deliveries")) {
+        return new Response(JSON.stringify({ deliveries: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const clearBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Clear",
+    )!;
+    await act(async () => {
+      clearBtn.click();
+    });
+    const testBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Test webhook",
+    )!;
+    await act(async () => {
+      testBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    expect(testBodies).toEqual([
+      {
+        webhookUrl: "https://hooks.example.com/budget",
+        clearWebhookSecret: true,
+      },
+    ]);
+  });
+
+  test("requires a fresh hard-block confirmation after exceeded state clears and returns", async () => {
+    let exceeded: string[] = ["token-daily"];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith("/api/budgets")) {
+        return new Response(
+          JSON.stringify({
+            todayTokens: 120_000,
+            weekTokens: 120_000,
+            todayCostEur: 12,
+            dayStart: Date.now(),
+            weekStart: Date.now(),
+            enforcementMode: "alert",
+            exceeded,
+            limits: { tokenDaily: 100_000 },
+            config: {
+              tokenDaily: 100_000,
+              alertActions: ["log"],
+              webhookUrl: "https://hooks.example.com/budget",
+              hasWebhookSecret: false,
+              enforcementMode: "alert",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/budgets/test-webhook")) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ deliveries: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PanelHarness apiBase="http://127.0.0.1:10100" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const blockBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Hard block",
+    )!;
+    await act(async () => {
+      blockBtn.click();
+    });
+    const confirmCheckbox = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ).find((cb) => cb.parentElement?.textContent?.includes("HTTP 429"))!;
+    await act(async () => {
+      confirmCheckbox.click();
+    });
+
+    const testBtn = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Test webhook",
+    )!;
+    exceeded = [];
+    await act(async () => {
+      testBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(container.textContent).not.toContain(
+      "I understand Hard block returns HTTP 429",
+    );
+
+    exceeded = ["token-daily"];
+    await act(async () => {
+      testBtn.click();
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+
+    const saveBtn = container.querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    )!;
+    expect(saveBtn.disabled).toBe(true);
+  });
+
   test("warns when webhook URL is set without Webhook alert action and enables it in one click", async () => {
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
@@ -522,23 +1047,25 @@ describe("UsageBudgetsPanel", () => {
     ).text();
     const budgetSectionStart = css.indexOf("/* Usage budgets panel */");
     expect(budgetSectionStart).toBeGreaterThan(-1);
-    const budgetCss = css.slice(budgetSectionStart);
+    const nextSectionStart = css.indexOf("\n/*", budgetSectionStart + 1);
+    const budgetCss = css.slice(
+      budgetSectionStart,
+      nextSectionStart === -1 ? undefined : nextSectionStart,
+    );
     expect(budgetCss).not.toContain("--surface-subtle");
     expect(budgetCss).not.toContain("--text-muted");
     expect(budgetCss).not.toContain("--primary");
 
-    const reducedMotionBlocks = [
-      ...css.matchAll(
-        /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\n\}/g,
-      ),
-    ].map((match) => match[0]);
-    expect(reducedMotionBlocks.length).toBeGreaterThan(0);
-    expect(
-      reducedMotionBlocks.some(
-        (block) =>
-          block.includes(".budget-bar-fill") &&
-          block.includes("transition: none"),
-      ),
-    ).toBe(true);
+    const baseRule =
+      /\.budget-bar-fill\s*\{[^}]*transition:\s*width 160ms ease/.exec(
+        budgetCss,
+      );
+    expect(baseRule).not.toBeNull();
+    const reducedRule = new RegExp(
+      "@media\\s*\\(prefers-reduced-motion:\\s*reduce\\)\\s*\\{" +
+        "[\\s\\S]*?\\.budget-bar-fill\\s*\\{[^}]*transition:\\s*none",
+    ).exec(budgetCss);
+    expect(reducedRule).not.toBeNull();
+    expect(reducedRule!.index).toBeGreaterThan(baseRule!.index);
   });
 });

@@ -4682,9 +4682,6 @@ button.prov-account-row.active {
   .sheet-scrim {
     animation: none;
   }
-  .budget-bar-fill {
-    transition: none;
-  }
 }
 
 .health-truth-table {
@@ -4789,6 +4786,11 @@ button.prov-account-row.active {
 }
 .budget-bar-fill-err {
   background: var(--status-auth-failed-fg, var(--err));
+}
+@media (prefers-reduced-motion: reduce) {
+  .budget-bar-fill {
+    transition: none;
+  }
 }
 .budget-form {
   display: flex;

@@ -74,6 +74,19 @@ function isDraftDirty(
   );
 }
 
+function sameDraft(left: BudgetFormDraft, right: BudgetFormDraft): boolean {
+  return (
+    left.tokenDaily === right.tokenDaily &&
+    left.tokenWeekly === right.tokenWeekly &&
+    left.costDailyEur === right.costDailyEur &&
+    left.enforcementMode === right.enforcementMode &&
+    sameAlertActions(left.alertActions, right.alertActions) &&
+    left.webhookUrl === right.webhookUrl &&
+    left.webhookSecret === right.webhookSecret &&
+    left.isSecretCleared === right.isSecretCleared
+  );
+}
+
 function parsePositiveInt(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -167,6 +180,7 @@ export default function UsageBudgetsPanel({
     deliveriesError,
     saveMessage,
     testResult,
+    clearTestResult,
     reload,
     saveBudgets,
     testWebhook,
@@ -177,6 +191,8 @@ export default function UsageBudgetsPanel({
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [isBlockConfirmed, setIsBlockConfirmed] = useState(false);
+  const [wasBlockConfirmationRequired, setWasBlockConfirmationRequired] =
+    useState(false);
 
   const titleId = "usage-budgets-title";
 
@@ -215,9 +231,12 @@ export default function UsageBudgetsPanel({
   const isDirty = isDraftDirty(form, status.config);
   const requiresBlockConfirmation =
     form.enforcementMode === "block" && status.exceeded.length > 0;
+  if (wasBlockConfirmationRequired !== requiresBlockConfirmation) {
+    setWasBlockConfirmationRequired(requiresBlockConfirmation);
+    if (!requiresBlockConfirmation) setIsBlockConfirmed(false);
+  }
   const showWebhookAlertWarning =
-    (form.webhookUrl.trim().length > 0 || Boolean(testResult?.isOk)) &&
-    !form.alertActions.includes("webhook");
+    form.webhookUrl.trim().length > 0 && !form.alertActions.includes("webhook");
 
   const patchForm = (patch: Partial<BudgetFormDraft>) => {
     if (
@@ -225,6 +244,21 @@ export default function UsageBudgetsPanel({
       patch.enforcementMode !== form.enforcementMode
     ) {
       setIsBlockConfirmed(false);
+    }
+    const webhookUrlChanged =
+      patch.webhookUrl !== undefined && patch.webhookUrl !== form.webhookUrl;
+    const webhookSecretChanged =
+      patch.webhookSecret !== undefined &&
+      patch.webhookSecret !== form.webhookSecret;
+    const webhookSecretClearChanged =
+      patch.isSecretCleared !== undefined &&
+      patch.isSecretCleared !== form.isSecretCleared;
+    if (
+      webhookUrlChanged ||
+      webhookSecretChanged ||
+      webhookSecretClearChanged
+    ) {
+      clearTestResult();
     }
     setDraftOverride((prev) => ({
       ...(prev ?? draftFromConfig(status.config)),
@@ -258,6 +292,7 @@ export default function UsageBudgetsPanel({
       setFormError(t("usage.budgets.invalidLimits"));
       return;
     }
+    const submittedDraft = form;
     const ok = await saveBudgets({
       tokenDaily: parsedDaily,
       tokenWeekly: parsedWeekly,
@@ -272,7 +307,9 @@ export default function UsageBudgetsPanel({
       enforcementMode: form.enforcementMode,
     });
     if (ok) {
-      setDraftOverride(null);
+      setDraftOverride((current) =>
+        current && !sameDraft(current, submittedDraft) ? current : null,
+      );
       setIsBlockConfirmed(false);
     }
   };
@@ -551,9 +588,11 @@ export default function UsageBudgetsPanel({
               onClick={() =>
                 void testWebhook({
                   webhookUrl: form.webhookUrl.trim(),
-                  ...(form.webhookSecret.trim()
-                    ? { webhookSecret: form.webhookSecret.trim() }
-                    : {}),
+                  ...(form.isSecretCleared
+                    ? { clearWebhookSecret: true }
+                    : form.webhookSecret.trim()
+                      ? { webhookSecret: form.webhookSecret.trim() }
+                      : {}),
                 })
               }
             >
