@@ -50,6 +50,14 @@ managed native Codex/Grok configuration; proxy-only mode leaves client files unc
 background service is installed, `ocx stop` also stops it first (so it won't respawn the proxy).
 The same action is available from the web dashboard's **Stop** button (`POST /api/stop`).
 
+If a live endpoint answers but no locally verified PID proves that this installation owns it,
+`ocx stop` fails closed with a non-zero exit code. It leaves the endpoint, runtime records, and
+injected client configuration intact and skips shared teardown (native Codex restore, Grok
+configuration, and system-environment cleanup), because that endpoint may still be serving those
+clients. Recover by identifying the owning opencodex installation, host, container, or forwarded
+gateway and stopping it there; then rerun `ocx stop` or `ocx restart`. Do not strip client
+configuration while the unverified endpoint is still live.
+
 ### `ocx restore` &nbsp;·&nbsp; `ocx eject`
 
 Restore native Codex **without** stopping the proxy — strips the injected config lines and routed
@@ -74,6 +82,13 @@ Stop the proxy/service and restart it in the background. In external gateway mod
 the upstream without stopping local services or changing client routing. A live proxy-only instance keeps
 `--proxy-only` and its recorded port, without restoring or synchronizing client files.
 Client-integrated mode follows `stop` with `ensure` and its existing Codex integration.
+
+If the initial stop fails closed because endpoint ownership cannot be locally verified, restart
+aborts with a non-zero exit code and does not mistake that surviving endpoint for a replacement.
+When a local replacement is expected, restart also requires the healthy replacement to have a
+different locally verified PID than the pre-stop proxy; a pidless, config-only, or forwarded endpoint
+cannot satisfy that check. Configurations that intentionally have no local replacement (for example,
+external gateway mode or disabled autostart) keep their explicit no-local-restart semantics.
 
 ### `ocx ensure`
 

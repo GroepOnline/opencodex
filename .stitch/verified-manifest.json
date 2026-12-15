@@ -3,9 +3,15 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "a0fdaea6a3269883c4d4df6bc1eb69b802d66cff",
-  "headSha": "d14fb6f7015f5b871a1a80bbd7481c37db949a4d",
-  "treeSha": "76ae51ed3a9161b67cafad6f4e36b0f2ce95ce35",
+  "headSha": "6d621b34e0fcefd8f93b42e1b434039c048ca01a",
+  "treeSha": "8ec89523753b29a2d48ce2bd953e7c236070b7ae",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/reference/cli.md",
+      "status": "modified",
+      "sha256": "3372ad713210a3cbe41245cf79fd668fb2ace93ddd6409193249dbffedcf2d09",
+      "sizeBytes": 39130
+    },
     {
       "path": "src/cli/index.ts",
       "status": "modified",
