@@ -3,20 +3,20 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61ed7f7def7b7911cce594f62c8fd8933fc0a6e9",
-  "headSha": "4012db4ef63df8680ba213bcf38dcd66d7beec5e",
-  "treeSha": "18a5c269d3340037a5244d584ac9367fbe6ab18c",
+  "headSha": "b8cc0fee82f51204fcbd3e1731a21774c4121c2a",
+  "treeSha": "e38c540fa192ee353b37a90a7dada7a4835ba80d",
   "changedFiles": [
     {
       "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "6a3327f608d1299064a3da490e0e4596eda589391a57cd7062b7e6586a0c0074",
-      "sizeBytes": 79022
+      "sha256": "f7e3b281040d55ef3f4dccbdd998154840db2e7b05f60fb5008e5dd6bb33d91d",
+      "sizeBytes": 79199
     },
     {
       "path": "tests/usage-budgets.test.ts",
       "status": "modified",
-      "sha256": "e957e6bcbce5ea9b24c11aac975c7530dfd97eed646b1c3eb400ecd83d3f68cb",
-      "sizeBytes": 39008
+      "sha256": "d9357d26fc9fcf1646e96acaae20da491ca79f74d4fed695745860161fbba0d2",
+      "sizeBytes": 44997
     },
     {
       "path": "tests/verify-gate-hooks.test.ts",

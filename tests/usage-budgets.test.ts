@@ -993,6 +993,189 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
     }
   });
 
+  it("does not cancel an in-flight WebSocket turn when budget rejects its replacement", async () => {
+    let upstreamHits = 0;
+    let releaseFirstResponse: (() => void) | undefined;
+    const upstream = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url);
+        if (req.method === "POST" && url.pathname === "/v1/responses") {
+          upstreamHits += 1;
+          const stream = new ReadableStream<string>({
+            start(controller) {
+              controller.enqueue(
+                'event: response.created\ndata: {"type":"response.created","sequence_number":0,"response":{"id":"resp_first","status":"in_progress"}}\n\n',
+              );
+              releaseFirstResponse = () => {
+                controller.enqueue(
+                  'event: response.completed\ndata: {"type":"response.completed","sequence_number":1,"response":{"id":"resp_first","status":"completed","output":[]}}\n\n',
+                );
+                controller.close();
+              };
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    });
+
+    const cfg = getDefaultConfig();
+    cfg.websockets = true;
+    cfg.defaultProvider = "openai-budget-test";
+    cfg.providers = {
+      "openai-budget-test": {
+        adapter: "openai-responses",
+        baseUrl: `${upstream.url.origin}/v1`,
+        apiKey: "sk-test-budget",
+        allowPrivateNetwork: true,
+        models: ["gpt-4o"],
+      },
+    };
+    cfg.budgets = {
+      tokenDaily: 1_000,
+      alertActions: ["log"],
+      enforcementMode: "alert",
+    };
+    saveConfig(cfg);
+
+    appendUsageEntry({
+      requestId: "req-exceed-ws-replacement",
+      timestamp: Date.now(),
+      provider: "openai",
+      model: "gpt-4o",
+      status: 200,
+      durationMs: 100,
+      usageStatus: "reported",
+      usage: { inputTokens: 800, outputTokens: 400 },
+    });
+    flushUsageLog();
+
+    const server = await startServer(0);
+    const baseUrl = `http://127.0.0.1:${server.port}`;
+    const adminToken = configuredAdminToken();
+    const mgmtHeaders = (extra?: Record<string, string>) => ({
+      ...(adminToken ? { "x-opencodex-api-key": adminToken } : {}),
+      ...extra,
+    });
+
+    let ws: WebSocket | undefined;
+    try {
+      const wsUrl = new URL("/v1/responses", server.url);
+      wsUrl.protocol = "ws:";
+      ws = new WebSocket(wsUrl.toString());
+
+      const received: Array<Record<string, unknown>> = [];
+      const waiters: Array<() => void> = [];
+      const notify = () => {
+        while (waiters.length > 0) waiters.shift()?.();
+      };
+      const nextFrame = async (): Promise<Record<string, unknown>> => {
+        if (received.length > 0) return received.shift()!;
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("timed out waiting for WS frame")),
+            5_000,
+          );
+          waiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        return received.shift()!;
+      };
+      const nextFrameMatching = async (
+        predicate: (frame: Record<string, unknown>) => boolean,
+      ): Promise<Record<string, unknown>> => {
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+          const frame = await nextFrame();
+          if (predicate(frame)) return frame;
+        }
+        throw new Error("timed out waiting for matching WS frame");
+      };
+
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("timed out opening /v1/responses WS")),
+          5_000,
+        );
+        ws!.addEventListener("open", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        ws!.addEventListener("message", (event) => {
+          received.push(
+            JSON.parse(String(event.data)) as Record<string, unknown>,
+          );
+          notify();
+        });
+        ws!.addEventListener("error", () => {
+          clearTimeout(timer);
+          reject(new Error("WS open error"));
+        });
+      });
+
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "openai-budget-test/gpt-4o",
+          input: "first",
+        }),
+      );
+      const firstCreated = await nextFrameMatching(
+        (frame) => frame.type === "response.created",
+      );
+      expect(firstCreated.type).toBe("response.created");
+      expect(upstreamHits).toBe(1);
+
+      const blockPut = await fetch(`${baseUrl}/api/budgets`, {
+        method: "PUT",
+        headers: mgmtHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          tokenDaily: 1_000,
+          enforcementMode: "block",
+          alertActions: ["log"],
+        }),
+      });
+      expect(blockPut.status).toBe(200);
+
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-4o",
+          input: "budget-rejected replacement",
+        }),
+      );
+      const budgetError = (await nextFrameMatching((frame) => {
+        const error = frame.error as { code?: string } | undefined;
+        return frame.type === "error" && error?.code === "budget_exceeded";
+      })) as { status?: number };
+      expect(budgetError.status).toBe(429);
+
+      let releaseError: unknown;
+      try {
+        releaseFirstResponse?.();
+      } catch (error) {
+        releaseError = error;
+      }
+      expect(releaseError).toBeUndefined();
+      const firstCompleted = await nextFrameMatching(
+        (frame) => frame.type === "response.completed",
+      );
+      expect(firstCompleted.type).toBe("response.completed");
+      expect(upstreamHits).toBe(1);
+    } finally {
+      ws?.close();
+      await drainAndShutdown(server, 1_000);
+      await upstream.stop(true);
+    }
+  });
+
   it("closes active live sideband WebSockets with 1008 budget_exceeded and recovers in alert mode", async () => {
     const upstreamMessages: string[] = [];
     const upstream = Bun.serve({

@@ -1878,21 +1878,25 @@ export function startServer(port?: number) {
         if (frame.type !== "response.create") return;
         markActivity("ws response.create");
 
-        ws.data.cancel?.();
-        const turnId = (ws.data.turnId ?? 0) + 1;
-        ws.data.turnId = turnId;
-        const isCurrent = () => ws.data.turnId === turnId;
-        const turnAbort = new AbortController();
-        const cancelTurn = () => {
-          turnAbort.abort("websocket turn superseded or closed");
+        const beginTurn = () => {
+          ws.data.cancel?.();
+          const turnId = (ws.data.turnId ?? 0) + 1;
+          ws.data.turnId = turnId;
+          const isCurrent = () => ws.data.turnId === turnId;
+          const turnAbort = new AbortController();
+          const cancelTurn = () => {
+            turnAbort.abort("websocket turn superseded or closed");
+          };
+          ws.data.cancel = cancelTurn;
+          // A socket may carry several response.create frames. Clear the previous
+          // account before resolving this frame so a failed Multi resolution cannot
+          // leave stale invalidation ownership behind.
+          updateCodexWebSocketAuthContext(ws, undefined);
+          return { isCurrent, turnAbort, cancelTurn };
         };
-        ws.data.cancel = cancelTurn;
-        // A socket may carry several response.create frames. Clear the previous
-        // account before resolving this frame so a failed Multi resolution cannot
-        // leave stale invalidation ownership behind.
-        updateCodexWebSocketAuthContext(ws, undefined);
 
         if (frame.generate === false) {
+          const { isCurrent, cancelTurn } = beginTurn();
           for (const payload of buildWarmupCompletionFrames(frame)) {
             if (!isCurrent()) return;
             sendTextFrame(ws, payload);
@@ -1934,9 +1938,10 @@ export function startServer(port?: number) {
           } catch {
             /* socket already gone or send dropped */
           }
-          if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;
           return;
         }
+
+        const { isCurrent, turnAbort, cancelTurn } = beginTurn();
 
         const payload: Record<string, unknown> = { ...frame };
         delete payload.type;
