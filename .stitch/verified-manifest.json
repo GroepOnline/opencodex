@@ -33,8 +33,8 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
       "status": "modified",
-      "sha256": "5876175b7da7c8fb41540d35c9bf078801796e96390c255cb591a11a0cf68be0",
-      "sizeBytes": 33385
+      "sha256": "50da3d4a8ed18bd62dbb2947e0e744a3f7932116225e7d1cce200562db41489d",
+      "sizeBytes": 34810
     },
     {
       "path": "gui/src/components/provider-workspace/types.ts",
@@ -51,8 +51,8 @@
     {
       "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "added",
-      "sha256": "d08813e4716b5def003d1116d042c55b4d49bb074582913558568dc588647ad7",
-      "sizeBytes": 10381
+      "sha256": "c737fd10e040339df6b5774bd6021e0ffc8225de47a20baaaf856868cc81a2f9",
+      "sizeBytes": 11011
     },
     {
       "path": "gui/src/pages/Providers.tsx",
@@ -63,8 +63,8 @@
     {
       "path": "gui/src/pages/use-providers-oauth.ts",
       "status": "modified",
-      "sha256": "afd322a6e93c8a5f7845f17d1c3881ba556f0dc8c0abeed7d5d0d9125c265529",
-      "sizeBytes": 6058
+      "sha256": "df5b37b8c687199168f719f48ad18be6712ea72145d751667882500ee3c6e9fb",
+      "sizeBytes": 5977
     },
     {
       "path": "gui/src/styles.css",
@@ -81,8 +81,8 @@
     {
       "path": "gui/tests/oauth-login-session-unification.test.tsx",
       "status": "added",
-      "sha256": "60358eccd0f1eeb32e7448d38b6cd6e1209400252cf219e318b1912263acd726",
-      "sizeBytes": 20760
+      "sha256": "a2fb6260fd9a3af67c8638d8e68a26068cfb214a8809d10eac20e4cea07bc0b1",
+      "sizeBytes": 28554
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",

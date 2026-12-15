@@ -50,8 +50,18 @@ function postCancelLogin(apiBase: string, provider: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ provider }),
   })
-    .then(() => undefined)
-    .catch(() => undefined);
+    .then((res) => {
+      if (res && !res.ok) {
+        console.debug(
+          "[oauth] cancel login returned non-OK status",
+          provider,
+          res.status,
+        );
+      }
+    })
+    .catch((err: unknown) => {
+      console.debug("[oauth] cancel login request failed", provider, err);
+    });
 }
 
 export function useOAuthLoginSession({
@@ -73,6 +83,7 @@ export function useOAuthLoginSession({
   const aliveRef = useRef(true);
   const oauthLoginGenerationRef = useRef<Map<string, number>>(new Map());
   const activeRef = useRef<ActiveGeneration | null>(null);
+  const sessionProviderRef = useRef<string | null>(null);
   const manualCodeRef = useRef("");
   const manualCodeBusyRef = useRef(false);
 
@@ -103,6 +114,7 @@ export function useOAuthLoginSession({
       aliveRef.current = false;
       const active = activeRef.current;
       activeRef.current = null;
+      sessionProviderRef.current = null;
       if (active) {
         const next = (generations.get(active.provider) ?? 0) + 1;
         generations.set(active.provider, next);
@@ -114,11 +126,14 @@ export function useOAuthLoginSession({
   const clearSessionState = useCallback((provider: string) => {
     setBusyProvider((current) => (current === provider ? null : current));
     setSession((current) => (current?.provider === provider ? null : current));
-    manualCodeRef.current = "";
-    manualCodeBusyRef.current = false;
-    setManualCode("");
-    setManualCodeBusy(false);
-    setManualCodeFeedback(null);
+    if (sessionProviderRef.current === provider) {
+      sessionProviderRef.current = null;
+      manualCodeRef.current = "";
+      manualCodeBusyRef.current = false;
+      setManualCode("");
+      setManualCodeBusy(false);
+      setManualCodeFeedback(null);
+    }
   }, []);
 
   const cancelLogin = useCallback(
@@ -165,6 +180,7 @@ export function useOAuthLoginSession({
       }
       const generation = bumpGeneration(provider);
       activeRef.current = { provider, generation };
+      sessionProviderRef.current = provider;
       const reauthTargetId = accountId?.trim() || undefined;
 
       setBusyProvider(provider);
@@ -273,6 +289,10 @@ export function useOAuthLoginSession({
       const input = manualCodeRef.current.trim();
       if (!target || !input || manualCodeBusyRef.current) return;
       const generation = oauthLoginGenerationRef.current.get(target);
+      const isMatchingManualSubmission = () =>
+        aliveRef.current &&
+        sessionProviderRef.current === target &&
+        oauthLoginGenerationRef.current.get(target) === generation;
       manualCodeBusyRef.current = true;
       setManualCodeBusy(true);
       setManualCodeFeedback(null);
@@ -282,16 +302,16 @@ export function useOAuthLoginSession({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ provider: target, input }),
         });
-        if (
-          !aliveRef.current ||
-          oauthLoginGenerationRef.current.get(target) !== generation
-        ) {
+        if (!isMatchingManualSubmission()) {
           return;
         }
         if (!res.ok) {
           const data = (await res.json().catch(() => ({}))) as {
             error?: string;
           };
+          if (!isMatchingManualSubmission()) {
+            return;
+          }
           setManualCodeFeedback({
             ok: false,
             msg: t("prov.pasteFail", { error: data.error || res.statusText }),
@@ -302,14 +322,11 @@ export function useOAuthLoginSession({
         setManualCode("");
         setManualCodeFeedback({ ok: true, msg: t("prov.pasteOk") });
       } catch {
-        if (
-          aliveRef.current &&
-          oauthLoginGenerationRef.current.get(target) === generation
-        ) {
+        if (isMatchingManualSubmission()) {
           setManualCodeFeedback({ ok: false, msg: t("modal.networkError") });
         }
       } finally {
-        if (aliveRef.current) {
+        if (isMatchingManualSubmission()) {
           manualCodeBusyRef.current = false;
           setManualCodeBusy(false);
         }

@@ -89,29 +89,28 @@ export function useProvidersOAuth({
         },
         onComplete: (s) => {
           setOauthStatus((prev) => ({ ...prev, [provider]: s }));
-          const target = reauthTargetId
-            ? s.accounts?.find((a) => a.id === reauthTargetId)
-            : (s.accounts?.find((a) => a.active) ??
-              s.accounts?.find((a) => a.id === s.activeAccountId));
-          if (reauthTargetId && !target) {
-            notify(
-              t("prov.loginError", {
-                provider: oauthLabel(provider),
-                error: t("prov.reauthAccountMissing"),
-              }),
-              false,
-            );
-            return;
-          }
-          if (target?.needsReauth) {
-            notify(
-              t("prov.loginError", {
-                provider: oauthLabel(provider),
-                error: t("prov.reauthIdentityMismatch"),
-              }),
-              false,
-            );
-            return;
+          if (reauthTargetId) {
+            const target = s.accounts?.find((a) => a.id === reauthTargetId);
+            if (!target) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthAccountMissing"),
+                }),
+                false,
+              );
+              return;
+            }
+            if (target.needsReauth) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthIdentityMismatch"),
+                }),
+                false,
+              );
+              return;
+            }
           }
           notify(
             t("prov.loginOk", {

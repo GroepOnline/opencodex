@@ -3,7 +3,7 @@
  * embedding for the workspace Settings tab (WP091). Consumes WP040+WP060
  * handlers via props-down; no internal auth machinery.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, useI18n } from "../../i18n/shared";
 import { IconClock, IconLock, IconTrash } from "../../icons";
 import type { WorkspaceItem } from "../../provider-workspace/catalog";
@@ -97,11 +97,27 @@ export default function ProviderAuthPanel({
   const [cooldownError, setCooldownError] = useState<string | null>(null);
   const [reserveQuotaSlots, setReserveQuotaSlots] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [localManualCode, setLocalManualCode] = useState("");
-  const [localManualCodeBusy, setLocalManualCodeBusy] = useState(false);
-  const [localManualCodeFeedback, setLocalManualCodeFeedback] =
-    useState<ManualCodeFeedback | null>(null);
+  const [localManual, setLocalManual] = useState<{
+    provider: string;
+    code: string;
+    busy: boolean;
+    feedback: ManualCodeFeedback | null;
+  } | null>(null);
+  const mountedRef = useRef(true);
+  const localManualGenRef = useRef(0);
   const doctorCopy = useCopyFeedback<string>();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      localManualGenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    localManualGenRef.current += 1;
+  }, [item.name, busy]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
@@ -169,6 +185,12 @@ export default function ProviderAuthPanel({
   const activeReauthAccount = accounts.find((a) => a.active && a.needsReauth);
   const activeNeedsReauth = Boolean(activeReauthAccount);
 
+  const localForItem =
+    busy && localManual?.provider === item.name ? localManual : null;
+  const localManualCode = localForItem?.code ?? "";
+  const localManualCodeBusy = localForItem?.busy ?? false;
+  const localManualCodeFeedback = localForItem?.feedback ?? null;
+
   const hasControlledManualCode = Boolean(
     authHandlers.onManualCodeChange && authHandlers.onSubmitManualCode,
   );
@@ -183,32 +205,56 @@ export default function ProviderAuthPanel({
     : localManualCodeFeedback;
 
   const handleLocalManualCodeSubmit = async () => {
+    const provider = item.name;
     const input = localManualCode.trim();
     if (!input || localManualCodeBusy) return;
-    setLocalManualCodeBusy(true);
-    setLocalManualCodeFeedback(null);
+    const gen = localManualGenRef.current + 1;
+    localManualGenRef.current = gen;
+    const isStale = () =>
+      !mountedRef.current || localManualGenRef.current !== gen;
+    setLocalManual({
+      provider,
+      code: localManualCode,
+      busy: true,
+      feedback: null,
+    });
     try {
       const res = await fetch(`${apiBase}/api/oauth/login/code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: item.name, input }),
+        body: JSON.stringify({ provider, input }),
       });
+      if (isStale()) return;
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as {
           error?: string;
         };
-        setLocalManualCodeFeedback({
-          ok: false,
-          msg: t("prov.pasteFail", { error: data.error || res.statusText }),
-        });
+        if (isStale()) return;
+        setLocalManual((prev) => ({
+          provider,
+          code: prev?.provider === provider ? prev.code : localManualCode,
+          busy: false,
+          feedback: {
+            ok: false,
+            msg: t("prov.pasteFail", { error: data.error || res.statusText }),
+          },
+        }));
         return;
       }
-      setLocalManualCode("");
-      setLocalManualCodeFeedback({ ok: true, msg: t("prov.pasteOk") });
+      setLocalManual({
+        provider,
+        code: "",
+        busy: false,
+        feedback: { ok: true, msg: t("prov.pasteOk") },
+      });
     } catch {
-      setLocalManualCodeFeedback({ ok: false, msg: t("modal.networkError") });
-    } finally {
-      setLocalManualCodeBusy(false);
+      if (isStale()) return;
+      setLocalManual((prev) => ({
+        provider,
+        code: prev?.provider === provider ? prev.code : localManualCode,
+        busy: false,
+        feedback: { ok: false, msg: t("modal.networkError") },
+      }));
     }
   };
 
@@ -367,7 +413,13 @@ export default function ProviderAuthPanel({
                   if (hasControlledManualCode) {
                     authHandlers.onManualCodeChange?.(value);
                   } else {
-                    setLocalManualCode(value);
+                    setLocalManual((prev) => ({
+                      provider: item.name,
+                      code: value,
+                      busy: prev?.provider === item.name ? prev.busy : false,
+                      feedback:
+                        prev?.provider === item.name ? prev.feedback : null,
+                    }));
                   }
                 }}
                 onSubmitManualCode={() => {

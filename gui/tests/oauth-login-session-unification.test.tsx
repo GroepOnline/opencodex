@@ -8,7 +8,10 @@ import AddProviderModal from "../src/components/AddProviderModal";
 import ProviderAuthPanel from "../src/components/provider-workspace/ProviderAuthPanel";
 import type { WorkspaceItem } from "../src/provider-workspace/catalog";
 import type { ProviderAuthHandlers } from "../src/components/provider-workspace/types";
-import { OAUTH_LOGIN_POLL_INTERVAL_MS } from "../src/hooks/useOAuthLoginSession";
+import {
+  OAUTH_LOGIN_POLL_INTERVAL_MS,
+  useOAuthLoginSession,
+} from "../src/hooks/useOAuthLoginSession";
 import { useProvidersOAuth } from "../src/pages/use-providers-oauth";
 import type { OAuthAccount, OAuthStatus } from "../src/pages/providers-shared";
 
@@ -227,11 +230,14 @@ function installStatefulOAuthFetch(options: {
         return Response.json({ ok: true });
       }
       if (url.pathname === "/api/oauth/status" && method === "GET") {
-        return Response.json(
-          options.statusResponse
-            ? options.statusResponse()
-            : { loggedIn: false },
-        );
+        const provider = url.searchParams.get("provider") ?? "";
+        const payload = options.statusResponse
+          ? options.statusResponse()
+          : { loggedIn: false };
+        if (payload.done === true || payload.loggedIn === true) {
+          activeProviders.delete(provider);
+        }
+        return Response.json(payload);
       }
       return Response.json({});
     },
@@ -240,9 +246,12 @@ function installStatefulOAuthFetch(options: {
   return { activeProviders, cancelCalls, loginCalls, codeCalls };
 }
 
+const noop = () => undefined;
+const asyncNoop = async () => undefined;
+
 async function mountAddModal(
-  onClose = () => {},
-  onAdded: (n: string) => void = () => {},
+  onClose: () => void = noop,
+  onAdded: (n: string) => void = noop,
 ) {
   const { createRoot } = await import("react-dom/client");
   await act(async () => {
@@ -532,18 +541,18 @@ test("ProviderAuthPanel renders Kiro instructions, manual token paste, Submit, a
     authMode: "oauth",
   };
   const handlers: ProviderAuthHandlers = {
-    onLogin: () => {},
+    onLogin: noop,
     onCancelLogin: (provider) => {
       cancelled.push(provider);
     },
-    onLogout: () => {},
-    onReauth: () => {},
-    onSwitchAccount: () => {},
-    onRemoveAccount: () => {},
+    onLogout: noop,
+    onReauth: noop,
+    onSwitchAccount: noop,
+    onRemoveAccount: noop,
     onAddApiKey: async () => true,
-    onSwitchApiKey: () => {},
-    onRemoveApiKey: () => {},
-    onEditAlias: () => {},
+    onSwitchApiKey: noop,
+    onRemoveApiKey: noop,
+    onEditAlias: noop,
   };
 
   const { createRoot } = await import("react-dom/client");
@@ -648,7 +657,7 @@ test("useProvidersOAuth preserves multi-account add, reauth identity checks, and
       fetchConfig: async () => {
         configRefreshes += 1;
       },
-      fetchOauth: async () => {},
+      fetchOauth: asyncNoop,
       fetchAccountSets: async (providers) => {
         accountRefreshes.push(providers);
       },
@@ -705,8 +714,251 @@ test("useProvidersOAuth preserves multi-account add, reauth identity checks, and
       await hookApi!.loginOAuth("anthropic", true, "acct-2");
     });
     expect(notifications[1]?.ok).toBe(false);
+    expect(notifications[1]?.msg).toContain(
+      "Signed-in account did not match the selected account",
+    );
     expect(configRefreshes).toBe(1);
+
+    // 3. Add-account login without reauthTargetId succeeds even if active account needsReauth
+    statusPayload = {
+      loggedIn: true,
+      done: true,
+      activeAccountId: "acct-1",
+      accounts: [
+        { id: "acct-1", active: true, needsReauth: true },
+        { id: "acct-2", active: false, needsReauth: false },
+      ],
+    };
+    await act(async () => {
+      await hookApi!.loginOAuth("anthropic", true);
+    });
+    expect(notifications[2]?.ok).toBe(true);
+    expect(configRefreshes).toBe(2);
   } finally {
     timeoutSpy.mockRestore();
   }
+});
+
+test("useOAuthLoginSession isolates cancelLogin(other) from active manual code and guards stale submitManualCode finally", async () => {
+  const debugLogs: unknown[][] = [];
+  const debugSpy = spyOn(console, "debug").mockImplementation((...args) => {
+    debugLogs.push(args);
+  });
+
+  let resolveFirstCode: ((res: Response) => void) | null = null;
+  let resolveSecondCode: ((res: Response) => void) | null = null;
+  let codeCallCount = 0;
+
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/oauth/login" && method === "POST") {
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (url.pathname === "/api/oauth/login/cancel" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          provider?: string;
+        };
+        if (body.provider === "other-provider") {
+          return Response.json({ error: "not found" }, { status: 404 });
+        }
+        return Response.json({ ok: true });
+      }
+      if (url.pathname === "/api/oauth/login/code" && method === "POST") {
+        codeCallCount += 1;
+        if (codeCallCount === 1) {
+          return await new Promise<Response>((resolve) => {
+            resolveFirstCode = resolve;
+          });
+        }
+        return await new Promise<Response>((resolve) => {
+          resolveSecondCode = resolve;
+        });
+      }
+      if (url.pathname === "/api/oauth/status" && method === "GET") {
+        return Response.json({ loggedIn: false });
+      }
+      return Response.json({});
+    },
+  });
+
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    const api = useOAuthLoginSession({ apiBase: "", t });
+    sessionApi = api;
+    return null;
+  }
+
+  try {
+    const { createRoot } = await import("react-dom/client");
+    await act(async () => {
+      root = createRoot(host);
+      root.render(
+        <LanguageProvider>
+          <SessionHarness />
+        </LanguageProvider>,
+      );
+    });
+
+    // Start login for provider A (kiro)
+    act(() => {
+      void sessionApi!.startLogin({ provider: "kiro" });
+    });
+    await flush();
+
+    // User enters manual code for kiro
+    await act(async () => {
+      sessionApi!.setManualCode("aoa_active_code");
+    });
+
+    // Cancelling an unrelated provider must NOT clear kiro's manual code, and logs non-OK cancel
+    await act(async () => {
+      await sessionApi!.cancelLogin("other-provider");
+    });
+    expect(sessionApi!.busyProvider).toBe("kiro");
+    expect(sessionApi!.manualCode).toBe("aoa_active_code");
+    expect(
+      debugLogs.some(
+        (args) =>
+          String(args[0]).includes("cancel login") &&
+          args[1] === "other-provider",
+      ),
+    ).toBe(true);
+
+    // Start first manual code submission (leaves fetch pending)
+    act(() => {
+      void sessionApi!.submitManualCode("kiro");
+    });
+    await flush(10);
+    expect(sessionApi!.manualCodeBusy).toBe(true);
+
+    // Cancel and restart login for kiro, then start a second manual code submission
+    await act(async () => {
+      await sessionApi!.cancelLogin("kiro");
+    });
+    act(() => {
+      void sessionApi!.startLogin({ provider: "kiro" });
+    });
+    await flush();
+    await act(async () => {
+      sessionApi!.setManualCode("aoa_second_code");
+    });
+    act(() => {
+      void sessionApi!.submitManualCode("kiro");
+    });
+    await flush(10);
+    expect(sessionApi!.manualCodeBusy).toBe(true);
+
+    // Resolving the stale first submission must NOT clear manualCodeBusy of the second
+    await act(async () => {
+      resolveFirstCode?.(Response.json({ ok: true }));
+    });
+    await flush(10);
+    expect(sessionApi!.manualCodeBusy).toBe(true);
+
+    // Resolving the active second submission clears manualCodeBusy and sets feedback
+    await act(async () => {
+      resolveSecondCode?.(Response.json({ ok: true }));
+    });
+    await flush(10);
+    expect(sessionApi!.manualCodeBusy).toBe(false);
+    expect(sessionApi!.manualCodeFeedback?.ok).toBe(true);
+  } finally {
+    debugSpy.mockRestore();
+  }
+});
+
+test("ProviderAuthPanel local manual code submit ignores late responses after provider switch", async () => {
+  let resolveCode: ((res: Response) => void) | null = null;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login/code" && init?.method === "POST") {
+        return await new Promise<Response>((resolve) => {
+          resolveCode = resolve;
+        });
+      }
+      return Response.json({});
+    },
+  });
+
+  const kiroItem: WorkspaceItem = {
+    name: "kiro",
+    adapter: "openai-chat",
+    baseUrl: "https://codewhisperer.us-east-1.amazonaws.com",
+    authMode: "oauth",
+  };
+  const kimiItem: WorkspaceItem = {
+    name: "kimi",
+    adapter: "openai-chat",
+    baseUrl: "https://api.moonshot.ai/v1",
+    authMode: "oauth",
+  };
+  const handlers: ProviderAuthHandlers = {
+    onLogin: noop,
+    onCancelLogin: noop,
+    onLogout: noop,
+    onReauth: noop,
+    onSwitchAccount: noop,
+    onRemoveAccount: noop,
+    onAddApiKey: async () => true,
+    onSwitchApiKey: noop,
+    onRemoveApiKey: noop,
+    onEditAlias: noop,
+  };
+
+  const { createRoot } = await import("react-dom/client");
+  const renderPanel = async (item: WorkspaceItem) => {
+    await act(async () => {
+      root!.render(
+        <LanguageProvider>
+          <ProviderAuthPanel
+            item={item}
+            apiBase=""
+            busy
+            loginHint={{
+              provider: item.name,
+              url: "",
+              instructions: `Paste code for ${item.name}`,
+            }}
+            authHandlers={handlers}
+          />
+        </LanguageProvider>,
+      );
+    });
+  };
+
+  await act(async () => {
+    root = createRoot(host);
+  });
+  await renderPanel(kiroItem);
+
+  const input = host.querySelector(
+    "input[placeholder='Paste redirect URL or code']",
+  ) as HTMLInputElement;
+  await act(async () => {
+    setInputValue(input, "aoa_stale_token");
+  });
+  act(() => {
+    clickButton("Submit");
+  });
+  await flush(10);
+
+  // Switch provider before the kiro code submission resolves
+  await renderPanel(kimiItem);
+  await act(async () => {
+    resolveCode?.(Response.json({ error: "stale error" }, { status: 409 }));
+  });
+  await flush(10);
+
+  // Kimi panel must NOT show kiro's stale error feedback
+  expect(host.querySelector(".oauth-session-manual-feedback")).toBeNull();
+  expect(host.textContent).not.toContain("stale error");
 });
