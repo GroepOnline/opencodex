@@ -36,18 +36,21 @@ let nativeFixtureDir: string | null = null;
 interface LoggedCall {
   args: string[];
   name: string;
+  input?: Record<string, unknown>;
 }
 
 interface ReleaseScenario {
   extraArgs?: string[];
   fullCiFails?: boolean;
+  denyPrCreate?: boolean;
+  denyPrMerge?: boolean;
   publish?: boolean;
   trustedReleaseTrain?: boolean;
   branch?: string;
   headSha?: string;
   linearIssue?: string;
   remoteHeadSha?: string;
-  remoteHeadShaAfterPush?: string;
+  remoteHeadShaAfterCi?: string;
   privacyExitCode?: number;
   testExitCode?: number;
   typecheckExitCode?: number;
@@ -111,68 +114,67 @@ process.exit(exitCode);
 const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_RELEASE_LOG, JSON.stringify({ name: "git", args }) + "\\n");
 
-const headSha = process.env.FAKE_GIT_HEAD_SHA ?? "abc123def456";
-const branch = process.env.FAKE_GIT_BRANCH ?? "main";
+const initialHead = process.env.FAKE_GIT_HEAD_SHA;
+const baseSha = process.env.FAKE_GIT_REMOTE_HEAD_SHA;
+const mergedSha = "4".repeat(40);
+const treeSha = "a".repeat(40);
 const statePath = process.env.FAKE_GIT_STATE;
-const stdout = (text) => process.stdout.write(text);
-const stderr = (text) => process.stderr.write(text);
 const readState = () => {
-  if (!statePath || !existsSync(statePath)) return {};
-  try {
-    return JSON.parse(readFileSync(statePath, "utf8"));
-  } catch {
-    return {};
-  }
+  if (!existsSync(statePath)) return {};
+  return JSON.parse(readFileSync(statePath, "utf8"));
 };
-const writeState = (state) => {
-  if (statePath) writeFileSync(statePath, JSON.stringify(state), "utf8");
-};
+const writeState = (state) => writeFileSync(statePath, JSON.stringify(state), "utf8");
+const stdout = (text) => process.stdout.write(text);
+const state = readState();
 
-if (args[0] === "rev-parse" && args[1] === "--abbrev-ref" && args[2] === "HEAD") {
-  stdout(branch + "\\n");
-  process.exit(0);
-}
-
-if (args[0] === "status" && args[1] === "--porcelain") {
-  stdout((process.env.FAKE_GIT_STATUS ?? "") + "\\n");
-  process.exit(0);
-}
-
-if (args[0] === "ls-remote") {
-  if (args.some(a => typeof a === "string" && a.startsWith("refs/heads/"))) {
-    const branchRef = args.find(a => typeof a === "string" && a.startsWith("refs/heads/"));
-    const state = readState();
-    const remoteSha = state.pushed
-      ? process.env.FAKE_GIT_REMOTE_HEAD_SHA_AFTER_PUSH || headSha
-      : process.env.FAKE_GIT_REMOTE_HEAD_SHA || headSha;
-    stdout(remoteSha + "\\t" + branchRef + "\\n");
+if (args[0] === "rev-parse" && args[1] === "--abbrev-ref") {
+  stdout((process.env.FAKE_GIT_BRANCH || "main") + "\\n");
+} else if (args[0] === "symbolic-ref") {
+  stdout("refs/heads/main\\n");
+} else if (args[0] === "status") {
+  stdout((process.env.FAKE_GIT_STATUS || "") + "\\n");
+} else if (args[0] === "ls-remote") {
+  const ref = args.find((value) => value.startsWith("refs/heads/"));
+  if (ref) {
+    const sha = ref === "refs/heads/main"
+      ? (state.mainCi && process.env.FAKE_GIT_REMOTE_HEAD_SHA_AFTER_CI) || state.mainSha || baseSha
+      : ref === "refs/heads/" + state.topicBranch ? state.topicSha : "";
+    if (sha) stdout(sha + "\\t" + ref + "\\n");
   }
-  process.exit(0);
-}
-
-if (args[0] === "push") {
-  const state = readState();
-  state.pushed = true;
+} else if (args[0] === "push") {
+  const [sha, ref] = args[2].split(":");
+  if (!ref?.startsWith("refs/heads/release/v") || args.includes("--force")) {
+    throw new Error("fixture rejects direct main or force push");
+  }
+  state.topicSha = sha;
+  state.topicBranch = ref.slice("refs/heads/".length);
   writeState(state);
-  process.exit(0);
+} else if (args[0] === "add" || args[0] === "commit" || args[0] === "fetch") {
+  // The fixture records the real caller's mutations without changing this checkout.
+} else if (args[0] === "rev-parse" && args[1] === "HEAD") {
+  stdout((state.head || initialHead) + "\\n");
+} else if (args[0] === "rev-parse" && args[1].endsWith("^{tree}")) {
+  stdout(treeSha + "\\n");
+} else if (args[0] === "rev-parse" && args[1].startsWith("origin/")) {
+  stdout((state.mainSha || baseSha) + "\\n");
+} else if (args[0] === "rev-list") {
+  const sha = args.at(-1);
+  stdout((sha === mergedSha ? [sha, baseSha, state.topicSha] : [sha, baseSha]).join(" ") + "\\n");
+} else if (args[0] === "diff") {
+  stdout(args[1] === "--summary" ? "" : "package.json\\n");
+} else if (args[0] === "show") {
+  const sha = args[1].split(":")[0];
+  stdout(JSON.stringify({ name: "@groeponline/opencodex", version: sha === baseSha ? "0.0.0" : process.env.FAKE_RELEASE_VERSION }));
+} else if (args[0] === "update-ref") {
+  if (args[1] !== "refs/heads/main" || args[2] !== mergedSha || args[3] !== (state.head || initialHead)) {
+    throw new Error("fixture rejected unexpected local ref update");
+  }
+  state.head = args[2];
+  writeState(state);
+} else {
+  console.error("unexpected git args: " + args.join(" "));
+  process.exit(1);
 }
-
-if (args[0] === "add" || args[0] === "commit") {
-  process.exit(0);
-}
-
-if (args[0] === "rev-parse" && args[1] === "HEAD") {
-  stdout(headSha + "\\n");
-  process.exit(0);
-}
-
-if (args[0] === "rev-parse" && args[1]?.startsWith("origin/")) {
-  stdout(headSha + "\\n");
-  process.exit(0);
-}
-
-stderr(\`unexpected git args: \${args.join(" ")}\\n\`);
-process.exit(1);
 `;
   }
 
@@ -196,55 +198,101 @@ process.exit(1);
 `;
   }
 
-  return `import { appendFileSync } from "node:fs";
+  return `import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
-appendFileSync(process.env.FAKE_RELEASE_LOG, JSON.stringify({ name: "gh", args }) + "\\n");
+const input = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
+appendFileSync(process.env.FAKE_RELEASE_LOG, JSON.stringify({ name: "gh", args, ...(input ? { input } : {}) }) + "\\n");
 
-const headSha = process.env.FAKE_GIT_HEAD_SHA ?? "abc123def456";
+const initialHead = process.env.FAKE_GIT_HEAD_SHA;
+const baseSha = process.env.FAKE_GIT_REMOTE_HEAD_SHA;
+const mergedSha = "4".repeat(40);
+const treeSha = "a".repeat(40);
+const statePath = process.env.FAKE_GIT_STATE;
+const readState = () => {
+  if (!existsSync(statePath)) return {};
+  return JSON.parse(readFileSync(statePath, "utf8"));
+};
+const writeState = (state) => writeFileSync(statePath, JSON.stringify(state), "utf8");
 const stdout = (text) => process.stdout.write(text);
-const stderr = (text) => process.stderr.write(text);
+const state = readState();
+
+const headSha = args.includes("--commit") ? args[args.indexOf("--commit") + 1] : state.head || initialHead;
+const pull = () => ({
+  number: 42, state: "open", draft: false,
+  head: { sha: state.topicSha, ref: state.topicBranch, repo: { full_name: "GroepOnline/opencodex" } },
+  base: { sha: baseSha, ref: "main", repo: { full_name: "GroepOnline/opencodex" } },
+});
 
 if (args[0] === "release" && args[1] === "view") {
-  stderr("release not found\\n");
+  console.error("release not found");
   process.exit(1);
 }
-
+if (args[0] === "repo" && args[1] === "view") {
+  stdout("GroepOnline/opencodex\\n");
+  process.exit(0);
+}
+if (args[0] === "api") {
+  const method = args[2];
+  const path = args[3];
+  if (method === "GET" && path.includes("?state=all")) {
+    stdout(JSON.stringify(state.pr ? [pull()] : []));
+  } else if (method === "POST" && path.endsWith("/pulls")) {
+    if (process.env.FAKE_DENY_PR_CREATE === "1") {
+      console.error("HTTP 403: GitHub Actions are not permitted to create or approve pull requests");
+      process.exit(1);
+    }
+    state.pr = true;
+    writeState(state);
+    stdout(JSON.stringify(pull()));
+  } else if (method === "GET" && path.endsWith("/42")) {
+    stdout(JSON.stringify(pull()));
+  } else if (method === "PUT" && path.endsWith("/42/merge")) {
+    if (process.env.FAKE_DENY_PR_MERGE === "1") {
+      console.error("HTTP 405: protected merge denied");
+      process.exit(1);
+    }
+    if (input.sha !== state.topicSha || input.merge_method !== "merge") {
+      throw new Error("fixture rejected unpinned merge");
+    }
+    state.mainSha = mergedSha;
+    writeState(state);
+    stdout(JSON.stringify({ merged: true, sha: mergedSha }));
+  } else {
+    throw new Error("unexpected gh api args: " + args.join(" "));
+  }
+  process.exit(0);
+}
 if (args[0] === "run" && args[1] === "list") {
   if (args.includes("ci.yml")) {
+    if (headSha === (state.mainSha || baseSha)) {
+      state.mainCi = true;
+      writeState(state);
+    }
     stdout(JSON.stringify([
       { conclusion: "success", event: "push", databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
       { conclusion: process.env.FAKE_FULL_CI_FAILS === "1" ? "failure" : "success", event: "workflow_dispatch", databaseId: 7, headSha, status: "completed", url: "https://example.test/ci" },
     ]));
     process.exit(0);
   }
-
   if (args.includes("service-lifecycle.yml")) {
     stdout(JSON.stringify([{ conclusion: "success", databaseId: 8, headSha, status: "completed", url: "https://example.test/service" }]));
     process.exit(0);
   }
-
   if (args.includes("release.yml")) {
     stdout(JSON.stringify([{ createdAt: new Date().toISOString(), databaseId: 9, headSha, status: "queued", url: "https://example.test/release" }]));
     process.exit(0);
   }
 }
-
-if (args[0] === "workflow" && args[1] === "run") {
-  process.exit(0);
-}
-
+if (args[0] === "workflow" && args[1] === "run") process.exit(0);
 if (args[0] === "run" && args[1] === "view") {
   stdout(JSON.stringify({
-    conclusion: "success",
-    jobs: [{ conclusion: "success", name: "publish" }],
-    status: "completed",
-    url: "https://example.test/release",
+    conclusion: "success", jobs: [{ conclusion: "success", name: "publish" }],
+    status: "completed", url: "https://example.test/release",
   }));
   process.exit(0);
 }
-
-stderr(\`unexpected gh args: \${args.join(" ")}\\n\`);
+console.error("unexpected gh args: " + args.join(" "));
 process.exit(1);
 `;
 }
@@ -318,14 +366,21 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_GIT_STATE: join(shimDir, "git-state.json"),
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
-        FAKE_GIT_HEAD_SHA: scenario.headSha ?? "abc123def456",
+        FAKE_GIT_HEAD_SHA: scenario.headSha ?? "2".repeat(40),
+        FAKE_GIT_REMOTE_HEAD_SHA:
+          scenario.remoteHeadSha ??
+          (scenario.extraArgs?.includes("--resume")
+            ? (scenario.headSha ?? "2".repeat(40))
+            : "1".repeat(40)),
+        FAKE_RELEASE_VERSION: version,
+        FAKE_DENY_PR_CREATE: scenario.denyPrCreate ? "1" : "0",
+        FAKE_DENY_PR_MERGE: scenario.denyPrMerge ? "1" : "0",
         ...(scenario.remoteHeadSha
           ? { FAKE_GIT_REMOTE_HEAD_SHA: scenario.remoteHeadSha }
           : {}),
-        ...(scenario.remoteHeadShaAfterPush
+        ...(scenario.remoteHeadShaAfterCi
           ? {
-              FAKE_GIT_REMOTE_HEAD_SHA_AFTER_PUSH:
-                scenario.remoteHeadShaAfterPush,
+              FAKE_GIT_REMOTE_HEAD_SHA_AFTER_CI: scenario.remoteHeadShaAfterCi,
             }
           : {}),
         FAKE_BUN_TSC_EXIT_CODE: String(scenario.typecheckExitCode ?? 0),
@@ -370,6 +425,129 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
 }
 
 describe("release helper", () => {
+  test("next mode never directly pushes main and verifies the actual merged SHA before release dispatch", () => {
+    const { calls, result } = runRelease("9.9.9");
+    expect(result.status).toBe(0);
+    const pushes = calls.filter(
+      (call) => call.name === "git" && call.args[0] === "push",
+    );
+    expect(pushes).toEqual([
+      {
+        name: "git",
+        args: ["push", "origin", "2".repeat(40) + ":refs/heads/release/v9.9.9"],
+      },
+    ]);
+    const createIndex = findCallIndex(calls, "gh", (call) =>
+      call.args.includes("POST"),
+    );
+    const mergeIndex = findCallIndex(calls, "gh", (call) =>
+      call.args.includes("PUT"),
+    );
+    const updateIndex = findCallIndex(
+      calls,
+      "git",
+      (call) => call.args[0] === "update-ref",
+    );
+    expect(createIndex).toBeGreaterThanOrEqual(0);
+    expect(calls[createIndex]!.input?.base).toBe("main");
+    expect(calls[mergeIndex]!.input).toMatchObject({
+      sha: "2".repeat(40),
+      merge_method: "merge",
+    });
+    expect(updateIndex).toBeGreaterThan(mergeIndex);
+    expect(calls[updateIndex]!.args).toEqual([
+      "update-ref",
+      "refs/heads/main",
+      "4".repeat(40),
+      "2".repeat(40),
+    ]);
+    const runs = calls.filter(
+      (call) =>
+        call.name === "gh" && call.args[0] === "run" && call.args[1] === "list",
+    );
+    expect(
+      runs
+        .filter((call) => call.args.includes("ci.yml"))
+        .map((call) => call.args[call.args.indexOf("--commit") + 1]),
+    ).toEqual(["2".repeat(40), "4".repeat(40)]);
+    expect(
+      runs.find((call) => call.args.includes("service-lifecycle.yml"))?.args,
+    ).toContain("4".repeat(40));
+    expect(
+      calls.some((call) =>
+        call.args.some((arg) => arg.includes("actions/permissions/workflow")),
+      ),
+    ).toBe(false);
+  });
+
+  test.each(["denyPrCreate", "denyPrMerge"] as const)(
+    "provider %s stops the helper before service verification, tag or publication",
+    (failure) => {
+      const { calls, result } = runRelease("9.9.9", { [failure]: true });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout + result.stderr).toContain(
+        "GitHub rejected release pull-request",
+      );
+      expect(
+        calls.filter((call) => call.name === "git" && call.args[0] === "push"),
+      ).toEqual([
+        {
+          name: "git",
+          args: [
+            "push",
+            "origin",
+            "2".repeat(40) + ":refs/heads/release/v9.9.9",
+          ],
+        },
+      ]);
+      expect(
+        calls.some(
+          (call) =>
+            call.name === "gh" &&
+            (call.args.includes("service-lifecycle.yml") ||
+              call.args.includes("release.yml")),
+        ),
+      ).toBe(false);
+      expect(
+        calls.some(
+          (call) => call.name === "git" && call.args[0] === "update-ref",
+        ),
+      ).toBe(false);
+    },
+  );
+
+  test("already merged resume does not require pull-request creation policy", () => {
+    const { calls, result } = runRelease(currentPackageVersion, {
+      extraArgs: ["--resume", "--verified-preflight"],
+      publish: true,
+      trustedReleaseTrain: true,
+      denyPrCreate: true,
+    });
+    expect(result.status).toBe(0);
+    expect(
+      calls.some((call) => call.name === "gh" && call.args[0] === "api"),
+    ).toBe(false);
+    expect(
+      calls.some((call) => call.name === "git" && call.args[0] === "push"),
+    ).toBe(false);
+    expect(
+      calls.some((call) =>
+        call.args.includes("expected-sha=" + "2".repeat(40)),
+      ),
+    ).toBe(true);
+  });
+
+  test("version commits retain the current Linear namespace and deterministic agent trailers", () => {
+    const { calls, result } = runRelease("9.9.9", { linearIssue: "1GR-1896" });
+    expect(result.status).toBe(0);
+    const commit = calls.find(
+      (call) => call.name === "git" && call.args[0] === "commit",
+    );
+    expect(commit?.args[2]).toContain("release: v9.9.9 (1GR-1896)");
+    expect(commit?.args[2]).toContain(
+      "\nAgent: OpenCodex release helper\nLinear: 1GR-1896\nRun-Id: local-release-9.9.9",
+    );
+  });
   test("Linux-only success cannot hide a failed full-platform preflight", () => {
     const { calls, result } = runRelease("9.9.9", { fullCiFails: true });
     expect(result.status).not.toBe(0);
@@ -464,7 +642,21 @@ describe("release helper", () => {
         call.args.includes("ci.yml"),
     );
     expect(dispatchIndex).toBeGreaterThanOrEqual(0);
-    expect(listIndex).toBeGreaterThan(dispatchIndex);
+    const branchDispatchIndex = findCallIndex(
+      calls,
+      "gh",
+      (call) =>
+        call.args.join(" ") === "workflow run ci.yml --ref release/v9.9.9",
+    );
+    expect(listIndex).toBeGreaterThan(branchDispatchIndex);
+    const mainListIndex = calls.findIndex(
+      (call, index) =>
+        index > dispatchIndex &&
+        call.name === "gh" &&
+        call.args[0] === "run" &&
+        call.args.includes("ci.yml"),
+    );
+    expect(mainListIndex).toBeGreaterThan(dispatchIndex);
     const jsonFields =
       calls[listIndex]!.args[calls[listIndex]!.args.indexOf("--json") + 1];
     expect(jsonFields?.split(",")).toContain("event");
@@ -618,7 +810,7 @@ describe("release helper", () => {
     expect(calls).toEqual([]);
   });
 
-  test("trusted release-train publish phase pushes an unpushed commit without rerunning repo-controlled tooling", () => {
+  test("trusted release-train publish phase admits an unpushed commit through a protected PR without rerunning repo-controlled tooling", () => {
     const { calls, result } = runRelease(currentPackageVersion, {
       extraArgs: ["--resume", "--verified-preflight"],
       publish: true,
@@ -698,6 +890,7 @@ describe("release helper", () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr + result.stdout).toContain("must be on main");
+
     expect(
       findCallIndex(calls, "npm", (call) => call.args[0] === "version"),
     ).toBe(-1);
@@ -722,9 +915,9 @@ describe("release helper", () => {
     ).toBe(-1);
   });
 
-  test("dispatch pins the audited release SHA via expected-sha", () => {
+  test("dispatch pins the actual merged release SHA via expected-sha", () => {
     const { calls, result } = runRelease("9.9.9", {
-      headSha: "deadbeefcafe1234",
+      headSha: "d".repeat(40),
     });
 
     expect(result.status).toBe(0);
@@ -736,7 +929,7 @@ describe("release helper", () => {
           call.args[0] === "workflow" &&
           call.args[1] === "run" &&
           call.args.includes("release.yml") &&
-          call.args.includes("expected-sha=deadbeefcafe1234"),
+          call.args.includes("expected-sha=" + "4".repeat(40)),
       ),
     ).toBeGreaterThanOrEqual(0);
   });
@@ -768,8 +961,8 @@ describe("release helper", () => {
 
   test("aborts before release dispatch when the remote branch moved during the CI wait", () => {
     const { calls, result } = runRelease("9.9.9", {
-      headSha: "abc123def456",
-      remoteHeadShaAfterPush: "9999999999999999999999999999999999999999",
+      headSha: "2".repeat(40),
+      remoteHeadShaAfterCi: "9999999999999999999999999999999999999999",
     });
 
     expect(result.status).not.toBe(0);

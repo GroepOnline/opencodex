@@ -113,14 +113,28 @@ Invariants:
 
 Package release is npm-focused. `package.json` exposes `opencodex` and `ocx`, `prepublishOnly` runs
 typecheck and GUI build. `scripts/release.ts` runs local typecheck, the canonical test suite, and
-`bun run privacy:scan` before the version bump, commit/push, Cross-platform CI wait, and GitHub
-Release workflow dispatch. The trusted release train deliberately isolates that verification: a read-only verification job
+`bun run privacy:scan` before the mechanical version bump, protected pull-request admission,
+Cross-platform CI wait, and GitHub Release workflow dispatch. The trusted release train deliberately isolates that verification: a read-only verification job
 runs `--preflight-only` with no `GH_TOKEN`/`GITHUB_TOKEN`, while the publish job starts from a fresh
 exact-candidate checkout with no dependency installation. In that clean publish workspace it creates
 the mechanical version commit with `--prepare-only`, explicitly validates it through `scripts/pre-push.ts`
-before any write token exists, and then uses `--resume --publish --verified-preflight` for the write-token
-phase. Repo-controlled tests, dependency tooling, hooks, and version-commit tooling therefore never execute
-while the write-scoped token is present. Docs publishing is separate from npm release publishing.
+before the write token is exposed to the release helper, and then uses `--resume --publish --verified-preflight` for the write-token
+phase. Repo-controlled tests, dependency tooling, checkout/merge hooks, and version-commit tooling
+therefore never execute while the write-scoped token is present. Docs publishing is separate from npm release publishing.
+
+`scripts/release-pr.ts` admits only a one-parent, package-version-only commit whose parent is the live
+main SHA. It creates/reuses `release/v<version>` without force updates, validates same-repository PR
+identity and exact head/base, dispatches full CI explicitly, and requests a normal SHA-pinned merge.
+The resulting two-parent merge must preserve the candidate tree and version and still be live main.
+Only then does an expected-old local ref update adopt the merged SHA for full main CI, service
+lifecycle and the final `expected-sha` release dispatch. A retry can reuse a matching parent/tree/version
+branch despite a different preparation timestamp; differing or ambiguous refs/PRs fail closed.
+
+The trusted publish job adds only `pull-requests: write` to its existing permissions. Provider policy
+must independently allow Actions-created PRs. Denial stops before merge/tag/publish, retaining the
+isolated version branch for recovery; it does not cause a token fallback, administrative merge, or
+policy mutation. A candidate already on remote main keeps the existing resume path. Main pushes and
+the daily reconciliation retain their existing candidate selection and serialized execution.
 
 ## Release metadata invariants
 
