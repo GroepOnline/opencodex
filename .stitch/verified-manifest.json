@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
-  "headSha": "ab40ada8b11902d0465c81f8a1b7750ed009a2a9",
-  "treeSha": "10c6df52c4eeeff43002405bfa03ee29d3fcf296",
+  "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
+  "headSha": "8460af22993e510793d02b8286262c5b0a493515",
+  "treeSha": "494724e32cd338fb059cb4b20f5ca9e9169b6eb3",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
@@ -147,7 +147,7 @@
     {
       "path": "src/server/oidc-session-store.ts",
       "status": "modified",
-      "sha256": "b0d7aaa9887f3d27fac57d8fb72113a62810e790e246a44872582411eda37b55",
+      "sha256": "de6ea3dd17c278a7562d839b322e2428389e12a0c44197c32a82b51f6f590d1c",
       "sizeBytes": 23319
     },
     {
