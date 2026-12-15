@@ -9,10 +9,10 @@
  *       Without a version, the current package.json version is bumped (patch by
  *       default; --minor/--major for bigger bumps; a -preview.N version bumps its
  *       preview number). Preflight (clean tree + typecheck + tests + privacy scan)
- *       → bump package.json → commit → push → wait for Cross-platform CI → dispatch
+ *       → bump package.json → protected PR + exact-head CI → merge → full CI → dispatch
  *       the Release workflow → watch it.
- *       Optional --linear GRO-123/CHE-123 links the release commit to Linear.
- *       The version bump commit/push is real; the Release workflow publish step is dry-run by default.
+ *       Optional --linear 1GR-123 links the release commit to Linear.
+ *       The version bump PR/merge is real; the Release workflow publish step is dry-run by default.
  *       Pass --publish to publish.
  *   bun scripts/release.ts watch
  *       Watch the most recent Release run.
@@ -20,13 +20,14 @@
  * Example:  bun scripts/release.ts              # auto-bump patch (1.0.0 → 1.0.1)
  *           bun scripts/release.ts --minor      # auto-bump minor (1.0.0 → 1.1.0)
  *           bun scripts/release.ts 0.1.0 --publish  # explicit version, actually publish 0.1.0
- *           bun scripts/release.ts 1.0.1 --linear GRO-994 # link release evidence to Linear
+ *           bun scripts/release.ts 1.0.1 --linear 1GR-123 # link release evidence to Linear
  *
  * Requires: gh CLI (authed). Publishing runs through the Release workflow (Trusted
  *           Publishing with an NPM_TOKEN fallback and a provenance caveat; see RELEASE_PROCESS.md).
  */
 import { $ } from "bun";
 import { isReleaseTrainWorkflowContext } from "./release-train-context";
+import { landReleasePullRequest } from "./release-pr";
 
 const args = process.argv.slice(2);
 interface GhRun {
@@ -50,8 +51,17 @@ const SERVICE_WORKFLOW = "service-lifecycle.yml";
 const CI_WAIT_TIMEOUT_MS = 45 * 60 * 1000;
 const CI_POLL_MS = 10 * 1000;
 
-async function runQuiet(command: string[]): Promise<CommandResult> {
-  const proc = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" });
+async function runQuiet(
+  command: string[],
+  input?: string,
+): Promise<CommandResult> {
+  const proc = Bun.spawn(command, {
+    stdout: "pipe",
+    stderr: "pipe",
+    stdin: "pipe",
+  });
+  if (input !== undefined) proc.stdin.write(input);
+  proc.stdin.end();
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -552,7 +562,7 @@ if (
   !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(-[\w.]+)?$/.test(version)
 ) {
   console.error(
-    "Usage: bun scripts/release.ts [<version>|--minor|--major] [--resume] [--linear GRO-123] [--tag latest|preview] [--publish] [--preflight-only|--prepare-only|--verified-preflight]\n       bun scripts/release.ts watch",
+    "Usage: bun scripts/release.ts [<version>|--minor|--major] [--resume] [--linear 1GR-123] [--tag latest|preview] [--publish] [--preflight-only|--prepare-only|--verified-preflight]\n       bun scripts/release.ts watch",
   );
   process.exit(1);
 }
@@ -561,9 +571,11 @@ const linearIssue =
   linearFlagIndex === -1 ? undefined : args[linearFlagIndex + 1];
 if (
   linearFlagIndex !== -1 &&
-  (!linearIssue || !/^(?:GRO|CHE)-\d+$/.test(linearIssue))
+  (!linearIssue || !/^(?:1GR|GRO|CHE)-\d+$/.test(linearIssue))
 ) {
-  console.error("Linear issue must use a GRO-123 or CHE-123 identifier.");
+  console.error(
+    "Linear issue must use a 1GR-123, GRO-123, or CHE-123 identifier.",
+  );
   process.exit(1);
 }
 
@@ -643,7 +655,7 @@ if (preflightOnly) {
   process.exit(0);
 }
 
-// 2/3. Bump and push a new release; --resume uses the current SHA.
+// 2/3. Prepare a mechanical bump; unmerged candidates land through a protected PR.
 let releaseSha: string;
 if (resume) {
   releaseSha = (await $`git rev-parse HEAD`.text()).trim();
@@ -652,7 +664,8 @@ if (resume) {
   console.log(`→ bump package.json → ${version}`);
   await $`npm version ${version} --no-git-tag-version --ignore-scripts`;
   await $`git add package.json`;
-  const releaseCommitMessage = `release: v${version}${linearIssue ? ` (${linearIssue})` : ""}`;
+  const releaseRunId = process.env.GITHUB_RUN_ID || `local-release-${version}`;
+  const releaseCommitMessage = `release: v${version}${linearIssue ? ` (${linearIssue})` : ""}\n\nAgent: OpenCodex release helper\nLinear: ${linearIssue?.startsWith("1GR-") ? linearIssue : "NONE"}\nRun-Id: ${releaseRunId}`;
   await $`git commit -m ${releaseCommitMessage}`;
   releaseSha = (await $`git rev-parse HEAD`.text()).trim();
   if (prepareOnly) {
@@ -660,19 +673,26 @@ if (resume) {
     process.exit(0);
   }
 }
-if (resume) {
-  const liveOriginBeforePush = await remoteBranchHead(branch);
-  if (liveOriginBeforePush === releaseSha) {
-    console.log(
-      `→ origin ${branch} already at ${releaseSha}; skipping redundant push`,
-    );
-  } else {
-    console.log(`→ push origin ${branch}`);
-    await $`git push origin ${branch}`;
-  }
+const liveOriginBeforePush = await remoteBranchHead(branch);
+if (liveOriginBeforePush === releaseSha) {
+  console.log(
+    `→ origin ${branch} already at ${releaseSha}; skipping redundant push`,
+  );
 } else {
-  console.log(`→ push origin ${branch}`);
-  await $`git push origin ${branch}`;
+  try {
+    releaseSha = await landReleasePullRequest({
+      version,
+      releaseSha,
+      run: runQuiet,
+      waitForCi: (sha) => waitForSuccessfulCi(sha),
+    });
+    console.log(`→ protected release pull request merged at ${releaseSha}`);
+  } catch (error) {
+    console.error(
+      `✗ ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
 }
 // 4. Manual CI covers every OS; push CI is intentionally Linux-only.
 await $`gh workflow run ${CI_WORKFLOW} --ref ${branch}`;
