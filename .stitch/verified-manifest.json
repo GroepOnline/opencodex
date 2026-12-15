@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "4e076b88ca12f429675dc9bdcb47d5cf36fa64c3",
-  "headSha": "d0f5ae85f62493f611397dab0791b1292ede9b92",
-  "treeSha": "5ec31d5ee3692611fa7bce4cc543702c4fedd932",
+  "baseSha": "7211b9951d04b0abc194f35055228921f7b5fe72",
+  "headSha": "90c371c3b839e1c921cd248495b183a98e45f313",
+  "treeSha": "b7e1ecbe1d5c12ceaecb334173847b1e3e793f98",
   "changedFiles": [
     {
       "path": "RELEASE_PROCESS.md",
@@ -13,136 +13,16 @@
       "sizeBytes": 11283
     },
     {
-      "path": "scripts/bench-oauth-routing.ts",
-      "status": "modified",
-      "sha256": "39435e86a758c27fc8df6dbda6aef853a826a1afb5c1d46af69028ec835ebed4",
-      "sizeBytes": 5902
-    },
-    {
       "path": "scripts/release-pr.ts",
       "status": "modified",
-      "sha256": "fc53d5fcf16511add21b9d9da5be9b2064ca6b83d0004f6f3834354579534317",
-      "sizeBytes": 12978
-    },
-    {
-      "path": "src/availability/chain.ts",
-      "status": "modified",
-      "sha256": "fa7f2a2ba4911d40c8b8edb4ef2e4656f65c889b9a0702afd1dce837a3bc2549",
-      "sizeBytes": 3826
-    },
-    {
-      "path": "src/availability/oauth-pool.ts",
-      "status": "modified",
-      "sha256": "5d43c9f2cefa9a104e900e497c30b2ea4dc97e5f34b7608d78d65e50ecddedb1",
-      "sizeBytes": 6592
-    },
-    {
-      "path": "src/oauth/anthropic-routing.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "src/oauth/cursor-routing.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "src/oauth/google-antigravity-routing.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "src/oauth/health.ts",
-      "status": "modified",
-      "sha256": "ed32d0973b142ab5022710eb7d0fc6484ce9084553af9291cd384f7fd0ccbb51",
-      "sizeBytes": 15540
-    },
-    {
-      "path": "src/oauth/pool-registry.ts",
-      "status": "added",
-      "sha256": "f383fe25741dccefe92a7d650b2894728f81acf1921f69f6a98395acebd78ae4",
-      "sizeBytes": 16661
-    },
-    {
-      "path": "src/providers/account-runtime.ts",
-      "status": "modified",
-      "sha256": "bbfbec77fca13c044e267b56d37274b67c94d0ee15a853d742711c61c9b22b8c",
-      "sizeBytes": 6120
-    },
-    {
-      "path": "src/providers/cap-cooldown.ts",
-      "status": "modified",
-      "sha256": "abd8b08954ce8599c7b81328fe14f6734995c26cb48a941838e1805c6b914e3f",
-      "sizeBytes": 13240
-    },
-    {
-      "path": "src/server/management/oauth-account-routes.ts",
-      "status": "modified",
-      "sha256": "a64c2f1fba477f66dce9babb12ebf297a9440395ee3f556f4dd4bff73297227e",
-      "sizeBytes": 32376
-    },
-    {
-      "path": "src/server/responses/core.ts",
-      "status": "modified",
-      "sha256": "fb3d36837187eaa82ce31fcf263607a91bf8d7df1046adfb38ff9593be0b9d17",
-      "sizeBytes": 148193
+      "sha256": "aca17858d0887cd75409c6f45257b126cbe7a87b175d94385be92202b8a4e342",
+      "sizeBytes": 13492
     },
     {
       "path": "structure/06_docs-and-release.md",
       "status": "modified",
       "sha256": "2b31604eb274cb0647be5dffcfb10ba84a92223a534300b7025561077000267c",
       "sizeBytes": 17480
-    },
-    {
-      "path": "tests/account-pool-management-api.test.ts",
-      "status": "modified",
-      "sha256": "6975a474a974c4cc81e933364ee3d9496a470902496f68755b3d6eea8fc70887",
-      "sizeBytes": 25662
-    },
-    {
-      "path": "tests/account-runtime.test.ts",
-      "status": "modified",
-      "sha256": "88d0e230992039118261f0dbb243ff2e347024f9355962a1c33e6d12c18c9b17",
-      "sizeBytes": 15317
-    },
-    {
-      "path": "tests/anthropic-account-pool.test.ts",
-      "status": "modified",
-      "sha256": "f7f594b6c4352b33a2767eb89795951a46d88407f3292c9877effea0ce5d3313",
-      "sizeBytes": 21171
-    },
-    {
-      "path": "tests/availability.test.ts",
-      "status": "modified",
-      "sha256": "5331dac55825e1e58057e6872daf6f6c4da43dbf3e1b4e3400ddf1271e3b99ff",
-      "sizeBytes": 42241
-    },
-    {
-      "path": "tests/cursor-account-pool.test.ts",
-      "status": "modified",
-      "sha256": "01b2817c0173d8905bf51a8f2082917414ad54732ceb1f5cc7ee4648f52e4033",
-      "sizeBytes": 6870
-    },
-    {
-      "path": "tests/google-antigravity-account-pool.test.ts",
-      "status": "modified",
-      "sha256": "379fcefb20c1ffe4788ee7a36f6010887d4b58b6119cdbdbd541b2b71eb02cd5",
-      "sizeBytes": 9486
-    },
-    {
-      "path": "tests/oauth-routing-store-cache.test.ts",
-      "status": "modified",
-      "sha256": "77e0921f215dfdc83268830139640608992f0cf6e9811a40aa41972814eaab8b",
-      "sizeBytes": 18944
-    },
-    {
-      "path": "tests/oauth-runtime-persistence.test.ts",
-      "status": "modified",
-      "sha256": "a2392718244a2225d490df56aee3c53b716e8043781ca163a7947eeb7bbfd515",
-      "sizeBytes": 9274
     },
     {
       "path": "tests/release-helper.test.ts",
@@ -153,26 +33,8 @@
     {
       "path": "tests/release-pr.test.ts",
       "status": "modified",
-      "sha256": "8d62b39a59bf90e0f1d08fbd785fad44922e0c1ffe2a9716665266b174b4ff6b",
-      "sizeBytes": 16648
-    },
-    {
-      "path": "tests/server-cursor-pool-e2e.test.ts",
-      "status": "modified",
-      "sha256": "63f61d1041771fee7c12df45bb0e67199ae711a315e9eb46649db9db0b998a76",
-      "sizeBytes": 10415
-    },
-    {
-      "path": "tests/server-google-antigravity-pool-e2e.test.ts",
-      "status": "modified",
-      "sha256": "11d72d546a0cda3aa0c324e48de25ca72ec83901933055b237cddfc360dd3f75",
-      "sizeBytes": 11474
-    },
-    {
-      "path": "tests/server-oauth-runtime-persistence.test.ts",
-      "status": "modified",
-      "sha256": "7645966277a6ce016bddfa0a75a7af83f34a9319ec342399ec48562b23fb27ea",
-      "sizeBytes": 3220
+      "sha256": "ecba675b1b1aa39d4e42081d05b964266c9cea9bb93f209a4c05b923a0bed017",
+      "sizeBytes": 19078
     }
   ],
   "proofArtifacts": [

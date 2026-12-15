@@ -81,6 +81,25 @@ export async function landReleasePullRequest({
     }
     return JSON.parse(result.stdout) as T;
   };
+  const apiList = async <T>(path: string): Promise<T[]> => {
+    const items: T[] = [];
+    const separator = path.includes("?") ? "&" : "?";
+    for (let page = 1; page <= 1000; page += 1) {
+      const pageItems = await api<T[]>(
+        path + separator + "page=" + String(page),
+      );
+      if (!Array.isArray(pageItems)) {
+        throw new Error(
+          "GitHub pull-request inventory response is not a list; refusing automatic selection",
+        );
+      }
+      items.push(...pageItems);
+      if (pageItems.length < 100) return items;
+    }
+    throw new Error(
+      "GitHub pull-request inventory exceeds the bounded pagination scan; refusing automatic selection",
+    );
+  };
   const remoteHead = async (
     branch: string,
     optional = false,
@@ -175,14 +194,9 @@ export async function landReleasePullRequest({
     "^release/v" + escapeRegExp(version) + "(?:-[0-9a-f]{12})?$",
   );
   const pullsPath = "repos/" + REPOSITORY + "/pulls";
-  const openListed = await api<ReleasePullRequest[]>(
+  const openListed = await apiList<ReleasePullRequest>(
     pullsPath + "?state=open&base=main&per_page=100",
   );
-  if (!Array.isArray(openListed) || openListed.length === 100) {
-    throw new Error(
-      "Open release pull-request inventory is ambiguous; refusing automatic selection",
-    );
-  }
   const sameVersionOpenRefs = [
     ...new Set(
       openListed
@@ -256,7 +270,7 @@ export async function landReleasePullRequest({
     throw new Error("Release branch moved before pull-request creation");
   }
 
-  const listed = await api<ReleasePullRequest[]>(
+  const listed = await apiList<ReleasePullRequest>(
     pullsPath +
       "?state=all&head=" +
       encodeURIComponent(REPOSITORY.split("/")[0] + ":" + branch) +

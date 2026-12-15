@@ -50,6 +50,7 @@ interface FixtureOptions {
   missingDraft?: boolean;
   invalidMergedFlag?: boolean;
   extraFile?: boolean;
+  stateAllClosedBefore?: number;
 }
 
 function fixture(options: FixtureOptions = {}) {
@@ -201,21 +202,41 @@ function fixture(options: FixtureOptions = {}) {
     if (args[0] === "gh" && args[1] === "api") {
       const method = args[3];
       const path = args[4]!;
+      const pageOf = () => {
+        const query = path.split("?")[1] ?? "";
+        return Number(new URLSearchParams(query).get("page") ?? "1");
+      };
+      const pageItems = <T>(items: T[]) => {
+        const page = pageOf();
+        return ok(JSON.stringify(items.slice((page - 1) * 100, page * 100)));
+      };
       if (method === "GET" && path.includes("?state=open")) {
-        return ok(
-          JSON.stringify(
-            (options.openReleasePrRefs ?? []).map((ref, index) => ({
-              number: 100 + index,
-              state: "open",
-              draft: false,
-              head: { sha: OTHER, ref, repo: { full_name: REPO } },
-              base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
-            })),
-          ),
+        return pageItems(
+          (options.openReleasePrRefs ?? []).map((ref, index) => ({
+            number: 100 + index,
+            state: "open",
+            draft: false,
+            head: { sha: OTHER, ref, repo: { full_name: REPO } },
+            base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+          })),
         );
       }
       if (method === "GET" && path.includes("?state=all")) {
-        return ok(JSON.stringify(state.pr ? [state.pr] : []));
+        const closedBefore = Array.from(
+          { length: options.stateAllClosedBefore ?? 0 },
+          (_, index) => ({
+            number: 500 + index,
+            state: "closed",
+            draft: false,
+            head: {
+              sha: OTHER,
+              ref: options.prRef ?? BRANCH,
+              repo: { full_name: REPO },
+            },
+            base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+          }),
+        );
+        return pageItems([...closedBefore, ...(state.pr ? [state.pr] : [])]);
       }
       if (method === "POST" && path.endsWith("/pulls")) {
         if (state.denyCreate) return reject();
@@ -375,6 +396,59 @@ describe("protected release bump PR", () => {
     });
     expect(await f.land()).toBe(MERGED);
     expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+  });
+
+  test("exactly one hundred unrelated open PRs do not block this release", async () => {
+    const f = fixture({
+      openReleasePrRefs: Array.from(
+        { length: 100 },
+        (_, index) => "feature/unrelated-" + index,
+      ),
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls).map((c) => c.args)).toEqual([
+      ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
+    ]);
+  });
+
+  test("an exact legacy release PR on the second open-inventory page is reused", async () => {
+    const f = fixture({
+      legacyBranch: EXISTING,
+      existingPr: true,
+      prRef: LEGACY_BRANCH,
+      openReleasePrRefs: [
+        ...Array.from(
+          { length: 100 },
+          (_, index) => "feature/unrelated-" + index,
+        ),
+        LEGACY_BRANCH,
+      ],
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(pushes(f.calls)).toEqual([]);
+    expect(writes(f.calls, "POST")).toEqual([]);
+    expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
+    expect(
+      f.calls.some(
+        (c) =>
+          c.args[0] === "gh" &&
+          c.args[1] === "api" &&
+          c.args[4]?.includes("state=open") &&
+          c.args[4]?.includes("page=2"),
+      ),
+    ).toBe(true);
+  });
+
+  test("the exact release PR is reused after one hundred closed same-branch PRs", async () => {
+    const f = fixture({
+      existingBranch: EXISTING,
+      existingPr: true,
+      openReleasePrRefs: [BRANCH],
+      stateAllClosedBefore: 100,
+    });
+    expect(await f.land()).toBe(MERGED);
     expect(writes(f.calls, "POST")).toEqual([]);
     expect(writes(f.calls, "PUT")[0]?.input?.sha).toBe(EXISTING);
   });
