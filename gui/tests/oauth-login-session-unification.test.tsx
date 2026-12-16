@@ -1369,6 +1369,13 @@ test("AddProviderOAuthPane keeps waiting feedback without a session and renders 
 });
 
 test("useOAuthLoginSession fences manual code and cancellation with the client flow id", async () => {
+  const originalRandomUUID = crypto.randomUUID;
+  Object.defineProperty(globalThis.crypto, "randomUUID", {
+    configurable: true,
+    value: () => {
+      throw new Error("secure context unavailable");
+    },
+  });
   let resolveStart: ((res: Response) => void) | null = null;
   const startBodies: Array<{ provider?: string; flowId?: string }> = [];
   const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
@@ -1435,6 +1442,10 @@ test("useOAuthLoginSession fences manual code and cancellation with the client f
 
   act(() => {
     void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  Object.defineProperty(globalThis.crypto, "randomUUID", {
+    configurable: true,
+    value: originalRandomUUID,
   });
   await flush(10);
   const flowId = startBodies[0]?.flowId;

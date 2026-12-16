@@ -1488,10 +1488,19 @@ export async function startLoginFlow(
         // runtime config. For an already-failed login, keep the original recovery error.
         if (finalError === undefined) finalError = settleError;
       }
+      if (loginState.get(provider)?.flowId !== flowId) {
+        // A cancelled or cleared flow may finish after its replacement has already
+        // started. Its lifecycle hook may still settle above, but provider-wide
+        // abort/manual/login state now belongs to the replacement flow.
+        if (!urlResolved) {
+          reject(finalError ?? new Error("Login superseded"));
+        }
+        return;
+      }
       if (finalError === undefined) {
         loginAbort.delete(provider);
         clearManualCodeSlot(provider);
-        loginState.set(provider, { done: true });
+        loginState.set(provider, { done: true, flowId });
         // Local-token import (grok-cli / Claude Code keychain) completes WITHOUT firing onAuth —
         // resolve so the GUI call returns instead of hanging.
         if (!urlResolved)
@@ -1508,7 +1517,7 @@ export async function startLoginFlow(
       loginAbort.delete(provider);
       clearManualCodeSlot(provider);
       const msg = e instanceof Error ? e.message : String(e);
-      loginState.set(provider, { done: true, error: msg });
+      loginState.set(provider, { done: true, error: msg, flowId });
       if (!urlResolved) reject(e);
     };
     // Background: runLogin persists the credential + provider entry to disk. The lifecycle hook
@@ -1520,10 +1529,14 @@ export async function startLoginFlow(
       )
       .catch((e: unknown) => {
         // settle catches lifecycle failures, so this is only a defensive promise-boundary guard.
+        if (loginState.get(provider)?.flowId !== flowId) {
+          if (!urlResolved) reject(e);
+          return;
+        }
         loginAbort.delete(provider);
         clearManualCodeSlot(provider);
         const msg = e instanceof Error ? e.message : String(e);
-        loginState.set(provider, { done: true, error: msg });
+        loginState.set(provider, { done: true, error: msg, flowId });
         if (!urlResolved) reject(e);
       });
   });

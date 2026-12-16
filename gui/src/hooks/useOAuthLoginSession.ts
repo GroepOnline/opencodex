@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TFn } from "../i18n/shared";
 import { readJsonIfOk } from "../fetch-json";
+import { newClientId } from "../pages/claude-code-types";
 import type { OAuthAccount, OAuthStatus } from "../pages/providers-shared";
 
 export const OAUTH_LOGIN_POLL_INTERVAL_MS = 2_000;
@@ -193,7 +194,7 @@ export function useOAuthLoginSession({
         );
       }
       const generation = bumpGeneration(provider);
-      const flowId = crypto.randomUUID();
+      const flowId = newClientId();
       activeRef.current = { provider, generation, flowId };
       sessionProviderRef.current = provider;
       const reauthTargetId = accountId?.trim() || undefined;

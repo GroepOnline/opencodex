@@ -405,6 +405,58 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
     }
   });
 
+  test("stale settlement cannot clobber a replacement login flow", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let rejectFlowA!: (error: Error) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl, opts) => {
+      ctrl.onAuth({
+        url: `https://auth.example.test/${opts?.flowId}`,
+        deviceCode: `device-${opts?.flowId}`,
+      });
+      if (opts?.flowId === "flow-stale") {
+        return await new Promise<never>((_, reject) => {
+          rejectFlowA = reject;
+        });
+      }
+      return await new Promise<never>((_, reject) => {
+        ctrl.signal.addEventListener(
+          "abort",
+          () => reject(new Error("replacement cancelled")),
+          { once: true },
+        );
+      });
+    };
+
+    try {
+      const startA = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-stale",
+      });
+      expect(startA.flowId).toBe("flow-stale");
+      expect(cancelLoginFlow("xai", "flow-stale")).toBe(true);
+
+      const startB = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-replacement-active",
+      });
+      expect(startB.flowId).toBe("flow-replacement-active");
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      rejectFlowA(new Error("cancelled"));
+      await Bun.sleep(10);
+
+      const replacementStatus = getLoginStatus("xai");
+      expect(replacementStatus.done).toBe(false);
+      expect(replacementStatus.error).toBeUndefined();
+      expect(cancelLoginFlow("xai", "flow-replacement-active")).toBe(true);
+      const finalStatus = await waitForOAuthDone("xai");
+      expect(finalStatus.error).toBe("Login cancelled");
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
   test("a cancelled flow id is fail-closed when its start arrives later", async () => {
     const originalLogin = OAUTH_PROVIDERS.xai.login;
     let loginCalls = 0;

@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "b11bc459e3cfd4b6ad1fcadc969fc63944c425ee",
-  "treeSha": "35f7245f1580c12965df1b45840560e9d424100f",
+  "headSha": "83426a1f934e814db7dfc1617a938c4591e65e6a",
+  "treeSha": "01fdcb08a611c4b69b08a118358883cd7845005c",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
       "status": "modified",
-      "sha256": "3962a971245bc0d2d632e41e689f1c55666f7ae02c12f3d9adceddf3973f76ed",
-      "sizeBytes": 37232
+      "sha256": "4a14e51674442d8f9d0dae0f2daf2edac226881d7214cbe66e83346c0001db26",
+      "sizeBytes": 37229
     },
     {
       "path": "gui/src/components/add-provider-modal-reducer.ts",
@@ -57,8 +57,8 @@
     {
       "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "added",
-      "sha256": "1ca67877756544962713d1d66c7f12a9e4d022a46ca97987939c2a9573ab3ef1",
-      "sizeBytes": 12126
+      "sha256": "9860cc8199e3642713f8dc3cc69aa42572b71bcb0aa925f77a9b0677a9cbfeb8",
+      "sizeBytes": 12178
     },
     {
       "path": "gui/src/pages/Providers.tsx",
@@ -87,14 +87,14 @@
     {
       "path": "gui/tests/oauth-login-session-unification.test.tsx",
       "status": "added",
-      "sha256": "68dc4b50d7d210c7e941dd242777e05c0f359a5b5b1f505ee057ff07a966b7e7",
-      "sizeBytes": 43260
+      "sha256": "4962479ae52fd620f1b1c3132338d8995a8d3342b29bb7474e1bbcfc1b085668",
+      "sizeBytes": 43596
     },
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "94392f21e2b4a4ffed1ef64b63aa48cee1137b0ab2ab687cd93a93cd613582e9",
-      "sizeBytes": 55094
+      "sha256": "e53e3e58dc051ca99a7b366c8c0533d7ff301eab3cde661c58ea805aa8d778e8",
+      "sizeBytes": 55664
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
@@ -111,8 +111,8 @@
     {
       "path": "tests/oauth-public-surface.test.ts",
       "status": "modified",
-      "sha256": "5c72c0198c9be1cfe4940baf9cb770a1538fce1027a6e68692dd27c00ad8a691",
-      "sizeBytes": 25863
+      "sha256": "ecafb45e67123d48e2d28d520570e85567a18d64a3027e3d709b42cd4ab5dfa0",
+      "sizeBytes": 27626
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",
