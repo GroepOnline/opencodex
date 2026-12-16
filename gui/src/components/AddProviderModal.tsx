@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { IconX } from "../icons";
 import { useT } from "../i18n/shared";
 import { useKeyedClientResource } from "../client-resource";
@@ -29,7 +29,6 @@ import {
   createInitialAddProviderState,
 } from "./add-provider-modal-reducer";
 import { Modal, ModalCard, ModalHead } from "./primitives/modal";
-import { useModalFocus } from "./primitives/use-modal-focus";
 
 export type ProviderConfig = ProviderPayload;
 
@@ -83,8 +82,6 @@ export default function AddProviderModal({
     (custom) =>
       createInitialAddProviderState(custom, t("modal.customProvider")),
   );
-  const dialogRef = useRef<HTMLDivElement>(null);
-
   const oauthSession = useOAuthLoginSession({ apiBase, t });
   const {
     busyProvider,
@@ -154,12 +151,6 @@ export default function AddProviderModal({
     void cancelLogin(undefined, { silent: true });
     onClose();
   }, [cancelLogin, onClose]);
-
-  useModalFocus(dialogRef, {
-    onClose: handleClose,
-    suspended: Boolean(oauthTosPending),
-  });
-
   useEffect(() => {
     onOpen?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only open hook
@@ -314,8 +305,13 @@ export default function AddProviderModal({
 
   return (
     <>
-      <Modal aria-label={t("modal.add")} onClick={handleClose}>
-        <ModalCard ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+      <Modal
+        aria-label={t("modal.add")}
+        onDismiss={handleClose}
+        isSuspended={Boolean(oauthTosPending)}
+        onClick={handleClose}
+      >
+        <ModalCard onClick={(e) => e.stopPropagation()}>
           <ModalHead
             title={
               preset
