@@ -462,6 +462,8 @@ async function isTerminalMainAuthResponse(resp: Response): Promise<boolean> {
 
 interface MainAccountInfoFetchResult {
   info: MainAccountInfo;
+  /** Physical ChatGPT account identity whose credential produced a fresh quota. */
+  credentialAccountId?: string;
   /** Present only when this call freshly parsed a WHAM usage response. */
   freshQuota?: Omit<StoredAccountQuota, "updatedAt">;
   /** Present only when this call's WHAM response included `rate_limit_reset_credits.available_count`. */
@@ -570,6 +572,7 @@ async function fetchMainAccountInfoAttempt(
     }
     return {
       info: result,
+      ...(requestAccountId ? { credentialAccountId: requestAccountId } : {}),
       ...(quota ? { freshQuota: quota } : {}),
       ...(freshResetCredits !== undefined ? { freshResetCredits } : {}),
     };
@@ -859,7 +862,14 @@ function commitPauseExhaustedCodexAccounts(
   let failedAccountCount = 0;
   const exhaustedIds: string[] = [];
   if (assessment.mainAttempted) {
-    if (assessment.mainResult.freshQuota && assessment.mainResult.info.plan) {
+    const mainIdentityLive =
+      assessment.mainResult.credentialAccountId !== undefined &&
+      assessment.mainResult.credentialAccountId === getMainChatgptAccountId();
+    if (
+      assessment.mainResult.freshQuota &&
+      assessment.mainResult.info.plan &&
+      mainIdentityLive
+    ) {
       checkedAccountCount += 1;
       if (
         !isCodexAccountPaused(config, MAIN_CODEX_ACCOUNT_ID) &&

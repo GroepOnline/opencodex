@@ -2282,6 +2282,87 @@ describe("codex-auth API", () => {
     expect(config.pausedCodexAccountIds).toEqual(["queued-exhausted"]);
   });
 
+  test("bulk pause does not use stale main quota after the credential is replaced", async () => {
+    const writeMainAuth = (accountId: string) => {
+      writeFileSync(
+        join(TEST_CODEX_HOME, "auth.json"),
+        JSON.stringify({
+          tokens: {
+            access_token: `${accountId}-access`,
+            account_id: accountId,
+          },
+        }),
+      );
+    };
+    writeMainAuth("main-before-pause");
+    let releaseFirstFetch!: () => void;
+    const firstFetchGate = new Promise<void>((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+    let usageCalls = 0;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).includes("/backend-api/wham/usage")) {
+        usageCalls += 1;
+        if (usageCalls === 1) await firstFetchGate;
+        return Response.json({
+          email: "main@example.test",
+          plan_type: "plus",
+          rate_limit: { primary_window: { used_percent: 100 } },
+        });
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+
+    const config = makeConfig();
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/pause-exhausted",
+      { method: "PUT" },
+    );
+    const pausePromise = handleCodexAuthAPI(req, new URL(req.url), config);
+    for (let attempt = 0; attempt < 100 && usageCalls < 1; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(usageCalls).toBe(1);
+
+    writeMainAuth("main-replacement");
+    releaseFirstFetch();
+    for (let attempt = 0; attempt < 100 && usageCalls < 2; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(usageCalls).toBe(2);
+
+    writeMainAuth("main-newer-replacement");
+    await Bun.sleep(20);
+    releaseWriter();
+    await queuedWriter;
+    const resp = await pausePromise;
+
+    expect(resp!.status).toBe(502);
+    expect(await resp!.json()).toMatchObject({
+      ok: false,
+      checkedAccountCount: 0,
+      failedAccountCount: 1,
+    });
+    expect(config.pausedCodexAccountIds).toBeUndefined();
+  });
+
   test("PUT /api/codex-auth/accounts/pause-exhausted includes a freshly exhausted main account", async () => {
     writeFileSync(
       join(TEST_CODEX_HOME, "auth.json"),
