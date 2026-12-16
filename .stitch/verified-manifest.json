@@ -2,15 +2,15 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "e241b6cc5e3d8ce82b32d4ad14f6c26480be043d",
-  "treeSha": "adba2877f6fd546097fc0a2301569d9f2d1dfd39",
+  "baseSha": "0f9ca53bc3c8815594435f895dbc8b4b73e062da",
+  "headSha": "aab654524eb9c1c2c0ec414ee854da9072472023",
+  "treeSha": "a9064e473d6a1ef300adbad4c29af9c7f2cc6406",
   "changedFiles": [
     {
       "path": "gui/src/components/AddProviderModal.tsx",
       "status": "modified",
-      "sha256": "9a382da4feecb2ca9391d3978426438efb3d9e1663927f29e6bd42eecb8bedff",
-      "sizeBytes": 13214
+      "sha256": "9ddb057005a61921cb255f7f0d440f8b9ecbd3ea824f160e2bafa567ca0727dd",
+      "sizeBytes": 13399
     },
     {
       "path": "gui/src/components/primitives/modal.tsx",
