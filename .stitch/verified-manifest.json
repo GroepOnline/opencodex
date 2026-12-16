@@ -3,9 +3,21 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "6bc678c6a03d73f89dc87e7a9ac3eefe1113ef9e",
-  "treeSha": "1eab66718f474c9b7f2ba12b5fbf21709a9df3f3",
+  "headSha": "85210621bd1b90d5d22ffd2d82ca5a908e10358e",
+  "treeSha": "fdf240ac12613cc5a0da242a521ac427058a98e3",
   "changedFiles": [
+    {
+      "path": "gui/bun.lock",
+      "status": "modified",
+      "sha256": "d4b878b578e7206da5cf56e53a7b1dc78138500774f4e8ceef31218171ec247c",
+      "sizeBytes": 68333
+    },
+    {
+      "path": "gui/package.json",
+      "status": "modified",
+      "sha256": "b9b8512011922939cd3efbd711f91a7d4f50bf7ac605616608e83bb899659b7c",
+      "sizeBytes": 1969
+    },
     {
       "path": "gui/src/components/add-codex-account-reducer.ts",
       "status": "deleted",
@@ -65,6 +77,12 @@
       "status": "modified",
       "sha256": "726cc209b25900527e335a5ff0967eb5aa4b8854ea09140eecc1ada9b8d0ea12",
       "sizeBytes": 1603
+    },
+    {
+      "path": "tests/dependency-security-floor.test.ts",
+      "status": "modified",
+      "sha256": "3285ea10260421922f9c6517fe6c77e81d6ea749893ce5212bd34d7c08b99575",
+      "sizeBytes": 1611
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",
