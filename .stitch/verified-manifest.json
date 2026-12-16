@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0f9ca53bc3c8815594435f895dbc8b4b73e062da",
-  "headSha": "6793f80eb5b5cc7ccb5e846df83d6ef2920c0887",
-  "treeSha": "53af5e28dcdade115e4cc8272669dac711d9e11c",
+  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
+  "headSha": "648f180e389e66edcd5f32417b1597fdf659df55",
+  "treeSha": "f530b2dc83bf7d3431c76a22072f1ea28969231a",
   "changedFiles": [
     {
       "path": "src/cli/help.ts",
@@ -21,8 +21,8 @@
     {
       "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "b6965c589c603cede93b2e85f20f56c45fe00d918768cd979d4321b229e502dd",
-      "sizeBytes": 21142
+      "sha256": "918a39ef8b230bc826a2e7d11893b7ed43c705c99fbabcab0bd2893d0284967b",
+      "sizeBytes": 21694
     },
     {
       "path": "src/cli/runtime-api.ts",
@@ -45,8 +45,8 @@
     {
       "path": "tests/init-safe-merge.test.ts",
       "status": "added",
-      "sha256": "58f6838254e37b7ec77a4ec4bc423bc5636d481c5fe6d9f808ce9e27bc00dec9",
-      "sizeBytes": 21720
+      "sha256": "13e64070eb08f071c800d87109d1266ff3963adae3407060d60b76b1b3680d5c",
+      "sizeBytes": 22864
     }
   ],
   "proofArtifacts": [
