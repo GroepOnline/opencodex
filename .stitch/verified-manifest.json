@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "a0353532f9db77ad183854a2364de11ce0d145e1",
-  "treeSha": "e93dde596d4ea63c851fe8ba939cec8bee169c7f",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "b50fd799ad56de2da81f0e0422434f695f26c88e",
+  "treeSha": "c8b51b08e84f42fd2ed19b6dd93166adfcb6bdaf",
   "changedFiles": [
     {
       "path": "gui/scripts/check-design-drift.mjs",
