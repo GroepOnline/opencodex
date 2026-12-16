@@ -1655,9 +1655,10 @@ export const PROVIDER_REGISTRY: readonly ProviderRegistryEntry[] = [
   // Zhipu's domestic BigModel platform: OpenAI-compatible pay-as-you-go on open.bigmodel.cn — a
   // different host and billing product from the `zai` coding-plan subscription above.
   // The id is deliberately NOT `glm` or `glm-cn`: both are already bound in FREE_PROVIDER_DIRECTORY
-  // (to api.z.ai and to the BigModel *coding* path), and routedProviderConfig() canonicalizes a
-  // saved provider onto the registry baseUrl — reusing either id would silently retarget an
-  // existing config's endpoint and send its API key to another host.
+  // (docs/providers/free-directory.ts — to api.z.ai and to the BigModel *coding* path), and
+  // routedProviderConfig() canonicalizes a saved provider onto the registry baseUrl — reusing
+  // either id would silently retarget an existing config's endpoint and send its API key to another
+  // host.
   // Evidence: docs.bigmodel.cn/api-reference (OpenAI-compatible chat completions),
   // docs.bigmodel.cn/cn/guide/models/text/glm-4.6 (thinking: {type: enabled|disabled}).
   // Originally proposed in #536 by @Lucinegogo.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FREE_PROVIDER_DIRECTORY } from "../src/providers/free-directory";
+import { FREE_PROVIDER_DIRECTORY } from "../docs/providers/free-directory";
 
 function provider(id: string) {
   const entry = FREE_PROVIDER_DIRECTORY.find(

@@ -19,7 +19,7 @@ import {
   providerConfigSeed,
 } from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import { FREE_PROVIDER_DIRECTORY } from "../src/providers/free-directory";
+import { FREE_PROVIDER_DIRECTORY } from "../docs/providers/free-directory";
 import { applyProviderConfigHints } from "../src/codex/catalog";
 import { routeModel } from "../src/router";
 import { resolveAdapter } from "../src/server";

@@ -2,63 +2,111 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "975a03bbfdcb249de2203fc9cbf73e0dc2c2404a",
-  "treeSha": "45e22355907bf197c12fc1dbef01eb340257a03a",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "f25b0714208b6bb23b9836dbad6ed0b31dcc0d75",
+  "treeSha": "60f4b965020334f56c377b0025eee5885e5abb74",
   "changedFiles": [
     {
-      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "path": "docs-site/src/content/docs/contributing.md",
       "status": "modified",
-      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
-      "sizeBytes": 23233
+      "sha256": "655dfd10b687e807e5af0f44d84e54879df037e4cd61037c930735f33c2ef31f",
+      "sizeBytes": 12698
     },
     {
-      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
-      "status": "modified",
-      "sha256": "617fed295b3774ba8be209223036bda55417374878528929e125388e564fbc34",
-      "sizeBytes": 12224
+      "path": "docs/providers/free-directory.ts",
+      "status": "added",
+      "sha256": "e58e40136bbe48f0711180f8e9543c359f419b55f5df33bd2c77a6d31cd65f76",
+      "sizeBytes": 29136
     },
     {
-      "path": "gui/src/i18n/en.ts",
+      "path": "MAINTAINERS.md",
       "status": "modified",
-      "sha256": "d5e875ec5888bedede731e469ec40520eb75f925004e607765f6720414adaf43",
-      "sizeBytes": 119317
+      "sha256": "8220dd8a81ff9c9487f1efe5c3edf40a905410442ea390b45c3bfb1fc803a869",
+      "sizeBytes": 8650
     },
     {
-      "path": "gui/src/i18n/nl.ts",
-      "status": "modified",
-      "sha256": "7e0fb5a079d51aa41691636ea2792e2cd06dc46ba1b9905bc11991fbd2281d30",
-      "sizeBytes": 54108
+      "path": "src/adapters/cursor/live-smoke-gate.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "gui/src/styles.css",
-      "status": "modified",
-      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
-      "sizeBytes": 109600
+      "path": "src/adapters/kiro-tool-fallback.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "gui/tests/usage-budgets-panel.test.tsx",
-      "status": "modified",
-      "sha256": "cefa478b1a408c922efb23c35e1ea8e36923c3125886582265b33523d434c796",
-      "sizeBytes": 52216
+      "path": "src/codex/account-namespaces.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "src/server/management/logs-usage-routes.ts",
-      "status": "modified",
-      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
-      "sizeBytes": 24961
+      "path": "src/plugins/index.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "src/usage/budgets.ts",
-      "status": "modified",
-      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
-      "sizeBytes": 16787
+      "path": "src/providers/free-directory.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "tests/usage-budgets.test.ts",
+      "path": "src/providers/registry.ts",
       "status": "modified",
-      "sha256": "fa1e76cd31686425a32ce827de0f959e1cbd33372f76dd8537f9034feb1cfec9",
-      "sizeBytes": 45670
+      "sha256": "6554ab11ce1a5e119280fed59477cc518d07f5bc68df545ef6538a8c8a3fce33",
+      "sizeBytes": 95089
+    },
+    {
+      "path": "tests/codex-account-namespaces.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/cursor-live-smoke-gate.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/empero-free-directory.test.ts",
+      "status": "modified",
+      "sha256": "c2552aa2e2eff43d0fdac108478632b4aa413342423f57c6eda445917bb2eff6",
+      "sizeBytes": 4470
+    },
+    {
+      "path": "tests/free-directory-provider-endpoints.test.ts",
+      "status": "modified",
+      "sha256": "ec671c2472025934856166bffd6d1a084975448219e60d2f7a7a51e959c528d0",
+      "sizeBytes": 2456
+    },
+    {
+      "path": "tests/plugins.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/provider-registry-parity.test.ts",
+      "status": "modified",
+      "sha256": "fdaead46f6815b343f367597f1261beda49fbb3b20c4110d1b1ada988f3cee9c",
+      "sizeBytes": 50427
+    },
+    {
+      "path": "tests/src-reachability.test.ts",
+      "status": "added",
+      "sha256": "a10aaf62a53f2b0a39c333c4198d3278aef9f3a2753b2683aa586253a88b919a",
+      "sizeBytes": 7791
+    },
+    {
+      "path": "tests/zhipu-bigmodel-provider.test.ts",
+      "status": "modified",
+      "sha256": "05ff0300be34bf750dcbdedd0a98059658badc399aa1565da7ea55f5da21ab43",
+      "sizeBytes": 5176
     }
   ],
   "proofArtifacts": [
@@ -101,6 +149,12 @@
       "skipped": 0
     },
     {
+      "name": "test",
+      "command": "bun run scripts/ci-test-shard.ts 0 2 && bun run scripts/ci-test-shard.ts 1 2",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "gui-test",
       "command": "cd gui && bun test tests --isolate",
       "exitCode": 0,
@@ -113,20 +167,20 @@
       "skipped": 0
     },
     {
-      "name": "gui-lint-i18n",
-      "command": "cd gui && bun run lint:i18n",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-page-reachability",
-      "command": "cd gui && node scripts/check-page-reachability.mjs",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
       "name": "gui-build",
       "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
       "exitCode": 0,
       "skipped": 0
     },
@@ -137,14 +191,14 @@
       "skipped": 0
     },
     {
-      "name": "targeted-tests",
-      "command": "bun test tests/usage-budgets.test.ts",
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high",
+      "name": "docs-build",
+      "command": "cd docs-site && bun install --frozen-lockfile && bun run build",
       "exitCode": 0,
       "skipped": 0
     }
