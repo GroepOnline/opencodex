@@ -11,6 +11,8 @@ import {
   readUsageFileAsync,
   registerUsagePartitionCacheReset,
   selectUsageFilesForRange,
+  skipMissingUsageFile,
+  statUsageFileRevisionAsync,
   usageFileRevisionKey,
   usageLogRevisionKey,
   type PersistedUsageEntry,
@@ -18,7 +20,6 @@ import {
   type UsageLogFileInfo,
   type UsageStatus,
 } from "./log";
-import { stat as statAsync } from "node:fs/promises";
 import { computeLatencyStats } from "./percentiles";
 import { usageDisplayTotalTokens } from "./totals";
 import {
@@ -648,23 +649,6 @@ function nextLocalMidnight(now: number): number {
   return next.getTime();
 }
 
-async function statUsageFileRevision(
-  file: UsageLogFileInfo,
-): Promise<UsageFileRevision> {
-  const stat = await statAsync(file.path);
-  if (!stat.isFile()) throw new Error("usage log is not a regular file");
-  return {
-    path: file.path,
-    dateKey: file.dateKey,
-    dev: Number(stat.dev),
-    ino: Number(stat.ino),
-    birthtimeMs: Number(stat.birthtimeMs),
-    size: Number(stat.size),
-    mtimeMs: Number(stat.mtimeMs),
-    ctimeMs: Number(stat.ctimeMs),
-  };
-}
-
 async function loadOrReusePartition(
   file: UsageLogFileInfo,
   observedRev: UsageFileRevision,
@@ -754,19 +738,21 @@ export async function summarizeUsageForManagement(options: {
     };
   }
 
-  const observedRevs = await Promise.all(files.map(statUsageFileRevision));
+  const observedRevs = await Promise.all(files.map(statUsageFileRevisionAsync));
   const surfaceRollups: SurfacePartitionRollup[] = [];
   const finalRevs: UsageFileRevision[] = [];
   let anyDiskRead = false;
 
-  const firstPartitionIndex = files.findIndex((file) => !file.isLegacy);
+  let hasFirstPartition = false;
   for (let i = 0; i < files.length; i += 1) {
-    const loaded = await loadOrReusePartition(
-      files[i]!,
-      observedRevs[i]!,
-      window.since,
-      files[i]!.isLegacy || i === firstPartitionIndex,
+    const file = files[i]!;
+    const rev = observedRevs[i];
+    if (!rev) continue;
+    const loaded = await skipMissingUsageFile(() =>
+      loadOrReusePartition(file, rev, window.since, file.isLegacy || !hasFirstPartition),
     );
+    if (loaded === null) continue;
+    if (!file.isLegacy) hasFirstPartition = true;
     if (loaded.didReadFromDisk) anyDiskRead = true;
     finalRevs.push(loaded.rollup.revision);
 

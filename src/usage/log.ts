@@ -906,7 +906,7 @@ let managementUsageReadInflight: {
   key: string;
   promise: Promise<{
     entries: PersistedUsageEntry[];
-    revision: UsageLogRevision;
+    revision: UsageLogRevision | null;
   }>;
 } | null = null;
 
@@ -1000,6 +1000,26 @@ export function currentUsageLogRevision(options?: {
   return { files: revisions };
 }
 
+/** A listed usage partition may disappear during retention or rotation. */
+export async function skipMissingUsageFile<T>(
+  read: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+export function statUsageFileRevisionAsync(
+  file: UsageLogFileInfo,
+): Promise<UsageFileRevision | null> {
+  return skipMissingUsageFile(async () =>
+    buildUsageFileRevision(file, await statAsync(file.path)),
+  );
+}
+
 export async function currentUsageLogRevisionAsync(options?: {
   range?: "7d" | "30d" | "all";
   now?: number;
@@ -1011,13 +1031,9 @@ export async function currentUsageLogRevisionAsync(options?: {
     options?.now,
   );
   if (files.length === 0) return null;
-  const revisions = await Promise.all(
-    files.map(async (file) => {
-      const stat = await statAsync(file.path);
-      return buildUsageFileRevision(file, stat);
-    }),
-  );
-  return { files: revisions };
+  const revisions = (await Promise.all(files.map(statUsageFileRevisionAsync)))
+    .filter((revision) => revision !== null);
+  return revisions.length > 0 ? { files: revisions } : null;
 }
 
 export async function parseUsageTextCooperatively(
@@ -1055,16 +1071,17 @@ export async function readUsageFileAsync(
 
 async function readUsageFilesFullCooperatively(
   files: UsageLogFileInfo[],
-): Promise<{ entries: PersistedUsageEntry[]; revision: UsageLogRevision }> {
+): Promise<{ entries: PersistedUsageEntry[]; revision: UsageLogRevision | null }> {
   const entries: PersistedUsageEntry[] = [];
   const revisions: UsageFileRevision[] = [];
   for (const file of files) {
-    const result = await readUsageFileAsync(file);
+    const result = await skipMissingUsageFile(() => readUsageFileAsync(file));
+    if (result === null) continue;
     for (const entry of result.entries) entries.push(entry);
     revisions.push(result.revision);
   }
   usageReadCacheStats.fullReads += 1;
-  return { entries, revision: { files: revisions } };
+  return { entries, revision: revisions.length > 0 ? { files: revisions } : null };
 }
 
 /**

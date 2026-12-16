@@ -30,7 +30,10 @@ import {
   readRecentUsageEntries,
   readUsageEntries,
   readUsageEntriesSince,
+  readUsageFileAsync,
   resetUsageReadCacheForTests,
+  skipMissingUsageFile,
+  statUsageFileRevisionAsync,
   usageLogDir,
   usageLogPath,
   usagePartitionDateKey,
@@ -117,6 +120,22 @@ afterEach(() => {
 });
 
 describe("daily-rotated usage log partitions", () => {
+  test("a removed usage partition is skipped, but unexpected read errors propagate", async () => {
+    const dateKey = "2026-06-11";
+    const path = usagePartitionPath(dateKey);
+    const file = { path, dateKey, isLegacy: false };
+    mkdirSync(usageLogDir(), { recursive: true });
+    writeFileSync(path, "");
+    expect((await statUsageFileRevisionAsync(file))?.path).toBe(path);
+
+    rmSync(path);
+    expect(await statUsageFileRevisionAsync(file)).toBeNull();
+    expect(await skipMissingUsageFile(() => readUsageFileAsync(file))).toBeNull();
+
+    mkdirSync(path);
+    await expect(statUsageFileRevisionAsync(file)).rejects.toThrow("not a regular file");
+  });
+
   test("routes appended entries to usage/usage-YYYY-MM-DD.jsonl by timestamp", () => {
     const day1 = Date.UTC(2026, 5, 10, 14, 0, 0);
     const day2 = Date.UTC(2026, 5, 11, 9, 30, 0);
