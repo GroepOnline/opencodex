@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "15dc76885d208d4bcfbeec684a6a0a26e38c4023",
-  "treeSha": "d25ae3019b788a8147921a657c18e1e2d10f9841",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "bf347a0ccfcdb950ebe45cc0915052dc8f33fa2f",
+  "treeSha": "e3c3bbce90bd17f63b141312ff8263041ea22ccd",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -65,8 +65,8 @@
   ],
   "checks": [
     {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
