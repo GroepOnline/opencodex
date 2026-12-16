@@ -1164,13 +1164,15 @@ function readRecentEntriesFromFile(
     let newestEntries: PersistedUsageEntry[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       const start = Math.max(0, size - windowBytes);
-      const buf = Buffer.alloc(size - start);
-      readSync(fd, buf, 0, buf.length, start);
-      let text = buf.toString("utf-8");
+      // Include the preceding byte so a window starting at a complete row
+      // does not discard that row as though it were a fragment.
+      const offset = Math.max(0, start - 1);
+      const buf = Buffer.alloc(size - offset);
+      const bytesRead = readSync(fd, buf, 0, buf.length, offset);
+      let text = buf.toString("utf-8", 0, bytesRead);
       if (start > 0) {
         const nl = text.indexOf("\n");
         if (nl < 0) {
-          if (start === 0) break;
           windowBytes = Math.min(size, windowBytes * 4);
           continue;
         }

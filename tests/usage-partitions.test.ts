@@ -321,6 +321,24 @@ describe("daily-rotated usage log partitions", () => {
     }
   });
 
+  test("recent reads preserve the first complete row at a tail window boundary", () => {
+    const timestamp = Date.UTC(2026, 5, 11, 14);
+    const first = JSON.stringify(makeEntry("first", timestamp)) + "\n";
+    const second = JSON.stringify(makeEntry("second", timestamp + 1)) + "\n";
+    const padding = " ".repeat(64 * 1024 - Buffer.byteLength(second));
+    mkdirSync(usageLogDir(), { recursive: true });
+    writeFileSync(
+      usagePartitionPath(usagePartitionDateKey(timestamp)),
+      "invalid\n" + first + " ".repeat(192 * 1024 - Buffer.byteLength(first)) +
+        padding + second,
+    );
+
+    expect(readRecentUsageEntries(2).map((entry) => entry.requestId)).toEqual([
+      "first",
+      "second",
+    ]);
+  });
+
   test("recent reads keep newer rows when a sparse tail exhausts the read budget", () => {
     const older = Date.UTC(2026, 5, 10, 14);
     const newer = Date.UTC(2026, 5, 11, 14);
