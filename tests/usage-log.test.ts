@@ -124,6 +124,9 @@ describe("usage log", () => {
       `${Array.from({ length: 2_100 }, (_, index) => persistedLine(`old-${index}`)).join("\n")}\n`,
     );
     const oldRead = readUsageSnapshotForManagement();
+    // Allow the async FileHandle open+read to complete before truncating the file
+    // in-place so oldRead is in-flight inside cooperative parsing when replaced.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     writeFileSync(usageLogPath(), `${persistedLine("replacement")}\n`);
     const newRead = readUsageSnapshotForManagement();

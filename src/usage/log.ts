@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   closeSync,
@@ -9,7 +10,9 @@ import {
   readSync,
   appendFileSync,
   statSync,
+  type Stats,
 } from "node:fs";
+import { open as openAsync, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { maskClientAddress } from "../lib/client-ip";
 import { sanitizeClientUserAgent } from "../lib/client-user-agent";
@@ -24,6 +27,8 @@ import {
   type PromptCacheRequestObservation,
 } from "../prompt-cache/observability";
 import { normalizeUsageTraceMeta, type UsageTraceMeta } from "../trace/types";
+import { UsageRollup } from "./rollup";
+import type { UsageRange, UsageSummary, UsageSurface } from "./summary";
 
 export type UsageStatus =
   "reported" | "unreported" | "unsupported" | "estimated";
@@ -762,13 +767,37 @@ export type UsageLogRevision = {
   ctimeMs: number;
 };
 
+const USAGE_READ_CHUNK_BYTES = 512 * 1024;
+const USAGE_PREFIX_DIGEST_BYTES = 4_096;
+
+interface UsageReaderWatermark {
+  path: string;
+  dev: number;
+  ino: number;
+  birthtimeMs: number;
+  size: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  offset: number;
+  prefixBytes: Buffer;
+  prefixDigest: string;
+}
+
+interface UsageManagementReaderState {
+  watermark: UsageReaderWatermark;
+  revision: UsageLogRevision;
+  rollup: UsageRollup;
+  entries: PersistedUsageEntry[];
+}
+
 let usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
+let managementReaderState: UsageManagementReaderState | null = null;
+let managementReadGeneration = 0;
+let managementCommittedGeneration = 0;
 let managementUsageReadInflight: {
   key: string;
-  promise: Promise<{
-    entries: PersistedUsageEntry[];
-    revision: UsageLogRevision;
-  }>;
+  revision: UsageLogRevision;
+  promise: Promise<UsageManagementReaderState | null>;
 } | null = null;
 
 /** Test-only observability for proving that unchanged prefixes are not reparsed. */
@@ -783,34 +812,40 @@ export function resetUsageReadCacheForTests(): void {
   // under a previous OPENCODEX_HOME still land in their own log, never the next one.
   flushUsageLog();
   usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
+  managementReaderState?.rollup.clear();
+  managementReaderState = null;
   managementUsageReadInflight = null;
+  managementReadGeneration += 1;
+  managementCommittedGeneration = managementReadGeneration;
 }
 
-function readExactly(
-  fd: number,
+function sha256Hex(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+async function readRangeAsync(
+  handle: FileHandle,
   length: number,
   position: number,
-): Buffer | null {
+): Promise<Buffer | null> {
+  if (length <= 0) return Buffer.alloc(0);
   const output = Buffer.allocUnsafe(length);
   let offset = 0;
   while (offset < length) {
-    const read = readSync(
-      fd,
+    const toRead = Math.min(USAGE_READ_CHUNK_BYTES, length - offset);
+    const { bytesRead } = await handle.read(
       output,
       offset,
-      length - offset,
+      toRead,
       position + offset,
     );
-    if (read === 0) return null;
-    offset += read;
+    if (bytesRead === 0) return null;
+    offset += bytesRead;
   }
   return output;
 }
 
-function usageLogRevision(
-  path: string,
-  stat: ReturnType<typeof fstatSync>,
-): UsageLogRevision {
+function usageLogRevision(path: string, stat: Stats): UsageLogRevision {
   if (!stat.isFile()) throw new Error("usage log is not a regular file");
   return {
     path,
@@ -852,8 +887,13 @@ export function currentUsageLogRevision(): UsageLogRevision | null {
 async function parseUsageTextCooperatively(
   text: string,
 ): Promise<PersistedUsageEntry[]> {
+  if (!text) return [];
   const lines = text.split(/\r?\n/);
-  usageReadCacheStats.parsedLines += lines.filter((line) => line.trim()).length;
+  let nonEmptyCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.trim()) nonEmptyCount += 1;
+  }
+  usageReadCacheStats.parsedLines += nonEmptyCount;
   const entries: PersistedUsageEntry[] = [];
   const batchSize = 1_000;
   for (let offset = 0; offset < lines.length; offset += batchSize) {
@@ -867,54 +907,336 @@ async function parseUsageTextCooperatively(
   return entries;
 }
 
-async function readUsageEntriesFullCooperatively(
-  path: string,
-): Promise<{ entries: PersistedUsageEntry[]; revision: UsageLogRevision }> {
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, "r");
-    const stat = fstatSync(fd);
-    const size = Number(stat.size);
-    const bytes = readExactly(fd, size, 0);
-    if (bytes === null)
-      throw new Error("usage log changed while it was being read");
-    const entries = await parseUsageTextCooperatively(bytes.toString("utf-8"));
-    usageReadCacheStats.fullReads += 1;
-    return { entries, revision: usageLogRevision(path, stat) };
-  } finally {
-    if (fd !== undefined) closeSync(fd);
+async function foldEntriesCooperatively(
+  rollup: UsageRollup,
+  entries: readonly PersistedUsageEntry[],
+): Promise<void> {
+  const batchSize = 1_000;
+  for (let offset = 0; offset < entries.length; offset += batchSize) {
+    const end = Math.min(offset + batchSize, entries.length);
+    for (let i = offset; i < end; i++) {
+      rollup.add(entries[i]!);
+    }
+    if (end < entries.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
 }
 
-/**
- * Management API reader: full parses yield between bounded batches and concurrent
- * callers share work only when they observed the same exact file revision. Parsed rows
- * are returned to the request and never retained in module state.
- */
-export async function readUsageSnapshotForManagement(): Promise<{
-  entries: PersistedUsageEntry[];
-  revision: UsageLogRevision | null;
-}> {
+function sameFileIdentity(
+  watermark: UsageReaderWatermark,
+  revision: UsageLogRevision,
+): boolean {
+  return (
+    watermark.path === revision.path &&
+    watermark.dev === revision.dev &&
+    watermark.ino === revision.ino &&
+    watermark.birthtimeMs === revision.birthtimeMs
+  );
+}
+
+async function prefixMatchesWatermark(
+  handle: FileHandle,
+  watermark: UsageReaderWatermark,
+): Promise<boolean> {
+  if (watermark.prefixBytes.length === 0) return true;
+  const prefix = await readRangeAsync(handle, watermark.prefixBytes.length, 0);
+  if (prefix === null) return false;
+  return sha256Hex(prefix) === watermark.prefixDigest;
+}
+
+function updatedPrefixBytes(
+  existing: Buffer,
+  appendedComplete: Buffer,
+): { prefixBytes: Buffer; prefixDigest: string } {
+  if (existing.length >= USAGE_PREFIX_DIGEST_BYTES) {
+    return { prefixBytes: existing, prefixDigest: sha256Hex(existing) };
+  }
+  const needed = USAGE_PREFIX_DIGEST_BYTES - existing.length;
+  const extra = appendedComplete.subarray(
+    0,
+    Math.min(needed, appendedComplete.length),
+  );
+  const combined =
+    extra.length > 0 ? Buffer.concat([existing, extra]) : existing;
+  return { prefixBytes: combined, prefixDigest: sha256Hex(combined) };
+}
+
+async function readUsageStateFullAsync(
+  handle: FileHandle,
+  path: string,
+  fileStat: Stats,
+  prefetched?: { buffer: Buffer; bytesRead: number },
+): Promise<UsageManagementReaderState> {
+  const revision = usageLogRevision(path, fileStat);
+  let bytes: Buffer | null;
+  if (prefetched && revision.size <= prefetched.bytesRead) {
+    bytes = prefetched.buffer.subarray(0, revision.size);
+  } else if (prefetched && prefetched.bytesRead > 0) {
+    const rest = await readRangeAsync(
+      handle,
+      revision.size - prefetched.bytesRead,
+      prefetched.bytesRead,
+    );
+    bytes =
+      rest === null
+        ? null
+        : Buffer.concat([
+            prefetched.buffer.subarray(0, prefetched.bytesRead),
+            rest,
+          ]);
+  } else {
+    bytes = await readRangeAsync(handle, revision.size, 0);
+  }
+  if (bytes === null) {
+    throw new Error("usage log changed while it was being read");
+  }
+  const lastNewline = bytes.lastIndexOf(0x0a);
+  const consumed = lastNewline >= 0 ? lastNewline + 1 : 0;
+  const completeBytes = bytes.subarray(0, consumed);
+  const entries = await parseUsageTextCooperatively(
+    completeBytes.toString("utf-8"),
+  );
+  const rollup = new UsageRollup();
+  await foldEntriesCooperatively(rollup, entries);
+  usageReadCacheStats.fullReads += 1;
+
+  const prefixBytes = Buffer.from(
+    completeBytes.subarray(0, Math.min(consumed, USAGE_PREFIX_DIGEST_BYTES)),
+  );
+  return {
+    watermark: {
+      path: revision.path,
+      dev: revision.dev,
+      ino: revision.ino,
+      birthtimeMs: revision.birthtimeMs,
+      size: revision.size,
+      mtimeMs: revision.mtimeMs,
+      ctimeMs: revision.ctimeMs,
+      offset: consumed,
+      prefixBytes,
+      prefixDigest: sha256Hex(prefixBytes),
+    },
+    revision,
+    rollup,
+    entries,
+  };
+}
+
+async function readUsageStateIncrementalAsync(
+  handle: FileHandle,
+  path: string,
+  fileStat: Stats,
+  prev: UsageManagementReaderState | null,
+  prefetched?: { buffer: Buffer; bytesRead: number },
+): Promise<UsageManagementReaderState> {
+  const revision = usageLogRevision(path, fileStat);
+
+  if (prev && sameFileIdentity(prev.watermark, revision)) {
+    const canTail =
+      revision.size >= prev.watermark.offset &&
+      (await prefixMatchesWatermark(handle, prev.watermark));
+
+    if (canTail && revision.size === prev.watermark.offset) {
+      if (
+        revision.mtimeMs === prev.watermark.mtimeMs &&
+        revision.ctimeMs === prev.watermark.ctimeMs
+      ) {
+        return prev;
+      }
+      return await readUsageStateFullAsync(handle, path, fileStat, prefetched);
+    }
+
+    if (canTail && revision.size > prev.watermark.offset) {
+      const deltaLength = revision.size - prev.watermark.offset;
+      const tailBytes = await readRangeAsync(
+        handle,
+        deltaLength,
+        prev.watermark.offset,
+      );
+      if (tailBytes === null) {
+        return await readUsageStateFullAsync(handle, path, fileStat);
+      }
+      const lastNewline = tailBytes.lastIndexOf(0x0a);
+      if (lastNewline < 0) {
+        // Incomplete trailing write without a terminating newline: preserve offset.
+        return prev;
+      }
+      const consumed = lastNewline + 1;
+      const completeSlice = tailBytes.subarray(0, consumed);
+      const newEntries = await parseUsageTextCooperatively(
+        completeSlice.toString("utf-8"),
+      );
+      await foldEntriesCooperatively(prev.rollup, newEntries);
+      for (let i = 0; i < newEntries.length; i++) {
+        prev.entries.push(newEntries[i]!);
+      }
+      usageReadCacheStats.tailReads += 1;
+
+      const nextPrefix =
+        prev.watermark.prefixBytes.length < USAGE_PREFIX_DIGEST_BYTES
+          ? updatedPrefixBytes(prev.watermark.prefixBytes, completeSlice)
+          : {
+              prefixBytes: prev.watermark.prefixBytes,
+              prefixDigest: prev.watermark.prefixDigest,
+            };
+
+      prev.watermark = {
+        path: revision.path,
+        dev: revision.dev,
+        ino: revision.ino,
+        birthtimeMs: revision.birthtimeMs,
+        size: revision.size,
+        mtimeMs: revision.mtimeMs,
+        ctimeMs: revision.ctimeMs,
+        offset: prev.watermark.offset + consumed,
+        prefixBytes: nextPrefix.prefixBytes,
+        prefixDigest: nextPrefix.prefixDigest,
+      };
+      prev.revision = revision;
+      return prev;
+    }
+  }
+
+  return await readUsageStateFullAsync(handle, path, fileStat, prefetched);
+}
+
+function isAppendOnSameFile(
+  prev: UsageLogRevision,
+  next: UsageLogRevision,
+): boolean {
+  return (
+    prev.path === next.path &&
+    prev.dev === next.dev &&
+    prev.ino === next.ino &&
+    prev.birthtimeMs === next.birthtimeMs &&
+    next.size > prev.size
+  );
+}
+
+async function refreshUsageStateForManagement(): Promise<UsageManagementReaderState | null> {
   flushUsageLog();
   const path = usageLogPath();
-  if (!existsSync(path)) return { entries: [], revision: null };
-  const observed = currentUsageLogRevision();
-  const key = usageLogRevisionKey(observed);
-  if (managementUsageReadInflight?.key === key) {
-    const shared = await managementUsageReadInflight.promise;
-    return { entries: shared.entries.slice(), revision: shared.revision };
+  let handle: FileHandle;
+  try {
+    handle = await openAsync(path, "r");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      managementReaderState?.rollup.clear();
+      managementReaderState = null;
+      return null;
+    }
+    throw err;
   }
+
+  let fileStat: Stats;
+  let observed: UsageLogRevision;
+  let prefetched: { buffer: Buffer; bytesRead: number } | undefined;
+  try {
+    if (managementReaderState === null) {
+      const firstBuf = Buffer.allocUnsafe(USAGE_READ_CHUNK_BYTES);
+      const [st, readRes] = await Promise.all([
+        handle.stat(),
+        handle.read(firstBuf, 0, firstBuf.length, 0).catch(() => null),
+      ]);
+      fileStat = st;
+      observed = usageLogRevision(path, fileStat);
+      if (readRes) {
+        prefetched = { buffer: firstBuf, bytesRead: readRes.bytesRead };
+      }
+    } else {
+      fileStat = await handle.stat();
+      observed = usageLogRevision(path, fileStat);
+    }
+  } catch (err) {
+    await handle.close();
+    throw err;
+  }
+
+  const key = usageLogRevisionKey(observed);
+
+  if (managementUsageReadInflight?.key === key) {
+    await handle.close();
+    return await managementUsageReadInflight.promise;
+  }
+
+  // If a read is already in-flight on the same file and this caller observed an append,
+  // wait for the in-flight read to finish so we tail-read only the remaining delta safely.
+  // If the file was replaced/truncated, proceed independently without joining the stale read.
+  const priorInflight = managementUsageReadInflight;
+  const shouldChainAppend =
+    priorInflight !== null &&
+    isAppendOnSameFile(priorInflight.revision, observed);
+
+  const generation = ++managementReadGeneration;
+  const run = async (): Promise<UsageManagementReaderState | null> => {
+    try {
+      if (shouldChainAppend && priorInflight) {
+        await priorInflight.promise.catch(() => {});
+      }
+      const baseState =
+        priorInflight && !shouldChainAppend ? null : managementReaderState;
+      const nextState = await readUsageStateIncrementalAsync(
+        handle,
+        path,
+        fileStat,
+        baseState,
+        prefetched,
+      );
+      if (generation >= managementCommittedGeneration) {
+        managementReaderState = nextState;
+        managementCommittedGeneration = generation;
+      }
+      return nextState;
+    } finally {
+      await handle.close();
+    }
+  };
+
   const inflight = {
     key,
-    promise: readUsageEntriesFullCooperatively(path),
+    revision: observed,
+    promise: run(),
   };
   managementUsageReadInflight = inflight;
   try {
     return await inflight.promise;
   } finally {
-    if (managementUsageReadInflight === inflight)
+    if (managementUsageReadInflight === inflight) {
       managementUsageReadInflight = null;
+    }
   }
+}
+
+/**
+ * Management API summary reader: asynchronously tails newly appended bytes into
+ * the in-memory `UsageRollup` and serves any `(range, surface)` query without
+ * reparsing historical rows or performing synchronous file reads.
+ */
+export async function readUsageSummaryForManagement(
+  range: UsageRange,
+  now: number,
+  surface: UsageSurface = "all",
+): Promise<UsageSummary> {
+  const state = await refreshUsageStateForManagement();
+  if (!state) {
+    return new UsageRollup().summarize(range, now, surface);
+  }
+  return state.rollup.summarize(range, now, surface);
+}
+
+/**
+ * Management API snapshot reader: asynchronously tails appended bytes (or
+ * cooperatively rebuilds on truncation/replacement) and coalesces concurrent
+ * callers observing the same exact file revision.
+ */
+export async function readUsageSnapshotForManagement(): Promise<{
+  entries: PersistedUsageEntry[];
+  revision: UsageLogRevision | null;
+}> {
+  const state = await refreshUsageStateForManagement();
+  if (!state) return { entries: [], revision: null };
+  return { entries: state.entries.slice(), revision: state.revision };
 }
 
 export async function readUsageEntriesForManagement(): Promise<
