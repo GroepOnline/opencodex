@@ -3,7 +3,7 @@
  * embedding for the workspace Settings tab (WP091). Consumes WP040+WP060
  * handlers via props-down; no internal auth machinery.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, useI18n } from "../../i18n/shared";
 import { IconClock, IconLock, IconTrash } from "../../icons";
 import type { WorkspaceItem } from "../../provider-workspace/catalog";
@@ -27,9 +27,10 @@ import OAuthAccountPoolSettings, {
   type OAuthPoolProvider,
 } from "./OAuthAccountPoolSettings";
 import { Spinner } from "../primitives/spinner";
-import { LoginUrlBlock } from "../login-url-block";
+import { OAuthLoginSessionPanel } from "../OAuthLoginSessionPanel";
 import QuotaBars, { formatResetFuture } from "../QuotaBars";
 import { useCopyFeedback } from "../use-copy-feedback";
+import type { ManualCodeFeedback } from "../../hooks/useOAuthLoginSession";
 import type { CodexAccountPoolController } from "../../hooks/useCodexAccountPool";
 import type {
   AccountLoadState,
@@ -96,8 +97,30 @@ export default function ProviderAuthPanel({
   const [cooldownError, setCooldownError] = useState<string | null>(null);
   const [reserveQuotaSlots, setReserveQuotaSlots] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const deviceCodeCopy = useCopyFeedback<string>();
+  type LocalManualState = {
+    provider: string;
+    code: string;
+    busy: boolean;
+    feedback: ManualCodeFeedback | null;
+  };
+  const [localManual, setLocalManual] = useState<LocalManualState | null>(null);
+  const mountedRef = useRef(true);
   const doctorCopy = useCopyFeedback<string>();
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const manualBoundary = `${item.name}\0${busy ? "busy" : "idle"}`;
+  const [previousManualBoundary, setPreviousManualBoundary] =
+    useState(manualBoundary);
+  if (previousManualBoundary !== manualBoundary) {
+    setPreviousManualBoundary(manualBoundary);
+    setLocalManual(null);
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
@@ -161,17 +184,87 @@ export default function ProviderAuthPanel({
   if (!surface || !authHandlers) return null;
 
   const hintForThis = loginHint?.provider === item.name ? loginHint : null;
-  const deviceCode = hintForThis?.deviceCode ?? "";
-  const deviceCodeOutcome = deviceCodeCopy.outcomeFor(deviceCode);
-  const deviceCodeCopyLabel =
-    deviceCodeOutcome === "copied"
-      ? t("prov.codeCopied")
-      : deviceCodeOutcome === "unavailable"
-        ? t("prov.linkCopyUnavailable")
-        : t("prov.copyCode");
   const loggedIn = accounts.length > 0 || oauth?.loggedIn === true;
   const activeReauthAccount = accounts.find((a) => a.active && a.needsReauth);
   const activeNeedsReauth = Boolean(activeReauthAccount);
+
+  const localForItem =
+    busy && localManual?.provider === item.name ? localManual : null;
+  const localManualCode = localForItem?.code ?? "";
+  const localManualCodeBusy = localForItem?.busy ?? false;
+  const localManualCodeFeedback = localForItem?.feedback ?? null;
+
+  const hasControlledManualCode = Boolean(
+    authHandlers.onManualCodeChange && authHandlers.onSubmitManualCode,
+  );
+  const effectiveManualCode = hasControlledManualCode
+    ? (authHandlers.manualCode ?? "")
+    : localManualCode;
+  const effectiveManualCodeBusy = hasControlledManualCode
+    ? Boolean(authHandlers.manualCodeBusy)
+    : localManualCodeBusy;
+  const effectiveManualCodeFeedback = hasControlledManualCode
+    ? (authHandlers.manualCodeFeedback ?? null)
+    : localManualCodeFeedback;
+
+  const handleLocalManualCodeSubmit = async () => {
+    const provider = item.name;
+    const input = localManualCode.trim();
+    if (!input || localManualCodeBusy) return;
+    const submission: LocalManualState = {
+      provider,
+      code: localManualCode,
+      busy: true,
+      feedback: null,
+    };
+    const isStale = () => !mountedRef.current;
+    const replaceSubmission = (next: LocalManualState) => {
+      setLocalManual((current) => (current === submission ? next : current));
+    };
+    setLocalManual(submission);
+    try {
+      const res = await fetch(`${apiBase}/api/oauth/login/code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          input,
+          ...(hintForThis?.flowId ? { flowId: hintForThis.flowId } : {}),
+        }),
+      });
+      if (isStale()) return;
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (isStale()) return;
+        replaceSubmission({
+          provider,
+          code: localManualCode,
+          busy: false,
+          feedback: {
+            ok: false,
+            msg: t("prov.pasteFail", { error: data.error || res.statusText }),
+          },
+        });
+        return;
+      }
+      replaceSubmission({
+        provider,
+        code: "",
+        busy: false,
+        feedback: { ok: true, msg: t("prov.pasteOk") },
+      });
+    } catch {
+      if (isStale()) return;
+      replaceSubmission({
+        provider,
+        code: localManualCode,
+        busy: false,
+        feedback: { ok: false, msg: t("modal.networkError") },
+      });
+    }
+  };
 
   const submitKey = async () => {
     const key = newKey.trim();
@@ -317,43 +410,39 @@ export default function ProviderAuthPanel({
               </span>
             </div>
             {busy && hintForThis && (
-              <div className="pwi-auth-wait">
-                <Spinner />
-                <div className="pwi-auth-wait-copy">
-                  <div className="pwi-auth-wait-title">
-                    {t("prov.waitingBrowser")}
-                  </div>
-                  {hintForThis.deviceCode && (
-                    <div className="pwi-device-code-wrap">
-                      <span>{t("prov.deviceCode")}</span>
-                      <code className="pwi-device-code">
-                        {hintForThis.deviceCode}
-                      </code>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() =>
-                          deviceCodeCopy.copy(deviceCode, deviceCode)
-                        }
-                      >
-                        <span aria-live="polite">{deviceCodeCopyLabel}</span>
-                      </button>
-                    </div>
-                  )}
-                  <LoginUrlBlock url={hintForThis.url ?? ""} />
-                  {authHandlers.onCancelLogin && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() =>
-                        void authHandlers.onCancelLogin?.(item.name)
-                      }
-                    >
-                      {t("common.cancel")}
-                    </button>
-                  )}
-                </div>
-              </div>
+              <OAuthLoginSessionPanel
+                url={hintForThis.url}
+                instructions={hintForThis.instructions}
+                deviceCode={hintForThis.deviceCode}
+                manualCode={effectiveManualCode}
+                manualCodeBusy={effectiveManualCodeBusy}
+                manualCodeFeedback={effectiveManualCodeFeedback}
+                onManualCodeChange={(value) => {
+                  if (hasControlledManualCode) {
+                    authHandlers.onManualCodeChange?.(value);
+                  } else {
+                    setLocalManual((prev) => ({
+                      provider: item.name,
+                      code: value,
+                      busy: prev?.provider === item.name ? prev.busy : false,
+                      feedback:
+                        prev?.provider === item.name ? prev.feedback : null,
+                    }));
+                  }
+                }}
+                onSubmitManualCode={() => {
+                  if (hasControlledManualCode) {
+                    void authHandlers.onSubmitManualCode?.(item.name);
+                  } else {
+                    void handleLocalManualCodeSubmit();
+                  }
+                }}
+                onCancel={
+                  authHandlers.onCancelLogin
+                    ? () => void authHandlers.onCancelLogin?.(item.name)
+                    : undefined
+                }
+              />
             )}
             {accountLoadState === "loading" && accounts.length === 0 && (
               <div className="pwi-auth-state" role="status">

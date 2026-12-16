@@ -43,6 +43,14 @@ import { isPlainRecord } from "./shared";
 import type { ManagementContext } from "./context";
 import { codexAccountNamespaceProviderCollisionError } from "../../codex/account-namespace-match";
 
+function parseFlowId(value: unknown): string | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") return null;
+  const flowId = value.trim();
+  if (!flowId || flowId.length > 128) return null;
+  return flowId;
+}
+
 export async function handleOauthAccountRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
@@ -67,6 +75,7 @@ export async function handleOauthAccountRoutes(
       addAccount?: boolean;
       accountId?: string;
       reauth?: boolean;
+      flowId?: string;
     };
     const provider = (body.provider ?? "").trim().toLowerCase();
     if (!isPublicOAuthProvider(provider))
@@ -78,6 +87,8 @@ export async function handleOauthAccountRoutes(
     if (namespaceCollision)
       return jsonResponse({ error: namespaceCollision }, 409);
     const accountId = body.accountId?.trim();
+    const flowId = parseFlowId(body.flowId);
+    if (flowId === null) return jsonResponse({ error: "invalid flow id" }, 400);
     const reauth = body.reauth === true || Boolean(accountId);
     try {
       if (accountId) {
@@ -95,11 +106,13 @@ export async function handleOauthAccountRoutes(
         url: authUrl,
         instructions,
         deviceCode,
+        flowId: startedFlowId,
       } = await startLoginFlow(
         provider,
         {
           forceLogin: body.addAccount === true || reauth,
           ...(accountId ? { reauthAccountId: accountId } : {}),
+          ...(flowId ? { flowId } : {}),
         },
         {
           // startLoginFlow returns the authorization URL before background persistence completes.
@@ -115,7 +128,12 @@ export async function handleOauthAccountRoutes(
         const { openUrl } = await import("../../lib/open-url");
         openUrl(authUrl);
       }
-      return jsonResponse({ url: authUrl, instructions, deviceCode });
+      return jsonResponse({
+        url: authUrl,
+        instructions,
+        deviceCode,
+        flowId: startedFlowId,
+      });
     } catch (err) {
       return jsonResponse(
         { error: err instanceof Error ? err.message : String(err) },
@@ -127,12 +145,17 @@ export async function handleOauthAccountRoutes(
   // Cancel an in-progress browser/device OAuth login (GUI "Cancel" / modal close). Guarded by
   // the same public predicate as /api/oauth/login — only publicly startable flows are cancellable.
   if (url.pathname === "/api/oauth/login/cancel" && req.method === "POST") {
-    const body = (await readJsonBodyCappedOr(req, {})) as { provider?: string };
+    const body = (await readJsonBodyCappedOr(req, {})) as {
+      provider?: string;
+      flowId?: string;
+    };
     const provider = (body.provider ?? "").trim().toLowerCase();
     if (!isPublicOAuthProvider(provider))
       return jsonResponse({ error: "unknown oauth provider" }, 400);
+    const flowId = parseFlowId(body.flowId);
+    if (flowId === null) return jsonResponse({ error: "invalid flow id" }, 400);
     const { cancelLoginFlow } = await import("../../oauth");
-    const cancelled = cancelLoginFlow(provider);
+    const cancelled = cancelLoginFlow(provider, flowId);
     return jsonResponse({ ok: true, cancelled });
   }
 
@@ -143,10 +166,13 @@ export async function handleOauthAccountRoutes(
       provider?: string;
       input?: string;
       code?: string;
+      flowId?: string;
     };
     const provider = (body.provider ?? "").trim().toLowerCase();
     if (!isPublicOAuthProvider(provider))
       return jsonResponse({ error: "unknown oauth provider" }, 400);
+    const flowId = parseFlowId(body.flowId);
+    if (flowId === null) return jsonResponse({ error: "invalid flow id" }, 400);
     const input =
       typeof body.input === "string"
         ? body.input
@@ -157,7 +183,7 @@ export async function handleOauthAccountRoutes(
     // generic management-body allowance here.
     if (input.length > 4096)
       return jsonResponse({ error: "input too long" }, 400);
-    const result = submitManualLoginCode(provider, input);
+    const result = submitManualLoginCode(provider, input, flowId);
     if (!result.ok) return jsonResponse({ error: result.error }, 409);
     return jsonResponse({ ok: true });
   }
