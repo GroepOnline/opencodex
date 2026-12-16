@@ -25,7 +25,7 @@ async function waitForFixtureProxy(
 ): Promise<{ pid: number }> {
   // Process startup and port reclaim can take several seconds on hosted Windows.
   // Keep a finite deadline so a genuinely failed proxy still fails closed.
-  const budgetMs = process.platform === "win32" ? 20_000 : 3_000;
+  const budgetMs = process.platform === "win32" ? 30_000 : 3_000;
   const deadline = Date.now() + budgetMs;
   while (Date.now() < deadline) {
     try {

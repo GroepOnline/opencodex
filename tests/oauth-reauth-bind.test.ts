@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { saveConfig } from "../src/config";
+import {
+  resetHardenedStateForTests,
+  setAsyncIcaclsRunnerForTests,
+  setPlatformForTests,
+} from "../src/lib/windows-secret-acl";
 import { OAUTH_PROVIDERS, runLogin } from "../src/oauth";
 import {
   getAccountCredential,
@@ -260,9 +265,49 @@ describe("OAuth account-scoped reauth", () => {
       waitTimeoutMs: 0,
     }).acquire();
     try {
-      expect(statSync(lockPath).mode & 0o777).toBe(0o600);
+      if (process.platform !== "win32") {
+        expect(statSync(lockPath).mode & 0o777).toBe(0o600);
+      }
     } finally {
       acquired.release();
+    }
+  });
+
+  test("Kiro CLI transaction lock hardens the Windows ACL before use", async () => {
+    const lockPath = getKiroCliSessionTransactionLockPath();
+    const previousUsername = process.env.USERNAME;
+    const previousUserDomain = process.env.USERDOMAIN;
+    const icaclsCalls: string[][] = [];
+    process.env.USERNAME = "fixture-user";
+    delete process.env.USERDOMAIN;
+    resetHardenedStateForTests();
+    setPlatformForTests("win32");
+    setAsyncIcaclsRunnerForTests(async (args) => {
+      icaclsCalls.push(args);
+      return { success: true, exitCode: 0, timedOut: false, stdout: "" };
+    });
+    try {
+      const acquired = await createKiroCliSessionTransactionLock({
+        waitTimeoutMs: 0,
+      }).acquire();
+      try {
+        expect(icaclsCalls.map((args) => args[1])).toEqual([
+          "/grant:r",
+          "/inheritance:r",
+          "/remove:g",
+        ]);
+        expect(icaclsCalls.every((args) => args[0] === lockPath)).toBe(true);
+      } finally {
+        acquired.release();
+      }
+    } finally {
+      setPlatformForTests(null);
+      setAsyncIcaclsRunnerForTests(null);
+      resetHardenedStateForTests();
+      if (previousUsername === undefined) delete process.env.USERNAME;
+      else process.env.USERNAME = previousUsername;
+      if (previousUserDomain === undefined) delete process.env.USERDOMAIN;
+      else process.env.USERDOMAIN = previousUserDomain;
     }
   });
 
