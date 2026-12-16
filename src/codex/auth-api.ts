@@ -3,7 +3,9 @@ import { withCodexAccountLogLabel } from "./account-label";
 import {
   getCodexAccountCredential,
   getValidCodexToken,
+  hasCodexAccountCredentialInSnapshot,
   isCodexAccountGenerationLive,
+  loadCodexAccountRecordSnapshot,
   markCodexAccountValidated,
   saveCodexAccountCredential,
   CodexCredentialGenerationConflictError,
@@ -718,11 +720,17 @@ export async function primeCodexPoolQuotas(
     });
     const primeMain =
       !!readCodexTokens() && !getAccountQuota(MAIN_CODEX_ACCOUNT_ID);
+    const accountSnapshot =
+      stale.length > 0 ? loadCodexAccountRecordSnapshot() : null;
     try {
       await Promise.allSettled([
         primeMain ? fetchMainAccountInfo(false) : Promise.resolve(),
         mapWithConcurrency(stale, POOL_QUOTA_REFRESH_CONCURRENCY, async (a) => {
-          if (!getCodexAccountCredential(a.id)) return;
+          if (
+            !accountSnapshot ||
+            !hasCodexAccountCredentialInSnapshot(accountSnapshot, a.id)
+          )
+            return;
           await fetchPoolAccountQuota(a.id, false, a.plan);
         }),
       ]);
@@ -755,18 +763,22 @@ export async function listCodexAuthAccounts(
     isSelectableCodexPoolAccount,
   );
   const mainInfo = await fetchMainAccountInfo(forceRefresh);
+  const accountSnapshot =
+    poolAccounts.length > 0 ? loadCodexAccountRecordSnapshot() : null;
   const withQuota = await mapWithConcurrency(
     poolAccounts,
     POOL_QUOTA_REFRESH_CONCURRENCY,
     async (a) => {
-      const cred = getCodexAccountCredential(a.id);
-      const quotaResult = cred
+      const hasCred = accountSnapshot
+        ? hasCodexAccountCredentialInSnapshot(accountSnapshot, a.id)
+        : false;
+      const quotaResult = hasCred
         ? await fetchPoolAccountQuota(a.id, forceRefresh, a.plan)
         : { quota: null, needsReauth: true };
       return poolAccountDto(
         a,
         quotaResult,
-        !!cred,
+        hasCred,
         isCodexAccountPaused(runtimeConfig, a.id),
       );
     },
@@ -819,13 +831,18 @@ async function pauseExhaustedCodexAccounts(
     (account) => !account.isMain,
   );
   const mainAttempted = readCodexTokens() !== null;
+  const accountSnapshot =
+    poolAccounts.length > 0 ? loadCodexAccountRecordSnapshot() : null;
   const [mainResult, poolResults] = await Promise.all([
     fetchMainAccountInfoAttempt(true, 1),
     mapWithConcurrency(
       poolAccounts,
       POOL_QUOTA_REFRESH_CONCURRENCY,
       async (account) => {
-        if (!getCodexAccountCredential(account.id))
+        if (
+          !accountSnapshot ||
+          !hasCodexAccountCredentialInSnapshot(accountSnapshot, account.id)
+        )
           return { account, quotaResult: null };
         return {
           account,
@@ -1149,7 +1166,8 @@ export async function handleCodexAuthAPI(
           id,
           cleared: result.cleared,
           persistenceApplied: false,
-          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+          error:
+            "cooldown cleared in memory but persisted runtime health could not be updated",
         },
         500,
       );
