@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "2c338a39d72ef8c7df8502b02e00df89b24f0967",
-  "treeSha": "9165c35a81f75e65380d9b3089efd197474d5bb3",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "a43bf5562b56083adb6ac58e14a1306ca1bace55",
+  "treeSha": "4c669d8d79bc1e8c2371be9b18a2d9a0bb12985b",
   "changedFiles": [
     {
       "path": "gui/src/components/add-provider-modal-reducer.ts",
@@ -69,8 +69,8 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "e49f78f0a0e051569c704ad2e820bf5f6b0431214fc631242a6c6f865ef4f792",
-      "sizeBytes": 109060
+      "sha256": "cc15a1bf532189ae425b496d8acac3b9229d36d251527af97df2c321f35e8823",
+      "sizeBytes": 109650
     },
     {
       "path": "gui/src/styles/oauth-login-session-panel.css",
@@ -91,7 +91,14 @@
       "sizeBytes": 12692
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "typecheck",
@@ -100,8 +107,38 @@
       "skipped": 0
     },
     {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint",
+      "command": "cd gui && bun run lint",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-i18n",
+      "command": "cd gui && bun run lint:i18n",
       "exitCode": 0,
       "skipped": 0
     },
@@ -124,26 +161,14 @@
       "skipped": 0
     },
     {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "doctor-gui",
-      "command": "bun run doctor:gui:if-changed",
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
       "exitCode": 0,
       "skipped": 0
     },
     {
       "name": "oauth-and-seam-tests",
-      "command": "bun test tests/provider-workspace-auth.test.ts tests/oauth-manual-code.test.ts tests/oauth-accounts-api.test.ts tests/oauth-public-surface.test.ts tests/github-copilot-oauth.test.ts tests/kimi-oauth-identity.test.ts tests/kiro-oauth.test.ts tests/request-decompress.test.ts",
+      "command": "bun test ./tests/provider-workspace-auth.test.ts ./tests/oauth-manual-code.test.ts ./tests/oauth-accounts-api.test.ts ./tests/oauth-public-surface.test.ts ./tests/github-copilot-oauth.test.ts ./tests/kimi-oauth-identity.test.ts ./tests/kiro-oauth.test.ts ./tests/account-pool-management-api.test.ts ./tests/verify-gate-hooks.test.ts",
       "exitCode": 0,
       "skipped": 0
     }
