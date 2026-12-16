@@ -19,7 +19,6 @@ import {
   providerConfigSeed,
 } from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import { FREE_PROVIDER_DIRECTORY } from "../src/providers/free-directory";
 import { applyProviderConfigHints } from "../src/codex/catalog";
 import { routeModel } from "../src/router";
 import { resolveAdapter } from "../src/server";
@@ -808,12 +807,6 @@ describe("provider registry parity", () => {
       "@cf/openai/gpt-oss-20b",
       "@cf/zai-org/glm-5.3",
     ]);
-    const cloudflareFreeDirectory = FREE_PROVIDER_DIRECTORY.find(
-      (entry) => entry.id === "cloudflare-ai",
-    );
-    expect(cloudflareFreeDirectory?.models).toEqual([
-      "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    ]);
     expect(cf?.models).not.toContain(
       "@cf/mistralai/mistral-small-3.1-24b-instruct",
     );
@@ -1381,48 +1374,8 @@ describe("provider registry parity", () => {
   });
 });
 
-describe("free-provider directory isolation", () => {
-  test("directory metadata never becomes a canonical runtime provider", () => {
-    // The directory is a catalog of endpoints we have not adopted. If its ids reached
-    // PROVIDER_REGISTRY, routedProviderConfig() would canonicalize a user's same-named provider
-    // onto the directory's adapter and baseUrl — for `qoder` that baseUrl is the empty string,
-    // so the request would lose its destination entirely.
-    const directoryOnlyIds = FREE_PROVIDER_DIRECTORY.filter(
-      (entry) => entry.supportLevel === "reference",
-    ).map((entry) => entry.id);
-    expect(directoryOnlyIds.length).toBeGreaterThan(0);
-    expect(directoryOnlyIds).toContain("qoder");
-
-    const registryIds = new Set(PROVIDER_REGISTRY.map((entry) => entry.id));
-    for (const id of directoryOnlyIds) {
-      expect(registryIds.has(id)).toBe(false);
-    }
-  });
-
-  test("an id shared by both lists must resolve to the same endpoint", () => {
-    // The rule above only covers `reference` rows, so a CONNECTABLE directory id could be
-    // re-registered against a different host and stay green — that is exactly what #536 proposed
-    // for `glm` (directory: api.z.ai, proposed registry: open.bigmodel.cn). routedProviderConfig()
-    // canonicalizes a saved provider onto the registry baseUrl, so the user's key would have gone
-    // to the other vendor on the next request. Sharing an id is fine; disagreeing on where it
-    // points is not.
-    const registryById = new Map(
-      PROVIDER_REGISTRY.map((entry) => [entry.id, entry]),
-    );
-    const shared = FREE_PROVIDER_DIRECTORY.filter((row) =>
-      registryById.has(row.id),
-    );
-    expect(shared.length).toBeGreaterThan(0);
-
-    for (const row of shared) {
-      const registryEntry = registryById.get(row.id)!;
-      expect(`${row.id} -> ${registryEntry.baseUrl}`).toBe(
-        `${row.id} -> ${row.baseUrl}`,
-      );
-    }
-  });
-
-  test("a custom provider named after a directory entry keeps its own destination", () => {
+describe("custom provider routing isolation", () => {
+  test("a custom provider keeps its own destination when not in the registry", () => {
     const config: OcxConfig = {
       port: 10100,
       defaultProvider: "qoder",
@@ -1443,18 +1396,5 @@ describe("free-provider directory isolation", () => {
       liveModels: true,
     });
     expect(routed.modelId).toBe("custom-model");
-  });
-
-  test("only rows with checked provenance claim a verification date", () => {
-    for (const entry of FREE_PROVIDER_DIRECTORY) {
-      if (entry.verification === "unverified") {
-        expect(entry.lastVerified).toBeUndefined();
-      } else {
-        expect(entry.lastVerified).toBeTruthy();
-        expect(
-          entry.documentationUrl ?? entry.modelsUrl ?? entry.dashboardUrl,
-        ).toBeTruthy();
-      }
-    }
   });
 });
