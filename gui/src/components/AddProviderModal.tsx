@@ -29,7 +29,6 @@ import {
   createInitialAddProviderState,
 } from "./add-provider-modal-reducer";
 import { Modal, ModalCard, ModalHead } from "./primitives/modal";
-import { useModalFocus } from "./primitives/use-modal-focus";
 
 export type ProviderConfig = ProviderPayload;
 
@@ -84,7 +83,6 @@ export default function AddProviderModal({
       createInitialAddProviderState(custom, t("modal.customProvider")),
   );
   const aliveRef = useRef(true);
-  const dialogRef = useRef<HTMLDivElement>(null);
 
   const oauthPoll = useKeyedClientResource(
     `add-provider-oauth:${apiBase}`,
@@ -144,8 +142,6 @@ export default function AddProviderModal({
     endpointChoice,
     oauthTosPending,
   } = state;
-
-  useModalFocus(dialogRef, { onClose, suspended: Boolean(oauthTosPending) });
 
   useEffect(() => {
     aliveRef.current = true;
@@ -289,8 +285,13 @@ export default function AddProviderModal({
 
   return (
     <>
-      <Modal aria-label={t("modal.add")} onClick={onClose}>
-        <ModalCard ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+      <Modal
+        aria-label={t("modal.add")}
+        onDismiss={onClose}
+        suspended={Boolean(oauthTosPending)}
+        onClick={onClose}
+      >
+        <ModalCard onClick={(e) => e.stopPropagation()}>
           <ModalHead
             title={
               preset

@@ -1,17 +1,36 @@
-import type { ComponentPropsWithoutRef, ReactNode, Ref } from "react";
+import {
+  useRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
+import { useModalFocus } from "./use-modal-focus";
 
 /** Overlay landmark. Bare div/dialog tags stay inside this primitive. */
 export function Modal({
   className = "modal-overlay",
   role = "dialog",
   "aria-modal": ariaModal = true,
+  tabIndex = -1,
+  onDismiss,
+  suspended,
+  initialFocusRef,
   ...props
-}: ComponentPropsWithoutRef<"div">) {
+}: ComponentPropsWithoutRef<"div"> & {
+  onDismiss?: () => void;
+  suspended?: boolean;
+  initialFocusRef?: RefObject<HTMLElement | null>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useModalFocus(ref, { onClose: onDismiss, suspended, initialFocusRef });
   return (
     <div
+      ref={ref}
       className={className}
       role={role}
       aria-modal={ariaModal}
+      tabIndex={tabIndex}
       {...props}
     />
   );

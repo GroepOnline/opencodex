@@ -2,33 +2,63 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
-  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "8128aa11edd3c6323898cdd55111fa07ab0f6d6d",
+  "treeSha": "b4270df63a12ddec1d02970cda6f70d8b8e8591c",
   "changedFiles": [
     {
-      "path": "src/codex/inject.ts",
+      "path": "gui/src/components/AddProviderModal.tsx",
       "status": "modified",
-      "sha256": "79c9c8b5fffc5a42aac547bf9d097c872dc4f29c410cbfb4c1612d84e40411bc",
-      "sizeBytes": 44392
+      "sha256": "9a382da4feecb2ca9391d3978426438efb3d9e1663927f29e6bd42eecb8bedff",
+      "sizeBytes": 13214
     },
     {
-      "path": "src/server/cf-access-auth.ts",
+      "path": "gui/src/components/primitives/modal.tsx",
       "status": "modified",
-      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
-      "sizeBytes": 2655
+      "sha256": "e83be8af1979f37c44154a5e8b90110146bec9f18bc80c6542dfab19d05042ad",
+      "sizeBytes": 2226
     },
     {
-      "path": "tests/codex-inject.test.ts",
+      "path": "gui/src/components/primitives/use-modal-focus.ts",
       "status": "modified",
-      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
-      "sizeBytes": 27210
+      "sha256": "3854751539bf70886925676f1084a4ace079e36432d35c4d4ac2c8a9df2068fa",
+      "sizeBytes": 6045
     },
     {
-      "path": "tests/server-management-auth.test.ts",
+      "path": "gui/src/components/storage-workspace/archived-cleanup-panel.tsx",
       "status": "modified",
-      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
-      "sizeBytes": 20631
+      "sha256": "43667497e7f58f9cb733066365af3069c866fb0059b2e8f43e05b5f800689cd2",
+      "sizeBytes": 9546
+    },
+    {
+      "path": "gui/src/components/storage-workspace/quarantine-trash-panel.tsx",
+      "status": "modified",
+      "sha256": "e45e773747d4ad03b03a1eb34e64dfc5b7305039723a5308b9748cbd81d0a9db",
+      "sizeBytes": 8960
+    },
+    {
+      "path": "gui/src/components/storage-workspace/storage-confirm.tsx",
+      "status": "modified",
+      "sha256": "0855426e21a91eff805057b830cc6883518147b6ddae02f179e5a522c9e881d6",
+      "sizeBytes": 779
+    },
+    {
+      "path": "gui/src/features/system/components/DangerZone.tsx",
+      "status": "modified",
+      "sha256": "b4a0804a56605d0dbf875b783081c751369b712a353c53224fc3d85146ab31e1",
+      "sizeBytes": 3903
+    },
+    {
+      "path": "gui/src/pages/models-modals.tsx",
+      "status": "modified",
+      "sha256": "724ace8516a6b3e3b9565b2996a071241e3e995d7c9afdcf4df869aca3d31d45",
+      "sizeBytes": 11404
+    },
+    {
+      "path": "gui/tests/modal-focus.test.tsx",
+      "status": "added",
+      "sha256": "df96d4423d2b92fa682cedf215fd8f711c2d500bac5dcada83e6eacaf73f0158",
+      "sizeBytes": 19575
     }
   ],
   "proofArtifacts": [
@@ -41,8 +71,38 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
       "exitCode": 0,
       "skipped": 0
     },

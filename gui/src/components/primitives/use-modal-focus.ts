@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 
 export const MODAL_FOCUSABLE_SELECTOR =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]';
@@ -35,17 +35,60 @@ export function getModalFocusable(container: HTMLElement): HTMLElement[] {
   ).filter((element) => element.tabIndex >= 0 && available(element));
 }
 
+function focusInitialTarget(
+  container: HTMLElement,
+  preferred: HTMLElement | null,
+) {
+  if (
+    preferred &&
+    container.contains(preferred) &&
+    available(preferred) &&
+    (preferred.tabIndex >= 0 || preferred.hasAttribute("tabindex"))
+  ) {
+    preferred.focus();
+    return;
+  }
+  (getModalFocusable(container)[0] ?? container).focus();
+}
+
 /** Focus ownership for non-native overlays; native dialogs and nested popups keep their own events. */
 export function useModalFocus(
   containerRef: RefObject<HTMLElement | null>,
-  options: { onClose?: () => void; suspended?: boolean } = {},
+  options: {
+    onClose?: () => void;
+    suspended?: boolean;
+    initialFocusRef?: RefObject<HTMLElement | null>;
+  } = {},
 ) {
   const suspended = useEffectEvent(() => options.suspended);
+  const initialFocus = useEffectEvent(
+    () => options.initialFocusRef?.current ?? null,
+  );
   const dismiss = useEffectEvent(() => {
     if (!options.onClose) return false;
     options.onClose();
     return true;
   });
+  const wasSuspendedRef = useRef(Boolean(options.suspended));
+
+  useEffect(() => {
+    const isSuspended = Boolean(options.suspended);
+    const wasSuspended = wasSuspendedRef.current;
+    wasSuspendedRef.current = isSuspended;
+    if (!wasSuspended || isSuspended) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const doc = container.ownerDocument;
+    if (doc.querySelector("dialog[open]")) return;
+    const dialog =
+      container.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
+      container;
+    const top = [...doc.querySelectorAll('[aria-modal="true"]')].at(-1);
+    if (top && top !== dialog) return;
+    if (doc.activeElement && container.contains(doc.activeElement)) return;
+    focusInitialTarget(container, initialFocus());
+  }, [containerRef, options.suspended]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -81,8 +124,7 @@ export function useModalFocus(
       element !== null &&
       (container.contains(element) ||
         controlledPopups().some((popup) => popup.contains(element)));
-    const focusInitial = () =>
-      (getModalFocusable(container)[0] ?? container).focus();
+    const focusInitial = () => focusInitialTarget(container, initialFocus());
     const onFocus = () => {
       if (ownsFocus() && !contains(doc.activeElement)) focusInitial();
     };
