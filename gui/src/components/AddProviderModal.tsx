@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { IconX } from "../icons";
 import { useT } from "../i18n/shared";
 import { useKeyedClientResource } from "../client-resource";
@@ -23,7 +23,7 @@ import {
 } from "../base-url-choice";
 import { AddProviderOAuthPane } from "./add-provider-oauth-pane";
 import { AddProviderFormPane } from "./add-provider-form-pane";
-import { useAddProviderOAuth } from "./use-add-provider-oauth";
+import { useOAuthLoginSession } from "../hooks/useOAuthLoginSession";
 import {
   addProviderModalReducer,
   createInitialAddProviderState,
@@ -83,8 +83,20 @@ export default function AddProviderModal({
     (custom) =>
       createInitialAddProviderState(custom, t("modal.customProvider")),
   );
-  const aliveRef = useRef(true);
   const dialogRef = useRef<HTMLDivElement>(null);
+
+  const oauthSession = useOAuthLoginSession({ apiBase, t });
+  const {
+    busyProvider,
+    session,
+    manualCode,
+    manualCodeBusy,
+    manualCodeFeedback,
+    setManualCode,
+    startLogin,
+    cancelLogin,
+    submitManualCode,
+  } = oauthSession;
 
   const oauthPoll = useKeyedClientResource(
     `add-provider-oauth:${apiBase}`,
@@ -132,27 +144,24 @@ export default function AddProviderModal({
     form,
     saving,
     error,
-    oauthBusy,
     oauthMsg,
     oauthMsgTone,
-    oauthUrl,
-    oauthUrlProvider,
-    manualCode,
-    manualCodeBusy,
-    manualCodeMsg,
-    manualCodeOk,
     endpointChoice,
     oauthTosPending,
   } = state;
 
-  useModalFocus(dialogRef, { onClose, suspended: Boolean(oauthTosPending) });
+  const handleClose = useCallback(() => {
+    void cancelLogin(undefined, { silent: true });
+    onClose();
+  }, [cancelLogin, onClose]);
+
+  useModalFocus(dialogRef, {
+    onClose: handleClose,
+    suspended: Boolean(oauthTosPending),
+  });
 
   useEffect(() => {
-    aliveRef.current = true;
     onOpen?.();
-    return () => {
-      aliveRef.current = false;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only open hook
   }, []);
 
@@ -162,6 +171,7 @@ export default function AddProviderModal({
   };
 
   const choosePreset = (p: Preset) => {
+    void cancelLogin(undefined, { silent: true });
     const choiceId = matchChoiceId(p.baseUrlChoices, p.baseUrl);
     dispatch({
       type: "choose-preset",
@@ -240,23 +250,49 @@ export default function AddProviderModal({
     }
   };
 
-  const { loginOAuth, submitManualCode: submitManualCodeApi } =
-    useAddProviderOAuth({ apiBase, t, aliveRef, onAdded });
-
-  const oauthSetters = {
-    setOauthBusy: (busy: boolean) => dispatch({ type: "set-oauth-busy", busy }),
-    setOauthMsg: (msg: string) => dispatch({ type: "set-oauth-msg", msg }),
-    setOauthMsgTone: (tone: "ok" | "warn") =>
-      dispatch({ type: "set-oauth-tone", tone }),
-    setOauthUrl: (url: string, providerId: string) =>
-      dispatch({ type: "set-oauth-url", url, providerId }),
-    setManualCode: (code: string) =>
-      dispatch({ type: "set-manual-code", code }),
-    setManualCodeMsg: (msg: string) =>
-      dispatch({ type: "set-manual-code-msg", msg }),
-    setManualCodeOk: (ok: boolean) =>
-      dispatch({ type: "set-manual-code-msg", msg: manualCodeMsg, ok }),
+  const beginOAuthLogin = (providerId: string) => {
+    dispatch({ type: "set-oauth-msg", msg: "", tone: "ok" });
+    void startLogin({
+      provider: providerId,
+      maxPolls: 100,
+      isComplete: (status) => Boolean(status.loggedIn),
+      onComplete: () => onAdded(providerId),
+      onStartError: (err) => {
+        dispatch({
+          type: "set-oauth-msg",
+          tone: "warn",
+          msg:
+            err === "unknown oauth provider"
+              ? t("modal.oauthComingSoonShort")
+              : err || t("modal.loginFailStart"),
+        });
+      },
+      onError: (err) => {
+        dispatch({
+          type: "set-oauth-msg",
+          tone: "warn",
+          msg: t("modal.loginError", { error: err }),
+        });
+      },
+      onTimeout: () => {
+        dispatch({
+          type: "set-oauth-msg",
+          tone: "warn",
+          msg: t("modal.loginTimeout"),
+        });
+      },
+      onNetworkError: () => {
+        dispatch({
+          type: "set-oauth-msg",
+          tone: "warn",
+          msg: t("modal.networkError"),
+        });
+      },
+    });
   };
+
+  const oauthBusy =
+    Boolean(preset?.oauthProvider) && busyProvider === preset?.oauthProvider;
 
   const dup = form
     ? existingNames.includes(form.name.trim()) && form.name.trim() !== ""
@@ -267,18 +303,7 @@ export default function AddProviderModal({
       dispatch({ type: "set-oauth-tos-pending", providerId });
       return;
     }
-    void loginOAuth(providerId, oauthSetters);
-  };
-
-  const submitManualCode = (providerId: string) => {
-    void submitManualCodeApi(providerId, manualCode, manualCodeBusy, {
-      setManualCodeBusy: (busy) =>
-        dispatch({ type: "set-manual-code-busy", busy }),
-      setManualCode: (code) => dispatch({ type: "set-manual-code", code }),
-      setManualCodeOk: (ok) =>
-        dispatch({ type: "set-manual-code-msg", msg: manualCodeMsg, ok }),
-      setManualCodeMsg: (msg) => dispatch({ type: "set-manual-code-msg", msg }),
-    });
+    beginOAuthLogin(providerId);
   };
 
   const isCustom = preset?.id === "custom";
@@ -289,7 +314,7 @@ export default function AddProviderModal({
 
   return (
     <>
-      <Modal aria-label={t("modal.add")} onClick={onClose}>
+      <Modal aria-label={t("modal.add")} onClick={handleClose}>
         <ModalCard ref={dialogRef} onClick={(e) => e.stopPropagation()}>
           <ModalHead
             title={
@@ -302,7 +327,7 @@ export default function AddProviderModal({
                 type="button"
                 className="btn btn-ghost btn-icon"
                 aria-label={t("common.close")}
-                onClick={onClose}
+                onClick={handleClose}
               >
                 <IconX size={15} aria-hidden="true" />
               </button>
@@ -333,27 +358,29 @@ export default function AddProviderModal({
                 oauthBusy={oauthBusy}
                 oauthMsg={oauthMsg}
                 oauthMsgTone={oauthMsgTone}
-                oauthUrl={
-                  oauthUrlProvider === preset.oauthProvider ? oauthUrl : ""
-                }
+                session={session}
                 manualCode={manualCode}
                 manualCodeBusy={manualCodeBusy}
-                manualCodeMsg={manualCodeMsg}
-                manualCodeOk={manualCodeOk}
+                manualCodeFeedback={manualCodeFeedback}
                 onRequestLogin={requestLoginOAuth}
+                onCancelLogin={(providerId) => {
+                  void cancelLogin(providerId, { silent: true });
+                }}
                 onUseApiKeyInstead={() => {
+                  void cancelLogin(undefined, { silent: true });
                   dispatch({
                     type: "use-api-key-instead",
                     form: { ...form, authMode: "key" },
                   });
                 }}
-                onManualCodeChange={(code) =>
-                  dispatch({ type: "set-manual-code", code })
-                }
+                onManualCodeChange={setManualCode}
                 onSubmitManualCode={(providerId) => {
                   void submitManualCode(providerId);
                 }}
-                onBack={() => dispatch({ type: "back" })}
+                onBack={() => {
+                  void cancelLogin(undefined, { silent: true });
+                  dispatch({ type: "back" });
+                }}
               />
             ) : (
               <AddProviderFormPane
@@ -400,7 +427,7 @@ export default function AddProviderModal({
             const id = oauthTosPending;
             if (!id) return;
             dispatch({ type: "set-oauth-tos-pending", providerId: null });
-            void loginOAuth(id, oauthSetters);
+            beginOAuthLogin(id);
           }}
         />
       )}

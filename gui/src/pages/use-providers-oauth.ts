@@ -1,18 +1,14 @@
 import { useCallback } from "react";
 import type { TFn } from "../i18n/shared";
-import { readJsonIfOk } from "../fetch-json";
+import { useOAuthLoginSession } from "../hooks/useOAuthLoginSession";
 import type { OAuthAccount, OAuthStatus } from "./providers-shared";
 import { oauthLabel } from "./providers-shared";
 
 export function useProvidersOAuth({
   apiBase,
   t,
-  aliveRef,
-  oauthLoginGenerationRef,
   accountSets,
-  setBusy,
   setStatus,
-  setLoginInfo,
   setOauthStatus,
   notify,
   fetchConfig,
@@ -23,13 +19,11 @@ export function useProvidersOAuth({
 }: {
   apiBase: string;
   t: TFn;
-  aliveRef: React.MutableRefObject<boolean>;
-  oauthLoginGenerationRef: React.MutableRefObject<Map<string, number>>;
   accountSets: Record<string, { accounts: OAuthAccount[] }>;
-  setBusy: React.Dispatch<React.SetStateAction<string | null>>;
   setStatus: React.Dispatch<React.SetStateAction<string>>;
-  setLoginInfo: React.Dispatch<React.SetStateAction<{ provider: string; url?: string; instructions?: string; deviceCode?: string } | null>>;
-  setOauthStatus: React.Dispatch<React.SetStateAction<Record<string, OAuthStatus>>>;
+  setOauthStatus: React.Dispatch<
+    React.SetStateAction<Record<string, OAuthStatus>>
+  >;
   notify: (msg: string, ok: boolean) => void;
   fetchConfig: () => Promise<void>;
   fetchOauth: () => Promise<void>;
@@ -37,144 +31,196 @@ export function useProvidersOAuth({
   fetchProviderQuotas: (refresh?: boolean) => Promise<void>;
   bumpModelsRefresh: () => void;
 }) {
-  const cancelLoginOAuth = useCallback(async (provider: string) => {
-    const gen = (oauthLoginGenerationRef.current.get(provider) ?? 0) + 1;
-    oauthLoginGenerationRef.current.set(provider, gen);
-    try {
-      await fetch(`${apiBase}/api/oauth/login/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider }),
-      });
-    } catch { /* ignore */ }
-    if (!aliveRef.current) return;
-    if (oauthLoginGenerationRef.current.get(provider) === gen) {
-      setBusy(current => current === provider ? null : current);
-      setLoginInfo(current => current?.provider === provider ? null : current);
-    }
-    notify(t("prov.loginCancelled", { provider: oauthLabel(provider) }), false);
-  }, [aliveRef, apiBase, notify, oauthLoginGenerationRef, setBusy, setLoginInfo, t]);
+  const handleCancelled = useCallback(
+    (provider: string) => {
+      notify(
+        t("prov.loginCancelled", { provider: oauthLabel(provider) }),
+        false,
+      );
+    },
+    [notify, t],
+  );
 
-  const loginOAuth = async (provider: string, addAccount = false, accountId?: string) => {
-    const nextGen = (oauthLoginGenerationRef.current.get(provider) ?? 0) + 1;
-    oauthLoginGenerationRef.current.set(provider, nextGen);
-    const generation = nextGen;
-    const reauthTargetId = accountId?.trim() || undefined;
-    setBusy(provider);
-    setStatus("");
-    setLoginInfo(null);
-    try {
-      const res = await fetch(`${apiBase}/api/oauth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider,
-          ...(addAccount || reauthTargetId ? { addAccount: true } : {}),
-          ...(reauthTargetId ? { accountId: reauthTargetId, reauth: true } : {}),
-        }),
-      });
-      if (oauthLoginGenerationRef.current.get(provider) !== generation || !aliveRef.current) return;
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
-        notify(data.error || t("prov.loginFailStart", { provider: oauthLabel(provider) }), false);
-        return;
-      }
-      const data = await res.json() as { url?: string; instructions?: string; deviceCode?: string };
-      if (data.url || data.instructions || data.deviceCode) {
-        setLoginInfo({ provider, url: data.url, instructions: data.instructions, deviceCode: data.deviceCode });
-      }
+  const oauthSession = useOAuthLoginSession({
+    apiBase,
+    t,
+    onCancelled: handleCancelled,
+  });
+
+  const cancelLoginOAuth = useCallback(
+    async (provider: string) => {
+      await oauthSession.cancelLogin(provider);
+    },
+    [oauthSession],
+  );
+
+  const loginOAuth = useCallback(
+    async (provider: string, addAccount = false, accountId?: string) => {
+      const reauthTargetId = accountId?.trim() || undefined;
       const baselineCount = accountSets[provider]?.accounts.length ?? 0;
-      let finished = false;
-      for (let i = 0; i < 150 && aliveRef.current && oauthLoginGenerationRef.current.get(provider) === generation; i++) {
-        await new Promise(r => setTimeout(r, 2000));
-        if (oauthLoginGenerationRef.current.get(provider) !== generation || !aliveRef.current) return;
-        const sRes = await fetch(`${apiBase}/api/oauth/status?provider=${provider}`).catch(() => null);
-        const s: (OAuthStatus & { accounts?: OAuthAccount[] }) | null = sRes
-          ? ((await readJsonIfOk<OAuthStatus & { accounts?: OAuthAccount[] }>(sRes)) ?? null)
-          : null;
-        if (!s) continue;
-        if (s.error) {
-          setOauthStatus(prev => ({ ...prev, [provider]: s }));
-          const cancelled = /cancel/i.test(s.error);
+      setStatus("");
+      await oauthSession.startLogin({
+        provider,
+        addAccount,
+        accountId: reauthTargetId,
+        maxPolls: 150,
+        isComplete: (s) =>
+          addAccount || reauthTargetId
+            ? (s.accounts?.length ?? 0) > baselineCount || s.done === true
+            : Boolean(s.loggedIn || s.done === true),
+        onStartError: (err) => {
+          notify(
+            err || t("prov.loginFailStart", { provider: oauthLabel(provider) }),
+            false,
+          );
+        },
+        onError: (err, s) => {
+          if (s) setOauthStatus((prev) => ({ ...prev, [provider]: s }));
+          const cancelled = /cancel/i.test(err);
           notify(
             cancelled
               ? t("prov.loginCancelled", { provider: oauthLabel(provider) })
-              : t("prov.loginError", { provider: oauthLabel(provider), error: s.error }),
+              : t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: err,
+                }),
             false,
           );
-          setLoginInfo(null);
-          finished = true;
-          break;
-        }
-        const completed = addAccount || reauthTargetId
-          ? ((s.accounts?.length ?? 0) > baselineCount || s.done === true)
-          : (s.loggedIn || s.done === true);
-        if (completed) {
-          setOauthStatus(prev => ({ ...prev, [provider]: s }));
-          const target = reauthTargetId
-            ? s.accounts?.find(a => a.id === reauthTargetId)
-            : s.accounts?.find(a => a.active) ?? s.accounts?.find(a => a.id === s.activeAccountId);
-          if (reauthTargetId && !target) {
-            notify(t("prov.loginError", { provider: oauthLabel(provider), error: t("prov.reauthAccountMissing") }), false);
-            setLoginInfo(null);
-            finished = true;
-            break;
+        },
+        onComplete: (s) => {
+          setOauthStatus((prev) => ({ ...prev, [provider]: s }));
+          if (reauthTargetId) {
+            const target = s.accounts?.find((a) => a.id === reauthTargetId);
+            if (!target) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthAccountMissing"),
+                }),
+                false,
+              );
+              return;
+            }
+            if (target.needsReauth) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthIdentityMismatch"),
+                }),
+                false,
+              );
+              return;
+            }
+          } else if (!addAccount) {
+            const active = s.accounts?.find(
+              (account) =>
+                account.id === s.activeAccountId || account.active === true,
+            );
+            if (active?.needsReauth) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthIdentityMismatch"),
+                }),
+                false,
+              );
+              return;
+            }
           }
-          if (target?.needsReauth) {
-            notify(t("prov.loginError", { provider: oauthLabel(provider), error: t("prov.reauthIdentityMismatch") }), false);
-            setLoginInfo(null);
-            finished = true;
-            break;
-          }
-          notify(t("prov.loginOk", { provider: oauthLabel(provider), cmd: "ocx sync" }), true);
-          setLoginInfo(null);
-          fetchConfig();
+          notify(
+            t("prov.loginOk", {
+              provider: oauthLabel(provider),
+              cmd: "ocx sync",
+            }),
+            true,
+          );
+          void fetchConfig();
           const knownProviders = Object.keys(accountSets);
           const knownSet = new Set(knownProviders);
-          fetchAccountSets(knownSet.has(provider) ? knownProviders : [...knownProviders, provider]);
-          fetchProviderQuotas(true);
+          void fetchAccountSets(
+            knownSet.has(provider)
+              ? knownProviders
+              : [...knownProviders, provider],
+          );
+          void fetchProviderQuotas(true);
           bumpModelsRefresh();
-          finished = true;
-          break;
+        },
+        onTimeout: () => {
+          notify(
+            t("prov.loginTimeout", { provider: oauthLabel(provider) }),
+            false,
+          );
+        },
+        onNetworkError: () => {
+          notify(
+            t("prov.loginRequestFail", { provider: oauthLabel(provider) }),
+            false,
+          );
+        },
+      });
+    },
+    [
+      accountSets,
+      bumpModelsRefresh,
+      fetchAccountSets,
+      fetchConfig,
+      fetchProviderQuotas,
+      notify,
+      oauthSession,
+      setOauthStatus,
+      setStatus,
+      t,
+    ],
+  );
+
+  const logoutOAuth = useCallback(
+    async (provider: string) => {
+      try {
+        const res = await fetch(
+          `${apiBase}/api/oauth/logout?provider=${encodeURIComponent(provider)}`,
+          { method: "POST" },
+        );
+        if (!res.ok) {
+          notify(
+            t("prov.logoutFail", { provider: oauthLabel(provider) }),
+            false,
+          );
+          return;
         }
-      }
-      if (!finished && oauthLoginGenerationRef.current.get(provider) === generation && aliveRef.current) {
-        await fetch(`${apiBase}/api/oauth/login/cancel`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider }),
-        }).catch(() => {});
-        notify(t("prov.loginTimeout", { provider: oauthLabel(provider) }), false);
-        setLoginInfo(null);
-      }
-    } catch {
-      if (oauthLoginGenerationRef.current.get(provider) === generation) {
-        notify(t("prov.loginRequestFail", { provider: oauthLabel(provider) }), false);
-      }
-    } finally {
-      if (aliveRef.current && oauthLoginGenerationRef.current.get(provider) === generation) setBusy(null);
-    }
-  };
-
-  const logoutOAuth = async (provider: string) => {
-    try {
-      const res = await fetch(`${apiBase}/api/oauth/logout?provider=${encodeURIComponent(provider)}`, { method: "POST" });
-      if (!res.ok) {
+        await Promise.all([
+          fetchAccountSets([provider]),
+          fetchOauth(),
+          fetchConfig(),
+          fetchProviderQuotas(true),
+        ]);
+        bumpModelsRefresh();
+        notify(t("prov.logoutOk", { provider: oauthLabel(provider) }), true);
+      } catch {
         notify(t("prov.logoutFail", { provider: oauthLabel(provider) }), false);
-        return;
       }
-      await Promise.all([
-        fetchAccountSets([provider]),
-        fetchOauth(),
-        fetchConfig(),
-        fetchProviderQuotas(true),
-      ]);
-      bumpModelsRefresh();
-      notify(t("prov.logoutOk", { provider: oauthLabel(provider) }), true);
-    } catch {
-      notify(t("prov.logoutFail", { provider: oauthLabel(provider) }), false);
-    }
-  };
+    },
+    [
+      apiBase,
+      bumpModelsRefresh,
+      fetchAccountSets,
+      fetchConfig,
+      fetchOauth,
+      fetchProviderQuotas,
+      notify,
+      t,
+    ],
+  );
 
-  return { cancelLoginOAuth, loginOAuth, logoutOAuth };
+  return {
+    busyProvider: oauthSession.busyProvider,
+    loginInfo: oauthSession.session,
+    manualCode: oauthSession.manualCode,
+    manualCodeBusy: oauthSession.manualCodeBusy,
+    manualCodeFeedback: oauthSession.manualCodeFeedback,
+    setManualCode: oauthSession.setManualCode,
+    submitManualCode: oauthSession.submitManualCode,
+    cancelLoginOAuth,
+    loginOAuth,
+    logoutOAuth,
+  };
 }
