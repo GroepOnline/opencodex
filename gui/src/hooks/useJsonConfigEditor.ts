@@ -1,9 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { buildConfigMergePatch } from "./json-config-patch";
+
+function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export interface Config {
+  configRevision?: string;
   port: number;
   defaultProvider: string;
-  providers: Record<string, { adapter: string; baseUrl: string; hasApiKey?: boolean; credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault"; hasHeaders?: boolean; defaultModel?: string; models?: string[]; liveModels?: boolean; authMode?: string; keyOptional?: boolean; disabled?: boolean; note?: string; codexAccountMode?: "direct" | "pool" }>;
+  providers: Record<
+    string,
+    {
+      adapter: string;
+      baseUrl: string;
+      hasApiKey?: boolean;
+      credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault";
+      hasHeaders?: boolean;
+      defaultModel?: string;
+      models?: string[];
+      liveModels?: boolean;
+      authMode?: string;
+      keyOptional?: boolean;
+      disabled?: boolean;
+      note?: string;
+      codexAccountMode?: "direct" | "pool";
+    }
+  >;
 }
 
 export function useJsonConfigEditor(deps: {
@@ -15,7 +39,15 @@ export function useJsonConfigEditor(deps: {
   onSaved: () => void;
   t: (key: string, values?: Record<string, string>) => string;
 }) {
-  const { apiBase, config, notify, fetchConfig, fetchProviderQuotas, onSaved, t } = deps;
+  const {
+    apiBase,
+    config,
+    notify,
+    fetchConfig,
+    fetchProviderQuotas,
+    onSaved,
+    t,
+  } = deps;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [jsonEditorOpen, setJsonEditorOpen] = useState(false);
@@ -23,46 +55,107 @@ export function useJsonConfigEditor(deps: {
   const [jsonSaving, setJsonSaving] = useState(false);
   const [jsonLeaveOpen, setJsonLeaveOpen] = useState(false);
   const jsonEditorOpenRef = useRef(false);
+  const jsonSavingRef = useRef(false);
+  const draftRef = useRef("");
+
+  const updateDraft = useCallback((value: string) => {
+    draftRef.current = value;
+    setDraft(value);
+  }, []);
 
   useEffect(() => {
-    if (config && !jsonEditorOpenRef.current) setDraft(JSON.stringify(config, null, 2));
+    if (config && !jsonEditorOpenRef.current) {
+      const serialized = JSON.stringify(config, null, 2);
+      draftRef.current = serialized;
+      setDraft(serialized);
+      setJsonBaseline(serialized);
+    }
   }, [config]);
 
   const saveConfig = useCallback(async (): Promise<boolean> => {
+    if (jsonSavingRef.current) return false;
+    jsonSavingRef.current = true;
     setJsonSaving(true);
+    const submittedDraft = draft;
+    let parsed: Record<string, unknown>;
+    let baselineParsed: Record<string, unknown>;
+    let patch: ReturnType<typeof buildConfigMergePatch>;
     try {
-      const parsed = JSON.parse(draft);
+      const candidate = JSON.parse(submittedDraft) as unknown;
+      if (!isPlainJsonObject(candidate))
+        throw new Error("top-level JSON value must be an object");
+      parsed = candidate;
+      const baselineCandidate = JSON.parse(jsonBaseline) as unknown;
+      if (!isPlainJsonObject(baselineCandidate)) {
+        throw new Error("JSON editor baseline must be an object");
+      }
+      baselineParsed = baselineCandidate;
+      patch = buildConfigMergePatch(baselineParsed, parsed);
+    } catch {
+      notify(t("prov.invalidJson"), false);
+      jsonSavingRef.current = false;
+      setJsonSaving(false);
+      return false;
+    }
+    try {
       const res = await fetch(`${apiBase}/api/config`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
+        body: JSON.stringify({
+          ...patch,
+          baseConfigRevision: baselineParsed.configRevision,
+        }),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
         notify(data.error || t("prov.saveFailed"), false);
         return false;
       }
-      notify(t("prov.saved"), true);
+      const updatedConfig = (await res
+        .json()
+        .catch(() => undefined)) as unknown;
+      const nextBaseline = isPlainJsonObject(updatedConfig)
+        ? updatedConfig
+        : parsed;
+      const hasConcurrentEdits =
+        jsonEditorOpenRef.current && draftRef.current !== submittedDraft;
+      notify(
+        t(hasConcurrentEdits ? "prov.savedConcurrentEdits" : "prov.saved"),
+        true,
+      );
       setEditing(false);
-      setJsonEditorOpen(false);
-      jsonEditorOpenRef.current = false;
+      if (!hasConcurrentEdits) {
+        setJsonEditorOpen(false);
+        jsonEditorOpenRef.current = false;
+      }
       setJsonLeaveOpen(false);
-      setJsonBaseline(JSON.stringify(parsed, null, 2));
+      setJsonBaseline(JSON.stringify(nextBaseline, null, 2));
       fetchConfig();
       fetchProviderQuotas(true);
       onSaved();
       return true;
     } catch {
-      notify(t("prov.invalidJson"), false);
+      notify(t("prov.saveFailed"), false);
       return false;
     } finally {
+      jsonSavingRef.current = false;
       setJsonSaving(false);
     }
-  }, [apiBase, draft, fetchConfig, fetchProviderQuotas, notify, onSaved, t]);
+  }, [
+    apiBase,
+    draft,
+    jsonBaseline,
+    fetchConfig,
+    fetchProviderQuotas,
+    notify,
+    onSaved,
+    t,
+  ]);
 
   const openJsonEditor = useCallback(() => {
     const baseline = config ? JSON.stringify(config, null, 2) : draft;
     setJsonBaseline(baseline);
+    draftRef.current = baseline;
     setDraft(baseline);
     setJsonLeaveOpen(false);
     setJsonEditorOpen(true);
@@ -75,6 +168,7 @@ export function useJsonConfigEditor(deps: {
     jsonEditorOpenRef.current = false;
     const baseline = config ? JSON.stringify(config, null, 2) : jsonBaseline;
     setJsonBaseline(baseline);
+    draftRef.current = baseline;
     setDraft(baseline);
   }, [config, jsonBaseline]);
 
@@ -87,14 +181,28 @@ export function useJsonConfigEditor(deps: {
   }, [discardJsonEditor, draft, jsonBaseline, jsonEditorOpen]);
 
   const restoreJsonEditor = useCallback(() => {
+    draftRef.current = jsonBaseline;
     setDraft(jsonBaseline);
   }, [jsonBaseline]);
 
   const jsonIsDirty = jsonEditorOpen && draft !== jsonBaseline;
 
   return {
-    editing, setEditing, draft, setDraft, jsonEditorOpen, jsonBaseline, jsonSaving, jsonLeaveOpen,
-    jsonEditorOpenRef, saveConfig, openJsonEditor, discardJsonEditor, requestCloseJsonEditor,
-    restoreJsonEditor, jsonIsDirty, setJsonLeaveOpen,
+    editing,
+    setEditing,
+    draft,
+    setDraft: updateDraft,
+    jsonEditorOpen,
+    jsonBaseline,
+    jsonSaving,
+    jsonLeaveOpen,
+    jsonEditorOpenRef,
+    saveConfig,
+    openJsonEditor,
+    discardJsonEditor,
+    requestCloseJsonEditor,
+    restoreJsonEditor,
+    jsonIsDirty,
+    setJsonLeaveOpen,
   };
 }
