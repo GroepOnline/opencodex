@@ -210,19 +210,18 @@ that add or promote a provider must supply all of the following in the descripti
   built-in preset as a maintained route, not as an unverified reseller.
 - **A named maintenance owner.** State who updates the preset when the base URL, authentication, or
   catalog contract changes, and how a break will be reported.
-- **A citable verification date.** Record the primary source and the date it was checked, the same
-  way `lastVerified` works in `src/providers/free-directory.ts`. A date on an unverified row asserts
-  provenance nobody produced.
+- **A citable verification date.** Record the primary source and the date it was checked in the
+  pull-request description. Do not assert a verification date without primary-source provenance.
 
 Contributors adding their own service are welcome, and several current presets arrived that way.
 Disclose the affiliation in the pull-request description so reviewers can weigh it; affiliation is
 not a reason for rejection, and it does not lower the evidence bar either.
 
-When the evidence is incomplete, the honest home is a reference row in
-`src/providers/free-directory.ts` rather than the canonical registry. Directory rows carry an
-explicit `verification` grade (`official`, `primary`, `unverified`) and are inert: users can still
-reach the service through the custom OpenAI-compatible flow, while opencodex avoids advertising a
-preset it cannot stand behind. Promote the row to the registry once the evidence above exists.
+When the evidence is incomplete, open an issue to track the proposal and use the custom
+OpenAI-compatible provider configuration in the meantime rather than adding an unverified preset to
+the canonical registry. Users can still reach the service through custom provider configuration,
+while opencodex avoids advertising a preset it cannot stand behind. Open a pull request for the
+canonical registry once the evidence above exists.
 
 ## Adding an adapter
 
