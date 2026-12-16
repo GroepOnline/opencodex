@@ -487,6 +487,7 @@ export const en = {
   "prov.default": "Default",
   "prov.loadingConfig": "Loading…",
   "prov.saved": "Saved! Restart proxy to apply.",
+  "prov.savedConcurrentEdits": "Saved. Newer edits are still open for review.",
   "prov.loadConfigFail": "Failed to load config",
   "prov.invalidJson": "Invalid JSON",
   "prov.saveFailed": "Save failed",

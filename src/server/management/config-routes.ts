@@ -24,6 +24,7 @@ import {
   resolveCodexRuntime,
 } from "../../codex/runtime";
 import { jsonResponse, safeConfigDTO } from "../auth-cors";
+import { handleConfigPatch } from "./config-patch";
 import { isPlainRecord } from "./shared";
 import type { ManagementContext } from "./context";
 
@@ -44,6 +45,17 @@ export async function handleConfigRoutes(
       },
       405,
     );
+  }
+
+  if (url.pathname === "/api/config" && req.method === "PATCH") {
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBodyCapped(req);
+    } catch (err) {
+      if (err instanceof RequestBodyTooLargeError) throw err;
+      return jsonResponse({ error: "invalid JSON body" }, 400);
+    }
+    return handleConfigPatch(ctx, rawBody);
   }
 
   if (url.pathname === "/api/settings" && req.method === "GET") {

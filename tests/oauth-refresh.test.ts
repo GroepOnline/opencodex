@@ -3,9 +3,26 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getValidAccessToken, OAuthLoginRequiredError, OAUTH_PROVIDERS, refreshAnthropicAccountWithLock } from "../src/oauth";
+import {
+  getValidAccessToken,
+  OAuthLoginRequiredError,
+  OAUTH_PROVIDERS,
+  refreshAnthropicAccountWithLock,
+  refreshXaiAccountWithLock,
+} from "../src/oauth";
 import { AnthropicTokenError } from "../src/oauth/anthropic";
-import { credentialGeneration, getAccountCredential, getAccountSet, getAuthRefreshIntentPath, getCredential, markAccountNeedsReauth, readOAuthRefreshIntent, saveCredential, writeOAuthRefreshIntent } from "../src/oauth/store";
+import { XaiTokenRequestError } from "../src/oauth/xai";
+import {
+  credentialGeneration,
+  getAccountCredential,
+  getAccountSet,
+  getAuthRefreshIntentPath,
+  getCredential,
+  markAccountNeedsReauth,
+  readOAuthRefreshIntent,
+  saveCredential,
+  writeOAuthRefreshIntent,
+} from "../src/oauth/store";
 
 const origHome = process.env.HOME;
 const origLocalAppData = process.env.LOCALAPPDATA;
@@ -21,7 +38,10 @@ const origWarn = console.warn;
 let tmp: string;
 
 beforeEach(() => {
-  tmp = join(tmpdir(), `oauth-refresh-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  tmp = join(
+    tmpdir(),
+    `oauth-refresh-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  );
   mkdirSync(tmp, { recursive: true });
   process.env.HOME = tmp;
   // Native kiro-cli store resolves per-platform (issue #710); win32 prefers these over HOME.
@@ -36,15 +56,24 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (origHome === undefined) delete process.env.HOME; else process.env.HOME = origHome;
-  if (origLocalAppData === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = origLocalAppData;
-  if (origUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = origUserProfile;
-  if (origOcxHome === undefined) delete process.env.OPENCODEX_HOME; else process.env.OPENCODEX_HOME = origOcxHome;
-  if (origRegion === undefined) delete process.env.KIRO_REGION; else process.env.KIRO_REGION = origRegion;
-  if (origCliDbFile === undefined) delete process.env.KIRO_CLI_DB_FILE; else process.env.KIRO_CLI_DB_FILE = origCliDbFile;
-  if (origCliDbPath === undefined) delete process.env.KIROCLI_DB_PATH; else process.env.KIROCLI_DB_PATH = origCliDbPath;
-  if (origCliTokenKey === undefined) delete process.env.KIROCLI_TOKEN_KEY; else process.env.KIROCLI_TOKEN_KEY = origCliTokenKey;
-  if (origClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = origClaudeConfigDir;
+  if (origHome === undefined) delete process.env.HOME;
+  else process.env.HOME = origHome;
+  if (origLocalAppData === undefined) delete process.env.LOCALAPPDATA;
+  else process.env.LOCALAPPDATA = origLocalAppData;
+  if (origUserProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = origUserProfile;
+  if (origOcxHome === undefined) delete process.env.OPENCODEX_HOME;
+  else process.env.OPENCODEX_HOME = origOcxHome;
+  if (origRegion === undefined) delete process.env.KIRO_REGION;
+  else process.env.KIRO_REGION = origRegion;
+  if (origCliDbFile === undefined) delete process.env.KIRO_CLI_DB_FILE;
+  else process.env.KIRO_CLI_DB_FILE = origCliDbFile;
+  if (origCliDbPath === undefined) delete process.env.KIROCLI_DB_PATH;
+  else process.env.KIROCLI_DB_PATH = origCliDbPath;
+  if (origCliTokenKey === undefined) delete process.env.KIROCLI_TOKEN_KEY;
+  else process.env.KIROCLI_TOKEN_KEY = origCliTokenKey;
+  if (origClaudeConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  else process.env.CLAUDE_CONFIG_DIR = origClaudeConfigDir;
   globalThis.fetch = origFetch;
   console.warn = origWarn;
   rmSync(tmp, { recursive: true, force: true });
@@ -58,15 +87,19 @@ function seedKiroCliDb(token: {
   region?: string;
 }) {
   // Host-resolved layout (issue #710): mirrors resolveKiroCliNativeSessionEntries.
-  const dir = process.platform === "win32"
-    ? join(tmp, "AppData", "Local", "Kiro-Cli")
-    : process.platform === "darwin"
-      ? join(tmp, "Library", "Application Support", "kiro-cli")
-      : join(tmp, ".local", "share", "kiro-cli");
+  const dir =
+    process.platform === "win32"
+      ? join(tmp, "AppData", "Local", "Kiro-Cli")
+      : process.platform === "darwin"
+        ? join(tmp, "Library", "Application Support", "kiro-cli")
+        : join(tmp, ".local", "share", "kiro-cli");
   mkdirSync(dir, { recursive: true });
   const db = new Database(join(dir, "data.sqlite3"));
   db.run("CREATE TABLE auth_kv (key TEXT PRIMARY KEY, value TEXT)");
-  db.run("INSERT INTO auth_kv (key, value) VALUES (?, ?)", ["kirocli:social:token", JSON.stringify(token)]);
+  db.run("INSERT INTO auth_kv (key, value) VALUES (?, ?)", [
+    "kirocli:social:token",
+    JSON.stringify(token),
+  ]);
   db.close();
 }
 
@@ -79,24 +112,51 @@ function seedGrokAuth(token: {
 }) {
   const dir = join(tmp, ".grok");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "auth.json"), JSON.stringify({ "https://auth.x.ai::test": token }));
+  writeFileSync(
+    join(dir, "auth.json"),
+    JSON.stringify({ "https://auth.x.ai::test": token }),
+  );
 }
 
-function seedClaudeCredentials(access: string, refresh: string, expires: number) {
+function seedClaudeCredentials(
+  access: string,
+  refresh: string,
+  expires: number,
+) {
   const dir = join(tmp, ".claude");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, ".credentials.json"), JSON.stringify({
-    claudeAiOauth: { accessToken: access, refreshToken: refresh, expiresAt: expires },
-  }));
+  writeFileSync(
+    join(dir, ".credentials.json"),
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: access,
+        refreshToken: refresh,
+        expiresAt: expires,
+      },
+    }),
+  );
 }
 
-function xaiRefreshResponses(access = "xai-fresh", refresh = "rt-fresh"): Response[] {
+function xaiRefreshResponses(
+  access = "xai-fresh",
+  refresh = "rt-fresh",
+): Response[] {
   return [
-    new Response(JSON.stringify({
-      authorization_endpoint: "https://auth.x.ai/authorize",
-      token_endpoint: "https://auth.x.ai/token",
-    }), { status: 200 }),
-    new Response(JSON.stringify({ access_token: access, refresh_token: refresh, expires_in: 3600 }), { status: 200 }),
+    new Response(
+      JSON.stringify({
+        authorization_endpoint: "https://auth.x.ai/authorize",
+        token_endpoint: "https://auth.x.ai/token",
+      }),
+      { status: 200 },
+    ),
+    new Response(
+      JSON.stringify({
+        access_token: access,
+        refresh_token: refresh,
+        expires_in: 3600,
+      }),
+      { status: 200 },
+    ),
   ];
 }
 
@@ -120,7 +180,9 @@ function mockXaiRefreshFetch(access = "xai-fresh", refresh = "rt-fresh") {
   };
 }
 
-function mockRefreshFetch(responses: Array<Response | Error>): { count: () => number } {
+function mockRefreshFetch(responses: (Response | Error)[]): {
+  count: () => number;
+} {
   let calls = 0;
   let i = 0;
   globalThis.fetch = (async () => {
@@ -134,18 +196,38 @@ function mockRefreshFetch(responses: Array<Response | Error>): { count: () => nu
 
 describe("oauth refresh hardening", () => {
   test("valid stored credential returns without refresh", async () => {
-    const mock = mockRefreshFetch([new Response("unexpected", { status: 500 })]);
-    await saveCredential("kiro", { access: "aoa-valid", refresh: "rt", expires: Date.now() + 3600_000 });
+    const mock = mockRefreshFetch([
+      new Response("unexpected", { status: 500 }),
+    ]);
+    await saveCredential("kiro", {
+      access: "aoa-valid",
+      refresh: "rt",
+      expires: Date.now() + 3600_000,
+    });
     await expect(getValidAccessToken("kiro")).resolves.toBe("aoa-valid");
     expect(mock.count()).toBe(0);
   });
 
   test("concurrent expired Kiro refreshes share one request", async () => {
     const mock = mockRefreshFetch([
-      new Response(JSON.stringify({ accessToken: "aoa-fresh", refreshToken: "rt-fresh", expiresIn: 3600 }), { status: 200 }),
+      new Response(
+        JSON.stringify({
+          accessToken: "aoa-fresh",
+          refreshToken: "rt-fresh",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      ),
     ]);
-    await saveCredential("kiro", { access: "aoa-old", refresh: "rt-old", expires: Date.now() - 1 });
-    const [a, b] = await Promise.all([getValidAccessToken("kiro"), getValidAccessToken("kiro")]);
+    await saveCredential("kiro", {
+      access: "aoa-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+    });
+    const [a, b] = await Promise.all([
+      getValidAccessToken("kiro"),
+      getValidAccessToken("kiro"),
+    ]);
     expect(a).toBe("aoa-fresh");
     expect(b).toBe("aoa-fresh");
     expect(mock.count()).toBe(1);
@@ -154,10 +236,25 @@ describe("oauth refresh hardening", () => {
 
   test("stored Kiro account refresh does not import a different local CLI session", async () => {
     const mock = mockRefreshFetch([
-      new Response(JSON.stringify({ accessToken: "aoa-refreshed", refreshToken: "rt-refreshed", expiresIn: 3600 }), { status: 200 }),
+      new Response(
+        JSON.stringify({
+          accessToken: "aoa-refreshed",
+          refreshToken: "rt-refreshed",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      ),
     ]);
-    seedKiroCliDb({ access_token: "aoa-sqlite", refresh_token: "rt-sqlite", expires_at: "2099-01-01T00:00:00Z" });
-    await saveCredential("kiro", { access: "aoa-old", refresh: "rt-old", expires: Date.now() - 1 });
+    seedKiroCliDb({
+      access_token: "aoa-sqlite",
+      refresh_token: "rt-sqlite",
+      expires_at: "2099-01-01T00:00:00Z",
+    });
+    await saveCredential("kiro", {
+      access: "aoa-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+    });
     await expect(getValidAccessToken("kiro")).resolves.toBe("aoa-refreshed");
     expect(mock.count()).toBe(1);
     expect(getCredential("kiro")?.refresh).toBe("rt-refreshed");
@@ -165,17 +262,21 @@ describe("oauth refresh hardening", () => {
   });
 
   test("account-scoped Kiro OIDC refresh sends stored client registration and preserves metadata", async () => {
-    const profileArn = "arn:aws:codewhisperer:eu-west-1:123456789012:profile/account-scoped";
+    const profileArn =
+      "arn:aws:codewhisperer:eu-west-1:123456789012:profile/account-scoped";
     const urls: string[] = [];
     const bodies: unknown[] = [];
     globalThis.fetch = (async (input, init) => {
       urls.push(String(input));
       bodies.push(JSON.parse(String(init?.body)));
-      return new Response(JSON.stringify({
-        accessToken: "aoa-oidc-fresh",
-        refreshToken: "rt-oidc-fresh",
-        expiresIn: 3600,
-      }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          accessToken: "aoa-oidc-fresh",
+          refreshToken: "rt-oidc-fresh",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     await saveCredential("kiro", {
       access: "aoa-oidc-old",
@@ -193,12 +294,14 @@ describe("oauth refresh hardening", () => {
 
     await expect(getValidAccessToken("kiro")).resolves.toBe("aoa-oidc-fresh");
     expect(urls).toEqual(["https://oidc.eu-west-1.amazonaws.com/token"]);
-    expect(bodies).toEqual([{
-      grantType: "refresh_token",
-      clientId: "stored-client",
-      clientSecret: "stored-secret",
-      refreshToken: "rt-oidc-old",
-    }]);
+    expect(bodies).toEqual([
+      {
+        grantType: "refresh_token",
+        clientId: "stored-client",
+        clientSecret: "stored-secret",
+        refreshToken: "rt-oidc-old",
+      },
+    ]);
     expect(getCredential("kiro")).toMatchObject({
       access: "aoa-oidc-fresh",
       refresh: "rt-oidc-fresh",
@@ -214,11 +317,19 @@ describe("oauth refresh hardening", () => {
   });
 
   test("failed Kiro refresh does not overwrite the stored account from local CLI", async () => {
-    await saveCredential("kiro", { access: "aoa-old", refresh: "rt-old", expires: Date.now() - 1 });
+    await saveCredential("kiro", {
+      access: "aoa-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+    });
     let calls = 0;
     globalThis.fetch = (async () => {
       calls++;
-      seedKiroCliDb({ access_token: "aoa-recovered", refresh_token: "rt-recovered", expires_at: "2099-01-01T00:00:00Z" });
+      seedKiroCliDb({
+        access_token: "aoa-recovered",
+        refresh_token: "rt-recovered",
+        expires_at: "2099-01-01T00:00:00Z",
+      });
       throw new Error("network down");
     }) as typeof fetch;
 
@@ -238,12 +349,23 @@ describe("oauth refresh hardening", () => {
     });
     let release!: () => void;
     let started!: () => void;
-    const didStart = new Promise<void>(resolve => { started = resolve; });
-    const mayFinish = new Promise<void>(resolve => { release = resolve; });
+    const didStart = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const mayFinish = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     globalThis.fetch = (async () => {
       started();
       await mayFinish;
-      return new Response(JSON.stringify({ accessToken: "late-access", refreshToken: "late-refresh", expiresIn: 3600 }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          accessToken: "late-access",
+          refreshToken: "late-refresh",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     const pending = getValidAccessToken("kiro");
@@ -273,15 +395,21 @@ describe("oauth refresh hardening", () => {
       accountId: "kiro-revoked-account",
     });
     mockRefreshFetch([
-      new Response(JSON.stringify({ error: "invalid_grant", error_description: "do not surface this detail" }), {
-        status: 400,
-        headers: { "content-type": "application/json" },
-      }),
+      new Response(
+        JSON.stringify({
+          error: "invalid_grant",
+          error_description: "do not surface this detail",
+        }),
+        {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        },
+      ),
     ]);
 
     const error = await getValidAccessToken("kiro").then(
       () => undefined,
-      reason => reason,
+      (reason) => reason,
     );
     expect(error).toBeInstanceOf(OAuthLoginRequiredError);
     expect(String(error)).not.toContain("do not surface this detail");
@@ -289,7 +417,8 @@ describe("oauth refresh hardening", () => {
   });
 
   test("same-profile local rotation persists the recovered desktop generation without stale registration", async () => {
-    const profileArn = "arn:aws:codewhisperer:eu-west-1:123456789012:profile/persisted";
+    const profileArn =
+      "arn:aws:codewhisperer:eu-west-1:123456789012:profile/persisted";
     seedKiroCliDb({
       access_token: "aoa-local",
       refresh_token: "rt-local-new",
@@ -313,8 +442,14 @@ describe("oauth refresh hardening", () => {
     const urls: string[] = [];
     globalThis.fetch = (async (input) => {
       urls.push(String(input));
-      if (urls.length === 1) return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
-      return new Response(JSON.stringify({ accessToken: "aoa-recovered", expiresIn: 3600 }), { status: 200 });
+      if (urls.length === 1)
+        return new Response(JSON.stringify({ error: "invalid_grant" }), {
+          status: 400,
+        });
+      return new Response(
+        JSON.stringify({ accessToken: "aoa-recovered", expiresIn: 3600 }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     const access = await getValidAccessToken("kiro");
@@ -334,21 +469,42 @@ describe("oauth refresh hardening", () => {
 
   test("refresh preserves existing credential source metadata", async () => {
     mockRefreshFetch([
-      new Response(JSON.stringify({ accessToken: "aoa-fresh", refreshToken: "rt-fresh", expiresIn: 3600 }), { status: 200 }),
+      new Response(
+        JSON.stringify({
+          accessToken: "aoa-fresh",
+          refreshToken: "rt-fresh",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      ),
     ]);
-    await saveCredential("kiro", { access: "aoa-old", refresh: "rt-old", expires: Date.now() - 1, source: "manual" });
+    await saveCredential("kiro", {
+      access: "aoa-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+      source: "manual",
+    });
 
     await expect(getValidAccessToken("kiro")).resolves.toBe("aoa-fresh");
     expect(getCredential("kiro")?.source).toBe("manual");
   });
 
   test("newer Grok generation is adopted before xAI refresh with zero endpoint calls", async () => {
-    const mock = mockRefreshFetch([new Response("unexpected", { status: 500 })]);
+    const mock = mockRefreshFetch([
+      new Response("unexpected", { status: 500 }),
+    ]);
     await saveCredential("xai", {
-      access: "xai-old", refresh: "rt-old", expires: Date.now() - 1, accountId: "user-1", source: "local-cli",
+      access: "xai-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+      accountId: "user-1",
+      source: "local-cli",
     });
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-new", expires_at: new Date(Date.now() + 3600_000).toISOString(), user_id: "user-1",
+      key: "xai-disk",
+      refresh_token: "rt-new",
+      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      user_id: "user-1",
     });
 
     await expect(getValidAccessToken("xai")).resolves.toBe("xai-disk");
@@ -358,13 +514,22 @@ describe("oauth refresh hardening", () => {
   });
 
   test("newer-expiry Grok access token is adopted when refresh generation is unchanged", async () => {
-    const mock = mockRefreshFetch([new Response("unexpected", { status: 500 })]);
+    const mock = mockRefreshFetch([
+      new Response("unexpected", { status: 500 }),
+    ]);
     await saveCredential("xai", {
-      access: "xai-old", refresh: "rt-same", expires: Date.now() - 1, accountId: "user-1", source: "local-cli",
+      access: "xai-old",
+      refresh: "rt-same",
+      expires: Date.now() - 1,
+      accountId: "user-1",
+      source: "local-cli",
     });
     const diskExpires = Date.now() + 3600_000;
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-same", expires_at: new Date(diskExpires).toISOString(), user_id: "user-1",
+      key: "xai-disk",
+      refresh_token: "rt-same",
+      expires_at: new Date(diskExpires).toISOString(),
+      user_id: "user-1",
     });
 
     await expect(getValidAccessToken("xai")).resolves.toBe("xai-disk");
@@ -374,17 +539,26 @@ describe("oauth refresh hardening", () => {
 
   test("stale Grok generation refreshes once and detaches to OpenCodex ownership", async () => {
     await saveCredential("xai", {
-      access: "xai-old", refresh: "rt-old", expires: Date.now() - 1, accountId: "user-1", source: "local-cli",
+      access: "xai-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+      accountId: "user-1",
+      source: "local-cli",
     });
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-old", expires_at: new Date(Date.now() - 2_000).toISOString(), user_id: "user-1",
+      key: "xai-disk",
+      refresh_token: "rt-old",
+      expires_at: new Date(Date.now() - 2_000).toISOString(),
+      user_id: "user-1",
     });
     const grokPath = join(tmp, ".grok", "auth.json");
     const before = readFileSync(grokPath);
     const mock = mockXaiRefreshFetch();
     const warnings: unknown[][] = [];
     const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => { warnings.push(args); };
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
     try {
       await expect(getValidAccessToken("xai")).resolves.toBe("xai-fresh");
     } finally {
@@ -393,9 +567,11 @@ describe("oauth refresh hardening", () => {
 
     expect(mock.discoveryCount()).toBe(1);
     expect(mock.tokenCount()).toBe(1);
-    expect(warnings).toEqual([[
-      "[oauth:xai] Grok CLI credential was stale; refreshed into OpenCodex ownership. Grok CLI may require login again.",
-    ]]);
+    expect(warnings).toEqual([
+      [
+        "[oauth:xai] Grok CLI credential was stale; refreshed into OpenCodex ownership. Grok CLI may require login again.",
+      ],
+    ]);
     expect(getCredential("xai")?.refresh).toBe("rt-fresh");
     expect(getCredential("xai")?.source).toBe("oauth");
     expect(readFileSync(grokPath)).toEqual(before);
@@ -404,47 +580,75 @@ describe("oauth refresh hardening", () => {
   test("stale different Grok generation with earlier expiry is not adopted", async () => {
     const storedExpiry = Date.now() - 1;
     await saveCredential("xai", {
-      access: "xai-ours", refresh: "rt-ours", expires: storedExpiry, accountId: "user-1", source: "local-cli",
+      access: "xai-ours",
+      refresh: "rt-ours",
+      expires: storedExpiry,
+      accountId: "user-1",
+      source: "local-cli",
     });
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-disk", expires_at: new Date(storedExpiry - 10_000).toISOString(), user_id: "user-1",
+      key: "xai-disk",
+      refresh_token: "rt-disk",
+      expires_at: new Date(storedExpiry - 10_000).toISOString(),
+      user_id: "user-1",
     });
     const mock = mockXaiRefreshFetch();
 
     await expect(getValidAccessToken("xai")).resolves.toBe("xai-fresh");
     expect(mock.discoveryCount()).toBe(1);
     expect(mock.tokenCount()).toBe(1);
-    expect(new URLSearchParams(mock.tokenBodies[0]).get("refresh_token")).toBe("rt-ours");
+    expect(new URLSearchParams(mock.tokenBodies[0]).get("refresh_token")).toBe(
+      "rt-ours",
+    );
     expect(getCredential("xai")?.source).toBe("oauth");
   });
 
   test("mismatched Grok identity is not adopted into a local-cli account", async () => {
     await saveCredential("xai", {
-      access: "xai-ours", refresh: "rt-ours", expires: Date.now() - 1, accountId: "user-1", source: "local-cli",
+      access: "xai-ours",
+      refresh: "rt-ours",
+      expires: Date.now() - 1,
+      accountId: "user-1",
+      source: "local-cli",
     });
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-disk", expires_at: new Date(Date.now() + 3600_000).toISOString(), user_id: "user-2",
+      key: "xai-disk",
+      refresh_token: "rt-disk",
+      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      user_id: "user-2",
     });
     const mock = mockXaiRefreshFetch();
 
     await expect(getValidAccessToken("xai")).resolves.toBe("xai-fresh");
     expect(mock.discoveryCount()).toBe(1);
     expect(mock.tokenCount()).toBe(1);
-    expect(new URLSearchParams(mock.tokenBodies[0]).get("refresh_token")).toBe("rt-ours");
+    expect(new URLSearchParams(mock.tokenBodies[0]).get("refresh_token")).toBe(
+      "rt-ours",
+    );
     expect(getCredential("xai")?.accountId).toBe("user-1");
     expect(getCredential("xai")?.source).toBe("oauth");
   });
 
   test("concurrent xAI local-cli refreshes share reconciliation and one detach exchange", async () => {
     await saveCredential("xai", {
-      access: "xai-old", refresh: "rt-old", expires: Date.now() - 1, accountId: "user-1", source: "local-cli",
+      access: "xai-old",
+      refresh: "rt-old",
+      expires: Date.now() - 1,
+      accountId: "user-1",
+      source: "local-cli",
     });
     seedGrokAuth({
-      key: "xai-disk", refresh_token: "rt-old", expires_at: new Date(Date.now() - 2_000).toISOString(), user_id: "user-1",
+      key: "xai-disk",
+      refresh_token: "rt-old",
+      expires_at: new Date(Date.now() - 2_000).toISOString(),
+      user_id: "user-1",
     });
     const mock = mockXaiRefreshFetch();
 
-    const [a, b] = await Promise.all([getValidAccessToken("xai"), getValidAccessToken("xai")]);
+    const [a, b] = await Promise.all([
+      getValidAccessToken("xai"),
+      getValidAccessToken("xai"),
+    ]);
     expect(a).toBe("xai-fresh");
     expect(b).toBe("xai-fresh");
     expect(mock.discoveryCount()).toBe(1);
@@ -452,74 +656,191 @@ describe("oauth refresh hardening", () => {
     expect(getCredential("xai")?.source).toBe("oauth");
   });
 
+  test("xAI bare revoked refresh errors mark needsReauth", async () => {
+    await saveCredential("xai", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      accountId: "acct",
+    });
+    const id = getAccountSet("xai")!.activeAccountId;
+    await expect(
+      refreshXaiAccountWithLock(
+        "xai",
+        id,
+        {
+          ...OAUTH_PROVIDERS.xai!,
+          refresh: async () => {
+            throw new XaiTokenRequestError(
+              400,
+              "revoked",
+              "xAI token request failed: 400: revoked",
+            );
+          },
+        },
+        getAccountCredential("xai", id)!,
+      ),
+    ).rejects.toBeInstanceOf(OAuthLoginRequiredError);
+    expect(getAccountSet("xai")!.accounts[0]!.needsReauth).toBe(true);
+  });
+
   test("Anthropic transient failures do not mark needsReauth", async () => {
     for (const [index, error] of [
       new AnthropicTokenError("server", 503, undefined),
       new AnthropicTokenError("timeout", undefined, undefined),
     ].entries()) {
-      await saveCredential("anthropic", { access: `old-${index}`, refresh: `rt-old-${index}`, expires: 1, accountId: `acct-${index}` });
+      await saveCredential("anthropic", {
+        access: `old-${index}`,
+        refresh: `rt-old-${index}`,
+        expires: 1,
+        accountId: `acct-${index}`,
+      });
       const id = getAccountSet("anthropic")!.activeAccountId;
-      await expect(refreshAnthropicAccountWithLock("anthropic", id, { ...OAUTH_PROVIDERS.anthropic!, refresh: async () => { throw error; } }, getAccountCredential("anthropic", id)!)).rejects.toBe(error);
-      expect(getAccountSet("anthropic")!.accounts.find(account => account.id === id)!.needsReauth).toBeUndefined();
+      await expect(
+        refreshAnthropicAccountWithLock(
+          "anthropic",
+          id,
+          {
+            ...OAUTH_PROVIDERS.anthropic!,
+            refresh: async () => {
+              throw error;
+            },
+          },
+          getAccountCredential("anthropic", id)!,
+        ),
+      ).rejects.toBe(error);
+      expect(
+        getAccountSet("anthropic")!.accounts.find(
+          (account) => account.id === id,
+        )!.needsReauth,
+      ).toBeUndefined();
     }
   });
 
   test("Anthropic confirmed invalid_grant marks needsReauth", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-old", expires: 1, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      accountId: "acct",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const credential = getAccountCredential("anthropic", id)!;
-    await expect(refreshAnthropicAccountWithLock("anthropic", id, { ...OAUTH_PROVIDERS.anthropic!, refresh: async () => { throw new AnthropicTokenError("bad grant", 400, "invalid_grant"); } }, credential)).rejects.toBeInstanceOf(OAuthLoginRequiredError);
+    await expect(
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        {
+          ...OAUTH_PROVIDERS.anthropic!,
+          refresh: async () => {
+            throw new AnthropicTokenError("bad grant", 400, "invalid_grant");
+          },
+        },
+        credential,
+      ),
+    ).rejects.toBeInstanceOf(OAuthLoginRequiredError);
     expect(getAccountSet("anthropic")!.accounts[0]!.needsReauth).toBe(true);
   });
 
   test("Anthropic never replays an outstanding oauth-source generation across re-entry", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-consumed", expires: 1, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-consumed",
+      expires: 1,
+      accountId: "acct",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const credential = getAccountCredential("anthropic", id)!;
-    writeOAuthRefreshIntent("anthropic", id, credentialGeneration(credential), Date.now() - 120_001);
+    writeOAuthRefreshIntent(
+      "anthropic",
+      id,
+      credentialGeneration(credential),
+      Date.now() - 120_001,
+    );
     let refreshCalls = 0;
 
-    const attempt = () => refreshAnthropicAccountWithLock("anthropic", id, {
-      ...OAUTH_PROVIDERS.anthropic!,
-      refresh: async () => { refreshCalls++; throw new Error("must not replay"); },
-    }, credential);
+    const attempt = () =>
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        {
+          ...OAUTH_PROVIDERS.anthropic!,
+          refresh: async () => {
+            refreshCalls++;
+            throw new Error("must not replay");
+          },
+        },
+        credential,
+      );
 
     await expect(attempt()).rejects.toBeInstanceOf(OAuthLoginRequiredError);
     await expect(attempt()).rejects.toBeInstanceOf(OAuthLoginRequiredError);
 
     expect(refreshCalls).toBe(0);
     expect(getAccountSet("anthropic")!.accounts[0]!.needsReauth).toBe(true);
-    expect(readOAuthRefreshIntent("anthropic", id)?.generation).toBe(credentialGeneration(credential));
+    expect(readOAuthRefreshIntent("anthropic", id)?.generation).toBe(
+      credentialGeneration(credential),
+    );
   });
 
   test("Anthropic treats a corrupt durable intent as outstanding and never refreshes", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-consumed", expires: 1, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-consumed",
+      expires: 1,
+      accountId: "acct",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const credential = getAccountCredential("anthropic", id)!;
     writeFileSync(getAuthRefreshIntentPath("anthropic", id), "not-json");
     let refreshCalls = 0;
 
-    await expect(refreshAnthropicAccountWithLock("anthropic", id, {
-      ...OAUTH_PROVIDERS.anthropic!,
-      refresh: async () => { refreshCalls++; throw new Error("must not replay"); },
-    }, credential)).rejects.toBeInstanceOf(OAuthLoginRequiredError);
+    await expect(
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        {
+          ...OAUTH_PROVIDERS.anthropic!,
+          refresh: async () => {
+            refreshCalls++;
+            throw new Error("must not replay");
+          },
+        },
+        credential,
+      ),
+    ).rejects.toBeInstanceOf(OAuthLoginRequiredError);
 
     expect(refreshCalls).toBe(0);
     expect(readOAuthRefreshIntent("anthropic", id)?.uncertain).toBe(true);
   });
 
   test("Anthropic outstanding intent adopts a newer Claude credential without replay", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-consumed", expires: 1, source: "local-cli" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-consumed",
+      expires: 1,
+      source: "local-cli",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const credential = getAccountCredential("anthropic", id)!;
     writeOAuthRefreshIntent("anthropic", id, credentialGeneration(credential));
     seedClaudeCredentials("disk", "rt-new", Date.now() + 3600_000);
     let refreshCalls = 0;
 
-    await expect(refreshAnthropicAccountWithLock("anthropic", id, {
-      ...OAUTH_PROVIDERS.anthropic!,
-      refresh: async () => { refreshCalls++; throw new Error("must not replay"); },
-    }, credential)).resolves.toBe("disk");
+    await expect(
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        {
+          ...OAUTH_PROVIDERS.anthropic!,
+          refresh: async () => {
+            refreshCalls++;
+            throw new Error("must not replay");
+          },
+        },
+        credential,
+      ),
+    ).resolves.toBe("disk");
 
     expect(refreshCalls).toBe(0);
     expect(getAccountCredential("anthropic", id)?.refresh).toBe("rt-new");
@@ -527,7 +848,12 @@ describe("oauth refresh hardening", () => {
   });
 
   test("Anthropic successful refresh clears its intent and the new generation can refresh", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-old", expires: 1, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      accountId: "acct",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const calls: string[] = [];
     const def = {
@@ -536,13 +862,31 @@ describe("oauth refresh hardening", () => {
         calls.push(refresh);
         return calls.length === 1
           ? { access: "fresh-1", refresh: "rt-new-1", expires: 1 }
-          : { access: "fresh-2", refresh: "rt-new-2", expires: Date.now() + 3600_000 };
+          : {
+              access: "fresh-2",
+              refresh: "rt-new-2",
+              expires: Date.now() + 3600_000,
+            };
       },
     };
 
-    await expect(refreshAnthropicAccountWithLock("anthropic", id, def, getAccountCredential("anthropic", id)!)).resolves.toBe("fresh-1");
+    await expect(
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        def,
+        getAccountCredential("anthropic", id)!,
+      ),
+    ).resolves.toBe("fresh-1");
     expect(readOAuthRefreshIntent("anthropic", id)).toBeUndefined();
-    await expect(refreshAnthropicAccountWithLock("anthropic", id, def, getAccountCredential("anthropic", id)!)).resolves.toBe("fresh-2");
+    await expect(
+      refreshAnthropicAccountWithLock(
+        "anthropic",
+        id,
+        def,
+        getAccountCredential("anthropic", id)!,
+      ),
+    ).resolves.toBe("fresh-2");
 
     expect(calls).toEqual(["rt-old", "rt-new-1"]);
     expect(getAccountCredential("anthropic", id)?.refresh).toBe("rt-new-2");
@@ -550,41 +894,83 @@ describe("oauth refresh hardening", () => {
   });
 
   test("Anthropic late terminal failure does not mark a superseding generation", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-old", expires: 1, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      accountId: "acct",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     const credential = getAccountCredential("anthropic", id)!;
     let reject!: () => void;
     let started!: () => void;
-    const began = new Promise<void>(resolve => { started = resolve; });
-    const pending = refreshAnthropicAccountWithLock("anthropic", id, {
-      ...OAUTH_PROVIDERS.anthropic!,
-      refresh: () => new Promise((_, rejectPromise) => { reject = () => rejectPromise(new AnthropicTokenError("late", 400, "invalid_grant")); started(); }),
-    }, credential);
+    const began = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const pending = refreshAnthropicAccountWithLock(
+      "anthropic",
+      id,
+      {
+        ...OAUTH_PROVIDERS.anthropic!,
+        refresh: () =>
+          new Promise((_, rejectPromise) => {
+            reject = () =>
+              rejectPromise(
+                new AnthropicTokenError("late", 400, "invalid_grant"),
+              );
+            started();
+          }),
+      },
+      credential,
+    );
     await began;
-    await saveCredential("anthropic", { access: "new", refresh: "rt-new", expires: Date.now() + 3600_000, accountId: "acct" });
+    await saveCredential("anthropic", {
+      access: "new",
+      refresh: "rt-new",
+      expires: Date.now() + 3600_000,
+      accountId: "acct",
+    });
     reject();
     await expect(pending).rejects.toBeInstanceOf(OAuthLoginRequiredError);
     expect(getCredential("anthropic")?.access).toBe("new");
-    expect(getAccountSet("anthropic")!.accounts[0]!.needsReauth).toBeUndefined();
+    expect(
+      getAccountSet("anthropic")!.accounts[0]!.needsReauth,
+    ).toBeUndefined();
   });
 
   test("Anthropic adopts a newer Claude Code generation without refreshing", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-old", expires: 1, source: "local-cli" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      source: "local-cli",
+    });
     seedClaudeCredentials("disk", "rt-new", Date.now() + 3600_000);
-    const mock = mockRefreshFetch([new Response("unexpected", { status: 500 })]);
+    const mock = mockRefreshFetch([
+      new Response("unexpected", { status: 500 }),
+    ]);
     await expect(getValidAccessToken("anthropic")).resolves.toBe("disk");
     expect(mock.count()).toBe(0);
     expect(getCredential("anthropic")?.refresh).toBe("rt-new");
   });
 
   test("marked Anthropic local-cli account lazily recovers only from a newer disk generation", async () => {
-    await saveCredential("anthropic", { access: "old", refresh: "rt-old", expires: 1, source: "local-cli" });
+    await saveCredential("anthropic", {
+      access: "old",
+      refresh: "rt-old",
+      expires: 1,
+      source: "local-cli",
+    });
     const id = getAccountSet("anthropic")!.activeAccountId;
     await markAccountNeedsReauth("anthropic", id, true);
     seedClaudeCredentials("same", "rt-old", 1);
-    await expect(getValidAccessToken("anthropic")).rejects.toBeInstanceOf(OAuthLoginRequiredError);
+    await expect(getValidAccessToken("anthropic")).rejects.toBeInstanceOf(
+      OAuthLoginRequiredError,
+    );
     seedClaudeCredentials("recovered", "rt-new", Date.now() + 3600_000);
     await expect(getValidAccessToken("anthropic")).resolves.toBe("recovered");
-    expect(getAccountSet("anthropic")!.accounts[0]!.needsReauth).toBeUndefined();
+    expect(
+      getAccountSet("anthropic")!.accounts[0]!.needsReauth,
+    ).toBeUndefined();
   });
 });
