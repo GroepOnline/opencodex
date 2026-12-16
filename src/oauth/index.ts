@@ -1224,8 +1224,11 @@ export async function runLogin(
           provider,
         );
         if (lateCollision) {
+          const persistenceOutcome = shouldRollbackKiroAccounts
+            ? `Any login-owned account write for "${provider}" will be rolled back`
+            : `The credential for "${provider}" was saved`;
           throw new Error(
-            `${lateCollision}. The credential for "${provider}" was saved, but the provider entry was not written. ` +
+            `${lateCollision}. ${persistenceOutcome}, but the provider entry was not written. ` +
               "Rename the account selector, then re-run the login.",
           );
         }

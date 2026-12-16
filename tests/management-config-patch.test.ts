@@ -706,33 +706,48 @@ describe("PATCH /api/config", () => {
     const firstValidation = new Promise<void>((resolve) => {
       releaseFirstValidation = resolve;
     });
-    let first = true;
-    let enteredFirstValidation = false;
+    let validationCount = 0;
+    const validationEvents: string[] = [];
     resolvedSpy.mockImplementation(async () => {
-      if (!first) return null;
-      first = false;
-      enteredFirstValidation = true;
-      await firstValidation;
+      validationCount += 1;
+      const validation = validationCount;
+      validationEvents.push(`validation-${validation}:start`);
+      if (validation === 1) await firstValidation;
+      validationEvents.push(`validation-${validation}:end`);
       return null;
     });
 
     const providerPatch = patchProvider(cfg, "primary", {
       note: "provider-note",
     });
-    for (let index = 0; index < 10 && !enteredFirstValidation; index += 1) {
+    for (
+      let index = 0;
+      index < 10 && !validationEvents.includes("validation-1:start");
+      index += 1
+    ) {
       await Promise.resolve();
     }
-    expect(enteredFirstValidation).toBe(true);
+    expect(validationEvents).toEqual(["validation-1:start"]);
 
     const configPatch = patchConfig(cfg, {
       providers: { primary: { defaultModel: "model-config-patch" } },
     });
+    for (let index = 0; index < 10; index += 1) {
+      await Promise.resolve();
+    }
+    expect(validationEvents).toEqual(["validation-1:start"]);
     releaseFirstValidation();
     const [providerRes, configRes] = await Promise.all([
       providerPatch,
       configPatch,
     ]);
 
+    expect(validationEvents).toEqual([
+      "validation-1:start",
+      "validation-1:end",
+      "validation-2:start",
+      "validation-2:end",
+    ]);
     expect(providerRes.status).toBe(200);
     expect(configRes.status).toBe(200);
     expect(cfg.providers.primary?.note).toBe("provider-note");

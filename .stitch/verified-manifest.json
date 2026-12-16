@@ -2,10 +2,16 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "d9a8a2705fb6c5b461326bc1e77033bf9eeefd1b",
-  "treeSha": "4fc0c34352b2b5d0e60bc494e1223d0646120dae",
+  "baseSha": "0f9ca53bc3c8815594435f895dbc8b4b73e062da",
+  "headSha": "4106aaf22fc962a5b768205c5fbd3d975c2877f5",
+  "treeSha": "382131cbf9bdb195dc1a95ecd5d2936f4c5b1582",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/contributing.md",
+      "status": "modified",
+      "sha256": "a677df9bbec6df5670da5c5e0a6761438654ea8a134efc9a6a25cc0fe8aebcd2",
+      "sizeBytes": 12634
+    },
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
       "status": "modified",
@@ -49,10 +55,34 @@
       "sizeBytes": 9505
     },
     {
+      "path": "MAINTAINERS.md",
+      "status": "modified",
+      "sha256": "2d1bdb51f24fd5fa577133bca265cb7378feb093902783691a893d771ddead7b",
+      "sizeBytes": 8691
+    },
+    {
+      "path": "src/adapters/cursor/live-smoke-gate.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/adapters/kiro-tool-fallback.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/codex/account-namespaces.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
       "path": "src/codex/auth-api.ts",
       "status": "modified",
-      "sha256": "0a8b1b9626101f37ad8fc9e3ea5ace993a2d86fe00330791678f6890e3485445",
-      "sizeBytes": 65878
+      "sha256": "d6faf1e4fdddb313c7b26ab3231e34a9c898febb1f4eb725187fc12834eb38f8",
+      "sizeBytes": 65873
     },
     {
       "path": "src/codex/auth-collision.ts",
@@ -69,8 +99,8 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "a880a203057ca6c31bc88aad64977b38c7c14e6b12b6c16d12fb7a405ca05f76",
-      "sizeBytes": 58656
+      "sha256": "cbb1d2965a32a8584bc03fd7f0d71734b4f76aa163abdf3c970a967bc3cb653d",
+      "sizeBytes": 58843
     },
     {
       "path": "src/oauth/kiro-login-lock.ts",
@@ -95,6 +125,24 @@
       "status": "modified",
       "sha256": "22918caf258e7fb8b8309216ad7c09fa110934df57ba9ba148e48de1cb8c267a",
       "sizeBytes": 3958
+    },
+    {
+      "path": "src/plugins/index.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/providers/free-directory.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/providers/registry.ts",
+      "status": "modified",
+      "sha256": "9b4368dba901dcc360a3dfecc412c8f19af3d45853d07319a39e2c5d389e8205",
+      "sizeBytes": 95033
     },
     {
       "path": "src/server/management-api.ts",
@@ -127,6 +175,12 @@
       "sizeBytes": 3094
     },
     {
+      "path": "tests/codex-account-namespaces.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
       "path": "tests/codex-auth-api.test.ts",
       "status": "modified",
       "sha256": "e331d5e15fecdfb5b101fbe9ac18db5a9da584f16ee614b46e19f8837dad3cb8",
@@ -139,6 +193,24 @@
       "sizeBytes": 5548
     },
     {
+      "path": "tests/cursor-live-smoke-gate.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/empero-free-directory.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/free-directory-provider-endpoints.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
       "path": "tests/kiro-forced-login-rollback.test.ts",
       "status": "added",
       "sha256": "aa54cb6dfc42daea6f3eca176ace8b515c9fb96760c154ec06ff8beab7de5fbd",
@@ -147,8 +219,8 @@
     {
       "path": "tests/management-config-patch.test.ts",
       "status": "added",
-      "sha256": "578ab4ffa6cfd16f97248f9ae228065ed95f5b0e11eb1fdba4fc72593605a95c",
-      "sizeBytes": 33391
+      "sha256": "ba50dd4621a642fa8a91adf55d443d27fbb9ad2e1861115f754fc12b6d557f5f",
+      "sizeBytes": 33896
     },
     {
       "path": "tests/oauth-public-surface.test.ts",
@@ -159,8 +231,8 @@
     {
       "path": "tests/oauth-reauth-bind.test.ts",
       "status": "modified",
-      "sha256": "e3f9dd775aefcb5434057239a739f5a752a3719b712a34c979c5a73e9a3df25d",
-      "sizeBytes": 17617
+      "sha256": "c757939720595311ebbf98132fbf99e4a435ab0688fdd83c54d34e5cb37ac5e6",
+      "sizeBytes": 19322
     },
     {
       "path": "tests/oauth-refresh-terminal-lock.test.ts",
@@ -171,14 +243,38 @@
     {
       "path": "tests/oauth-refresh.test.ts",
       "status": "modified",
-      "sha256": "83dfeb40f9bfbd46885c245e8782796b344e24be45741b7cfc66e406eb1f828c",
-      "sizeBytes": 30418
+      "sha256": "49d76ad492c4c752cd17fb9b83edd7e4651ea74f4e02352f71dcde8385a8d759",
+      "sizeBytes": 30415
     },
     {
       "path": "tests/oauth-store-rollback.test.ts",
       "status": "modified",
       "sha256": "8151c8de0b85f049997c7bb40d71749c68ed6ffcbcea9da1844b2758c0e000f9",
       "sizeBytes": 22737
+    },
+    {
+      "path": "tests/plugins.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/provider-registry-parity.test.ts",
+      "status": "modified",
+      "sha256": "d01ad106266f7318deb7df2384390f2c19d7e5513e55340e74eae6bb688358a6",
+      "sizeBytes": 47794
+    },
+    {
+      "path": "tests/src-module-reachability.test.ts",
+      "status": "added",
+      "sha256": "689a75c15283094beb5746734904d7dec63b366b14ca34851ab8ff903e8a0068",
+      "sizeBytes": 13031
+    },
+    {
+      "path": "tests/zhipu-bigmodel-provider.test.ts",
+      "status": "modified",
+      "sha256": "72722f7c757410e4a30eabc5e7f9347b90fc25eecebf0b74de33811efacad26c",
+      "sizeBytes": 4764
     }
   ],
   "proofArtifacts": [

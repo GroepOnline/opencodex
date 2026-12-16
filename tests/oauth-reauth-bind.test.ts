@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { saveConfig } from "../src/config";
 import { OAUTH_PROVIDERS, runLogin } from "../src/oauth";
 import {
-  createOAuthLoginTransactionLock,
   getAccountCredential,
   getAccountSet,
   saveCredential,
@@ -388,7 +388,9 @@ describe("OAuth account-scoped reauth", () => {
           rollbackNewAccountWrite: async () => {
             events.push("first:rollback");
           },
-          settleKiroLoginTransaction: () => {},
+          settleKiroLoginTransaction: () => {
+            // Keep settlement inert; this test exercises the config-write rollback boundary.
+          },
         },
       );
       const firstOutcome = first.then(
@@ -406,7 +408,9 @@ describe("OAuth account-scoped reauth", () => {
             events.push("second:save");
             return { ...ownership, loginWriteToken: "second-login-token" };
           },
-          settleKiroLoginTransaction: () => {},
+          settleKiroLoginTransaction: () => {
+            // Keep settlement inert; this test exercises the config-write rollback boundary.
+          },
         },
       );
       await Bun.sleep(25);
@@ -456,6 +460,54 @@ describe("OAuth account-scoped reauth", () => {
     expect(savedCredential?.source).toBe("oauth");
     expect(settledCredential).toBe(rawCredential);
     expect(settledPersisted).toBe(true);
+  });
+
+  test("forced Kiro late collision error reflects the account rollback", async () => {
+    saveConfig(config());
+    const original = OAUTH_PROVIDERS.kiro.login;
+    OAUTH_PROVIDERS.kiro.login = async () => ({
+      access: "collision-access",
+      refresh: "collision-refresh",
+      expires: Date.now() + 60_000,
+      accountId:
+        "arn:aws:codewhisperer:us-east-1:123456789012:profile/collision",
+      email: "collision@example.test",
+      source: "local-cli",
+    });
+    try {
+      await expect(
+        runLogin(
+          "kiro",
+          {} as OAuthController,
+          { forceLogin: true },
+          {
+            saveCredential: async (provider, credential, writeOpts) => {
+              const written = await saveCredential(
+                provider,
+                credential,
+                writeOpts,
+              );
+              const changed = config();
+              changed.codexAccountNamespaces = {
+                KIRO: "side-account-id",
+                retained: "retained-account-id",
+              };
+              saveConfig(changed);
+              return written;
+            },
+          },
+        ),
+      ).rejects.toThrow(
+        /login-owned account write for "kiro" will be rolled back/,
+      );
+    } finally {
+      OAUTH_PROVIDERS.kiro.login = original;
+    }
+    expect(
+      (getAccountSet("kiro")?.accounts ?? []).some(
+        (account) => account.credential.access === "collision-access",
+      ),
+    ).toBe(false);
   });
 
   test("forced Kiro account write is not rolled back after success settlement starts", async () => {

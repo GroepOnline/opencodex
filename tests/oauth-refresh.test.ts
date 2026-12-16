@@ -180,7 +180,7 @@ function mockXaiRefreshFetch(access = "xai-fresh", refresh = "rt-fresh") {
   };
 }
 
-function mockRefreshFetch(responses: Array<Response | Error>): {
+function mockRefreshFetch(responses: (Response | Error)[]): {
   count: () => number;
 } {
   let calls = 0;

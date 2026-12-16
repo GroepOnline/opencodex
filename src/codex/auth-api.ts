@@ -822,10 +822,10 @@ function selectFallbackAfterPause(
 interface PauseExhaustedAssessment {
   mainAttempted: boolean;
   mainResult: MainAccountInfoFetchResult;
-  poolResults: Array<{
+  poolResults: {
     account: CodexAccount;
     quotaResult: PoolQuotaResult | null;
-  }>;
+  }[];
 }
 
 async function assessPauseExhaustedCodexAccounts(
