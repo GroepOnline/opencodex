@@ -3,9 +3,15 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "c4e3647ed7418ff3d5d610dc4385f341d1526ed1",
-  "treeSha": "760743ade4cb753bc5ba9fc813c04c1465db27ad",
+  "headSha": "a214e4ba9f84f8436bf329916c94c280578325fc",
+  "treeSha": "fadaa2a6d43db95c2fa112ded60d4ad6e5c207b6",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/contributing.md",
+      "status": "modified",
+      "sha256": "a677df9bbec6df5670da5c5e0a6761438654ea8a134efc9a6a25cc0fe8aebcd2",
+      "sizeBytes": 12634
+    },
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
       "status": "modified",
@@ -91,6 +97,30 @@
       "sizeBytes": 51956
     },
     {
+      "path": "MAINTAINERS.md",
+      "status": "modified",
+      "sha256": "2d1bdb51f24fd5fa577133bca265cb7378feb093902783691a893d771ddead7b",
+      "sizeBytes": 8691
+    },
+    {
+      "path": "src/adapters/cursor/live-smoke-gate.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/adapters/kiro-tool-fallback.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/codex/account-namespaces.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
       "path": "src/oauth/anthropic.ts",
       "status": "modified",
       "sha256": "c0e7a5332f550d30489215da776e1d888facee4d3f2f9232767dfdc007e9d341",
@@ -109,6 +139,24 @@
       "sizeBytes": 39523
     },
     {
+      "path": "src/plugins/index.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/providers/free-directory.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "src/providers/registry.ts",
+      "status": "modified",
+      "sha256": "9b4368dba901dcc360a3dfecc412c8f19af3d45853d07319a39e2c5d389e8205",
+      "sizeBytes": 95033
+    },
+    {
       "path": "src/server/management/oauth-account-routes.ts",
       "status": "modified",
       "sha256": "4e5bf87e49dc0010e918064053cab7725f9015e66ab4d33050ad5f67647a17df",
@@ -119,6 +167,30 @@
       "status": "modified",
       "sha256": "fbeecfe4776b8b953a6612bad045300e515e1ec8d340fec145a7d1073f08ff57",
       "sizeBytes": 32098
+    },
+    {
+      "path": "tests/codex-account-namespaces.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/cursor-live-smoke-gate.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/empero-free-directory.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/free-directory-provider-endpoints.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
       "path": "tests/oauth-public-surface.test.ts",
@@ -133,10 +205,34 @@
       "sizeBytes": 5178
     },
     {
+      "path": "tests/plugins.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "tests/provider-registry-parity.test.ts",
+      "status": "modified",
+      "sha256": "d01ad106266f7318deb7df2384390f2c19d7e5513e55340e74eae6bb688358a6",
+      "sizeBytes": 47794
+    },
+    {
       "path": "tests/provider-workspace-auth.test.ts",
       "status": "modified",
       "sha256": "1dc363b7fbe108d9d7e277c9fd5875a6306b9e198b1c6e7f8011e0e3288585a4",
       "sizeBytes": 12692
+    },
+    {
+      "path": "tests/src-module-reachability.test.ts",
+      "status": "added",
+      "sha256": "689a75c15283094beb5746734904d7dec63b366b14ca34851ab8ff903e8a0068",
+      "sizeBytes": 13031
+    },
+    {
+      "path": "tests/zhipu-bigmodel-provider.test.ts",
+      "status": "modified",
+      "sha256": "72722f7c757410e4a30eabc5e7f9347b90fc25eecebf0b74de33811efacad26c",
+      "sizeBytes": 4764
     }
   ],
   "proofArtifacts": [
