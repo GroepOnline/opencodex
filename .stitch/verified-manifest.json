@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "9973ef8ad872851c732ef5700ee325418f910ed3",
-  "treeSha": "9ca96c2599a1eda93bbf845b2a4b025f76e6036d",
+  "headSha": "30de4ca46d1ff5f0d6d5045713ba2bee08c0a22d",
+  "treeSha": "9e6b3eae67c2f07337917e9bc83ce6da7421f6fc",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -33,8 +33,8 @@
     {
       "path": "gui/src/hooks/useJsonConfigEditor.ts",
       "status": "modified",
-      "sha256": "1042aedf7f36537b1a45067332150479e4fe05dbd3e2f1194e3475ec40afdec3",
-      "sizeBytes": 6018
+      "sha256": "7df9d0c32af55e6f8ba842146f1a74b18a442da668b339fe5ef37692b7bb267e",
+      "sizeBytes": 6055
     },
     {
       "path": "gui/src/i18n/en.ts",
@@ -57,14 +57,14 @@
     {
       "path": "gui/tests/use-json-config-editor.test.tsx",
       "status": "added",
-      "sha256": "51cff27c35eb58a9828a992acc2561e8db14c18918cc7132aeff7163dd6c324c",
-      "sizeBytes": 9576
+      "sha256": "677bde6dbcb663cffdc463fac14b965bb4d73d662adc7651ae0030d988c21e8f",
+      "sizeBytes": 11148
     },
     {
       "path": "src/codex/auth-api.ts",
       "status": "modified",
-      "sha256": "207a66676f5d93dc871f50ac837eacda7528b5caf91cf779a986b3b2758dcf82",
-      "sizeBytes": 67793
+      "sha256": "f384ae3c039c0202015e3cd58be155561dce204f5c9936549fceb61b64fec503",
+      "sizeBytes": 68077
     },
     {
       "path": "src/codex/auth-collision.ts",
@@ -81,8 +81,8 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "0c727ef5b002da6b233b8be140200a38dddb7e727b72b0e4f3e9907706574150",
-      "sizeBytes": 59783
+      "sha256": "a98748580512b6012269c262c3ecea04701e4db692b7131da02b2c1fb2fed24c",
+      "sizeBytes": 60072
     },
     {
       "path": "src/oauth/kiro-login-lock.ts",
@@ -99,8 +99,8 @@
     {
       "path": "src/oauth/store.ts",
       "status": "modified",
-      "sha256": "c25be9cae9d899fd1dfd8fe377b4f899ce386098ad55207a759b0bef6d2ae4b8",
-      "sizeBytes": 52229
+      "sha256": "b8b332693775613ce4bbf6ad304a3fb501f7127575b5bdf6c1cf1ccf944c8e49",
+      "sizeBytes": 52826
     },
     {
       "path": "src/oauth/types.ts",
@@ -147,8 +147,8 @@
     {
       "path": "tests/codex-auth-api.test.ts",
       "status": "modified",
-      "sha256": "43945e09578a0f66d2adffbb43192b919d99477e490eb06789bfe59c8a18a70e",
-      "sizeBytes": 124917
+      "sha256": "efa571f9440eeaf8de3cbd29d11239208bb2d5c9f4b1fdc6375f07bfcdfec7f6",
+      "sizeBytes": 125528
     },
     {
       "path": "tests/codex-auth-collision.test.ts",
@@ -177,14 +177,14 @@
     {
       "path": "tests/oauth-reauth-bind.test.ts",
       "status": "modified",
-      "sha256": "3d09936b9a59f6267a562193ddb0bd514556db6e73658375c4b952f3c892cf9e",
-      "sizeBytes": 21300
+      "sha256": "c942c7f480d3fe3c8d5c494ae8939e656eae4d81dfe642898a587a528555c9ad",
+      "sizeBytes": 21378
     },
     {
       "path": "tests/oauth-refresh-terminal-lock.test.ts",
       "status": "added",
-      "sha256": "dedd89d2eeef80d9d8c814516105e7bd24a47cb18806c1071b5113144f8e4dfc",
-      "sizeBytes": 4079
+      "sha256": "dc401dc89e7377ae86d023384308985d0353e3a2b3df745084d1e13134efa35d",
+      "sizeBytes": 5136
     },
     {
       "path": "tests/oauth-refresh.test.ts",
@@ -195,8 +195,8 @@
     {
       "path": "tests/oauth-store-rollback.test.ts",
       "status": "modified",
-      "sha256": "8151c8de0b85f049997c7bb40d71749c68ed6ffcbcea9da1844b2758c0e000f9",
-      "sizeBytes": 22737
+      "sha256": "97b99a99f7e5b1ef646d10a5566fab3069c1dc1dc8d1e9080b0988cf869d7220",
+      "sizeBytes": 23429
     }
   ],
   "proofArtifacts": [

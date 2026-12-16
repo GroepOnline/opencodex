@@ -68,6 +68,36 @@ describe("generic OAuth terminal refresh fencing", () => {
     ).toBeUndefined();
   });
 
+  test("ordinary prose containing revoked as a word is not terminal", async () => {
+    const accountId = await seedExpiredKimi();
+    OAUTH_PROVIDERS.kimi!.refresh = async () => {
+      throw new Error("session was revoked by administrator");
+    };
+
+    await expect(
+      getValidAccessTokenForAccount("kimi", accountId),
+    ).rejects.toThrow("session was revoked by administrator");
+    expect(
+      getAccountSet("kimi")!.accounts.find((a) => a.id === accountId)!
+        .needsReauth,
+    ).toBeUndefined();
+  });
+
+  test("prose after an error assignment is not a bare revoked machine code", async () => {
+    const accountId = await seedExpiredKimi();
+    OAUTH_PROVIDERS.kimi!.refresh = async () => {
+      throw new Error("error=revoked by administrator policy");
+    };
+
+    await expect(
+      getValidAccessTokenForAccount("kimi", accountId),
+    ).rejects.toThrow("error=revoked by administrator policy");
+    expect(
+      getAccountSet("kimi")!.accounts.find((a) => a.id === accountId)!
+        .needsReauth,
+    ).toBeUndefined();
+  });
+
   test("bare machine-code revoked is terminal without matching prose", async () => {
     const accountId = await seedExpiredKimi();
     OAUTH_PROVIDERS.kimi!.refresh = async () => {

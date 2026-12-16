@@ -686,6 +686,22 @@ describe("codex-auth API", () => {
     expect(resp!.status).toBe(400);
   });
 
+  test("POST /api/codex-auth/accounts rejects non-string credential fields", async () => {
+    enableManualImport();
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ accessToken: 42 })),
+    });
+    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+
+    expect(resp!.status).toBe(400);
+    await expect(resp!.json()).resolves.toEqual({
+      error: "Credential fields must be strings",
+    });
+    expect(getCodexAccountCredential("manual-test")).toBeNull();
+  });
+
   test("POST /api/codex-auth/accounts rejects oversized input when manual import is explicitly enabled", async () => {
     enableManualImport();
     const req = new Request("http://localhost/api/codex-auth/accounts", {
@@ -3274,7 +3290,6 @@ describe("codex-auth API", () => {
       requestBody: { id: "oauth-serialization-failure" },
       oauthAccountId: "acct-oauth-serialization-failure",
       email: "oauth-serialization-failure@example.test",
-      onWarmup: () => {},
     });
 
     expect(result.startStatus).toBe(200);

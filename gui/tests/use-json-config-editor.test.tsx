@@ -289,6 +289,57 @@ test("save can use the config-initialized baseline before the editor is opened",
   }
 });
 
+test("discard during an in-flight save does not report concurrent edits", async () => {
+  const initial = providerConfig({
+    primary: {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+    },
+  });
+  initial.configRevision = "rev-1";
+  const { root, getEditor, notify } = await renderHarness(initial);
+  try {
+    await act(async () => {
+      getEditor().openJsonEditor();
+    });
+    const submitted = structuredClone(initial);
+    submitted.providers.primary.note = "submitted edit";
+    await act(async () => {
+      getEditor().setDraft(JSON.stringify(submitted, null, 2));
+    });
+
+    let finishFetch!: (response: Response) => void;
+    const fetchGate = new Promise<Response>((resolve) => {
+      finishFetch = resolve;
+    });
+    globalThis.fetch = (async () => await fetchGate) as typeof fetch;
+
+    let savePromise!: Promise<boolean>;
+    await act(async () => {
+      savePromise = getEditor().saveConfig();
+    });
+    await act(async () => {
+      getEditor().discardJsonEditor();
+    });
+    const updated = structuredClone(submitted);
+    updated.configRevision = "rev-2";
+    let saved: boolean | undefined;
+    await act(async () => {
+      finishFetch(Response.json(updated));
+      saved = await savePromise;
+    });
+
+    expect(saved).toBe(true);
+    expect(getEditor().jsonEditorOpen).toBe(false);
+    expect(notify).toHaveBeenCalledWith("prov.saved", true);
+    expect(notify).not.toHaveBeenCalledWith("prov.savedConcurrentEdits", true);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
+
 test("successful save preserves edits typed while the PATCH is in flight", async () => {
   const initial = providerConfig({
     primary: {

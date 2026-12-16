@@ -484,8 +484,8 @@ function hasBareRevokedMachineCode(msg: string): boolean {
   // RFC aliases. Treat only structured/code positions as terminal; ordinary
   // prose such as "expired or revoked." must not mark a grant dead.
   return (
-    /(?:^|[\s:(,])revoked(?:$|[\s:),])/.test(msg) ||
-    /error\s*=\s*revoked(?:\s|$)/.test(msg) ||
+    /(?:^|[:=(,]\s*)revoked(?:$|\s*[:),])/.test(msg) ||
+    /error\s*=\s*revoked(?:$|[,;&)\]])/.test(msg) ||
     /"error"\s*:\s*"revoked"/.test(msg)
   );
 }
@@ -1251,7 +1251,14 @@ export async function runLogin(
       });
     }
     successSettlementStarted = true;
-    settleKiroTransaction(rawCred, true);
+    try {
+      settleKiroTransaction(rawCred, true);
+    } catch (settlementError) {
+      throw new Error(
+        "Kiro login persistence succeeded, but cleanup of the CLI recovery transaction failed. Remove the stale Kiro recovery data before another forced login.",
+        { cause: settlementError },
+      );
+    }
   } catch (error) {
     const errors: unknown[] = [error];
     let rollbackFailed = false;

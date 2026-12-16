@@ -117,7 +117,8 @@ export function useJsonConfigEditor(deps: {
       const nextBaseline = isPlainJsonObject(updatedConfig)
         ? updatedConfig
         : parsed;
-      const hasConcurrentEdits = draftRef.current !== submittedDraft;
+      const hasConcurrentEdits =
+        jsonEditorOpenRef.current && draftRef.current !== submittedDraft;
       notify(
         t(hasConcurrentEdits ? "prov.savedConcurrentEdits" : "prov.saved"),
         true,

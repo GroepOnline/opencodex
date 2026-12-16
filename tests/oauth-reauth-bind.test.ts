@@ -605,7 +605,9 @@ describe("OAuth account-scoped reauth", () => {
             },
           },
         ),
-      ).rejects.toThrow("recovery cleanup failed");
+      ).rejects.toThrow(
+        "Kiro login persistence succeeded, but cleanup of the CLI recovery transaction failed",
+      );
     } finally {
       OAUTH_PROVIDERS.kiro.login = original;
     }

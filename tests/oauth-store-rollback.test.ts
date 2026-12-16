@@ -73,6 +73,27 @@ test("atomic rollback restores the previous account when the written row is stil
   ]);
 });
 
+test("single-slot re-login rollback restores the overwritten credential", async () => {
+  await saveCredential("chatgpt", credential("old-chatgpt-access", "shared"));
+  const previous = getAccountSet("chatgpt")!;
+  const ownership = await saveCredential(
+    "chatgpt",
+    credential("new-chatgpt-access", "shared"),
+  );
+  expect(ownership?.createdAccount).toBe(false);
+
+  await rollbackNewAccountWrite(
+    "chatgpt",
+    ownership,
+    new Set(previous.accounts.map((account) => account.id)),
+    previous.activeAccountId,
+  );
+
+  const set = getAccountSet("chatgpt")!;
+  expect(set.accounts).toHaveLength(1);
+  expect(set.accounts[0]!.credential.access).toBe("old-chatgpt-access");
+});
+
 test("atomic rollback restores activation of a pre-existing reauthenticated row", async () => {
   await saveCredential("kiro", credential("old-access", "old-account"));
   await saveCredential(

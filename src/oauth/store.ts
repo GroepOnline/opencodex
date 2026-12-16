@@ -1048,6 +1048,9 @@ export async function saveCredential(
       if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
         const id = newAccountId(safe);
         const previousActiveAccountId = set?.activeAccountId;
+        const replacedSameAccount = set?.accounts.find(
+          (account) => account.id === id,
+        );
         const activeAccountToken = randomUUID();
         const loginWriteToken = randomUUID();
         store[provider] = {
@@ -1057,7 +1060,7 @@ export async function saveCredential(
             {
               id,
               credential: safe,
-              addedAt: Date.now(),
+              addedAt: replacedSameAccount?.addedAt ?? Date.now(),
               credentialWriteKind: "login",
               loginWriteToken,
             },
@@ -1068,12 +1071,23 @@ export async function saveCredential(
           generation,
           loginWriteToken,
           activeAccountToken,
+          ...(replacedSameAccount
+            ? {
+                previousCredential: cloneCredential(
+                  replacedSameAccount.credential,
+                ),
+                previousNeedsReauth: replacedSameAccount.needsReauth,
+              }
+            : {}),
+          ...(replacedSameAccount?.loginWriteToken !== undefined
+            ? { previousLoginWriteToken: replacedSameAccount.loginWriteToken }
+            : {}),
           ...(previousActiveAccountId ? { previousActiveAccountId } : {}),
           ...(previousActiveAccountToken !== undefined
             ? { previousActiveAccountToken }
             : {}),
           activatedAccount: previousActiveAccountId !== id,
-          createdAccount: true,
+          createdAccount: !replacedSameAccount,
         };
       }
       if (identity) {

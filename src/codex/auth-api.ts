@@ -968,6 +968,14 @@ export async function handleCodexAuthAPI(
     if (!isValidCodexAccountId(body.id)) {
       return jsonResponse({ error: "Invalid account id format" }, 400);
     }
+    if (
+      typeof body.accessToken !== "string" ||
+      typeof body.refreshToken !== "string" ||
+      typeof body.email !== "string" ||
+      typeof body.chatgptAccountId !== "string"
+    ) {
+      return jsonResponse({ error: "Credential fields must be strings" }, 400);
+    }
     if (body.accessToken.length > 10_000 || body.refreshToken.length > 10_000) {
       return jsonResponse({ error: "Input too large" }, 400);
     }
