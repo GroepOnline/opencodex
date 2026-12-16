@@ -97,6 +97,7 @@ test("save diffs against the editor-open baseline rather than newer polled confi
       defaultModel: "model-a",
     },
   });
+  initial.configRevision = "rev-1";
   const { root, getEditor, setConfig } = await renderHarness(initial);
   try {
     await act(async () => {
@@ -134,6 +135,7 @@ test("save diffs against the editor-open baseline rather than newer polled confi
     expect(saved).toBe(true);
     expect(JSON.parse(requestBody)).toEqual({
       providers: { primary: { note: "intentional edit" } },
+      baseConfigRevision: "rev-1",
     });
     expect(JSON.parse(requestBody).providers.secondary).toBeUndefined();
   } finally {

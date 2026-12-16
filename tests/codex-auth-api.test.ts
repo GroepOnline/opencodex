@@ -3264,6 +3264,26 @@ describe("codex-auth API", () => {
     expect(getCodexAccountCredential("oauth-race")).toBeNull();
   });
 
+  test("OAuth pool login commits config before credentials and terminalizes serialization failures", async () => {
+    const config = makeConfig();
+    (
+      config as unknown as { forceSerializationFailure: bigint }
+    ).forceSerializationFailure = 1n;
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-serialization-failure" },
+      oauthAccountId: "acct-oauth-serialization-failure",
+      email: "oauth-serialization-failure@example.test",
+      onWarmup: () => {},
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state.status).toBe("error");
+    expect(result.state.error ?? "").not.toHaveLength(0);
+    expect(config.codexAccounts ?? []).toEqual([]);
+    expect(getCodexAccountCredential("oauth-serialization-failure")).toBeNull();
+  });
+
   test("OAuth pool login keeps warmup outside the management queue but commits inside it", async () => {
     const config = makeConfig();
     let committedBeforeWriterFinished: boolean | undefined;
@@ -3505,7 +3525,7 @@ describe("codex-auth API", () => {
   test("OAuth pool login stores a privacy log label at the account creation call site", async () => {
     const source = await Bun.file("src/codex/auth-api.ts").text();
     expect(source).toMatch(
-      /withCodexAccountLogLabel\(\s*\{\s*id: accountId,\s*email,\s*plan,\s*isMain: false,?\s*\},\s*accounts,?\s*\)/,
+      /withCodexAccountLogLabel\(\s*\{\s*id: accountId,\s*email,\s*plan,\s*isMain: false,?\s*\},\s*nextAccounts,?\s*\)/,
     );
   });
 

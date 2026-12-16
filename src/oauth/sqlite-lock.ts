@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { dirname } from "node:path";
 
 export interface OAuthSqliteTransactionLockOptions {
@@ -62,6 +62,9 @@ export function createOAuthSqliteTransactionLock(
   return {
     async acquire() {
       mkdirSync(dirname(options.path), { recursive: true, mode: 0o700 });
+      // Create the lock database with private permissions atomically instead of
+      // letting SQLite create it with the process umask and tightening it later.
+      closeSync(openSync(options.path, "a", 0o600));
       const db = new Database(options.path);
       try {
         chmodSync(options.path, 0o600);

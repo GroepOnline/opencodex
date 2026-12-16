@@ -1694,9 +1694,9 @@ export async function handleCodexAuthAPI(
                 break;
               }
 
-              const commitResult = await queueManagementConfigWrite(
-                config,
-                () => {
+              let commitResult: { ok: boolean; error?: string };
+              try {
+                commitResult = await queueManagementConfigWrite(config, () => {
                   const latestConfig = getRuntimeConfig(config);
                   const accounts = latestConfig.codexAccounts ?? [];
                   const existingIdx = accounts.findIndex(
@@ -1761,44 +1761,84 @@ export async function handleCodexAuthAPI(
                     };
                   }
 
-                  saveCodexAccountCredential(accountId, {
-                    accessToken: cred.access,
-                    refreshToken: cred.refresh,
-                    expiresAt: cred.expires,
-                    chatgptAccountId: oauthAccountId,
-                  });
-                  markCodexAccountValidated(accountId, warmup.validatedAt);
-                  clearAccountNeedsReauth(accountId);
-                  if (quota) {
-                    setAccountQuotaFromParsed(accountId, quota);
-                  }
-
+                  // Commit the account metadata before the credential write. If
+                  // serialization fails, no replacement credential has been
+                  // persisted yet; if the credential write then fails, roll the
+                  // metadata commit back while this queue still owns the config.
+                  const rollbackConfig = {
+                    ...latestConfig,
+                    codexAccounts: latestConfig.codexAccounts
+                      ? [...latestConfig.codexAccounts]
+                      : undefined,
+                  };
+                  const nextAccounts = [...accounts];
                   if (existingIdx >= 0) {
                     // Keep the pool id stable; refresh display metadata after a successful login/reauth.
-                    accounts[existingIdx] = withCodexAccountLogLabel(
+                    nextAccounts[existingIdx] = withCodexAccountLogLabel(
                       {
-                        ...accounts[existingIdx],
+                        ...nextAccounts[existingIdx],
                         email,
-                        plan: plan ?? accounts[existingIdx].plan,
+                        plan: plan ?? nextAccounts[existingIdx].plan,
                         isMain: false,
                       },
-                      accounts,
+                      nextAccounts,
                     );
-                    latestConfig.codexAccounts = accounts;
-                    saveRuntimeConfig(config, latestConfig);
                   } else {
-                    accounts.push(
+                    nextAccounts.push(
                       withCodexAccountLogLabel(
                         { id: accountId, email, plan, isMain: false },
-                        accounts,
+                        nextAccounts,
                       ),
                     );
-                    latestConfig.codexAccounts = accounts;
-                    saveRuntimeConfig(config, latestConfig);
+                  }
+                  const nextConfig = {
+                    ...latestConfig,
+                    codexAccounts: nextAccounts,
+                  };
+                  saveRuntimeConfig(config, nextConfig);
+
+                  let credentialSaved = false;
+                  try {
+                    saveCodexAccountCredential(accountId, {
+                      accessToken: cred.access,
+                      refreshToken: cred.refresh,
+                      expiresAt: cred.expires,
+                      chatgptAccountId: oauthAccountId,
+                    });
+                    credentialSaved = true;
+                    markCodexAccountValidated(accountId, warmup.validatedAt);
+                    clearAccountNeedsReauth(accountId);
+                    if (quota) {
+                      setAccountQuotaFromParsed(accountId, quota);
+                    }
+                  } catch (credentialCommitError) {
+                    try {
+                      saveRuntimeConfig(config, rollbackConfig);
+                    } catch (rollbackError) {
+                      throw new AggregateError(
+                        [credentialCommitError, rollbackError],
+                        "Login credential commit failed and the account metadata rollback also failed.",
+                      );
+                    }
+                    if (!reauth && credentialSaved) {
+                      tombstoneCodexAccount(accountId);
+                    }
+                    throw credentialCommitError;
                   }
                   return { ok: true as const };
-                },
-              );
+                });
+              } catch (commitError) {
+                codexAuthLoginState.set(flowId, {
+                  status: "error",
+                  error:
+                    commitError instanceof Error && commitError.message
+                      ? commitError.message
+                      : "Login commit failed before the account could be persisted.",
+                  doneAt: Date.now(),
+                });
+                completed = true;
+                break;
+              }
               if (!commitResult.ok) {
                 codexAuthLoginState.set(flowId, {
                   status: "error",

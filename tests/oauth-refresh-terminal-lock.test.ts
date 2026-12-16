@@ -68,6 +68,21 @@ describe("generic OAuth terminal refresh fencing", () => {
     ).toBeUndefined();
   });
 
+  test("bare machine-code revoked is terminal without matching prose", async () => {
+    const accountId = await seedExpiredKimi();
+    OAUTH_PROVIDERS.kimi!.refresh = async () => {
+      throw new Error("Kimi token refresh failed: 400: revoked");
+    };
+
+    await expect(
+      getValidAccessTokenForAccount("kimi", accountId),
+    ).rejects.toBeInstanceOf(OAuthLoginRequiredError);
+    expect(
+      getAccountSet("kimi")!.accounts.find((a) => a.id === accountId)!
+        .needsReauth,
+    ).toBe(true);
+  });
+
   test("non-allowlisted Kiro OAuth errors do not mark the account for reauthentication", async () => {
     await saveCredential("kiro", {
       access: "expired-access",

@@ -309,6 +309,79 @@ describe("PATCH /api/config", () => {
     }
   });
 
+  test("enforces optimistic config revisions for editor PATCHes", async () => {
+    saveConfig(makeConfig());
+    const server = startServer(0);
+    try {
+      const firstDto = (await fetch(new URL("/api/config", server.url)).then(
+        (r) => r.json(),
+      )) as { configRevision?: string };
+      expect(typeof firstDto.configRevision).toBe("string");
+
+      const saveRes = await fetch(new URL("/api/config", server.url), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providers: { primary: { defaultModel: "model-revisioned" } },
+          baseConfigRevision: firstDto.configRevision,
+        }),
+      });
+      expect(saveRes.status).toBe(200);
+      const savedDto = (await saveRes.json()) as { configRevision?: string };
+      expect(typeof savedDto.configRevision).toBe("string");
+      expect(savedDto.configRevision).not.toBe(firstDto.configRevision);
+
+      const staleRes = await fetch(new URL("/api/config", server.url), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providers: { primary: { defaultModel: "model-stale" } },
+          baseConfigRevision: firstDto.configRevision,
+        }),
+      });
+      expect(staleRes.status).toBe(409);
+      const onDisk = readDiskConfig();
+      expect(onDisk.providers.primary?.defaultModel).toBe("model-revisioned");
+
+      const readonlyRes = await fetch(new URL("/api/config", server.url), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ configRevision: savedDto.configRevision }),
+      });
+      expect(readonlyRes.status).toBe(400);
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("does not let an unrelated legacy fallback block safe provider edits", async () => {
+    const cfg = makeConfig();
+    cfg.providers.legacy = {
+      adapter: "openai-chat",
+      baseUrl: "https://legacy.example.test/v1",
+      apiKey: "placeholder-legacy-key",
+      defaultModel: "legacy-model",
+      fallback: [{ provider: "missing-target", model: "missing-model" }],
+    };
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: { primary: { defaultModel: "model-safe-edit" } },
+    });
+    expect(res.status).toBe(200);
+    expect(readDiskConfig().providers.primary?.defaultModel).toBe(
+      "model-safe-edit",
+    );
+
+    const invalidEditRes = await patchConfig(cfg, {
+      providers: {
+        primary: {
+          fallback: [{ provider: "missing-target", model: "x" }],
+        },
+      },
+    });
+    expect(invalidEditRes.status).toBe(400);
+  });
+
   test("rejects secret keys (apiKey, apiKeyPool, headers, claudeCode) with HTTP 400", async () => {
     saveConfig(makeConfig());
     const server = startServer(0);

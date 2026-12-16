@@ -479,10 +479,24 @@ const GENERIC_TERMINAL_REFRESH_ERROR_CODES = [
   "expired_token",
 ] as const;
 
+function hasBareRevokedMachineCode(msg: string): boolean {
+  // Some providers emit the machine code `revoked` without one of the longer
+  // RFC aliases. Treat only structured/code positions as terminal; ordinary
+  // prose such as "expired or revoked." must not mark a grant dead.
+  return (
+    /(?:^|[\s:(,])revoked(?:$|[\s:),])/.test(msg) ||
+    /error\s*=\s*revoked(?:\s|$)/.test(msg) ||
+    /"error"\s*:\s*"revoked"/.test(msg)
+  );
+}
+
 function isTerminalRefreshError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  return GENERIC_TERMINAL_REFRESH_ERROR_CODES.some((code) =>
-    new RegExp(`(?:^|[^a-z0-9_])${code}(?:$|[^a-z0-9_])`).test(msg),
+  return (
+    hasBareRevokedMachineCode(msg) ||
+    GENERIC_TERMINAL_REFRESH_ERROR_CODES.some((code) =>
+      new RegExp(`(?:^|[^a-z0-9_])${code}(?:$|[^a-z0-9_])`).test(msg),
+    )
   );
 }
 function terminal(error: unknown): boolean {
@@ -1240,6 +1254,8 @@ export async function runLogin(
     settleKiroTransaction(rawCred, true);
   } catch (error) {
     const errors: unknown[] = [error];
+    let rollbackFailed = false;
+    let restoreFailed = false;
     if (shouldRollbackKiroAccounts && !successSettlementStarted) {
       try {
         await rollbackForcedKiroAccountWrite(
@@ -1250,6 +1266,7 @@ export async function runLogin(
           deps,
         );
       } catch (rollbackError) {
+        rollbackFailed = true;
         errors.push(rollbackError);
       }
     }
@@ -1257,13 +1274,22 @@ export async function runLogin(
       try {
         settleKiroTransaction(rawCred, false);
       } catch (restoreError) {
+        restoreFailed = true;
         errors.push(restoreError);
       }
     }
     if (errors.length > 1) {
+      const compensationFailures = [
+        rollbackFailed
+          ? "the forced Kiro account write could not be rolled back"
+          : undefined,
+        restoreFailed
+          ? "the previous Kiro CLI session could not be restored"
+          : undefined,
+      ].filter((part): part is string => part !== undefined);
       throw new AggregateError(
         errors,
-        "Kiro login persistence failed and the previous Kiro CLI session could not be restored.",
+        `Kiro login persistence failed; additionally, ${compensationFailures.join(" and ")}.`,
       );
     }
     throw error;

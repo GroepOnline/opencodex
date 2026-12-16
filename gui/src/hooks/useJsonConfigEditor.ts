@@ -7,6 +7,7 @@ function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
 }
 
 export interface Config {
+  configRevision?: string;
   port: number;
   defaultProvider: string;
   providers: Record<
@@ -77,16 +78,18 @@ export function useJsonConfigEditor(deps: {
     setJsonSaving(true);
     const submittedDraft = draft;
     let parsed: Record<string, unknown>;
+    let baselineParsed: Record<string, unknown>;
     let patch: ReturnType<typeof buildConfigMergePatch>;
     try {
       const candidate = JSON.parse(submittedDraft) as unknown;
       if (!isPlainJsonObject(candidate))
         throw new Error("top-level JSON value must be an object");
       parsed = candidate;
-      const baselineParsed = JSON.parse(jsonBaseline) as unknown;
-      if (!isPlainJsonObject(baselineParsed)) {
+      const baselineCandidate = JSON.parse(jsonBaseline) as unknown;
+      if (!isPlainJsonObject(baselineCandidate)) {
         throw new Error("JSON editor baseline must be an object");
       }
+      baselineParsed = baselineCandidate;
       patch = buildConfigMergePatch(baselineParsed, parsed);
     } catch {
       notify(t("prov.invalidJson"), false);
@@ -98,13 +101,22 @@ export function useJsonConfigEditor(deps: {
       const res = await fetch(`${apiBase}/api/config`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
+        body: JSON.stringify({
+          ...patch,
+          baseConfigRevision: baselineParsed.configRevision,
+        }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         notify(data.error || t("prov.saveFailed"), false);
         return false;
       }
+      const updatedConfig = (await res
+        .json()
+        .catch(() => undefined)) as unknown;
+      const nextBaseline = isPlainJsonObject(updatedConfig)
+        ? updatedConfig
+        : parsed;
       const hasConcurrentEdits = draftRef.current !== submittedDraft;
       notify(
         t(hasConcurrentEdits ? "prov.savedConcurrentEdits" : "prov.saved"),
@@ -116,7 +128,7 @@ export function useJsonConfigEditor(deps: {
         jsonEditorOpenRef.current = false;
       }
       setJsonLeaveOpen(false);
-      setJsonBaseline(JSON.stringify(parsed, null, 2));
+      setJsonBaseline(JSON.stringify(nextBaseline, null, 2));
       fetchConfig();
       fetchProviderQuotas(true);
       onSaved();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { saveConfig } from "../src/config";
 import { OAUTH_PROVIDERS, runLogin } from "../src/oauth";
@@ -254,6 +254,18 @@ describe("OAuth account-scoped reauth", () => {
     acquired.release();
   });
 
+  test("Kiro CLI transaction lock database is created with private permissions", async () => {
+    const lockPath = getKiroCliSessionTransactionLockPath();
+    const acquired = await createKiroCliSessionTransactionLock({
+      waitTimeoutMs: 0,
+    }).acquire();
+    try {
+      expect(statSync(lockPath).mode & 0o777).toBe(0o600);
+    } finally {
+      acquired.release();
+    }
+  });
+
   test("Kiro CLI kernel lock is released when its owner process dies", async () => {
     const lockPath = getKiroCliSessionTransactionLockPath();
     const sentinel = join(TEST_DIR, "child-lock-acquired");
@@ -427,6 +439,56 @@ describe("OAuth account-scoped reauth", () => {
     } finally {
       OAUTH_PROVIDERS.kiro.login = original;
     }
+  });
+
+  test("forced Kiro rollback-only failure does not falsely claim session restore failure", async () => {
+    const original = OAUTH_PROVIDERS.kiro.login;
+    OAUTH_PROVIDERS.kiro.login = async () => ({
+      access: "shared-access",
+      refresh: "shared-refresh",
+      expires: Date.now() + 60_000,
+      accountId: "acct-shared",
+      source: "local-cli",
+    });
+    let caught: unknown;
+    try {
+      await runLogin(
+        "kiro",
+        {} as OAuthController,
+        { forceLogin: true },
+        {
+          saveCredential: async () => ({
+            accountId: "written-account",
+            generation: "generation",
+            loginWriteToken: "login-token",
+            activeAccountToken: "active-token",
+            activatedAccount: true,
+            createdAccount: true,
+          }),
+          withConfigWrite: async () => {
+            throw new Error("config write failed");
+          },
+          rollbackNewAccountWrite: async () => {
+            throw new Error("rollback failed");
+          },
+          settleKiroLoginTransaction: () => {
+            // Restore succeeds; the aggregate must not claim otherwise.
+          },
+        },
+      );
+    } catch (error) {
+      caught = error;
+    } finally {
+      OAUTH_PROVIDERS.kiro.login = original;
+    }
+
+    expect(caught).toBeInstanceOf(AggregateError);
+    expect((caught as Error).message).toContain(
+      "forced Kiro account write could not be rolled back",
+    );
+    expect((caught as Error).message).not.toContain(
+      "previous Kiro CLI session could not be restored",
+    );
   });
 
   test("runLogin settles a source-less Kiro credential with its exact raw object identity", async () => {

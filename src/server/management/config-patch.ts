@@ -26,6 +26,7 @@ import {
   jsonResponse,
   providerManagementConfigError,
   safeConfigDTO,
+  safeConfigRevision,
 } from "../auth-cors";
 import { invalidateStartupHealthCache } from "../startup-health-cache";
 import type { ManagementContext } from "./context";
@@ -45,6 +46,7 @@ const TOP_LEVEL_READONLY_KEYS = new Set([
   "budgets",
   "inlineProviderSecrets",
   "providerCooldowns",
+  "configRevision",
 ]);
 
 const TOP_LEVEL_MUTABLE_KEYS = new Set([
@@ -177,6 +179,7 @@ function validateTopLevelKeys(
   raw: Record<string, unknown>,
 ): PatchFailure | null {
   for (const key of Object.keys(raw)) {
+    if (key === "baseConfigRevision") continue;
     if (TOP_LEVEL_SECRET_KEYS.has(key)) {
       return fail(`secret field "${key}" cannot be patched via /api/config`);
     }
@@ -204,6 +207,12 @@ function validateTopLevelKeys(
   }
   if (Object.hasOwn(raw, "providers") && !isPlainRecord(raw.providers)) {
     return fail("providers must be a plain object");
+  }
+  if (
+    Object.hasOwn(raw, "baseConfigRevision") &&
+    typeof raw.baseConfigRevision !== "string"
+  ) {
+    return fail("baseConfigRevision must be a string");
   }
   return null;
 }
@@ -784,6 +793,22 @@ async function handleConfigPatchInner(
   if (topErr) return jsonResponse({ error: topErr.error }, topErr.status);
 
   const { config } = ctx;
+  const baseConfigRevision = Object.hasOwn(rawBody, "baseConfigRevision")
+    ? (rawBody.baseConfigRevision as string)
+    : undefined;
+  const staleBaseResponse = (): Response | null =>
+    baseConfigRevision !== undefined &&
+    baseConfigRevision !== safeConfigRevision(config)
+      ? jsonResponse(
+          {
+            error:
+              "config changed since the editor baseline; reload the configuration before saving",
+          },
+          409,
+        )
+      : null;
+  const initialBaseResponse = staleBaseResponse();
+  if (initialBaseResponse) return initialBaseResponse;
   const defaultProviderAtStart = config.defaultProvider;
   const codexAutoStartAtStart = config.codexAutoStart;
   const hadCodexAutoStartAtStart = Object.hasOwn(config, "codexAutoStart");
@@ -905,15 +930,24 @@ async function handleConfigPatchInner(
   }
   const postValidationDependencyResponse = deletionDependencyResponse();
   if (postValidationDependencyResponse) return postValidationDependencyResponse;
-  for (const [name, provider] of Object.entries(nextProviders)) {
-    if (!provider.fallback) continue;
-    const fallbackError = providerFallbackError(
-      name,
-      provider.fallback,
-      nextProviders,
-    );
-    if (fallbackError) {
-      return jsonResponse({ error: `provider ${name}: ${fallbackError}` }, 400);
+  // Unchanged providers are not revalidated for an unrelated PATCH: a broken
+  // legacy fallback elsewhere must not make every safe edit impossible. The
+  // global scan is still required when providers are deleted, because any
+  // untouched provider may reference the deletion target.
+  if (deletedProviderNames.size > 0) {
+    for (const [name, provider] of Object.entries(nextProviders)) {
+      if (!provider.fallback) continue;
+      const fallbackError = providerFallbackError(
+        name,
+        provider.fallback,
+        nextProviders,
+      );
+      if (fallbackError) {
+        return jsonResponse(
+          { error: `provider ${name}: ${fallbackError}` },
+          400,
+        );
+      }
     }
   }
 
@@ -963,6 +997,9 @@ async function handleConfigPatchInner(
       409,
     );
   }
+
+  const preMutationBaseResponse = staleBaseResponse();
+  if (preMutationBaseResponse) return preMutationBaseResponse;
 
   const codexAutoStartEnabledAtStart = config.codexAutoStart !== false;
   const originalDefaultProvider = config.defaultProvider;
