@@ -59,6 +59,24 @@ describe("usage log", () => {
       totalTokens: 2,
     });
 
+  test("sync and management reads keep all rows from a large log file", async () => {
+    const count = 150_000;
+    writeFileSync(
+      usageLogPath(),
+      persistedLine("first") + "\n" +
+        (persistedLine("middle") + "\n").repeat(count - 2) +
+        persistedLine("last") + "\n",
+    );
+
+    const checkEntries = (entries: ReturnType<typeof readUsageEntries>) => {
+      expect(entries).toHaveLength(count);
+      expect(entries[0]?.requestId).toBe("first");
+      expect(entries.at(-1)?.requestId).toBe("last");
+    };
+    checkEntries(readUsageEntries());
+    checkEntries(await readUsageEntriesForManagement());
+  }, 15_000);
+
   test("sanitizes User-Agent during direct writes and legacy reads", async () => {
     const secret = "fixture-sensitive-marker-12345";
     const row = JSON.parse(persistedLine("ua-privacy")) as Parameters<

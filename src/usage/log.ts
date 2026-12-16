@@ -1060,7 +1060,7 @@ async function readUsageFilesFullCooperatively(
   const revisions: UsageFileRevision[] = [];
   for (const file of files) {
     const result = await readUsageFileAsync(file);
-    entries.push(...result.entries);
+    for (const entry of result.entries) entries.push(entry);
     revisions.push(result.revision);
   }
   usageReadCacheStats.fullReads += 1;
@@ -1119,7 +1119,7 @@ export function readUsageEntries(): PersistedUsageEntry[] {
   for (const file of files) {
     try {
       const lines = readFileSync(file.path, "utf-8").split(/\r?\n/);
-      entries.push(...parseUsageLines(lines));
+      for (const entry of parseUsageLines(lines)) entries.push(entry);
     } catch {
       /* skip unreadable files in best-effort sync read */
     }
