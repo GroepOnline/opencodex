@@ -28,8 +28,18 @@ interface OutputItem {
 }
 
 /** Push a `url_citation` annotation as a source, de-duplicated by URL. */
-function collectAnnotation(ann: AnnotationLike | undefined, sources: WebSearchSource[], seen: Set<string>): void {
-  if (!ann || ann.type !== "url_citation" || typeof ann.url !== "string" || seen.has(ann.url)) return;
+function collectAnnotation(
+  ann: AnnotationLike | undefined,
+  sources: WebSearchSource[],
+  seen: Set<string>,
+): void {
+  if (
+    !ann ||
+    ann.type !== "url_citation" ||
+    typeof ann.url !== "string" ||
+    seen.has(ann.url)
+  )
+    return;
   seen.add(ann.url);
   sources.push({ url: ann.url, ...(ann.title ? { title: ann.title } : {}) });
 }
@@ -47,7 +57,8 @@ function collectAnnotation(ann: AnnotationLike | undefined, sources: WebSearchSo
  */
 const URL_RE = /https?:\/\/[^\s<>()[\]]+/;
 // A "Sources:" / "Source:" header, allowing markdown prefixes (#, *, -, >) and bold/italic wrappers.
-const SOURCES_HEADER_RE = /^\s*(?:#{1,6}\s*)?[-*>\s]*\**\s*sources?\s*\**\s*:?\s*\**\s*$/i;
+const SOURCES_HEADER_RE =
+  /^\s*(?:#{1,6}\s*)?[-*>\s]*\**\s*sources?\s*\**\s*:?\s*\**\s*$/i;
 
 /** Trim wrapping/trailing noise from a captured URL: angle brackets, then trailing punctuation. */
 function cleanUrl(url: string): string {
@@ -58,16 +69,26 @@ function cleanUrl(url: string): string {
 function cleanTitle(prefix: string): string {
   let title = prefix.replace(/^[-*>\d.)\s]+/, "").trim();
   // `[title](` from a markdown link, or a leading `[`.
-  title = title.replace(/^\[/, "").replace(/\]\(?$/, "").replace(/[:\-—(<]\s*$/, "").trim();
+  title = title
+    .replace(/^\[/, "")
+    .replace(/\]\(?$/, "")
+    .replace(/[:\-—(<]\s*$/, "")
+    .trim();
   return title;
 }
 
-function extractTrailingSources(text: string): { text: string; sources: WebSearchSource[] } {
+function extractTrailingSources(text: string): {
+  text: string;
+  sources: WebSearchSource[];
+} {
   const lines = text.split("\n");
   // Find the LAST line that is a "Sources:" header (markdown prefixes allowed).
   let headerIdx = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (SOURCES_HEADER_RE.test(lines[i])) { headerIdx = i; break; }
+    if (SOURCES_HEADER_RE.test(lines[i])) {
+      headerIdx = i;
+      break;
+    }
   }
   if (headerIdx === -1) return { text, sources: [] };
   const sources: WebSearchSource[] = [];
@@ -89,16 +110,24 @@ function extractTrailingSources(text: string): { text: string; sources: WebSearc
       // A list-ish line with no URL may be a title whose URL is on the next line. Only treat it as a
       // pending title when it looks like a list item; otherwise it's prose → stop.
       if (/^[-*>\d.)]/.test(raw) || pendingTitle === null) {
-        if (/^[-*>\d.)]/.test(raw)) { pendingTitle = raw; lastConsumed = i; continue; }
+        if (/^[-*>\d.)]/.test(raw)) {
+          pendingTitle = raw;
+          lastConsumed = i;
+          continue;
+        }
       }
       break;
     }
     const url = cleanUrl(m[0]);
-    if (!url) { break; }
+    if (!url) {
+      break;
+    }
     lastConsumed = i;
     // Title: text before the URL on this line, else a buffered title from a preceding line.
     const inlinePrefix = raw.slice(0, m.index);
-    const title = cleanTitle(inlinePrefix) || (pendingTitle ? cleanTitle(pendingTitle) : "");
+    const title =
+      cleanTitle(inlinePrefix) ||
+      (pendingTitle ? cleanTitle(pendingTitle) : "");
     pendingTitle = null;
     if (seen.has(url)) continue;
     seen.add(url);
@@ -107,13 +136,19 @@ function extractTrailingSources(text: string): { text: string; sources: WebSearc
   if (sources.length === 0) return { text, sources: [] };
   // Keep text before the header AND any prose after the consumed source lines.
   const before = lines.slice(0, headerIdx).join("\n").replace(/\s+$/, "");
-  const after = lines.slice(lastConsumed + 1).join("\n").replace(/^\s+/, "");
+  const after = lines
+    .slice(lastConsumed + 1)
+    .join("\n")
+    .replace(/^\s+/, "");
   const body = after ? (before ? `${before}\n\n${after}` : after) : before;
   return { text: body, sources };
 }
 
 /** Pull final text + url_citation sources from a completed Responses `output[]` array. */
-function fromOutputArray(output: OutputItem[], seen: Set<string>): WebSearchResult {
+function fromOutputArray(
+  output: OutputItem[],
+  seen: Set<string>,
+): WebSearchResult {
   let text = "";
   const sources: WebSearchSource[] = [];
   for (const item of output) {
@@ -121,7 +156,8 @@ function fromOutputArray(output: OutputItem[], seen: Set<string>): WebSearchResu
     for (const block of item.content) {
       if (block.type === "output_text" && typeof block.text === "string") {
         text += block.text;
-        for (const ann of block.annotations ?? []) collectAnnotation(ann, sources, seen);
+        for (const ann of block.annotations ?? [])
+          collectAnnotation(ann, sources, seen);
       }
     }
   }
@@ -136,7 +172,9 @@ function fromOutputArray(output: OutputItem[], seen: Set<string>): WebSearchResu
  * streaming path, which earlier testing missed → empty citations), `done`-block `annotations[]`, and
  * the final output[]. `response.failed`/`error` events surface as `error` when no answer text was produced.
  */
-export async function parseSidecarSSE(response: Response): Promise<WebSearchResult> {
+export async function parseSidecarSSE(
+  response: Response,
+): Promise<WebSearchResult> {
   if (!response.body) return { text: "", sources: [] };
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -149,34 +187,61 @@ export async function parseSidecarSSE(response: Response): Promise<WebSearchResu
     final: WebSearchResult | null;
     streamSources: WebSearchSource[];
     error: string | null;
-  } = { deltaText: "", doneText: "", final: null, streamSources: [], error: null };
+  } = {
+    deltaText: "",
+    doneText: "",
+    final: null,
+    streamSources: [],
+    error: null,
+  };
 
   const handle = (payload: string): void => {
     if (!payload || payload === "[DONE]") return;
     let data: Record<string, unknown>;
-    try { data = JSON.parse(payload) as Record<string, unknown>; } catch {
-      console.warn(`[web-search-parse] malformed SSE JSON (${payload.length} chars): ${payload.slice(0, 120)}`);
+    try {
+      data = JSON.parse(payload) as Record<string, unknown>;
+    } catch {
+      console.warn(
+        `[web-search-parse] malformed SSE JSON (${payload.length} chars): ${payload.slice(0, 120)}`,
+      );
       return;
     }
     const type = data.type as string | undefined;
-    if (type === "response.output_text.delta" && typeof data.delta === "string") {
+    if (
+      type === "response.output_text.delta" &&
+      typeof data.delta === "string"
+    ) {
       acc.deltaText += data.delta;
-    } else if (type === "response.output_text.done" && typeof data.text === "string") {
+    } else if (
+      type === "response.output_text.done" &&
+      typeof data.text === "string"
+    ) {
       // The `done` event carries the full, authoritative text for one content part.
       acc.doneText += data.text;
     } else if (type === "response.completed" || type === "response.done") {
       const resp = data.response as { output?: OutputItem[] } | undefined;
       if (resp?.output) acc.final = fromOutputArray(resp.output, seen);
-    } else if (type === "response.failed" || type === "response.incomplete" || type === "error") {
-      const resp = data.response as { error?: { message?: string } } | undefined;
-      const msg = resp?.error?.message
-        ?? (data.error as { message?: string } | undefined)?.message
-        ?? (typeof data.message === "string" ? data.message : undefined);
+    } else if (
+      type === "response.failed" ||
+      type === "response.incomplete" ||
+      type === "error"
+    ) {
+      const resp = data.response as
+        { error?: { message?: string } } | undefined;
+      const msg =
+        resp?.error?.message ??
+        (data.error as { message?: string } | undefined)?.message ??
+        (typeof data.message === "string" ? data.message : undefined);
       if (msg) acc.error = msg;
     }
     // Citations stream as a dedicated `response.output_text.annotation.added` event (singular
     // `annotation`); capture it regardless of the exact event name so they aren't lost.
-    if (data.annotation) collectAnnotation(data.annotation as AnnotationLike, acc.streamSources, seen);
+    if (data.annotation)
+      collectAnnotation(
+        data.annotation as AnnotationLike,
+        acc.streamSources,
+        seen,
+      );
   };
 
   try {
@@ -195,26 +260,34 @@ export async function parseSidecarSSE(response: Response): Promise<WebSearchResu
   }
 
   // Prefer the authoritative completed output[], then the done text, then accumulated deltas.
-  const text = (acc.final?.text.trim() ? acc.final.text : "")
-    || acc.doneText.trim() && acc.doneText
-    || acc.deltaText;
+  const text =
+    (acc.final?.text.trim() ? acc.final.text : "") ||
+    (acc.doneText.trim() && acc.doneText) ||
+    acc.deltaText;
   // Merge sources from the final output[] and the streaming annotation events.
   const sources = [...(acc.final?.sources ?? [])];
-  const seenMerge = new Set(sources.map(s => s.url));
+  const seenMerge = new Set(sources.map((s) => s.url));
   for (const s of acc.streamSources) {
-    if (!seenMerge.has(s.url)) { seenMerge.add(s.url); sources.push(s); }
+    if (!seenMerge.has(s.url)) {
+      seenMerge.add(s.url);
+      sources.push(s);
+    }
   }
   // Hosted web_search usually omits url_citation annotations and lists sources in a trailing
   // `Sources:` markdown block instead. Pull those out (and strip the block from the answer so the
   // tool_result renderer doesn't print sources twice). Annotation titles win; text-block titles
   // only fill a gap. URL-deduped against annotation sources.
-  const { text: body, sources: textSources } = extractTrailingSources(typeof text === "string" ? text : "");
+  const { text: body, sources: textSources } = extractTrailingSources(
+    typeof text === "string" ? text : "",
+  );
   for (const s of textSources) {
     if (seenMerge.has(s.url)) continue;
     seenMerge.add(s.url);
     sources.push(s);
   }
-  const finalText = textSources.length > 0 ? body : (typeof text === "string" ? text : "");
-  if (!finalText.trim() && acc.error) return { text: "", sources, error: acc.error };
+  const finalText =
+    textSources.length > 0 ? body : typeof text === "string" ? text : "";
+  if (!finalText.trim() && acc.error)
+    return { text: "", sources, error: acc.error };
   return { text: finalText, sources };
 }

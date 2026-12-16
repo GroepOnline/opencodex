@@ -55,7 +55,10 @@ export function buildTestSuiteArgs(
 }
 
 export function formatTestHangAnnotation(message: string): string {
-  const escaped = message.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  const escaped = message
+    .replace(/%/g, "%25")
+    .replace(/\r/g, "%0D")
+    .replace(/\n/g, "%0A");
   return `::warning title=Test suite hang::${escaped}`;
 }
 
@@ -67,9 +70,15 @@ export function reportTestSuiteHang(
   if (env.GITHUB_ACTIONS) console.log(formatTestHangAnnotation(message));
   if (env.GITHUB_STEP_SUMMARY) {
     try {
-      appendFileSync(env.GITHUB_STEP_SUMMARY, `- Test suite hang: ${message}\n`, "utf8");
+      appendFileSync(
+        env.GITHUB_STEP_SUMMARY,
+        `- Test suite hang: ${message}\n`,
+        "utf8",
+      );
     } catch {
-      console.error("[test] could not append hang report to GITHUB_STEP_SUMMARY");
+      console.error(
+        "[test] could not append hang report to GITHUB_STEP_SUMMARY",
+      );
     }
   }
 }
@@ -129,12 +138,18 @@ export async function runTestSuite(
     }
     if (!killedForHang) {
       if (attempt === 2 && exitCode === 0) {
-        reportTestSuiteHang(`attempt 2/2 passed after ${duration()}; recovered from attempt 1/2 hang-kill (exit 0).`, env);
+        reportTestSuiteHang(
+          `attempt 2/2 passed after ${duration()}; recovered from attempt 1/2 hang-kill (exit 0).`,
+          env,
+        );
       }
       return exitCode;
     }
     if (attempt === 2) return exitCode || 1;
-    reportTestSuiteHang(`attempt 1/2 ended after ${duration()}; retrying once as attempt 2/2 after hang-kill.`, env);
+    reportTestSuiteHang(
+      `attempt 1/2 ended after ${duration()}; retrying once as attempt 2/2 after hang-kill.`,
+      env,
+    );
   }
   return 1;
 }
@@ -158,10 +173,11 @@ export function findCompetingTestRunners(selfPid: number): number[] {
       stderr: "ignore",
     });
     if (!found.success) return [];
-    const candidates = new TextDecoder().decode(found.stdout)
+    const candidates = new TextDecoder()
+      .decode(found.stdout)
       .split("\n")
-      .map(line => Number.parseInt(line.trim(), 10))
-      .filter(pid => Number.isInteger(pid) && pid > 0 && pid !== selfPid);
+      .map((line) => Number.parseInt(line.trim(), 10))
+      .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== selfPid);
     return keepBunExecutables(candidates);
   } catch {
     return [];
@@ -176,10 +192,13 @@ export function findCompetingTestRunners(selfPid: number): number[] {
  */
 function keepBunExecutables(pids: number[]): number[] {
   if (pids.length === 0) return [];
-  const listed = Bun.spawnSync(["ps", "-o", "pid=,comm=", "-p", pids.join(",")], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const listed = Bun.spawnSync(
+    ["ps", "-o", "pid=,comm=", "-p", pids.join(",")],
+    {
+      stdout: "pipe",
+      stderr: "ignore",
+    },
+  );
   if (!listed.success) return [];
   const bunPids = new Set<number>();
   for (const line of new TextDecoder().decode(listed.stdout).split("\n")) {
@@ -189,7 +208,7 @@ function keepBunExecutables(pids: number[]): number[] {
     const executable = match[2]!.split(/[/\\]/).pop() ?? "";
     if (/^bun(\b|[-_.])/.test(executable)) bunPids.add(pid);
   }
-  return pids.filter(pid => bunPids.has(pid));
+  return pids.filter((pid) => bunPids.has(pid));
 }
 
 if (import.meta.main) {
@@ -199,9 +218,9 @@ if (import.meta.main) {
     const competing = findCompetingTestRunners(process.pid);
     if (competing.length > 0) {
       console.warn(
-        `[test] ${competing.length} other bun test runner(s) are already running (pid ${competing.join(", ")}). `
-        + "They share this machine's CPU, so this run will be much slower than usual and can look hung. "
-        + "Stop them first if that is not what you meant.",
+        `[test] ${competing.length} other bun test runner(s) are already running (pid ${competing.join(", ")}). ` +
+          "They share this machine's CPU, so this run will be much slower than usual and can look hung. " +
+          "Stop them first if that is not what you meant.",
       );
     }
     const startedAt = Date.now();
@@ -241,8 +260,8 @@ if (import.meta.main) {
     const elapsedSeconds = Math.round(elapsedMs / 1000);
     if (requestedTests.length === 0 && elapsedMs > 600_000) {
       console.warn(
-        `[test] the suite took ${elapsedSeconds}s; it normally runs in about 210s on an idle machine. `
-        + "Check for another test runner, a busy CPU, or a test that started polling something real.",
+        `[test] the suite took ${elapsedSeconds}s; it normally runs in about 210s on an idle machine. ` +
+          "Check for another test runner, a busy CPU, or a test that started polling something real.",
       );
     }
     process.exitCode = exitCode;

@@ -21,7 +21,11 @@ assert.ok(
   pin,
   "the same-repository reusable producer is pinned to a real immutable commit",
 );
-assert.equal(pin[3], expectedProducerCommit, "the producer pin is the reviewed v2 commit");
+assert.equal(
+  pin[3],
+  expectedProducerCommit,
+  "the producer pin is the reviewed v2 commit",
+);
 const repository = pin[1];
 const dispatch = publisher.split("  linear-sync-dispatch:\n")[1];
 assert.ok(dispatch, "the actual publication workflow owns the sync dispatch");
@@ -78,12 +82,16 @@ async function run(options = {}) {
       git: {
         async getRef() {
           return {
-            data: { object: options.target || { type: "commit", sha: "a".repeat(40) } },
+            data: {
+              object: options.target || { type: "commit", sha: "a".repeat(40) },
+            },
           };
         },
         async getTag() {
           return {
-            data: { object: options.peeled || { type: "commit", sha: "a".repeat(40) } },
+            data: {
+              object: options.peeled || { type: "commit", sha: "a".repeat(40) },
+            },
           };
         },
       },
@@ -189,7 +197,10 @@ test("a moved or malformed release tag cannot dispatch downstream", async () => 
     { target: { type: "commit", sha: "b".repeat(40) } },
     { target: { type: "tree", sha: "a".repeat(40) } },
     { target: { type: "tag", sha: "not-a-sha" } },
-    { target: { type: "tag", sha: "b".repeat(40) }, peeled: { type: "commit", sha: "b".repeat(40) } },
+    {
+      target: { type: "tag", sha: "b".repeat(40) },
+      peeled: { type: "commit", sha: "b".repeat(40) },
+    },
     { env: { EXPECTED_RELEASE_SHA: "b".repeat(40) } },
   ]) {
     const result = await run(options);

@@ -1,5 +1,9 @@
 import type { OcxProviderConfig } from "../types";
-import { deriveKeyLoginMap, enrichProviderFromRegistry, type DerivedKeyLoginProvider } from "../providers/derive";
+import {
+  deriveKeyLoginMap,
+  enrichProviderFromRegistry,
+  type DerivedKeyLoginProvider,
+} from "../providers/derive";
 import { resolveProviderModelDiscoveryUrl } from "../providers/model-discovery";
 
 /**
@@ -11,7 +15,8 @@ import { resolveProviderModelDiscoveryUrl } from "../providers/model-discovery";
  */
 export type KeyLoginProvider = DerivedKeyLoginProvider;
 
-export const KEY_LOGIN_PROVIDERS: Record<string, KeyLoginProvider> = deriveKeyLoginMap();
+export const KEY_LOGIN_PROVIDERS: Record<string, KeyLoginProvider> =
+  deriveKeyLoginMap();
 
 /**
  * Copy a registry entry's seed/classification (`models`, `liveModels`, `noVisionModels`,
@@ -19,7 +24,10 @@ export const KEY_LOGIN_PROVIDERS: Record<string, KeyLoginProvider> = deriveKeyLo
  * caller didn't already supply. Lets the vision/reasoning classification actually reach the saved
  * config (the GUI/API only send adapter/baseUrl/apiKey/defaultModel). No-op for unknown names.
  */
-export function enrichProviderFromCatalog(name: string, prov: OcxProviderConfig): void {
+export function enrichProviderFromCatalog(
+  name: string,
+  prov: OcxProviderConfig,
+): void {
   enrichProviderFromRegistry(name, prov);
 }
 
@@ -27,22 +35,27 @@ export function isKeyLoginProvider(name: string): boolean {
   return name in KEY_LOGIN_PROVIDERS;
 }
 
-export function listKeyLoginProviders(): Array<{ id: string } & KeyLoginProvider> {
+export function listKeyLoginProviders(): Array<
+  { id: string } & KeyLoginProvider
+> {
   return Object.entries(KEY_LOGIN_PROVIDERS).map(([id, p]) => ({ id, ...p }));
 }
 
-function anthropicKeyValidationHeaders(provider: Pick<KeyLoginProvider, "apiKeyTransport">, key: string): HeadersInit {
+function anthropicKeyValidationHeaders(
+  provider: Pick<KeyLoginProvider, "apiKeyTransport">,
+  key: string,
+): HeadersInit {
   return provider.apiKeyTransport === "bearer"
     ? {
-      "Content-Type": "application/json",
-      "anthropic-version": "2023-06-01",
-      "Authorization": `Bearer ${key}`,
-    }
+        "Content-Type": "application/json",
+        "anthropic-version": "2023-06-01",
+        Authorization: `Bearer ${key}`,
+      }
     : {
-      "Content-Type": "application/json",
-      "anthropic-version": "2023-06-01",
-      "x-api-key": key,
-    };
+        "Content-Type": "application/json",
+        "anthropic-version": "2023-06-01",
+        "x-api-key": key,
+      };
 }
 
 /** Best-effort key validation. Returns true/false/unknown; never persists the key itself. */
@@ -70,7 +83,10 @@ export async function validateApiKey(
       return "unknown";
     }
 
-    if (provider.adapter === "google" && (provider.googleMode ?? "ai-studio") === "ai-studio") {
+    if (
+      provider.adapter === "google" &&
+      (provider.googleMode ?? "ai-studio") === "ai-studio"
+    ) {
       // Generative Language API rejects Bearer-wrapped API keys; probe models.list with the
       // documented x-goog-api-key header instead (pageSize=1 — validation only needs a 200).
       const res = await fetch(`${provider.baseUrl}/v1beta/models?pageSize=1`, {
@@ -79,7 +95,8 @@ export async function validateApiKey(
         signal: AbortSignal.timeout(8000),
       });
       if (res.ok) return true;
-      if (res.status === 400 || res.status === 401 || res.status === 403) return false;
+      if (res.status === 400 || res.status === 401 || res.status === 403)
+        return false;
       return "unknown";
     }
 

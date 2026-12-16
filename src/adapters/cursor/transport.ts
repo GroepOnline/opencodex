@@ -1,8 +1,15 @@
 import type { OcxProviderConfig } from "../../types";
-import type { CursorClientMessage, CursorRunRequest, CursorServerMessage } from "./types";
+import type {
+  CursorClientMessage,
+  CursorRunRequest,
+  CursorServerMessage,
+} from "./types";
 
 export interface CursorTransport {
-  run(request: CursorRunRequest, signal?: AbortSignal): AsyncIterable<CursorServerMessage>;
+  run(
+    request: CursorRunRequest,
+    signal?: AbortSignal,
+  ): AsyncIterable<CursorServerMessage>;
   writeClient(message: CursorClientMessage): void | Promise<void>;
   close?(): void | Promise<void>;
   /**
@@ -39,7 +46,9 @@ export interface CursorTransportFactoryInput {
   requestDeclaresFullAccess?: boolean;
 }
 
-export type CursorTransportFactory = (input: CursorTransportFactoryInput) => CursorTransport;
+export type CursorTransportFactory = (
+  input: CursorTransportFactoryInput,
+) => CursorTransport;
 
 export class CursorTransportDisabledError extends Error {
   readonly code = "cursor_transport_disabled";

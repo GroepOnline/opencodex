@@ -1,8 +1,5 @@
 import { fetchProviderModels } from "../../codex/catalog";
-import {
-  hasOwnProvider,
-  isValidProviderName,
-} from "../../config";
+import { hasOwnProvider, isValidProviderName } from "../../config";
 import { providerDestinationResolvedError } from "../../lib/destination-policy";
 import {
   ProviderOutboundPolicyError,
@@ -65,10 +62,7 @@ import {
   RequestBodyTooLargeError,
 } from "../../lib/request-body";
 
-import {
-  isPlainRecord,
-  stripRegistryOnlyStaticHeaders,
-} from "./shared";
+import { isPlainRecord, stripRegistryOnlyStaticHeaders } from "./shared";
 import type { ManagementContext } from "./context";
 
 const providerRefreshQueues = new Map<string, Promise<void>>();
@@ -96,13 +90,7 @@ async function serializeProviderRefresh<T>(
 export async function handleProviderRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
-  const {
-    req,
-    url,
-    config,
-    deps,
-    refreshCodexCatalogBestEffort,
-  } = ctx;
+  const { req, url, config, deps, refreshCodexCatalogBestEffort } = ctx;
 
   if (url.pathname === "/api/availability" && req.method === "GET") {
     const { inspectAvailability } = await import("../../availability");

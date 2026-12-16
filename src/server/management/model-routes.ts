@@ -33,22 +33,14 @@ import {
   RequestBodyTooLargeError,
 } from "../../lib/request-body";
 
-import {
-  isPlainRecord,
-  fetchAllModels,
-} from "./shared";
+import { isPlainRecord, fetchAllModels } from "./shared";
 import type { ManagementContext } from "./context";
 import { normalizeReasoningEfforts } from "./reasoning-efforts";
 
 export async function handleModelRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
-  const {
-    req,
-    url,
-    config,
-    refreshCodexCatalogBestEffort,
-  } = ctx;
+  const { req, url, config, refreshCodexCatalogBestEffort } = ctx;
 
   if (url.pathname === "/api/models" && req.method === "GET") {
     const models = await fetchAllModels(config);

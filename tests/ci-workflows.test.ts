@@ -4409,7 +4409,9 @@ describe("GitHub Actions hardening", () => {
     );
     expect(rootPkg).toContain('"lint:root": "eslint ."');
     expect(rootPkg).toContain('"lint:gui": "cd gui && bun run lint"');
-    expect(rootPkg).toContain('"lint": "bun run lint:root && bun run lint:gui"');
+    expect(rootPkg).toContain(
+      '"lint": "bun run lint:root && bun run lint:gui"',
+    );
     // Gating steps include React Doctor after privacy scan on gui/ pushes.
     expect(rootPkg).toContain(
       "bun run typecheck && bun run lint:root && bun run lint:gui && bun run test",

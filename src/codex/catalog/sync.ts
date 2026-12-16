@@ -1,19 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import {
-  existsSync,
-  readFileSync,
-} from "node:fs";
-import {
-  atomicWriteFile,
-  websocketsEnabled,
-} from "../../config";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicWriteFile, websocketsEnabled } from "../../config";
 import { clearModelCache } from "../model-cache";
 import type { OcxConfig } from "../../types";
 import { CODEX_REASONING_LEVELS } from "../../reasoning-effort";
-import {
-  routedSlug,
-  slugsEquivalent,
-} from "../../providers/slug-codec";
+import { routedSlug, slugsEquivalent } from "../../providers/slug-codec";
 import { CODEX_GPT5_IDENTITY_LINE } from "../../adapters/identity";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
 import { COMBO_NAMESPACE } from "../../combos";
@@ -497,7 +488,9 @@ export function mergeCatalogEntriesForSync(
               ? rank.get(slug)!
               : featured.length > 0
                 ? Math.max(
-                    typeof upstream.priority === "number" ? upstream.priority : 9,
+                    typeof upstream.priority === "number"
+                      ? upstream.priority
+                      : 9,
                     featured.length + 100,
                   )
                 : typeof upstream.priority === "number"
@@ -689,14 +682,17 @@ export async function syncCatalogModels(
   // Use that SAME upgraded native template for new routed rows on the first run,
   // otherwise they inherit fallback fields only on the first run and force a
   // second catalog rewrite after the native template itself was upgraded.
-  const template = rawTemplate && shouldUpgradeToUpstreamEntry(rawTemplate)
-    ? (() => {
-        const upstream = upstreamNativeEntry(rawTemplate.slug as string);
-        // The persisted second-run template has already passed the full native
-        // normalization step; clone that same normalized form on the first run.
-        return upstream ? finishUpstreamNativeEntry(upstream, 9) : rawTemplate;
-      })()
-    : rawTemplate;
+  const template =
+    rawTemplate && shouldUpgradeToUpstreamEntry(rawTemplate)
+      ? (() => {
+          const upstream = upstreamNativeEntry(rawTemplate.slug as string);
+          // The persisted second-run template has already passed the full native
+          // normalization step; clone that same normalized form on the first run.
+          return upstream
+            ? finishUpstreamNativeEntry(upstream, 9)
+            : rawTemplate;
+        })()
+      : rawTemplate;
 
   const comboOmissions: ComboCatalogOmission[] = [];
   const goModels = await gatherRoutedModels(config, { comboOmissions });

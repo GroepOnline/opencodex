@@ -2,20 +2,26 @@ import type { OcxConfig } from "../../types";
 import { getJawcodeModelMetadata } from "../../generated/jawcode-model-metadata";
 import upstreamModelsSnapshot from "../data/upstream-models.json";
 
-
 import { filterSupportedNativeSlugs } from "./parsing";
 import type { RawEntry } from "./parsing";
 import { readCurrentCatalogOrCache, unique } from "./bundled";
 import { isGpt56NativeSlug } from "./effort";
 
 export const NATIVE_OPENAI_MODELS = [
-  "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex-spark",
-  "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+  "gpt-5.5",
+  "gpt-5.4",
+  "gpt-5.4-mini",
+  "gpt-5.3-codex-spark",
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gpt-5.6-luna",
 ];
 
 export const DOCUMENTED_NATIVE_OPENAI_ADDITIONS = [
   "gpt-5.3-codex-spark",
-  "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+  "gpt-5.6-sol",
+  "gpt-5.6-terra",
+  "gpt-5.6-luna",
 ];
 
 export const SUPPORTED_NATIVE_OPENAI_SLUGS = new Set(NATIVE_OPENAI_MODELS);
@@ -28,20 +34,34 @@ export function isUnsupportedOpenAiNativeSlug(slug: string): boolean {
 
 export const NATIVE_GPT56_CONTEXT_WINDOW = 372_000;
 
-export const NATIVE_OPENAI_CONTEXT_OVERRIDES: Record<string, { contextWindow?: number; maxContextWindow?: number }> = {
+export const NATIVE_OPENAI_CONTEXT_OVERRIDES: Record<
+  string,
+  { contextWindow?: number; maxContextWindow?: number }
+> = {
   "gpt-5.5": { contextWindow: 272_000, maxContextWindow: 272_000 },
   "gpt-5.4": { contextWindow: 1_000_000, maxContextWindow: 1_000_000 },
   "gpt-5.3-codex-spark": { contextWindow: 100_000, maxContextWindow: 100_000 },
-  "gpt-5.6-sol": { contextWindow: NATIVE_GPT56_CONTEXT_WINDOW, maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW },
-  "gpt-5.6-terra": { contextWindow: NATIVE_GPT56_CONTEXT_WINDOW, maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW },
-  "gpt-5.6-luna": { contextWindow: NATIVE_GPT56_CONTEXT_WINDOW, maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW },
+  "gpt-5.6-sol": {
+    contextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+    maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+  },
+  "gpt-5.6-terra": {
+    contextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+    maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+  },
+  "gpt-5.6-luna": {
+    contextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+    maxContextWindow: NATIVE_GPT56_CONTEXT_WINDOW,
+  },
 };
 
 export function nativeOpenAiContextWindow(slug: string): number | undefined {
-  return NATIVE_OPENAI_CONTEXT_OVERRIDES[slug]?.contextWindow
-    ?? (typeof UPSTREAM_NATIVE_ENTRIES.get(slug)?.context_window === "number"
-      ? UPSTREAM_NATIVE_ENTRIES.get(slug)!.context_window as number
-      : undefined);
+  return (
+    NATIVE_OPENAI_CONTEXT_OVERRIDES[slug]?.contextWindow ??
+    (typeof UPSTREAM_NATIVE_ENTRIES.get(slug)?.context_window === "number"
+      ? (UPSTREAM_NATIVE_ENTRIES.get(slug)!.context_window as number)
+      : undefined)
+  );
 }
 
 /** Authoritative native output cap from the jawcode openai bundle — never guessed. */
@@ -52,8 +72,11 @@ export function nativeOpenAiMaxOutputTokens(slug: string): number | undefined {
 
 export function nativeInputModalities(slug: string): string[] {
   const upstream = UPSTREAM_NATIVE_ENTRIES.get(slug);
-  if (Array.isArray(upstream?.input_modalities) && upstream!.input_modalities!.length > 0) {
-    return [...upstream!.input_modalities as string[]];
+  if (
+    Array.isArray(upstream?.input_modalities) &&
+    upstream!.input_modalities!.length > 0
+  ) {
+    return [...(upstream!.input_modalities as string[])];
   }
   // gpt-5.3-codex-spark is not in the upstream snapshot; all supported natives are
   // text+image capable, so default to the family baseline rather than text-only.
@@ -63,10 +86,12 @@ export function nativeInputModalities(slug: string): string[] {
 export function nativeReasoningEfforts(slug: string): string[] {
   const upstream = UPSTREAM_NATIVE_ENTRIES.get(slug);
   const levels = Array.isArray(upstream?.supported_reasoning_levels)
-    ? upstream!.supported_reasoning_levels as Array<{ effort?: string }>
+    ? (upstream!.supported_reasoning_levels as Array<{ effort?: string }>)
     : [];
   if (levels.length > 0) {
-    const efforts = levels.flatMap(l => typeof l.effort === "string" ? [l.effort] : []);
+    const efforts = levels.flatMap((l) =>
+      typeof l.effort === "string" ? [l.effort] : [],
+    );
     // gpt-5.6 natives get max+ultra restored (ensureGpt56ReasoningLevels catalog path does
     // the same); older natives (gpt-5.5/5.4/5.4-mini/5.3-codex-spark) stop at xhigh per
     // upstream snapshot.
@@ -82,30 +107,48 @@ export function nativeReasoningEfforts(slug: string): string[] {
 }
 
 export function nativeParallelToolCalls(slug: string): boolean {
-  return UPSTREAM_NATIVE_ENTRIES.get(slug)?.supports_parallel_tool_calls === true
-    || false;
+  return (
+    UPSTREAM_NATIVE_ENTRIES.get(slug)?.supports_parallel_tool_calls === true ||
+    false
+  );
 }
 
-export function hasComboTargets(config: { combos?: Record<string, { targets?: unknown[] }> }): boolean {
+export function hasComboTargets(config: {
+  combos?: Record<string, { targets?: unknown[] }>;
+}): boolean {
   const combos = config.combos;
   if (!combos) return false;
-  return Object.values(combos).some(c => Array.isArray(c?.targets) && c!.targets!.length > 0);
+  return Object.values(combos).some(
+    (c) => Array.isArray(c?.targets) && c!.targets!.length > 0,
+  );
 }
 
-export function disabledNativeSlugs(config: Pick<OcxConfig, "disabledModels">): Set<string> {
-  return new Set((config.disabledModels ?? []).filter(id => !id.includes("/")));
+export function disabledNativeSlugs(
+  config: Pick<OcxConfig, "disabledModels">,
+): Set<string> {
+  return new Set(
+    (config.disabledModels ?? []).filter((id) => !id.includes("/")),
+  );
 }
 
-export function visibleNativeSlugs(config: Pick<OcxConfig, "disabledModels">): string[] {
+export function visibleNativeSlugs(
+  config: Pick<OcxConfig, "disabledModels">,
+): string[] {
   const disabled = disabledNativeSlugs(config);
-  return nativeOpenAiSlugs().filter(slug => !disabled.has(slug));
+  return nativeOpenAiSlugs().filter((slug) => !disabled.has(slug));
 }
 
-export function nativeModelRows(config: Pick<OcxConfig, "disabledModels">): Array<{ slug: string; disabled: boolean; contextWindow?: number }> {
+export function nativeModelRows(
+  config: Pick<OcxConfig, "disabledModels">,
+): Array<{ slug: string; disabled: boolean; contextWindow?: number }> {
   const disabled = disabledNativeSlugs(config);
-  return NATIVE_OPENAI_MODELS.map(slug => {
+  return NATIVE_OPENAI_MODELS.map((slug) => {
     const contextWindow = nativeOpenAiContextWindow(slug);
-    return { slug, disabled: disabled.has(slug), ...(contextWindow !== undefined ? { contextWindow } : {}) };
+    return {
+      slug,
+      disabled: disabled.has(slug),
+      ...(contextWindow !== undefined ? { contextWindow } : {}),
+    };
   });
 }
 
@@ -117,10 +160,12 @@ export function applyNativeVisibility(
   for (const entry of entries) {
     const slug = typeof entry.slug === "string" ? entry.slug : "";
     if (
-      !slug
-      || slug.includes("/")
-      || (!SUPPORTED_NATIVE_OPENAI_SLUGS.has(slug) && !authoritativeNativeSlugs.has(slug))
-    ) continue;
+      !slug ||
+      slug.includes("/") ||
+      (!SUPPORTED_NATIVE_OPENAI_SLUGS.has(slug) &&
+        !authoritativeNativeSlugs.has(slug))
+    )
+      continue;
     entry.visibility = disabledNative.has(slug) ? "hide" : "list";
   }
   return entries;
@@ -128,10 +173,13 @@ export function applyNativeVisibility(
 
 export const UPSTREAM_NATIVE_ENTRIES: Map<string, RawEntry> = new Map(
   ((upstreamModelsSnapshot as unknown as { models?: RawEntry[] }).models ?? [])
-    .filter(m => typeof m.slug === "string"
-      && SUPPORTED_NATIVE_OPENAI_SLUGS.has(m.slug as string)
-      && (m.slug as string).startsWith("gpt-5.6-"))
-    .map(m => [m.slug as string, m]),
+    .filter(
+      (m) =>
+        typeof m.slug === "string" &&
+        SUPPORTED_NATIVE_OPENAI_SLUGS.has(m.slug as string) &&
+        (m.slug as string).startsWith("gpt-5.6-"),
+    )
+    .map((m) => [m.slug as string, m]),
 );
 
 export function upstreamNativeEntry(slug: string): RawEntry | null {
@@ -143,14 +191,18 @@ export function upstreamNativeEntry(slug: string): RawEntry | null {
 }
 
 export function shouldUpgradeToUpstreamEntry(entry: RawEntry): boolean {
-  return typeof entry.slug === "string"
-    && UPSTREAM_NATIVE_ENTRIES.has(entry.slug)
-    && entry.display_name === entry.slug;
+  return (
+    typeof entry.slug === "string" &&
+    UPSTREAM_NATIVE_ENTRIES.has(entry.slug) &&
+    entry.display_name === entry.slug
+  );
 }
 
 export function nativeOpenAiSlugs(): string[] {
   const live = listCatalogNativeSlugs();
-  return live.length > 0 ? unique([...live, ...DOCUMENTED_NATIVE_OPENAI_ADDITIONS]) : NATIVE_OPENAI_MODELS;
+  return live.length > 0
+    ? unique([...live, ...DOCUMENTED_NATIVE_OPENAI_ADDITIONS])
+    : NATIVE_OPENAI_MODELS;
 }
 
 export function listCatalogNativeSlugs(): string[] {

@@ -2020,7 +2020,10 @@ export function buildUnit(): string {
   );
   const envLines = [
     systemdEnvironmentAssignment("OCX_SERVICE", "1"),
-    systemdEnvironmentAssignment("OCX_GATEWAY_MODE", persistedGatewayModeOverride()),
+    systemdEnvironmentAssignment(
+      "OCX_GATEWAY_MODE",
+      persistedGatewayModeOverride(),
+    ),
     systemdEnvironmentAssignment("PATH", path),
     codexHome,
     opencodexHome,

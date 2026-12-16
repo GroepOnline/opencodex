@@ -3,12 +3,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const root = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 const outPath = join(root, "src", "build-info.json");
 
 function gitSha(): string | null {
   try {
-    const proc = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe", stderr: "ignore" });
+    const proc = Bun.spawnSync(["git", "rev-parse", "HEAD"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
     if (proc.exitCode !== 0) return null;
     const sha = new TextDecoder().decode(proc.stdout).trim();
     return sha || null;
@@ -19,7 +24,10 @@ function gitSha(): string | null {
 
 function gitRelease(version: string): string | null {
   try {
-    const proc = Bun.spawnSync(["git", "describe", "--tags", "--exact-match"], { stdout: "pipe", stderr: "ignore" });
+    const proc = Bun.spawnSync(["git", "describe", "--tags", "--exact-match"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
     if (proc.exitCode === 0) {
       const tag = new TextDecoder().decode(proc.stdout).trim();
       if (tag) return tag.startsWith("v") ? tag : `v${tag}`;
@@ -30,7 +38,9 @@ function gitRelease(version: string): string | null {
   return version ? `v${version}` : null;
 }
 
-const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string };
+const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+  version?: string;
+};
 const version = typeof pkg.version === "string" ? pkg.version : "0.0.0";
 
 const payload = {

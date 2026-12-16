@@ -35,10 +35,16 @@ const ANTIGRAVITY_DEFAULT_EFFORT: Record<string, string> = {
   "gemini-3.1-pro": "high",
 };
 
-const ANTIGRAVITY_THINKING_LEVELS = new Set(["minimal", "low", "medium", "high"]);
+const ANTIGRAVITY_THINKING_LEVELS = new Set([
+  "minimal",
+  "low",
+  "medium",
+  "high",
+]);
 
 function resolveAntigravityThinkingLevel(effort: string): string | undefined {
-  if (effort === "xhigh" || effort === "max" || effort === "ultra") return "high";
+  if (effort === "xhigh" || effort === "max" || effort === "ultra")
+    return "high";
   return ANTIGRAVITY_THINKING_LEVELS.has(effort) ? effort : undefined;
 }
 
@@ -151,13 +157,15 @@ export function resolveAntigravityEffortWireModel(
   // Rule 4: Claude models — effort via thinkingConfig only (no suffix variants).
   // CCA validates this field as Google's ThinkingLevel enum, whose highest value is `high`.
   if (/^claude-/.test(modelId) && effort) {
-    return { wireModelId: modelId, thinkingLevel: resolveAntigravityThinkingLevel(effort) };
+    return {
+      wireModelId: modelId,
+      thinkingLevel: resolveAntigravityThinkingLevel(effort),
+    };
   }
 
   // Rule 5: everything else.
   return { wireModelId: resolveAntigravityWireModelId(modelId) };
 }
-
 
 // ── Usage aggregation reverse map (picker/call base identity) ──
 // Effort wire IDs and compatibility aliases must collapse to the same picker-visible

@@ -666,7 +666,11 @@ test("static catalog reads preserve discovery diagnostics without exposing them 
     });
 
     expect(models.map((model) => model.id)).toEqual(["configured-fallback"]);
-    expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "http", httpStatus: 401 });
+    expect(getProviderDiscoveryStatus(provider)).toEqual({
+      status: "failed",
+      reason: "http",
+      httpStatus: 401,
+    });
     expect(await providerDto(provider, adapter, false)).not.toHaveProperty(
       "discovery",
     );

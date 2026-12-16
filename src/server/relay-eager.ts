@@ -78,8 +78,15 @@ export function relaySseEagerBounded(
   // paused producer ALWAYS resumes (audit blocker 2 — no deadlock; onDone and
   // turn unregistration stay reachable, drainAndShutdown never hangs).
   let wake: (() => void) | null = null;
-  const wakeUp = () => { const w = wake; wake = null; w?.(); };
-  const paused = () => new Promise<void>(resolve => { wake = resolve; });
+  const wakeUp = () => {
+    const w = wake;
+    wake = null;
+    w?.();
+  };
+  const paused = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+    });
   upstream.signal.addEventListener("abort", wakeUp, { once: true });
 
   let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
@@ -88,8 +95,15 @@ export function relaySseEagerBounded(
   const fireDone = () => {
     if (doneFired) return;
     doneFired = true;
-    if (drainTimer) { clearTimeout(drainTimer); drainTimer = null; }
-    try { hooks.onDone(); } catch { /* lifecycle callbacks must not break teardown */ }
+    if (drainTimer) {
+      clearTimeout(drainTimer);
+      drainTimer = null;
+    }
+    try {
+      hooks.onDone();
+    } catch {
+      /* lifecycle callbacks must not break teardown */
+    }
   };
   // A silent upstream after cancel would park the drain loop in reader.read();
   // the wall-clock bound must fire regardless, so cancel arms a hard timer that
@@ -110,9 +124,12 @@ export function relaySseEagerBounded(
     // implementation's, not the stream's). Race every read against the abort
     // signal so cancel-drain expiry and shutdown teardown ALWAYS break the
     // loop even on a silent upstream.
-    const aborted: Promise<"aborted"> = new Promise(resolve => {
+    const aborted: Promise<"aborted"> = new Promise((resolve) => {
       if (upstream.signal.aborted) resolve("aborted");
-      else upstream.signal.addEventListener("abort", () => resolve("aborted"), { once: true });
+      else
+        upstream.signal.addEventListener("abort", () => resolve("aborted"), {
+          once: true,
+        });
     });
     try {
       for (;;) {
@@ -131,7 +148,11 @@ export function relaySseEagerBounded(
           // Discard-drain: inspection only, nothing queued. Stop at terminal
           // or when the bounded window expires.
           drainedBytes += value.byteLength;
-          if (hooks.sawTerminal() || drainedBytes >= drainBytes || now() >= drainDeadline) {
+          if (
+            hooks.sawTerminal() ||
+            drainedBytes >= drainBytes ||
+            now() >= drainDeadline
+          ) {
             break;
           }
           continue;
@@ -146,7 +167,11 @@ export function relaySseEagerBounded(
           armDrainTimer();
           continue;
         }
-        while (queuedBytes > maxQueueBytes && !cancelled && !upstream.signal.aborted) {
+        while (
+          queuedBytes > maxQueueBytes &&
+          !cancelled &&
+          !upstream.signal.aborted
+        ) {
           await paused();
         }
       }
@@ -155,7 +180,11 @@ export function relaySseEagerBounded(
       // abort-driven teardown (shutdown/cancel-expiry) — audit M3.
       if (!hooks.sawTerminal() && !cancelled && !upstream.signal.aborted) {
         syntheticKind = "failed";
-        try { controllerRef?.error(new Error("upstream stream failed")); } catch { /* torn down */ }
+        try {
+          controllerRef?.error(new Error("upstream stream failed"));
+        } catch {
+          /* torn down */
+        }
       }
     } finally {
       if (syntheticKind) hooks.onSynthetic(syntheticKind);
@@ -167,7 +196,11 @@ export function relaySseEagerBounded(
         reader.cancel().catch(() => {});
       }
       if (!cancelled) {
-        try { controllerRef?.close(); } catch { /* already closed/errored */ }
+        try {
+          controllerRef?.close();
+        } catch {
+          /* already closed/errored */
+        }
       }
       fireDone();
     }

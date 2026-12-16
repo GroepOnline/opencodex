@@ -1147,7 +1147,8 @@ export async function handleCodexAuthAPI(
           id,
           cleared: result.cleared,
           persistenceApplied: false,
-          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+          error:
+            "cooldown cleared in memory but persisted runtime health could not be updated",
         },
         500,
       );

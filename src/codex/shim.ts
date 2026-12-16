@@ -17,7 +17,11 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { atomicWriteFile, executableAtomicWriteIO, getConfigDir } from "../config";
+import {
+  atomicWriteFile,
+  executableAtomicWriteIO,
+  getConfigDir,
+} from "../config";
 import { durableBunPath } from "../lib/bun-runtime";
 import { isProcessAlive } from "../lib/process-control";
 import { serviceApiTokenFilePath } from "../lib/service-secrets";
@@ -60,17 +64,26 @@ const CODEX_INTERNAL_COMMANDS = [
 // these options before it decides which first positional token is the real subcommand. Keep this
 // list aligned with `codex --help`; `--option=value` and attached short forms stay one token.
 const CODEX_GLOBAL_OPTIONS_WITH_VALUE = [
-  "-c", "--config",
-  "--enable", "--disable",
-  "--remote", "--remote-auth-token-env",
-  "-i", "--image",
-  "-m", "--model",
+  "-c",
+  "--config",
+  "--enable",
+  "--disable",
+  "--remote",
+  "--remote-auth-token-env",
+  "-i",
+  "--image",
+  "-m",
+  "--model",
   "--local-provider",
-  "-p", "--profile",
-  "-s", "--sandbox",
-  "-C", "--cd",
+  "-p",
+  "--profile",
+  "-s",
+  "--sandbox",
+  "-C",
+  "--cd",
   "--add-dir",
-  "-a", "--ask-for-approval",
+  "-a",
+  "--ask-for-approval",
 ];
 
 interface ShimState {
@@ -120,13 +133,24 @@ function cliEntry(): { bun: string; cli: string } {
   // Bundled Bun path (survives `ocx update`); all three shim builders
   // (Unix / Windows cmd / Windows PowerShell) receive it via this entry.
   // This module lives in src/codex/, the CLI entry in src/cli/index.ts.
-  return { bun: durableBunPath(), cli: join(import.meta.dir, "..", "cli", "index.ts") };
+  return {
+    bun: durableBunPath(),
+    cli: join(import.meta.dir, "..", "cli", "index.ts"),
+  };
 }
 
 function commandNames(name: string): string[] {
   if (process.platform !== "win32") return [name];
-  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD;.PS1").split(";").filter(Boolean);
-  return [name, ...exts.flatMap(ext => [`${name}${ext.toLowerCase()}`, `${name}${ext.toUpperCase()}`])];
+  const exts = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD;.PS1")
+    .split(";")
+    .filter(Boolean);
+  return [
+    name,
+    ...exts.flatMap((ext) => [
+      `${name}${ext.toLowerCase()}`,
+      `${name}${ext.toUpperCase()}`,
+    ]),
+  ];
 }
 
 function isShim(path: string): boolean {
@@ -140,8 +164,14 @@ function isShim(path: string): boolean {
 function isHealthyShim(path: string, platform: NodeJS.Platform): boolean {
   try {
     const content = readFileSync(path, "utf8");
-    if (content.length < 180 || !content.includes(SHIM_MARKER) || !content.includes("ensure")) return false;
-    if (platform !== "win32" && (lstatSync(path).mode & 0o111) === 0) return false;
+    if (
+      content.length < 180 ||
+      !content.includes(SHIM_MARKER) ||
+      !content.includes("ensure")
+    )
+      return false;
+    if (platform !== "win32" && (lstatSync(path).mode & 0o111) === 0)
+      return false;
     return true;
   } catch {
     return false;
@@ -159,10 +189,14 @@ function readShimProbePrefix(path: string): string {
   }
 }
 
-function statFingerprint(path: string, follow: boolean): Omit<ShimPathFingerprint, "target"> | null {
+function statFingerprint(
+  path: string,
+  follow: boolean,
+): Omit<ShimPathFingerprint, "target"> | null {
   try {
     const stat = follow ? statSync(path) : lstatSync(path);
-    if (follow ? !stat.isFile() : (!stat.isFile() && !stat.isSymbolicLink())) return null;
+    if (follow ? !stat.isFile() : !stat.isFile() && !stat.isSymbolicLink())
+      return null;
     return {
       dev: stat.dev,
       ino: stat.ino,
@@ -181,26 +215,29 @@ function sameFingerprint(
   left: ShimPathFingerprint | Omit<ShimPathFingerprint, "target">,
   right: ShimPathFingerprint | Omit<ShimPathFingerprint, "target">,
 ): boolean {
-  return left.dev === right.dev
-    && left.ino === right.ino
-    && left.kind === right.kind
-    && left.mode === right.mode
-    && left.size === right.size
-    && left.mtimeMs === right.mtimeMs
-    && left.ctimeMs === right.ctimeMs
-    && (!("target" in left) || !("target" in right)
+  return (
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.kind === right.kind &&
+    left.mode === right.mode &&
+    left.size === right.size &&
+    left.mtimeMs === right.mtimeMs &&
+    left.ctimeMs === right.ctimeMs &&
+    (!("target" in left) || !("target" in right)
       ? true
       : left.target === undefined && right.target === undefined
         ? true
         : left.target !== undefined && right.target !== undefined
           ? sameFingerprint(left.target, right.target)
-          : false);
+          : false)
+  );
 }
 
 function stableShimPathProbe(path: string): StableShimPathProbe | null {
   const before = statFingerprint(path, false);
   if (!before) return null;
-  const targetBefore = before.kind === "symlink" ? statFingerprint(path, true) : undefined;
+  const targetBefore =
+    before.kind === "symlink" ? statFingerprint(path, true) : undefined;
   if (before.kind === "symlink" && !targetBefore) return null;
   let prefix: string;
   try {
@@ -208,11 +245,17 @@ function stableShimPathProbe(path: string): StableShimPathProbe | null {
   } catch {
     return null;
   }
-  const targetAfter = before.kind === "symlink" ? statFingerprint(path, true) : undefined;
+  const targetAfter =
+    before.kind === "symlink" ? statFingerprint(path, true) : undefined;
   const after = statFingerprint(path, false);
   if (!after || !sameFingerprint(before, after)) return null;
   if (before.kind === "symlink") {
-    if (!targetBefore || !targetAfter || !sameFingerprint(targetBefore, targetAfter)) return null;
+    if (
+      !targetBefore ||
+      !targetAfter ||
+      !sameFingerprint(targetBefore, targetAfter)
+    )
+      return null;
   }
   const fingerprint: ShimPathFingerprint = {
     ...before,
@@ -222,23 +265,39 @@ function stableShimPathProbe(path: string): StableShimPathProbe | null {
   return contentSize > 0 ? { fingerprint, prefix } : null;
 }
 
-function sameStableShimPathProbe(left: StableShimPathProbe, right: StableShimPathProbe): boolean {
-  return left.prefix === right.prefix && sameFingerprint(left.fingerprint, right.fingerprint);
+function sameStableShimPathProbe(
+  left: StableShimPathProbe,
+  right: StableShimPathProbe,
+): boolean {
+  return (
+    left.prefix === right.prefix &&
+    sameFingerprint(left.fingerprint, right.fingerprint)
+  );
 }
 
-function isHealthyShimProbe(probe: StableShimPathProbe, platform: NodeJS.Platform): boolean {
-  if (probe.prefix.length < 180 || !probe.prefix.includes(SHIM_MARKER) || !probe.prefix.includes("ensure")) return false;
+function isHealthyShimProbe(
+  probe: StableShimPathProbe,
+  platform: NodeJS.Platform,
+): boolean {
+  if (
+    probe.prefix.length < 180 ||
+    !probe.prefix.includes(SHIM_MARKER) ||
+    !probe.prefix.includes("ensure")
+  )
+    return false;
   const mode = probe.fingerprint.target?.mode ?? probe.fingerprint.mode;
   return platform === "win32" || (mode & 0o111) !== 0;
 }
 
 function hasUsableBackingPath(file: ShimFileState): boolean {
-  return [existsSync(file.backupPath) ? file.backupPath : undefined, file.realPath]
-    .some(path => {
-      if (!path) return false;
-      const fingerprint = statFingerprint(path, true);
-      return fingerprint !== null && fingerprint.size > 0;
-    });
+  return [
+    existsSync(file.backupPath) ? file.backupPath : undefined,
+    file.realPath,
+  ].some((path) => {
+    if (!path) return false;
+    const fingerprint = statFingerprint(path, true);
+    return fingerprint !== null && fingerprint.size > 0;
+  });
 }
 
 /**
@@ -246,7 +305,10 @@ function hasUsableBackingPath(file: ShimFileState): boolean {
  * (`<automount-root>/<drive>/...`; root defaults to /mnt, configurable via
  * /etc/wsl.conf [automount] root).
  */
-export function isWindowsInteropDir(dir: string, automountRoot = "/mnt"): boolean {
+export function isWindowsInteropDir(
+  dir: string,
+  automountRoot = "/mnt",
+): boolean {
   const root = automountRoot.replace(/\/+$/, "");
   const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${escaped}/[a-z](/|$)`, "i").test(dir);
@@ -280,25 +342,33 @@ export function findCodexOnPath(deps: CodexPathScanDeps = {}): string | null {
   const usePosix = deps.posixPaths ?? (wsl || process.platform !== "win32");
   const joinPath = usePosix ? posix.join : join;
   const pathSep = usePosix ? ":" : delimiter;
-  const automountRoot = deps.automountRoot ?? (wsl ? wslAutomountRoot() : "/mnt");
+  const automountRoot =
+    deps.automountRoot ?? (wsl ? wslAutomountRoot() : "/mnt");
   // Windows npm prefixes ship codex.exe/codex.cmd next to the extensionless sh launcher.
   const interopNames = ["codex", "codex.exe", "codex.cmd", "codex.ps1"];
   let skippedInterop: string | null = null;
 
-  for (const dir of (deps.pathValue ?? process.env.PATH ?? "").split(pathSep).filter(Boolean)) {
+  for (const dir of (deps.pathValue ?? process.env.PATH ?? "")
+    .split(pathSep)
+    .filter(Boolean)) {
     if (wsl && isWindowsInteropDir(dir, automountRoot)) {
       // A Windows-side codex reached through WSL PATH interop: a Unix shim written
       // here would embed WSL-only paths and break every Windows-side invocation.
       if (!skippedInterop) {
         for (const name of interopNames) {
           const path = joinPath(dir, name);
-          if (exists(path) && !shimFile(path) && !isDir(path)) { skippedInterop = path; break; }
+          if (exists(path) && !shimFile(path) && !isDir(path)) {
+            skippedInterop = path;
+            break;
+          }
         }
       }
       continue;
     }
     // Interop dirs carry Windows launcher names even when the scan is not skipping them.
-    const names = isWindowsInteropDir(dir, automountRoot) ? interopNames : commandNames("codex");
+    const names = isWindowsInteropDir(dir, automountRoot)
+      ? interopNames
+      : commandNames("codex");
     for (const name of names) {
       const path = joinPath(dir, name);
       if (!exists(path) || shimFile(path)) continue;
@@ -327,7 +397,9 @@ function findWindowsCodexTargets(): ShimFileState[] | null {
             "install a codex.cmd/codex.ps1 launcher or use `ocx service install` for autostart.";
           return null;
         }
-      } catch { /* keep scanning */ }
+      } catch {
+        /* keep scanning */
+      }
     }
 
     const cmd = join(dir, "codex.cmd");
@@ -340,9 +412,15 @@ function findWindowsCodexTargets(): ShimFileState[] | null {
       if (!existsSync(path) || isShim(path)) continue;
       try {
         if (!lstatSync(path).isDirectory()) {
-          targets.push({ wrapperPath: path, originalPath: path, backupPath: backupPathFor(path) });
+          targets.push({
+            wrapperPath: path,
+            originalPath: path,
+            backupPath: backupPathFor(path),
+          });
         }
-      } catch { /* keep scanning */ }
+      } catch {
+        /* keep scanning */
+      }
     }
     if (targets.length > 0) return targets;
   }
@@ -351,14 +429,21 @@ function findWindowsCodexTargets(): ShimFileState[] | null {
 
 function backupPathFor(path: string): string {
   const ext = extname(path);
-  return ext ? `${path.slice(0, -ext.length)}.opencodex-real${ext}` : `${path}.opencodex-real`;
+  return ext
+    ? `${path.slice(0, -ext.length)}.opencodex-real${ext}`
+    : `${path}.opencodex-real`;
 }
 
 function shQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-export function buildUnixCodexShim(realCodexPath: string, bunPath: string, cliPath: string, tokenFile = serviceApiTokenFilePath()): string {
+export function buildUnixCodexShim(
+  realCodexPath: string,
+  bunPath: string,
+  cliPath: string,
+  tokenFile = serviceApiTokenFilePath(),
+): string {
   const internalCommands = CODEX_INTERNAL_COMMANDS.join("|");
   const valueOptions = CODEX_GLOBAL_OPTIONS_WITH_VALUE.join("|");
   return `#!/usr/bin/env sh
@@ -423,9 +508,17 @@ function windowsBatchSet(name: string, value: string): string {
   return `set "${name}=${windowsEnvIndirectBatchValue(value, windowsBatchValue)}"`;
 }
 
-export function buildWindowsCodexShim(realCodexPath: string, bunPath: string, cliPath: string): string {
-  const internalCommandChecks = CODEX_INTERNAL_COMMANDS.map(command => `if /I "%~1"=="${command}" goto run_codex`).join("\r\n");
-  const valueOptionChecks = CODEX_GLOBAL_OPTIONS_WITH_VALUE.map(option => `if /I "%~1"=="${option}" goto skip_option_value`).join("\r\n");
+export function buildWindowsCodexShim(
+  realCodexPath: string,
+  bunPath: string,
+  cliPath: string,
+): string {
+  const internalCommandChecks = CODEX_INTERNAL_COMMANDS.map(
+    (command) => `if /I "%~1"=="${command}" goto run_codex`,
+  ).join("\r\n");
+  const valueOptionChecks = CODEX_GLOBAL_OPTIONS_WITH_VALUE.map(
+    (option) => `if /I "%~1"=="${option}" goto skip_option_value`,
+  ).join("\r\n");
   return `@echo off\r
 rem ${SHIM_MARKER}\r
 ${windowsBatchSet("OCX_REAL_CODEX", realCodexPath)}\r
@@ -464,9 +557,17 @@ function psString(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-export function buildWindowsPowerShellCodexShim(realCodexPath: string, bunPath: string, cliPath: string): string {
-  const internalCommands = CODEX_INTERNAL_COMMANDS.map(command => psString(command)).join(", ");
-  const valueOptions = CODEX_GLOBAL_OPTIONS_WITH_VALUE.map(option => psString(option)).join(", ");
+export function buildWindowsPowerShellCodexShim(
+  realCodexPath: string,
+  bunPath: string,
+  cliPath: string,
+): string {
+  const internalCommands = CODEX_INTERNAL_COMMANDS.map((command) =>
+    psString(command),
+  ).join(", ");
+  const valueOptions = CODEX_GLOBAL_OPTIONS_WITH_VALUE.map((option) =>
+    psString(option),
+  ).join(", ");
   const tokenFile = serviceApiTokenFilePath();
   return `#!/usr/bin/env pwsh
 # ${SHIM_MARKER}
@@ -507,35 +608,63 @@ function fileErrorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-function readBoundedRegularFile(path: string, maxBytes: number): { content: string } | { warning: string } | null {
+function readBoundedRegularFile(
+  path: string,
+  maxBytes: number,
+): { content: string } | { warning: string } | null {
   let fd: number;
   try {
     fd = openSync(path, "r");
   } catch (error) {
     if (fileErrorCode(error) === "ENOENT") return null;
-    return { warning: `Codex shim state could not be opened as a regular file at ${path}.` };
+    return {
+      warning: `Codex shim state could not be opened as a regular file at ${path}.`,
+    };
   }
   try {
     const before = fstatSync(fd);
-    if (!before.isFile()) return { warning: `Codex shim state is not a regular file at ${path}; auto-restore skipped.` };
+    if (!before.isFile())
+      return {
+        warning: `Codex shim state is not a regular file at ${path}; auto-restore skipped.`,
+      };
     if (before.size > maxBytes) {
-      return { warning: `Codex shim state exceeds the 1 MiB startup limit at ${path}; auto-restore skipped.` };
+      return {
+        warning: `Codex shim state exceeds the 1 MiB startup limit at ${path}; auto-restore skipped.`,
+      };
     }
     const buffer = Buffer.allocUnsafe(before.size);
     let offset = 0;
     while (offset < buffer.length) {
-      const bytesRead = readSync(fd, buffer, offset, buffer.length - offset, offset);
-      if (bytesRead === 0) return { warning: `Codex shim state changed while being read at ${path}; auto-restore skipped.` };
+      const bytesRead = readSync(
+        fd,
+        buffer,
+        offset,
+        buffer.length - offset,
+        offset,
+      );
+      if (bytesRead === 0)
+        return {
+          warning: `Codex shim state changed while being read at ${path}; auto-restore skipped.`,
+        };
       offset += bytesRead;
     }
     const extra = Buffer.allocUnsafe(1);
     if (readSync(fd, extra, 0, 1, offset) !== 0) {
-      return { warning: `Codex shim state exceeds the 1 MiB startup limit at ${path}; auto-restore skipped.` };
+      return {
+        warning: `Codex shim state exceeds the 1 MiB startup limit at ${path}; auto-restore skipped.`,
+      };
     }
     const after = fstatSync(fd);
-    if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
-      || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) {
-      return { warning: `Codex shim state changed while being read at ${path}; auto-restore skipped.` };
+    if (
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.size !== after.size ||
+      before.mtimeMs !== after.mtimeMs ||
+      before.ctimeMs !== after.ctimeMs
+    ) {
+      return {
+        warning: `Codex shim state changed while being read at ${path}; auto-restore skipped.`,
+      };
     }
     return { content: buffer.toString("utf8") };
   } finally {
@@ -544,7 +673,10 @@ function readBoundedRegularFile(path: string, maxBytes: number): { content: stri
 }
 
 function readStateResult(): ShimStateReadResult {
-  const bounded = readBoundedRegularFile(statePath(), CODEX_SHIM_STATE_MAX_BYTES);
+  const bounded = readBoundedRegularFile(
+    statePath(),
+    CODEX_SHIM_STATE_MAX_BYTES,
+  );
   if (!bounded) return { state: null };
   if ("warning" in bounded) return { state: null, warning: bounded.warning };
   try {
@@ -555,14 +687,22 @@ function readStateResult(): ShimStateReadResult {
     const validFile = (item: unknown): item is ShimFileState => {
       if (!item || typeof item !== "object") return false;
       const file = item as Record<string, unknown>;
-      return typeof file.wrapperPath === "string"
-        && typeof file.originalPath === "string"
-        && typeof file.backupPath === "string"
-        && (file.realPath === undefined || typeof file.realPath === "string")
-        && (file.preserveOnly === undefined || typeof file.preserveOnly === "boolean");
+      return (
+        typeof file.wrapperPath === "string" &&
+        typeof file.originalPath === "string" &&
+        typeof file.backupPath === "string" &&
+        (file.realPath === undefined || typeof file.realPath === "string") &&
+        (file.preserveOnly === undefined ||
+          typeof file.preserveOnly === "boolean")
+      );
     };
     if (state.wrappers !== undefined) {
-      if (!Array.isArray(state.wrappers) || state.wrappers.length === 0 || !state.wrappers.every(validFile)) return { state: null };
+      if (
+        !Array.isArray(state.wrappers) ||
+        state.wrappers.length === 0 ||
+        !state.wrappers.every(validFile)
+      )
+        return { state: null };
     } else if (!validFile(state)) {
       return { state: null };
     }
@@ -581,7 +721,8 @@ function statePath(): string {
 }
 
 function writeState(state: ShimState): void {
-  if (!existsSync(getConfigDir())) mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
+  if (!existsSync(getConfigDir()))
+    mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
   atomicWriteFile(statePath(), JSON.stringify(state, null, 2) + "\n");
 }
 
@@ -607,7 +748,12 @@ function writeShim(wrapperPath: string, realCodexPath: string): void {
       content = buildWindowsCodexShim(realCodexPath, bun, cli);
     } else {
       // Extensionless Git-Bash sh launcher: sh shim with forward-slash paths.
-      content = buildUnixCodexShim(gitBashPath(realCodexPath), gitBashPath(bun), gitBashPath(cli), gitBashPath(serviceApiTokenFilePath()));
+      content = buildUnixCodexShim(
+        gitBashPath(realCodexPath),
+        gitBashPath(bun),
+        gitBashPath(cli),
+        gitBashPath(serviceApiTokenFilePath()),
+      );
     }
   } else {
     content = buildUnixCodexShim(realCodexPath, bun, cli);
@@ -618,7 +764,13 @@ function writeShim(wrapperPath: string, realCodexPath: string): void {
 function stateFiles(state: ShimState): ShimFileState[] {
   return state.wrappers?.length
     ? state.wrappers
-    : [{ wrapperPath: state.wrapperPath, originalPath: state.originalPath, backupPath: state.backupPath }];
+    : [
+        {
+          wrapperPath: state.wrapperPath,
+          originalPath: state.originalPath,
+          backupPath: state.backupPath,
+        },
+      ];
 }
 
 function primaryState(files: ShimFileState[]): ShimState {
@@ -634,7 +786,8 @@ function replaceOwnedBackup(sourcePath: string, backupPath: string): void {
     renameSync(sourcePath, backupPath);
     if (existsSync(oldBackupPath)) unlinkSync(oldBackupPath);
   } catch (error) {
-    if (!existsSync(backupPath) && existsSync(oldBackupPath)) renameSync(oldBackupPath, backupPath);
+    if (!existsSync(backupPath) && existsSync(oldBackupPath))
+      renameSync(oldBackupPath, backupPath);
     throw error;
   }
 }
@@ -657,7 +810,12 @@ function refreshShimFile(file: ShimFileState): boolean {
     writeShim(file.wrapperPath, file.realPath ?? file.backupPath);
     return true;
   }
-  if (file.originalPath !== file.wrapperPath && existsSync(file.originalPath) && existsSync(file.wrapperPath) && isShim(file.wrapperPath)) {
+  if (
+    file.originalPath !== file.wrapperPath &&
+    existsSync(file.originalPath) &&
+    existsSync(file.wrapperPath) &&
+    isShim(file.wrapperPath)
+  ) {
     replaceOwnedBackup(file.originalPath, file.backupPath);
     writeShim(file.wrapperPath, file.realPath ?? file.backupPath);
     return true;
@@ -702,11 +860,16 @@ function restoreLockPath(): string {
   return join(getConfigDir(), "codex-shim.autorestore.lock");
 }
 
-function sameFileIdentity(left: Pick<Stats, "dev" | "ino">, right: Pick<Stats, "dev" | "ino">): boolean {
+function sameFileIdentity(
+  left: Pick<Stats, "dev" | "ino">,
+  right: Pick<Stats, "dev" | "ino">,
+): boolean {
   return left.dev === right.dev && left.ino === right.ino;
 }
 
-function readShimRestoreLockSnapshot(path: string): ShimRestoreLockSnapshot | null {
+function readShimRestoreLockSnapshot(
+  path: string,
+): ShimRestoreLockSnapshot | null {
   let lockIdentity: Stats;
   let entries: string[];
   try {
@@ -719,15 +882,32 @@ function readShimRestoreLockSnapshot(path: string): ShimRestoreLockSnapshot | nu
   if (entries.length !== 1 || !entries[0].endsWith(".json")) return null;
   const ownerPath = join(path, entries[0]);
   const probe = stableShimPathProbe(ownerPath);
-  if (!probe || probe.fingerprint.kind !== "file" || probe.fingerprint.size > 4096) return null;
+  if (
+    !probe ||
+    probe.fingerprint.kind !== "file" ||
+    probe.fingerprint.size > 4096
+  )
+    return null;
   try {
     const value = JSON.parse(probe.prefix) as Partial<ShimRestoreLockRecord>;
-    if (value.version !== 1 || typeof value.token !== "string" || value.token.length === 0
-      || typeof value.pid !== "number" || !Number.isSafeInteger(value.pid) || value.pid <= 0
-      || typeof value.createdAt !== "number" || !Number.isFinite(value.createdAt)) return null;
+    if (
+      value.version !== 1 ||
+      typeof value.token !== "string" ||
+      value.token.length === 0 ||
+      typeof value.pid !== "number" ||
+      !Number.isSafeInteger(value.pid) ||
+      value.pid <= 0 ||
+      typeof value.createdAt !== "number" ||
+      !Number.isFinite(value.createdAt)
+    )
+      return null;
     if (entries[0] !== `${value.token}.json`) return null;
     const currentLockIdentity = lstatSync(path);
-    if (!currentLockIdentity.isDirectory() || !sameFileIdentity(lockIdentity, currentLockIdentity)) return null;
+    if (
+      !currentLockIdentity.isDirectory() ||
+      !sameFileIdentity(lockIdentity, currentLockIdentity)
+    )
+      return null;
     return {
       record: value as ShimRestoreLockRecord,
       ownerPath,
@@ -739,16 +919,27 @@ function readShimRestoreLockSnapshot(path: string): ShimRestoreLockSnapshot | nu
   }
 }
 
-function sameShimRestoreLock(left: ShimRestoreLockSnapshot, right: ShimRestoreLockSnapshot): boolean {
-  return left.record.token === right.record.token
-    && sameFileIdentity(left.lockIdentity, right.lockIdentity)
-    && sameFingerprint(left.fingerprint, right.fingerprint);
+function sameShimRestoreLock(
+  left: ShimRestoreLockSnapshot,
+  right: ShimRestoreLockSnapshot,
+): boolean {
+  return (
+    left.record.token === right.record.token &&
+    sameFileIdentity(left.lockIdentity, right.lockIdentity) &&
+    sameFingerprint(left.fingerprint, right.fingerprint)
+  );
 }
 
-function reclaimStaleRestoreLock(path: string, beforeDelete?: () => void): boolean {
+function reclaimStaleRestoreLock(
+  path: string,
+  beforeDelete?: () => void,
+): boolean {
   const observed = readShimRestoreLockSnapshot(path);
   if (!observed) return false;
-  const createdAt = Math.max(observed.record.createdAt, observed.fingerprint.mtimeMs);
+  const createdAt = Math.max(
+    observed.record.createdAt,
+    observed.fingerprint.mtimeMs,
+  );
   if (Date.now() - createdAt <= CODEX_SHIM_RESTORE_LOCK_STALE_MS) return false;
   if (isProcessAlive(observed.record.pid)) return false;
   const current = readShimRestoreLockSnapshot(path);
@@ -766,7 +957,9 @@ function reclaimStaleRestoreLock(path: string, beforeDelete?: () => void): boole
   }
 }
 
-function tryAcquireShimRestoreLock(beforeStaleDelete?: () => void): ShimRestoreLock | null {
+function tryAcquireShimRestoreLock(
+  beforeStaleDelete?: () => void,
+): ShimRestoreLock | null {
   const dir = getConfigDir();
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = restoreLockPath();
@@ -793,33 +986,58 @@ function tryAcquireShimRestoreLock(beforeStaleDelete?: () => void): ShimRestoreL
         release(): void {
           if (released) return;
           released = true;
-          try { closeSync(fd!); } catch { /* stale recovery handles an uncertain lock */ }
+          try {
+            closeSync(fd!);
+          } catch {
+            /* stale recovery handles an uncertain lock */
+          }
           try {
             const current = readShimRestoreLockSnapshot(path);
-            if (identity && current && current.record.token === record.token
-              && sameFileIdentity(identity, current.fingerprint)) {
+            if (
+              identity &&
+              current &&
+              current.record.token === record.token &&
+              sameFileIdentity(identity, current.fingerprint)
+            ) {
               unlinkSync(ownerPath);
               rmdirSync(path);
             }
-          } catch { /* stale recovery handles release failures */ }
+          } catch {
+            /* stale recovery handles release failures */
+          }
         },
       };
     } catch (error) {
       if (fd !== null) {
-        try { closeSync(fd); } catch { /* best-effort close before ownership cleanup */ }
+        try {
+          closeSync(fd);
+        } catch {
+          /* best-effort close before ownership cleanup */
+        }
         try {
           const current = readShimRestoreLockSnapshot(path);
-          if (identity && current && current.record.token === record.token
-            && sameFileIdentity(identity, current.fingerprint)) {
+          if (
+            identity &&
+            current &&
+            current.record.token === record.token &&
+            sameFileIdentity(identity, current.fingerprint)
+          ) {
             unlinkSync(ownerPath);
             rmdirSync(path);
           }
-        } catch { /* leave an uncertain lock for stale recovery */ }
+        } catch {
+          /* leave an uncertain lock for stale recovery */
+        }
       } else if (createdDirectory) {
-        try { rmdirSync(path); } catch { /* another owner exists or cleanup is uncertain */ }
+        try {
+          rmdirSync(path);
+        } catch {
+          /* another owner exists or cleanup is uncertain */
+        }
       }
       if (fileErrorCode(error) !== "EEXIST") throw error;
-      if (attempt === 0 && reclaimStaleRestoreLock(path, beforeStaleDelete)) continue;
+      if (attempt === 0 && reclaimStaleRestoreLock(path, beforeStaleDelete))
+        continue;
       return null;
     }
   }
@@ -836,7 +1054,8 @@ function planGuardedRefreshTransaction(
     if (seen.has(file.wrapperPath)) return null;
     seen.add(file.wrapperPath);
     if (file.preserveOnly) {
-      if (!existsSync(file.backupPath) || existsSync(file.originalPath)) return null;
+      if (!existsSync(file.backupPath) || existsSync(file.originalPath))
+        return null;
       continue;
     }
     if (!hasUsableBackingPath(file)) return null;
@@ -847,32 +1066,49 @@ function planGuardedRefreshTransaction(
       if (!isHealthyShimProbe(probe, process.platform)) return null;
       continue;
     }
-    if (file.wrapperPath !== file.originalPath
-      || probe.prefix.includes(SHIM_MARKER)
-      || !sameFingerprint(probe.fingerprint, expectedReplacement)) return null;
-    operations.push({ file, expectedReplacement, sourcePath: file.wrapperPath });
+    if (
+      file.wrapperPath !== file.originalPath ||
+      probe.prefix.includes(SHIM_MARKER) ||
+      !sameFingerprint(probe.fingerprint, expectedReplacement)
+    )
+      return null;
+    operations.push({
+      file,
+      expectedReplacement,
+      sourcePath: file.wrapperPath,
+    });
   }
   if (operations.length !== expectedReplacements.size) return null;
   return operations;
 }
 
-function rollbackGuardedRefresh(journal: readonly GuardedRefreshJournalEntry[]): Error[] {
+function rollbackGuardedRefresh(
+  journal: readonly GuardedRefreshJournalEntry[],
+): Error[] {
   const rollbackErrors: Error[] = [];
   const attempt = (operation: () => void): void => {
     try {
       operation();
     } catch (error) {
-      rollbackErrors.push(error instanceof Error ? error : new Error(String(error)));
+      rollbackErrors.push(
+        error instanceof Error ? error : new Error(String(error)),
+      );
     }
   };
   for (const entry of [...journal].reverse()) {
     attempt(() => {
-      if (entry.wrapperWriteStarted && existsSync(entry.operation.file.wrapperPath)) {
+      if (
+        entry.wrapperWriteStarted &&
+        existsSync(entry.operation.file.wrapperPath)
+      ) {
         unlinkSync(entry.operation.file.wrapperPath);
       }
     });
     attempt(() => {
-      if (entry.replacementMovedToBackup && existsSync(entry.operation.file.backupPath)) {
+      if (
+        entry.replacementMovedToBackup &&
+        existsSync(entry.operation.file.backupPath)
+      ) {
         renameSync(entry.operation.file.backupPath, entry.operation.sourcePath);
       }
     });
@@ -898,7 +1134,10 @@ function applyGuardedRefreshTransaction(
   for (const [index, operation] of operations.entries()) {
     beforeGuardedRefresh?.(operation.sourcePath, index);
     const probe = stableShimPathProbe(operation.sourcePath);
-    if (!probe || !sameFingerprint(probe.fingerprint, operation.expectedReplacement)) {
+    if (
+      !probe ||
+      !sameFingerprint(probe.fingerprint, operation.expectedReplacement)
+    ) {
       fingerprintMismatch = true;
       break;
     }
@@ -911,13 +1150,17 @@ function applyGuardedRefreshTransaction(
     try {
       if (existsSync(operation.file.backupPath)) {
         entry.stagedOldBackupPath = `${operation.file.backupPath}.autorestore-${transactionId}-${index}`;
-        if (existsSync(entry.stagedOldBackupPath)) unlinkSync(entry.stagedOldBackupPath);
+        if (existsSync(entry.stagedOldBackupPath))
+          unlinkSync(entry.stagedOldBackupPath);
         renameSync(operation.file.backupPath, entry.stagedOldBackupPath);
       }
       renameSync(operation.sourcePath, operation.file.backupPath);
       entry.replacementMovedToBackup = true;
       entry.wrapperWriteStarted = true;
-      writeShim(operation.file.wrapperPath, operation.file.realPath ?? operation.file.backupPath);
+      writeShim(
+        operation.file.wrapperPath,
+        operation.file.realPath ?? operation.file.backupPath,
+      );
     } catch (error) {
       applyError = error instanceof Error ? error : new Error(String(error));
       break;
@@ -946,23 +1189,40 @@ function applyGuardedRefreshTransaction(
   const cleanupErrors: Error[] = [];
   for (const entry of journal) {
     try {
-      if (entry.stagedOldBackupPath && existsSync(entry.stagedOldBackupPath)) unlinkSync(entry.stagedOldBackupPath);
+      if (entry.stagedOldBackupPath && existsSync(entry.stagedOldBackupPath))
+        unlinkSync(entry.stagedOldBackupPath);
     } catch (error) {
-      cleanupErrors.push(error instanceof Error ? error : new Error(String(error)));
+      cleanupErrors.push(
+        error instanceof Error ? error : new Error(String(error)),
+      );
     }
   }
-  if (cleanupErrors.length > 0) throw new AggregateError(cleanupErrors, "Codex shim guarded refresh cleanup failed");
+  if (cleanupErrors.length > 0)
+    throw new AggregateError(
+      cleanupErrors,
+      "Codex shim guarded refresh cleanup failed",
+    );
   return true;
 }
 
-function installCodexShimInternal(options: InstallCodexShimInternalOptions): { installed: boolean; message: string } {
+function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
+  installed: boolean;
+  message: string;
+} {
   const existing = readState();
   if (existing) {
     const files = stateFiles(existing);
     if (options.expectedReplacements) {
-      const operations = planGuardedRefreshTransaction(files, options.expectedReplacements);
+      const operations = planGuardedRefreshTransaction(
+        files,
+        options.expectedReplacements,
+      );
       if (!operations || operations.length === 0) {
-        return { installed: false, message: "Codex shim auto-restore deferred because tracked launchers changed." };
+        return {
+          installed: false,
+          message:
+            "Codex shim auto-restore deferred because tracked launchers changed.",
+        };
       }
       const originalStateBytes = readFileSync(statePath());
       const commitState = (): void => {
@@ -980,59 +1240,95 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): { i
           throw writeError;
         }
       };
-      if (!applyGuardedRefreshTransaction(operations, options.beforeGuardedRefresh, commitState)) {
-        return { installed: false, message: "Codex shim auto-restore deferred because tracked launchers changed." };
+      if (
+        !applyGuardedRefreshTransaction(
+          operations,
+          options.beforeGuardedRefresh,
+          commitState,
+        )
+      ) {
+        return {
+          installed: false,
+          message:
+            "Codex shim auto-restore deferred because tracked launchers changed.",
+        };
       }
       return {
         installed: true,
-        message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map(f => f.wrapperPath).join(", ")}.`,
+        message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map((f) => f.wrapperPath).join(", ")}.`,
       };
     }
     let refreshed = false;
     for (const file of files) refreshed = refreshShimFile(file) || refreshed;
-    const allInstalled = files.every(file => file.preserveOnly
-      ? existsSync(file.backupPath) && !existsSync(file.originalPath)
-      : existsSync(file.wrapperPath)
-        && (existsSync(file.backupPath) || (file.realPath ? existsSync(file.realPath) : false))
-        && isShim(file.wrapperPath));
+    const allInstalled = files.every((file) =>
+      file.preserveOnly
+        ? existsSync(file.backupPath) && !existsSync(file.originalPath)
+        : existsSync(file.wrapperPath) &&
+          (existsSync(file.backupPath) ||
+            (file.realPath ? existsSync(file.realPath) : false)) &&
+          isShim(file.wrapperPath),
+    );
     if (refreshed || allInstalled) {
       writeState(primaryState(files));
       if (refreshed) {
         return {
           installed: true,
-          message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map(f => f.wrapperPath).join(", ")}.`,
+          message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map((f) => f.wrapperPath).join(", ")}.`,
         };
       }
       return {
         installed: false,
-        message: `Codex autostart shim already installed at ${files.map(f => f.wrapperPath).join(", ")}.`,
+        message: `Codex autostart shim already installed at ${files.map((f) => f.wrapperPath).join(", ")}.`,
       };
     }
   }
 
   if (!options.allowFreshInstall) {
-    return { installed: false, message: "Codex shim auto-restore requires a valid prior installation." };
+    return {
+      installed: false,
+      message: "Codex shim auto-restore requires a valid prior installation.",
+    };
   }
 
-  const targets: ShimFileState[] | null = process.platform === "win32"
-    ? findWindowsCodexTargets()
-    : (() => {
-      const originalPath = findCodexOnPath();
-      return originalPath ? [{ wrapperPath: originalPath, originalPath, backupPath: backupPathFor(originalPath) }] : null;
-    })();
-  if (!targets) return { installed: false, message: lastShimDiscoveryError ?? "Could not find a codex executable on PATH." };
+  const targets: ShimFileState[] | null =
+    process.platform === "win32"
+      ? findWindowsCodexTargets()
+      : (() => {
+          const originalPath = findCodexOnPath();
+          return originalPath
+            ? [
+                {
+                  wrapperPath: originalPath,
+                  originalPath,
+                  backupPath: backupPathFor(originalPath),
+                },
+              ]
+            : null;
+        })();
+  if (!targets)
+    return {
+      installed: false,
+      message:
+        lastShimDiscoveryError ?? "Could not find a codex executable on PATH.",
+    };
 
   for (const target of targets) {
-    if (existsSync(target.backupPath)) return { installed: false, message: `Refusing to overwrite existing backup: ${target.backupPath}` };
+    if (existsSync(target.backupPath))
+      return {
+        installed: false,
+        message: `Refusing to overwrite existing backup: ${target.backupPath}`,
+      };
   }
   for (const target of targets) {
-    if (existsSync(target.originalPath)) renameSync(target.originalPath, target.backupPath);
-    if (!target.preserveOnly) writeShim(target.wrapperPath, target.realPath ?? target.backupPath);
+    if (existsSync(target.originalPath))
+      renameSync(target.originalPath, target.backupPath);
+    if (!target.preserveOnly)
+      writeShim(target.wrapperPath, target.realPath ?? target.backupPath);
   }
   writeState(primaryState(targets));
   return {
     installed: true,
-    message: `Codex autostart shim installed at ${targets.map(t => t.wrapperPath).join(", ")}. Original saved at ${targets.map(t => t.backupPath).join(", ")}.`,
+    message: `Codex autostart shim installed at ${targets.map((t) => t.wrapperPath).join(", ")}. Original saved at ${targets.map((t) => t.backupPath).join(", ")}.`,
   };
 }
 
@@ -1053,7 +1349,8 @@ export function autoRestoreCodexShim(options: {
   const stateRead = readStateResult();
   const state = stateRead.state;
   if (!state) {
-    if (stateRead.warning) return { status: "ineligible", message: stateRead.warning };
+    if (stateRead.warning)
+      return { status: "ineligible", message: stateRead.warning };
     return { status: existsSync(statePath()) ? "ineligible" : "not-installed" };
   }
   if (state.platform !== process.platform) return { status: "ineligible" };
@@ -1066,14 +1363,17 @@ export function autoRestoreCodexShim(options: {
     if (seen.has(file.wrapperPath)) return { status: "ineligible" };
     seen.add(file.wrapperPath);
     if (file.preserveOnly) {
-      if (!existsSync(file.backupPath) || existsSync(file.originalPath)) return { status: "ineligible" };
+      if (!existsSync(file.backupPath) || existsSync(file.originalPath))
+        return { status: "ineligible" };
       continue;
     }
-    if (!existsSync(file.wrapperPath) || !hasUsableBackingPath(file)) return { status: "ineligible" };
+    if (!existsSync(file.wrapperPath) || !hasUsableBackingPath(file))
+      return { status: "ineligible" };
     const probe = stableShimPathProbe(file.wrapperPath);
     if (!probe) return { status: "deferred" };
     if (probe.prefix.includes(SHIM_MARKER)) {
-      if (!isHealthyShimProbe(probe, state.platform)) return { status: "ineligible" };
+      if (!isHealthyShimProbe(probe, state.platform))
+        return { status: "ineligible" };
       healthyCount += 1;
       continue;
     }
@@ -1085,7 +1385,8 @@ export function autoRestoreCodexShim(options: {
   if (files.length > 1 && healthyCount > 0) {
     return {
       status: "deferred",
-      message: "Codex shim auto-restore deferred because tracked launcher siblings are in a mixed shim/replacement state.",
+      message:
+        "Codex shim auto-restore deferred because tracked launcher siblings are in a mixed shim/replacement state.",
     };
   }
 
@@ -1097,8 +1398,12 @@ export function autoRestoreCodexShim(options: {
     const expectedReplacements = new Map<string, ShimPathFingerprint>();
     for (const [path, firstProbe] of replacementProbes) {
       const secondProbe = stableShimPathProbe(path);
-      if (!secondProbe || secondProbe.prefix.includes(SHIM_MARKER)
-        || !sameStableShimPathProbe(firstProbe, secondProbe)) return { status: "deferred" };
+      if (
+        !secondProbe ||
+        secondProbe.prefix.includes(SHIM_MARKER) ||
+        !sameStableShimPathProbe(firstProbe, secondProbe)
+      )
+        return { status: "deferred" };
       expectedReplacements.set(path, secondProbe.fingerprint);
     }
     const result = installCodexShimInternal({
@@ -1116,17 +1421,26 @@ export function autoRestoreCodexShim(options: {
 
 export function uninstallCodexShim(): { removed: boolean; message: string } {
   const state = readState();
-  if (!state) return { removed: false, message: "Codex autostart shim is not installed." };
+  if (!state)
+    return {
+      removed: false,
+      message: "Codex autostart shim is not installed.",
+    };
   const files = stateFiles(state);
   for (const file of files) {
     if (file.preserveOnly) continue;
-    if (existsSync(file.wrapperPath) && isShim(file.wrapperPath)) unlinkSync(file.wrapperPath);
+    if (existsSync(file.wrapperPath) && isShim(file.wrapperPath))
+      unlinkSync(file.wrapperPath);
   }
   for (const file of files) {
-    if (existsSync(file.backupPath) && !existsSync(file.originalPath)) renameSync(file.backupPath, file.originalPath);
+    if (existsSync(file.backupPath) && !existsSync(file.originalPath))
+      renameSync(file.backupPath, file.originalPath);
   }
   if (existsSync(statePath())) unlinkSync(statePath());
-  return { removed: true, message: `Codex autostart shim removed. Restored ${files.map(f => f.originalPath).join(", ")}.` };
+  return {
+    removed: true,
+    message: `Codex autostart shim removed. Restored ${files.map((f) => f.originalPath).join(", ")}.`,
+  };
 }
 
 /** True if a Codex autostart shim is currently installed (state file present). */
@@ -1158,20 +1472,27 @@ export function diagnoseCodexShim(): CodexShimDiagnostic {
     };
   }
   const files = stateFiles(state);
-  const healthy = files.length > 0 && files.every(file => file.preserveOnly
-    ? existsSync(file.backupPath) && !existsSync(file.originalPath)
-    : existsSync(file.wrapperPath)
-      && (existsSync(file.backupPath) || (file.realPath ? existsSync(file.realPath) : false))
-      && isHealthyShim(file.wrapperPath, state.platform));
-  const summary = files.map(file => {
-    const wrapper = existsSync(file.wrapperPath)
-      ? isShim(file.wrapperPath)
-        ? "shim present"
-        : "present but not an opencodex shim"
-      : "missing";
-    const backup = existsSync(file.backupPath) ? "present" : "missing";
-    return `Codex autostart shim: wrapper ${wrapper} at ${file.wrapperPath}; original backup ${backup} at ${file.backupPath}.`;
-  }).join("\n");
+  const healthy =
+    files.length > 0 &&
+    files.every((file) =>
+      file.preserveOnly
+        ? existsSync(file.backupPath) && !existsSync(file.originalPath)
+        : existsSync(file.wrapperPath) &&
+          (existsSync(file.backupPath) ||
+            (file.realPath ? existsSync(file.realPath) : false)) &&
+          isHealthyShim(file.wrapperPath, state.platform),
+    );
+  const summary = files
+    .map((file) => {
+      const wrapper = existsSync(file.wrapperPath)
+        ? isShim(file.wrapperPath)
+          ? "shim present"
+          : "present but not an opencodex shim"
+        : "missing";
+      const backup = existsSync(file.backupPath) ? "present" : "missing";
+      return `Codex autostart shim: wrapper ${wrapper} at ${file.wrapperPath}; original backup ${backup} at ${file.backupPath}.`;
+    })
+    .join("\n");
   return { installed: true, healthy, summary };
 }
 

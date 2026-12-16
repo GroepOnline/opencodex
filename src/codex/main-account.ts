@@ -19,10 +19,16 @@ export function getMainAccountPlan(): string | undefined {
 }
 
 /** Read-only main account token from ~/.codex/auth.json, or null when not logged in. */
-export function getMainAccountToken(): { accessToken: string; chatgptAccountId: string } | null {
+export function getMainAccountToken(): {
+  accessToken: string;
+  chatgptAccountId: string;
+} | null {
   const tokens = readCodexTokens();
   if (!tokens?.access_token) return null;
-  return { accessToken: tokens.access_token, chatgptAccountId: tokens.account_id };
+  return {
+    accessToken: tokens.access_token,
+    chatgptAccountId: tokens.account_id,
+  };
 }
 
 /**

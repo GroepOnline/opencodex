@@ -65,7 +65,10 @@ export function compareReleaseTags(a: string, b: string): number {
   const pa = parseReleaseTag(a);
   const pb = parseReleaseTag(b);
   if (!pa || !pb) {
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    return a.localeCompare(b, undefined, {
+      numeric: true,
+      sensitivity: "base",
+    });
   }
   if (pa.major !== pb.major) return pa.major - pb.major;
   if (pa.minor !== pb.minor) return pa.minor - pb.minor;
@@ -81,7 +84,10 @@ function sortVersionTagsAscending(tags: string[]): string[] {
 }
 
 /** Newest matching preview tag for a stable version, or null. */
-export function matchingPreviewTag(version: string, tags: string[]): string | null {
+export function matchingPreviewTag(
+  version: string,
+  tags: string[],
+): string | null {
   const matches = matchingPreviewTags(version, tags);
   return matches.length === 0 ? null : matches[matches.length - 1]!;
 }
@@ -95,8 +101,8 @@ export function matchingPreviewTags(version: string, tags: string[]): string[] {
   if (!version || version.includes("-")) return [];
   const prefix = `v${version}-preview.`;
   const matches = tags
-    .map(tag => tag.trim())
-    .filter(tag => tag.startsWith(prefix));
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.startsWith(prefix));
   return sortVersionTagsAscending(matches);
 }
 
@@ -109,15 +115,20 @@ export function matchingPreviewTags(version: string, tags: string[]): string[] {
  * - Stable releases: newest prior stable only. Matching preview carry adjusts the
  *   notes range start separately when assembling latest notes.
  */
-export function previousReleaseNotesTag(version: string, tags: string[]): string | null {
+export function previousReleaseNotesTag(
+  version: string,
+  tags: string[],
+): string | null {
   if (!version) return null;
   const releaseTag = version.startsWith("v") ? version : `v${version}`;
   const candidates = tags
-    .map(tag => tag.trim())
-    .filter(tag => /^v\d/.test(tag) && compareReleaseTags(tag, releaseTag) < 0);
+    .map((tag) => tag.trim())
+    .filter(
+      (tag) => /^v\d/.test(tag) && compareReleaseTags(tag, releaseTag) < 0,
+    );
   const filtered = version.includes("-preview.")
     ? candidates
-    : candidates.filter(tag => !tag.includes("-preview."));
+    : candidates.filter((tag) => !tag.includes("-preview."));
   const sorted = sortVersionTagsAscending(filtered);
   return sorted.length === 0 ? null : sorted[sorted.length - 1]!;
 }
@@ -153,7 +164,7 @@ export function stripGenerateNotesCompareLink(body: string): string {
   return body
     .replace(/\r\n/g, "\n")
     .split("\n")
-    .filter(line => !/^\*\*Full Changelog\*\*:/.test(line))
+    .filter((line) => !/^\*\*Full Changelog\*\*:/.test(line))
     .join("\n")
     .replace(/\n+$/, "")
     .trim();
@@ -163,7 +174,7 @@ export function stripGenerateNotesCompareLink(body: string): string {
 export function isEmptyGeneratedNotes(body: string): boolean {
   const withoutComment = stripGenerateNotesCompareLink(body)
     .split("\n")
-    .filter(line => {
+    .filter((line) => {
       const t = line.trim();
       // Delimiter check instead of a .* regex — CodeQL bad-tag-filter.
       return !(t.startsWith("<!--") && t.endsWith("-->") && t.length >= 7);
@@ -188,8 +199,8 @@ export function hasNonWhitespace(text: string): boolean {
 /** Join multiple stripped preview bodies in chronological order. */
 export function joinCarriedPreviewNotes(parts: string[]): string {
   return parts
-    .map(part => part.trim())
-    .filter(part => hasMeaningfulCarriedNotes(part))
+    .map((part) => part.trim())
+    .filter((part) => hasMeaningfulCarriedNotes(part))
     .join("\n\n")
     .trim();
 }
@@ -304,7 +315,9 @@ export function capReleaseNotesBody(
   if (byteLength(body) <= maxBytes) return body;
   const markerBytes = byteLength(RELEASE_NOTES_TRUNCATION_MARKER);
   if (maxBytes <= markerBytes) {
-    return Array.from(RELEASE_NOTES_TRUNCATION_MARKER).slice(0, maxBytes).join("");
+    return Array.from(RELEASE_NOTES_TRUNCATION_MARKER)
+      .slice(0, maxBytes)
+      .join("");
   }
 
   const chars = Array.from(body);
@@ -347,7 +360,9 @@ export function assembleReleaseNotes(input: {
   }
 
   const deltaRaw = (input.deltaPrNotes ?? "").trim();
-  const delta = isEmptyGeneratedNotes(deltaRaw) ? "" : stripGenerateNotesCompareLink(deltaRaw);
+  const delta = isEmptyGeneratedNotes(deltaRaw)
+    ? ""
+    : stripGenerateNotesCompareLink(deltaRaw);
   if (hasNonWhitespace(delta)) {
     if (hasNonWhitespace(carried)) {
       parts.push("## Since preview\n\n" + delta);
@@ -365,7 +380,9 @@ export function assembleReleaseNotes(input: {
   const to = input.compareTo?.trim();
   const repo = input.repository?.trim();
   if (from && to && repo) {
-    parts.push(`**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}`);
+    parts.push(
+      `**Full Changelog**: https://github.com/${repo}/compare/${from}...${to}`,
+    );
   }
 
   return capReleaseNotesBody(parts.join("\n\n").replace(/\n+$/, "") + "\n");
@@ -413,16 +430,22 @@ async function main(argv: string[]): Promise<void> {
       if (arg) files.push(arg);
     }
     if (!out || files.length === 0) {
-      console.error("Usage: bun scripts/release-notes.ts join-carried --out <file> <part-file>...");
+      console.error(
+        "Usage: bun scripts/release-notes.ts join-carried --out <file> <part-file>...",
+      );
       process.exit(1);
     }
-    const parts = await Promise.all(files.map(path => Bun.file(path).text()));
+    const parts = await Promise.all(files.map((path) => Bun.file(path).text()));
     const joined = joinCarriedPreviewNotes(parts);
     await Bun.write(out, joined ? joined + "\n" : "");
     return;
   }
 
-  if (cmd === "matching-preview-tag" || cmd === "matching-preview-tags" || cmd === "previous-release-tag") {
+  if (
+    cmd === "matching-preview-tag" ||
+    cmd === "matching-preview-tags" ||
+    cmd === "previous-release-tag"
+  ) {
     const version = rest[0];
     if (!version) {
       console.error(`Usage: bun scripts/release-notes.ts ${cmd} <version>`);
@@ -463,7 +486,9 @@ async function main(argv: string[]): Promise<void> {
     const inputPath = args.get("in");
     const outPath = args.get("out");
     if (!repo || !inputPath || !outPath) {
-      console.error("Usage: bun scripts/release-notes.ts credit-takeovers --repo <owner/name> --in <file> --out <file>");
+      console.error(
+        "Usage: bun scripts/release-notes.ts credit-takeovers --repo <owner/name> --in <file> --out <file>",
+      );
       process.exit(1);
     }
     const [owner, name] = repo.split("/");
@@ -517,9 +542,18 @@ async function main(argv: string[]): Promise<void> {
           console.error(`Landing PR #${prNumber} lookup returned no object`);
           process.exit(1);
         }
-        const pr = data as { title?: unknown; body?: unknown; user?: { login?: unknown } };
-        if (typeof pr.title !== "string" || typeof pr.user?.login !== "string") {
-          console.error(`Landing PR #${prNumber} is missing title or author login`);
+        const pr = data as {
+          title?: unknown;
+          body?: unknown;
+          user?: { login?: unknown };
+        };
+        if (
+          typeof pr.title !== "string" ||
+          typeof pr.user?.login !== "string"
+        ) {
+          console.error(
+            `Landing PR #${prNumber} is missing title or author login`,
+          );
           process.exit(1);
         }
         return {
@@ -530,12 +564,17 @@ async function main(argv: string[]): Promise<void> {
       },
       async (sourcePrNumber) => {
         // Missing landing/source PRs leave the line unchanged; other lookup failures abort.
-        const data = await ghJson(`repos/${owner}/${name}/pulls/${sourcePrNumber}`, {
-          allowNotFound: true,
-        });
+        const data = await ghJson(
+          `repos/${owner}/${name}/pulls/${sourcePrNumber}`,
+          {
+            allowNotFound: true,
+          },
+        );
         if (data === null) return null;
         if (typeof data !== "object") {
-          console.error(`Source PR #${sourcePrNumber} lookup returned no object`);
+          console.error(
+            `Source PR #${sourcePrNumber} lookup returned no object`,
+          );
           process.exit(1);
         }
         const pr = data as { user?: { login?: unknown } };
@@ -546,7 +585,10 @@ async function main(argv: string[]): Promise<void> {
         return pr.user.login;
       },
     );
-    await Bun.write(outPath, rewritten.endsWith("\n") ? rewritten : rewritten + "\n");
+    await Bun.write(
+      outPath,
+      rewritten.endsWith("\n") ? rewritten : rewritten + "\n",
+    );
     return;
   }
 
@@ -567,7 +609,9 @@ async function main(argv: string[]): Promise<void> {
     const npmMetadata = args.get("npm-metadata");
     const out = args.get("out");
     if (!npmMetadata || !out) {
-      console.error("Usage: bun scripts/release-notes.ts assemble --npm-metadata <text> --out <file> [--carried <file>] [--delta <file>] [--commits <file>] [--compare-from <tag>] [--compare-to <tag>] [--repository <owner/name>]");
+      console.error(
+        "Usage: bun scripts/release-notes.ts assemble --npm-metadata <text> --out <file> [--carried <file>] [--delta <file>] [--commits <file>] [--compare-from <tag>] [--compare-to <tag>] [--repository <owner/name>]",
+      );
       process.exit(1);
     }
 

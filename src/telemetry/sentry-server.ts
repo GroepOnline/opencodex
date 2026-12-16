@@ -1,5 +1,10 @@
 import type { BunOptions, Event } from "@sentry/bun";
-import { safeSentryMetadata, sanitizeSentryEnvelope, sanitizeSentryEvent, sentryEventFromError } from "./sentry-privacy";
+import {
+  safeSentryMetadata,
+  sanitizeSentryEnvelope,
+  sanitizeSentryEvent,
+  sentryEventFromError,
+} from "./sentry-privacy";
 
 interface SentrySdk {
   init(options: BunOptions): unknown;
@@ -16,7 +21,14 @@ export function sentryServerSettings(env: Environment) {
   if (!dsn) return undefined;
   try {
     const url = new URL(dsn);
-    if (!/^https?:$/.test(url.protocol) || !url.username || url.password || url.search || url.hash) return undefined;
+    if (
+      !/^https?:$/.test(url.protocol) ||
+      !url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return undefined;
   } catch {
     return undefined;
   }
@@ -58,18 +70,24 @@ export function createServerSentry(loadSdk: () => SentrySdk) {
           serverName: "opencodex",
           maxBreadcrumbs: 0,
           beforeBreadcrumb: () => null,
-          beforeSend: event => sanitizeSentryEvent(event, metadata),
+          beforeSend: (event) => sanitizeSentryEvent(event, metadata),
           beforeSendTransaction: () => null,
-          transport: options => {
+          transport: (options) => {
             const transport = loaded.makeFetchTransport(options);
             return {
-              flush: timeout => transport.flush(timeout),
-              send: async envelope => {
+              flush: (timeout) => transport.flush(timeout),
+              send: async (envelope) => {
                 try {
                   const events = sanitizeSentryEnvelope(envelope, metadata);
                   for (const event of events) {
                     if (!event.event_id) continue;
-                    await transport.send([{ sent_at: new Date().toISOString(), event_id: event.event_id }, [[{ type: "event" }, event]]]);
+                    await transport.send([
+                      {
+                        sent_at: new Date().toISOString(),
+                        event_id: event.event_id,
+                      },
+                      [[{ type: "event" }, event]],
+                    ]);
                   }
                 } catch {
                   // Fail closed; SDK/transport failures never enter the daemon crash guard.
@@ -89,7 +107,10 @@ export function createServerSentry(loadSdk: () => SentrySdk) {
     capture(error: unknown): void {
       if (!sdk) return;
       try {
-        const event = sanitizeSentryEvent(sentryEventFromError(error), metadata);
+        const event = sanitizeSentryEvent(
+          sentryEventFromError(error),
+          metadata,
+        );
         if (event) sdk.captureEvent(event);
       } catch {
         // Error accessors and SDK failures are untrusted too; drop the event.
@@ -101,12 +122,18 @@ export function createServerSentry(loadSdk: () => SentrySdk) {
       const active = sdk;
       sdk = undefined;
       if (!active) return Promise.resolve();
-      closing = new Promise<void>(resolve => {
+      closing = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, SENTRY_SHUTDOWN_TIMEOUT_MS);
-        const finish = () => { clearTimeout(timer); resolve(); };
+        const finish = () => {
+          clearTimeout(timer);
+          resolve();
+        };
         try {
           // Independent deadline: even a broken SDK ignoring its own timeout cannot block exit.
-          Promise.resolve(active.close(SENTRY_SHUTDOWN_TIMEOUT_MS)).then(finish, finish);
+          Promise.resolve(active.close(SENTRY_SHUTDOWN_TIMEOUT_MS)).then(
+            finish,
+            finish,
+          );
         } catch {
           finish();
         }

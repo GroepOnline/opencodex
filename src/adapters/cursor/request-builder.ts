@@ -6,7 +6,12 @@ import type {
   OcxParsedRequest,
   OcxToolResultMessage,
 } from "../../types";
-import { isAllowedToolChoice, namespacedToolName, type OcxTool, type OcxToolChoice } from "../../types";
+import {
+  isAllowedToolChoice,
+  namespacedToolName,
+  type OcxTool,
+  type OcxToolChoice,
+} from "../../types";
 import type { CursorRequestMessage, CursorRunRequest } from "./types";
 import { cursorWireModelSelection, type CursorRoutingLevel } from "./discovery";
 import { cursorEffortSuffix } from "./effort-map";
@@ -30,23 +35,44 @@ interface CursorToolBudgetResult {
   omitted: OcxTool[];
 }
 
-function explicitlySelectedNames(choice: OcxToolChoice | undefined): Set<string> {
-  if (!choice || choice === "auto" || choice === "none" || choice === "required") return new Set();
-  return new Set("name" in choice ? [choice.name] : isAllowedToolChoice(choice) ? choice.allowedTools : []);
+function explicitlySelectedNames(
+  choice: OcxToolChoice | undefined,
+): Set<string> {
+  if (
+    !choice ||
+    choice === "auto" ||
+    choice === "none" ||
+    choice === "required"
+  )
+    return new Set();
+  return new Set(
+    "name" in choice
+      ? [choice.name]
+      : isAllowedToolChoice(choice)
+        ? choice.allowedTools
+        : [],
+  );
 }
 
-function toolPriority(tool: OcxTool, selectedNames: ReadonlySet<string>): number {
+function toolPriority(
+  tool: OcxTool,
+  selectedNames: ReadonlySet<string>,
+): number {
   // Shell bridge and apply_patch outrank unrelated allowed_tools entries so a large
   // selected filler cannot starve the Codex execution path during truncation (#399).
   if (isBareCodexShellBridgeTool(tool)) return 0;
   if (!tool.namespace && tool.name === "apply_patch") return 1;
-  if (cursorToolChoiceAliases(tool).some(name => selectedNames.has(name))) return 2;
+  if (cursorToolChoiceAliases(tool).some((name) => selectedNames.has(name)))
+    return 2;
   if (tool.loadedFromToolSearch) return 3;
   if (!tool.namespace) return 4;
   return 5;
 }
 
-function isPinnedCursorTool(tool: OcxTool, selectedNames: ReadonlySet<string>): boolean {
+function isPinnedCursorTool(
+  tool: OcxTool,
+  selectedNames: ReadonlySet<string>,
+): boolean {
   return toolPriority(tool, selectedNames) <= 2;
 }
 
@@ -60,22 +86,30 @@ export function applyCursorToolBudget(
   toolChoice: OcxToolChoice | undefined,
 ): CursorToolBudgetResult {
   const catalog = tools ?? [];
-  const eligible = catalog.filter(tool => cursorToolAllowedByChoice(tool, toolChoice, catalog));
+  const eligible = catalog.filter((tool) =>
+    cursorToolAllowedByChoice(tool, toolChoice, catalog),
+  );
   if (
-    eligible.length <= CURSOR_TOOL_COUNT_LIMIT
-    && cursorMcpToolsEncodedSize(eligible, toolChoice) <= CURSOR_TOOL_BYTES_LIMIT
-  ) return { tools: [...eligible], omitted: [] };
+    eligible.length <= CURSOR_TOOL_COUNT_LIMIT &&
+    cursorMcpToolsEncodedSize(eligible, toolChoice) <= CURSOR_TOOL_BYTES_LIMIT
+  )
+    return { tools: [...eligible], omitted: [] };
 
   const selectedNames = explicitlySelectedNames(toolChoice);
   const candidates = eligible
-    .map((tool, index) => ({ tool, index, priority: toolPriority(tool, selectedNames) }))
+    .map((tool, index) => ({
+      tool,
+      index,
+      priority: toolPriority(tool, selectedNames),
+    }))
     .sort((a, b) => a.priority - b.priority || a.index - b.index);
   const kept: OcxTool[] = [];
   const keptSet = new Set<OcxTool>();
   let keptBytes = 0;
 
   const tryKeep = (tool: OcxTool): boolean => {
-    if (keptSet.has(tool) || kept.length >= CURSOR_TOOL_COUNT_LIMIT) return keptSet.has(tool);
+    if (keptSet.has(tool) || kept.length >= CURSOR_TOOL_COUNT_LIMIT)
+      return keptSet.has(tool);
     // Repeated protobuf message fields serialize as concatenated tag/length/value entries,
     // so each one-entry wrapper size is the exact additive contribution to McpTools.
     const candidateBytes = cursorMcpToolEncodedSize(tool, toolChoice);
@@ -99,14 +133,19 @@ export function applyCursorToolBudget(
   }
 
   return {
-    tools: eligible.filter(tool => keptSet.has(tool)),
-    omitted: eligible.filter(tool => !keptSet.has(tool)),
+    tools: eligible.filter((tool) => keptSet.has(tool)),
+    omitted: eligible.filter((tool) => !keptSet.has(tool)),
   };
 }
 
-function catalogLimitNote(kept: readonly OcxTool[], omitted: readonly OcxTool[]): string | undefined {
+function catalogLimitNote(
+  kept: readonly OcxTool[],
+  omitted: readonly OcxTool[],
+): string | undefined {
   if (omitted.length === 0) return undefined;
-  const recoverable = kept.some(tool => tool.toolSearch || cursorToolWireName(tool) === "tool_search");
+  const recoverable = kept.some(
+    (tool) => tool.toolSearch || cursorToolWireName(tool) === "tool_search",
+  );
   const names = omitted.slice(0, 12).map(cursorToolWireName);
   const remainder = omitted.length - names.length;
   const omittedSummary = `${names.join(", ")}${remainder > 0 ? `, and ${remainder} more` : ""}`;
@@ -117,19 +156,24 @@ function catalogLimitNote(kept: readonly OcxTool[], omitted: readonly OcxTool[])
 
 /**
  * Resolve a `cursor/<model>` selection + Codex reasoning effort to the actual Cursor model id. Cursor
-* encodes the effort as a per-model suffix (`claude-4.6-opus-high`); `cursorEffortSuffix` picks the
+ * encodes the effort as a per-model suffix (`claude-4.6-opus-high`); `cursorEffortSuffix` picks the
  * right tier for that specific model (literal pass-through, with rank clamp fallback) or
-* `undefined` for non-reasoning models like `composer-2.5`. A fully-qualified id (one that isn't a
-* known effort base) passes through unchanged.
+ * `undefined` for non-reasoning models like `composer-2.5`. A fully-qualified id (one that isn't a
+ * known effort base) passes through unchanged.
  */
-function normalizeCursorModelId(modelId: string, reasoning?: string): { modelId: string; routingLevel?: CursorRoutingLevel } {
+function normalizeCursorModelId(
+  modelId: string,
+  reasoning?: string,
+): { modelId: string; routingLevel?: CursorRoutingLevel } {
   const selection = cursorWireModelSelection(modelId);
   const id = selection.modelId;
   const suffix = cursorEffortSuffix(id, reasoning);
   return { ...selection, modelId: suffix ? `${id}-${suffix}` : id };
 }
 
-function contentPartToText(part: OcxContentPart | OcxAssistantContentPart): string | undefined {
+function contentPartToText(
+  part: OcxContentPart | OcxAssistantContentPart,
+): string | undefined {
   switch (part.type) {
     case "text":
       return part.text;
@@ -157,11 +201,15 @@ function toolResultToText(message: OcxToolResultMessage): string {
   ].join("\n");
 }
 
-function contentToText(content: string | readonly (OcxContentPart | OcxAssistantContentPart)[]): string {
+function contentToText(
+  content: string | readonly (OcxContentPart | OcxAssistantContentPart)[],
+): string {
   if (typeof content === "string") return content;
   return content
     .map(contentPartToText)
-    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .filter(
+      (value): value is string => typeof value === "string" && value.length > 0,
+    )
     .join("\n");
 }
 
@@ -185,7 +233,10 @@ export function generatedCursorConversationId(): string {
 }
 
 /** Derive an opaque provider-scoped Cursor id from the upstream client's conversation identity. */
-export function cursorConversationIdFromClientThread(threadId: string, identityScope?: string): string {
+export function cursorConversationIdFromClientThread(
+  threadId: string,
+  identityScope?: string,
+): string {
   const digest = createHash("sha256")
     .update("ocx:cursor:thread:")
     .update(identityScope?.trim() || "local")
@@ -207,16 +258,24 @@ export function resolveCursorConversationId(
   _wireModelId: string,
   options: CreateCursorRequestOptions = {},
 ): string {
-  if (options.forceFreshConversation === true) return generatedCursorConversationId();
+  if (options.forceFreshConversation === true)
+    return generatedCursorConversationId();
   // Helper/shadow/compaction turns must not append into the parent's Cursor conversation,
   // even when previous_response_id restored the parent's remembered id.
-  if (parsed._cursorIsolateConversation === true) return generatedCursorConversationId();
+  if (parsed._cursorIsolateConversation === true)
+    return generatedCursorConversationId();
   if (parsed._cursorConversationId) return parsed._cursorConversationId;
   const threadId = parsed._clientThreadId?.trim();
   if (threadId) {
-    const recovered = lookupCursorThreadConversation(threadId, parsed._cursorIdentityScope);
+    const recovered = lookupCursorThreadConversation(
+      threadId,
+      parsed._cursorIdentityScope,
+    );
     if (recovered) return recovered;
-    return cursorConversationIdFromClientThread(threadId, parsed._cursorIdentityScope);
+    return cursorConversationIdFromClientThread(
+      threadId,
+      parsed._cursorIdentityScope,
+    );
   }
   return generatedCursorConversationId();
 }
@@ -232,23 +291,50 @@ export function createCursorRequest(
 ): CursorRunRequest {
   const messages = parsed.context.messages
     .map(requestMessage)
-    .filter((message): message is CursorRequestMessage => !!message && message.content.length > 0);
-  const activeText = [...messages].reverse().find(message => message.role === "user" || message.role === "developer")?.content ?? "";
-  const visibleTools = cursorToolsForActivePrompt(parsed.context.tools, activeText, parsed.options.toolChoice);
+    .filter(
+      (message): message is CursorRequestMessage =>
+        !!message && message.content.length > 0,
+    );
+  const activeText =
+    [...messages]
+      .reverse()
+      .find(
+        (message) => message.role === "user" || message.role === "developer",
+      )?.content ?? "";
+  const visibleTools = cursorToolsForActivePrompt(
+    parsed.context.tools,
+    activeText,
+    parsed.options.toolChoice,
+  );
   const budget = applyCursorToolBudget(visibleTools, parsed.options.toolChoice);
   const limitNote = catalogLimitNote(budget.tools, budget.omitted);
-  const model = normalizeCursorModelId(parsed.modelId, parsed.options.reasoning);
+  const model = normalizeCursorModelId(
+    parsed.modelId,
+    parsed.options.reasoning,
+  );
   return {
     modelId: model.modelId,
     ...(model.routingLevel ? { routingLevel: model.routingLevel } : {}),
     conversationId: resolveCursorConversationId(parsed, model.modelId, options),
-    system: [...(parsed.context.systemPrompt ?? []), ...(limitNote ? [limitNote] : [])],
+    system: [
+      ...(parsed.context.systemPrompt ?? []),
+      ...(limitNote ? [limitNote] : []),
+    ],
     messages,
     rawMessages: parsed.context.messages,
-    ...(parsed._compactionRequest === true || parsed._contextCompactionBoundary === true ? { contextUsageReset: true } : {}),
-    ...(parsed._compactionRequest === true ? { contextUsageStoreCheckpoints: false } : {}),
+    ...(parsed._compactionRequest === true ||
+    parsed._contextCompactionBoundary === true
+      ? { contextUsageReset: true }
+      : {}),
+    ...(parsed._compactionRequest === true
+      ? { contextUsageStoreCheckpoints: false }
+      : {}),
     ...(budget.tools.length ? { tools: budget.tools } : {}),
-    ...(parsed.options.toolChoice ? { toolChoice: parsed.options.toolChoice } : {}),
-    ...(parsed.options.parallelToolCalls !== undefined ? { parallelToolCalls: parsed.options.parallelToolCalls } : {}),
+    ...(parsed.options.toolChoice
+      ? { toolChoice: parsed.options.toolChoice }
+      : {}),
+    ...(parsed.options.parallelToolCalls !== undefined
+      ? { parallelToolCalls: parsed.options.parallelToolCalls }
+      : {}),
   };
 }

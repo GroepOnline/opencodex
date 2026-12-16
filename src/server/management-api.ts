@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { OcxConfig } from "../types";
 import { drainAndShutdown } from "./lifecycle";
-import {
-  isAllowedManagementOrigin,
-  jsonResponse,
-} from "./auth-cors";
+import { isAllowedManagementOrigin, jsonResponse } from "./auth-cors";
 import { RequestBodyTooLargeError } from "../lib/request-body";
 
 import type { ManagementApiDeps } from "./management/context";

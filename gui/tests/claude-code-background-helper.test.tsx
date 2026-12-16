@@ -11,7 +11,10 @@ await seedDicts();
 let originalLanguageDescriptor: PropertyDescriptor | undefined;
 
 beforeEach(() => {
-  originalLanguageDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, "language");
+  originalLanguageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis.navigator,
+    "language",
+  );
   Object.defineProperty(globalThis.navigator, "language", {
     configurable: true,
     value: "en-US",
@@ -20,7 +23,11 @@ beforeEach(() => {
 
 afterEach(() => {
   if (originalLanguageDescriptor) {
-    Object.defineProperty(globalThis.navigator, "language", originalLanguageDescriptor);
+    Object.defineProperty(
+      globalThis.navigator,
+      "language",
+      originalLanguageDescriptor,
+    );
   } else {
     delete (globalThis.navigator as { language?: string }).language;
   }
@@ -47,7 +54,9 @@ function renderSetting(value: string, tierHaikuModel?: string): string {
 test("unset background helper explains native selection and Sonnet cost", () => {
   const html = renderSetting("");
   expect(html).toContain("Let Claude Code choose (native model)");
-  expect(html).toContain("background work such as chat summaries and topic detection");
+  expect(html).toContain(
+    "background work such as chat summaries and topic detection",
+  );
   expect(html).toContain("native Sonnet model");
   expect(html).toContain("may incur charges from your native provider");
   expect(html).toContain('role="status"');
@@ -56,7 +65,9 @@ test("unset background helper explains native selection and Sonnet cost", () => 
 test("tier Haiku override is the effective helper and hides the native warning", () => {
   const html = renderSetting("", "mock/tier-haiku");
   expect(html).toContain("Let Claude Code choose (native model)");
-  expect(html).toContain("background work such as chat summaries and topic detection");
+  expect(html).toContain(
+    "background work such as chat summaries and topic detection",
+  );
   expect(html).not.toContain("native Sonnet model");
   expect(html).not.toContain('role="status"');
 });
@@ -64,7 +75,9 @@ test("tier Haiku override is the effective helper and hides the native warning",
 test("selected background helper keeps the neutral description and hides the native warning", () => {
   const html = renderSetting("gemini/gemini-3-flash");
   expect(html).toContain("gemini/gemini-3-flash");
-  expect(html).toContain("background work such as chat summaries and topic detection");
+  expect(html).toContain(
+    "background work such as chat summaries and topic detection",
+  );
   expect(html).not.toContain("native Sonnet model");
   expect(html).not.toContain('role="status"');
 });
@@ -81,7 +94,10 @@ test("icon-bearing models render their name, never [object Object] (#668)", () =
       <LanguageProvider>
         <SmallFastModelSetting
           value={slug}
-          options={backgroundHelperOptions(slugs, "Let Claude Code choose (native model)")}
+          options={backgroundHelperOptions(
+            slugs,
+            "Let Claude Code choose (native model)",
+          )}
           onChange={() => {}}
         />
       </LanguageProvider>,
@@ -93,7 +109,10 @@ test("icon-bearing models render their name, never [object Object] (#668)", () =
 });
 
 test("background helper options keep icon labels as nodes and lead with the unset entry (#668)", () => {
-  const options = backgroundHelperOptions(["gpt-5.6-sol", "gemini/gemini-3-flash"], "unset");
+  const options = backgroundHelperOptions(
+    ["gpt-5.6-sol", "gemini/gemini-3-flash"],
+    "unset",
+  );
   expect(options[0]).toEqual({ value: "", label: "unset" });
   // A plain slug stays a string; an icon-bearing slug must stay a node.
   expect(options[2]!.label).toBe("gemini/gemini-3-flash");
@@ -102,5 +121,7 @@ test("background helper options keep icon labels as nodes and lead with the unse
 });
 
 test("background helper options tolerate an absent model list (#668)", () => {
-  expect(backgroundHelperOptions(undefined, "unset")).toEqual([{ value: "", label: "unset" }]);
+  expect(backgroundHelperOptions(undefined, "unset")).toEqual([
+    { value: "", label: "unset" },
+  ]);
 });

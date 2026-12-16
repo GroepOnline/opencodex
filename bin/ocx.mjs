@@ -15,9 +15,16 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { npmInvocation } from "../src/update/npm-invocation.mjs";
-import { handoffWindowsTrayForUpdate, planWindowsTrayUpdate } from "../src/update/tray-update-plan.mjs";
+import {
+  handoffWindowsTrayForUpdate,
+  planWindowsTrayUpdate,
+} from "../src/update/tray-update-plan.mjs";
 import { foregroundRestartAdvice } from "../src/update/restart-advice.mjs";
-import { captureTrustedLaunchEnvMarker, initializeTrustedLaunchEnv, TRUSTED_LAUNCH_ENV_MARKER } from "../src/lib/trusted-launch-env.mjs";
+import {
+  captureTrustedLaunchEnvMarker,
+  initializeTrustedLaunchEnv,
+  TRUSTED_LAUNCH_ENV_MARKER,
+} from "../src/lib/trusted-launch-env.mjs";
 
 const trustedLaunchEnvMarker = captureTrustedLaunchEnvMarker(process.env);
 process.env[TRUSTED_LAUNCH_ENV_MARKER] = trustedLaunchEnvMarker;
@@ -38,7 +45,10 @@ function isBunGlobalInstall() {
 
 function currentPackageVersion() {
   try {
-    return JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")).version ?? "?";
+    return (
+      JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8"))
+        .version ?? "?"
+    );
   } catch {
     return "?";
   }
@@ -59,7 +69,8 @@ function expandUserPath(raw) {
   // Mirror src/config.ts expandUserPath — the Bun proxy expands `~`, so this launcher's
   // pid/state gates must resolve the same directory or they silently check the wrong path.
   if (raw === "~") return homedir();
-  if (raw.startsWith("~/") || raw.startsWith("~\\")) return join(homedir(), raw.slice(2));
+  if (raw.startsWith("~/") || raw.startsWith("~\\"))
+    return join(homedir(), raw.slice(2));
   return raw;
 }
 
@@ -77,7 +88,8 @@ function historyRestoreIncomplete() {
   // a stop means the native-history restore was skipped (locked state DB).
   try {
     return readdirSync(configDir()).some(
-      name => name.startsWith("codex-history-backup-") && name.endsWith(".json"),
+      (name) =>
+        name.startsWith("codex-history-backup-") && name.endsWith(".json"),
     );
   } catch {
     return false;
@@ -92,18 +104,31 @@ function repairCodexShimIfNeeded() {
     windowsHide: true,
   });
   if (res.status !== 0) {
-    console.warn(`opencodex: Codex shim repair failed (${res.status ?? "unknown exit"}). Try: ocx codex-shim install`);
+    console.warn(
+      `opencodex: Codex shim repair failed (${res.status ?? "unknown exit"}). Try: ocx codex-shim install`,
+    );
   }
 }
 
 function repairClaudeDesktopProtocolIfNeeded() {
-  if (process.platform !== "linux" || !existsSync(join(configDir(), "claude-desktop-protocol.json"))) return;
+  if (
+    process.platform !== "linux" ||
+    !existsSync(join(configDir(), "claude-desktop-protocol.json"))
+  )
+    return;
   const launcher = fileURLToPath(import.meta.url);
-  const result = spawnSync(process.execPath, [launcher, "claude", "desktop", "protocol", "__repair"], {
-    stdio: "inherit", windowsHide: true,
-  });
+  const result = spawnSync(
+    process.execPath,
+    [launcher, "claude", "desktop", "protocol", "__repair"],
+    {
+      stdio: "inherit",
+      windowsHide: true,
+    },
+  );
   if (result.status !== 0) {
-    console.warn("opencodex: Claude Desktop protocol repair failed. Check: ocx claude desktop protocol status");
+    console.warn(
+      "opencodex: Claude Desktop protocol repair failed. Check: ocx claude desktop protocol status",
+    );
   }
 }
 
@@ -112,12 +137,19 @@ function trayInstallState() {
   if (!existsSync(statePath)) return { installed: false, running: false };
   let running = false;
   try {
-    const heartbeat = JSON.parse(readFileSync(join(configDir(), "tray-heartbeat.json"), "utf8"));
-    if (Number.isSafeInteger(heartbeat.pid) && Date.now() - Number(heartbeat.timestamp) < 15_000) {
+    const heartbeat = JSON.parse(
+      readFileSync(join(configDir(), "tray-heartbeat.json"), "utf8"),
+    );
+    if (
+      Number.isSafeInteger(heartbeat.pid) &&
+      Date.now() - Number(heartbeat.timestamp) < 15_000
+    ) {
       process.kill(heartbeat.pid, 0);
       running = true;
     }
-  } catch { /* installed but not running */ }
+  } catch {
+    /* installed but not running */
+  }
   return { installed: true, running };
 }
 
@@ -138,7 +170,9 @@ function runNpmSelfUpdate() {
   const latestInvocation = npmInvocation(["view", `${PKG}@${tag}`, "version"]);
   const installInvocation = npmInvocation(["install", "-g", `${PKG}@${tag}`]);
   if (!latestInvocation || !installInvocation) {
-    console.error("opencodex: could not resolve npm from a trusted absolute PATH entry; aborting before stopping the proxy.");
+    console.error(
+      "opencodex: could not resolve npm from a trusted absolute PATH entry; aborting before stopping the proxy.",
+    );
     process.exit(1);
   }
   const latestResult = spawnSync(latestInvocation.file, latestInvocation.args, {
@@ -160,14 +194,19 @@ function runNpmSelfUpdate() {
   const serviceStatePath = join(configDir(), "service-state.json");
   const serviceWasInstalled = existsSync(serviceStatePath);
   const trayBeforeUpdate = planWindowsTrayUpdate(
-    process.platform === "win32" ? trayInstallState() : { installed: false, running: false },
+    process.platform === "win32"
+      ? trayInstallState()
+      : { installed: false, running: false },
   );
   /** Read the backend from service-state.json so the update reinstalls the same one. */
   function serviceReinstallArgs() {
     try {
       const state = JSON.parse(readFileSync(serviceStatePath, "utf8"));
-      if (state.backend === "native") return [launcher, "service", "install", "--native"];
-    } catch { /* missing or corrupt — fall through to default */ }
+      if (state.backend === "native")
+        return [launcher, "service", "install", "--native"];
+    } catch {
+      /* missing or corrupt — fall through to default */
+    }
     return [launcher, "service", "install"];
   }
 
@@ -177,7 +216,9 @@ function runNpmSelfUpdate() {
   let proxyOnly = false;
   let sawRuntimePort = false;
   try {
-    const rt = JSON.parse(readFileSync(join(configDir(), "runtime-port.json"), "utf8"));
+    const rt = JSON.parse(
+      readFileSync(join(configDir(), "runtime-port.json"), "utf8"),
+    );
     if (Number.isFinite(rt?.port) && rt.port > 0 && rt.port <= 65535) {
       // Only trust runtime when its pid still looks alive (stale crash leftovers fall back to config).
       const rtPid = Number(rt?.pid);
@@ -187,7 +228,8 @@ function runNpmSelfUpdate() {
           process.kill(rtPid, 0);
           runtimeLive = true;
         } catch (e) {
-          if (e && typeof e === "object" && "code" in e && e.code === "EPERM") runtimeLive = true;
+          if (e && typeof e === "object" && "code" in e && e.code === "EPERM")
+            runtimeLive = true;
         }
       }
       if (runtimeLive) {
@@ -196,12 +238,19 @@ function runNpmSelfUpdate() {
         sawRuntimePort = true;
       }
     }
-  } catch { /* fall through to config */ }
+  } catch {
+    /* fall through to config */
+  }
   if (!sawRuntimePort) {
     try {
-      const cfg = JSON.parse(readFileSync(join(configDir(), "config.json"), "utf8"));
-      if (Number.isFinite(cfg?.port) && cfg.port > 0 && cfg.port <= 65535) bakePort = Math.trunc(cfg.port);
-    } catch { /* keep default */ }
+      const cfg = JSON.parse(
+        readFileSync(join(configDir(), "config.json"), "utf8"),
+      );
+      if (Number.isFinite(cfg?.port) && cfg.port > 0 && cfg.port <= 65535)
+        bakePort = Math.trunc(cfg.port);
+    } catch {
+      /* keep default */
+    }
   }
 
   // Never replace package files under a live proxy — stop it first (full `ocx stop`
@@ -215,37 +264,52 @@ function runNpmSelfUpdate() {
       handoffWindowsTrayForUpdate(trayBeforeUpdate, {
         stop: () => {
           const stopped = runTrayLifecycle(launcher, "stop");
-          return { exitStatus: stopped.status, running: trayInstallState().running };
+          return {
+            exitStatus: stopped.status,
+            running: trayInstallState().running,
+          };
         },
         start: () => runTrayLifecycle(launcher, "start"),
       });
     } catch {
-      console.error("opencodex: could not stop the Windows tray; aborting before package replacement.");
+      console.error(
+        "opencodex: could not stop the Windows tray; aborting before package replacement.",
+      );
       process.exit(1);
     }
   }
   const hasRuntimeState =
-    existsSync(join(configDir(), "ocx.pid")) || existsSync(join(configDir(), "runtime-port.json"));
+    existsSync(join(configDir(), "ocx.pid")) ||
+    existsSync(join(configDir(), "runtime-port.json"));
   if (serviceWasInstalled || hasRuntimeState) {
     console.log("⏹  Stopping the running proxy before updating...");
-    const stopRes = spawnSync(process.execPath, [launcher, "stop"], { stdio: "inherit", windowsHide: true });
+    const stopRes = spawnSync(process.execPath, [launcher, "stop"], {
+      stdio: "inherit",
+      windowsHide: true,
+    });
     const stillHasRuntimeState =
-      existsSync(join(configDir(), "ocx.pid")) || existsSync(join(configDir(), "runtime-port.json"));
+      existsSync(join(configDir(), "ocx.pid")) ||
+      existsSync(join(configDir(), "runtime-port.json"));
     if (stopRes.status !== 0 || stillHasRuntimeState) {
-      if (trayBeforeUpdate.restoreOnFailure) runTrayLifecycle(launcher, "start");
-      console.error("opencodex: could not stop the running proxy; aborting the update. Run 'ocx stop' and retry.");
+      if (trayBeforeUpdate.restoreOnFailure)
+        runTrayLifecycle(launcher, "start");
+      console.error(
+        "opencodex: could not stop the running proxy; aborting the update. Run 'ocx stop' and retry.",
+      );
       process.exit(1);
     }
     if (historyRestoreIncomplete()) {
       console.warn(
         "opencodex: WARNING — Codex resume history was NOT restored (history DB locked; Codex app/IDE open?).\n" +
-        "  Routed threads stay hidden in the native Codex app until restored.\n" +
-        "  After the update: close the Codex app, then run 'ocx stop' once to restore.",
+          "  Routed threads stay hidden in the native Codex app until restored.\n" +
+          "  After the update: close the Codex app, then run 'ocx stop' once to restore.",
       );
     }
   }
 
-  console.log(`Updating${latest ? ` to v${latest}` : ""}...\n$ npm install -g ${PKG}@${tag}`);
+  console.log(
+    `Updating${latest ? ` to v${latest}` : ""}...\n$ npm install -g ${PKG}@${tag}`,
+  );
   const res = spawnSync(installInvocation.file, installInvocation.args, {
     stdio: "inherit",
     timeout: 180000,
@@ -257,39 +321,65 @@ function runNpmSelfUpdate() {
     if (!proxyOnly) repairCodexShimIfNeeded();
     repairClaudeDesktopProtocolIfNeeded();
     if (trayBeforeUpdate.refreshAfterReplacement) {
-      const tray = spawnSync(process.execPath, [launcher, ...trayBeforeUpdate.installArgs], {
-        stdio: "inherit",
-        windowsHide: true,
-      });
+      const tray = spawnSync(
+        process.execPath,
+        [launcher, ...trayBeforeUpdate.installArgs],
+        {
+          stdio: "inherit",
+          windowsHide: true,
+        },
+      );
       if (tray.status !== 0) {
-        console.warn("opencodex: Windows tray refresh failed. Run: ocx tray install");
-        if (trayBeforeUpdate.restoreOnFailure) runTrayLifecycle(launcher, "start");
+        console.warn(
+          "opencodex: Windows tray refresh failed. Run: ocx tray install",
+        );
+        if (trayBeforeUpdate.restoreOnFailure)
+          runTrayLifecycle(launcher, "start");
       }
     }
     // The stop above unloaded any managed service; reinstall via the freshly-installed
     // launcher so the new files write the baked paths and the service restarts.
     if (serviceWasInstalled) {
-      console.log("Reinstalling the background service with the updated files...");
+      console.log(
+        "Reinstalling the background service with the updated files...",
+      );
       const prevBake = process.env.OCX_BAKE_PORT;
       process.env.OCX_BAKE_PORT = String(bakePort);
       try {
         const svcArgs = serviceReinstallArgs();
-        const svc = spawnSync(process.execPath, svcArgs, { stdio: "inherit", windowsHide: true });
+        const svc = spawnSync(process.execPath, svcArgs, {
+          stdio: "inherit",
+          windowsHide: true,
+        });
         if (svc.status !== 0) {
           // On Windows, schtasks /create requires elevation. The launcher inherits the
           // user's (non-admin) token, so the service reinstall can fail with access
           // denied. Fall back to a direct detached proxy start so the update never
           // leaves the user without a running proxy.
-          console.warn("opencodex: service refresh failed — starting the proxy directly instead.");
-          console.warn("  Run 'ocx service install' as administrator to refresh the background service.");
+          console.warn(
+            "opencodex: service refresh failed — starting the proxy directly instead.",
+          );
+          console.warn(
+            "  Run 'ocx service install' as administrator to refresh the background service.",
+          );
           const env = { ...process.env };
           delete env.OCX_SERVICE;
-          const child = spawn(process.execPath, [launcher, "start", "--port", String(bakePort), ...(proxyOnly ? ["--proxy-only"] : [])], {
-            detached: true,
-            stdio: "ignore",
-            windowsHide: true,
-            env,
-          });
+          const child = spawn(
+            process.execPath,
+            [
+              launcher,
+              "start",
+              "--port",
+              String(bakePort),
+              ...(proxyOnly ? ["--proxy-only"] : []),
+            ],
+            {
+              detached: true,
+              stdio: "ignore",
+              windowsHide: true,
+              env,
+            },
+          );
           child.unref();
           console.log(`Proxy starting on port ${bakePort}.`);
         }
@@ -298,14 +388,20 @@ function runNpmSelfUpdate() {
         else process.env.OCX_BAKE_PORT = prevBake;
       }
     } else {
-      for (const line of foregroundRestartAdvice({ stoppedLocalProxy: hasRuntimeState, port: bakePort, proxyOnly })) {
+      for (const line of foregroundRestartAdvice({
+        stoppedLocalProxy: hasRuntimeState,
+        port: bakePort,
+        proxyOnly,
+      })) {
         console.log(line);
       }
     }
     process.exit(0);
   }
   if (trayBeforeUpdate.restoreOnFailure) runTrayLifecycle(launcher, "start");
-  console.error(`\nUpdate failed (npm exit ${res.status ?? "?"}). Try manually:  npm install -g ${PKG}@${tag}`);
+  console.error(
+    `\nUpdate failed (npm exit ${res.status ?? "?"}). Try manually:  npm install -g ${PKG}@${tag}`,
+  );
   process.exit(1);
 }
 
@@ -344,7 +440,7 @@ function fail(msg) {
       "under allowScripts) or optional dependencies. Reinstall with:\n" +
       "  npm install -g --allow-scripts=bun @groeponline/opencodex\n" +
       "(use sudo if the original install used sudo; without --ignore-scripts\n" +
-      "and without --omit=optional / optional=false)"
+      "and without --omit=optional / optional=false)",
   );
   process.exit(1);
 }
@@ -375,14 +471,23 @@ function resolveBun() {
 // intercepts `update` before the Bun CLI starts, so the help short-circuit must live
 // here too — otherwise --help runs the real self-update, stops the proxy, and drops
 // in-flight routed streams (issue #168).
-const updateHelpRequested = process.argv[2] === "update" &&
-  process.argv.slice(3).some(a => a === "--help" || a === "-h" || a === "help");
+const updateHelpRequested =
+  process.argv[2] === "update" &&
+  process.argv
+    .slice(3)
+    .some((a) => a === "--help" || a === "-h" || a === "help");
 if (updateHelpRequested) {
-  console.log("Usage: ocx update [--tag latest|preview]\n\nUpdate opencodex. Preview installs stay on the preview tag unless overridden.");
+  console.log(
+    "Usage: ocx update [--tag latest|preview]\n\nUpdate opencodex. Preview installs stay on the preview tag unless overridden.",
+  );
   process.exit(0);
 }
 
-if (process.argv[2] === "update" && isNodeModulesInstall() && !isBunGlobalInstall()) {
+if (
+  process.argv[2] === "update" &&
+  isNodeModulesInstall() &&
+  !isBunGlobalInstall()
+) {
   runNpmSelfUpdate();
 }
 
@@ -407,8 +512,12 @@ const bun = resolveBun();
 // this must stay a plain assignment and never be collapsed to a falsy check.
 // Disabling Bun's dotenv wholesale with --no-env-file is NOT an option: config
 // interpolation and provider settings legitimately read the project environment.
-const preBunAnthropicSlots = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]
-  .filter(name => typeof process.env[name] === "string" && process.env[name] !== "");
+const preBunAnthropicSlots = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+].filter(
+  (name) => typeof process.env[name] === "string" && process.env[name] !== "",
+);
 const child = spawn(bun, [cliPath, ...process.argv.slice(2)], {
   stdio: "inherit",
   env: {
@@ -420,9 +529,12 @@ const child = spawn(bun, [cliPath, ...process.argv.slice(2)], {
 
 // Windows has no real POSIX signals (no SIGHUP); forwarding is best-effort there.
 /** @type {NodeJS.Signals[]} */
-const FORWARDED = process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SIGINT", "SIGTERM", "SIGHUP"];
+const FORWARDED =
+  process.platform === "win32"
+    ? ["SIGINT", "SIGTERM"]
+    : ["SIGINT", "SIGTERM", "SIGHUP"];
 /** @type {Array<[NodeJS.Signals, () => void]>} */
-const handlers = FORWARDED.map(sig => {
+const handlers = FORWARDED.map((sig) => {
   const handler = () => {
     try {
       child.kill(sig);
@@ -437,7 +549,7 @@ const clearHandlers = () => {
   for (const [sig, handler] of handlers) process.removeListener(sig, handler);
 };
 
-child.on("error", err => {
+child.on("error", (err) => {
   clearHandlers();
   console.error(`opencodex: failed to launch Bun runtime: ${err.message}`);
   process.exit(1);
