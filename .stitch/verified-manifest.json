@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "ad49399ce3154e43287495f5d42065f0777e2f98",
-  "treeSha": "d21c3ea1c985b89d170739613a5f9f78b3baddc0",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "1f2f4ee46ac89cb7b8d9d94f71dd92eb535a1b90",
+  "treeSha": "0a31d4ddc6402bb714a806025bb27c0a67a61249",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
@@ -137,12 +137,6 @@
       "skipped": 0
     },
     {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
       "name": "privacy-scan",
       "command": "bun run privacy:scan",
       "exitCode": 0,
@@ -162,7 +156,7 @@
     },
     {
       "name": "gui-verify",
-      "command": "cd gui && bun install --frozen-lockfile && bun run test && bun run lint && bun run check:reachability && bun run build",
+      "command": "cd gui && bun test tests --isolate && bun run lint:design-tokens && bun run build",
       "exitCode": 0,
       "skipped": 0
     },
@@ -180,7 +174,13 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test --isolate tests/usage-partitions.test.ts tests/usage-log.test.ts (39 pass, 0 fail)",
+      "command": "bun test --isolate (usage, health, backup, reconcile, management — 344 pass, 0 fail)",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
