@@ -6,16 +6,62 @@ import type {
   WebhookDeliveryRecord,
 } from "../model/budgets";
 
-function isBudgetStatusResponse(value: unknown): value is BudgetStatusResponse {
+const BUDGET_ALERT_TYPES = new Set([
+  "token-daily",
+  "token-weekly",
+  "cost-daily",
+]);
+const BUDGET_ALERT_ACTIONS = new Set(["log", "posthog", "webhook"]);
+const BUDGET_ENFORCEMENT_MODES = new Set(["alert", "block"]);
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isOptionalFiniteNumber(value: unknown): boolean {
+  return value === undefined || isFiniteNumber(value);
+}
+
+function hasValidBudgetShape(value: unknown): value is BudgetStatusResponse {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<BudgetStatusResponse>;
+  if (
+    !isFiniteNumber(candidate.todayTokens) ||
+    !isFiniteNumber(candidate.weekTokens) ||
+    !isFiniteNumber(candidate.todayCostEur) ||
+    !isFiniteNumber(candidate.dayStart) ||
+    !isFiniteNumber(candidate.weekStart) ||
+    !BUDGET_ENFORCEMENT_MODES.has(candidate.enforcementMode ?? "") ||
+    !Array.isArray(candidate.exceeded) ||
+    !candidate.exceeded.every((item) => BUDGET_ALERT_TYPES.has(item))
+  ) {
+    return false;
+  }
+  if (!candidate.limits || typeof candidate.limits !== "object") return false;
+  if (
+    !isOptionalFiniteNumber(candidate.limits.tokenDaily) ||
+    !isOptionalFiniteNumber(candidate.limits.tokenWeekly) ||
+    !isOptionalFiniteNumber(candidate.limits.costDailyEur)
+  ) {
+    return false;
+  }
+  if (!candidate.config || typeof candidate.config !== "object") return false;
+  const config = candidate.config;
   return (
-    typeof candidate.todayTokens === "number" &&
-    typeof candidate.weekTokens === "number" &&
-    typeof candidate.todayCostEur === "number" &&
-    Boolean(candidate.config && typeof candidate.config === "object") &&
-    Boolean(candidate.limits && typeof candidate.limits === "object")
+    isOptionalFiniteNumber(config.tokenDaily) &&
+    isOptionalFiniteNumber(config.tokenWeekly) &&
+    isOptionalFiniteNumber(config.costDailyEur) &&
+    Array.isArray(config.alertActions) &&
+    config.alertActions.every((item) => BUDGET_ALERT_ACTIONS.has(item)) &&
+    (config.webhookUrl === undefined ||
+      typeof config.webhookUrl === "string") &&
+    typeof config.hasWebhookSecret === "boolean" &&
+    BUDGET_ENFORCEMENT_MODES.has(config.enforcementMode ?? "")
   );
+}
+
+function isBudgetStatusResponse(value: unknown): value is BudgetStatusResponse {
+  return hasValidBudgetShape(value);
 }
 
 export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
@@ -24,7 +70,9 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{
     isOk: boolean;
@@ -32,41 +80,118 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     error?: string;
   } | null>(null);
   const generationRef = useRef(0);
+  const saveCompletionGenerationRef = useRef(0);
+  const webhookTestGenerationRef = useRef(0);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       const gen = ++generationRef.current;
+      const saveCompletionGeneration = saveCompletionGenerationRef.current;
       try {
-        const [statusRes, deliveriesRes] = await Promise.all([
+        const [statusSettled, deliveriesSettled] = await Promise.allSettled([
           fetch(`${apiBase}/api/budgets`, { signal }),
           fetch(`${apiBase}/api/budgets/deliveries`, { signal }),
         ]);
-        if (!statusRes.ok) {
-          throw new Error(`${statusRes.status} ${statusRes.statusText}`.trim());
+        const isCurrent = () =>
+          !signal?.aborted &&
+          gen === generationRef.current &&
+          saveCompletionGeneration === saveCompletionGenerationRef.current;
+
+        let statusJson: BudgetStatusResponse | null = null;
+        let statusFailure: Error | null = null;
+        let malformedStatus = false;
+        if (statusSettled.status === "rejected") {
+          statusFailure =
+            statusSettled.reason instanceof Error
+              ? statusSettled.reason
+              : new Error(String(statusSettled.reason));
+        } else {
+          const statusRes = statusSettled.value;
+          if (!statusRes.ok) {
+            statusFailure = new Error(
+              `${statusRes.status} ${statusRes.statusText}`.trim(),
+            );
+          } else {
+            try {
+              const parsed = (await statusRes.json()) as unknown;
+              if (isBudgetStatusResponse(parsed)) statusJson = parsed;
+              else malformedStatus = true;
+            } catch (cause) {
+              statusFailure =
+                cause instanceof Error ? cause : new Error(String(cause));
+            }
+          }
         }
-        const statusJson = (await statusRes.json()) as unknown;
-        if (!isBudgetStatusResponse(statusJson)) {
-          if (signal?.aborted || gen !== generationRef.current) return;
-          setStatus(null);
+
+        if (deliveriesSettled.status === "rejected") {
+          if (isCurrent()) {
+            const detail =
+              deliveriesSettled.reason instanceof Error
+                ? deliveriesSettled.reason.message
+                : "";
+            setDeliveriesError(
+              detail
+                ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
+                : t("usage.budgets.deliveriesLoadError"),
+            );
+          }
+        } else {
+          const deliveriesRes = deliveriesSettled.value;
+          if (!deliveriesRes.ok) {
+            if (isCurrent()) {
+              const detail =
+                `${deliveriesRes.status} ${deliveriesRes.statusText}`.trim();
+              setDeliveriesError(
+                detail
+                  ? `${t("usage.budgets.deliveriesLoadError")} ${detail}`
+                  : t("usage.budgets.deliveriesLoadError"),
+              );
+            }
+          } else {
+            try {
+              const deliveriesJson = (await deliveriesRes.json()) as {
+                deliveries?: WebhookDeliveryRecord[];
+              } | null;
+              if (!isCurrent()) return;
+              if (
+                !deliveriesJson ||
+                typeof deliveriesJson !== "object" ||
+                !Array.isArray(deliveriesJson.deliveries)
+              ) {
+                setDeliveriesError(t("usage.budgets.deliveriesLoadError"));
+              } else {
+                setDeliveries(deliveriesJson.deliveries);
+                setDeliveriesError(null);
+              }
+            } catch {
+              if (!isCurrent()) return;
+              setDeliveriesError(t("usage.budgets.deliveriesLoadError"));
+            }
+          }
+        }
+
+        if (!isCurrent()) return;
+        if (statusJson) {
+          setStatus(statusJson);
+          setLoadError(null);
           return;
         }
-        const deliveriesJson = deliveriesRes.ok
-          ? ((await deliveriesRes.json()) as {
-              deliveries?: WebhookDeliveryRecord[];
-            })
-          : { deliveries: [] };
-        if (signal?.aborted || gen !== generationRef.current) return;
-        setStatus(statusJson);
-        setDeliveries(
-          Array.isArray(deliveriesJson.deliveries)
-            ? deliveriesJson.deliveries
-            : [],
-        );
-        setError(null);
+        if (malformedStatus) {
+          setStatus(null);
+          setLoadError(t("usage.budgets.loadError"));
+          return;
+        }
+        throw statusFailure ?? new Error("Unknown budget status failure");
       } catch (cause) {
-        if (signal?.aborted || gen !== generationRef.current) return;
+        if (
+          signal?.aborted ||
+          gen !== generationRef.current ||
+          saveCompletionGeneration !== saveCompletionGenerationRef.current
+        ) {
+          return;
+        }
         const detail = cause instanceof Error ? cause.message : "";
-        setError(
+        setLoadError(
           detail
             ? `${t("usage.budgets.loadError")} ${detail}`
             : t("usage.budgets.loadError"),
@@ -100,7 +225,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     async (payload: BudgetUpdatePayload): Promise<boolean> => {
       setIsSaving(true);
       setSaveMessage(null);
-      setError(null);
+      setSaveError(null);
       try {
         const res = await fetch(`${apiBase}/api/budgets`, {
           method: "PUT",
@@ -117,22 +242,25 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           } catch {
             // Fall back to HTTP status text when error body is not JSON.
           }
-          setError(errorMessage);
+          setSaveError(errorMessage);
           return false;
         }
-        const json = (await res.json()) as BudgetStatusResponse & {
-          ok?: boolean;
-          error?: string;
-        };
+        const json = (await res.json()) as unknown;
+        if (!isBudgetStatusResponse(json)) {
+          setSaveError(t("usage.budgets.saveError"));
+          return false;
+        }
         setStatus(json);
+        setLoadError(null);
         setSaveMessage(t("usage.budgets.saved"));
         return true;
       } catch (cause) {
-        setError(
+        setSaveError(
           cause instanceof Error ? cause.message : t("usage.budgets.saveError"),
         );
         return false;
       } finally {
+        saveCompletionGenerationRef.current += 1;
         setIsSaving(false);
       }
     },
@@ -140,7 +268,14 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
   );
 
   const testWebhook = useCallback(
-    async (override?: { webhookUrl?: string; webhookSecret?: string }) => {
+    async (override?: {
+      webhookUrl?: string;
+      webhookSecret?: string;
+      clearWebhookSecret?: boolean;
+    }) => {
+      const testGeneration = ++webhookTestGenerationRef.current;
+      const isCurrentTest = () =>
+        testGeneration === webhookTestGenerationRef.current;
       setIsTestingWebhook(true);
       setTestResult(null);
       try {
@@ -165,6 +300,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           } catch {
             // Fall back to HTTP status text when error body is not JSON.
           }
+          if (!isCurrentTest()) return;
           setTestResult({
             isOk: false,
             delivery,
@@ -178,6 +314,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
           delivery?: WebhookDeliveryRecord;
           error?: string;
         };
+        if (!isCurrentTest()) return;
         setTestResult({
           isOk: Boolean(json.ok),
           delivery: json.delivery,
@@ -185,6 +322,7 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
         });
         await load();
       } catch (cause) {
+        if (!isCurrentTest()) return;
         setTestResult({
           isOk: false,
           error:
@@ -193,11 +331,24 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
               : t("usage.budgets.webhookFailed"),
         });
       } finally {
-        setIsTestingWebhook(false);
+        if (isCurrentTest()) setIsTestingWebhook(false);
       }
     },
     [apiBase, load, t],
   );
+
+  const clearTestResult = useCallback(() => {
+    webhookTestGenerationRef.current += 1;
+    setTestResult(null);
+    setIsTestingWebhook(false);
+  }, []);
+
+  const reload = useCallback(() => {
+    setIsLoading(true);
+    void load();
+  }, [load]);
+
+  const error = saveError ?? loadError;
 
   return {
     status,
@@ -206,9 +357,11 @@ export function useBudgetData({ apiBase, t }: { apiBase: string; t: TFn }) {
     isSaving,
     isTestingWebhook,
     error,
+    deliveriesError,
     saveMessage,
     testResult,
-    reload: () => void load(),
+    clearTestResult,
+    reload,
     saveBudgets,
     testWebhook,
   };
