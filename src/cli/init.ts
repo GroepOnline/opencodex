@@ -150,7 +150,9 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
 
   const onData = (chunk: unknown) => {
     acceptText(
-      Buffer.isBuffer(chunk) ? decoder.write(chunk) : decoder.end() + String(chunk),
+      Buffer.isBuffer(chunk)
+        ? decoder.write(chunk)
+        : decoder.end() + String(chunk),
     );
   };
 
@@ -371,7 +373,9 @@ export async function runInit(
     const providers = buildInitProviders();
     printMenu(providers);
 
-    const choice = (await prompt.ask("\nSelect default provider (number): ")).trim();
+    const choice = (
+      await prompt.ask("\nSelect default provider (number): ")
+    ).trim();
     const lastChoice = providers.length + 1;
     const selection = Number(choice);
     if (!/^\d+$/.test(choice) || selection < 1 || selection > lastChoice) {
