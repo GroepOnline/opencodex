@@ -1,10 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const SRC_ROOT = join(REPO_ROOT, "src");
+const GUI_ROOT = join(REPO_ROOT, "gui");
+const GUI_SRC_ROOT = join(GUI_ROOT, "src");
 
 const CODE_EXTENSIONS = [
   ".ts",
@@ -41,7 +53,7 @@ function collectFiles(
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      if (entry.name === "node_modules") continue;
       collectFiles(fullPath, extensions, out);
       continue;
     }
@@ -99,6 +111,12 @@ function extractLocalSpecifiers(filePath: string): string[] {
 
   function visit(node: ts.Node): void {
     if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteral(node.moduleReference.expression)
+    ) {
+      specifiers.push(node.moduleReference.expression.text);
+    } else if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
@@ -176,6 +194,149 @@ function isAmbientModuleAugmentationOnly(filePath: string): boolean {
   return hasDeclareModule;
 }
 
+interface TsPathMapping {
+  baseDir: string;
+  pattern: string;
+  targets: string[];
+}
+
+function readTsconfigPathMappings(configPath: string): TsPathMapping[] {
+  if (!existsSync(configPath)) return [];
+  const parsed = ts.parseConfigFileTextToJson(
+    configPath,
+    readFileSync(configPath, "utf8"),
+  ).config as
+    | {
+        compilerOptions?: {
+          baseUrl?: unknown;
+          paths?: unknown;
+        };
+      }
+    | undefined;
+  const compilerOptions = parsed?.compilerOptions;
+  if (
+    !compilerOptions ||
+    !compilerOptions.paths ||
+    typeof compilerOptions.paths !== "object" ||
+    Array.isArray(compilerOptions.paths)
+  ) {
+    return [];
+  }
+
+  const configDir = dirname(configPath);
+  const baseDir =
+    typeof compilerOptions.baseUrl === "string"
+      ? resolve(configDir, compilerOptions.baseUrl)
+      : configDir;
+  const mappings: TsPathMapping[] = [];
+  for (const [pattern, rawTargets] of Object.entries(compilerOptions.paths)) {
+    if (!Array.isArray(rawTargets)) continue;
+    const targets = rawTargets.filter(
+      (target): target is string => typeof target === "string",
+    );
+    if (targets.length > 0) {
+      mappings.push({ baseDir, pattern, targets });
+    }
+  }
+  return mappings;
+}
+
+const ROOT_PATH_MAPPINGS = readTsconfigPathMappings(
+  join(REPO_ROOT, "tsconfig.json"),
+);
+const GUI_PATH_MAPPINGS = readTsconfigPathMappings(
+  join(GUI_ROOT, "tsconfig.json"),
+);
+
+function pathMappingsForFile(filePath: string): TsPathMapping[] {
+  return filePath.startsWith(`${GUI_ROOT}${sep}`)
+    ? GUI_PATH_MAPPINGS
+    : ROOT_PATH_MAPPINGS;
+}
+
+function matchPathPattern(pattern: string, specifier: string): string | null {
+  const starIndex = pattern.indexOf("*");
+  if (starIndex === -1) return pattern === specifier ? "" : null;
+  const prefix = pattern.slice(0, starIndex);
+  const suffix = pattern.slice(starIndex + 1);
+  if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) {
+    return null;
+  }
+  const matched = specifier.slice(
+    prefix.length,
+    specifier.length - suffix.length,
+  );
+  return specifier.length >= prefix.length + suffix.length ? matched : null;
+}
+
+function resolveTsconfigPathSpecifier(
+  filePath: string,
+  specifier: string,
+): string | null {
+  for (const mapping of pathMappingsForFile(filePath)) {
+    const matched = matchPathPattern(mapping.pattern, specifier);
+    if (matched === null) continue;
+    for (const target of mapping.targets) {
+      const substituted = target.replaceAll("*", matched);
+      const resolved = resolveCandidate(resolve(mapping.baseDir, substituted));
+      if (resolved) return resolved;
+    }
+  }
+  return null;
+}
+
+function packageExportTarget(exportValue: unknown): string | null {
+  if (typeof exportValue === "string") return exportValue;
+  if (
+    !exportValue ||
+    typeof exportValue !== "object" ||
+    Array.isArray(exportValue)
+  ) {
+    return null;
+  }
+  const conditions = exportValue as Record<string, unknown>;
+  for (const condition of ["bun", "import", "default"]) {
+    const nested = packageExportTarget(conditions[condition]);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function resolvePackageSelfReference(specifier: string): string | null {
+  const packageJsonPath = join(REPO_ROOT, "package.json");
+  if (!existsSync(packageJsonPath)) return null;
+  const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
+    name?: unknown;
+    exports?: unknown;
+  };
+  if (typeof packageJson.name !== "string") return null;
+  const packageName = packageJson.name;
+  const isRoot = specifier === packageName;
+  const isSubpath = specifier.startsWith(`${packageName}/`);
+  if (!isRoot && !isSubpath) return null;
+  if (!packageJson.exports || typeof packageJson.exports !== "object") {
+    return null;
+  }
+  const exportsMap = packageJson.exports as Record<string, unknown>;
+  const subpath = isRoot ? "." : `./${specifier.slice(packageName.length + 1)}`;
+  const target = packageExportTarget(exportsMap[subpath]);
+  if (!target || !target.startsWith("./")) return null;
+  return resolveCandidate(resolve(REPO_ROOT, target));
+}
+
+function resolveImportTarget(
+  filePath: string,
+  specifier: string,
+): string | null {
+  if (specifier.startsWith(".")) {
+    return resolveCandidate(resolve(dirname(filePath), specifier));
+  }
+  return (
+    resolveTsconfigPathSpecifier(filePath, specifier) ??
+    resolvePackageSelfReference(specifier)
+  );
+}
+
 function findUnreachableSrcModules(): string[] {
   const entrypoints = [
     join(SRC_ROOT, "index.ts"),
@@ -183,7 +344,7 @@ function findUnreachableSrcModules(): string[] {
     join(SRC_ROOT, "cli.ts"),
     ...collectFiles(join(REPO_ROOT, "bin"), CODE_EXTENSIONS),
     ...collectFiles(join(REPO_ROOT, "scripts"), CODE_EXTENSIONS),
-    ...collectFiles(join(REPO_ROOT, "gui", "src"), CODE_EXTENSIONS),
+    ...collectFiles(GUI_SRC_ROOT, CODE_EXTENSIONS),
   ];
 
   const visited = new Set<string>();
@@ -195,8 +356,7 @@ function findUnreachableSrcModules(): string[] {
     visited.add(current);
 
     for (const specifier of extractLocalSpecifiers(current)) {
-      if (!specifier.startsWith(".")) continue;
-      const target = resolveCandidate(resolve(dirname(current), specifier));
+      const target = resolveImportTarget(current, specifier);
       if (target && !visited.has(target)) {
         queue.push(target);
       }
@@ -217,5 +377,49 @@ function findUnreachableSrcModules(): string[] {
 describe("src/ production module reachability", () => {
   test("every TypeScript production module under src/ is reachable from production entrypoints", () => {
     expect(findUnreachableSrcModules()).toEqual([]);
+  });
+
+  test("collectFiles does not treat nested dist directories as build output", () => {
+    const fixtureRoot = mkdtempSync(join(tmpdir(), "ocx-reachability-dist-"));
+    try {
+      mkdirSync(join(fixtureRoot, "dist"), { recursive: true });
+      mkdirSync(join(fixtureRoot, "node_modules"), { recursive: true });
+      writeFileSync(join(fixtureRoot, "dist", "orphan.ts"), "export {};\n");
+      writeFileSync(
+        join(fixtureRoot, "node_modules", "ignored.ts"),
+        "export {};\n",
+      );
+
+      const files = collectFiles(fixtureRoot, TS_EXTENSIONS);
+      expect(files).toContain(join(fixtureRoot, "dist", "orphan.ts"));
+      expect(files).not.toContain(
+        join(fixtureRoot, "node_modules", "ignored.ts"),
+      );
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("extractLocalSpecifiers follows TypeScript import-equals requires", () => {
+    const fixtureRoot = mkdtempSync(join(tmpdir(), "ocx-reachability-import-"));
+    try {
+      const importer = join(fixtureRoot, "importer.ts");
+      writeFileSync(importer, 'import x = require("./x");\nexport { x };\n');
+      expect(extractLocalSpecifiers(importer)).toContain("./x");
+    } finally {
+      rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("resolveImportTarget resolves configured gui path aliases", () => {
+    expect(
+      resolveImportTarget(join(GUI_SRC_ROOT, "app.ts"), "@/fetch-json"),
+    ).toBe(join(GUI_SRC_ROOT, "fetch-json.ts"));
+  });
+
+  test("resolveImportTarget resolves package self-references through exports", () => {
+    expect(
+      resolveImportTarget(join(SRC_ROOT, "cli.ts"), "@groeponline/opencodex"),
+    ).toBe(join(SRC_ROOT, "index.ts"));
   });
 });
