@@ -1238,6 +1238,78 @@ test("useOAuthLoginSession suppresses stale onCancelled after same-provider rest
   expect(sessionApi!.busyProvider).toBe("kiro");
 });
 
+test("useOAuthLoginSession does not clear or report cancellation until the server confirms it", async () => {
+  let cancelAttempts = 0;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (
+        url.pathname === "/api/oauth/login/cancel" &&
+        init?.method === "POST"
+      ) {
+        cancelAttempts += 1;
+        if (cancelAttempts === 1) throw new TypeError("network unavailable");
+        return Response.json({ ok: true, cancelled: true });
+      }
+      return Response.json({ loggedIn: false });
+    },
+  });
+
+  let cancelled = 0;
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({
+      apiBase: "",
+      t,
+      onCancelled: () => {
+        cancelled += 1;
+      },
+    });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  await flush(10);
+  expect(sessionApi!.busyProvider).toBe("kiro");
+  expect(sessionApi!.session?.provider).toBe("kiro");
+
+  await act(async () => {
+    await sessionApi!.cancelLogin("kiro");
+  });
+  expect(cancelAttempts).toBe(1);
+  expect(sessionApi!.busyProvider).toBe("kiro");
+  expect(sessionApi!.session?.provider).toBe("kiro");
+  expect(cancelled).toBe(0);
+
+  await act(async () => {
+    await sessionApi!.cancelLogin("kiro");
+  });
+  expect(cancelAttempts).toBe(2);
+  expect(sessionApi!.busyProvider).toBeNull();
+  expect(sessionApi!.session).toBeNull();
+  expect(cancelled).toBe(1);
+});
+
 test("ProviderAuthPanel resets local manual code state at login session boundaries", async () => {
   let resolveCode: ((res: Response) => void) | null = null;
   Object.defineProperty(globalThis, "fetch", {

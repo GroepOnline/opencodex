@@ -1064,7 +1064,7 @@ async function rollbackForcedKiroAccountWrite(
   provider: string,
   previousActiveId: string | undefined,
   previousAccountIds: ReadonlySet<string>,
-  writtenAccountId: string | undefined,
+  writtenAccountId: Parameters<typeof rollbackNewAccountWrite>[1],
   deps: Pick<RunLoginDeps, "rollbackNewAccountWrite">,
 ): Promise<void> {
   await (deps.rollbackNewAccountWrite ?? rollbackNewAccountWrite)(
@@ -1105,7 +1105,7 @@ export async function runLogin(
   const previousKiroAccountIds = new Set(
     previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
   );
-  let forcedKiroWrittenAccountId: string | undefined;
+  let forcedKiroWrittenAccountId: Parameters<typeof rollbackNewAccountWrite>[1];
   const rawCred = await def.login(ctrl, opts);
   const cred: OAuthCredentials = rawCred.source
     ? rawCred
@@ -1149,16 +1149,17 @@ export async function runLogin(
       );
     } else {
       accountCountBeforeWrite = getAccountSet(provider)?.accounts.length ?? 0;
-      await (deps.saveCredential ?? saveCredential)(provider, cred, {
-        preserveIdentityless: provider === "kiro" && opts?.forceLogin === true,
-        signal: ctrl.signal,
-      });
+      const writtenAccount = await (deps.saveCredential ?? saveCredential)(
+        provider,
+        cred,
+        {
+          preserveIdentityless:
+            provider === "kiro" && opts?.forceLogin === true,
+          signal: ctrl.signal,
+        },
+      );
       if (shouldRollbackKiroAccounts) {
-        const writtenGeneration = credentialGeneration(cred);
-        forcedKiroWrittenAccountId = getAccountSet(provider)?.accounts.find(
-          (account) =>
-            credentialGeneration(account.credential) === writtenGeneration,
-        )?.id;
+        forcedKiroWrittenAccountId = writtenAccount || undefined;
       }
     }
     if (provider !== "chatgpt") {

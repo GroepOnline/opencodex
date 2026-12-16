@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "f38b294e0ab07d683dfba7913d7e8da241f2a7a9",
-  "treeSha": "168325b00422039d3c7d17eda9ef02f48105172e",
+  "headSha": "e26c8b4b1e19aa14d51c7e19fa8a454254738587",
+  "treeSha": "ab3d919cd5cda05f0a4caf85f8637267a87b1ad8",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
@@ -57,8 +57,8 @@
     {
       "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "added",
-      "sha256": "9d29b2902ef033cffa7588503a85a5601d03b5c0170a46a719ac61cca9afde40",
-      "sizeBytes": 12323
+      "sha256": "830674af9e4877fd4ebfab1d4ea198ed9a3f42da79ec33e8f948bb653dec0154",
+      "sizeBytes": 12531
     },
     {
       "path": "gui/src/pages/Providers.tsx",
@@ -87,8 +87,8 @@
     {
       "path": "gui/tests/oauth-login-session-unification.test.tsx",
       "status": "added",
-      "sha256": "6e5ea1c241912f3bdf9b11bc41acd311526345e773a1ed2245af3d7f6b6c8f6b",
-      "sizeBytes": 44267
+      "sha256": "131ac01ebb9e65ad6b5054ab5745207245019cd587abca3974353059754d2492",
+      "sizeBytes": 46367
     },
     {
       "path": "src/oauth/anthropic.ts",
@@ -99,14 +99,14 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "48438d944503df6661392d8f39d2c3fa2c04ab5a27ae0fb6e821e10126b62645",
-      "sizeBytes": 56084
+      "sha256": "42793e1e5042fcd0f0a872958cddc95e2c449ad2bc6344c86b0cb1637e41daa2",
+      "sizeBytes": 56025
     },
     {
       "path": "src/oauth/store.ts",
       "status": "modified",
-      "sha256": "d02240c83f7196d9106e0fa422055f1cfb7678292ae37d176ac2626125c20c16",
-      "sizeBytes": 38605
+      "sha256": "7284b3a817735c2baca1c1b3db9e45cc9d18f85e6596dddab071884a86d39440",
+      "sizeBytes": 39523
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
@@ -129,8 +129,8 @@
     {
       "path": "tests/oauth-store-rollback.test.ts",
       "status": "added",
-      "sha256": "211b7f8521444c1d7ff9be2c23d601d74296bfdf1b46e4785565f216138fc98a",
-      "sizeBytes": 3939
+      "sha256": "a23be1cd2e0e86fcbec2c652b3ddc1b541672fe94586a417090088c8158c5287",
+      "sizeBytes": 5178
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",

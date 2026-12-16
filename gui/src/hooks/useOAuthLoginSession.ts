@@ -51,7 +51,7 @@ function postCancelLogin(
   apiBase: string,
   provider: string,
   flowId?: string,
-): Promise<void> {
+): Promise<boolean> {
   return fetch(`${apiBase}/api/oauth/login/cancel`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -65,9 +65,11 @@ function postCancelLogin(
           res.status,
         );
       }
+      return Boolean(res?.ok);
     })
     .catch((err: unknown) => {
       console.debug("[oauth] cancel login request failed", provider, err);
+      return false;
     });
 }
 
@@ -158,23 +160,27 @@ export function useOAuthLoginSession({
         activeRef.current?.provider === target
           ? activeRef.current.flowId
           : undefined;
-      const gen = bumpGeneration(target);
+      const generationAtCancel =
+        oauthLoginGenerationRef.current.get(target) ?? 0;
+      const confirmed = await postCancelLogin(apiBase, target, flowId);
+      if (!aliveRef.current) return;
+      if (oauthLoginGenerationRef.current.get(target) !== generationAtCancel) {
+        return;
+      }
+      if (!confirmed) {
+        setManualCodeFeedback({ ok: false, msg: t("modal.networkError") });
+        return;
+      }
+      bumpGeneration(target);
       if (activeRef.current?.provider === target) {
         activeRef.current = null;
       }
-      if (aliveRef.current) {
-        clearSessionState(target, { keepBusy: true });
-      }
-      await postCancelLogin(apiBase, target, flowId);
-      if (!aliveRef.current) return;
-      if (oauthLoginGenerationRef.current.get(target) === gen) {
-        clearSessionState(target);
-        if (!options?.silent) {
-          onCancelled?.(target);
-        }
+      clearSessionState(target);
+      if (!options?.silent) {
+        onCancelled?.(target);
       }
     },
-    [apiBase, bumpGeneration, clearSessionState, onCancelled],
+    [apiBase, bumpGeneration, clearSessionState, onCancelled, t],
   );
 
   const startLogin = useCallback(

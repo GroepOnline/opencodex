@@ -865,6 +865,11 @@ export function getCredential(provider: string): OAuthCredentials | null {
   return cred ? cloneCredential(cred) : null;
 }
 
+export type WrittenAccountOwnership = {
+  accountId: string;
+  generation: string;
+};
+
 /**
  * Persist a credential as the ACTIVE account. Identity-matching (accountId ?? email) upserts
  * the same human's slot; a new identity appends a new account. Credentials without identity
@@ -875,10 +880,11 @@ export async function saveCredential(
   provider: string,
   cred: OAuthCredentials,
   opts: { preserveIdentityless?: boolean; signal?: AbortSignal } = {},
-): Promise<void> {
+): Promise<WrittenAccountOwnership | void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  const mutation = (store: AuthStore) => {
+  const generation = credentialGeneration(safe);
+  const mutation = (store: AuthStore): WrittenAccountOwnership => {
     const set = store[provider];
     const identity = safe.accountId ?? safe.email;
     if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
@@ -887,7 +893,7 @@ export async function saveCredential(
         activeAccountId: id,
         accounts: [{ id, credential: safe, addedAt: Date.now() }],
       };
-      return;
+      return { accountId: id, generation };
     }
     if (identity) {
       const existing = set.accounts.find(
@@ -897,7 +903,7 @@ export async function saveCredential(
         existing.credential = safe;
         delete existing.needsReauth;
         set.activeAccountId = existing.id;
-        return;
+        return { accountId: existing.id, generation };
       }
       // Legacy migration: a pre-identity row (no accountId/email) for this provider is the
       // SAME human re-logging in after the identity extraction shipped — upgrading the
@@ -912,25 +918,26 @@ export async function saveCredential(
       ) {
         active.credential = safe;
         delete active.needsReauth;
-        return;
+        return { accountId: active.id, generation };
       }
       const id = newAccountId(safe);
       set.accounts.push({ id, credential: safe, addedAt: Date.now() });
       set.activeAccountId = id;
-      return;
+      return { accountId: id, generation };
     }
     // No identity: replace the active slot in place (single-account semantics).
     const active = set.accounts.find((a) => a.id === set.activeAccountId);
     if (active) {
       active.credential = safe;
       delete active.needsReauth;
-    } else {
-      const id = newAccountId(safe);
-      set.accounts.push({ id, credential: safe, addedAt: Date.now() });
-      set.activeAccountId = id;
+      return { accountId: active.id, generation };
     }
+    const id = newAccountId(safe);
+    set.accounts.push({ id, credential: safe, addedAt: Date.now() });
+    set.activeAccountId = id;
+    return { accountId: id, generation };
   };
-  await mutateStore(mutation, { signal: opts.signal });
+  return await mutateStore(mutation, { signal: opts.signal });
 }
 
 /** Remove the ACTIVE account; remaining accounts promote the first one. */
@@ -1110,16 +1117,32 @@ export async function removeAccount(
  */
 export async function rollbackNewAccountWrite(
   provider: string,
-  writtenAccountId: string | undefined,
+  writtenAccount: string | WrittenAccountOwnership | undefined,
   previousAccountIds: ReadonlySet<string>,
   previousActiveId: string | undefined,
 ): Promise<void> {
+  const writtenAccountId =
+    typeof writtenAccount === "string"
+      ? writtenAccount
+      : writtenAccount?.accountId;
+  const writtenGeneration =
+    typeof writtenAccount === "string" ? undefined : writtenAccount?.generation;
   if (!writtenAccountId) return;
   await mutateStore((store) => {
     const set = store[provider];
     if (!set) return;
     const activeBeforeRemoval = set.activeAccountId;
     const before = set.accounts.length;
+    const writtenRow = set.accounts.find(
+      (account) => account.id === writtenAccountId,
+    );
+    if (
+      writtenGeneration &&
+      writtenRow &&
+      credentialGeneration(writtenRow.credential) !== writtenGeneration
+    ) {
+      return;
+    }
     set.accounts = set.accounts.filter(
       (account) =>
         account.id !== writtenAccountId || previousAccountIds.has(account.id),
