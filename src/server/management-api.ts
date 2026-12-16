@@ -113,6 +113,10 @@ import { handleSystemRoutes } from "./management/system-routes";
 import { handleCacheRoutes } from "./management/cache-routes";
 import { handleRouterRoutes } from "./management/router-routes";
 import { handleProvenanceRoutes } from "./management/provenance-routes";
+import {
+  queueManagementConfigWrite,
+  requiresManagementConfigWriteSerialization,
+} from "./management/write-lock";
 import type { ManagementContext } from "./management/context";
 import type { ManagementPrincipal } from "./management-auth";
 import type { OidcIdentity } from "./oidc-auth";
@@ -139,6 +143,21 @@ export const VERSION = (() => {
 })();
 
 export async function handleManagementAPI(
+  req: Request,
+  url: URL,
+  config: OcxConfig,
+  deps: ManagementApiDeps = {},
+  routeOpts: ManagementRouteOptions = {},
+): Promise<Response | null> {
+  if (!requiresManagementConfigWriteSerialization(req, url)) {
+    return handleManagementAPIRouted(req, url, config, deps, routeOpts);
+  }
+  return queueManagementConfigWrite(config, () =>
+    handleManagementAPIRouted(req, url, config, deps, routeOpts),
+  );
+}
+
+async function handleManagementAPIRouted(
   req: Request,
   url: URL,
   config: OcxConfig,

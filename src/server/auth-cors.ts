@@ -638,7 +638,30 @@ export function copyIfDefined<K extends keyof OcxProviderConfig>(
   if (value !== undefined) out[key as string] = value as unknown;
 }
 
-export function safeConfigDTO(config: OcxConfig): unknown {
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function safeConfigRevision(config: OcxConfig): string {
+  return createHash("sha256")
+    .update(canonicalJson(safeConfigDTO(config, false)))
+    .digest("hex");
+}
+
+export function safeConfigDTO(
+  config: OcxConfig,
+  includeRevision = true,
+): unknown {
   const providers: Record<string, Record<string, unknown>> = {};
   for (const [name, provider] of Object.entries(config.providers)) {
     const credentialSource = classifyProviderCredentialSource(provider);
@@ -693,7 +716,7 @@ export function safeConfigDTO(config: OcxConfig): unknown {
     providers[name] = dto;
   }
   const activeCooldowns = activeProviderCooldowns(config);
-  return {
+  const dto: Record<string, unknown> = {
     port: config.port,
     hostname: config.hostname ?? "127.0.0.1",
     defaultProvider: config.defaultProvider,
@@ -709,4 +732,10 @@ export function safeConfigDTO(config: OcxConfig): unknown {
       ? { budgets: sanitizeBudgetConfig(config.budgets) }
       : {}),
   };
+  if (includeRevision) {
+    dto.configRevision = createHash("sha256")
+      .update(canonicalJson(dto))
+      .digest("hex");
+  }
+  return dto;
 }
