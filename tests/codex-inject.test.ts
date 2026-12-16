@@ -217,6 +217,41 @@ describe("Codex config injection", () => {
     }
   });
 
+  test("CF Access URL-style explicit ports survive WHATWG whitespace stripping", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      for (const allowedHost of [
+        "https://ocx.chefgroep.online:8\t443/edge",
+        "https://ocx.chefgroep.online:8443\n\\edge",
+      ]) {
+        process.env.CF_ACCESS_ALLOWED_HOSTS = allowedHost;
+        const wrongPort = buildProviderTableBlock(
+          10100,
+          false,
+          true,
+          "ocx.chefgroep.online",
+        );
+        const rightPort = buildProviderTableBlock(
+          8443,
+          false,
+          true,
+          "ocx.chefgroep.online",
+        );
+        expect(wrongPort).not.toContain("CF-Access-Client-Id");
+        expect(wrongPort).not.toContain("CF-Access-Client-Secret");
+        expect(rightPort).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+        expect(rightPort).toContain(
+          '"CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
   test("shouldInjectApiAuthHeader follows OPENCODEX_BIND_HOST when config.hostname is unset", () => {
     const previousBindHost = process.env.OPENCODEX_BIND_HOST;
     try {
