@@ -123,6 +123,10 @@ jobs:
         if: ${{ matrix.run_quality }}
         run: cd gui && bun test tests --isolate
 
+      - name: GUI page reachability
+        if: ${{ matrix.run_quality }}
+        run: cd gui && bun run check:reachability
+
       - name: Privacy scan
         if: ${{ matrix.run_quality }}
         run: bun run privacy:scan

@@ -114,11 +114,13 @@ import { handleCacheRoutes } from "./management/cache-routes";
 import { handleRouterRoutes } from "./management/router-routes";
 import { handleProvenanceRoutes } from "./management/provenance-routes";
 import type { ManagementContext } from "./management/context";
+import type { OidcIdentity } from "./oidc-auth";
 
 export interface ManagementRouteOptions {
   listenPort?: number;
   managementAuthAvailable?: boolean;
   provenanceAuthenticated?: boolean;
+  oidcIdentity?: OidcIdentity | null;
 }
 export type { ManagementApiDeps } from "./management/context";
 import { fetchAllModels } from "./management/shared";
@@ -203,6 +205,7 @@ export async function handleManagementAPI(
       url,
       config,
       deps,
+      oidcIdentity: routeOpts.oidcIdentity,
       refreshCodexCatalogBestEffort,
       syncClaudeAgentDefsBestEffort,
     };

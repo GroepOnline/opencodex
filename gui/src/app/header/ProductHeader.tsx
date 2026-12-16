@@ -16,6 +16,8 @@ export default function ProductHeader({
   proxyOnline,
   identityEmail,
   identitySource,
+  sessionExpired = false,
+  signInHref,
   settingsTriggerRef,
   onOpenSettings,
 }: {
@@ -25,6 +27,8 @@ export default function ProductHeader({
   proxyOnline: boolean | null;
   identityEmail: string | null;
   identitySource?: SessionIdentitySource;
+  sessionExpired?: boolean;
+  signInHref?: string;
   settingsTriggerRef: Ref<HTMLButtonElement>;
   onOpenSettings: (instant: boolean) => void;
 }) {
@@ -37,7 +41,12 @@ export default function ProductHeader({
         onNavigate={(view) => navigateTo({ view, sub: null })}
       />
       <div className="topbar-right">
-        <SessionIdentity email={identityEmail} source={identitySource} />
+        <SessionIdentity
+          email={identityEmail}
+          source={identitySource}
+          expired={sessionExpired}
+          signInHref={signInHref}
+        />
         <ProxyStatus online={proxyOnline} />
         <SettingsTrigger
           buttonRef={settingsTriggerRef}
