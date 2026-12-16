@@ -65,8 +65,8 @@
   --hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.05));
 
   --text: light-dark(#191919, #f0eeeb);
-  --muted: light-dark(rgba(0, 0, 0, 0.55), rgba(240, 238, 235, 0.55));
-  --faint: light-dark(rgba(0, 0, 0, 0.38), rgba(240, 238, 235, 0.35));
+  --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
+  --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
 
   /* primary action stays a text↔bg inversion (shadcn .primary contract) */
   --accent: light-dark(#191919, #f0eeeb);
@@ -80,10 +80,13 @@
 
   /* green reserved for git/PR/approval, amber for hold, red for destructive */
   --green: light-dark(#1f883d, #3fb950);
+  --green-ink: light-dark(#13652b, #3fb950);
   --green-soft: light-dark(rgba(31, 136, 61, 0.1), rgba(63, 185, 80, 0.13));
   --red: light-dark(#cf222e, #f85149);
+  --red-ink: light-dark(#a81924, #ff7b72);
   --red-soft: light-dark(rgba(207, 34, 46, 0.09), rgba(248, 81, 73, 0.13));
   --amber: light-dark(#bf5b00, #d9a038);
+  --amber-ink: light-dark(#8f4200, #d9a038);
   --amber-soft: light-dark(rgba(191, 91, 0, 0.1), rgba(217, 160, 56, 0.13));
 
   /* geometry: 4px base grid, three surface radii, and one pill radius */
@@ -187,9 +190,9 @@
   --toggle-on-bg: var(--accent-blue);
   --toggle-dot-color: #ffffff;
   /* operational status semantics — accounts, providers, health rows, traffic cells */
-  --status-healthy-fg: var(--green);
+  --status-healthy-fg: var(--green-ink);
   --status-healthy-bg: var(--green-soft);
-  --status-degraded-fg: var(--amber);
+  --status-degraded-fg: var(--amber-ink);
   --status-degraded-bg: var(--amber-soft);
   --status-rate-limited-fg: light-dark(#9a4a08, #fbbf24);
   --status-rate-limited-bg: light-dark(
@@ -198,9 +201,9 @@
   );
   --status-cooldown-fg: var(--muted);
   --status-cooldown-bg: var(--raised);
-  --status-expired-fg: var(--red);
+  --status-expired-fg: var(--red-ink);
   --status-expired-bg: var(--red-soft);
-  --status-auth-failed-fg: var(--red);
+  --status-auth-failed-fg: var(--red-ink);
   --status-auth-failed-bg: var(--red-soft);
   --status-disabled-fg: var(--faint);
   --status-disabled-bg: light-dark(
@@ -237,8 +240,8 @@
   --border-soft: light-dark(#e2e6ec, #25282e);
   --hover: light-dark(rgba(19, 20, 23, 0.05), rgba(236, 237, 240, 0.06));
   --text: light-dark(#131417, #ecedf0);
-  --muted: light-dark(#525860, #9ba1ab);
-  --faint: light-dark(#8f96a1, #676d78);
+  --muted: light-dark(#4b5159, #a2a8b3);
+  --faint: light-dark(#5c636e, #8c939f);
   --accent: light-dark(#131417, #ecedf0);
   --accent-hover: light-dark(#2b2f36, #ffffff);
   --accent-ink: light-dark(#f4f6f9, #131417);
@@ -1133,11 +1136,11 @@ a.btn:hover {
 }
 .badge-green {
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .badge-amber {
   background: var(--amber-soft);
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 .badge-muted {
   background: var(--raised);
@@ -3850,7 +3853,7 @@ button.prov-account-row.active {
   font-weight: 550;
 }
 .claude-dirty.active {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 /* Shared collapsible-group chrome, used by the Claude Desktop family stack and (from
    the Grok work-phase) the Grok page's native/routed groups, so the two dense surfaces
@@ -3960,14 +3963,14 @@ button.prov-account-row.active {
   cursor: pointer;
 }
 .claude-default-needed {
-  color: var(--amber);
+  color: var(--amber-ink);
   font-size: 11.5px;
   font-weight: 550;
 }
 .claude-effective-default {
   display: inline-block;
   margin-top: 6px;
-  color: var(--amber);
+  color: var(--amber-ink);
   font-size: 11px;
   font-weight: 550;
 }
@@ -4364,7 +4367,7 @@ button.prov-account-row.active {
   transition: color var(--motion-fast);
 }
 .session-expired-action:hover {
-  color: var(--accent-blue);
+  color: var(--accent-blue-ink);
 }
 .session-expired-action:focus-visible {
   outline: 2px solid var(--accent-ring);

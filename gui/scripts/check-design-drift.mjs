@@ -6,6 +6,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  evaluateDesignTokenContrast,
+  MIN_NORMAL_TEXT_CONTRAST,
+} from "./design-token-contrast.mjs";
 
 const ROOT = fileURLToPath(new URL("../src", import.meta.url));
 const DEPAS_IMPORT = /depas\.css/;
@@ -51,16 +55,35 @@ for (const file of files) {
   }
 }
 
+const contrast = evaluateDesignTokenContrast({
+  stylesCssPath: join(ROOT, "styles.css"),
+  srcRoot: ROOT,
+  minRatio: MIN_NORMAL_TEXT_CONTRAST,
+});
+
+for (const failure of contrast.contrastFailures) {
+  failures.push(
+    `contrast (${failure.theme}): ${failure.fg} on ${failure.bg} = ${failure.ratio.toFixed(2)}:1 (< ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
+  );
+}
+for (const violation of contrast.accentBlueTextViolations) {
+  failures.push(violation);
+}
+
 console.log("Design drift check");
 console.log(`  files scanned: ${files.length}`);
 console.log(`  depas class hits: ${depasClassHits}`);
 console.log(`  legacy token hits: ${legacyTokenHits}`);
 console.log(`  distinct hex in TSX: ${hexInTsx.size}`);
+console.log(`  contrast pairs checked: ${contrast.pairs.length}`);
+console.log(
+  `  min observed contrast: ${contrast.minObservedRatio.toFixed(2)}:1`,
+);
 
 if (failures.length > 0) {
-  console.error("\nFAIL — legacy dialect detected:");
+  console.error("\nFAIL — design drift or contrast violations detected:");
   for (const f of failures) console.error(`  ${f}`);
   process.exit(1);
 }
 
-console.log("\nPASS — no legacy dialect violations");
+console.log("\nPASS — no legacy dialect or WCAG 2.2 token contrast violations");

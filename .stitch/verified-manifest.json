@@ -2,53 +2,88 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
-  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "e26b6574009c4d88143507189cdb2fc98a49a60c",
+  "treeSha": "94514588fe3804506e5d4bac765033205b920733",
   "changedFiles": [
     {
-      "path": "src/codex/inject.ts",
+      "path": "gui/scripts/check-design-drift.mjs",
       "status": "modified",
-      "sha256": "79c9c8b5fffc5a42aac547bf9d097c872dc4f29c410cbfb4c1612d84e40411bc",
-      "sizeBytes": 44392
+      "sha256": "aff00a14eed0732fcddeb1b52ce7b05874cc5293f2fcb126e04ec486bad92288",
+      "sizeBytes": 2878
     },
     {
-      "path": "src/server/cf-access-auth.ts",
-      "status": "modified",
-      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
-      "sizeBytes": 2655
+      "path": "gui/scripts/design-token-contrast.mjs",
+      "status": "added",
+      "sha256": "9e163f918cba8c56f070edb8a8f0376bbcd032f8e3fd07107bed63d8ad6889d5",
+      "sizeBytes": 11185
     },
     {
-      "path": "tests/codex-inject.test.ts",
+      "path": "gui/src/components/add-provider-form-pane.tsx",
       "status": "modified",
-      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
-      "sizeBytes": 27210
+      "sha256": "e8d2e4f48219c7015ca195235ace91ce21bcad76c1263dae480df9bab7569a28",
+      "sizeBytes": 11125
     },
     {
-      "path": "tests/server-management-auth.test.ts",
+      "path": "gui/src/components/add-provider-oauth-pane.tsx",
       "status": "modified",
-      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
-      "sizeBytes": 20631
+      "sha256": "12da4e2c50d499e87cb7bf44879080fee6eea26dff78ccf500651ce1b3cb4c43",
+      "sizeBytes": 4537
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "3d1ea405a3a6237a4b95ab94c6292e3817bd97023a1e4c542326fd00b45217af",
+      "sizeBytes": 109773
+    },
+    {
+      "path": "gui/src/styles/pages-providers.css",
+      "status": "modified",
+      "sha256": "59e67accdb157deaf82e60ae86baecc2ad526bc3a5a897d5a4b6f95ee2ef56bc",
+      "sizeBytes": 6560
+    },
+    {
+      "path": "gui/src/styles/provider-overview-dashboard.css",
+      "status": "modified",
+      "sha256": "f804146ff9dec2f309df0d8e299766d6fbc8568f58e521cffd6f8d688f79fff8",
+      "sizeBytes": 8585
+    },
+    {
+      "path": "gui/src/styles/provider-quota.css",
+      "status": "modified",
+      "sha256": "5ddf7a70464853933b22f7c62184eb6accd5ca0fd07c6a63f2513da06dafc0d9",
+      "sizeBytes": 1647
+    },
+    {
+      "path": "gui/src/styles/provider-workspace-settings.css",
+      "status": "modified",
+      "sha256": "e5ce82d7d3ebd52fa29565ca843f420e6e05034da4dd48fb4c770d239b9d8c88",
+      "sizeBytes": 9253
+    },
+    {
+      "path": "gui/src/styles/provider-workspace-shell.css",
+      "status": "modified",
+      "sha256": "058913981d1781bb716670d8436a690df15cba5b9320e5bc2df0d28fccf7d1d6",
+      "sizeBytes": 25172
+    },
+    {
+      "path": "gui/src/styles/traffic-rail.css",
+      "status": "modified",
+      "sha256": "100bd1eada831e5b0ae3bb4288f2452ee690e35b1134ec6f1487bf0903c7a8ff",
+      "sizeBytes": 3029
+    },
+    {
+      "path": "gui/tests/design-token-contrast.test.ts",
+      "status": "added",
+      "sha256": "555d23437492fd903be52e6f63cfe665da201d2405a53e78094715e6385955cc",
+      "sizeBytes": 4038
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
