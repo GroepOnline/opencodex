@@ -1,17 +1,24 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Modal, ModalCard } from "../primitives/modal";
 
 export function StorageConfirmDialog({
   labelledBy,
   onDismiss,
+  initialFocusRef,
   children,
 }: {
   labelledBy: string;
   onDismiss: () => void;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   return (
-    <Modal aria-labelledby={labelledBy} onClick={onDismiss}>
+    <Modal
+      aria-labelledby={labelledBy}
+      onDismiss={onDismiss}
+      initialFocusRef={initialFocusRef}
+      onClick={onDismiss}
+    >
       <ModalCard onClick={(e) => e.stopPropagation()}>{children}</ModalCard>
     </Modal>
   );
