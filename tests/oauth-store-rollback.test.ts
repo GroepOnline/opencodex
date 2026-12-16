@@ -6,6 +6,7 @@ import {
   getAccountSet,
   rollbackNewAccountWrite,
   saveCredential,
+  setActiveAccount,
 } from "../src/oauth/store";
 import type { OAuthCredentials } from "../src/oauth/types";
 
@@ -68,6 +69,34 @@ test("atomic rollback restores the previous account when the written row is stil
   expect(set.accounts.map((account) => account.id)).toEqual([
     rollback.previousActiveId,
   ]);
+});
+
+test("atomic rollback restores activation of a pre-existing reauthenticated row", async () => {
+  await saveCredential("kiro", credential("old-access", "old-account"));
+  await saveCredential(
+    "kiro",
+    credential("existing-access", "existing-account"),
+  );
+  const existingAccountId = getAccountSet("kiro")!.activeAccountId;
+  await saveCredential("kiro", credential("old-access", "old-account"));
+  const previous = getAccountSet("kiro")!;
+  expect(previous.activeAccountId).not.toBe(existingAccountId);
+
+  await setActiveAccount("kiro", existingAccountId);
+  await rollbackNewAccountWrite(
+    "kiro",
+    existingAccountId,
+    new Set(previous.accounts.map((account) => account.id)),
+    previous.activeAccountId,
+  );
+
+  const set = getAccountSet("kiro")!;
+  expect(set.activeAccountId).toBe(previous.activeAccountId);
+  expect(
+    set.accounts.some(
+      (account) => account.credential.access === "existing-access",
+    ),
+  ).toBe(true);
 });
 
 test("atomic rollback preserves active ownership transferred before rollback", async () => {

@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "f4d6da6be112f983b1c961eed29da411ff380727",
-  "treeSha": "6e727a65831826944fb459d639850dd0eb899d92",
+  "headSha": "62ac65f8c865e378e2ed891492d5983508265ce2",
+  "treeSha": "feb2ee924392fd376a0bca1ee16bb0151e594486",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -57,8 +57,8 @@
     {
       "path": "src/oauth/store.ts",
       "status": "modified",
-      "sha256": "17d41e57698266b170869264be23c5bf815d3a5b2b1638ea0c5583941946ee35",
-      "sizeBytes": 38045
+      "sha256": "785e1c3063694eaaa90ece61cca0152543c064185ce63749eb881494fe6adfbe",
+      "sizeBytes": 38060
     },
     {
       "path": "src/server/management-api.ts",
@@ -123,8 +123,8 @@
     {
       "path": "tests/oauth-store-rollback.test.ts",
       "status": "added",
-      "sha256": "5b0e051e763e15a3536d7542620d61ee6a16442ec88db3062990dd2ab2eadf49",
-      "sizeBytes": 2958
+      "sha256": "211b7f8521444c1d7ff9be2c23d601d74296bfdf1b46e4785565f216138fc98a",
+      "sizeBytes": 3939
     }
   ],
   "proofArtifacts": [

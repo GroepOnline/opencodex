@@ -1111,8 +1111,8 @@ export async function rollbackNewAccountWrite(
       (account) =>
         account.id !== writtenAccountId || previousAccountIds.has(account.id),
     );
-    if (set.accounts.length === before) return;
-    if (set.accounts.length === 0) {
+    const removed = set.accounts.length !== before;
+    if (removed && set.accounts.length === 0) {
       delete store[provider];
       return;
     }
