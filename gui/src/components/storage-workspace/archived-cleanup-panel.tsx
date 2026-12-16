@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Locale, TFn } from "../../i18n/shared";
 import { formatBytes } from "../../format-bytes";
 import { PRESETS, localizedCatch } from "./storage-cleanup-policy";
@@ -24,32 +24,12 @@ export function ArchivedCleanupPanel({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const busyRef = useRef(false);
 
   const closeConfirm = useCallback((clearPreview = false) => {
     setConfirmOpen(false);
     setPermanent(false);
     if (clearPreview) setPreview(null);
   }, []);
-
-  useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
-
-  useEffect(() => {
-    if (!confirmOpen) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    const onKey = (e: WindowEventMap["keydown"]) => {
-      if (e.key === "Escape" && !busyRef.current) closeConfirm();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previousFocusRef.current?.focus();
-    };
-  }, [confirmOpen, closeConfirm]);
 
   const mapCleanupError = (
     code: string | undefined,
@@ -232,6 +212,7 @@ export function ArchivedCleanupPanel({
         <StorageConfirmDialog
           labelledBy="storage-cleanup-confirm-title"
           onDismiss={() => !busy && closeConfirm()}
+          initialFocusRef={cancelRef}
         >
           <h3 id="storage-cleanup-confirm-title">
             {t("storage.cleanup.confirmTitle")}

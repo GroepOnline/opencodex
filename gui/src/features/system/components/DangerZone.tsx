@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useT } from "../../../i18n/shared";
 import { IconPower } from "../../../icons";
 import { requestProxyStop } from "../../../stop-proxy";
-import { Modal, ModalActions, ModalCard, ModalDesc, ModalHead } from "../../../components/primitives/modal";
+import {
+  Modal,
+  ModalActions,
+  ModalCard,
+  ModalDesc,
+  ModalHead,
+} from "../../../components/primitives/modal";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 
@@ -20,7 +26,7 @@ function StopProxyDialog({
   onConfirm,
 }: {
   stopping: boolean;
-  cancelRef: Ref<HTMLButtonElement>;
+  cancelRef: RefObject<HTMLButtonElement | null>;
   title: string;
   body: string;
   cancelLabel: string;
@@ -34,6 +40,10 @@ function StopProxyDialog({
       role="alertdialog"
       aria-labelledby="stop-proxy-title"
       aria-describedby="stop-proxy-desc"
+      onDismiss={() => {
+        if (!stopping) onCancel();
+      }}
+      initialFocusRef={cancelRef}
       onClick={(e) => {
         if (e.target === e.currentTarget && !stopping) onCancel();
       }}
@@ -71,16 +81,6 @@ export default function DangerZone() {
   const [confirming, setConfirming] = useState(false);
   const [stopping, setStopping] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!confirming) return;
-    cancelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !stopping) setConfirming(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [confirming, stopping]);
 
   const handleStop = async () => {
     setStopping(true);
