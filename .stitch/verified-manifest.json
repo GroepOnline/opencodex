@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "6307a3a07575d563244a8de5f871f1b2d44a598d",
-  "treeSha": "615d02dc03f1096160a5398a782bb02ba5e4cb4a",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "3bdcf79712d3e2d98e8d3624eb3ec44ec8dbde38",
+  "treeSha": "50695eab550646425bb67b63f4b5927e1cc9c1c8",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -15,8 +15,8 @@
     {
       "path": "ci/source-quality.json",
       "status": "added",
-      "sha256": "9ff1b84ecb193066ee1a31ee9a4720da9717e64f72e0381355e1b4ae438deef6",
-      "sizeBytes": 6981
+      "sha256": "5f9d99fcd8be461694d689663bb22058789cb745505e09ef702f6f6181bb65b0",
+      "sizeBytes": 7222
     },
     {
       "path": "gui/bun.lock",
