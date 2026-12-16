@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "generator": "opencodex-preflight-mcp",
+  "baseRef": "origin/main",
+  "baseSha": "610cc10a767b28062ffeff8ff8bf6d8d4624c50b",
+  "headSha": "ed80b870615340d1eb09d8e1aaf47aa2785aaf7d",
+  "treeSha": "5776ed0afa3607e858f00a39abda4edcf2edbaef",
+  "changedFiles": [
+    {
+      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "status": "modified",
+      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
+      "sizeBytes": 23233
+    },
+    {
+      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
+      "status": "modified",
+      "sha256": "617fed295b3774ba8be209223036bda55417374878528929e125388e564fbc34",
+      "sizeBytes": 12224
+    },
+    {
+      "path": "gui/src/i18n/en.ts",
+      "status": "modified",
+      "sha256": "d5e875ec5888bedede731e469ec40520eb75f925004e607765f6720414adaf43",
+      "sizeBytes": 119317
+    },
+    {
+      "path": "gui/src/i18n/nl.ts",
+      "status": "modified",
+      "sha256": "7e0fb5a079d51aa41691636ea2792e2cd06dc46ba1b9905bc11991fbd2281d30",
+      "sizeBytes": 54108
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
+      "sizeBytes": 109600
+    },
+    {
+      "path": "gui/tests/usage-budgets-panel.test.tsx",
+      "status": "modified",
+      "sha256": "cefa478b1a408c922efb23c35e1ea8e36923c3125886582265b33523d434c796",
+      "sizeBytes": 52216
+    },
+    {
+      "path": "src/server/management/logs-usage-routes.ts",
+      "status": "modified",
+      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
+      "sizeBytes": 24961
+    },
+    {
+      "path": "src/usage/budgets.ts",
+      "status": "modified",
+      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
+      "sizeBytes": 16787
+    },
+    {
+      "path": "tests/usage-budgets.test.ts",
+      "status": "modified",
+      "sha256": "fa1e76cd31686425a32ce827de0f959e1cbd33372f76dd8537f9034feb1cfec9",
+      "sizeBytes": 45670
+    }
+  ],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
+  "checks": [
+    {
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
+      "exitCode": 0,
+      "skipped": 0
+    }
+  ],
+  "skipped": 0,
+  "passed": true
+}
