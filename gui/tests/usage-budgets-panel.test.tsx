@@ -565,6 +565,9 @@ describe("UsageBudgetsPanel", () => {
       await new Promise((resolve) => setTimeout(resolve, 25));
     });
 
+    expect(container.textContent).toContain(
+      "Webhook alerts are off. Live alerts will not fire until Webhook is enabled.",
+    );
     const testBtn = Array.from(container.querySelectorAll("button")).find(
       (btn) => btn.textContent?.trim() === "Test webhook",
     )!;
