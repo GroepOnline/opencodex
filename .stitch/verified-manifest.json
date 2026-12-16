@@ -2,14 +2,14 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "da4b4d60c1ef5a41ef18658897e748f731e8bb85",
-  "treeSha": "d2eea87d237307ed11984e691fa40d6d3e71779a",
+  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
+  "headSha": "ad49399ce3154e43287495f5d42065f0777e2f98",
+  "treeSha": "d21c3ea1c985b89d170739613a5f9f78b3baddc0",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
       "status": "modified",
-      "sha256": "214eb72852e209772e28c7f8e4242d775b01ccff76d35094e0f50bbe262c8047",
+      "sha256": "a39dbef97fa6dbf0832042a066b80f2dc171fcb959ef92bb4a187e96e6dd3756",
       "sizeBytes": 69321
     },
     {
@@ -45,14 +45,14 @@
     {
       "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "9ef770910737cc824b0aef2932397513b5858601eddd4aa3609e9484462e4626",
-      "sizeBytes": 44195
+      "sha256": "bf1a68e2f84f0bc3409813594c6ab477a94f2dac75309b5144003d9383092080",
+      "sizeBytes": 45006
     },
     {
       "path": "src/usage/partition-rollup.ts",
       "status": "added",
-      "sha256": "ca83062123fff8144b51e255bc41829675ff3ef89a3b9aad8b4501f965bc2120",
-      "sizeBytes": 24671
+      "sha256": "e6dbe9629398a93dd1a073f585f57ed3dd0933f76ffc5a24843212ff18b63c6b",
+      "sizeBytes": 24309
     },
     {
       "path": "src/usage/summary.ts",
@@ -117,8 +117,8 @@
     {
       "path": "tests/usage-partitions.test.ts",
       "status": "added",
-      "sha256": "2b951987fe8c9093fc377dd9fe12b3a8c035455c65b89d068caba83df957e11c",
-      "sizeBytes": 15270
+      "sha256": "751f52d97b4af6e55b9042f7e09d56941f3c08eb2c5976127caed29ce1323193",
+      "sizeBytes": 16742
     }
   ],
   "proofArtifacts": [
