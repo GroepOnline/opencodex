@@ -357,13 +357,21 @@ export async function handleLogsUsageRoutes(
   }
 
   if (url.pathname === "/api/budgets/test-webhook" && req.method === "POST") {
-    let body: { webhookUrl?: unknown; webhookSecret?: unknown } = {};
+    let body: {
+      webhookUrl?: unknown;
+      webhookSecret?: unknown;
+      clearWebhookSecret?: unknown;
+    } = {};
     try {
       const text = await req.text();
       if (text.trim()) {
         const parsed = JSON.parse(text);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          body = parsed as { webhookUrl?: unknown; webhookSecret?: unknown };
+          body = parsed as {
+            webhookUrl?: unknown;
+            webhookSecret?: unknown;
+            clearWebhookSecret?: unknown;
+          };
         }
       }
     } catch {
@@ -377,13 +385,16 @@ export async function handleLogsUsageRoutes(
       return jsonResponse({ error: "No webhook URL configured" }, 400);
     }
     const targetSecret =
-      typeof body.webhookSecret === "string" && body.webhookSecret.trim()
-        ? body.webhookSecret.trim()
-        : config.budgets?.webhookSecret;
+      body.clearWebhookSecret === true
+        ? undefined
+        : typeof body.webhookSecret === "string" && body.webhookSecret.trim()
+          ? body.webhookSecret.trim()
+          : config.budgets?.webhookSecret;
     const tracker = getBudgetTracker(config.budgets);
     const delivery = await tracker.sendTestWebhook({
       webhookUrl: targetUrl,
       webhookSecret: targetSecret,
+      clearWebhookSecret: body.clearWebhookSecret === true,
     });
     return jsonResponse(
       { ok: delivery.status === "delivered", delivery },

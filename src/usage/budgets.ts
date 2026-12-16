@@ -412,6 +412,7 @@ export class BudgetTracker {
   async sendTestWebhook(override?: {
     webhookUrl?: string;
     webhookSecret?: string;
+    clearWebhookSecret?: boolean;
   }): Promise<WebhookDeliveryRecord> {
     const webhookUrl = (
       override?.webhookUrl ??
@@ -419,9 +420,11 @@ export class BudgetTracker {
       ""
     ).trim();
     const webhookSecret =
-      override?.webhookSecret !== undefined
-        ? override.webhookSecret
-        : this.config.webhookSecret;
+      override?.clearWebhookSecret === true
+        ? undefined
+        : override?.webhookSecret !== undefined
+          ? override.webhookSecret
+          : this.config.webhookSecret;
     const payload: WebhookPayload = {
       event: "budget.test",
       timestamp: new Date().toISOString(),
