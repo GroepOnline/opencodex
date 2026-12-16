@@ -391,6 +391,7 @@ export async function promptSecret(
     input.resume?.();
 
     let value = "";
+    let pendingEscape = "";
     try {
       return await new Promise<string>((resolve, reject) => {
         let settled = false;
@@ -418,14 +419,23 @@ export async function promptSecret(
           finish(() => reject(error));
         };
         const onData = (chunk: unknown) => {
-          const raw = Buffer.isBuffer(chunk)
-            ? chunk.toString("utf8")
-            : String(chunk);
-          // Strip bracketed paste wrappers (\x1b[200~ ... \x1b[201~) and common ANSI escape sequences.
-          const text = raw
-            .replace(/\x1b\[200~/g, "")
-            .replace(/\x1b\[201~/g, "")
-            .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+          const raw =
+            pendingEscape +
+            (Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk));
+          pendingEscape = "";
+
+          // Hold back an incomplete ESC / CSI sequence at the end of this chunk so
+          // bracketed-paste markers (\x1b[200~ / \x1b[201~) split across chunks are
+          // stripped cleanly once completed instead of leaking into the secret.
+          const incompleteEsc = raw.match(/\x1b(?:\[[0-9;?]*[ -/]*)?$/);
+          let processable = raw;
+          if (incompleteEsc && incompleteEsc.index !== undefined) {
+            pendingEscape = incompleteEsc[0];
+            processable = raw.slice(0, incompleteEsc.index);
+          }
+
+          // Strip bracketed paste wrappers (\x1b[200~ ... \x1b[201~) and common ANSI CSI sequences.
+          const text = processable.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
 
           for (let i = 0; i < text.length; i++) {
             const ch = text[i]!;

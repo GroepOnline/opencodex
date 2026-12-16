@@ -56,21 +56,21 @@ export async function probeProviderConnectivity(
       error: "static catalog only — upstream not verified",
     };
   }
-  const { resolveModelsAuthToken, buildModelsRequest } =
-    await import("../oauth");
-  const apiKey = await resolveModelsAuthToken(name, prov);
-  if (prov.authMode === "oauth" && !apiKey) {
-    return {
-      ok: false,
-      latencyMs: 0,
-      error: "static catalog only — upstream not verified (not logged in)",
-    };
-  }
-  const { url: modelsUrl, headers } = buildModelsRequest(prov, apiKey, name);
-  const discovery = resolveProviderModelDiscovery(name, prov);
   const timeoutMs = options.timeoutMs ?? 8000;
   const started = Date.now();
   try {
+    const { resolveModelsAuthToken, buildModelsRequest } =
+      await import("../oauth");
+    const apiKey = await resolveModelsAuthToken(name, prov);
+    if (prov.authMode === "oauth" && !apiKey) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        error: "static catalog only — upstream not verified (not logged in)",
+      };
+    }
+    const { url: modelsUrl, headers } = buildModelsRequest(prov, apiKey, name);
+    const discovery = resolveProviderModelDiscovery(name, prov);
     const res = await providerOutboundGet(name, prov, modelsUrl, {
       headers,
       signal: AbortSignal.timeout(timeoutMs),

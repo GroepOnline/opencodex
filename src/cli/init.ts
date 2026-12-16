@@ -86,10 +86,30 @@ function isConfirmed(answer: string): boolean {
   return normalized === "y" || normalized === "yes";
 }
 
+function parsePortInput(raw: string, fallback: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  if (!/^\d+$/.test(trimmed)) {
+    console.warn(
+      `⚠️  Invalid port "${trimmed}" (must be 1–65535). Using ${fallback}.`,
+    );
+    return fallback;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (parsed < 1 || parsed > 65535) {
+    console.warn(
+      `⚠️  Invalid port "${trimmed}" (must be 1–65535). Using ${fallback}.`,
+    );
+    return fallback;
+  }
+  return parsed;
+}
+
 function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   const queue: string[] = [];
   const waiters: Array<(line: string) => void> = [];
   let buffer = "";
+  let pendingCr = false;
   let ended = stdin.readableEnded === true;
 
   const flush = () => {
@@ -100,13 +120,29 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   };
 
   const onData = (chunk: unknown) => {
-    buffer += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
-    let idx = buffer.search(/\r?\n/);
+    let incoming = Buffer.isBuffer(chunk)
+      ? chunk.toString("utf8")
+      : String(chunk);
+    if (pendingCr) {
+      pendingCr = false;
+      if (incoming.startsWith("\n")) {
+        incoming = incoming.slice(1);
+      }
+    }
+    buffer += incoming;
+    let idx = buffer.search(/\r\n|\r|\n/);
     while (idx >= 0) {
       queue.push(buffer.slice(0, idx));
-      const sepLen = buffer[idx] === "\r" && buffer[idx + 1] === "\n" ? 2 : 1;
-      buffer = buffer.slice(idx + sepLen);
-      idx = buffer.search(/\r?\n/);
+      if (buffer[idx] === "\r" && buffer[idx + 1] === "\n") {
+        buffer = buffer.slice(idx + 2);
+      } else {
+        const atEndWithCr = buffer[idx] === "\r" && idx === buffer.length - 1;
+        buffer = buffer.slice(idx + 1);
+        if (atEndWithCr) {
+          pendingCr = true;
+        }
+      }
+      idx = buffer.search(/\r\n|\r|\n/);
     }
     flush();
   };
@@ -506,7 +542,7 @@ export async function runInit(
 
     const defaultPort = existingConfig ? existingConfig.port : 10100;
     const portStr = await prompt.ask(`\nProxy port [${defaultPort}]: `);
-    const port = parseInt(portStr, 10) || defaultPort;
+    const port = parsePortInput(portStr, defaultPort);
 
     let defaultProvider = providerName;
     if (

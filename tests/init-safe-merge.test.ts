@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildInitProviders,
   createConfigBackup,
+  createPrompt,
   parseInitArgs,
   runInit,
   type InitPrompt,
@@ -25,6 +26,7 @@ import {
   PromptCancelledError,
   promptSecret,
   type CliStdin,
+  type CliStdout,
 } from "../src/cli/runtime-api";
 import { getConfigPath, loadConfig, saveConfig } from "../src/config";
 import type { OcxConfig, OcxProviderConfig } from "../src/types";
@@ -197,7 +199,7 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     ]);
 
     const optionalActions: string[] = [];
-    let probed: Array<{ name: string; provider: OcxProviderConfig }> = [];
+    const probed: Array<{ name: string; provider: OcxProviderConfig }> = [];
     await runInit([], {
       prompt,
       runClaude: async () => {
@@ -585,6 +587,99 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
       });
     }
     expect(nonKeyProbeCalls).toBe(0);
+    const savedNonKey = loadConfig();
+    expect(savedNonKey.providers[providers[forwardIdx]!.id]?.authMode).toBe(
+      "forward",
+    );
+    expect(savedNonKey.providers[providers[oauthIdx]!.id]?.authMode).toBe(
+      "oauth",
+    );
+  });
+
+  test("port prompt rejects negative and out-of-range ports and falls back to default", async () => {
+    const customChoice = String(buildInitProviders().length + 1);
+
+    for (const invalidPort of ["-5", "0", "70000", "abc"]) {
+      rmSync(getConfigPath(), { force: true });
+      const { prompt } = makeScriptedPrompt([
+        customChoice,
+        "port-test-prov",
+        "https://example.test/v1",
+        "openai-chat",
+        "sk-test",
+        "test-model",
+        invalidPort,
+        "n",
+        "n",
+        "n",
+      ]);
+      await runInit(["--skip-test"], { prompt });
+      expect(loadConfig().port).toBe(10100);
+    }
+  });
+
+  test("createPrompt splits piped answers separated by lone carriage returns and split CRLF", async () => {
+    const stdin = new EventEmitter() as unknown as CliStdin & EventEmitter;
+    stdin.isTTY = false;
+    stdin.readableEnded = false;
+    const stdoutChunks: string[] = [];
+    const stdout = {
+      write: (chunk: string) => {
+        stdoutChunks.push(chunk);
+        return true;
+      },
+    } as unknown as CliStdout;
+
+    const prompt = createPrompt(stdin, stdout);
+    try {
+      const a1 = prompt.ask("Q1: ");
+      const a2 = prompt.ask("Q2: ");
+      const a3 = prompt.ask("Q3: ");
+      stdin.emit("data", Buffer.from("first\rsecond\r"));
+      stdin.emit("data", Buffer.from("\nthird\n"));
+      stdin.emit("end");
+
+      expect(await a1).toBe("first");
+      expect(await a2).toBe("second");
+      expect(await a3).toBe("third");
+    } finally {
+      prompt.close();
+    }
+  });
+
+  test("promptSecret strips bracketed-paste markers split across stdin chunks", async () => {
+    const stdin = new EventEmitter() as unknown as CliStdin &
+      EventEmitter & {
+        isRaw: boolean;
+        setRawMode: (mode: boolean) => void;
+      };
+    stdin.isTTY = true;
+    stdin.isRaw = false;
+    stdin.setRawMode = (mode: boolean) => {
+      stdin.isRaw = mode;
+    };
+    const stdout = { write: () => true } as unknown as CliStdout;
+
+    const secretPromise = promptSecret("API key: ", { stdin, stdout });
+    stdin.emit("data", Buffer.from("\x1b"));
+    stdin.emit("data", Buffer.from("[200~sk-split-secret\x1b[20"));
+    stdin.emit("data", Buffer.from("1~\r"));
+
+    expect(await secretPromise).toBe("sk-split-secret");
+    expect(stdin.isRaw).toBe(false);
+  });
+
+  test("probeProviderConnectivity reports invalid baseUrl as a failed probe instead of throwing", async () => {
+    const { probeProviderConnectivity } =
+      await import("../src/providers/connectivity");
+    const result = await probeProviderConnectivity("bad-url", {
+      adapter: "openai-chat",
+      baseUrl: "not a valid url",
+      apiKey: "sk-test",
+    });
+    expect(result.ok).toBe(false);
+    expect(typeof result.error).toBe("string");
+    expect(result.error!.length).toBeGreaterThan(0);
   });
 
   test("runInit exits cleanly with code 1 on unknown flag via injected exit", async () => {

@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "f9cf86b80fc150a50b75d5b7c7c5128bd70280be",
-  "treeSha": "4694af5c57b7409c755ce7616e692de9b3de2acf",
+  "headSha": "8521f706a6bdb07840edcc5703c9d31b095c9f68",
+  "treeSha": "0f8298a5cffd28323f4ab73a34e593c660b43bae",
   "changedFiles": [
     {
       "path": "src/cli/help.ts",
       "status": "modified",
-      "sha256": "bb0c680729763c01fe548452a0936a65649457f6b0d4aa259d081123b73a69c5",
-      "sizeBytes": 21969
+      "sha256": "da71cd99045e03f9831e19d7ebda8a21c97d4e0ec4b3c36b9b0f466457d3e6f3",
+      "sizeBytes": 21720
     },
     {
       "path": "src/cli/index.ts",
@@ -21,20 +21,20 @@
     {
       "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "2b477d7bb9b02bca4827c19b9cec9acf824f9e758ea2cb3720f38aa8eb3a1a2f",
-      "sizeBytes": 20056
+      "sha256": "b6965c589c603cede93b2e85f20f56c45fe00d918768cd979d4321b229e502dd",
+      "sizeBytes": 21142
     },
     {
       "path": "src/cli/runtime-api.ts",
       "status": "modified",
-      "sha256": "efe80cae20e5db8addf57cc41027410e179f2a540a6b03f281d31084f7c80137",
-      "sizeBytes": 18472
+      "sha256": "d4042cd9467eab5251f51558ed788716285acbf37e5b60a9bd17eb0d12317d8b",
+      "sizeBytes": 19005
     },
     {
       "path": "src/providers/connectivity.ts",
       "status": "added",
-      "sha256": "e78715e935bd3e99ecd5a7dba290fcc30c3cf2ca5bfcfcc8b77dfdc38e879484",
-      "sizeBytes": 4854
+      "sha256": "027a206cef21f75278749882833a90b45fa4de8e279f69b8cdc688638debb700",
+      "sizeBytes": 4878
     },
     {
       "path": "src/server/management/provider-routes.ts",
@@ -45,8 +45,8 @@
     {
       "path": "tests/init-safe-merge.test.ts",
       "status": "added",
-      "sha256": "26acfe092cc9e026081e1eb669f7475d51762050ca404673e69c1a3246ed41f1",
-      "sizeBytes": 18148
+      "sha256": "58f6838254e37b7ec77a4ec4bc423bc5636d481c5fe6d9f808ce9e27bc00dec9",
+      "sizeBytes": 21720
     }
   ],
   "proofArtifacts": [
