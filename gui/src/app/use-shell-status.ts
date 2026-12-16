@@ -1,3 +1,5 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { getOidcSessionExpired, subscribeOidcSessionExpired } from "../api";
 import { useKeyedClientResource } from "../client-resource";
 import { loadSessionIdentity, type SessionIdentity } from "../session-identity";
 
@@ -11,6 +13,11 @@ function readRuntimeVersion(data: unknown): string | null {
 
 /** Only the authenticated dashboard shell may mount status and identity polling. */
 export function useShellStatus() {
+  const oidcExpired = useSyncExternalStore(
+    subscribeOidcSessionExpired,
+    getOidcSessionExpired,
+    getOidcSessionExpired,
+  );
   const healthPoll = useKeyedClientResource(
     `app-healthz:${API_BASE}`,
     [],
@@ -27,6 +34,15 @@ export function useShellStatus() {
     [],
     () => loadSessionIdentity(),
   );
+  const wasExpiredRef = useRef(oidcExpired.expired);
+
+  useEffect(() => {
+    const recovered = wasExpiredRef.current && !oidcExpired.expired;
+    wasExpiredRef.current = oidcExpired.expired;
+    if (recovered) {
+      identityPoll.refresh();
+    }
+  }, [oidcExpired.expired, identityPoll]);
 
   const displayedVersion: string = healthPoll.data?.version ?? __APP_VERSION__;
   // null = first poll still in flight: no stamp until the first verdict.
