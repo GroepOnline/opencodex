@@ -54,7 +54,6 @@
     "src/oauth/pool-registry.ts": 545,
     "src/oauth/pool-routing.ts": 591,
     "src/oauth/store.ts": 1249,
-    "src/providers/free-directory.ts": 917,
     "src/providers/quota.ts": 1052,
     "src/providers/registry.ts": 2469,
     "src/responses/parser.ts": 652,
