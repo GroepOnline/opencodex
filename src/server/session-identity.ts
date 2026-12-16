@@ -1,4 +1,4 @@
-import { verifyOidcRequest } from "./oidc-auth";
+import { verifyOidcRequest, type OidcIdentity } from "./oidc-auth";
 
 export type SessionIdentitySource = "oidc" | "none";
 
@@ -13,8 +13,10 @@ export type SessionIdentityView = {
  */
 export async function resolveSessionIdentity(
   req: Request,
+  verifiedOidc?: OidcIdentity | null,
 ): Promise<SessionIdentityView> {
-  const oidc = await verifyOidcRequest(req);
+  const oidc =
+    verifiedOidc !== undefined ? verifiedOidc : await verifyOidcRequest(req);
   if (oidc?.email) return { email: oidc.email, source: "oidc" };
   return { email: null, source: "none" };
 }

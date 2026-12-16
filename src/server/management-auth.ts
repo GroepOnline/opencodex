@@ -33,7 +33,9 @@ import {
   isOidcTrustedHost,
   oidcBrowserSessionPresent,
   oidcConfigured,
-  verifyOidcRequest,
+  verifyOidcRequestDetailed,
+  type OidcIdentity,
+  type OidcVerificationResult,
 } from "./oidc-auth";
 
 const GUI_SESSION_TTL_MS = 5 * 60_000;
@@ -48,6 +50,16 @@ interface GuiSessionRecord {
 
 export interface GuiSessionBootstrap extends GuiSessionRecord {
   token: string;
+}
+
+export class GuiSessionUpstreamUnavailableError extends Error {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super("OIDC identity verification is temporarily unavailable");
+    this.name = "GuiSessionUpstreamUnavailableError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
 }
 
 export type ManagementAuthState =
@@ -204,19 +216,35 @@ function randomSessionSecret(prefix: "ocx_session_"): string {
 async function resolvePublicDashboardAccess(
   req: Request,
   hostname: string,
-): Promise<{ accessSession: boolean; oidcSubject?: string }> {
+): Promise<{
+  accessSession: boolean;
+  oidcSubject?: string;
+  isUpstreamUnavailable?: boolean;
+  retryAfterSeconds?: number;
+}> {
   // Public trusted host (ChefGroep Auth OIDC PKCE): mint only when a valid
   // human OIDC identity is present. Cloudflare Access is retired as the public
   // browser gate.
   if (oidcConfigured() && isOidcTrustedHost(hostname)) {
-    const identity = await verifyOidcRequest(req);
-    if (!identity) return { accessSession: false };
+    const verification = await verifyOidcRequestDetailed(req);
+    if (verification.status === "upstream_unavailable") {
+      return {
+        accessSession: false,
+        isUpstreamUnavailable: true,
+        retryAfterSeconds: verification.retryAfterSeconds,
+      };
+    }
+    if (verification.status !== "authenticated") {
+      return { accessSession: false };
+    }
     // Bind revocation only to a browser OIDC session (cookie / ocx_oidc_
     // bearer). A one-shot ID-token Bearer cannot be re-checked after the GUI
     // session token replaces it on later /api/* calls.
     return {
       accessSession: true,
-      ...(oidcBrowserSessionPresent(req) ? { oidcSubject: identity.sub } : {}),
+      ...(oidcBrowserSessionPresent(req)
+        ? { oidcSubject: verification.identity.sub }
+        : {}),
     };
   }
   return { accessSession: false };
@@ -239,9 +267,15 @@ export async function issueGuiSession(
   // Loopback GUI session (laptop tunnel / local bind) — unchanged trust model.
   const loopbackSession =
     !isApiAuthRequired(config) && isLoopbackHostname(host.hostname);
-  const publicAccess = loopbackSession
-    ? { accessSession: false }
-    : await resolvePublicDashboardAccess(req, host.hostname);
+  const publicAccess: Awaited<ReturnType<typeof resolvePublicDashboardAccess>> =
+    loopbackSession
+      ? { accessSession: false }
+      : await resolvePublicDashboardAccess(req, host.hostname);
+  if (!loopbackSession && publicAccess.isUpstreamUnavailable) {
+    throw new GuiSessionUpstreamUnavailableError(
+      publicAccess.retryAfterSeconds ?? 5,
+    );
+  }
   if (!loopbackSession && !publicAccess.accessSession) return null;
   const oidcSubject = publicAccess.oidcSubject;
 
@@ -308,10 +342,33 @@ function oidcSessionExpiredResponse(): Response {
   );
 }
 
+function oidcUpstreamUnavailableResponse(retryAfterSeconds: number): Response {
+  const retryAfter = Math.max(1, Math.floor(retryAfterSeconds));
+  return Response.json(
+    {
+      error: "Identity provider temporarily unavailable",
+      code: "oidc_upstream_unavailable",
+      auth: "oidc",
+      retryAfterSeconds: retryAfter,
+    },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": String(retryAfter),
+      },
+    },
+  );
+}
+
+export interface ManagementAuthContext {
+  oidcIdentity?: OidcIdentity | null;
+}
+
 export async function requireManagementAuth(
   req: Request,
   state: ManagementAuthState,
   config?: OcxConfig,
+  authOut?: ManagementAuthContext,
 ): Promise<Response | null> {
   if (!state.available) {
     return Response.json(
@@ -326,16 +383,28 @@ export async function requireManagementAuth(
       ?.replace(/^Bearer\s+/i, "")
       .trim();
   if (actual && equalSecret(actual, state.token)) return null;
+  let reusableOidcVerification: OidcVerificationResult | undefined;
   if (actual && config) {
     removeExpiredSessions(state);
     const session = state.sessions.get(actual);
     if (session) {
-      if (
-        session.oidcSubject &&
-        (await verifyOidcRequest(req))?.sub !== session.oidcSubject
-      ) {
-        state.sessions.delete(actual);
-        return oidcSessionExpiredResponse();
+      let verifiedOidc: OidcIdentity | null | undefined;
+      if (session.oidcSubject) {
+        const verification = await verifyOidcRequestDetailed(req);
+        reusableOidcVerification = verification;
+        if (verification.status === "upstream_unavailable") {
+          return oidcUpstreamUnavailableResponse(
+            verification.retryAfterSeconds,
+          );
+        }
+        if (
+          verification.status !== "authenticated" ||
+          verification.identity.sub !== session.oidcSubject
+        ) {
+          state.sessions.delete(actual);
+          return oidcSessionExpiredResponse();
+        }
+        verifiedOidc = verification.identity;
       }
       const requestOrigin = managementRequestOrigin(req, config);
       const claimedOrigin = req.headers.get("x-opencodex-gui-origin");
@@ -353,6 +422,9 @@ export async function requireManagementAuth(
             !!csrf &&
             equalSecret(csrf, session.csrfToken)))
       ) {
+        if (authOut && verifiedOidc !== undefined) {
+          authOut.oidcIdentity = verifiedOidc;
+        }
         return null;
       }
     }
@@ -370,8 +442,14 @@ export async function requireManagementAuth(
     (safeMethod || !!origin)
   ) {
     if (oidcConfigured() && isOidcTrustedHost(host.hostname)) {
-      if (await verifyOidcRequest(req)) {
+      const verification =
+        reusableOidcVerification ?? (await verifyOidcRequestDetailed(req));
+      if (verification.status === "authenticated") {
+        if (authOut) authOut.oidcIdentity = verification.identity;
         return null;
+      }
+      if (verification.status === "upstream_unavailable") {
+        return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
       }
       if (
         !isLoopbackHostname(host.hostname) ||

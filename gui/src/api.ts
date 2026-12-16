@@ -4,12 +4,87 @@ let resolutionInFlight: Promise<string | null> | null = null;
 /** Unwrapped fetch captured at install time — used for session re-bootstrap so the
  *  bootstrap document request itself never enters the 401 handling path. */
 let rawFetch: typeof fetch | null = null;
-/**
- * After the user cancels (or submits blank) once, suppress further prompts for this page
- * lifetime so a staggered 401 fan-out does not reopen the dialog N times (#647 / Codex).
- * A full reload clears module state and allows prompting again.
- */
-let promptCancelled = false;
+
+export type AdminTokenRequestState = {
+  open: boolean;
+  cancelled: boolean;
+};
+
+let adminTokenRequestState: AdminTokenRequestState = {
+  open: false,
+  cancelled: false,
+};
+const adminTokenListeners = new Set<() => void>();
+let pendingAdminTokenResolvers: ((token: string | null) => void)[] = [];
+
+function emitAdminTokenRequestState(): void {
+  for (const listener of adminTokenListeners) listener();
+}
+
+function setAdminTokenRequestState(next: AdminTokenRequestState): void {
+  if (
+    adminTokenRequestState.open === next.open &&
+    adminTokenRequestState.cancelled === next.cancelled
+  ) {
+    return;
+  }
+  adminTokenRequestState = next;
+  emitAdminTokenRequestState();
+}
+
+function resolvePendingAdminTokenWaiters(token: string | null): void {
+  if (pendingAdminTokenResolvers.length === 0) return;
+  const waiters = pendingAdminTokenResolvers;
+  pendingAdminTokenResolvers = [];
+  for (const resolve of waiters) resolve(token);
+}
+
+export function getAdminTokenRequestState(): AdminTokenRequestState {
+  return adminTokenRequestState;
+}
+
+export function subscribeAdminTokenRequest(listener: () => void): () => void {
+  adminTokenListeners.add(listener);
+  return () => {
+    adminTokenListeners.delete(listener);
+  };
+}
+
+export function submitAdminToken(token: string): void {
+  const trimmed = token.trim();
+  if (!trimmed) {
+    cancelAdminTokenRequest();
+    return;
+  }
+  storeToken(trimmed);
+  setAdminTokenRequestState({ open: false, cancelled: false });
+  resolvePendingAdminTokenWaiters(trimmed);
+}
+
+export function cancelAdminTokenRequest(): void {
+  setAdminTokenRequestState({ open: false, cancelled: true });
+  resolvePendingAdminTokenWaiters(null);
+}
+
+export function settleAdminTokenRequestOnUnmount(): void {
+  if (!adminTokenRequestState.open && pendingAdminTokenResolvers.length === 0) {
+    return;
+  }
+  setAdminTokenRequestState({ open: false, cancelled: false });
+  resolvePendingAdminTokenWaiters(null);
+}
+
+export function reopenAdminTokenRequest(): void {
+  setAdminTokenRequestState({ open: true, cancelled: false });
+}
+
+function requestAdminTokenFromDialog(): Promise<string | null> {
+  if (adminTokenListeners.size === 0) return Promise.resolve(null);
+  return new Promise<string | null>((resolve) => {
+    pendingAdminTokenResolvers.push(resolve);
+    setAdminTokenRequestState({ open: true, cancelled: false });
+  });
+}
 
 export type OidcSessionExpiredState = {
   expired: boolean;
@@ -21,6 +96,7 @@ let oidcSessionExpired: OidcSessionExpiredState = {
   expired: false,
   loginUrl: DEFAULT_OIDC_LOGIN_URL,
 };
+let oidcSessionExpiredGeneration = 0;
 const oidcExpiredListeners = new Set<() => void>();
 
 function safeLocalLoginPath(value: unknown): string {
@@ -39,6 +115,7 @@ function setOidcSessionExpired(
   loginUrl = DEFAULT_OIDC_LOGIN_URL,
 ): void {
   const safeLogin = safeLocalLoginPath(loginUrl);
+  if (expired) oidcSessionExpiredGeneration += 1;
   if (
     oidcSessionExpired.expired === expired &&
     oidcSessionExpired.loginUrl === safeLogin
@@ -261,9 +338,9 @@ function withToken(
 
 /**
  * Resolve a token after a 401. Concurrent callers share one in-flight resolution so a dashboard
- * fan-out does not open one window.prompt per /api request (#647). Re-reads memoryToken before
+ * fan-out opens one admin-token modal per /api burst (#647). Re-reads memoryToken before
  * prompting so waiters that wake after another request already stored a token do not re-prompt.
- * On OIDC-protected hosts, suppresses window.prompt and surfaces the inline session-expired banner.
+ * On OIDC-protected hosts, suppresses the token modal and surfaces the inline session-expired banner.
  */
 async function resolveTokenAfter401(
   failedToken: string | null,
@@ -273,28 +350,25 @@ async function resolveTokenAfter401(
     setOidcSessionExpired(true, oidcLoginUrl);
     return null;
   }
-  if (oidcSessionExpired.expired || promptCancelled) return null;
+  if (oidcSessionExpired.expired || adminTokenRequestState.cancelled) {
+    return null;
+  }
   if (resolutionInFlight) return resolutionInFlight;
 
   resolutionInFlight = (async () => {
-    if (oidcSessionExpired.expired || promptCancelled) return null;
+    if (oidcSessionExpired.expired || adminTokenRequestState.cancelled) {
+      return null;
+    }
     const current = readToken();
     if (current && current !== failedToken) return current;
 
     const renewed = await reBootstrapSessionToken();
     if (renewed) return renewed;
-    if (oidcSessionExpired.expired) return null;
-
-    const prompted =
-      window
-        .prompt("OpenCodex admin token (OPENCODEX_ADMIN_AUTH_TOKEN)")
-        ?.trim() || null;
-    if (prompted) {
-      storeToken(prompted);
-      return prompted;
+    if (oidcSessionExpired.expired || adminTokenRequestState.cancelled) {
+      return null;
     }
-    promptCancelled = true;
-    return null;
+
+    return requestAdminTokenFromDialog();
   })().finally(() => {
     resolutionInFlight = null;
   });
@@ -317,10 +391,16 @@ export function installApiAuthFetch(): void {
     const [firstInput, firstInit] = token
       ? withToken(input, init, token)
       : [input, init];
+    const firstExpiryGeneration = oidcSessionExpiredGeneration;
     const response = await originalFetch(firstInput, firstInit);
     if (response.status !== 401) {
-      if (response.ok && oidcSessionExpired.expired)
+      if (
+        response.ok &&
+        oidcSessionExpired.expired &&
+        firstExpiryGeneration === oidcSessionExpiredGeneration
+      ) {
         setOidcSessionExpired(false);
+      }
       return response;
     }
 
@@ -335,9 +415,14 @@ export function installApiAuthFetch(): void {
     const refreshed = readToken();
     if (refreshed && refreshed !== token) {
       const [retryInput, retryInit] = withToken(input, init, refreshed);
+      const retryExpiryGeneration = oidcSessionExpiredGeneration;
       const retry = await originalFetch(retryInput, retryInit);
       if (retry.status !== 401) {
-        if (retry.ok && oidcSessionExpired.expired)
+        if (
+          retry.ok &&
+          oidcSessionExpired.expired &&
+          retryExpiryGeneration === oidcSessionExpiredGeneration
+        )
           setOidcSessionExpired(false);
         return retry;
       }
@@ -356,12 +441,17 @@ export function installApiAuthFetch(): void {
     if (!nextToken) return response;
 
     const [retryInput, retryInit] = withToken(input, init, nextToken);
+    const finalRetryExpiryGeneration = oidcSessionExpiredGeneration;
     const retry = await originalFetch(retryInput, retryInit);
     if (retry.status === 401) {
       clearTokenIfCurrent(nextToken);
       const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
       if (retryOidcLoginUrl) setOidcSessionExpired(true, retryOidcLoginUrl);
-    } else if (retry.ok && oidcSessionExpired.expired) {
+    } else if (
+      retry.ok &&
+      oidcSessionExpired.expired &&
+      finalRetryExpiryGeneration === oidcSessionExpiredGeneration
+    ) {
       setOidcSessionExpired(false);
     }
     return retry;
@@ -376,7 +466,10 @@ export function resetApiAuthFetchForTests(): void {
   memorySessionOrigin = null;
   resolutionInFlight = null;
   rawFetch = null;
-  promptCancelled = false;
+  resolvePendingAdminTokenWaiters(null);
+  setAdminTokenRequestState({ open: false, cancelled: false });
+  adminTokenListeners.clear();
   oidcSessionExpired = { expired: false, loginUrl: DEFAULT_OIDC_LOGIN_URL };
+  oidcSessionExpiredGeneration = 0;
   oidcExpiredListeners.clear();
 }

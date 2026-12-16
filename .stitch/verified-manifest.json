@@ -2,7 +2,7 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "03c7ff1cbba34e47d3f5fda5de92f21db901ffc1",
+  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
   "headSha": "2c338a39d72ef8c7df8502b02e00df89b24f0967",
   "treeSha": "9165c35a81f75e65380d9b3089efd197474d5bb3",
   "changedFiles": [
@@ -108,6 +108,12 @@
     {
       "name": "gui-lint-design-tokens",
       "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-check-reachability",
+      "command": "cd gui && bun run check:reachability",
       "exitCode": 0,
       "skipped": 0
     },
