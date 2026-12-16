@@ -2,141 +2,327 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "c4e3647ed7418ff3d5d610dc4385f341d1526ed1",
-  "treeSha": "760743ade4cb753bc5ba9fc813c04c1465db27ad",
+  "baseSha": "0f9ca53bc3c8815594435f895dbc8b4b73e062da",
+  "headSha": "0e21ff5684ee50de23427d25aa1a4e746505ef76",
+  "treeSha": "fd39ea66478e35ad9fe708967d293c8b7d033630",
   "changedFiles": [
     {
-      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
+      "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "4a14e51674442d8f9d0dae0f2daf2edac226881d7214cbe66e83346c0001db26",
-      "sizeBytes": 37229
+      "sha256": "bebd2a12410982915ee514d47c47f771e34a2e2ec75997828473f499a57bc20f",
+      "sizeBytes": 14930
     },
     {
-      "path": "gui/src/components/add-provider-modal-reducer.ts",
-      "status": "modified",
-      "sha256": "834a66367db85f14a230e0882dfddc997c2a4388bade48f0869575596851f2c3",
-      "sizeBytes": 3301
-    },
-    {
-      "path": "gui/src/components/add-provider-oauth-pane.tsx",
-      "status": "modified",
-      "sha256": "f8aea328422ddb543ee3c35a75575e24d1e8659c7d8840f9b001972722d22b98",
-      "sizeBytes": 4110
-    },
-    {
-      "path": "gui/src/components/AddProviderModal.tsx",
-      "status": "modified",
-      "sha256": "c8e06440eed4ecf3cd54a27ae55dc257901ccd97c046b9e3083cf68934c17614",
-      "sizeBytes": 13540
-    },
-    {
-      "path": "gui/src/components/OAuthLoginSessionPanel.tsx",
+      "path": "ci/source-quality.json",
       "status": "added",
-      "sha256": "8773744c780d2821b5da10f1ceb04d26c5d10350e4ece914703ced56bf5fe649",
-      "sizeBytes": 5015
+      "sha256": "83dfd4f35e28f76383ea9e45785e316013de219f23914e886eca00efd635d86f",
+      "sizeBytes": 7025
     },
     {
-      "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+      "path": "gui/bun.lock",
       "status": "modified",
-      "sha256": "09615b0905c780bb40aab89a4f8411e4d164a86cdf47be657bf88d830323de00",
-      "sizeBytes": 35059
+      "sha256": "d4b878b578e7206da5cf56e53a7b1dc78138500774f4e8ceef31218171ec247c",
+      "sizeBytes": 68333
     },
     {
-      "path": "gui/src/components/provider-workspace/types.ts",
+      "path": "gui/package.json",
       "status": "modified",
-      "sha256": "09a529cc947ff22113d9aa6b12bb06ab4a90aa69518fef4d43037fcf89fb62ce",
-      "sizeBytes": 3973
+      "sha256": "b9b8512011922939cd3efbd711f91a7d4f50bf7ac605616608e83bb899659b7c",
+      "sizeBytes": 1969
     },
     {
-      "path": "gui/src/components/use-add-provider-oauth.ts",
+      "path": "package.json",
       "status": "modified",
-      "sha256": "d3278b433c10b6e537d14ca6b0c1ecfd8136960263dc2503027bfc36f5e06fcf",
-      "sizeBytes": 78
+      "sha256": "b59342029b761f25290ca833159ecc24cbd3ce25a51624bf98a9d568ddab718b",
+      "sizeBytes": 3607
     },
     {
-      "path": "gui/src/hooks/useOAuthLoginSession.ts",
+      "path": "scripts/check-source-quality.ts",
       "status": "added",
-      "sha256": "47332d685949854b4badaf3380fad8814ccdb9d1681da3c3b045765189a9a944",
-      "sizeBytes": 14254
+      "sha256": "02490ad01765a24dce5d1ef52d9aaffb489fa83f5542c8374c8f08f70b2127c9",
+      "sizeBytes": 14788
     },
     {
-      "path": "gui/src/pages/Providers.tsx",
+      "path": "scripts/pre-commit.ts",
       "status": "modified",
-      "sha256": "d6555e22471e16428dcf10e1fc1f51d9a5309594a8b8cdfb1e2a0353e50b60e0",
-      "sizeBytes": 18944
+      "sha256": "3d3e4a3ff777c5448c7ffaf25ef967f78f57e64131fbc7809bb7aefcc7bc2bcf",
+      "sizeBytes": 4161
     },
     {
-      "path": "gui/src/pages/use-providers-oauth.ts",
+      "path": "scripts/verify-gate.sh",
       "status": "modified",
-      "sha256": "4e79ab7b77e27d690d283c3c6c95cde4ab0f6a97cf24e612f0101311e9965fc6",
-      "sizeBytes": 6482
+      "sha256": "6e6370263c7b9fd8db583860b87530e5864488e9db045b20fb03f931a2ee4acf",
+      "sizeBytes": 5288
     },
     {
-      "path": "gui/src/styles.css",
+      "path": "src/config.ts",
       "status": "modified",
-      "sha256": "cc15a1bf532189ae425b496d8acac3b9229d36d251527af97df2c321f35e8823",
-      "sizeBytes": 109650
+      "sha256": "0b49dda01053eb15fe27cfb49acecaafbde9d02eef584574f20986ea9138f6c2",
+      "sizeBytes": 6832
     },
     {
-      "path": "gui/src/styles/oauth-login-session-panel.css",
+      "path": "src/config/atomic-write.ts",
       "status": "added",
-      "sha256": "709742a23123471cd752e03736b9ab37124952dedee960a94550780cfec23ea4",
-      "sizeBytes": 2170
+      "sha256": "4606ad7d41e073d2f3dd8e2f8eedbda15c28a2d5287bd0f3c7961f91d133ed83",
+      "sizeBytes": 8480
     },
     {
-      "path": "gui/tests/oauth-login-session-unification.test.tsx",
+      "path": "src/config/diagnostics.ts",
       "status": "added",
-      "sha256": "eb6b8642542474184f14a24b73d231df0c185a702638918e7641b226bb916934",
-      "sizeBytes": 51956
+      "sha256": "edfe046d2419c7bf8eaee8892282eae03f75daa101cf0da703e68c544358df48",
+      "sizeBytes": 14657
     },
     {
-      "path": "src/oauth/anthropic.ts",
-      "status": "modified",
-      "sha256": "c0e7a5332f550d30489215da776e1d888facee4d3f2f9232767dfdc007e9d341",
-      "sizeBytes": 8018
-    },
-    {
-      "path": "src/oauth/index.ts",
-      "status": "modified",
-      "sha256": "42793e1e5042fcd0f0a872958cddc95e2c449ad2bc6344c86b0cb1637e41daa2",
-      "sizeBytes": 56025
-    },
-    {
-      "path": "src/oauth/store.ts",
-      "status": "modified",
-      "sha256": "7284b3a817735c2baca1c1b3db9e45cc9d18f85e6596dddab071884a86d39440",
-      "sizeBytes": 39523
-    },
-    {
-      "path": "src/server/management/oauth-account-routes.ts",
-      "status": "modified",
-      "sha256": "4e5bf87e49dc0010e918064053cab7725f9015e66ab4d33050ad5f67647a17df",
-      "sizeBytes": 33243
-    },
-    {
-      "path": "structure/05_gui-and-management-api.md",
-      "status": "modified",
-      "sha256": "fbeecfe4776b8b953a6612bad045300e515e1ec8d340fec145a7d1073f08ff57",
-      "sizeBytes": 32098
-    },
-    {
-      "path": "tests/oauth-public-surface.test.ts",
-      "status": "modified",
-      "sha256": "7d229752b1262d0b8524ffbdce12fb7614cf98b7a7023c37883fb6ad791eedca",
-      "sizeBytes": 35302
-    },
-    {
-      "path": "tests/oauth-store-rollback.test.ts",
+      "path": "src/config/openai-tier-backup.ts",
       "status": "added",
-      "sha256": "a23be1cd2e0e86fcbec2c652b3ddc1b541672fe94586a417090088c8158c5287",
-      "sizeBytes": 5178
+      "sha256": "c9c53201228afe6e557959e55f784d8059838b1ab8fdde7c90439acb750c9c35",
+      "sizeBytes": 7288
     },
     {
-      "path": "tests/provider-workspace-auth.test.ts",
+      "path": "src/config/paths.ts",
+      "status": "added",
+      "sha256": "83b28296e07d5f1d483c5d3a5ac07aa880baac9b33478b09890596e71690a823",
+      "sizeBytes": 8009
+    },
+    {
+      "path": "src/config/pid.ts",
+      "status": "added",
+      "sha256": "689284a6eb35ad39d193f87f1fcf8ddabcf0d26c851a4c53f5462e3a39aa3937",
+      "sizeBytes": 8125
+    },
+    {
+      "path": "src/config/reconcile.ts",
+      "status": "added",
+      "sha256": "26bcc1434c6af407985df0388d9e554e7114ad6bc4baa2a29c8346a41a9f97b9",
+      "sizeBytes": 10332
+    },
+    {
+      "path": "src/config/schema-refinements.ts",
+      "status": "added",
+      "sha256": "8338e5e51d2c0cbd18b8527cc1700530f5871c7e7625931ec54e6b127fbd7c49",
+      "sizeBytes": 11287
+    },
+    {
+      "path": "src/config/schemas.ts",
+      "status": "added",
+      "sha256": "5de2de92d9516bb752f2df74c994503c89e72d730f302139af220ebff01f29fa",
+      "sizeBytes": 10259
+    },
+    {
+      "path": "src/config/validators.ts",
+      "status": "added",
+      "sha256": "f7deaf5e77656255f3a376552ccb16a51f3b0b844a59294d82331a51b1eb4341",
+      "sizeBytes": 8714
+    },
+    {
+      "path": "src/server/bootstrap/data-plane-routes.ts",
+      "status": "added",
+      "sha256": "13fe78a1f607d6e62eafc6902497f23fb6b4a5beca6a753251ea1368224c64d2",
+      "sizeBytes": 13454
+    },
+    {
+      "path": "src/server/bootstrap/management-routes.ts",
+      "status": "added",
+      "sha256": "37f8c4d3aa9e969f0c19b65a4163d7ba30df2ddd12ca65a26c390c54faa52f82",
+      "sizeBytes": 6317
+    },
+    {
+      "path": "src/server/bootstrap/middleware.ts",
+      "status": "added",
+      "sha256": "8f92a1f13d3f8fb89ec5340e958c11e1e1495fd3c07d587709f318386df1638d",
+      "sizeBytes": 8012
+    },
+    {
+      "path": "src/server/bootstrap/models-routes.ts",
+      "status": "added",
+      "sha256": "11c713fb9cbd3028cb9df3e79ffcc48a389446bedf6241611d47d9c2aaa0d8f5",
+      "sizeBytes": 6177
+    },
+    {
+      "path": "src/server/bootstrap/routes.ts",
+      "status": "added",
+      "sha256": "fbb33107dacba097555c29f50901831d85277199bb3c87ea18c4f285ce460c3c",
+      "sizeBytes": 3051
+    },
+    {
+      "path": "src/server/bootstrap/startup.ts",
+      "status": "added",
+      "sha256": "afc8420ef2586f74e9ce01dea3cbbb94a37611c9e90c937feb27ba80c0354ccb",
+      "sizeBytes": 8005
+    },
+    {
+      "path": "src/server/bootstrap/websocket.ts",
+      "status": "added",
+      "sha256": "d25c2f98721a95b657d080abd48fdd85cab0996ec69a12e40603232c955e10bd",
+      "sizeBytes": 8259
+    },
+    {
+      "path": "src/server/bootstrap/ws-upgrade-routes.ts",
+      "status": "added",
+      "sha256": "408efc8ce15976b3df12e874170d83619bc219b2486876dae8c6d9752581a71d",
+      "sizeBytes": 4593
+    },
+    {
+      "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "1dc363b7fbe108d9d7e277c9fd5875a6306b9e198b1c6e7f8011e0e3288585a4",
-      "sizeBytes": 12692
+      "sha256": "7155669950610dfef647f97cb9ca22efc3c3b7d6f3ffb9bf3133b694f7b674a7",
+      "sizeBytes": 12789
+    },
+    {
+      "path": "src/server/oidc-auth.ts",
+      "status": "modified",
+      "sha256": "45b0a75a6bb4b11590d4a624178b4f6c4a51abe9090aa778a9c888e5618c297d",
+      "sizeBytes": 1580
+    },
+    {
+      "path": "src/server/oidc/callback-helpers.ts",
+      "status": "added",
+      "sha256": "79a4cec1eca91fcd2b065c3dd6d95a9b1b46acc1f3cb4db612254cee875af1a5",
+      "sizeBytes": 6635
+    },
+    {
+      "path": "src/server/oidc/config.ts",
+      "status": "added",
+      "sha256": "5a7abd77196251f770c054d17d65c21b6716eb2c8fc31d09169461d1375e888c",
+      "sizeBytes": 10962
+    },
+    {
+      "path": "src/server/oidc/discovery.ts",
+      "status": "added",
+      "sha256": "59103404107556842e47945a3e4ba5cb04bff205169f783265c3398a23ec19d3",
+      "sizeBytes": 8558
+    },
+    {
+      "path": "src/server/oidc/error-page.ts",
+      "status": "added",
+      "sha256": "3d991dd16f3c7fe9046bff6ebc992f8972829583761a14ae42458e27b89592c4",
+      "sizeBytes": 8722
+    },
+    {
+      "path": "src/server/oidc/handlers.ts",
+      "status": "added",
+      "sha256": "9eb09bd3e6b389b27539c2718e17e7968e46b5ee16a93f97f3b278cab261e04d",
+      "sizeBytes": 9743
+    },
+    {
+      "path": "src/server/oidc/jwt.ts",
+      "status": "added",
+      "sha256": "fe6e99baa9cfe852daa66111de7b2134e2f05f1a1770326d0c69e05be12573e3",
+      "sizeBytes": 7493
+    },
+    {
+      "path": "src/server/oidc/session-active.ts",
+      "status": "added",
+      "sha256": "2e8f63bb176a2a425e90739e599b8cb5fe673b174b2c77d6a4c661e9feea7804",
+      "sizeBytes": 5583
+    },
+    {
+      "path": "src/server/oidc/session-refresh.ts",
+      "status": "added",
+      "sha256": "a1ed1148536e15724b95b83015dfc377594aea79bd6629d1ca1709ac241c10d7",
+      "sizeBytes": 10845
+    },
+    {
+      "path": "src/server/oidc/verify.ts",
+      "status": "added",
+      "sha256": "fd75611bba7c8388e647cdef7be1b93d3c4b691efa9911db5fa3dc80e198d203",
+      "sizeBytes": 4909
+    },
+    {
+      "path": "src/server/responses/candidate-routing.ts",
+      "status": "added",
+      "sha256": "1c08963e9d9cc6541a5b7a9ede53c6e35ab7285ee9256190dddc86d8588a3980",
+      "sizeBytes": 13164
+    },
+    {
+      "path": "src/server/responses/combo-handler.ts",
+      "status": "added",
+      "sha256": "d1b9a54d964670d161f05a1c7d5e5a4b427f1f50fad324bea9dfcb56d4aaed03",
+      "sizeBytes": 15291
+    },
+    {
+      "path": "src/server/responses/core.ts",
+      "status": "modified",
+      "sha256": "11e285a8fe6d5c313396cae2f9f0c55c22cb0ab54646362bcc6439ed69ece1b2",
+      "sizeBytes": 10116
+    },
+    {
+      "path": "src/server/responses/error-responses.ts",
+      "status": "added",
+      "sha256": "256b47de8a799b4df55c21f5fd71870954a70fbee8e21d93fade73f297d422c6",
+      "sizeBytes": 9208
+    },
+    {
+      "path": "src/server/responses/outcome-recorders.ts",
+      "status": "added",
+      "sha256": "37c1ffc19dd451b574639a0f71a3a9db086f678ef729012a4a2b28963f606ccc",
+      "sizeBytes": 10254
+    },
+    {
+      "path": "src/server/responses/passthrough-stream.ts",
+      "status": "added",
+      "sha256": "9e85579372d67685fa8dfecd9d47a38e5a84bf811628cb710cf05f67cf932211",
+      "sizeBytes": 9907
+    },
+    {
+      "path": "src/server/responses/passthrough.ts",
+      "status": "added",
+      "sha256": "f70322257498778ccab7a2f1683ff6594930fc28f64562cb82c2f8877f404b13",
+      "sizeBytes": 13186
+    },
+    {
+      "path": "src/server/responses/recovery-loop.ts",
+      "status": "added",
+      "sha256": "328474ff8785d14d3eb716a13398dd2742c5d32a8221289903f4a72aacb1f12c",
+      "sizeBytes": 9825
+    },
+    {
+      "path": "src/server/responses/request-normalization.ts",
+      "status": "added",
+      "sha256": "b6134cdc30857c20559b8c2fd74dce92c1c994c5c21a5fffde08000c3d76e452",
+      "sizeBytes": 10227
+    },
+    {
+      "path": "src/server/responses/run-turn.ts",
+      "status": "added",
+      "sha256": "d530d8745a7eb4a9e3212e6ee5435c43e57e6eb5f385c86516ecf159b34ccdff",
+      "sizeBytes": 10545
+    },
+    {
+      "path": "src/server/responses/sidecar-bridges.ts",
+      "status": "added",
+      "sha256": "581cea4af5893feb29a5356be8809ecf8dedef18d388c0af59604c6cba5d3d6e",
+      "sizeBytes": 12740
+    },
+    {
+      "path": "src/server/responses/terminal-continuation.ts",
+      "status": "added",
+      "sha256": "fba3da095af33aa4c996f996c933d696f4398fbdb18e4de4f51402f29469786d",
+      "sizeBytes": 10085
+    },
+    {
+      "path": "src/server/responses/translated-response.ts",
+      "status": "added",
+      "sha256": "41139021ac9966ebbb80876c0298388629c6ec6784a98bc88f09cb8893d9677d",
+      "sizeBytes": 9387
+    },
+    {
+      "path": "src/server/responses/translated-transport.ts",
+      "status": "added",
+      "sha256": "f91c46fa2f89da2ec0035f05d88842cf20f1661e3b2c321f6f3c4e5a89e0103e",
+      "sizeBytes": 10673
+    },
+    {
+      "path": "src/server/responses/types.ts",
+      "status": "added",
+      "sha256": "8df14bf413e1baf3fc69d629cb1316ece56bf79bc76d7aa18b51dae0ad08e557",
+      "sizeBytes": 3430
+    },
+    {
+      "path": "tests/check-source-quality.test.ts",
+      "status": "added",
+      "sha256": "ec505b5d916b73c9b264240b3ec3f72f39bf93eddbc0b7ab959d4da85d87b0e8",
+      "sizeBytes": 6618
     }
   ],
   "proofArtifacts": [

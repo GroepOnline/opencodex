@@ -1,0 +1,327 @@
+import { createHash, randomBytes } from "node:crypto";
+import { deleteOidcSession } from "../oidc-session-store";
+import {
+  callbackSessionRedirect,
+  consumePendingFlow,
+  exchangeAuthorizationCode,
+  pruneMaps,
+  readCallbackQuery,
+  readPendingFlow,
+  resolveCallbackGroups,
+} from "./callback-helpers";
+import {
+  FLOW_COOKIE,
+  groupsSatisfyRequirement,
+  OIDC_SCOPES,
+  oidcClientId,
+  oidcConfigured,
+  oidcIssuer,
+  oidcRedirectUri,
+  oidcRequiredGroups,
+  oidcResource,
+  oidcState,
+  PENDING_LIMIT,
+  PENDING_TTL_MS,
+  type OidcDiscovery,
+} from "./config";
+import {
+  isTransientOidcError,
+  loadDiscovery,
+  tokenEndpointAuthMode,
+} from "./discovery";
+import {
+  clearCookies,
+  clearFlowErrorResponse,
+  hostAllowedForFlow,
+  oidcErrorResponse,
+  redirectResponse,
+  requireOidcCodeFlow,
+  safeOidcReturnTo,
+  sessionCookie,
+  textResponse,
+} from "./error-page";
+import { verifyOidcIdTokenDetailed } from "./jwt";
+import { extractOidcBearer, extractOidcCookie } from "./verify";
+
+function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
+
+export async function handleOidcAuthorize(req: Request): Promise<Response> {
+  const gated = requireOidcCodeFlow(
+    req,
+    "OIDC login is not available on this host",
+  );
+  if (gated) return gated;
+
+  const redirectUri = oidcRedirectUri();
+  const clientId = oidcClientId();
+  if (!redirectUri || !clientId) {
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC authorization-code flow is not configured",
+    );
+  }
+  if (Bun.env.OIDC_RESOURCE?.trim() && !oidcResource()) {
+    return oidcErrorResponse(req, 503, "OIDC resource indicator is invalid");
+  }
+
+  try {
+    const discovery = await loadDiscovery();
+    if (!tokenEndpointAuthMode(discovery)) {
+      return oidcErrorResponse(
+        req,
+        503,
+        "OIDC token endpoint authentication is not supported",
+      );
+    }
+    pruneMaps(oidcState.pendingFlows, PENDING_LIMIT);
+    const state = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(32).toString("base64url");
+    const browserBinding = randomBytes(32).toString("base64url");
+    const requestedReturn = new URL(req.url).searchParams.get("return_to");
+    const returnTo = safeOidcReturnTo(requestedReturn);
+    oidcState.pendingFlows.set(state, {
+      browserBinding,
+      returnTo,
+      verifier,
+      nonce,
+      redirectUri,
+      expiresAt: Date.now() + PENDING_TTL_MS,
+    });
+    const authorize = new URL(discovery.authorization_endpoint);
+    authorize.searchParams.set("response_type", "code");
+    authorize.searchParams.set("client_id", clientId);
+    authorize.searchParams.set("redirect_uri", redirectUri);
+    authorize.searchParams.set("scope", OIDC_SCOPES);
+    authorize.searchParams.set("state", state);
+    authorize.searchParams.set("nonce", nonce);
+    authorize.searchParams.set("code_challenge", pkceChallenge(verifier));
+    authorize.searchParams.set("code_challenge_method", "S256");
+    const resource = oidcResource();
+    if (resource) authorize.searchParams.set("resource", resource);
+    return redirectResponse(
+      authorize.toString(),
+      sessionCookie(
+        req,
+        browserBinding,
+        Math.floor(PENDING_TTL_MS / 1000),
+        FLOW_COOKIE,
+      ),
+    );
+  } catch (error) {
+    console.warn(
+      "OIDC authorize start failed",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return oidcErrorResponse(req, 502, "OIDC discovery failed");
+  }
+}
+
+export async function handleOidcCallback(req: Request): Promise<Response> {
+  const gated = requireOidcCodeFlow(
+    req,
+    "OIDC callback is not available on this host",
+  );
+  if (gated) return gated;
+
+  const issuer = oidcIssuer();
+  if (!issuer) {
+    return oidcErrorResponse(req, 503, "OIDC issuer is not configured");
+  }
+
+  let discovery: OidcDiscovery;
+  try {
+    discovery = await loadDiscovery();
+  } catch {
+    return oidcErrorResponse(req, 503, "OIDC discovery unavailable");
+  }
+  const requireIss =
+    discovery.authorization_response_iss_parameter_supported === true;
+
+  const query = readCallbackQuery(req, issuer, requireIss);
+  if (!query.ok) return query.response;
+
+  const pending = readPendingFlow(req, query.state);
+  if (pending instanceof Response) return pending;
+
+  const clientId = oidcClientId();
+  if (!clientId) {
+    consumePendingFlow(query.state);
+    return clearFlowErrorResponse(req, 503, "OIDC client id is not configured");
+  }
+
+  try {
+    let tokens = pending.tokens;
+    if (!tokens) {
+      if (pending.exchangeStarted) {
+        return oidcErrorResponse(
+          req,
+          409,
+          "OIDC callback token exchange is already in progress",
+        );
+      }
+      pending.exchangeStarted = true;
+      try {
+        tokens = await exchangeAuthorizationCode(pending, query.code, clientId);
+        pending.tokens = tokens;
+      } catch (error) {
+        consumePendingFlow(query.state);
+        throw error;
+      }
+    }
+
+    const verified = await verifyOidcIdTokenDetailed(
+      tokens.idToken,
+      pending.nonce,
+      { isGroupCheckSkipped: true },
+    );
+    if (verified.status === "upstream_unavailable") {
+      return oidcErrorResponse(
+        req,
+        503,
+        "OIDC identity verification is temporarily unavailable",
+        { retryAfterSeconds: verified.retryAfterSeconds },
+      );
+    }
+    if (verified.status !== "authenticated") {
+      consumePendingFlow(query.state);
+      return clearFlowErrorResponse(req, 401, "OIDC identity token is invalid");
+    }
+    if (pending.completionStarted) {
+      return oidcErrorResponse(
+        req,
+        409,
+        "OIDC callback completion is already in progress",
+      );
+    }
+    pending.completionStarted = true;
+    const identity = verified.identity;
+    const requiredGroups = oidcRequiredGroups();
+    if (requiredGroups) {
+      let groups: string[] | undefined;
+      try {
+        groups = await resolveCallbackGroups(
+          identity,
+          tokens.accessToken,
+          discovery,
+        );
+      } catch (error) {
+        if (isTransientOidcError(error)) {
+          pending.completionStarted = false;
+          return oidcErrorResponse(
+            req,
+            503,
+            "OIDC group verification is temporarily unavailable",
+            { retryAfterSeconds: error.retryAfterSeconds },
+          );
+        }
+        throw error;
+      }
+      if (!groupsSatisfyRequirement(groups, requiredGroups)) {
+        consumePendingFlow(query.state);
+        return clearFlowErrorResponse(
+          req,
+          403,
+          "OIDC group membership required",
+        );
+      }
+      if (groups !== undefined) identity.groups = groups;
+    }
+    consumePendingFlow(query.state);
+    return callbackSessionRedirect(req, pending, identity, tokens);
+  } catch (error) {
+    consumePendingFlow(query.state);
+    console.warn(
+      "OIDC callback failed",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return clearFlowErrorResponse(req, 502, "OIDC token exchange failed");
+  }
+}
+
+function oidcPostLogoutRedirectUri(
+  redirectUri = oidcRedirectUri(),
+): string | null {
+  if (!redirectUri) return null;
+  try {
+    return new URL("/", redirectUri).toString();
+  } catch {
+    return null;
+  }
+}
+
+export function handleOidcClientMetadata(req: Request): Response {
+  const gated = requireOidcCodeFlow(
+    req,
+    "OIDC client metadata is not available on this host",
+  );
+  if (gated) return gated;
+  const clientId = oidcClientId();
+  const redirectUri = oidcRedirectUri();
+  if (!clientId || !redirectUri) {
+    return textResponse(404, "OIDC client metadata is not configured");
+  }
+  const origin = new URL(redirectUri).origin;
+  if (clientId !== `${origin}/oauth/client.json`) {
+    return textResponse(404, "OIDC client metadata is not configured");
+  }
+  const postLogoutRedirectUri = oidcPostLogoutRedirectUri(redirectUri);
+  return new Response(
+    JSON.stringify({
+      client_id: clientId,
+      client_name: "OpenCodex",
+      client_uri: `${origin}/`,
+      redirect_uris: [redirectUri],
+      ...(postLogoutRedirectUri
+        ? { post_logout_redirect_uris: [postLogoutRedirectUri] }
+        : {}),
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
+}
+
+export async function handleOidcLogout(req: Request): Promise<Response> {
+  if (!hostAllowedForFlow(req)) {
+    return oidcErrorResponse(
+      req,
+      403,
+      "OIDC logout is not available on this host",
+      { title: "Sign-out unavailable" },
+    );
+  }
+  const cookie = extractOidcCookie(req);
+  if (cookie) deleteOidcSession(cookie);
+  const bearer = extractOidcBearer(req);
+  if (bearer?.startsWith("ocx_oidc_")) deleteOidcSession(bearer);
+
+  const location = oidcPostLogoutRedirectUri() ?? "/";
+
+  if (oidcConfigured()) {
+    try {
+      const discovery = await loadDiscovery();
+      const clientId = oidcClientId();
+      if (discovery.end_session_endpoint && clientId) {
+        const endSession = new URL(discovery.end_session_endpoint);
+        endSession.searchParams.set("client_id", clientId);
+        endSession.searchParams.set("post_logout_redirect_uri", location);
+        return redirectResponse(endSession.toString(), clearCookies(req));
+      }
+    } catch {
+      /* local cookie clear is enough */
+    }
+  }
+  return redirectResponse(location, clearCookies(req));
+}
