@@ -14,6 +14,7 @@ import {
   refreshKiroToken,
   settleKiroLoginTransaction,
 } from "./kiro";
+import { createKiroCliSessionTransactionLock } from "./kiro-login-lock";
 import {
   applyExpiredAccountDisables,
   getAccountCredential,
@@ -23,6 +24,7 @@ import {
   saveCredential,
   getCredential,
   credentialGeneration,
+  createOAuthLoginTransactionLock,
   createOAuthRefreshIntentLock,
   mergeAccountCredential,
   markAccountNeedsReauthIfGeneration,
@@ -155,6 +157,12 @@ export interface LoginOpts {
 export interface LoginFlowLifecycle {
   /** Runs after background credential/config persistence settles, before status becomes done. */
   onSettled?: () => void | Promise<void>;
+  /**
+   * Serializes the short post-credential config commit with the owner's live
+   * management writers. The browser/network part of login stays outside this
+   * critical section; only the final load/upsert/save runs inside it.
+   */
+  withConfigWrite?: <T>(run: () => Promise<T> | T) => Promise<T>;
 }
 
 interface OAuthProviderDef {
@@ -461,22 +469,44 @@ export async function getValidAccessTokenForAccount(
 }
 
 /** Terminal refresh failures (revoked/rotated-away grants) — retrying cannot succeed. */
+const GENERIC_TERMINAL_REFRESH_ERROR_CODES = [
+  "invalid_grant",
+  "refresh_token_reused",
+  "revoked_token",
+  "refresh_token_revoked",
+  // GitHub Copilot refresh surfaces allowlisted OAuth codes (github-copilot.ts):
+  "access_denied",
+  "expired_token",
+] as const;
+
+function hasBareRevokedMachineCode(msg: string): boolean {
+  // Some providers emit the machine code `revoked` without one of the longer
+  // RFC aliases. Treat only structured/code positions as terminal; ordinary
+  // prose such as "expired or revoked." must not mark a grant dead.
+  return (
+    /(?:^|[:=(,]\s*)revoked(?:$|\s*[:),])/.test(msg) ||
+    /error\s*=\s*revoked(?:$|[,;&)\]])/.test(msg) ||
+    /"error"\s*:\s*"revoked"/.test(msg)
+  );
+}
+
 function isTerminalRefreshError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return (
-    msg.includes("invalid_grant") ||
-    msg.includes("refresh_token_reused") ||
-    msg.includes("revoked") ||
-    // GitHub Copilot refresh surfaces allowlisted OAuth codes (github-copilot.ts):
-    msg.includes("access_denied") ||
-    msg.includes("expired_token")
+    hasBareRevokedMachineCode(msg) ||
+    GENERIC_TERMINAL_REFRESH_ERROR_CODES.some((code) =>
+      new RegExp(`(?:^|[^a-z0-9_])${code}(?:$|[^a-z0-9_])`).test(msg),
+    )
   );
 }
 function terminal(error: unknown): boolean {
   if (error instanceof XaiTokenRequestError)
-    return ["invalid_grant", "refresh_token_reused", "revoked_token"].includes(
-      error.oauthError ?? "",
-    );
+    return [
+      "invalid_grant",
+      "refresh_token_reused",
+      "revoked",
+      "revoked_token",
+    ].includes(error.oauthError ?? "");
   if (error instanceof AnthropicTokenError)
     return (
       (error.httpStatus === 400 || error.httpStatus === 401) &&
@@ -717,6 +747,12 @@ export async function refreshGenericAccountWithLock(
   try {
     const stored = getAccountCredential(provider, accountId);
     if (!stored) throw new OAuthLoginRequiredError(provider);
+    const account = getAccountSet(provider)?.accounts.find(
+      (candidate) => candidate.id === accountId,
+    );
+    if (account?.needsReauth) {
+      throw new OAuthLoginRequiredError(provider);
+    }
     if (
       credentialGeneration(stored) !== credentialGeneration(callerCredential) &&
       stored.expires > Date.now() + REFRESH_SKEW_MS
@@ -1057,6 +1093,7 @@ interface RunLoginDeps {
   saveConfig?: typeof saveConfig;
   settleKiroLoginTransaction?: typeof settleKiroLoginTransaction;
   rollbackNewAccountWrite?: typeof rollbackNewAccountWrite;
+  withConfigWrite?: <T>(run: () => Promise<T> | T) => Promise<T>;
 }
 
 /** Roll back only accounts created by this forced login, preserving concurrent refreshes of others. */
@@ -1098,22 +1135,42 @@ export async function runLogin(
   // for settlement even when source normalization below creates a derived credential object.
   const shouldRollbackKiroAccounts =
     provider === "kiro" && opts?.forceLogin === true;
-  const previousKiroAccounts = shouldRollbackKiroAccounts
-    ? getAccountSet(provider)
-    : undefined;
-  const previousKiroActiveId = previousKiroAccounts?.activeAccountId;
-  const previousKiroAccountIds = new Set(
-    previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
-  );
+  let previousKiroActiveId: string | undefined;
+  let previousKiroAccountIds = new Set<string>();
   let forcedKiroWrittenAccountId: Parameters<typeof rollbackNewAccountWrite>[1];
-  const rawCred = await def.login(ctrl, opts);
-  const cred: OAuthCredentials = rawCred.source
-    ? rawCred
-    : { ...rawCred, source: "oauth" };
   const settleKiroTransaction =
     deps.settleKiroLoginTransaction ?? settleKiroLoginTransaction;
+  let loginTransactionGuard: { release(): void } | null = null;
+  let externalKiroTransactionGuard: { release(): void } | null = null;
+  let successSettlementStarted = false;
+  let rawCred: OAuthCredentials | undefined;
+  let cred: OAuthCredentials | undefined;
   try {
     if (ctrl.signal?.aborted) throw new Error("Login cancelled");
+    if (provider === "kiro") {
+      // Kiro imports/mutates the shared user-level CLI session before OCX
+      // persistence starts. Serialize that external resource independently of
+      // OPENCODEX_HOME, then nest the config/auth-store transaction lock.
+      externalKiroTransactionGuard =
+        await createKiroCliSessionTransactionLock().acquire();
+      loginTransactionGuard =
+        await createOAuthLoginTransactionLock(provider).acquire();
+    }
+    rawCred = await def.login(ctrl, opts);
+    cred = rawCred.source ? rawCred : { ...rawCred, source: "oauth" };
+    if (ctrl.signal?.aborted) throw new Error("Login cancelled");
+    if (provider !== "chatgpt" && loginTransactionGuard === null) {
+      loginTransactionGuard =
+        await createOAuthLoginTransactionLock(provider).acquire();
+    }
+    if (shouldRollbackKiroAccounts) {
+      // Rollback state is valid only after serialization; a pre-lock snapshot can already be stale.
+      const previousKiroAccounts = getAccountSet(provider);
+      previousKiroActiveId = previousKiroAccounts?.activeAccountId;
+      previousKiroAccountIds = new Set(
+        previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
+      );
+    }
     // Validate the provider row before credential persistence. A namespace claimed during the
     // credential write is handled again below before the latest row is re-upserted.
     if (provider !== "chatgpt") {
@@ -1145,7 +1202,7 @@ export async function runLogin(
         provider,
         opts.reauthAccountId,
         cred,
-        { signal: ctrl.signal },
+        { signal: ctrl.signal, writeKind: "login" },
       );
     } else {
       accountCountBeforeWrite = getAccountSet(provider)?.accounts.length ?? 0;
@@ -1163,32 +1220,50 @@ export async function runLogin(
       }
     }
     if (provider !== "chatgpt") {
-      // Re-run against post-credential state so same-provider API-key additions, removals,
-      // and active-key switches survive. A late namespace claim wins over provider creation.
-      const latestConfig = loadLatestConfig();
-      if (accountCountBeforeWrite !== null) {
-        autoEnableOAuthAccountPoolOnSecondAccount(
-          latestConfig,
+      const withConfigWrite =
+        deps.withConfigWrite ?? (<T>(run: () => Promise<T> | T) => run());
+      await withConfigWrite(async () => {
+        // Re-run against post-credential state so same-provider API-key additions, removals,
+        // and active-key switches survive. A late namespace claim wins over provider creation.
+        const latestConfig = loadLatestConfig();
+        if (accountCountBeforeWrite !== null) {
+          autoEnableOAuthAccountPoolOnSecondAccount(
+            latestConfig,
+            provider,
+            accountCountBeforeWrite,
+          );
+        }
+        const lateCollision = codexAccountNamespaceProviderCollisionError(
+          latestConfig.codexAccountNamespaces,
           provider,
-          accountCountBeforeWrite,
         );
-      }
-      const lateCollision = codexAccountNamespaceProviderCollisionError(
-        latestConfig.codexAccountNamespaces,
-        provider,
+        if (lateCollision) {
+          const persistenceOutcome = shouldRollbackKiroAccounts
+            ? `Any login-owned account write for "${provider}" will be rolled back`
+            : `The credential for "${provider}" was saved`;
+          throw new Error(
+            `${lateCollision}. ${persistenceOutcome}, but the provider entry was not written. ` +
+              "Rename the account selector, then re-run the login.",
+          );
+        }
+        upsertOAuthProvider(latestConfig, provider);
+        saveLatestConfig(latestConfig);
+      });
+    }
+    successSettlementStarted = true;
+    try {
+      settleKiroTransaction(rawCred, true);
+    } catch (settlementError) {
+      throw new Error(
+        "Kiro login persistence succeeded, but cleanup of the CLI recovery transaction failed. Remove the stale Kiro recovery data before another forced login.",
+        { cause: settlementError },
       );
-      if (lateCollision) {
-        throw new Error(
-          `${lateCollision}. The credential for "${provider}" was saved, but the provider entry was not written. ` +
-            "Rename the account selector, then re-run the login.",
-        );
-      }
-      upsertOAuthProvider(latestConfig, provider);
-      saveLatestConfig(latestConfig);
     }
   } catch (error) {
     const errors: unknown[] = [error];
-    if (shouldRollbackKiroAccounts) {
+    let rollbackFailed = false;
+    let restoreFailed = false;
+    if (shouldRollbackKiroAccounts && !successSettlementStarted) {
       try {
         await rollbackForcedKiroAccountWrite(
           provider,
@@ -1198,23 +1273,40 @@ export async function runLogin(
           deps,
         );
       } catch (rollbackError) {
+        rollbackFailed = true;
         errors.push(rollbackError);
       }
     }
-    try {
-      settleKiroTransaction(rawCred, false);
-    } catch (restoreError) {
-      errors.push(restoreError);
+    if (rawCred && !successSettlementStarted) {
+      try {
+        settleKiroTransaction(rawCred, false);
+      } catch (restoreError) {
+        restoreFailed = true;
+        errors.push(restoreError);
+      }
     }
     if (errors.length > 1) {
+      const compensationFailures = [
+        rollbackFailed
+          ? "the forced Kiro account write could not be rolled back"
+          : undefined,
+        restoreFailed
+          ? "the previous Kiro CLI session could not be restored"
+          : undefined,
+      ].filter((part): part is string => part !== undefined);
       throw new AggregateError(
         errors,
-        "Kiro login persistence failed and the previous Kiro CLI session could not be restored.",
+        `Kiro login persistence failed; additionally, ${compensationFailures.join(" and ")}.`,
       );
     }
     throw error;
+  } finally {
+    loginTransactionGuard?.release();
+    externalKiroTransactionGuard?.release();
   }
-  settleKiroTransaction(rawCred, true);
+  if (!rawCred || !cred) {
+    throw new Error("OAuth login finished without a credential");
+  }
   if (provider !== "chatgpt") {
     try {
       const { clearAccountQuotaCache, clearProviderQuotaCache } =
@@ -1530,7 +1622,11 @@ export async function startLoginFlow(
     };
     // Background: runLogin persists the credential + provider entry to disk. The lifecycle hook
     // lets a long-lived server config adopt that settled state before clients observe done=true.
-    void runLogin(provider, ctrl, opts)
+    void runLogin(provider, ctrl, opts, {
+      ...(lifecycle?.withConfigWrite
+        ? { withConfigWrite: lifecycle.withConfigWrite }
+        : {}),
+    })
       .then(
         () => settle(),
         (e: unknown) => settle(e),
