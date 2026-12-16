@@ -2,148 +2,149 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "610cc10a767b28062ffeff8ff8bf6d8d4624c50b",
-  "headSha": "2e40359fb3e03c365d924699e0fc6bf772ec6b86",
-  "treeSha": "d6a43843d04fc53e3c2d97a7a0e796ca0ea8647d",
+  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
+  "headSha": "975a03bbfdcb249de2203fc9cbf73e0dc2c2404a",
+  "treeSha": "45e22355907bf197c12fc1dbef01eb340257a03a",
   "changedFiles": [
     {
-      "path": ".github/workflows/ci.yml",
+      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
       "status": "modified",
-      "sha256": "dfc5fd402ff54eb8135ebf816474025a6d63a7a5e389ae3e1e8ac364e44b1025",
-      "sizeBytes": 14815
+      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
+      "sizeBytes": 23233
     },
     {
-      "path": "gui/bun.lock",
+      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
       "status": "modified",
-      "sha256": "f917f3e12148f696f6369a727cebb28bd120a26634194faf9a4219995be0b35b",
-      "sizeBytes": 67781
+      "sha256": "617fed295b3774ba8be209223036bda55417374878528929e125388e564fbc34",
+      "sizeBytes": 12224
     },
     {
-      "path": "gui/package.json",
+      "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "76e3ab478680ef35cea7bb1aad0604af16f204bc890d1c34aad2dddedb00db93",
-      "sizeBytes": 1969
+      "sha256": "d5e875ec5888bedede731e469ec40520eb75f925004e607765f6720414adaf43",
+      "sizeBytes": 119317
     },
     {
-      "path": "gui/scripts/check-page-reachability.mjs",
-      "status": "added",
-      "sha256": "86302cf2555660e4fe278dc3f234459d725d6ba5315547b2f8c5073c551dc8fd",
-      "sizeBytes": 11836
-    },
-    {
-      "path": "gui/src/log-conversation-id.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/Instellingen.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/logs-speed-label.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/logs-surface-filter.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/logs-tab-keydown.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/Logs.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/pages/Modellen.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/src/status-codes.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/frontend-component-coverage.test.tsx",
+      "path": "gui/src/i18n/nl.ts",
       "status": "modified",
-      "sha256": "a897b2efe2bce1add7e618249ce3a967889aba92187e8d348079ee3ddfb313ff",
-      "sizeBytes": 18022
+      "sha256": "7e0fb5a079d51aa41691636ea2792e2cd06dc46ba1b9905bc11991fbd2281d30",
+      "sizeBytes": 54108
     },
     {
-      "path": "gui/tests/logs-auto-refresh.test.tsx",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/logs-layout.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/logs-speed-label.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/logs-surface-filter.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/logs-tab-keydown.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/modellen-layout.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/page-reachability.test.ts",
-      "status": "added",
-      "sha256": "a86e6435d8234d0c996645f8ae1fac16d8a7ad49f40b837fbe6ff79382033842",
-      "sizeBytes": 15268
-    },
-    {
-      "path": "gui/tests/settings-layout.test.ts",
-      "status": "deleted",
-      "sha256": null,
-      "sizeBytes": 0
-    },
-    {
-      "path": "gui/tests/workspace-tab-targets.test.tsx",
+      "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "3d1c1430fc76351fb1b1d843193decec4fba68c3ecda58444498dfd5bc0c64df",
-      "sizeBytes": 3846
+      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
+      "sizeBytes": 109600
+    },
+    {
+      "path": "gui/tests/usage-budgets-panel.test.tsx",
+      "status": "modified",
+      "sha256": "cefa478b1a408c922efb23c35e1ea8e36923c3125886582265b33523d434c796",
+      "sizeBytes": 52216
+    },
+    {
+      "path": "src/server/management/logs-usage-routes.ts",
+      "status": "modified",
+      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
+      "sizeBytes": 24961
+    },
+    {
+      "path": "src/usage/budgets.ts",
+      "status": "modified",
+      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
+      "sizeBytes": 16787
+    },
+    {
+      "path": "tests/usage-budgets.test.ts",
+      "status": "modified",
+      "sha256": "fa1e76cd31686425a32ce827de0f959e1cbd33372f76dd8537f9034feb1cfec9",
+      "sizeBytes": 45670
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "prettier --check changed files",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-i18n",
+      "command": "cd gui && bun run lint:i18n",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-page-reachability",
+      "command": "cd gui && node scripts/check-page-reachability.mjs",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "targeted-tests",
+      "command": "bun test tests/usage-budgets.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high",
       "exitCode": 0,
       "skipped": 0
     }

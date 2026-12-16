@@ -558,10 +558,26 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       expect(testHookRes.status).toBe(400);
       const testHookJson = (await testHookRes.json()) as {
         ok: boolean;
-        delivery: { status: string };
+        delivery: { status: string; isSigned: boolean };
       };
       expect(testHookJson.ok).toBe(false);
       expect(testHookJson.delivery.status).toBe("rejected");
+      expect(testHookJson.delivery.isSigned).toBe(true);
+
+      const unsignedTestHookRes = await fetch(
+        `${baseUrl}/api/budgets/test-webhook`,
+        {
+          method: "POST",
+          headers: mgmtHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ clearWebhookSecret: true }),
+        },
+      );
+      expect(unsignedTestHookRes.status).toBe(400);
+      const unsignedTestHookJson = (await unsignedTestHookRes.json()) as {
+        delivery: { status: string; isSigned: boolean };
+      };
+      expect(unsignedTestHookJson.delivery.status).toBe("rejected");
+      expect(unsignedTestHookJson.delivery.isSigned).toBe(false);
 
       const deliveriesRes = await fetch(`${baseUrl}/api/budgets/deliveries`, {
         headers: mgmtHeaders(),
