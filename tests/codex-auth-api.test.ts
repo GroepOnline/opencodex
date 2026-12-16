@@ -36,6 +36,7 @@ import {
   getTrackedCodexWebSocketCountForAccount,
   registerCodexWebSocket,
 } from "../src/codex/websocket-registry";
+import { queueManagementConfigWrite } from "../src/server/management/write-lock";
 import type { OcxConfig } from "../src/types";
 import type { WsData } from "../src/server/ws-bridge";
 import {
@@ -1487,6 +1488,70 @@ describe("codex-auth API", () => {
       readCodexAccountRecord("manual-enabled")?.lastCodexValidatedAt,
     ).toBeNumber();
     expect(warmup.calls()).toBe(1);
+  });
+
+  test("POST /api/codex-auth/accounts performs warmup outside the management queue but commits inside it", async () => {
+    enableManualImport();
+    let warmupRequested = false;
+    let releaseWarmup!: () => void;
+    const warmupGate = new Promise<void>((resolve) => {
+      releaseWarmup = resolve;
+    });
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input) === "https://chatgpt.com/backend-api/codex/responses") {
+        warmupRequested = true;
+        await warmupGate;
+        return new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+    const config = makeConfig();
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-queued" })),
+    });
+    const post = handleCodexAuthAPI(req, new URL(req.url), config);
+    for (let attempt = 0; attempt < 100 && !warmupRequested; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(warmupRequested).toBe(true);
+
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    releaseWarmup();
+    await Bun.sleep(20);
+    // The short config commit may run only after the already queued management writer.
+    expect(config.codexAccounts ?? []).toEqual([]);
+
+    releaseWriter();
+    await queuedWriter;
+    const resp = await post;
+    expect(resp!.status).toBe(200);
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "manual-queued",
+    ]);
   });
 
   test("POST /api/codex-auth/accounts allows a pool account matching the main login", async () => {
@@ -2976,6 +3041,37 @@ describe("codex-auth API", () => {
     expect(config.codexAccounts).toEqual([]);
     expect(config.codexAccountNamespaces).toEqual({ "oauth-race": "pool-a" });
     expect(getCodexAccountCredential("oauth-race")).toBeNull();
+  });
+
+  test("OAuth pool login keeps warmup outside the management queue but commits inside it", async () => {
+    const config = makeConfig();
+    let committedBeforeWriterFinished: boolean | undefined;
+    const completion = completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-queued" },
+      oauthAccountId: "acct-oauth-queued",
+      email: "oauth-queued@example.test",
+      onWarmup: () => {
+        // Enter the FIFO only after the external warmup has completed. If the
+        // login commit joins that same FIFO, this probe must finish before the
+        // account becomes visible; if the commit bypasses it, the account is
+        // already present here.
+        void queueManagementConfigWrite(config, async () => {
+          for (let index = 0; index < 50; index += 1) {
+            await new Promise<void>((resolve) => queueMicrotask(resolve));
+          }
+          committedBeforeWriterFinished =
+            (config.codexAccounts ?? []).length > 0;
+        });
+      },
+    });
+
+    const result = await completion;
+    expect(result.state).toMatchObject({ status: "done" });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "oauth-queued",
+    ]);
+    expect(committedBeforeWriterFinished).toBe(false);
   });
 
   test("OAuth reauth cannot recreate an account deleted during warmup", async () => {

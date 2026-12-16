@@ -417,6 +417,46 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
     }
   });
 
+  test("OAuth lifecycle wraps the provider config commit before live reconciliation", async () => {
+    saveConfig(config());
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "queued-login-device-code",
+      });
+      return {
+        access: "queued-access",
+        refresh: "queued-refresh",
+        accountId: "queued-account",
+        expires: Date.now() + 60_000,
+      };
+    };
+    const events: string[] = [];
+
+    try {
+      await startLoginFlow("xai", undefined, {
+        withConfigWrite: async (run) => {
+          events.push("commit:start");
+          expect(loadConfig().providers.xai).toBeUndefined();
+          const result = await run();
+          events.push("commit:end");
+          expect(loadConfig().providers.xai).toBeDefined();
+          return result;
+        },
+        onSettled: () => {
+          events.push("reconcile");
+        },
+      });
+      const status = await waitForOAuthDone("xai");
+      expect(status).toMatchObject({ done: true, loggedIn: true });
+      expect(events).toEqual(["commit:start", "commit:end", "reconcile"]);
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
   test("OAuth settlement preserves the original login failure", async () => {
     saveConfig(config());
     const originalLogin = OAUTH_PROVIDERS.xai.login;

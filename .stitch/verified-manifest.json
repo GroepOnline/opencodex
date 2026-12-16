@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "cf40281e43fb2e06aae85a083e6562fbfe1b20f8",
-  "treeSha": "6ad7587d1e9b08717735c7374accd9317acf7d5a",
+  "headSha": "c57a69aa1c5f555b1c3521edd9bacea281a42f90",
+  "treeSha": "20542e8a7f0f6657a2c7f8599117375fc34088ad",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -37,6 +37,18 @@
       "sizeBytes": 4839
     },
     {
+      "path": "src/codex/auth-api.ts",
+      "status": "modified",
+      "sha256": "e23d9f19b0c894a5bb6b8a22e627a45ab0ba73f273b4ebad62ddd59e6d9208b7",
+      "sizeBytes": 61110
+    },
+    {
+      "path": "src/oauth/index.ts",
+      "status": "modified",
+      "sha256": "7da9b0baadbb3f9685e2c300cfec15ee4347c2c071f0dbab76d29ee9ec921db7",
+      "sizeBytes": 54053
+    },
+    {
       "path": "src/server/management-api.ts",
       "status": "modified",
       "sha256": "ff2870720d231195474297e0f16bdb955978f1cc6afb8fd7f9e64a9e25f9df57",
@@ -55,16 +67,34 @@
       "sizeBytes": 18325
     },
     {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "1349e8064114d372eee3b733ab85504bf1c990975382e6263802ea56a600bf18",
+      "sizeBytes": 33509
+    },
+    {
       "path": "src/server/management/write-lock.ts",
       "status": "added",
-      "sha256": "b2e2b5d362584a71e7c6bfe704771b0e2f5b44c5f903c19eed429dc0ae84f481",
-      "sizeBytes": 2341
+      "sha256": "3fdbf1fa4cf26673efd238372272db1cd8f9a9c29cc5e9d3bb34c1af0f257840",
+      "sizeBytes": 2533
+    },
+    {
+      "path": "tests/codex-auth-api.test.ts",
+      "status": "modified",
+      "sha256": "9edc8de9443731c529faff6a82efed6f9074eeb3fae1129c64d427ab65ba93de",
+      "sizeBytes": 113825
     },
     {
       "path": "tests/management-config-patch.test.ts",
       "status": "added",
-      "sha256": "e9a2cbed0440554d811702de3ca8bb13e42ce4d0542a8daeb8fbe68240ccf402",
-      "sizeBytes": 32344
+      "sha256": "cb34509420710172f096c0727e01e5db8d59d5dd22d56c3d3312f6911bf5ebb7",
+      "sizeBytes": 32743
+    },
+    {
+      "path": "tests/oauth-public-surface.test.ts",
+      "status": "modified",
+      "sha256": "681237effcd02c3a2c0ee86e841e54ed9cf3ddd27cdace55ef971657736738d0",
+      "sizeBytes": 22572
     }
   ],
   "proofArtifacts": [

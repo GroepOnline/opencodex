@@ -17,6 +17,7 @@ import * as destinationPolicy from "../src/lib/destination-policy";
 import { startServer } from "../src/server";
 import * as startupHealthCache from "../src/server/startup-health-cache";
 import { handleManagementAPI } from "../src/server/management-api";
+import { requiresManagementConfigWriteSerialization } from "../src/server/management/write-lock";
 import type { OcxConfig } from "../src/types";
 import {
   managementFetch as fetch,
@@ -135,6 +136,12 @@ describe("PATCH /api/config", () => {
       rmSync(testDir, { recursive: true, force: true });
       testDir = "";
     }
+  });
+
+  test("does not hold the management write queue across codex account warmup", () => {
+    const url = new URL("http://127.0.0.1:10100/api/codex-auth/accounts");
+    const req = new Request(url, { method: "POST" });
+    expect(requiresManagementConfigWriteSerialization(req, url)).toBe(false);
   });
 
   test("keeps PUT /api/config disabled with HTTP 405", async () => {

@@ -1,4 +1,5 @@
 import { loadConfig, saveConfigPreservingClaudeCode } from "../config";
+import { queueManagementConfigWrite } from "../server/management/write-lock";
 import { withCodexAccountLogLabel } from "./account-label";
 import {
   getCodexAccountCredential,
@@ -970,31 +971,33 @@ export async function handleCodexAuthAPI(
       derivedAccountId,
     );
     if (!warmup.ok) return warmup.response;
-    const latestConfig = getRuntimeConfig(config);
-    const commitConflict = codexAccountPersistenceConflict(
-      latestConfig,
-      body.id,
-      "create",
-    );
-    if (commitConflict) return jsonResponse({ error: commitConflict }, 400);
-    saveCodexAccountCredential(body.id, {
-      accessToken: body.accessToken,
-      refreshToken: body.refreshToken,
-      expiresAt: exp,
-      chatgptAccountId: derivedAccountId,
+    return queueManagementConfigWrite(config, () => {
+      const latestConfig = getRuntimeConfig(config);
+      const commitConflict = codexAccountPersistenceConflict(
+        latestConfig,
+        body.id,
+        "create",
+      );
+      if (commitConflict) return jsonResponse({ error: commitConflict }, 400);
+      saveCodexAccountCredential(body.id, {
+        accessToken: body.accessToken,
+        refreshToken: body.refreshToken,
+        expiresAt: exp,
+        chatgptAccountId: derivedAccountId,
+      });
+      markCodexAccountValidated(body.id, warmup.validatedAt);
+      clearAccountNeedsReauth(body.id);
+      const accounts = latestConfig.codexAccounts ?? [];
+      accounts.push(
+        withCodexAccountLogLabel(
+          { id: body.id, email: body.email, plan: body.plan, isMain: false },
+          accounts,
+        ),
+      );
+      latestConfig.codexAccounts = accounts;
+      saveRuntimeConfig(config, latestConfig);
+      return jsonResponse({ ok: true });
     });
-    markCodexAccountValidated(body.id, warmup.validatedAt);
-    clearAccountNeedsReauth(body.id);
-    const accounts = latestConfig.codexAccounts ?? [];
-    accounts.push(
-      withCodexAccountLogLabel(
-        { id: body.id, email: body.email, plan: body.plan, isMain: false },
-        accounts,
-      ),
-    );
-    latestConfig.codexAccounts = accounts;
-    saveRuntimeConfig(config, latestConfig);
-    return jsonResponse({ ok: true });
   }
 
   if (url.pathname === "/api/codex-auth/accounts" && req.method === "DELETE") {
@@ -1149,7 +1152,8 @@ export async function handleCodexAuthAPI(
           id,
           cleared: result.cleared,
           persistenceApplied: false,
-          error: "cooldown cleared in memory but persisted runtime health could not be updated",
+          error:
+            "cooldown cleared in memory but persisted runtime health could not be updated",
         },
         500,
       );
@@ -1623,60 +1627,69 @@ export async function handleCodexAuthAPI(
                 break;
               }
 
-              const latestConfig = getRuntimeConfig(config);
-              const accounts = latestConfig.codexAccounts ?? [];
-              const existingIdx = accounts.findIndex(
-                (account) => account.id === accountId,
+              const commitResult = await queueManagementConfigWrite(
+                config,
+                () => {
+                  const latestConfig = getRuntimeConfig(config);
+                  const accounts = latestConfig.codexAccounts ?? [];
+                  const existingIdx = accounts.findIndex(
+                    (account) => account.id === accountId,
+                  );
+                  const commitConflict = codexAccountPersistenceConflict(
+                    latestConfig,
+                    accountId,
+                    reauth ? "reauth" : "create",
+                  );
+                  if (commitConflict) {
+                    return { ok: false as const, error: commitConflict };
+                  }
+
+                  saveCodexAccountCredential(accountId, {
+                    accessToken: cred.access,
+                    refreshToken: cred.refresh,
+                    expiresAt: cred.expires,
+                    chatgptAccountId: oauthAccountId,
+                  });
+                  markCodexAccountValidated(accountId, warmup.validatedAt);
+                  clearAccountNeedsReauth(accountId);
+                  if (quota) {
+                    setAccountQuotaFromParsed(accountId, quota);
+                  }
+
+                  if (existingIdx >= 0) {
+                    // Keep the pool id stable; refresh display metadata after a successful login/reauth.
+                    accounts[existingIdx] = withCodexAccountLogLabel(
+                      {
+                        ...accounts[existingIdx],
+                        email,
+                        plan: plan ?? accounts[existingIdx].plan,
+                        isMain: false,
+                      },
+                      accounts,
+                    );
+                    latestConfig.codexAccounts = accounts;
+                    saveRuntimeConfig(config, latestConfig);
+                  } else {
+                    accounts.push(
+                      withCodexAccountLogLabel(
+                        { id: accountId, email, plan, isMain: false },
+                        accounts,
+                      ),
+                    );
+                    latestConfig.codexAccounts = accounts;
+                    saveRuntimeConfig(config, latestConfig);
+                  }
+                  return { ok: true as const };
+                },
               );
-              const commitConflict = codexAccountPersistenceConflict(
-                latestConfig,
-                accountId,
-                reauth ? "reauth" : "create",
-              );
-              if (commitConflict) {
+              if (!commitResult.ok) {
                 codexAuthLoginState.set(flowId, {
                   status: "error",
-                  error: commitConflict,
+                  error: commitResult.error,
                   doneAt: Date.now(),
                 });
                 completed = true;
                 break;
-              }
-
-              saveCodexAccountCredential(accountId, {
-                accessToken: cred.access,
-                refreshToken: cred.refresh,
-                expiresAt: cred.expires,
-                chatgptAccountId: oauthAccountId,
-              });
-              markCodexAccountValidated(accountId, warmup.validatedAt);
-              clearAccountNeedsReauth(accountId);
-              if (quota) {
-                setAccountQuotaFromParsed(accountId, quota);
-              }
-
-              if (existingIdx >= 0) {
-                // Keep the pool id stable; refresh display metadata after a successful login/reauth.
-                accounts[existingIdx] = withCodexAccountLogLabel(
-                  {
-                    ...accounts[existingIdx],
-                    email,
-                    plan: plan ?? accounts[existingIdx].plan,
-                    isMain: false,
-                  },
-                  accounts,
-                );
-                latestConfig.codexAccounts = accounts;
-                saveRuntimeConfig(config, latestConfig);
-              } else {
-                accounts.push(
-                  withCodexAccountLogLabel(
-                    { id: accountId, email, plan, isMain: false },
-                    accounts,
-                  ),
-                );
-                latestConfig.codexAccounts = accounts;
-                saveRuntimeConfig(config, latestConfig);
               }
               codexAuthLoginState.set(flowId, {
                 status: "done",
