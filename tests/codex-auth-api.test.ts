@@ -294,7 +294,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp).not.toBeNull();
     const data = (await resp!.json()) as { accounts: unknown[] };
     expect(Array.isArray(data.accounts)).toBe(true);
@@ -653,7 +653,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(manualImportBody({ id: "manual-disabled" })),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const body = (await resp!.json()) as { error: string; code: string };
 
     expect(resp!.status).toBe(403);
@@ -667,7 +671,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: "not json",
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const body = (await resp!.json()) as { code: string };
 
     expect(resp!.status).toBe(403);
@@ -682,7 +690,7 @@ describe("codex-auth API", () => {
       body: JSON.stringify({ id: "test" }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
   });
 
@@ -693,7 +701,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(manualImportBody({ accessToken: 42 })),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
 
     expect(resp!.status).toBe(400);
     await expect(resp!.json()).resolves.toEqual({
@@ -716,7 +728,7 @@ describe("codex-auth API", () => {
       }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toMatch(/too large|Invalid account id/i);
@@ -755,7 +767,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as Record<string, unknown>;
     expect("activeCodexAccountId" in data).toBe(true);
     expect(typeof data.autoSwitchThreshold).toBe("number");
@@ -841,7 +853,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { quotas: Record<string, unknown> };
     expect(data.quotas["q-test"]).toBeTruthy();
   });
@@ -1438,7 +1450,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp).toBeNull();
   });
 
@@ -1456,7 +1468,7 @@ describe("codex-auth API", () => {
       }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toContain("Invalid account id");
@@ -1498,7 +1510,7 @@ describe("codex-auth API", () => {
       body: "not json",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toBe("Invalid JSON");
@@ -1827,7 +1839,7 @@ describe("codex-auth API", () => {
         body: JSON.stringify({ threshold: bad }),
       });
       const url = new URL(req.url);
-      const resp = await handleCodexAuthAPI(req, url, {} as any);
+      const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
       expect(resp!.status).toBe(400);
     }
   });
@@ -1840,7 +1852,7 @@ describe("codex-auth API", () => {
         body: JSON.stringify({ threshold: good }),
       });
       const url = new URL(req.url);
-      const resp = await handleCodexAuthAPI(req, url, {} as any);
+      const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
       expect(resp!.status).toBe(200);
     }
   });
@@ -2789,7 +2801,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { status: string };
     expect(data.status).toBe("idle");
   });
@@ -2800,7 +2812,7 @@ describe("codex-auth API", () => {
       { method: "GET" },
     );
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { status: string };
     expect(data.status).toBe("expired");
   });
@@ -2812,7 +2824,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ flowId }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(200);
     const statusReq = new Request(
       `http://localhost/api/codex-auth/login-status?flowId=${flowId}`,
@@ -2821,7 +2837,7 @@ describe("codex-auth API", () => {
     const statusResp = await handleCodexAuthAPI(
       statusReq,
       new URL(statusReq.url),
-      {} as any,
+      {} as OcxConfig,
     );
     const data = (await statusResp!.json()) as {
       status: string;
@@ -3021,7 +3037,11 @@ describe("codex-auth API", () => {
       "http://localhost/api/codex-auth/login-status?flowId=missing&accountId=pool-login-recovery",
       { method: "GET" },
     );
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const data = (await resp!.json()) as { status: string; accountId?: string };
     expect(data).toEqual({ status: "done", accountId: "pool-login-recovery" });
   });
@@ -3038,7 +3058,11 @@ describe("codex-auth API", () => {
       "http://localhost/api/codex-auth/login-status?flowId=missing&accountId=pool-reauth-stale&reauth=1",
       { method: "GET" },
     );
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const data = (await resp!.json()) as { status: string; accountId?: string };
     expect(data).toEqual({ status: "expired" });
   });
@@ -3049,7 +3073,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: "bad id" }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(400);
     const data = (await resp!.json()) as { error: string };
     expect(data.error).toContain("Invalid account id");
@@ -3094,7 +3122,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: "existing" }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(400);
     const data = (await resp!.json()) as { error: string };
     expect(data.error).toContain("Account id already exists");

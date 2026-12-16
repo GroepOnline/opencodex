@@ -1702,7 +1702,7 @@ export async function handleCodexAuthAPI(
                 break;
               }
 
-              let commitResult: { ok: boolean; error?: string };
+              let commitResult: { isOk: boolean; error?: string };
               try {
                 commitResult = await queueManagementConfigWrite(config, () => {
                   const latestConfig = getRuntimeConfig(config);
@@ -1716,7 +1716,7 @@ export async function handleCodexAuthAPI(
                     reauth ? "reauth" : "create",
                   );
                   if (commitConflict) {
-                    return { ok: false as const, error: commitConflict };
+                    return { isOk: false as const, error: commitConflict };
                   }
                   if (reauth) {
                     const currentRecord = readCodexAccountRecord(accountId);
@@ -1733,7 +1733,7 @@ export async function handleCodexAuthAPI(
                     if (
                       currentRecord?.generation !== reauthCredentialGeneration
                     ) {
-                      return { ok: false as const, error: continuityError };
+                      return { isOk: false as const, error: continuityError };
                     }
                     if (reauthExpectedChatgptId) {
                       if (
@@ -1741,7 +1741,7 @@ export async function handleCodexAuthAPI(
                           reauthExpectedChatgptId ||
                         reauthExpectedChatgptId !== oauthAccountId
                       ) {
-                        return { ok: false as const, error: continuityError };
+                        return { isOk: false as const, error: continuityError };
                       }
                     } else if (reauthExpectedEmail) {
                       if (
@@ -1749,10 +1749,10 @@ export async function handleCodexAuthAPI(
                           reauthExpectedEmail ||
                         email.trim().toLowerCase() !== reauthExpectedEmail
                       ) {
-                        return { ok: false as const, error: continuityError };
+                        return { isOk: false as const, error: continuityError };
                       }
                     } else {
-                      return { ok: false as const, error: continuityError };
+                      return { isOk: false as const, error: continuityError };
                     }
                   }
                   const commitCollision = checkAccountIdCollisionInAccounts(
@@ -1764,7 +1764,7 @@ export async function handleCodexAuthAPI(
                   );
                   if (commitCollision.collision) {
                     return {
-                      ok: false as const,
+                      isOk: false as const,
                       error: commitCollision.reason,
                     };
                   }
@@ -1833,7 +1833,7 @@ export async function handleCodexAuthAPI(
                     }
                     throw credentialCommitError;
                   }
-                  return { ok: true as const };
+                  return { isOk: true as const };
                 });
               } catch (commitError) {
                 codexAuthLoginState.set(flowId, {
@@ -1847,7 +1847,7 @@ export async function handleCodexAuthAPI(
                 completed = true;
                 break;
               }
-              if (!commitResult.ok) {
+              if (!commitResult.isOk) {
                 codexAuthLoginState.set(flowId, {
                   status: "error",
                   error: commitResult.error,
