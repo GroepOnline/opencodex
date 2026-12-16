@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "85210621bd1b90d5d22ffd2d82ca5a908e10358e",
-  "treeSha": "fdf240ac12613cc5a0da242a521ac427058a98e3",
+  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
+  "headSha": "3ea33cd7681357da8c78e49057b5a535790de084",
+  "treeSha": "f553d29e163a196877826bea058ee23dc55324c6",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
