@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "30de4ca46d1ff5f0d6d5045713ba2bee08c0a22d",
-  "treeSha": "9e6b3eae67c2f07337917e9bc83ce6da7421f6fc",
+  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
+  "headSha": "e088ba6da922416d9149e42905c19716c62a9104",
+  "treeSha": "d789242a2e81cfde99ead54797627f2c501ca8c0",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -17,12 +17,6 @@
       "status": "modified",
       "sha256": "360f6737fc1036ddb1b99aa5415df62f39192e25be6f374d2de99fc3525502e4",
       "sizeBytes": 69321
-    },
-    {
-      "path": "gui/package.json",
-      "status": "modified",
-      "sha256": "4e84fc6afe2f087123936eeb6f8372b76edd38a5c7487528c8c95625b3e3520a",
-      "sizeBytes": 1969
     },
     {
       "path": "gui/src/hooks/json-config-patch.ts",
