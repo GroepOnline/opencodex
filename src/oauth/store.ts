@@ -825,18 +825,28 @@ function serializeMutation<T>(work: () => Promise<T>): Promise<T> {
   );
   return result;
 }
+function throwIfStoreMutationAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException("OAuth store mutation aborted", "AbortError");
+  }
+}
+
 export function mutateStore<T>(
   fn: (store: AuthStore) => T | Promise<T>,
+  opts: { signal?: AbortSignal } = {},
 ): Promise<T> {
   return serializeMutation(async () => {
+    throwIfStoreMutationAborted(opts.signal);
     const guard = await createOAuthFileLock({
       path: getAuthStoreLockPath(),
       staleAfterMs: 30000,
     }).acquire();
     try {
+      throwIfStoreMutationAborted(opts.signal);
       const { store, hadLegacy } = loadAuthStoreInternal({ bypassCache: true });
       if (hadLegacy) backupLegacyOnce();
       const result = await fn(store);
+      throwIfStoreMutationAborted(opts.signal);
       persist(store);
       return result;
     } finally {
@@ -864,11 +874,11 @@ export function getCredential(provider: string): OAuthCredentials | null {
 export async function saveCredential(
   provider: string,
   cred: OAuthCredentials,
-  opts: { preserveIdentityless?: boolean } = {},
+  opts: { preserveIdentityless?: boolean; signal?: AbortSignal } = {},
 ): Promise<void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  await mutateStore((store) => {
+  const mutation = (store: AuthStore) => {
     const set = store[provider];
     const identity = safe.accountId ?? safe.email;
     if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
@@ -919,7 +929,8 @@ export async function saveCredential(
       set.accounts.push({ id, credential: safe, addedAt: Date.now() });
       set.activeAccountId = id;
     }
-  });
+  };
+  await mutateStore(mutation, { signal: opts.signal });
 }
 
 /** Remove the ACTIVE account; remaining accounts promote the first one. */
@@ -965,15 +976,17 @@ export async function saveAccountCredential(
   provider: string,
   accountId: string,
   cred: OAuthCredentials,
+  opts: { signal?: AbortSignal } = {},
 ): Promise<void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  await mutateStore((store) => {
+  const mutation = (store: AuthStore) => {
     const account = store[provider]?.accounts.find((a) => a.id === accountId);
     if (!account) return;
     account.credential = safe;
     delete account.needsReauth;
-  });
+  };
+  await mutateStore(mutation, { signal: opts.signal });
 }
 
 export async function setActiveAccount(
@@ -1087,6 +1100,44 @@ export async function removeAccount(
     if (set.activeAccountId === accountId)
       set.activeAccountId = set.accounts[0]!.id;
     return true;
+  });
+}
+
+/**
+ * Atomically roll back a newly written login account while preserving concurrent ownership.
+ * The active-owner predicate is evaluated inside the same mutation lock as removal and
+ * compare-and-set restoration; no concurrent account switch can be overwritten by a stale snapshot.
+ */
+export async function rollbackNewAccountWrite(
+  provider: string,
+  writtenAccountId: string | undefined,
+  previousAccountIds: ReadonlySet<string>,
+  previousActiveId: string | undefined,
+): Promise<void> {
+  if (!writtenAccountId) return;
+  await mutateStore((store) => {
+    const set = store[provider];
+    if (!set) return;
+    const activeBeforeRemoval = set.activeAccountId;
+    const before = set.accounts.length;
+    set.accounts = set.accounts.filter(
+      (account) =>
+        account.id !== writtenAccountId || previousAccountIds.has(account.id),
+    );
+    if (set.accounts.length === before) return;
+    if (set.accounts.length === 0) {
+      delete store[provider];
+      return;
+    }
+    if (activeBeforeRemoval !== writtenAccountId) return;
+    if (
+      previousActiveId &&
+      set.accounts.some((account) => account.id === previousActiveId)
+    ) {
+      set.activeAccountId = previousActiveId;
+    } else {
+      set.activeAccountId = set.accounts[0]!.id;
+    }
   });
 }
 

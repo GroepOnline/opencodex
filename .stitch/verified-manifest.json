@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "f8d9616d570c644064bcb3bfbb6d6afcc0480f77",
-  "treeSha": "ec04dd00ce7f85c3b90ca9087058fd3782ed529c",
+  "headSha": "559ebfb79dd88e61fa4ec4850d24c7ecced85d2f",
+  "treeSha": "d73312b0019292af27b999a2b62f546b37c8ea35",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
@@ -99,8 +99,14 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "d3f6ddc06e7287afea7db88ff8bf9d348f9fbaf457f37f9d25b86be956071d27",
-      "sizeBytes": 55897
+      "sha256": "48438d944503df6661392d8f39d2c3fa2c04ab5a27ae0fb6e821e10126b62645",
+      "sizeBytes": 56084
+    },
+    {
+      "path": "src/oauth/store.ts",
+      "status": "modified",
+      "sha256": "81344dc72e0d4a4233978c478609478b45f4749cd6d0e85c29da8f231a8be658",
+      "sizeBytes": 38590
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
@@ -117,8 +123,8 @@
     {
       "path": "tests/oauth-public-surface.test.ts",
       "status": "modified",
-      "sha256": "77e35ff993ceeaf00b4cc5e3fc9fb8c035967051314aaf58a5e3b605a177b7fe",
-      "sizeBytes": 30602
+      "sha256": "7d229752b1262d0b8524ffbdce12fb7614cf98b7a7023c37883fb6ad791eedca",
+      "sizeBytes": 35302
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",

@@ -18,10 +18,9 @@ import {
   applyExpiredAccountDisables,
   getAccountCredential,
   getAccountSet,
-  removeAccount,
+  rollbackNewAccountWrite,
   saveAccountCredential,
   saveCredential,
-  setActiveAccount,
   getCredential,
   credentialGeneration,
   createOAuthRefreshIntentLock,
@@ -1057,8 +1056,7 @@ interface RunLoginDeps {
   loadConfig?: typeof loadConfig;
   saveConfig?: typeof saveConfig;
   settleKiroLoginTransaction?: typeof settleKiroLoginTransaction;
-  removeAccount?: typeof removeAccount;
-  setActiveAccount?: typeof setActiveAccount;
+  rollbackNewAccountWrite?: typeof rollbackNewAccountWrite;
 }
 
 /** Roll back only accounts created by this forced login, preserving concurrent refreshes of others. */
@@ -1066,20 +1064,15 @@ async function rollbackForcedKiroAccountWrite(
   provider: string,
   previousActiveId: string | undefined,
   previousAccountIds: ReadonlySet<string>,
-  deps: Pick<RunLoginDeps, "removeAccount" | "setActiveAccount">,
+  writtenAccountId: string | undefined,
+  deps: Pick<RunLoginDeps, "rollbackNewAccountWrite">,
 ): Promise<void> {
-  const set = getAccountSet(provider);
-  if (!set) return;
-  for (const account of [...set.accounts]) {
-    if (previousAccountIds.has(account.id)) continue;
-    await (deps.removeAccount ?? removeAccount)(provider, account.id);
-  }
-  if (previousActiveId && getAccountCredential(provider, previousActiveId)) {
-    await (deps.setActiveAccount ?? setActiveAccount)(
-      provider,
-      previousActiveId,
-    );
-  }
+  await (deps.rollbackNewAccountWrite ?? rollbackNewAccountWrite)(
+    provider,
+    writtenAccountId,
+    previousAccountIds,
+    previousActiveId,
+  );
 }
 
 /** Run the login flow, persist the credential + upsert the provider entry to disk, return cred. */
@@ -1112,14 +1105,15 @@ export async function runLogin(
   const previousKiroAccountIds = new Set(
     previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
   );
+  let forcedKiroWrittenAccountId: string | undefined;
   const rawCred = await def.login(ctrl, opts);
-  if (ctrl.signal?.aborted) throw new Error("Login cancelled");
   const cred: OAuthCredentials = rawCred.source
     ? rawCred
     : { ...rawCred, source: "oauth" };
   const settleKiroTransaction =
     deps.settleKiroLoginTransaction ?? settleKiroLoginTransaction;
   try {
+    if (ctrl.signal?.aborted) throw new Error("Login cancelled");
     // Validate the provider row before credential persistence. A namespace claimed during the
     // credential write is handled again below before the latest row is re-upserted.
     if (provider !== "chatgpt") {
@@ -1151,12 +1145,21 @@ export async function runLogin(
         provider,
         opts.reauthAccountId,
         cred,
+        { signal: ctrl.signal },
       );
     } else {
       accountCountBeforeWrite = getAccountSet(provider)?.accounts.length ?? 0;
       await (deps.saveCredential ?? saveCredential)(provider, cred, {
         preserveIdentityless: provider === "kiro" && opts?.forceLogin === true,
+        signal: ctrl.signal,
       });
+      if (shouldRollbackKiroAccounts) {
+        const writtenGeneration = credentialGeneration(cred);
+        forcedKiroWrittenAccountId = getAccountSet(provider)?.accounts.find(
+          (account) =>
+            credentialGeneration(account.credential) === writtenGeneration,
+        )?.id;
+      }
     }
     if (provider !== "chatgpt") {
       // Re-run against post-credential state so same-provider API-key additions, removals,
@@ -1190,6 +1193,7 @@ export async function runLogin(
           provider,
           previousKiroActiveId,
           previousKiroAccountIds,
+          forcedKiroWrittenAccountId,
           deps,
         );
       } catch (rollbackError) {

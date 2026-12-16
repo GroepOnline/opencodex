@@ -533,6 +533,153 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
     }
   });
 
+  test("cancellation during the credential-store write queue prevents persistence", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let releaseStoreMutation!: () => void;
+    const storeGate = new Promise<void>((resolve) => {
+      releaseStoreMutation = resolve;
+    });
+    const heldMutation = oauthStore.mutateStore(async () => {
+      await storeGate;
+    });
+    let finishLogin!: (credential: {
+      access: string;
+      refresh: string;
+      expires: number;
+    }) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "write-queue-device-code",
+      });
+      return await new Promise((resolve) => {
+        finishLogin = resolve;
+      });
+    };
+
+    try {
+      const start = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-cancel-write-queue",
+      });
+      expect(start.flowId).toBe("flow-cancel-write-queue");
+      finishLogin({
+        access: "write-queue-access",
+        refresh: "write-queue-refresh",
+        expires: Date.now() + 60_000,
+      });
+      await Bun.sleep(0);
+      expect(cancelLoginFlow("xai", "flow-cancel-write-queue")).toBe(true);
+      releaseStoreMutation();
+      await heldMutation;
+      await Bun.sleep(20);
+
+      expect(getLoginStatus("xai")).toMatchObject({
+        done: true,
+        error: "Login cancelled",
+      });
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      releaseStoreMutation();
+      await heldMutation.catch(() => undefined);
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("cancelled forced Kiro login still settles its external CLI transaction", async () => {
+    const originalLogin = OAUTH_PROVIDERS.kiro!.login;
+    const abort = new AbortController();
+    const settled: boolean[] = [];
+    let saveCalls = 0;
+    const rawCredential = {
+      access: "cancelled-kiro-access",
+      refresh: "cancelled-kiro-refresh",
+      expires: Date.now() + 60_000,
+      accountId: "cancelled-kiro-account",
+      source: "local-cli" as const,
+    };
+    OAUTH_PROVIDERS.kiro!.login = async () => {
+      abort.abort("cancelled");
+      return rawCredential;
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "kiro",
+          { signal: abort.signal } as OAuthController,
+          { forceLogin: true },
+          {
+            saveCredential: async () => {
+              saveCalls += 1;
+            },
+            settleKiroLoginTransaction: (_cred, persisted) => {
+              settled.push(persisted);
+            },
+          },
+        ),
+      ).rejects.toThrow("Login cancelled");
+      expect(saveCalls).toBe(0);
+      expect(settled).toEqual([false]);
+    } finally {
+      OAUTH_PROVIDERS.kiro!.login = originalLogin;
+      clearLoginState("kiro");
+    }
+  });
+
+  test("cancelled forced Kiro login does not roll back a concurrent account before its write", async () => {
+    const originalLogin = OAUTH_PROVIDERS.kiro!.login;
+    const abort = new AbortController();
+    const concurrentCredential = {
+      access: "concurrent-access",
+      refresh: "concurrent-refresh",
+      expires: Date.now() + 60_000,
+      accountId:
+        "arn:aws:codewhisperer:us-east-1:123456789012:profile/concurrent",
+      source: "local-cli" as const,
+    };
+    await oauthStore.saveCredential("kiro", {
+      access: "old-access",
+      refresh: "old-refresh",
+      expires: Date.now() + 60_000,
+      accountId: "arn:aws:codewhisperer:us-east-1:123456789012:profile/old",
+      source: "local-cli" as const,
+    });
+    OAUTH_PROVIDERS.kiro!.login = async () => {
+      await oauthStore.saveCredential("kiro", concurrentCredential);
+      abort.abort("cancelled");
+      return {
+        access: "cancelled-kiro-access",
+        refresh: "cancelled-kiro-refresh",
+        expires: Date.now() + 60_000,
+        accountId: "arn:aws:codewhisperer:us-east-1:123456789012:profile/new",
+        source: "local-cli" as const,
+      };
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "kiro",
+          { signal: abort.signal } as OAuthController,
+          { forceLogin: true },
+          {
+            settleKiroLoginTransaction: () => undefined,
+          },
+        ),
+      ).rejects.toThrow("Login cancelled");
+      const accesses = (oauthStore.getAccountSet("kiro")?.accounts ?? []).map(
+        (account) => account.credential.access,
+      );
+      expect(accesses).toContain("concurrent-access");
+      expect(accesses).not.toContain("cancelled-kiro-access");
+    } finally {
+      OAUTH_PROVIDERS.kiro!.login = originalLogin;
+      clearLoginState("kiro");
+    }
+  });
+
   test("Anthropic token exchange propagates the login abort signal", async () => {
     const originalFetch = globalThis.fetch;
     const abort = new AbortController();
