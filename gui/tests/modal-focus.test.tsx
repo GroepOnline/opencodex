@@ -32,6 +32,10 @@ let opener: HTMLButtonElement;
 let background: HTMLButtonElement;
 let root: Root | undefined;
 
+const noop = () => {
+  // Intentionally inert test callback.
+};
+
 beforeEach(() => {
   descriptors = new Map(
     GLOBALS.map((key) => [
@@ -50,7 +54,7 @@ beforeEach(() => {
           : key === "fetch"
             ? async () => Response.json({})
             : key === "alert"
-              ? () => {}
+              ? noop
               : Reflect.get(win, key);
     Object.defineProperty(globalThis, key, {
       configurable: true,
@@ -208,7 +212,7 @@ test("Modal suspends focus trapping while suspended and resumes focus ownership 
     return (
       <Modal
         aria-label="Suspendable dialog"
-        suspended={suspended}
+        isSuspended={suspended}
         onDismiss={() => {
           dismissed++;
         }}
@@ -245,6 +249,58 @@ test("Modal suspends focus trapping while suspended and resumes focus ownership 
   expect(dismissed).toBe(1);
 });
 
+test("Modal resuming preserves focus inside a controlled popup", async () => {
+  let setSuspendedExternal!: (value: boolean) => void;
+
+  function Harness() {
+    const [suspended, setSuspended] = useState(false);
+    setSuspendedExternal = setSuspended;
+    return (
+      <>
+        <Modal aria-label="Popup controlling dialog" isSuspended={suspended}>
+          <ModalCard>
+            <button
+              type="button"
+              aria-expanded="true"
+              aria-controls="controlled-popup"
+            >
+              Options
+            </button>
+            <button type="button" id="inside-modal">
+              Inside
+            </button>
+          </ModalCard>
+        </Modal>
+        <div id="controlled-popup">
+          <button type="button" id="popup-option">
+            Popup option
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  await mount(<Harness />);
+  const popupOption = host.querySelector<HTMLButtonElement>("#popup-option")!;
+  const trigger = host.querySelector<HTMLButtonElement>(
+    '[aria-controls="controlled-popup"]',
+  )!;
+  expect(document.activeElement).toBe(trigger);
+
+  popupOption.focus();
+  expect(document.activeElement).toBe(popupOption);
+
+  await act(async () => {
+    setSuspendedExternal(true);
+  });
+  expect(document.activeElement).toBe(popupOption);
+
+  await act(async () => {
+    setSuspendedExternal(false);
+  });
+  expect(document.activeElement).toBe(popupOption);
+});
+
 test("ModelsModals v2 help dialog focuses inside, dismisses on Escape, and restores focus", async () => {
   function Harness() {
     const [v2HelpOpen, setV2HelpOpen] = useState(true);
@@ -253,24 +309,24 @@ test("ModelsModals v2 help dialog focuses inside, dismisses on Escape, and resto
         v2HelpOpen={v2HelpOpen}
         setV2HelpOpen={setV2HelpOpen}
         customModalOpen={false}
-        setCustomModalOpen={() => {}}
+        setCustomModalOpen={noop}
         customSaving={false}
         customModalMode="add"
         customModalProvider="openai"
         customError=""
         customFormModelId=""
-        setCustomFormModelId={() => {}}
+        setCustomFormModelId={noop}
         customFormDisplayName=""
-        setCustomFormDisplayName={() => {}}
+        setCustomFormDisplayName={noop}
         customFormShowCustomCtx={false}
-        setCustomFormShowCustomCtx={() => {}}
+        setCustomFormShowCustomCtx={noop}
         customFormContextWindow=""
-        setCustomFormContextWindow={() => {}}
+        setCustomFormContextWindow={noop}
         customFormModalities={["text"]}
-        setCustomFormModalities={() => {}}
+        setCustomFormModalities={noop}
         customFormReasoningEfforts={[]}
-        setCustomFormReasoningEfforts={() => {}}
-        onSaveCustom={() => {}}
+        setCustomFormReasoningEfforts={noop}
+        onSaveCustom={noop}
       />
     );
   }
@@ -296,7 +352,7 @@ test("ModelsModals custom model dialog focuses Model ID input, traps Tab, blocks
     return (
       <ModelsModals
         v2HelpOpen={false}
-        setV2HelpOpen={() => {}}
+        setV2HelpOpen={noop}
         customModalOpen={open}
         setCustomModalOpen={setOpen}
         customSaving={saving}
@@ -306,16 +362,16 @@ test("ModelsModals custom model dialog focuses Model ID input, traps Tab, blocks
         customFormModelId={modelId}
         setCustomFormModelId={setModelId}
         customFormDisplayName=""
-        setCustomFormDisplayName={() => {}}
+        setCustomFormDisplayName={noop}
         customFormShowCustomCtx={false}
-        setCustomFormShowCustomCtx={() => {}}
+        setCustomFormShowCustomCtx={noop}
         customFormContextWindow=""
-        setCustomFormContextWindow={() => {}}
+        setCustomFormContextWindow={noop}
         customFormModalities={["text"]}
-        setCustomFormModalities={() => {}}
+        setCustomFormModalities={noop}
         customFormReasoningEfforts={[]}
-        setCustomFormReasoningEfforts={() => {}}
-        onSaveCustom={() => {}}
+        setCustomFormReasoningEfforts={noop}
+        onSaveCustom={noop}
       />
     );
   }
@@ -358,26 +414,26 @@ test("ModelsModals custom model dialog preserves controlled Select popup focus w
     return (
       <ModelsModals
         v2HelpOpen={false}
-        setV2HelpOpen={() => {}}
+        setV2HelpOpen={noop}
         customModalOpen={true}
-        setCustomModalOpen={() => {}}
+        setCustomModalOpen={noop}
         customSaving={false}
         customModalMode="add"
         customModalProvider="openai"
         customError=""
         customFormModelId="gpt-custom"
-        setCustomFormModelId={() => {}}
+        setCustomFormModelId={noop}
         customFormDisplayName=""
-        setCustomFormDisplayName={() => {}}
+        setCustomFormDisplayName={noop}
         customFormShowCustomCtx={false}
-        setCustomFormShowCustomCtx={() => {}}
+        setCustomFormShowCustomCtx={noop}
         customFormContextWindow={ctx}
         setCustomFormContextWindow={setCtx}
         customFormModalities={["text"]}
-        setCustomFormModalities={() => {}}
+        setCustomFormModalities={noop}
         customFormReasoningEfforts={[]}
-        setCustomFormReasoningEfforts={() => {}}
-        onSaveCustom={() => {}}
+        setCustomFormReasoningEfforts={noop}
+        onSaveCustom={noop}
       />
     );
   }
@@ -436,7 +492,7 @@ test("QuarantineTrashPanel StorageConfirmDialog focuses Cancel, traps Tab, block
         apiBase=""
         locale="en"
         t={t}
-        onDone={() => {}}
+        onDone={noop}
         reloadToken={0}
       />
     );
@@ -511,9 +567,7 @@ test("ArchivedCleanupPanel StorageConfirmDialog focuses Cancel, traps Tab, block
 
   function Harness() {
     const t = useT();
-    return (
-      <ArchivedCleanupPanel apiBase="" locale="en" t={t} onDone={() => {}} />
-    );
+    return <ArchivedCleanupPanel apiBase="" locale="en" t={t} onDone={noop} />;
   }
 
   await mount(<Harness />);

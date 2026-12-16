@@ -308,7 +308,7 @@ export default function AddProviderModal({
       <Modal
         aria-label={t("modal.add")}
         onDismiss={handleClose}
-        suspended={Boolean(oauthTosPending)}
+        isSuspended={Boolean(oauthTosPending)}
         onClick={handleClose}
       >
         <ModalCard onClick={(e) => e.stopPropagation()}>

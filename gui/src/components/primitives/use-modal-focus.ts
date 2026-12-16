@@ -35,6 +35,29 @@ export function getModalFocusable(container: HTMLElement): HTMLElement[] {
   ).filter((element) => element.tabIndex >= 0 && available(element));
 }
 
+function controlledPopups(dialog: HTMLElement, doc: Document): HTMLElement[] {
+  return [...dialog.querySelectorAll('[aria-expanded="true"][aria-controls]')]
+    .flatMap((trigger) =>
+      (trigger.getAttribute("aria-controls") ?? "").split(/\s+/),
+    )
+    .map((id) => doc.getElementById(id))
+    .filter((popup) => popup !== null);
+}
+
+function modalFocusContains(
+  container: HTMLElement,
+  dialog: HTMLElement,
+  element: Element | null,
+): boolean {
+  return (
+    element !== null &&
+    (container.contains(element) ||
+      controlledPopups(dialog, container.ownerDocument).some((popup) =>
+        popup.contains(element),
+      ))
+  );
+}
+
 function focusInitialTarget(
   container: HTMLElement,
   preferred: HTMLElement | null,
@@ -56,11 +79,11 @@ export function useModalFocus(
   containerRef: RefObject<HTMLElement | null>,
   options: {
     onClose?: () => void;
-    suspended?: boolean;
+    isSuspended?: boolean;
     initialFocusRef?: RefObject<HTMLElement | null>;
   } = {},
 ) {
-  const suspended = useEffectEvent(() => options.suspended);
+  const suspended = useEffectEvent(() => options.isSuspended);
   const initialFocus = useEffectEvent(
     () => options.initialFocusRef?.current ?? null,
   );
@@ -69,10 +92,10 @@ export function useModalFocus(
     options.onClose();
     return true;
   });
-  const wasSuspendedRef = useRef(Boolean(options.suspended));
+  const wasSuspendedRef = useRef(Boolean(options.isSuspended));
 
   useEffect(() => {
-    const isSuspended = Boolean(options.suspended);
+    const isSuspended = Boolean(options.isSuspended);
     const wasSuspended = wasSuspendedRef.current;
     wasSuspendedRef.current = isSuspended;
     if (!wasSuspended || isSuspended) return;
@@ -85,9 +108,13 @@ export function useModalFocus(
       container;
     const top = [...doc.querySelectorAll('[aria-modal="true"]')].at(-1);
     if (top && top !== dialog) return;
-    if (doc.activeElement && container.contains(doc.activeElement)) return;
+    if (
+      doc.activeElement &&
+      modalFocusContains(container, dialog, doc.activeElement)
+    )
+      return;
     focusInitialTarget(container, initialFocus());
-  }, [containerRef, options.suspended]);
+  }, [containerRef, options.isSuspended]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -113,17 +140,8 @@ export function useModalFocus(
       const top = [...doc.querySelectorAll('[aria-modal="true"]')].at(-1);
       return !top || top === dialog;
     };
-    const controlledPopups = () =>
-      [...dialog.querySelectorAll('[aria-expanded="true"][aria-controls]')]
-        .flatMap((trigger) =>
-          (trigger.getAttribute("aria-controls") ?? "").split(/\s+/),
-        )
-        .map((id) => doc.getElementById(id))
-        .filter((popup) => popup !== null);
     const contains = (element: Element | null) =>
-      element !== null &&
-      (container.contains(element) ||
-        controlledPopups().some((popup) => popup.contains(element)));
+      modalFocusContains(container, dialog, element);
     const focusInitial = () => focusInitialTarget(container, initialFocus());
     const onFocus = () => {
       if (ownsFocus() && !contains(doc.activeElement)) focusInitial();

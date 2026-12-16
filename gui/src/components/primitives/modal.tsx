@@ -14,16 +14,16 @@ export function Modal({
   "aria-modal": ariaModal = true,
   tabIndex = -1,
   onDismiss,
-  suspended,
+  isSuspended,
   initialFocusRef,
   ...props
 }: ComponentPropsWithoutRef<"div"> & {
   onDismiss?: () => void;
-  suspended?: boolean;
+  isSuspended?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useModalFocus(ref, { onClose: onDismiss, suspended, initialFocusRef });
+  useModalFocus(ref, { onClose: onDismiss, isSuspended, initialFocusRef });
   return (
     <div
       ref={ref}

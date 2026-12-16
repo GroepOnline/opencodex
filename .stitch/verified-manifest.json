@@ -3,26 +3,26 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "d8dfe6e16e3af7658e4c90f74b466704becd5169",
-  "treeSha": "3de7cc92161918783279e72bfbc87def9a524f9b",
+  "headSha": "591c399d53baf11e388515fd27e0fb6f11468325",
+  "treeSha": "3b6de9ddc6e65a01577ce25e03747f5da44b9507",
   "changedFiles": [
     {
       "path": "gui/src/components/AddProviderModal.tsx",
       "status": "modified",
-      "sha256": "9ddb057005a61921cb255f7f0d440f8b9ecbd3ea824f160e2bafa567ca0727dd",
-      "sizeBytes": 13399
+      "sha256": "b25abf40723bad81be16b14bfefd781a22270eb93d0589647df2a683ed5a7ea7",
+      "sizeBytes": 13401
     },
     {
       "path": "gui/src/components/primitives/modal.tsx",
       "status": "modified",
-      "sha256": "e83be8af1979f37c44154a5e8b90110146bec9f18bc80c6542dfab19d05042ad",
-      "sizeBytes": 2226
+      "sha256": "bf6b505112b94e48c89c7962b214e593754f65b3c7001e040a37c8f10d6d7673",
+      "sizeBytes": 2232
     },
     {
       "path": "gui/src/components/primitives/use-modal-focus.ts",
       "status": "modified",
-      "sha256": "3854751539bf70886925676f1084a4ace079e36432d35c4d4ac2c8a9df2068fa",
-      "sizeBytes": 6045
+      "sha256": "5476420bd81970b3da5e5c71bf3b8cd51ee877b767c91d2fcf984ead630db3f2",
+      "sizeBytes": 6359
     },
     {
       "path": "gui/src/components/storage-workspace/archived-cleanup-panel.tsx",
@@ -57,34 +57,21 @@
     {
       "path": "gui/tests/modal-focus.test.tsx",
       "status": "added",
-      "sha256": "038e1a00dae00045d1ec1021d67710b86ecfb5c0397b441dc1592a3170d2a63e",
-      "sizeBytes": 19552
+      "sha256": "1f00211a7491c2adc507ca366ab87b4d77bf41de941e46363bab43f7fe5e6660",
+      "sizeBytes": 20946
     },
     {
       "path": "tests/oauth-tos-warning.test.ts",
       "status": "modified",
-      "sha256": "3aa26ccc6a8cbb82b9a94f5813b78c4f289060d2d2e3dd7f17bf7144538156f0",
-      "sizeBytes": 3505
+      "sha256": "38f9419314ef52367f346f666d25bb333a83170743d190c9e23c1193c3c4c8fc",
+      "sizeBytes": 3507
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
