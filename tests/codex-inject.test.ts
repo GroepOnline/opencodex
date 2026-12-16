@@ -179,6 +179,44 @@ describe("Codex config injection", () => {
     }
   });
 
+  test("CF Access URL-style explicit ports survive backslash delimiters", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      process.env.CF_ACCESS_ALLOWED_HOSTS =
+        "https://ocx.chefgroep.online:443\\edge, https://ocx.chefgroep.online:8443\\edge";
+
+      const wrongPort = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+      const rightPort = buildProviderTableBlock(
+        8443,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+
+      expect(wrongPort).not.toContain("CF-Access-Client-Id");
+      expect(wrongPort).not.toContain("CF-Access-Client-Secret");
+      for (const block of [
+        rightPort,
+        buildProviderTableBlock(443, false, true, "ocx.chefgroep.online"),
+      ]) {
+        expect(block).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+        expect(block).toContain(
+          '"CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
   test("shouldInjectApiAuthHeader follows OPENCODEX_BIND_HOST when config.hostname is unset", () => {
     const previousBindHost = process.env.OPENCODEX_BIND_HOST;
     try {

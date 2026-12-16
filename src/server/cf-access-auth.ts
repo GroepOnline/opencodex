@@ -3,7 +3,7 @@
  */
 
 function explicitUrlPort(value: string): number | null {
-  const match = /^https?:\/\/([^/?#]*)/i.exec(value);
+  const match = /^https?:\/\/([^/?#\\]*)/i.exec(value);
   if (!match) return null;
   let authority = match[1];
   const userinfoEnd = authority.lastIndexOf("@");
