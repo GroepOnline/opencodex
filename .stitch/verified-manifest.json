@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "f272f26c8705fdce613352f8bd6325acd674b64d",
-  "treeSha": "926c9c8d5074ebd514369fb82c11df593a8ef1c7",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "128411ff2c08c2dcc72a739fd4c0855ff5649c57",
+  "treeSha": "1a804b2e972e3740bc94d65dc3ecc164c096c4a9",
   "changedFiles": [
     {
       "path": "src/server/cf-access-auth.ts",
@@ -35,8 +35,80 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "bun x prettier --ignore-unknown --check src/server/cf-access-auth.ts tests/codex-inject.test.ts tests/server-management-auth.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "sh -c cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "sh -c cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-i18n",
+      "command": "sh -c cd gui && bun run lint:i18n",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-page-reachability",
+      "command": "sh -c cd gui && node scripts/check-page-reachability.mjs",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "sh -c cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "targeted-tests",
+      "command": "bun test tests/server-management-auth.test.ts tests/codex-inject.test.ts tests/preflight-receipt.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high",
       "exitCode": 0,
       "skipped": 0
     },
