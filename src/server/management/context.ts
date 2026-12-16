@@ -1,4 +1,5 @@
 import type { OcxConfig } from "../../types";
+import type { ManagementPrincipal } from "../management-auth";
 import type { OidcIdentity } from "../oidc-auth";
 import type { StartupInstallAction } from "../startup-action-control";
 
@@ -23,6 +24,7 @@ export interface ManagementContext {
   config: OcxConfig;
   deps: ManagementApiDeps;
   oidcIdentity?: OidcIdentity | null;
+  principal?: ManagementPrincipal;
   refreshCodexCatalogBestEffort: () => Promise<void>;
   syncClaudeAgentDefsBestEffort: () => Promise<void>;
 }

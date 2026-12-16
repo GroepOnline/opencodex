@@ -32,15 +32,24 @@ import {
   updateOidcSessionTokens,
   type StoredOidcSession,
 } from "./oidc-session-store";
+import {
+  oidcAllowedGroups,
+  readOidcRolePolicy,
+  resolveOidcRoleFromGroups,
+  type ManagementRole,
+  type OidcRolePolicy,
+} from "./management-rbac";
 
 export type OidcIdentity = {
   email: string;
   sub: string;
   groups?: string[];
+  role?: ManagementRole;
 };
 
 export type OidcVerificationResult =
-  | { status: "authenticated"; identity: OidcIdentity }
+  | { status: "authenticated"; identity: OidcIdentity; role: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "unauthenticated" }
   | { status: "upstream_unavailable"; retryAfterSeconds: number };
 
@@ -106,12 +115,14 @@ const FLOW_COOKIE = "ocx_oidc_flow";
 const OIDC_SCOPES = "openid profile email";
 
 type SessionActiveCheckResult =
-  | { status: "active" }
+  | { status: "active"; groups?: string[]; role?: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "revoked" }
   | { status: "transient_error"; retryAfterSeconds?: number };
 
 type RefreshResult =
-  | { status: "refreshed"; session: OidcSessionRecord }
+  | { status: "refreshed"; session: OidcSessionRecord; role: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "revoked" }
   | { status: "transient_error"; retryAfterSeconds?: number };
 
@@ -331,22 +342,15 @@ export function oidcCodeFlowConfigured(): boolean {
   return oidcConfigured() && !!oidcRedirectUri();
 }
 
-export function oidcRequiredGroups(): Set<string> | null {
-  const raw = Bun.env.OIDC_REQUIRED_GROUPS;
-  if (raw === undefined) return null;
-  const groups = raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  return new Set(groups);
+export function oidcRequiredGroups(): Set<string> {
+  return oidcAllowedGroups();
 }
 
 function groupsSatisfyRequirement(
   groups: readonly string[] | undefined,
   required: Set<string> | null,
 ): boolean {
-  if (!required) return true;
-  if (required.size === 0 || !groups?.length) return false;
+  if (!required || required.size === 0 || !groups?.length) return false;
   return groups.some((group) => required.has(group));
 }
 
@@ -360,6 +364,99 @@ function parseGroupsClaim(raw: unknown): string[] | undefined | null {
     return null;
   }
   return [...new Set(raw.map((entry) => entry.trim()))];
+}
+
+function parseGroupsFromPayload(payload: {
+  groups?: unknown;
+  cg_groups?: unknown;
+}): string[] | undefined | null {
+  const standard = parseGroupsClaim(payload.groups);
+  if (standard === null) return null;
+  const cgGroups = parseGroupsClaim(payload.cg_groups);
+  if (cgGroups === null) return null;
+  if (standard === undefined && cgGroups === undefined) return undefined;
+  return [...new Set([...(standard ?? []), ...(cgGroups ?? [])])];
+}
+
+function normalizeResourceUrl(value: string): string {
+  const trimmed = value.trim();
+  try {
+    return new URL(trimmed).toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+function resourceClaimMatches(
+  claim: unknown,
+  expectedResource: string,
+): boolean {
+  const expected = normalizeResourceUrl(expectedResource);
+  if (typeof claim === "string") {
+    return normalizeResourceUrl(claim) === expected;
+  }
+  if (Array.isArray(claim)) {
+    return claim.some(
+      (entry) =>
+        typeof entry === "string" && normalizeResourceUrl(entry) === expected,
+    );
+  }
+  return false;
+}
+
+function oidcExpectedPlane(): string {
+  return Bun.env.OIDC_EXPECTED_PLANE?.trim() || "internal";
+}
+
+function cgPlaneValid(cgPlane: unknown): boolean {
+  if (cgPlane === undefined) return true;
+  if (typeof cgPlane !== "string") return false;
+  return cgPlane.trim() === oidcExpectedPlane();
+}
+
+function jwtResourceValid(
+  payload: OidcJwtPayload,
+  expectedResource: string | null,
+  clientId: string,
+): boolean {
+  if (!cgPlaneValid(payload.cg_plane)) return false;
+  if (!expectedResource) return true;
+  if (
+    payload.resource !== undefined &&
+    !resourceClaimMatches(payload.resource, expectedResource)
+  ) {
+    return false;
+  }
+  if (Array.isArray(payload.aud)) {
+    const hasExtraAud = payload.aud.some((entry) => entry !== clientId);
+    if (hasExtraAud && !resourceClaimMatches(payload.aud, expectedResource)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function accessTokenResourceValid(
+  accessToken: string,
+  expectedResource: string | null,
+): boolean {
+  if (!expectedResource) return true;
+  const parsed = parseOidcJwt(accessToken);
+  if (!parsed) return true;
+  if (!cgPlaneValid(parsed.payload.cg_plane)) return false;
+  if (
+    parsed.payload.aud !== undefined &&
+    !resourceClaimMatches(parsed.payload.aud, expectedResource)
+  ) {
+    return false;
+  }
+  if (
+    parsed.payload.resource !== undefined &&
+    !resourceClaimMatches(parsed.payload.resource, expectedResource)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function readClientSecret(): string | null {
@@ -674,6 +771,7 @@ function identityFromPayload(payload: {
   preferred_username?: unknown;
   sub?: unknown;
   groups?: unknown;
+  cg_groups?: unknown;
 }): OidcIdentity | null {
   const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!sub) return null;
@@ -683,7 +781,7 @@ function identityFromPayload(payload: {
       payload.preferred_username.trim()) ||
     "";
   if (!emailRaw) return null;
-  const groups = parseGroupsClaim(payload.groups);
+  const groups = parseGroupsFromPayload(payload);
   if (groups === null) return null;
   return {
     email: emailRaw.toLowerCase(),
@@ -695,6 +793,8 @@ function identityFromPayload(payload: {
 type OidcJwtHeader = { alg?: string; kid?: string };
 type OidcJwtPayload = {
   aud?: unknown;
+  resource?: unknown;
+  cg_plane?: unknown;
   iss?: string;
   exp?: number;
   iat?: number;
@@ -705,6 +805,7 @@ type OidcJwtPayload = {
   preferred_username?: unknown;
   sub?: unknown;
   groups?: unknown;
+  cg_groups?: unknown;
 };
 
 function parseOidcJwt(token: string): {
@@ -768,6 +869,7 @@ function oidcClaimsMatch(
   }
   if (!issuerEquals(payload.iss, issuer)) return false;
   if (!audMatches(payload.aud, clientId)) return false;
+  if (!jwtResourceValid(payload, oidcResource(), clientId)) return false;
   if (expectedNonce && payload.nonce !== expectedNonce) return false;
   return true;
 }
@@ -836,12 +938,6 @@ async function verifyOidcIdTokenDetailed(
   }
   const identity = identityFromPayload(parsed.payload);
   if (!identity) return { status: "unauthenticated" };
-  if (
-    !options?.isGroupCheckSkipped &&
-    !groupsSatisfyRequirement(identity.groups, oidcRequiredGroups())
-  ) {
-    return { status: "unauthenticated" };
-  }
 
   try {
     const discovery = await loadDiscovery();
@@ -856,9 +952,34 @@ async function verifyOidcIdTokenDetailed(
       parsed.header.kid,
       alg,
     );
-    return ok
-      ? { status: "authenticated", identity }
-      : { status: "unauthenticated" };
+    if (!ok) return { status: "unauthenticated" };
+    if (options?.isGroupCheckSkipped) {
+      const resolved = resolveOidcRoleFromGroups(identity.groups);
+      return {
+        status: "authenticated",
+        identity: resolved ? { ...identity, role: resolved } : identity,
+        role: resolved ?? "viewer",
+      };
+    }
+    const policy = readOidcRolePolicy();
+    if (!policy.configured) {
+      return {
+        status: "forbidden",
+        reason: "OIDC authorization policy is not configured",
+      };
+    }
+    const role = resolveOidcRoleFromGroups(identity.groups, policy);
+    if (
+      !role ||
+      !groupsSatisfyRequirement(identity.groups, oidcAllowedGroups(policy))
+    ) {
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    return {
+      status: "authenticated",
+      identity: { ...identity, role },
+      role,
+    };
   } catch (error) {
     console.warn(
       "OIDC verification failed",
@@ -928,32 +1049,47 @@ function pruneMaps(
   }
 }
 
-async function introspectAccessToken(
-  endpoint: string,
-  clientId: string,
-  secret: string,
-  accessToken: string,
-  expectedSub: string,
-): Promise<SessionActiveCheckResult> {
+async function introspectAccessToken(params: {
+  endpoint: string;
+  clientId: string;
+  secret: string;
+  accessToken: string;
+  expectedSub: string;
+  expectedResource: string | null;
+}): Promise<SessionActiveCheckResult> {
   try {
-    const credentials = Buffer.from(`${clientId}:${secret}`, "utf8").toString(
-      "base64",
-    );
-    const result = (await fetchJson(endpoint, {
+    const credentials = Buffer.from(
+      `${params.clientId}:${params.secret}`,
+      "utf8",
+    ).toString("base64");
+    const result = (await fetchJson(params.endpoint, {
       method: "POST",
       headers: {
         Authorization: `Basic ${credentials}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({
-        token: accessToken,
+        token: params.accessToken,
         token_type_hint: "access_token",
       }),
-    })) as { active?: unknown; sub?: unknown; client_id?: unknown };
+    })) as {
+      active?: unknown;
+      sub?: unknown;
+      client_id?: unknown;
+      aud?: unknown;
+      resource?: unknown;
+    };
+    const resourceOk =
+      !params.expectedResource ||
+      resourceClaimMatches(
+        result.aud ?? result.resource,
+        params.expectedResource,
+      );
     const active =
       result.active === true &&
-      (result.sub === undefined || result.sub === expectedSub) &&
-      (result.client_id === undefined || result.client_id === clientId);
+      resourceOk &&
+      (result.sub === undefined || result.sub === params.expectedSub) &&
+      (result.client_id === undefined || result.client_id === params.clientId);
     return active ? { status: "active" } : { status: "revoked" };
   } catch (error) {
     if (isTransientOidcError(error)) {
@@ -975,31 +1111,49 @@ async function introspectAccessToken(
   }
 }
 
-async function verifyUserinfoSession(
-  endpoint: string,
-  accessToken: string,
-  expectedSub: string,
-  requiredGroups: Set<string> | null,
-): Promise<SessionActiveCheckResult> {
+async function verifyUserinfoSession(params: {
+  endpoint: string;
+  accessToken: string;
+  expectedSub: string;
+  policy: OidcRolePolicy;
+}): Promise<SessionActiveCheckResult> {
+  if (!params.policy.configured) {
+    return {
+      status: "forbidden",
+      reason: "OIDC authorization policy is not configured",
+    };
+  }
   try {
-    const info = (await fetchJson(endpoint, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })) as { sub?: unknown; groups?: unknown; error?: unknown };
+    const info = (await fetchJson(params.endpoint, {
+      headers: { Authorization: `Bearer ${params.accessToken}` },
+    })) as {
+      sub?: unknown;
+      groups?: unknown;
+      cg_groups?: unknown;
+      cg_plane?: unknown;
+      error?: unknown;
+    };
     if (
       !info ||
       typeof info !== "object" ||
       Array.isArray(info) ||
       "error" in info ||
-      info.sub !== expectedSub
+      info.sub !== params.expectedSub ||
+      !cgPlaneValid(info.cg_plane)
     ) {
       return { status: "revoked" };
     }
-    const groups =
-      requiredGroups === null ? undefined : parseGroupsClaim(info.groups);
+    const groups = parseGroupsFromPayload(info);
     if (groups === null) return { status: "revoked" };
-    return groupsSatisfyRequirement(groups, requiredGroups)
-      ? { status: "active" }
-      : { status: "revoked" };
+    const role = resolveOidcRoleFromGroups(groups, params.policy);
+    if (!role) {
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    return {
+      status: "active",
+      ...(groups !== undefined ? { groups } : {}),
+      role,
+    };
   } catch (error) {
     if (isTransientOidcError(error)) {
       return {
@@ -1019,21 +1173,35 @@ function combineParallelActiveChecks(
   if (introspect.status === "revoked" || userinfo.status === "revoked") {
     return { status: "revoked" };
   }
+  if (introspect.status === "forbidden") return introspect;
+  if (userinfo.status === "forbidden") return userinfo;
   if (introspect.status === "transient_error") return introspect;
   if (userinfo.status === "transient_error") return userinfo;
-  return { status: "active" };
+  return {
+    status: "active",
+    ...(userinfo.groups !== undefined ? { groups: userinfo.groups } : {}),
+    ...(userinfo.role !== undefined ? { role: userinfo.role } : {}),
+  };
 }
 
 async function sessionStillActive(
   session: OidcSessionRecord,
 ): Promise<SessionActiveCheckResult> {
-  const requiredGroups = oidcRequiredGroups();
+  const policy = readOidcRolePolicy();
+  if (!policy.configured) {
+    return {
+      status: "forbidden",
+      reason: "OIDC authorization policy is not configured",
+    };
+  }
   if (!session.accessToken) {
-    // Fail closed when OIDC_REQUIRED_GROUPS is enforced: cannot revalidate
-    // central revocation or group membership without an access token.
-    return requiredGroups === null
-      ? { status: "active" }
-      : { status: "revoked" };
+    // Fail closed: cannot revalidate revocation or group/role membership
+    // without an access token.
+    return { status: "revoked" };
+  }
+  const expectedResource = oidcResource();
+  if (!accessTokenResourceValid(session.accessToken, expectedResource)) {
+    return { status: "revoked" };
   }
   let discovery: OidcDiscovery;
   try {
@@ -1050,46 +1218,37 @@ async function sessionStillActive(
   const secret = readClientSecret();
   const clientId = oidcClientId();
   if (discovery.introspection_endpoint && secret && clientId) {
-    if (requiredGroups === null) {
-      return introspectAccessToken(
-        discovery.introspection_endpoint,
-        clientId,
-        secret,
-        session.accessToken,
-        session.identity.sub,
-      );
-    }
-    // Introspection alone does not revalidate OIDC_REQUIRED_GROUPS; require
-    // userinfo revalidation fail-closed when group enforcement is active.
+    // Introspection alone does not revalidate group membership or role demotions;
+    // require userinfo revalidation fail-closed alongside introspection.
     if (!discovery.userinfo_endpoint) return { status: "revoked" };
     const [introspect, userinfo] = await Promise.all([
-      introspectAccessToken(
-        discovery.introspection_endpoint,
+      introspectAccessToken({
+        endpoint: discovery.introspection_endpoint,
         clientId,
         secret,
-        session.accessToken,
-        session.identity.sub,
-      ),
-      verifyUserinfoSession(
-        discovery.userinfo_endpoint,
-        session.accessToken,
-        session.identity.sub,
-        requiredGroups,
-      ),
+        accessToken: session.accessToken,
+        expectedSub: session.identity.sub,
+        expectedResource,
+      }),
+      verifyUserinfoSession({
+        endpoint: discovery.userinfo_endpoint,
+        accessToken: session.accessToken,
+        expectedSub: session.identity.sub,
+        policy,
+      }),
     ]);
     return combineParallelActiveChecks(introspect, userinfo);
   }
   if (discovery.userinfo_endpoint) {
-    return verifyUserinfoSession(
-      discovery.userinfo_endpoint,
-      session.accessToken,
-      session.identity.sub,
-      requiredGroups,
-    );
+    return verifyUserinfoSession({
+      endpoint: discovery.userinfo_endpoint,
+      accessToken: session.accessToken,
+      expectedSub: session.identity.sub,
+      policy,
+    });
   }
-  // Fail closed when OIDC_REQUIRED_GROUPS is enforced and neither revocation
-  // nor userinfo endpoint is advertised by discovery.
-  return requiredGroups === null ? { status: "active" } : { status: "revoked" };
+  // Fail closed when neither introspection nor userinfo endpoint is advertised.
+  return { status: "revoked" };
 }
 
 type TokenExchangeResult = {
@@ -1301,20 +1460,46 @@ async function performSessionRefresh(
       retryAfterSeconds: activeCheck.retryAfterSeconds,
     };
   }
+  if (activeCheck.status === "forbidden") {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: activeCheck.reason };
+  }
   if (activeCheck.status !== "active") {
     deleteOidcSession(token);
     return { status: "revoked" };
   }
 
+  const refreshedGroups = activeCheck.groups ?? updated.identity.groups;
+  const resolvedRole =
+    activeCheck.role ?? resolveOidcRoleFromGroups(refreshedGroups);
+  if (!resolvedRole) {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: "OIDC group membership required" };
+  }
+  const verifiedIdentity: OidcIdentity = {
+    email: updated.identity.email,
+    sub: updated.identity.sub,
+    ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+    role: resolvedRole,
+  };
+  const persisted = updateOidcSessionTokens(
+    token,
+    {
+      identity: verifiedIdentity,
+      lastVerifiedAt: now,
+      transientErrorCount: 0,
+    },
+    now,
+  );
   const key = hashOidcSessionToken(token);
-  const verifiedSession: OidcSessionRecord = {
+  const verifiedSession: OidcSessionRecord = persisted ?? {
     ...updated,
+    identity: verifiedIdentity,
     lastVerifiedAt: now,
     transientErrorCount: 0,
   };
-  touchOidcSessionVerified(token, now);
   cacheSessionValidation(key, verifiedSession, now);
-  return { status: "refreshed", session: verifiedSession };
+  return { status: "refreshed", session: verifiedSession, role: resolvedRole };
 }
 
 function computeRevalidationExpiry(
@@ -1424,8 +1609,37 @@ function validateSessionSingleFlight(
           return result;
         }
         const verifiedAt = currentNow();
-        touchOidcSessionVerified(token, verifiedAt);
-        cacheSessionValidation(key, session, verifiedAt);
+        const refreshedGroups = result.groups ?? session.identity.groups;
+        const refreshedRole =
+          result.role ??
+          resolveOidcRoleFromGroups(refreshedGroups) ??
+          undefined;
+        const updatedIdentity: OidcIdentity = {
+          email: session.identity.email,
+          sub: session.identity.sub,
+          ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+          ...(refreshedRole !== undefined ? { role: refreshedRole } : {}),
+        };
+        const identityChanged =
+          JSON.stringify(updatedIdentity) !== JSON.stringify(session.identity);
+        if (identityChanged) {
+          updateOidcSessionTokens(
+            token,
+            {
+              identity: updatedIdentity,
+              lastVerifiedAt: verifiedAt,
+              transientErrorCount: 0,
+            },
+            verifiedAt,
+          );
+        } else {
+          touchOidcSessionVerified(token, verifiedAt);
+        }
+        cacheSessionValidation(
+          key,
+          { ...session, identity: updatedIdentity },
+          verifiedAt,
+        );
         return result;
       }
       sessionValidationCache.delete(key);
@@ -1489,7 +1703,14 @@ function refreshResultToVerification(
   now: number,
 ): OidcVerificationResult {
   if (refreshed.status === "refreshed" && refreshed.session.expiresAt > now) {
-    return { status: "authenticated", identity: refreshed.session.identity };
+    return {
+      status: "authenticated",
+      identity: { ...refreshed.session.identity, role: refreshed.role },
+      role: refreshed.role,
+    };
+  }
+  if (refreshed.status === "forbidden") {
+    return { status: "forbidden", reason: refreshed.reason };
   }
   if (refreshed.status === "transient_error") {
     return {
@@ -1505,6 +1726,13 @@ async function lookupSession(
   token: string,
   now = currentNow(),
 ): Promise<OidcVerificationResult> {
+  const policy = readOidcRolePolicy();
+  if (!policy.configured) {
+    return {
+      status: "forbidden",
+      reason: "OIDC authorization policy is not configured",
+    };
+  }
   const key = hashOidcSessionToken(token);
   const inFlight = inFlightRefreshes.get(key);
   if (inFlight) {
@@ -1529,7 +1757,20 @@ async function lookupSession(
   }
 
   if (hasFreshRevalidation(key, session, now)) {
-    return { status: "authenticated", identity: session.identity };
+    const cachedRole = resolveOidcRoleFromGroups(
+      session.identity.groups,
+      policy,
+    );
+    if (!cachedRole) {
+      evictSessionValidation(key);
+      deleteOidcSession(token);
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    return {
+      status: "authenticated",
+      identity: { ...session.identity, role: cachedRole },
+      role: cachedRole,
+    };
   }
 
   const activeCheck = await validateSessionSingleFlight(
@@ -1539,7 +1780,24 @@ async function lookupSession(
     now,
   );
   if (activeCheck.status === "active") {
-    return { status: "authenticated", identity: session.identity };
+    const refreshedGroups = activeCheck.groups ?? session.identity.groups;
+    const role =
+      activeCheck.role ?? resolveOidcRoleFromGroups(refreshedGroups, policy);
+    if (!role) {
+      deleteOidcSession(token);
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    const updatedIdentity: OidcIdentity = {
+      email: session.identity.email,
+      sub: session.identity.sub,
+      ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+      role,
+    };
+    return { status: "authenticated", identity: updatedIdentity, role };
+  }
+  if (activeCheck.status === "forbidden") {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: activeCheck.reason };
   }
   if (activeCheck.status === "transient_error") {
     return {
@@ -1563,9 +1821,13 @@ export async function verifyOidcRequestDetailed(
 ): Promise<OidcVerificationResult> {
   if (verifyOverrideForTests) {
     const identity = await verifyOverrideForTests(req);
-    return identity
-      ? { status: "authenticated", identity }
-      : { status: "unauthenticated" };
+    if (!identity) return { status: "unauthenticated" };
+    const role = identity.role ?? "owner";
+    return {
+      status: "authenticated",
+      identity: { ...identity, role },
+      role,
+    };
   }
   if (!oidcConfigured() || !isOidcTrustedHost(requestHostname(req))) {
     return { status: "unauthenticated" };
@@ -2184,18 +2446,50 @@ async function resolveCallbackGroups(
   if (!accessToken || !discovery.userinfo_endpoint) return undefined;
   const info = (await fetchJson(discovery.userinfo_endpoint, {
     headers: { Authorization: `Bearer ${accessToken}` },
-  })) as { sub?: unknown; groups?: unknown; error?: unknown };
+  })) as {
+    sub?: unknown;
+    groups?: unknown;
+    cg_groups?: unknown;
+    cg_plane?: unknown;
+    error?: unknown;
+  };
   if (
     !info ||
     typeof info !== "object" ||
     Array.isArray(info) ||
     "error" in info ||
-    info.sub !== identity.sub
+    info.sub !== identity.sub ||
+    !cgPlaneValid(info.cg_plane)
   ) {
     return undefined;
   }
-  const parsed = parseGroupsClaim(info.groups);
+  const parsed = parseGroupsFromPayload(info);
   return parsed ?? undefined;
+}
+
+async function verifyCallbackAccessTokenResource(params: {
+  accessToken: string | undefined;
+  expectedSub: string;
+  clientId: string;
+  discovery: OidcDiscovery;
+}): Promise<SessionActiveCheckResult> {
+  const expectedResource = oidcResource();
+  if (!expectedResource || !params.accessToken) return { status: "active" };
+  if (!accessTokenResourceValid(params.accessToken, expectedResource)) {
+    return { status: "revoked" };
+  }
+  const secret = readClientSecret();
+  if (params.discovery.introspection_endpoint && secret) {
+    return introspectAccessToken({
+      endpoint: params.discovery.introspection_endpoint,
+      clientId: params.clientId,
+      secret,
+      accessToken: params.accessToken,
+      expectedSub: params.expectedSub,
+      expectedResource,
+    });
+  }
+  return { status: "active" };
 }
 
 export async function handleOidcCallback(req: Request): Promise<Response> {
@@ -2277,37 +2571,60 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
     }
     pending.completionStarted = true;
     const identity = verified.identity;
-    const requiredGroups = oidcRequiredGroups();
-    if (requiredGroups) {
-      let groups: string[] | undefined;
-      try {
-        groups = await resolveCallbackGroups(
-          identity,
-          tokens.accessToken,
-          discovery,
-        );
-      } catch (error) {
-        if (isTransientOidcError(error)) {
-          pending.completionStarted = false;
-          return oidcErrorResponse(
-            req,
-            503,
-            "OIDC group verification is temporarily unavailable",
-            { retryAfterSeconds: error.retryAfterSeconds },
-          );
-        }
-        throw error;
-      }
-      if (!groupsSatisfyRequirement(groups, requiredGroups)) {
-        consumePendingFlow(query.state);
-        return clearFlowErrorResponse(
-          req,
-          403,
-          "OIDC group membership required",
-        );
-      }
-      if (groups !== undefined) identity.groups = groups;
+    const policy = readOidcRolePolicy();
+    if (!policy.configured) {
+      consumePendingFlow(query.state);
+      return clearFlowErrorResponse(
+        req,
+        403,
+        "OIDC authorization policy is not configured",
+      );
     }
+    const resourceCheck = await verifyCallbackAccessTokenResource({
+      accessToken: tokens.accessToken,
+      expectedSub: identity.sub,
+      clientId,
+      discovery,
+    });
+    if (resourceCheck.status === "transient_error") {
+      pending.completionStarted = false;
+      return oidcErrorResponse(
+        req,
+        503,
+        "OIDC token verification is temporarily unavailable",
+        { retryAfterSeconds: resourceCheck.retryAfterSeconds },
+      );
+    }
+    if (resourceCheck.status !== "active") {
+      consumePendingFlow(query.state);
+      return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch");
+    }
+    let groups: string[] | undefined;
+    try {
+      groups = await resolveCallbackGroups(
+        identity,
+        tokens.accessToken,
+        discovery,
+      );
+    } catch (error) {
+      if (isTransientOidcError(error)) {
+        pending.completionStarted = false;
+        return oidcErrorResponse(
+          req,
+          503,
+          "OIDC group verification is temporarily unavailable",
+          { retryAfterSeconds: error.retryAfterSeconds },
+        );
+      }
+      throw error;
+    }
+    const role = resolveOidcRoleFromGroups(groups, policy);
+    if (!role || !groupsSatisfyRequirement(groups, oidcAllowedGroups(policy))) {
+      consumePendingFlow(query.state);
+      return clearFlowErrorResponse(req, 403, "OIDC group membership required");
+    }
+    if (groups !== undefined) identity.groups = groups;
+    identity.role = role;
     consumePendingFlow(query.state);
     return callbackSessionRedirect(req, pending, identity, tokens);
   } catch (error) {

@@ -2,63 +2,93 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "975a03bbfdcb249de2203fc9cbf73e0dc2c2404a",
-  "treeSha": "45e22355907bf197c12fc1dbef01eb340257a03a",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "00f736729296de6acd1b48e5de5eab7ed438a24e",
+  "treeSha": "30739d21f33236ad459ff8910c31c95b2ec81cc7",
   "changedFiles": [
     {
-      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "path": ".env.example",
       "status": "modified",
-      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
-      "sizeBytes": 23233
+      "sha256": "bda11670e48ae4cedb7a8171b9c638c9d7baca11312b51cc3cfc9efea4b2d2e0",
+      "sizeBytes": 2117
     },
     {
-      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
+      "path": "deploy/container/compose.example.yml",
       "status": "modified",
-      "sha256": "617fed295b3774ba8be209223036bda55417374878528929e125388e564fbc34",
-      "sizeBytes": 12224
+      "sha256": "9d3b6a9385b6455ad437573f0afd29e1498ca65c139326a1a0a38d28e605b860",
+      "sizeBytes": 1757
     },
     {
-      "path": "gui/src/i18n/en.ts",
+      "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "d5e875ec5888bedede731e469ec40520eb75f925004e607765f6720414adaf43",
-      "sizeBytes": 119317
+      "sha256": "b76f1591a87571bda2237e4c53cd029b176749b99887709808a32444cdf0278b",
+      "sizeBytes": 81168
     },
     {
-      "path": "gui/src/i18n/nl.ts",
+      "path": "src/server/management-api.ts",
       "status": "modified",
-      "sha256": "7e0fb5a079d51aa41691636ea2792e2cd06dc46ba1b9905bc11991fbd2281d30",
-      "sizeBytes": 54108
+      "sha256": "1864d9732bf847c7da82c341d506732477e24dc3f49fe1466636341020acabdc",
+      "sizeBytes": 10579
     },
     {
-      "path": "gui/src/styles.css",
+      "path": "src/server/management-auth.ts",
       "status": "modified",
-      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
-      "sizeBytes": 109600
+      "sha256": "a5ce3f00b992ede44208a25bdcc0d604b946cc4de7e4914c218b0363c7474427",
+      "sizeBytes": 16871
     },
     {
-      "path": "gui/tests/usage-budgets-panel.test.tsx",
-      "status": "modified",
-      "sha256": "cefa478b1a408c922efb23c35e1ea8e36923c3125886582265b33523d434c796",
-      "sizeBytes": 52216
+      "path": "src/server/management-rbac.ts",
+      "status": "added",
+      "sha256": "f00516a9d45c4ab51e93c0114d7e88af887f23864a59af7af3ad8fd83fee9de0",
+      "sizeBytes": 10690
     },
     {
-      "path": "src/server/management/logs-usage-routes.ts",
+      "path": "src/server/management/context.ts",
       "status": "modified",
-      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
-      "sizeBytes": 24961
+      "sha256": "85aca22ddc004581ee228340fc372a9272fe9ed1de570839329d2bb8fe0e63ee",
+      "sizeBytes": 982
     },
     {
-      "path": "src/usage/budgets.ts",
+      "path": "src/server/management/system-routes.ts",
       "status": "modified",
-      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
-      "sizeBytes": 16787
+      "sha256": "f81021fa00e77ed70363cdd3d49b9ec313c43decb3d6146d90e3564803b13322",
+      "sizeBytes": 5042
     },
     {
-      "path": "tests/usage-budgets.test.ts",
+      "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "fa1e76cd31686425a32ce827de0f959e1cbd33372f76dd8537f9034feb1cfec9",
-      "sizeBytes": 45670
+      "sha256": "2167548146754747a889dc61bab601df9b924b9fe8fb4a9fbdf5f24573c5470c",
+      "sizeBytes": 78631
+    },
+    {
+      "path": "src/server/oidc-session-store.ts",
+      "status": "modified",
+      "sha256": "660c91acfef561d3aef120f1973b3eb68babad0131a081f4d7f312b6e854ec9c",
+      "sizeBytes": 23582
+    },
+    {
+      "path": "src/server/session-identity.ts",
+      "status": "modified",
+      "sha256": "e70514bdd7503185934ad8a5eb8eebe6445ab456cfd718bccc6df0d7a13dc70d",
+      "sizeBytes": 1009
+    },
+    {
+      "path": "tests/management-rbac.test.ts",
+      "status": "added",
+      "sha256": "3675f0ad318a97a6f5689ba2618876cc705f365754801b3ebfbf8fdc505f016a",
+      "sizeBytes": 14920
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "dd147898213af19f293196e688d6d4ee80fc5e69268cc0daa93e0fdd75bb6926",
+      "sizeBytes": 148809
+    },
+    {
+      "path": "tests/session-identity.test.ts",
+      "status": "modified",
+      "sha256": "3c87ec47de4bafcb71a106b2b8886010d5187687aa54bcfe4f61f64a6c223640",
+      "sizeBytes": 1650
     }
   ],
   "proofArtifacts": [
@@ -113,20 +143,26 @@
       "skipped": 0
     },
     {
-      "name": "gui-lint-i18n",
-      "command": "cd gui && bun run lint:i18n",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
       "name": "gui-page-reachability",
-      "command": "cd gui && node scripts/check-page-reachability.mjs",
+      "command": "cd gui && bun run check:reachability",
       "exitCode": 0,
       "skipped": 0
     },
     {
       "name": "gui-build",
       "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
       "exitCode": 0,
       "skipped": 0
     },
@@ -138,7 +174,7 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test tests/usage-budgets.test.ts",
+      "command": "bun test --isolate tests/oidc-auth.test.ts tests/management-rbac.test.ts tests/server-management-auth.test.ts tests/session-identity.test.ts tests/gui-management-session.test.ts tests/management-*.test.ts tests/server-auth.test.ts tests/ratelimit-*.test.ts tests/cors*.test.ts tests/metrics*.test.ts tests/provenance*.test.ts",
       "exitCode": 0,
       "skipped": 0
     },

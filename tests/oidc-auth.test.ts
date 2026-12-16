@@ -64,6 +64,7 @@ const END_SESSION =
   "https://auth.chefgroep.online/application/o/ocx/end-session/";
 const INTROSPECT =
   "https://auth.chefgroep.online/application/o/ocx/introspect/";
+const USERINFO = "https://auth.chefgroep.online/application/o/ocx/userinfo/";
 
 const previousHome = process.env.OPENCODEX_HOME;
 const previousAdmin = process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
@@ -75,7 +76,12 @@ const oidcEnvKeys = [
   "OIDC_REDIRECT_URI",
   "OIDC_ALLOWED_HOSTS",
   "OIDC_RESOURCE",
+  "OIDC_OWNER_GROUPS",
+  "OIDC_OPERATOR_GROUPS",
+  "OIDC_VIEWER_GROUPS",
   "OIDC_REQUIRED_GROUPS",
+  "OIDC_REQUIRED_GROUPS_ROLE",
+  "OIDC_EXPECTED_PLANE",
   "OIDC_SESSION_REVALIDATE_TTL_MS",
   "OIDC_REVALIDATION_TTL_MS",
 ] as const;
@@ -142,6 +148,7 @@ function validPayload(
     exp: Math.floor(Date.now() / 1000) + 300,
     sub: "user-1",
     email: "operator@example.test",
+    groups: ["operator"],
     ...overrides,
   };
 }
@@ -150,6 +157,7 @@ function discoveryDocument(
   includeIntrospection = false,
   tokenAuthMethods: string[] = ["client_secret_basic"],
   signingAlgs: string[] = ["RS256"],
+  includeUserinfo = true,
 ) {
   return {
     issuer: ISSUER,
@@ -159,6 +167,7 @@ function discoveryDocument(
     end_session_endpoint: END_SESSION,
     token_endpoint_auth_methods_supported: tokenAuthMethods,
     id_token_signing_alg_values_supported: signingAlgs,
+    ...(includeUserinfo ? { userinfo_endpoint: USERINFO } : {}),
     ...(includeIntrospection ? { introspection_endpoint: INTROSPECT } : {}),
   };
 }
@@ -209,7 +218,13 @@ function mockOidcNetwork(options?: {
       return Response.json({
         id_token:
           options?.idToken ?? signJwt(validPayload({ nonce: "will-replace" })),
-        ...(options?.accessToken ? { access_token: options.accessToken } : {}),
+        access_token: options?.accessToken ?? "default-access-token",
+      });
+    }
+    if (url === USERINFO) {
+      return Response.json({
+        sub: "user-1",
+        groups: ["operator"],
       });
     }
     if (url === INTROSPECT) {
@@ -244,6 +259,7 @@ function configureOidc(secret = true): void {
   process.env.OIDC_CLIENT_ID = CLIENT_ID;
   process.env.OIDC_REDIRECT_URI = "http://127.0.0.1:10100/oauth/callback";
   process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+  process.env.OIDC_REQUIRED_GROUPS = "owner,operator";
   if (secret) {
     const path = join(secretDir, "oidc-client-secret");
     writeFileSync(path, "test-client-secret\n", { mode: 0o600 });
@@ -310,6 +326,8 @@ describe("OIDC consumer", () => {
     await expect(verifyOidcIdToken(token)).resolves.toEqual({
       email: "operator@example.test",
       sub: "user-1",
+      groups: ["operator"],
+      role: "owner",
     });
     await expect(
       verifyOidcIdToken(signJwt(validPayload({ iss: "https://evil.test/" }))),
@@ -345,6 +363,8 @@ describe("OIDC consumer", () => {
       {
         email: "operator@example.test",
         sub: "user-1",
+        groups: ["operator"],
+        role: "owner",
       },
     );
     await expect(
@@ -515,6 +535,9 @@ describe("OIDC consumer", () => {
           access_token: "access-one",
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -572,7 +595,12 @@ describe("OIDC consumer", () => {
         },
       }),
     );
-    expect(identity).toEqual({ email: "operator@example.test", sub: "user-1" });
+    expect(identity).toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+      groups: ["operator"],
+      role: "owner",
+    });
 
     const replay = await handleOidcCallback(
       new Request(
@@ -744,6 +772,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -833,7 +864,12 @@ describe("OIDC consumer", () => {
           headers: { Host: "127.0.0.1:10100", Cookie: secondPair },
         }),
       ),
-    ).toEqual({ email: "operator@example.test", sub: "user-1" });
+    ).toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+      groups: ["operator"],
+      role: "owner",
+    });
     introspectActive = false;
     expect(
       await verifyOidcRequest(
@@ -870,7 +906,11 @@ describe("OIDC consumer", () => {
         if (url === TOKEN) {
           return Response.json({
             id_token: signJwt(validPayload({ nonce: capturedNonce })),
+            access_token: "access-dash",
           });
+        }
+        if (url === USERINFO) {
+          return Response.json({ sub: "user-1", groups: ["operator"] });
         }
         return new Response("missing", { status: 404 });
       });
@@ -1264,6 +1304,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -1283,7 +1326,12 @@ describe("OIDC consumer", () => {
           headers: { Host: "127.0.0.1:10100", Cookie: pair1 },
         }),
       ),
-    ).toEqual({ email: "operator@example.test", sub: "user-1" });
+    ).toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+      groups: ["operator"],
+      role: "owner",
+    });
 
     failIntrospect = true;
     await expect(
@@ -1339,7 +1387,9 @@ describe("OIDC consumer", () => {
     setOidcFetchForTests(async (input) => {
       const url = String(input);
       if (url.includes(".well-known/openid-configuration")) {
-        return Response.json(discoveryDocument(false));
+        return Response.json(
+          discoveryDocument(false, ["client_secret_basic"], ["RS256"], false),
+        );
       }
       if (url === JWKS) return Response.json({ keys: [jwk] });
       if (url === TOKEN) {
@@ -1397,6 +1447,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -1514,6 +1567,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -1685,7 +1741,7 @@ describe("OIDC consumer", () => {
       state,
       config,
     );
-    expect(deniedGroup?.status).toBe(401);
+    expect(deniedGroup?.status).toBe(403);
     expect(getOidcSession(tok2)).toBeNull();
   });
 
@@ -1822,16 +1878,15 @@ describe("OIDC consumer", () => {
     expect(introspectCalls).toBe(1);
     expect(userinfoCalls).toBe(1);
 
-    // 3. After TTL expires and group is removed, revalidation fails closed with 401 oidc_session_expired and clears GUI session
+    // 3. After TTL expires and group is removed, revalidation fails closed with 403 oidc_forbidden and clears GUI session
     userinfoGroups = ["viewer"];
     fakeNow += 11_000;
     const expiredRes = await requireManagementAuth(makeReq(200), state, config);
-    expect(expiredRes?.status).toBe(401);
+    expect(expiredRes?.status).toBe(403);
     expect(await expiredRes?.json()).toEqual({
-      error: "OIDC session expired",
-      code: "oidc_session_expired",
+      error: "OIDC access denied",
+      code: "oidc_forbidden",
       auth: "oidc",
-      loginUrl: "/oauth/login",
     });
     expect(state.sessions.has(guiSession!.token)).toBe(false);
     expect(introspectCalls).toBe(2);
@@ -1868,6 +1923,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -2085,6 +2143,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -2143,6 +2204,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -2204,6 +2268,7 @@ describe("OIDC consumer", () => {
     expect(authContext.oidcIdentity).toEqual({
       email: "operator@example.test",
       sub: "user-1",
+      role: "owner",
     });
     expect(verifyCalls).toBe(1);
 
@@ -2212,12 +2277,16 @@ describe("OIDC consumer", () => {
       new URL(req.url),
       config,
       {},
-      { oidcIdentity: authContext.oidcIdentity },
+      {
+        oidcIdentity: authContext.oidcIdentity,
+        principal: authContext.principal,
+      },
     );
     expect(res?.status).toBe(200);
     expect(await res?.json()).toEqual({
       email: "operator@example.test",
       source: "oidc",
+      role: "owner",
     });
     expect(verifyCalls).toBe(1);
   });
@@ -2394,6 +2463,7 @@ describe("OIDC consumer", () => {
       expect(await res.json()).toEqual({
         email: "operator@example.test",
         source: "oidc",
+        role: "owner",
       });
       expect(verifyCalls).toBe(1);
     } finally {
@@ -2426,6 +2496,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -2482,6 +2555,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -2491,7 +2567,11 @@ describe("OIDC consumer", () => {
     putOidcSession(
       evictedToken,
       {
-        identity: { email: "evicted@example.test", sub: "user-1" },
+        identity: {
+          email: "evicted@example.test",
+          sub: "user-1",
+          groups: ["operator"],
+        },
         accessToken: "access-evict",
         accessTokenExpiresAt: now + 600_000,
         expiresAt: now + 600_000,
@@ -2790,6 +2870,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -2823,16 +2906,20 @@ describe("OIDC consumer", () => {
     expect(refreshCalls).toBe(1);
   });
 
-  test("malformed userinfo groups do not revoke a session when group enforcement is disabled", async () => {
+  test("malformed userinfo groups fail closed and revoke the session", async () => {
     configureOidc(true);
     process.env.OIDC_REVALIDATION_TTL_MS = "0";
-    const token = "ocx_oidc_malformed_groups_no_enforcement";
+    const token = "ocx_oidc_malformed_groups_fail_closed";
     const baseNow = 1_800_000_000_000;
     setOidcNowForTests(() => baseNow);
     putOidcSession(
       token,
       {
-        identity: { email: "operator@example.test", sub: "user-1" },
+        identity: {
+          email: "operator@example.test",
+          sub: "user-1",
+          groups: ["operator"],
+        },
         accessToken: "access-userinfo-groups",
         expiresAt: baseNow + 120_000,
       },
@@ -2865,7 +2952,8 @@ describe("OIDC consumer", () => {
         },
       }),
     );
-    expect(result.status).toBe("authenticated");
+    expect(result.status).toBe("unauthenticated");
+    expect(getOidcSession(token)).toBeNull();
   });
 
   test("an unvalidated rotated access token does not inherit prior validation freshness", async () => {
@@ -2948,6 +3036,9 @@ describe("OIDC consumer", () => {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
     const second = await verifyOidcRequestDetailed(request());
@@ -3007,6 +3098,9 @@ describe("OIDC consumer", () => {
           sub: "user-1",
           client_id: CLIENT_ID,
         });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
       }
       return new Response("missing", { status: 404 });
     });
@@ -3380,6 +3474,9 @@ try {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -3545,6 +3642,9 @@ try {
           client_id: CLIENT_ID,
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -3615,7 +3715,11 @@ try {
     putOidcSession(
       activeToken,
       {
-        identity: { email: "active@example.test", sub: "active-sub" },
+        identity: {
+          email: "active@example.test",
+          sub: "active-sub",
+          groups: ["operator"],
+        },
         expiresAt: now + 600_000,
         lastVerifiedAt: now,
       },
@@ -3737,6 +3841,9 @@ try {
       if (url === INTROSPECT) {
         return Response.json({ error: "invalid_client" }, { status: 401 });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -3814,6 +3921,9 @@ try {
           headers: { "Retry-After": "7" },
         });
       }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
       return new Response("missing", { status: 404 });
     });
 
@@ -3853,7 +3963,9 @@ try {
       if (url === TOKEN) {
         tokenExchangeCount += 1;
         return Response.json({
-          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          id_token: signJwt(
+            validPayload({ nonce: capturedNonce, groups: undefined }),
+          ),
           access_token: "access-callback-groups",
           refresh_token: "refresh-callback-groups",
           expires_in: 300,
@@ -3938,5 +4050,318 @@ try {
     expect(textRes.status).toBe(400);
     expect(textRes.headers.get("Content-Type")).toContain("text/plain");
     expect(await textRes.text()).toBe("OIDC authorization was denied");
+  });
+
+  test("fails closed when OIDC is enabled without any group or role policy", async () => {
+    configureOidc(true);
+    delete process.env.OIDC_REQUIRED_GROUPS;
+    delete process.env.OIDC_OWNER_GROUPS;
+    delete process.env.OIDC_OPERATOR_GROUPS;
+    delete process.env.OIDC_VIEWER_GROUPS;
+
+    let capturedNonce = "";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "access-no-policy",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["owner"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // 1. Callback fails closed with 403
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=no-policy&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(cb.status).toBe(403);
+    expect(cookiePair(cb, "ocx_oidc")).toBeNull();
+
+    // 2. Bearer ID token verification fails closed with forbidden -> 403
+    const bearerToken = signJwt(validPayload({ groups: ["owner"] }));
+    const detailed = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Authorization: `Bearer ${bearerToken}`,
+        },
+      }),
+    );
+    expect(detailed.status).toBe("forbidden");
+
+    const config = remoteConfig();
+    const state = initializeManagementAuthState(config);
+    const mgmtRes = await requireManagementAuth(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Authorization: `Bearer ${bearerToken}`,
+        },
+      }),
+      state,
+      config,
+    );
+    expect(mgmtRes?.status).toBe(403);
+
+    // 3. Existing persisted session fails closed with forbidden -> 403
+    const now = Date.now();
+    putOidcSession(
+      "ocx_oidc_existing_no_policy",
+      {
+        identity: {
+          email: "owner@example.test",
+          sub: "user-1",
+          groups: ["owner"],
+          role: "owner",
+        },
+        accessToken: "access-existing",
+        expiresAt: now + 60_000,
+        lastVerifiedAt: now,
+      },
+      128,
+      now,
+    );
+    const sessionRes = await requireManagementAuth(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Cookie: "ocx_oidc=ocx_oidc_existing_no_policy",
+        },
+      }),
+      state,
+      config,
+    );
+    expect(sessionRes?.status).toBe(403);
+  });
+
+  test("enforces OIDC_RESOURCE against introspection aud, JWT resource/aud, and cg_plane", async () => {
+    configureOidc(true);
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    let introspectAud: string | undefined = "https://other.chefgroep.online";
+    let capturedNonce = "";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "opaque-access-token",
+        });
+      }
+      if (url === INTROSPECT) {
+        return Response.json({
+          active: true,
+          sub: "user-1",
+          client_id: CLIENT_ID,
+          ...(introspectAud ? { aud: introspectAud } : {}),
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // 1. Callback rejects mismatched introspection aud
+    const s1 = await startLogin("/");
+    capturedNonce = s1.nonce;
+    const mismatchCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=bad-aud&state=${s1.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s1.flow } },
+      ),
+    );
+    expect(mismatchCb.status).toBe(403);
+    expect(cookiePair(mismatchCb, "ocx_oidc")).toBeNull();
+
+    // 2. Callback succeeds when introspection aud matches OIDC_RESOURCE (trailing slash normalized)
+    introspectAud = "https://ocx.chefgroep.online/";
+    const s2 = await startLogin("/");
+    capturedNonce = s2.nonce;
+    const okCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=good-aud&state=${s2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s2.flow } },
+      ),
+    );
+    expect(okCb.status).toBe(302);
+    const sessionPair = cookiePair(okCb, "ocx_oidc") ?? "";
+    expect(sessionPair).toContain("ocx_oidc=");
+
+    // 3. Session revalidation rejects if introspection aud changes to another resource
+    introspectAud = "https://status.chefgroep.online";
+    const revalMismatch = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(revalMismatch.status).toBe("unauthenticated");
+
+    // 4. Bearer JWT rejects mismatched resource claim, mismatched extra aud, and non-internal cg_plane
+    const badResourceJwt = signJwt(
+      validPayload({ resource: "https://other.chefgroep.online" }),
+    );
+    const badExtraAudJwt = signJwt(
+      validPayload({
+        aud: [CLIENT_ID, "https://other.chefgroep.online"],
+        azp: CLIENT_ID,
+      }),
+    );
+    const badPlaneJwt = signJwt(validPayload({ cg_plane: "customer" }));
+    const goodResourceJwt = signJwt(
+      validPayload({
+        aud: [CLIENT_ID, "https://ocx.chefgroep.online"],
+        azp: CLIENT_ID,
+        cg_plane: "internal",
+        cg_groups: ["owner"],
+        groups: undefined,
+      }),
+    );
+
+    await expect(verifyOidcIdToken(badResourceJwt)).resolves.toBeNull();
+    await expect(verifyOidcIdToken(badExtraAudJwt)).resolves.toBeNull();
+    await expect(verifyOidcIdToken(badPlaneJwt)).resolves.toBeNull();
+    const okIdentity = await verifyOidcIdToken(goodResourceJwt);
+    expect(okIdentity).toEqual({
+      email: "operator@example.test",
+      sub: "user-1",
+      groups: ["owner"],
+      role: "owner",
+    });
+  });
+
+  test("refreshes resolved role on active OIDC and GUI sessions when userinfo demotes groups", async () => {
+    configureOidc(true);
+    delete process.env.OIDC_REQUIRED_GROUPS;
+    process.env.OIDC_OWNER_GROUPS = "ocx-owner";
+    process.env.OIDC_OPERATOR_GROUPS = "ocx-operator";
+    process.env.OIDC_VIEWER_GROUPS = "ocx-viewer";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    let currentGroups = ["ocx-owner"];
+    let capturedNonce = "";
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({
+              nonce: capturedNonce,
+              groups: undefined,
+              cg_groups: currentGroups,
+            }),
+          ),
+          access_token: "access-role-demote",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", cg_groups: currentGroups });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=demote&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(cb.status).toBe(302);
+    const sessionPair = cookiePair(cb, "ocx_oidc") ?? "";
+
+    const config = remoteConfig();
+    const state = initializeManagementAuthState(config);
+    const guiSession = await issueGuiSession(
+      new Request("http://0.0.0.0:10100/", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          Cookie: sessionPair,
+        },
+      }),
+      config,
+      state,
+    );
+    expect(guiSession?.role).toBe("owner");
+
+    const makeGuiPost = (path: string) =>
+      new Request(`http://0.0.0.0:10100${path}`, {
+        method: "POST",
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Origin: "https://ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          "x-opencodex-csrf-token": guiSession!.csrfToken,
+          Authorization: `Bearer ${guiSession!.token}`,
+          Cookie: sessionPair,
+        },
+      });
+
+    // Initially owner can call POST /api/stop
+    expect(
+      await requireManagementAuth(makeGuiPost("/api/stop"), state, config),
+    ).toBeNull();
+
+    // Demote user from ocx-owner to ocx-viewer at IdP
+    currentGroups = ["ocx-viewer"];
+
+    // Active GUI session immediately enforces demoted viewer role: POST /api/stop -> 403
+    const demotedStop = await requireManagementAuth(
+      makeGuiPost("/api/stop"),
+      state,
+      config,
+    );
+    expect(demotedStop?.status).toBe(403);
+    const demotedBody = (await demotedStop?.json()) as Record<string, unknown>;
+    expect(demotedBody).toEqual({
+      error: "Insufficient management role",
+      code: "insufficient_role",
+      requiredRole: "owner",
+      role: "viewer",
+    });
+
+    // Viewer can still read GET /api/system/memory
+    const authCtx: ManagementAuthContext = {};
+    const viewerRead = await requireManagementAuth(
+      new Request("http://0.0.0.0:10100/api/system/memory", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          Authorization: `Bearer ${guiSession!.token}`,
+          Cookie: sessionPair,
+        },
+      }),
+      state,
+      config,
+      authCtx,
+    );
+    expect(viewerRead).toBeNull();
+    expect(authCtx.principal?.role).toBe("viewer");
   });
 });

@@ -37,14 +37,29 @@ import {
   type OidcIdentity,
   type OidcVerificationResult,
 } from "./oidc-auth";
+import {
+  requiredManagementRoleForRoute,
+  roleSatisfies,
+  type ManagementRole,
+} from "./management-rbac";
 
 const GUI_SESSION_TTL_MS = 5 * 60_000;
 const GUI_SESSION_LIMIT = 128;
+
+export type ManagementPrincipalSource =
+  "admin-token" | "loopback-gui" | "oidc-gui" | "oidc";
+
+export interface ManagementPrincipal {
+  role: ManagementRole;
+  source: ManagementPrincipalSource;
+  oidcIdentity?: OidcIdentity | null;
+}
 
 interface GuiSessionRecord {
   csrfToken: string;
   origin: string;
   expiresAt: number;
+  role: ManagementRole;
   oidcSubject?: string;
 }
 
@@ -218,6 +233,7 @@ async function resolvePublicDashboardAccess(
   hostname: string,
 ): Promise<{
   accessSession: boolean;
+  role?: ManagementRole;
   oidcSubject?: string;
   isUpstreamUnavailable?: boolean;
   retryAfterSeconds?: number;
@@ -242,6 +258,7 @@ async function resolvePublicDashboardAccess(
     // session token replaces it on later /api/* calls.
     return {
       accessSession: true,
+      role: verification.role,
       ...(oidcBrowserSessionPresent(req)
         ? { oidcSubject: verification.identity.sub }
         : {}),
@@ -289,10 +306,14 @@ export async function issueGuiSession(
     state.sessions.delete(oldest);
   }
   const token = randomSessionSecret("ocx_session_");
+  const role: ManagementRole = loopbackSession
+    ? "owner"
+    : (publicAccess.role ?? "viewer");
   const session: GuiSessionRecord = {
     csrfToken: randomBytes(32).toString("base64url"),
     origin,
     expiresAt: now + GUI_SESSION_TTL_MS,
+    role,
     ...(oidcSubject ? { oidcSubject } : {}),
   };
   state.sessions.set(token, session);
@@ -360,8 +381,64 @@ function oidcUpstreamUnavailableResponse(retryAfterSeconds: number): Response {
   );
 }
 
+function oidcForbiddenResponse(): Response {
+  return Response.json(
+    {
+      error: "OIDC access denied",
+      code: "oidc_forbidden",
+      auth: "oidc",
+    },
+    { status: 403 },
+  );
+}
+
+function managementForbiddenResponse(
+  requiredRole: ManagementRole,
+  actualRole: ManagementRole,
+): Response {
+  return Response.json(
+    {
+      error: "Insufficient management role",
+      code: "insufficient_role",
+      requiredRole,
+      role: actualRole,
+    },
+    { status: 403 },
+  );
+}
+
+function requestPathname(req: Request): string {
+  try {
+    return new URL(req.url).pathname;
+  } catch {
+    return "/";
+  }
+}
+
+function authorizePrincipal(
+  req: Request,
+  principal: ManagementPrincipal,
+  authOut?: ManagementAuthContext,
+): Response | null {
+  const requiredRole = requiredManagementRoleForRoute(
+    req.method,
+    requestPathname(req),
+  );
+  if (!roleSatisfies(principal.role, requiredRole)) {
+    return managementForbiddenResponse(requiredRole, principal.role);
+  }
+  if (authOut) {
+    authOut.principal = principal;
+    if (principal.oidcIdentity !== undefined) {
+      authOut.oidcIdentity = principal.oidcIdentity;
+    }
+  }
+  return null;
+}
+
 export interface ManagementAuthContext {
   oidcIdentity?: OidcIdentity | null;
+  principal?: ManagementPrincipal;
 }
 
 export async function requireManagementAuth(
@@ -382,7 +459,13 @@ export async function requireManagementAuth(
       .get("authorization")
       ?.replace(/^Bearer\s+/i, "")
       .trim();
-  if (actual && equalSecret(actual, state.token)) return null;
+  if (actual && equalSecret(actual, state.token)) {
+    return authorizePrincipal(
+      req,
+      { role: "owner", source: "admin-token" },
+      authOut,
+    );
+  }
   let reusableOidcVerification: OidcVerificationResult | undefined;
   if (actual && config) {
     removeExpiredSessions(state);
@@ -397,6 +480,10 @@ export async function requireManagementAuth(
             verification.retryAfterSeconds,
           );
         }
+        if (verification.status === "forbidden") {
+          state.sessions.delete(actual);
+          return oidcForbiddenResponse();
+        }
         if (
           verification.status !== "authenticated" ||
           verification.identity.sub !== session.oidcSubject
@@ -404,6 +491,7 @@ export async function requireManagementAuth(
           state.sessions.delete(actual);
           return oidcSessionExpiredResponse();
         }
+        session.role = verification.role;
         verifiedOidc = verification.identity;
       }
       const requestOrigin = managementRequestOrigin(req, config);
@@ -422,10 +510,17 @@ export async function requireManagementAuth(
             !!csrf &&
             equalSecret(csrf, session.csrfToken)))
       ) {
-        if (authOut && verifiedOidc !== undefined) {
-          authOut.oidcIdentity = verifiedOidc;
-        }
-        return null;
+        return authorizePrincipal(
+          req,
+          {
+            role: session.role,
+            source: session.oidcSubject ? "oidc-gui" : "loopback-gui",
+            ...(verifiedOidc !== undefined
+              ? { oidcIdentity: verifiedOidc }
+              : {}),
+          },
+          authOut,
+        );
       }
     }
   }
@@ -445,8 +540,18 @@ export async function requireManagementAuth(
       const verification =
         reusableOidcVerification ?? (await verifyOidcRequestDetailed(req));
       if (verification.status === "authenticated") {
-        if (authOut) authOut.oidcIdentity = verification.identity;
-        return null;
+        return authorizePrincipal(
+          req,
+          {
+            role: verification.role,
+            source: "oidc",
+            oidcIdentity: verification.identity,
+          },
+          authOut,
+        );
+      }
+      if (verification.status === "forbidden") {
+        return oidcForbiddenResponse();
       }
       if (verification.status === "upstream_unavailable") {
         return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
