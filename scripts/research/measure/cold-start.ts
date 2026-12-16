@@ -123,7 +123,7 @@ async function measureStartup(): Promise<{ startupMs: number; rssBytes: number |
   } finally {
     child.kill();
     if (servedPid !== null && servedPid !== child.pid) {
-      try { process.kill(servedPid); } catch {}
+      try { process.kill(servedPid); } catch { /* already exited */ }
     }
     await Promise.race([child.exited, sleep(2000)]);
     if (child.exitCode === null) child.kill("SIGKILL");

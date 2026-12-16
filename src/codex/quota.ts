@@ -213,7 +213,6 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
   const secondaryResetRaw = headers.get("x-codex-secondary-reset-at");
   const tertiaryResetRaw = headers.get("x-codex-tertiary-reset-at");
   const primaryWindowMinutes = headers.get("x-codex-primary-window-minutes");
-  const secondaryWindowMinutes = headers.get("x-codex-secondary-window-minutes");
 
   const quota: Omit<StoredAccountQuota, "updatedAt"> = {};
   const primaryPercent = normalizeUsagePercent(primaryRaw);

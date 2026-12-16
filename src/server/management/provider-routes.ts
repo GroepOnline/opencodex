@@ -1,43 +1,15 @@
-import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import type { CatalogModel } from "../../codex/catalog";
+import { fetchProviderModels } from "../../codex/catalog";
 import {
-  catalogModelSlug,
-  fetchProviderModels,
-  invalidateCodexModelsCache,
-  nativeModelRows,
-  uniqueCatalogModelsForPublicList,
-} from "../../codex/catalog";
-import {
-  DEFAULT_SUBAGENT_MODELS,
-  codexAutoStartEnabled,
   hasOwnProvider,
   isValidProviderName,
-  multiAgentGuidanceEnabled,
-  providerBaseUrlConfigError,
-  providerHeadersConfigError,
-  saveConfigPreservingClaudeCode,
 } from "../../config";
-import {
-  clearLoginState,
-  getLoginStatus,
-  isPublicOAuthProvider,
-  listOAuthProviders,
-  startLoginFlow,
-  submitManualLoginCode,
-  upsertOAuthProvider,
-} from "../../oauth";
-import { removeCredential } from "../../oauth/store";
 import { providerDestinationResolvedError } from "../../lib/destination-policy";
 import {
   ProviderOutboundPolicyError,
   providerOutboundGet,
   providerRedirectError,
 } from "../../lib/provider-outbound";
-import {
-  enrichProviderFromCatalog,
-  listKeyLoginProviders,
-} from "../../oauth/key-providers";
+import { enrichProviderFromCatalog } from "../../oauth/key-providers";
 import { deriveProviderPresets } from "../../providers/derive";
 import {
   providerFallbackError,
@@ -50,7 +22,6 @@ import {
   readBoundedDiscoveryJson,
   resolveProviderModelDiscovery,
 } from "../../providers/model-discovery";
-import { routedSlug, slugEquals } from "../../providers/slug-codec";
 import {
   clearProviderQuotaCache,
   fetchProviderQuotaReport,
@@ -81,74 +52,22 @@ import {
   setGlobalContextCapValue,
   setProviderContextCap,
 } from "../../providers/context-cap";
-import { resolveCodexHomeDir } from "../../codex/home";
-import { readUsageEntries } from "../../usage/log";
-import { getUsageDebugLogEntries } from "../../usage/debug";
-import {
-  parseRange,
-  parseUsageSurface,
-  summarizeUsage,
-} from "../../usage/summary";
 import { stripCodexRuntimeProviderFields } from "../../codex/auth-context";
 import { classifyProviderCredentialSource } from "../../providers/credential-source";
-import { getProviderRegistryEntry } from "../../providers/registry";
-import { getDebugLogEntries } from "../../lib/debug-log-buffer";
-import { getInjectionDebugLogEntries } from "../../lib/injection-debug-log";
+import type { OcxProviderConfig } from "../../types";
 import {
-  clearDebugSettings,
-  clearDebugSetting,
-  getDebugSettings,
-  setDebugSettings,
-  type DebugFlag,
-} from "../../lib/debug-settings";
-import type {
-  OcxClaudeCodeConfig,
-  OcxConfig,
-  OcxCustomModel,
-  OcxProviderConfig,
-} from "../../types";
-import { drainAndShutdown } from "../lifecycle";
-import {
-  filterRequestLogs,
-  getRequestLogEntries,
-  type RequestLogEntry,
-} from "../request-log";
-import {
-  estimateComboCost,
-  estimateRequestCost,
-  normalizeCostTokens,
-  tokensPerSecond,
-} from "../../usage/cost";
-import type { PersistedUsageAttempt } from "../../usage/log";
-import {
-  isAllowedRequestOrigin,
   jsonResponse,
   providerManagementConfigError,
   publicProviderBaseUrl,
-  safeConfigDTO,
 } from "../auth-cors";
 import {
   readJsonBodyCapped,
   RequestBodyTooLargeError,
 } from "../../lib/request-body";
-import { applySystemEnvToggle } from "../system-env";
 
 import {
   isPlainRecord,
-  parseDebugLogQuery,
-  tokPerSecondResult,
-  unavailableCostReason,
-  costResult,
-  requestLogDto,
   stripRegistryOnlyStaticHeaders,
-  fetchAllModels,
-} from "./shared";
-import type {
-  MetricUnavailableReason,
-  TokPerSecondResult,
-  CostEstimateReason,
-  CostResult,
-  MetricSource,
 } from "./shared";
 import type { ManagementContext } from "./context";
 
@@ -183,7 +102,6 @@ export async function handleProviderRoutes(
     config,
     deps,
     refreshCodexCatalogBestEffort,
-    syncClaudeAgentDefsBestEffort,
   } = ctx;
 
   if (url.pathname === "/api/availability" && req.method === "GET") {

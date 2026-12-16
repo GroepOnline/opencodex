@@ -8,7 +8,7 @@ import {
   reorderChainTargets,
   type ProviderLatencyHistory,
 } from "../router-auto";
-import type { OcxComboTarget, OcxConfig } from "../types";
+import type { OcxConfig } from "../types";
 
 /**
  * A hop chain for this Responses turn: user combo or provider fallback list.

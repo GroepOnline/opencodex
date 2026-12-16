@@ -1,4 +1,3 @@
-import type { Server } from "bun";
 import {
   bridgeToResponsesSSE,
   buildResponseJSON,
@@ -10,18 +9,9 @@ import {
   relayUnreadPassthroughUpstreamError,
 } from "./passthrough-error";
 import { describeUpstreamConnectFailure } from "./upstream-error";
-import { multiAgentGuidanceEnabled, resolveEnvValue } from "../../config";
+import { multiAgentGuidanceEnabled } from "../../config";
 import { parseRequest } from "../../responses/parser";
-import {
-  buildCompactV1Output,
-  COMPACT_PROMPT,
-  decodeCompactionSummary,
-  extractCompactUserMessages,
-} from "../../responses/compaction";
-import {
-  FORWARD_HEADERS,
-  sanitizeReasoningInputContent,
-} from "../../adapters/openai-responses";
+import { COMPACT_PROMPT } from "../../responses/compaction";
 import type { AdapterRequest } from "../../adapters/base";
 import { sanitizeCloudflareBlockPayload } from "../../adapters/upstream-http-error";
 import {
@@ -126,7 +116,6 @@ import {
 } from "../../adapters/run-turn-queue";
 import {
   CodexAccountCooldownError,
-  cooldownErrorResponse,
   CodexAuthContextError,
   CodexDirectAuthenticationError,
   CodexPoolAuthenticationError,
@@ -174,10 +163,7 @@ import {
   supportsNativeRemoteCompactionV2,
 } from "../../providers/openai-tiers";
 import { slugsEquivalent } from "../../providers/slug-codec";
-import {
-  applyOpenAiVirtualModel,
-  resolveOpenAiCompactModel,
-} from "../../providers/openai-virtual-models";
+import { applyOpenAiVirtualModel } from "../../providers/openai-virtual-models";
 import { isUsageDebugEnabled } from "../../usage/debug";
 import {
   readJsonRequestBody,
@@ -191,7 +177,6 @@ import {
 } from "../adapter-resolve";
 import { shouldAttemptImageTierRetry } from "../image-retry";
 import { resolveProviderTransport } from "../../providers/xai-transport";
-import type { WsData } from "../ws-bridge";
 import {
   registerTurn,
   trackStreamLifetime,
@@ -258,10 +243,6 @@ import {
   composeSsePayloadRewrites,
   relaySseWithPayloadRewrite,
 } from "../sse-payload-rewrite";
-import type {
-  EffectiveSubagentRoster,
-  SpawnAgentSurface,
-} from "../../codex/catalog";
 
 import {
   buildToolBridgeMaps,
@@ -271,7 +252,6 @@ import {
 } from "./collaboration";
 import {
   hasUnreadableEncryptedAgentTask,
-  looksLikeBackendCiphertext,
   sanitizeEncryptedContentInPlace,
 } from "./encrypted-payload";
 import {

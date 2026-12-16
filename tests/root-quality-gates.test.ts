@@ -1,0 +1,158 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  evaluateCoverageThreshold,
+  parseLcovSummary,
+  readCoverageRatchet,
+} from "../scripts/coverage-threshold";
+import { filterRootLintFiles } from "../scripts/pre-commit";
+
+const repoRoot = resolve(import.meta.dirname, "..");
+
+function readJson<T>(relativePath: string): T {
+  return JSON.parse(readFileSync(join(repoRoot, relativePath), "utf8")) as T;
+}
+
+function readText(relativePath: string): string {
+  return readFileSync(join(repoRoot, relativePath), "utf8");
+}
+
+function majorVersion(spec: string | undefined): string {
+  const match = String(spec ?? "").match(/(\d+)/);
+  return match ? match[1]! : "";
+}
+
+describe("root quality gates contract", () => {
+  test("root package.json aligns ESLint 10 toolchain majors with gui/package.json", () => {
+    const rootPkg = readJson<{
+      devDependencies: Record<string, string>;
+      scripts: Record<string, string>;
+    }>("package.json");
+    const guiPkg = readJson<{
+      devDependencies: Record<string, string>;
+      scripts: Record<string, string>;
+    }>("gui/package.json");
+
+    for (const dep of [
+      "eslint",
+      "@eslint/js",
+      "typescript-eslint",
+      "globals",
+    ]) {
+      expect(rootPkg.devDependencies[dep]).toBeDefined();
+      expect(majorVersion(rootPkg.devDependencies[dep])).toBe(
+        majorVersion(guiPkg.devDependencies[dep]),
+      );
+    }
+
+    expect(rootPkg.scripts["lint:root"]).toBe("eslint .");
+    expect(rootPkg.scripts["lint:gui"]).toBe("cd gui && bun run lint");
+    expect(rootPkg.scripts.lint).toBe("bun run lint:root && bun run lint:gui");
+    expect(rootPkg.scripts.typecheck).toBe(
+      "bun x tsc --noEmit && bun x tsc -p tsconfig.check.json --noEmit",
+    );
+    expect(rootPkg.scripts.prepush).toContain("bun run typecheck");
+    expect(rootPkg.scripts.prepush).toContain("bun run lint:root");
+    expect(rootPkg.scripts.prepush).toContain("bun run lint:gui");
+    expect(guiPkg.scripts["test:coverage"]).toContain("--coverage");
+  });
+
+  test("tsconfig.json preserves package emit settings while tsconfig.check.json covers root dirs strictly", () => {
+    const emitConfig = readJson<{
+      compilerOptions: Record<string, unknown>;
+      include: string[];
+    }>("tsconfig.json");
+    expect(emitConfig.compilerOptions.strict).toBe(true);
+    expect(emitConfig.compilerOptions.rootDir).toBe("src");
+    expect(emitConfig.compilerOptions.declaration).toBe(true);
+    expect(emitConfig.include).toEqual(["src"]);
+
+    const checkConfig = readJson<{
+      compilerOptions: Record<string, unknown>;
+      include: string[];
+    }>("tsconfig.check.json");
+    expect(checkConfig.compilerOptions.noEmit).toBe(true);
+    expect(checkConfig.compilerOptions.strict).toBe(true);
+    expect(checkConfig.compilerOptions.allowJs).toBe(true);
+    expect(checkConfig.compilerOptions.checkJs).toBe(true);
+    expect(checkConfig.include).toEqual(["src", "scripts", "tests", "bin"]);
+  });
+
+  test("gui tsconfigs declare explicit strict: true and gui eslint restores linted files", () => {
+    const appTsconfig = readText("gui/tsconfig.app.json");
+    const nodeTsconfig = readText("gui/tsconfig.node.json");
+    expect(appTsconfig).toContain('"strict": true');
+    expect(nodeTsconfig).toContain('"strict": true');
+
+    const guiEslint = readText("gui/eslint.config.js");
+    for (const removedIgnore of [
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "src/api.ts",
+      "src/format*.ts",
+      "src/icons.tsx",
+      "src/provider-icons.ts",
+    ]) {
+      expect(guiEslint).not.toContain(removedIgnore);
+    }
+  });
+
+  test("bunfig.toml and gui/bunfig.toml declare coverageRatchet and threshold evaluation fails below floor", () => {
+    const rootRatchet = readCoverageRatchet(join(repoRoot, "bunfig.toml"), {});
+    const guiRatchet = readCoverageRatchet(
+      join(repoRoot, "gui/bunfig.toml"),
+      {},
+    );
+    expect(rootRatchet.lines).toBeGreaterThan(0);
+    expect(rootRatchet.functions).toBeGreaterThan(0);
+    expect(guiRatchet.lines).toBeGreaterThan(0);
+    expect(guiRatchet.functions).toBeGreaterThan(0);
+
+    const sampleLcov = [
+      "SF:src/example.ts",
+      "FNF:10",
+      "FNH:8",
+      "LF:100",
+      "LH:86",
+      "end_of_record",
+    ].join("\n");
+    const summary = parseLcovSummary(sampleLcov);
+    expect(summary.linePct).toBeCloseTo(86, 2);
+    expect(summary.functionPct).toBeCloseTo(80, 2);
+
+    expect(
+      evaluateCoverageThreshold(summary, { lines: 85, functions: 80 }).isOk,
+    ).toBe(true);
+    const failed = evaluateCoverageThreshold(summary, {
+      lines: 90,
+      functions: 85,
+    });
+    expect(failed.isOk).toBe(false);
+    expect(failed.errors.length).toBe(2);
+  });
+
+  test("pre-commit filters only staged root JS/TS files and verify-gate runs root-lint", () => {
+    expect(
+      filterRootLintFiles([
+        "src/index.ts",
+        "scripts/pre-commit.ts",
+        "tests/root-quality-gates.test.ts",
+        "bin/ocx.mjs",
+        "gui/src/App.tsx",
+        "docs-site/src/index.ts",
+        "dist/index.js",
+        "README.md",
+        "package.json",
+      ]),
+    ).toEqual([
+      "src/index.ts",
+      "scripts/pre-commit.ts",
+      "tests/root-quality-gates.test.ts",
+      "bin/ocx.mjs",
+    ]);
+
+    const verifyGate = readText("scripts/verify-gate.sh");
+    expect(verifyGate).toContain('run_step "root-lint" bun run lint:root');
+  });
+});

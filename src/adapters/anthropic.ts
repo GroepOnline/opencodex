@@ -6,7 +6,6 @@ import type {
   AdapterEvent,
   OcxAssistantMessage,
   OcxContentPart,
-  OcxMessage,
   OcxParsedRequest,
   OcxProviderConfig,
   OcxTextContent,

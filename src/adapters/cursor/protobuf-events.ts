@@ -235,10 +235,6 @@ function mcpCursorWireName(toolCall: ToolCall | undefined): string | undefined {
   return mcpWireNameFromArgs(mcpArgsFromToolCall(toolCall));
 }
 
-function decodeMcpArgs(args: McpArgs | undefined): string {
-  return JSON.stringify(decodeCursorArgsMap(args?.args));
-}
-
 /** Resolve an advertised client-tool wire name, including shell_command/exec_command aliases (#399). */
 function resolveAdvertisedClientToolName(
   state: CursorProtobufEventState,

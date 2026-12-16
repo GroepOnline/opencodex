@@ -225,7 +225,7 @@ function readDesktopRegistryJson(path: string, signature: string, maxBytes: numb
     if (length !== Number(stat.size) || desktopRegistryFileSignature(path, maxBytes) !== signature) {
       throw new Error("Desktop registry source changed");
     }
-    return JSON.parse(buffer.subarray(0, length).toString("utf8").replace(/^﻿/, "")) as unknown;
+    return JSON.parse(buffer.subarray(0, length).toString("utf8").replace(/^\uFEFF/, "")) as unknown;
   } finally {
     closeSync(fd);
   }

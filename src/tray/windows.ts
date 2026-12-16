@@ -120,7 +120,7 @@ function runRegistry(args: string[]): string {
 }
 
 function safePath(value: string): string {
-  if (/[\u0000-\u001f\"]/.test(value)) {
+  if (/[\u0000-\u001f"]/.test(value)) {
     throw new Error("Windows tray paths cannot contain quotes or control characters.");
   }
   return value;
@@ -147,7 +147,7 @@ export function windowsTrayProcessArgs(entry: WindowsTrayEntry, mode: "Run" | "S
 
 function quoteRunValue(value: string): string {
   safePath(value);
-  return `\"${value}\"`;
+  return `"${value}"`;
 }
 
 /** Command persisted under HKCU Run. Every value is an owned absolute package/home path. */

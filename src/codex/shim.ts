@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { delimiter, dirname, extname, join, posix } from "node:path";
+import { delimiter, extname, join, posix } from "node:path";
 import {
   closeSync,
   existsSync,

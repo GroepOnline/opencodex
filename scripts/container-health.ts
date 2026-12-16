@@ -35,3 +35,5 @@ try {
 } finally {
   clearTimeout(timer);
 }
+
+export {};

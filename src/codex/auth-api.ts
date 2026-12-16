@@ -49,13 +49,11 @@ import {
   markAccountNeedsReauth,
 } from "./account-runtime-state";
 import {
-  clearAccountQuota,
   getAccountQuota,
   isCodexQuotaExhausted,
   listAccountQuotas,
   parseUsageQuota,
   setAccountQuotaFromParsed,
-  updateAccountQuota,
   type StoredAccountQuota,
   type WhamUsageResponse,
 } from "./quota";

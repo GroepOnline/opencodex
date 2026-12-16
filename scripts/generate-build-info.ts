@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,15 +32,6 @@ function gitRelease(version: string): string | null {
 
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string };
 const version = typeof pkg.version === "string" ? pkg.version : "0.0.0";
-
-let previous: { gui_version?: string | null } = {};
-if (existsSync(outPath)) {
-  try {
-    previous = JSON.parse(readFileSync(outPath, "utf8")) as typeof previous;
-  } catch {
-    /* regenerate from scratch */
-  }
-}
 
 const payload = {
   git_sha: gitSha(),

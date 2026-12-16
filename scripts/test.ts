@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { checkLcovCoverageThreshold } from "./coverage-threshold";
 
 export interface IsolatedTestEnvironment {
   root: string;
@@ -211,7 +212,31 @@ if (import.meta.main) {
     // live-checkout git probe) were load-ordering flukes, not deterministic failures, and the
     // retry keeps one wedge from failing an otherwise-green 6600-test run.
     const suiteArgs = buildTestSuiteArgs(requestedTests, isolated.env);
-    const exitCode = await runTestSuite(suiteArgs, isolated.env);
+    let exitCode = await runTestSuite(suiteArgs, isolated.env);
+    if (
+      exitCode === 0 &&
+      isolated.env.OCX_TEST_COVERAGE === "1" &&
+      requestedTests.length === 0
+    ) {
+      const repoRoot = resolve(import.meta.dirname, "..");
+      const coverageResult = checkLcovCoverageThreshold(
+        join(repoRoot, "coverage/lcov.info"),
+        join(repoRoot, "bunfig.toml"),
+        isolated.env,
+      );
+      if (!coverageResult.isOk) {
+        console.error("[test] coverage ratchet FAILED:");
+        for (const err of coverageResult.errors) {
+          console.error(`  - ${err}`);
+        }
+        exitCode = 1;
+      } else {
+        const { summary, ratchet } = coverageResult;
+        console.log(
+          `[test] coverage ratchet PASSED (lines ${summary.linePct.toFixed(2)}% >= ${ratchet.lines.toFixed(2)}%, functions ${summary.functionPct.toFixed(2)}% >= ${ratchet.functions.toFixed(2)}%)`,
+        );
+      }
+    }
     const elapsedMs = Date.now() - startedAt;
     const elapsedSeconds = Math.round(elapsedMs / 1000);
     if (requestedTests.length === 0 && elapsedMs > 600_000) {

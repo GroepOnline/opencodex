@@ -52,6 +52,7 @@ export class CursorTransportDisabledError extends Error {
 
 export function createDisabledCursorTransport(): CursorTransport {
   return {
+    // eslint-disable-next-line require-yield
     async *run() {
       throw new CursorTransportDisabledError();
     },

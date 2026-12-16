@@ -297,6 +297,7 @@ async function withCodexRefreshFileLock<T>(lockKey: string, fn: () => Promise<T>
     try {
       unlinkSync(path);
     } catch (err) {
+      // eslint-disable-next-line no-unsafe-finally
       if (errCode(err) !== "ENOENT") throw err;
     }
   }

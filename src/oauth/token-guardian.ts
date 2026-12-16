@@ -175,7 +175,7 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
             });
             backoff.delete(key);
             result.warmed.push(key);
-          } catch (err) {
+          } catch {
             recordFailure(key, nowMs, opts.backoffBaseSeconds, opts.backoffMaxSeconds, false);
             result.failed.push(key);
           }

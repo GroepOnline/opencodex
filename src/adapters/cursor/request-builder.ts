@@ -4,10 +4,9 @@ import type {
   OcxContentPart,
   OcxMessage,
   OcxParsedRequest,
-  OcxToolCall,
   OcxToolResultMessage,
 } from "../../types";
-import { isAllowedToolChoice, namespacedToolName, toolChoiceAliases, type OcxTool, type OcxToolChoice } from "../../types";
+import { isAllowedToolChoice, namespacedToolName, type OcxTool, type OcxToolChoice } from "../../types";
 import type { CursorRequestMessage, CursorRunRequest } from "./types";
 import { cursorWireModelSelection, type CursorRoutingLevel } from "./discovery";
 import { cursorEffortSuffix } from "./effort-map";

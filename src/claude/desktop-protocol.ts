@@ -288,6 +288,7 @@ function atomicWrite(path: string, text: string, previous: string | null): void 
     else renameSync(temp, path);
   } finally {
     try { unlinkSync(temp); } catch (error) {
+      // eslint-disable-next-line no-unsafe-finally
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
   }

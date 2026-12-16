@@ -1,6 +1,5 @@
 import { readCodexTokens } from "./auth-collision";
 import { decodeJwtPayload } from "../oauth/chatgpt";
-import { MAIN_CODEX_ACCOUNT_ID } from "./account-id";
 
 export { MAIN_CODEX_ACCOUNT_ID } from "./account-id";
 

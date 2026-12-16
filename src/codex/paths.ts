@@ -56,7 +56,7 @@ export function readRootTomlString(content: string, key: string): string | null 
   const firstTable = lines.findIndex(l => /^\s*\[/.test(l));
   const rootLines = firstTable === -1 ? lines : lines.slice(0, firstTable);
   for (const line of rootLines) {
-    const m = line.match(new RegExp(`^\\s*${key}\\s*=\\s*(\"(?:\\\\.|[^\"])*\"|'[^']*')`));
+    const m = line.match(new RegExp(`^\\s*${key}\\s*=\\s*("(?:\\\\.|[^"])*"|'[^']*')`));
     if (m) return parseTomlString(m[1]);
   }
   return null;

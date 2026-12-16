@@ -117,6 +117,7 @@ export function createServerSentry(loadSdk: () => SentrySdk) {
 }
 
 // Bun's synchronous require keeps startServer synchronous and avoids loading Sentry without a DSN.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const telemetry = createServerSentry(() => require("@sentry/bun"));
 export const initServerSentry = telemetry.init;
 export const captureServerFailure = telemetry.capture;

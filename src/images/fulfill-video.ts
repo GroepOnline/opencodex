@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
-import type { VideoBridgePlan, VideoCallResult } from "./types";
-import { submitVideoJob, pollVideoJob } from "./xai-video-client";
-import { downloadVideoToArtifact, createVideoBudget, type VideoBudget } from "./artifacts";
+import type { VideoCallResult } from "./types";
+import { pollVideoJob } from "./xai-video-client";
+import { createVideoBudget, type VideoBudget } from "./artifacts";
 
 /** Parsed arguments from the model's video_gen tool call. */
 export interface ParsedVideoArgs {

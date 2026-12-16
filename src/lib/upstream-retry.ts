@@ -57,7 +57,6 @@ export async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<
   if (ms <= 0) return;
   if (signal?.aborted) throw abortError(signal);
   await new Promise<void>((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout>;
     const cleanup = () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
@@ -66,7 +65,7 @@ export async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<
       cleanup();
       reject(abortError(signal));
     };
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       cleanup();
       resolve();
     }, ms);

@@ -9,7 +9,6 @@ export interface CursorModelInfo {
 
 export const CURSOR_DEFAULT_CONTEXT_WINDOW = 128_000;
 
-const CURSOR_REASONING_EFFORTS = ["low", "medium", "high"] as const;
 const CURSOR_DEFAULT_INPUT_MODALITIES = ["text", "image"] as const;
 const CONTEXT_1M = 1_000_000;
 const CONTEXT_GEMINI = 1_048_576;

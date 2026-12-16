@@ -119,7 +119,7 @@ test("tag wrapper delegates only to the pinned producer with read and OIDC permi
   assert.ok(wrapper.includes("workflow_dispatch:"));
   assert.ok(wrapper.includes("startsWith(github.ref, 'refs/tags/v')"));
   assert.ok(wrapper.includes("github.repository == '" + repository + "'"));
-  const permissions = wrapper.match(/^permissions:\n((?:  [^\n]+\n)+)/m);
+  const permissions = wrapper.match(/^permissions:\n((?: {2}[^\n]+\n)+)/m);
   assert.ok(permissions);
   assert.equal(permissions[1], "  contents: read\n  id-token: write\n");
   assert.ok(wrapper.includes("expected-sha:"));

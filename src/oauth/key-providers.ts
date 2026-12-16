@@ -9,7 +9,7 @@ import { resolveProviderModelDiscoveryUrl } from "../providers/model-discovery";
  * few expose only an Anthropic-compatible endpoint and set `adapter: "anthropic"` (default
  * `x-api-key`, optional bearer via `apiKeyTransport`).
  */
-export interface KeyLoginProvider extends DerivedKeyLoginProvider {}
+export type KeyLoginProvider = DerivedKeyLoginProvider;
 
 export const KEY_LOGIN_PROVIDERS: Record<string, KeyLoginProvider> = deriveKeyLoginMap();
 

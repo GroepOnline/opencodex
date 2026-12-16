@@ -9,9 +9,7 @@ import {
   finalizeTurnEvents,
   mapCursorProtobufServerMessage,
   mapSyntheticMcpExecToToolEvents,
-  reportableContextTokens,
   resolvedTurnUsage,
-  usageFromContextTokens,
 } from "./protobuf-events";
 import {
   AgentClientMessageSchema,

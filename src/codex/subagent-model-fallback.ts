@@ -145,7 +145,7 @@ export function isNativeModelQuotaExhausted(
   model: string,
   config: OcxConfig,
   accountId?: string | null,
-  now = Date.now(),
+  _now = Date.now(),
 ): boolean {
   const route = tryRouteFallbackModel(config, model);
   if (!route || !isPoolCodexRoute(route)) return false;

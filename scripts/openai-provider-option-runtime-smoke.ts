@@ -477,9 +477,11 @@ if (Bun.argv.includes("--check-live-key")) {
     const liveAfterFinally = listenerIdentity10100();
     rmSync(root, { recursive: true, force: true });
     if (JSON.stringify(hashesBefore) !== JSON.stringify(hashesAfterFinally)) {
+      // eslint-disable-next-line no-unsafe-finally
       throw new Error("real user state changed during runtime-smoke teardown");
     }
     if (JSON.stringify(liveBefore) !== JSON.stringify(liveAfterFinally)) {
+      // eslint-disable-next-line no-unsafe-finally
       throw new Error("live 127.0.0.1:10100 listener identity changed during runtime-smoke teardown");
     }
   }

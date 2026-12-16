@@ -221,7 +221,7 @@ export function rotateKeyOn429(
   // rotated provider.apiKey — cooling the live key would punish an innocent replacement and can
   // exhaust a 2-key pool from a single bad key. CAS semantics: callers pass the key they used.
   const failedKey = attemptedKey ?? provider.apiKey;
-  const { currentEntry, persistedHardCap } = applyFailedKeyCooldown(
+  const { currentEntry } = applyFailedKeyCooldown(
     config,
     providerName,
     pool,
@@ -278,7 +278,7 @@ export function coolAttemptedKey(
   if (!provider || !hasKeyPoolFailover(provider)) return false;
   const pool = provider.apiKeyPool!;
   const now = options.now ?? Date.now();
-  const { persistedHardCap } = applyFailedKeyCooldown(
+  applyFailedKeyCooldown(
     config,
     providerName,
     pool,

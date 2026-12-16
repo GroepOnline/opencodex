@@ -616,6 +616,7 @@ test("successful discovery clears every prior failure reason", async () => {
   globalThis.fetch = (async () => Response.json({ data: [] })) as typeof fetch;
 
   for (const { status: _status, ...failure } of failures) {
+    void _status;
     markProviderDiscoveryFailed(provider, failure);
     await gatherRoutedModels({
       modelCacheTtlMs: 0,

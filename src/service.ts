@@ -1073,13 +1073,9 @@ export async function finalizeWindowsSchedulerServiceRegistration(
       error instanceof WindowsElevationError &&
       error.reason === "terminated"
     ) {
-      try {
-        await reconcileUnknownElevatedOutcome(OCX_ELEVATED_PROTOCOL_FAILED);
-      } catch (reconcileError) {
-        // Prefer the reconciliation detail (partial install / cleanup guidance) over the
-        // generic signal message so callers can block retries when a task remains.
-        throw reconcileError;
-      }
+      // Let any reconciliation error propagate instead of the generic signal message
+      // so callers can block retries when a partial task remains.
+      await reconcileUnknownElevatedOutcome(OCX_ELEVATED_PROTOCOL_FAILED);
     }
     throw error;
   }
@@ -1344,7 +1340,7 @@ export function buildWindowsLauncherVbs(
 }
 
 export function buildWindowsTaskXml(
-  script = windowsServiceScriptPath(),
+  _script = windowsServiceScriptPath(),
   launcher = windowsLauncherVbsPath(),
 ): string {
   const escapedWscript = taskXmlString(windowsWscript());

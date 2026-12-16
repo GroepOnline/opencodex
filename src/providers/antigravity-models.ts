@@ -6,19 +6,6 @@
 // receive the wire id (for example "Gemini 3.1 Pro (High)" => gemini-pro-agent), while the
 // picker exposes collapsed base models with reasoning-effort routing.
 
-// ── Wire IDs (what CCA :fetchAvailableModels returns) ──
-const ANTIGRAVITY_WIRE_MODELS = [
-  "gemini-3.6-flash-low",
-  "gemini-3.6-flash-medium",
-  "gemini-3.6-flash-high",
-  "gemini-3.1-pro-low",
-  "gemini-pro-agent",
-  "gemini-3.1-flash-image",
-  "claude-sonnet-4-6",
-  "claude-opus-4-6-thinking",
-  "gpt-oss-120b-medium",
-];
-
 // ── Effort ladders per collapsed base model ──
 // Gemini models: effort → wire model suffix (official agy UI pattern).
 // Claude Opus: effort → thinkingConfig.thinkingLevel (CLIProxyAPI proven pattern).

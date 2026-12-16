@@ -44,6 +44,7 @@ function currentPackageVersion() {
   }
 }
 
+/** @param {string} currentVersion */
 function updateTag(currentVersion) {
   // Allowlist the tag: the value is argv-controlled and (on Windows) flows into a
   // shell-joined spawnSync — never forward arbitrary strings.
@@ -53,6 +54,7 @@ function updateTag(currentVersion) {
   return String(currentVersion).includes("-preview.") ? "preview" : "latest";
 }
 
+/** @param {string} raw */
 function expandUserPath(raw) {
   // Mirror src/config.ts expandUserPath — the Bun proxy expands `~`, so this launcher's
   // pid/state gates must resolve the same directory or they silently check the wrong path.
@@ -119,6 +121,10 @@ function trayInstallState() {
   return { installed: true, running };
 }
 
+/**
+ * @param {string} launcher
+ * @param {string} action
+ */
 function runTrayLifecycle(launcher, action) {
   return spawnSync(process.execPath, [launcher, "tray", action], {
     stdio: "inherit",
@@ -315,6 +321,7 @@ function bunBinDir() {
 // cleanly distinguishes the stub from a real binary on every platform.
 const REAL_BUN_MIN_BYTES = 1_000_000;
 
+/** @param {string} bunDir */
 function findBunBinary(bunDir) {
   // The npm `bun` package ships the binary as bin/bun.exe on every platform;
   // probe bin/bun too for forward compatibility.
@@ -325,6 +332,10 @@ function findBunBinary(bunDir) {
   return null;
 }
 
+/**
+ * @param {string} msg
+ * @returns {never}
+ */
 function fail(msg) {
   console.error(
     `opencodex: ${msg}\n` +
@@ -408,7 +419,9 @@ const child = spawn(bun, [cliPath, ...process.argv.slice(2)], {
 });
 
 // Windows has no real POSIX signals (no SIGHUP); forwarding is best-effort there.
+/** @type {NodeJS.Signals[]} */
 const FORWARDED = process.platform === "win32" ? ["SIGINT", "SIGTERM"] : ["SIGINT", "SIGTERM", "SIGHUP"];
+/** @type {Array<[NodeJS.Signals, () => void]>} */
 const handlers = FORWARDED.map(sig => {
   const handler = () => {
     try {

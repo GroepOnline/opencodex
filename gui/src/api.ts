@@ -384,7 +384,7 @@ export function installApiAuthFetch(): void {
   loadInjectedSession();
   const originalFetch = window.fetch.bind(window);
   rawFetch = originalFetch;
-  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (!needsApiAuth(input)) return originalFetch(input, init);
 
     const token = readToken();
@@ -455,7 +455,7 @@ export function installApiAuthFetch(): void {
       setOidcSessionExpired(false);
     }
     return retry;
-  };
+  }) as typeof window.fetch;
 }
 
 /** Test-only: allow a fresh `installApiAuthFetch()` in the same module instance. */

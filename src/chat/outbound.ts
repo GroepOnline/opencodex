@@ -414,6 +414,7 @@ export function responsesSseToChatCompletionsSse(
       // Shared spec-shaped SSE decoder: handles CRLF framing, arbitrary chunk boundaries,
       // multi-line data, and a terminal event without a trailing blank line (Sol audit
       // blocker 3 — the hand-rolled "\n\n" splitter misreported those as truncation).
+      // eslint-disable-next-line prefer-const
       sseIterator = decodeServerSentEvents(upstream, { signal: upstreamAbort.signal });
       const step = async () => {
         if (stepping || cancelled) return;
