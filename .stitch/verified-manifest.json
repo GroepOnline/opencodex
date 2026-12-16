@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "133db1921cc33a7fb01af248788478406c1659df",
-  "treeSha": "936ab181cf69b8b30689503f562363f17c8301c6",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "8e71133af0354b636ba669860e0bb87e2ef3e71d",
+  "treeSha": "07baec6b14c8376039d4d50b52f7e5b983f538d3",
   "changedFiles": [
     {
       "path": "gui/src/app/contrast.ts",
@@ -27,14 +27,14 @@
     {
       "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "77dc22ead59dcf11240f6f2e0ad212343058ad7e8a340c52e762ff17ba9d2506",
-      "sizeBytes": 119445
+      "sha256": "5fe43948ecfc5320522ad9ffbab7cf7da9c4c8c2d3fad47142799f021aa4d0f7",
+      "sizeBytes": 119525
     },
     {
       "path": "gui/src/i18n/nl.ts",
       "status": "modified",
-      "sha256": "2a62ddc7f77b13ebc748e69f5b5d6ebb897098e1187966ea7852776b14b5a622",
-      "sizeBytes": 54238
+      "sha256": "9a146e64b8d1953766ff076632489b96432b9ad7caf1f31cdc03d0b35900cd12",
+      "sizeBytes": 54333
     },
     {
       "path": "gui/src/main.tsx",
@@ -67,11 +67,24 @@
       "sizeBytes": 13901
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
