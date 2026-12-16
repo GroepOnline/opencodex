@@ -2,63 +2,33 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "975a03bbfdcb249de2203fc9cbf73e0dc2c2404a",
-  "treeSha": "45e22355907bf197c12fc1dbef01eb340257a03a",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
+  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
   "changedFiles": [
     {
-      "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
+      "path": "src/codex/inject.ts",
       "status": "modified",
-      "sha256": "5b7104307f75b651f9c8fddbcf7b6a0f103a6156cb7843541b7df40bc2a7e6cc",
-      "sizeBytes": 23233
+      "sha256": "79c9c8b5fffc5a42aac547bf9d097c872dc4f29c410cbfb4c1612d84e40411bc",
+      "sizeBytes": 44392
     },
     {
-      "path": "gui/src/features/usage/hooks/useBudgetData.ts",
+      "path": "src/server/cf-access-auth.ts",
       "status": "modified",
-      "sha256": "617fed295b3774ba8be209223036bda55417374878528929e125388e564fbc34",
-      "sizeBytes": 12224
+      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
+      "sizeBytes": 2655
     },
     {
-      "path": "gui/src/i18n/en.ts",
+      "path": "tests/codex-inject.test.ts",
       "status": "modified",
-      "sha256": "d5e875ec5888bedede731e469ec40520eb75f925004e607765f6720414adaf43",
-      "sizeBytes": 119317
+      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
+      "sizeBytes": 27210
     },
     {
-      "path": "gui/src/i18n/nl.ts",
+      "path": "tests/server-management-auth.test.ts",
       "status": "modified",
-      "sha256": "7e0fb5a079d51aa41691636ea2792e2cd06dc46ba1b9905bc11991fbd2281d30",
-      "sizeBytes": 54108
-    },
-    {
-      "path": "gui/src/styles.css",
-      "status": "modified",
-      "sha256": "055ac0ad2a7874b98124a54d02d46cdd884fdb314297a2d1df3e423e96070274",
-      "sizeBytes": 109600
-    },
-    {
-      "path": "gui/tests/usage-budgets-panel.test.tsx",
-      "status": "modified",
-      "sha256": "cefa478b1a408c922efb23c35e1ea8e36923c3125886582265b33523d434c796",
-      "sizeBytes": 52216
-    },
-    {
-      "path": "src/server/management/logs-usage-routes.ts",
-      "status": "modified",
-      "sha256": "c03c4d66f6a2a5311930f60ea58586c416ad5d6f7f7948421f935277dc5f32cb",
-      "sizeBytes": 24961
-    },
-    {
-      "path": "src/usage/budgets.ts",
-      "status": "modified",
-      "sha256": "38183e79a81e7e1c07e7cdc5186c525315e281ffad2e9baa8d09c3dff9c694a3",
-      "sizeBytes": 16787
-    },
-    {
-      "path": "tests/usage-budgets.test.ts",
-      "status": "modified",
-      "sha256": "fa1e76cd31686425a32ce827de0f959e1cbd33372f76dd8537f9034feb1cfec9",
-      "sizeBytes": 45670
+      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
+      "sizeBytes": 20631
     }
   ],
   "proofArtifacts": [
@@ -71,80 +41,14 @@
   ],
   "checks": [
     {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "format-check",
-      "command": "prettier --check changed files",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-design-tokens",
-      "command": "cd gui && bun run lint:design-tokens",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-i18n",
-      "command": "cd gui && bun run lint:i18n",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-page-reachability",
-      "command": "cd gui && node scripts/check-page-reachability.mjs",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-build",
-      "command": "cd gui && bun run build",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "doctor-gui-if-changed",
-      "command": "bun run doctor:gui:if-changed",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "targeted-tests",
-      "command": "bun test tests/usage-budgets.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high",
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
