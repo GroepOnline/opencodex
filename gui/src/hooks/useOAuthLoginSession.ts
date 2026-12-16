@@ -130,18 +130,25 @@ export function useOAuthLoginSession({
     };
   }, [apiBase]);
 
-  const clearSessionState = useCallback((provider: string) => {
-    setBusyProvider((current) => (current === provider ? null : current));
-    setSession((current) => (current?.provider === provider ? null : current));
-    if (sessionProviderRef.current === provider) {
-      sessionProviderRef.current = null;
-      manualCodeRef.current = "";
-      manualCodeBusyRef.current = false;
-      setManualCode("");
-      setManualCodeBusy(false);
-      setManualCodeFeedback(null);
-    }
-  }, []);
+  const clearSessionState = useCallback(
+    (provider: string, options?: { keepBusy?: boolean }) => {
+      if (!options?.keepBusy) {
+        setBusyProvider((current) => (current === provider ? null : current));
+      }
+      setSession((current) =>
+        current?.provider === provider ? null : current,
+      );
+      if (sessionProviderRef.current === provider) {
+        sessionProviderRef.current = null;
+        manualCodeRef.current = "";
+        manualCodeBusyRef.current = false;
+        setManualCode("");
+        setManualCodeBusy(false);
+        setManualCodeFeedback(null);
+      }
+    },
+    [],
+  );
 
   const cancelLogin = useCallback(
     async (provider?: string, options?: CancelOAuthLoginOptions) => {
@@ -156,7 +163,7 @@ export function useOAuthLoginSession({
         activeRef.current = null;
       }
       if (aliveRef.current) {
-        clearSessionState(target);
+        clearSessionState(target, { keepBusy: true });
       }
       await postCancelLogin(apiBase, target, flowId);
       if (!aliveRef.current) return;

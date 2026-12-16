@@ -111,6 +111,21 @@ export function useProvidersOAuth({
               );
               return;
             }
+          } else if (!addAccount) {
+            const active = s.accounts?.find(
+              (account) =>
+                account.id === s.activeAccountId || account.active === true,
+            );
+            if (active?.needsReauth) {
+              notify(
+                t("prov.loginError", {
+                  provider: oauthLabel(provider),
+                  error: t("prov.reauthIdentityMismatch"),
+                }),
+                false,
+              );
+              return;
+            }
           }
           notify(
             t("prov.loginOk", {

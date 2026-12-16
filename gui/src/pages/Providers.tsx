@@ -287,7 +287,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
     bumpModelsRefresh,
   });
 
-  const busy = openaiBusy ? "openai" : oauthBusyProvider;
+  const busy = oauthBusyProvider;
 
   const {
     removeProvider,
@@ -352,7 +352,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
 
   const onAccountLogin = async (provider: string) => {
     if (provider === "openai") {
-      if (busy === "openai") return;
+      if (openaiBusy) return;
       const configured = config.providers.openai;
       const state = openAiAccountProviderState(configured);
       if (state === "invalid") {

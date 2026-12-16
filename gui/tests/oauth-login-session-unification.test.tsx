@@ -741,6 +741,25 @@ test("useProvidersOAuth preserves multi-account add, reauth identity checks, and
     });
     expect(notifications[2]?.ok).toBe(true);
     expect(configRefreshes).toBe(2);
+
+    // 4. Ordinary sign-in fails closed when the resulting active account still needs reauth
+    statusPayload = {
+      loggedIn: true,
+      done: true,
+      activeAccountId: "acct-1",
+      accounts: [
+        { id: "acct-1", active: true, needsReauth: true },
+        { id: "acct-2", active: false, needsReauth: false },
+      ],
+    };
+    await act(async () => {
+      await hookApi!.loginOAuth("anthropic");
+    });
+    expect(notifications[3]?.ok).toBe(false);
+    expect(notifications[3]?.msg).toContain(
+      "Signed-in account did not match the selected account",
+    );
+    expect(configRefreshes).toBe(2);
   } finally {
     timeoutSpy.mockRestore();
   }
@@ -1197,6 +1216,7 @@ test("useOAuthLoginSession suppresses stale onCancelled after same-provider rest
     cancelPromise = sessionApi!.cancelLogin("kiro");
   });
   await flush(10);
+  expect(sessionApi!.busyProvider).toBe("kiro");
   act(() => {
     void sessionApi!.startLogin({ provider: "kiro" });
   });
