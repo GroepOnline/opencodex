@@ -112,6 +112,148 @@ describe("Codex config injection", () => {
     }
   });
 
+  test("CF Access trusted host entries accept URL-style and trailing-dot host spelling", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      process.env.CF_ACCESS_ALLOWED_HOSTS =
+        "https://ocx.chefgroep.online/, fallback.chefgroep.online.";
+      const block = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+      const fallbackBlock = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "fallback.chefgroep.online",
+      );
+
+      for (const value of [block, fallbackBlock]) {
+        expect(value).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
+  test("CF Access URL-style entries with an explicit port only trust that port", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      process.env.CF_ACCESS_ALLOWED_HOSTS =
+        "https://ocx.chefgroep.online:443, https://ocx.chefgroep.online:8443";
+
+      const wrongPort = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+      const rightPort = buildProviderTableBlock(
+        8443,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+
+      expect(wrongPort).not.toContain("CF-Access-Client-Id");
+      expect(wrongPort).not.toContain("CF-Access-Client-Secret");
+      for (const block of [
+        rightPort,
+        buildProviderTableBlock(443, false, true, "ocx.chefgroep.online"),
+      ]) {
+        expect(block).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+        expect(block).toContain(
+          '"CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
+  test("CF Access URL-style explicit ports survive backslash delimiters", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      process.env.CF_ACCESS_ALLOWED_HOSTS =
+        "https://ocx.chefgroep.online:443\\edge, https://ocx.chefgroep.online:8443\\edge";
+
+      const wrongPort = buildProviderTableBlock(
+        10100,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+      const rightPort = buildProviderTableBlock(
+        8443,
+        false,
+        true,
+        "ocx.chefgroep.online",
+      );
+
+      expect(wrongPort).not.toContain("CF-Access-Client-Id");
+      expect(wrongPort).not.toContain("CF-Access-Client-Secret");
+      for (const block of [
+        rightPort,
+        buildProviderTableBlock(443, false, true, "ocx.chefgroep.online"),
+      ]) {
+        expect(block).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+        expect(block).toContain(
+          '"CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
+  test("CF Access URL-style explicit ports survive WHATWG whitespace stripping", () => {
+    const previous = process.env.CF_ACCESS_ALLOWED_HOSTS;
+    try {
+      for (const allowedHost of [
+        "https://ocx.chefgroep.online:8\t443/edge",
+        "https://ocx.chefgroep.online:8443\n\\edge",
+        "https://ocx.chefgroep.online:8443\x1b",
+        "\x01https://ocx.chefgroep.online:8443/edge",
+      ]) {
+        process.env.CF_ACCESS_ALLOWED_HOSTS = allowedHost;
+        const wrongPort = buildProviderTableBlock(
+          10100,
+          false,
+          true,
+          "ocx.chefgroep.online",
+        );
+        const rightPort = buildProviderTableBlock(
+          8443,
+          false,
+          true,
+          "ocx.chefgroep.online",
+        );
+        expect(wrongPort).not.toContain("CF-Access-Client-Id");
+        expect(wrongPort).not.toContain("CF-Access-Client-Secret");
+        expect(rightPort).toContain(
+          '"CF-Access-Client-Id" = "CF_ACCESS_CLIENT_ID"',
+        );
+        expect(rightPort).toContain(
+          '"CF-Access-Client-Secret" = "CF_ACCESS_CLIENT_SECRET"',
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_ACCESS_ALLOWED_HOSTS;
+      else process.env.CF_ACCESS_ALLOWED_HOSTS = previous;
+    }
+  });
+
   test("shouldInjectApiAuthHeader follows OPENCODEX_BIND_HOST when config.hostname is unset", () => {
     const previousBindHost = process.env.OPENCODEX_BIND_HOST;
     try {
@@ -297,9 +439,11 @@ describe("Codex config injection", () => {
   });
 
   test("treats an unmarked root openai_base_url as an external ownership boundary", () => {
-    expect(hasUserOwnedRootOpenaiBaseUrl(
-      'openai_base_url = "https://my-own-gateway.example/v1"\n',
-    )).toBe(true);
+    expect(
+      hasUserOwnedRootOpenaiBaseUrl(
+        'openai_base_url = "https://my-own-gateway.example/v1"\n',
+      ),
+    ).toBe(true);
 
     const managed = setRootOpenaiBaseUrl(
       'model = "gpt-6.1-sol"\n',
@@ -321,9 +465,12 @@ describe("Codex config injection", () => {
     const dir = mkdtempSync(join(tmpdir(), "ocx-native-coverage-"));
     const catalogPath = join(dir, "opencodex-catalog.json");
     try {
-      writeFileSync(catalogPath, JSON.stringify({
-        models: [{ slug: "gpt-5.6-sol", context_window: 372000 }],
-      }));
+      writeFileSync(
+        catalogPath,
+        JSON.stringify({
+          models: [{ slug: "gpt-5.6-sol", context_window: 372000 }],
+        }),
+      );
 
       const config = [
         'model = "gpt-6.1-sol"',
@@ -332,15 +479,22 @@ describe("Codex config injection", () => {
       ].join("\n");
       expect(chooseCatalogPathForInjection(config, catalogPath)).toBeNull();
 
-      writeFileSync(catalogPath, JSON.stringify({
-        models: [{
-          slug: "gpt-6.1-sol",
-          context_window: 400000,
-          supports_search_tool: true,
-          tool_mode: "code_mode_only",
-        }],
-      }));
-      expect(chooseCatalogPathForInjection(config, catalogPath)).toBe(catalogPath);
+      writeFileSync(
+        catalogPath,
+        JSON.stringify({
+          models: [
+            {
+              slug: "gpt-6.1-sol",
+              context_window: 400000,
+              supports_search_tool: true,
+              tool_mode: "code_mode_only",
+            },
+          ],
+        }),
+      );
+      expect(chooseCatalogPathForInjection(config, catalogPath)).toBe(
+        catalogPath,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -352,7 +506,10 @@ describe("Codex config injection", () => {
     try {
       writeFileSync(catalogPath, JSON.stringify({ models: [] }));
       expect(
-        chooseCatalogPathForInjection('model = "glm-5.2-fast-preview"\n', catalogPath),
+        chooseCatalogPathForInjection(
+          'model = "glm-5.2-fast-preview"\n',
+          catalogPath,
+        ),
       ).toBe(catalogPath);
     } finally {
       rmSync(dir, { recursive: true, force: true });
