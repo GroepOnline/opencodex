@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
-  "headSha": "c44ee95f2f8ddab79b496c240d8c5d74c28865b7",
-  "treeSha": "88175d658cf0f9516aef95748279ee30334447c9",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "99b259655e5e7606704df5569034f27f908ae976",
+  "treeSha": "bdce5fcbacc6e4aaa3b91ba2d9ba04c6f0318805",
   "changedFiles": [
     {
       "path": "gui/src/hooks/useJsonConfigEditor.ts",
