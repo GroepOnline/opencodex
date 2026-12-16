@@ -1155,15 +1155,15 @@ async function refreshUsageStateForManagement(): Promise<UsageManagementReaderSt
 
   const key = usageLogRevisionKey(observed);
 
-  if (managementUsageReadInflight?.key === key) {
+  const priorInflight = managementUsageReadInflight;
+  if (priorInflight?.key === key) {
     await handle.close();
-    return await managementUsageReadInflight.promise;
+    return await priorInflight.promise;
   }
 
   // If a read is already in-flight on the same file and this caller observed an append,
   // wait for the in-flight read to finish so we tail-read only the remaining delta safely.
   // If the file was replaced/truncated, proceed independently without joining the stale read.
-  const priorInflight = managementUsageReadInflight;
   const shouldChainAppend =
     priorInflight !== null &&
     isAppendOnSameFile(priorInflight.revision, observed);
