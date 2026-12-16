@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "078cd10f94d32a0f5fda25383ba41de74fa31046",
-  "treeSha": "8911c073a60063ec3f0c5a9ed165c5729df4d99b",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "bd13344ac9f87de7ee3f863b4bbfb63c945a04f3",
+  "treeSha": "281cd7a64536268b7e5ec6f085abd27ab3d23c2d",
   "changedFiles": [
     {
       "path": ".env.example",
@@ -27,8 +27,8 @@
     {
       "path": "src/server/management-api.ts",
       "status": "modified",
-      "sha256": "1864d9732bf847c7da82c341d506732477e24dc3f49fe1466636341020acabdc",
-      "sizeBytes": 10579
+      "sha256": "878e21b2869b4ec97bd0443d862fd4452c47fb758dd4b69fbd65ccb444ee6a6f",
+      "sizeBytes": 11157
     },
     {
       "path": "src/server/management-auth.ts",
