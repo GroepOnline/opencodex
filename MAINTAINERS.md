@@ -57,8 +57,8 @@ see [The retired `dev2-go` line](#the-retired-dev2-go-line).
   `liveModels`), terms of service and operating legal entity, resale or routing authorization for
   aggregators, a named maintenance owner, and a citable verification date. Contributor affiliation
   with the service is disclosed, not disqualifying, and it does not lower the evidence bar. When the
-  evidence is incomplete, prefer an inert `src/providers/free-directory.ts` reference row over a
-  canonical registry entry.
+  evidence is incomplete, open an issue to track the proposal or use a custom OpenAI-compatible
+  provider configuration instead of adding a canonical registry entry.
 - Additional maintainer review is welcome when available, without waiting for it.
 - Direct pushes are reserved for maintainer-owned integration work, urgent repairs, or incident
   recovery. The same CI and documentation requirements still apply.
