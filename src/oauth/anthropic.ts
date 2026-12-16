@@ -2,8 +2,17 @@
 import { OAuthCallbackFlow } from "./callback-server";
 import { oauthErrorDetail } from "./http-errors";
 import { generatePKCE } from "./pkce";
-import { expiryWithSkew, optionalRefreshToken, requireAccessToken, requireExpiresInSeconds } from "./token-response";
-import type { LocalTokenImportMode, OAuthController, OAuthCredentials } from "./types";
+import {
+  expiryWithSkew,
+  optionalRefreshToken,
+  requireAccessToken,
+  requireExpiresInSeconds,
+} from "./token-response";
+import type {
+  LocalTokenImportMode,
+  OAuthController,
+  OAuthCredentials,
+} from "./types";
 
 const CLIENT_ID = atob("OWQxYzI1MGEtZTYxYi00NGQ5LTg4ZWQtNTk0NGQxOTYyZjVl");
 const AUTHORIZE_URL = "https://claude.ai/oauth/authorize";
@@ -14,19 +23,31 @@ const SCOPES = "org:create_api_key user:profile user:inference";
 
 // ── OAuth-request requirements applied by the anthropic adapter when authMode==="oauth" ──
 export const ANTHROPIC_OAUTH_BETA = "claude-code-20250219,oauth-2025-04-20";
-export const CLAUDE_CODE_SYSTEM_INSTRUCTION = "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
+export const CLAUDE_CODE_SYSTEM_INSTRUCTION =
+  "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 const CLAUDE_TOOL_PREFIX = "custom_";
-const ANTHROPIC_BUILTIN_TOOLS = new Set(["web_search", "code_execution", "text_editor", "computer"]);
+const ANTHROPIC_BUILTIN_TOOLS = new Set([
+  "web_search",
+  "code_execution",
+  "text_editor",
+  "computer",
+]);
 
 /** OAuth tokens reject arbitrary tool names; prefix custom tools (Anthropic builtins are exempt). */
 export function applyClaudeToolPrefix(name: string): string {
-  if (ANTHROPIC_BUILTIN_TOOLS.has(name.toLowerCase()) || name.toLowerCase().startsWith(CLAUDE_TOOL_PREFIX)) return name;
+  if (
+    ANTHROPIC_BUILTIN_TOOLS.has(name.toLowerCase()) ||
+    name.toLowerCase().startsWith(CLAUDE_TOOL_PREFIX)
+  )
+    return name;
   return CLAUDE_TOOL_PREFIX + name;
 }
 
 /** Strip the custom_ prefix from a returned tool_use name so the caller (Codex) sees the original. */
 export function stripClaudeToolPrefix(name: string): string {
-  return name.startsWith(CLAUDE_TOOL_PREFIX) ? name.slice(CLAUDE_TOOL_PREFIX.length) : name;
+  return name.startsWith(CLAUDE_TOOL_PREFIX)
+    ? name.slice(CLAUDE_TOOL_PREFIX.length)
+    : name;
 }
 
 interface AnthropicTokenResponse {
@@ -47,12 +68,21 @@ export class AnthropicTokenError extends Error {
   }
 }
 
-async function postJson(url: string, body: Record<string, string | number>): Promise<string> {
+function anthropicTokenSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(30_000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+async function postJson(
+  url: string,
+  body: Record<string, string | number>,
+  signal?: AbortSignal,
+): Promise<string> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: anthropicTokenSignal(signal),
   });
   const responseBody = await response.text();
   if (!response.ok) {
@@ -90,16 +120,25 @@ function parseTokenResponse(responseBody: string): AnthropicTokenResponse {
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000;
 
-function credsFrom(data: AnthropicTokenResponse, refreshFallback?: string): OAuthCredentials {
+function credsFrom(
+  data: AnthropicTokenResponse,
+  refreshFallback?: string,
+): OAuthCredentials {
   const access = requireAccessToken("Anthropic", data.access_token);
-  const expiresInSeconds = requireExpiresInSeconds("Anthropic", data.expires_in);
+  const expiresInSeconds = requireExpiresInSeconds(
+    "Anthropic",
+    data.expires_in,
+  );
   const accountUuid = data.account?.uuid;
   const email = data.account?.email_address;
   return {
     refresh: optionalRefreshToken(data.refresh_token) ?? refreshFallback ?? "",
     access,
     expires: expiryWithSkew(Date.now(), expiresInSeconds, REFRESH_SKEW_MS),
-    accountId: typeof accountUuid === "string" && accountUuid.length > 0 ? accountUuid : undefined,
+    accountId:
+      typeof accountUuid === "string" && accountUuid.length > 0
+        ? accountUuid
+        : undefined,
     email: typeof email === "string" && email.length > 0 ? email : undefined,
   };
 }
@@ -111,7 +150,10 @@ export class AnthropicOAuthFlow extends OAuthCallbackFlow {
     super(ctrl, CALLBACK_PORT, CALLBACK_PATH);
   }
 
-  async generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions?: string }> {
+  async generateAuthUrl(
+    state: string,
+    redirectUri: string,
+  ): Promise<{ url: string; instructions?: string }> {
     const pkce = await generatePKCE();
     this.#verifier = pkce.verifier;
     const authParams = new URLSearchParams({
@@ -131,7 +173,11 @@ export class AnthropicOAuthFlow extends OAuthCallbackFlow {
     };
   }
 
-  async exchangeToken(code: string, state: string, redirectUri: string): Promise<OAuthCredentials> {
+  async exchangeToken(
+    code: string,
+    state: string,
+    redirectUri: string,
+  ): Promise<OAuthCredentials> {
     let exchangeCode = code;
     let exchangeState = state;
     const hash = code.indexOf("#");
@@ -140,14 +186,18 @@ export class AnthropicOAuthFlow extends OAuthCallbackFlow {
       const frag = code.slice(hash + 1);
       if (frag.length > 0) exchangeState = frag;
     }
-    const responseBody = await postJson(TOKEN_URL, {
-      grant_type: "authorization_code",
-      client_id: CLIENT_ID,
-      code: exchangeCode,
-      state: exchangeState,
-      redirect_uri: redirectUri,
-      code_verifier: this.#verifier,
-    });
+    const responseBody = await postJson(
+      TOKEN_URL,
+      {
+        grant_type: "authorization_code",
+        client_id: CLIENT_ID,
+        code: exchangeCode,
+        state: exchangeState,
+        redirect_uri: redirectUri,
+        code_verifier: this.#verifier,
+      },
+      this.ctrl.signal,
+    );
     return credsFrom(parseTokenResponse(responseBody));
   }
 }
@@ -164,10 +214,15 @@ export async function loginAnthropic(
       ctrl.onProgress?.("Found Claude Code token, importing automatically");
       if (local.expires >= Date.now() + 60_000) return local;
       try {
-        return { ...(await refreshAnthropicToken(local.refresh)), source: "local-cli" };
+        return {
+          ...(await refreshAnthropicToken(local.refresh)),
+          source: "local-cli",
+        };
       } catch (error) {
         if (importLocal === "only") {
-          throw new Error(`Claude Code token expired and could not be refreshed: ${error instanceof Error ? error.message : String(error)}`);
+          throw new Error(
+            `Claude Code token expired and could not be refreshed: ${error instanceof Error ? error.message : String(error)}`,
+          );
         }
       }
     } else if (importLocal === "only") {
@@ -181,7 +236,9 @@ export async function loginAnthropic(
   return new AnthropicOAuthFlow(ctrl).login();
 }
 
-export async function refreshAnthropicToken(refreshToken: string): Promise<OAuthCredentials> {
+export async function refreshAnthropicToken(
+  refreshToken: string,
+): Promise<OAuthCredentials> {
   const responseBody = await postJson(TOKEN_URL, {
     grant_type: "refresh_token",
     client_id: CLIENT_ID,

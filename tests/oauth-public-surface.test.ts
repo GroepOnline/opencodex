@@ -13,6 +13,7 @@ import {
   startLoginFlow,
   upsertOAuthProvider,
 } from "../src/oauth";
+import { AnthropicOAuthFlow } from "../src/oauth/anthropic";
 import { handleManagementAPI } from "../src/server/management-api";
 import type { OcxConfig } from "../src/types";
 import type { OAuthController } from "../src/oauth/types";
@@ -454,6 +455,104 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
     } finally {
       OAUTH_PROVIDERS.xai.login = originalLogin;
       clearLoginState("xai");
+    }
+  });
+
+  test("late settlement cannot overwrite terminal cancellation or persist after it", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let finishLogin!: (credential: {
+      access: string;
+      refresh: string;
+      expires: number;
+    }) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "cancel-race-device-code",
+      });
+      return await new Promise((resolve) => {
+        finishLogin = resolve;
+      });
+    };
+
+    try {
+      await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-cancel-late-success",
+      });
+      expect(cancelLoginFlow("xai", "flow-cancel-late-success")).toBe(true);
+      finishLogin({
+        access: "late-success-access",
+        refresh: "late-success-refresh",
+        expires: Date.now() + 60_000,
+      });
+      await Bun.sleep(20);
+
+      expect(getLoginStatus("xai")).toMatchObject({
+        done: true,
+        error: "Login cancelled",
+      });
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("runLogin does not persist a credential after the flow signal was aborted", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    const abort = new AbortController();
+    let saveCalls = 0;
+    OAUTH_PROVIDERS.xai.login = async () => {
+      abort.abort("cancelled");
+      return {
+        access: "post-cancel-access",
+        refresh: "post-cancel-refresh",
+        expires: Date.now() + 60_000,
+      };
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "xai",
+          { signal: abort.signal } as OAuthController,
+          {},
+          {
+            saveCredential: async () => {
+              saveCalls += 1;
+            },
+          },
+        ),
+      ).rejects.toThrow();
+      expect(saveCalls).toBe(0);
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("Anthropic token exchange propagates the login abort signal", async () => {
+    const originalFetch = globalThis.fetch;
+    const abort = new AbortController();
+    abort.abort("cancelled");
+    let observedAbort: boolean | undefined;
+    globalThis.fetch = (async (_input, init) => {
+      observedAbort = init?.signal?.aborted;
+      throw new DOMException("The operation was aborted", "AbortError");
+    }) as typeof fetch;
+
+    try {
+      const flow = new AnthropicOAuthFlow({
+        signal: abort.signal,
+      } as OAuthController);
+      await expect(
+        flow.exchangeToken("code", "state", "http://localhost/callback"),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(observedAbort).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 

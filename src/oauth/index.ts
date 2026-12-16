@@ -1113,6 +1113,7 @@ export async function runLogin(
     previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
   );
   const rawCred = await def.login(ctrl, opts);
+  if (ctrl.signal?.aborted) throw new Error("Login cancelled");
   const cred: OAuthCredentials = rawCred.source
     ? rawCred
     : { ...rawCred, source: "oauth" };
@@ -1488,10 +1489,12 @@ export async function startLoginFlow(
         // runtime config. For an already-failed login, keep the original recovery error.
         if (finalError === undefined) finalError = settleError;
       }
-      if (loginState.get(provider)?.flowId !== flowId) {
-        // A cancelled or cleared flow may finish after its replacement has already
-        // started. Its lifecycle hook may still settle above, but provider-wide
-        // abort/manual/login state now belongs to the replacement flow.
+      const currentLoginState = loginState.get(provider);
+      if (currentLoginState?.flowId !== flowId || currentLoginState.done) {
+        // A cancelled/cleared flow may finish after its replacement has already
+        // started, or after cancellation already made this same flow terminal.
+        // Its lifecycle hook may still settle above, but provider-wide abort,
+        // manual-code and login state must remain terminal or belong to the replacement.
         if (!urlResolved) {
           reject(finalError ?? new Error("Login superseded"));
         }
