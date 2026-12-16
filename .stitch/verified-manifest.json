@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0e5246209203645294bed9139cee4cce824eff19",
-  "headSha": "27c904d5ba9391d4b2c5a1fabc0ea3bc876dbdf4",
-  "treeSha": "86637913daa92ab20d8c418cacf61a94dc6b0d40",
+  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
+  "headSha": "dd4fefb0c23443ce2dc101acf39187204db37a0b",
+  "treeSha": "7e0068d5e45a224b6f7e9ce4253cfce6ea79073a",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -279,8 +279,8 @@
     {
       "path": "src/codex/auth-api.ts",
       "status": "modified",
-      "sha256": "d26007a54f1f4e9f478fe287f21388c4f786740f7cbe8feed65fe98ae22bd39e",
-      "sizeBytes": 60360
+      "sha256": "cc899bb956509e60a0dc887d44acb621bcc2641270b7ed703b578bbbfb0c1cbe",
+      "sizeBytes": 68052
     },
     {
       "path": "src/codex/auth-context.ts",
@@ -429,8 +429,8 @@
     {
       "path": "src/server/management-api.ts",
       "status": "modified",
-      "sha256": "8e92ecc50cf45a5bb1a6f80f692fae6a563379c7dad3d322a0c6fb0be8947a85",
-      "sizeBytes": 7609
+      "sha256": "e0c48fc5a76e5050953273abf2245fe32327c02fecc1f41e952ae337489229bd",
+      "sizeBytes": 8187
     },
     {
       "path": "src/server/management/agent-settings-routes.ts",
@@ -447,8 +447,8 @@
     {
       "path": "src/server/management/oauth-account-routes.ts",
       "status": "modified",
-      "sha256": "820ee1530b9d0fd7416a6b762177e3d03a26d487f9f4910e0f0bc22d3179e74c",
-      "sizeBytes": 33201
+      "sha256": "2ca2b1c4e8904845c1c14aa4a7df37137d8c38aa6ba3c9a4a79ed12324a54814",
+      "sizeBytes": 34334
     },
     {
       "path": "src/server/management/provider-routes.ts",
@@ -549,8 +549,8 @@
     {
       "path": "tsconfig.check.json",
       "status": "added",
-      "sha256": "e0103d243280c8a97cd15c4cc33bd197862279ad0406dacb9a944db07c8f82bc",
-      "sizeBytes": 8289
+      "sha256": "10d627fcba8b06d685377b5ec10012592ddd28a257a7c3ccb15fb2fd031e618e",
+      "sizeBytes": 8383
     }
   ],
   "proofArtifacts": [
