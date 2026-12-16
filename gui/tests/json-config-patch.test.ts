@@ -93,3 +93,12 @@ test("buildConfigMergePatch preserves read-only deletions for server rejection",
     providerCooldowns: null,
   });
 });
+
+test("buildConfigMergePatch rejects a non-object desired config", () => {
+  expect(() => buildConfigMergePatch({ providers: {} }, [])).toThrow(
+    "desired config must be an object",
+  );
+  expect(() => buildConfigMergePatch({ providers: {} }, null)).toThrow(
+    "desired config must be an object",
+  );
+});

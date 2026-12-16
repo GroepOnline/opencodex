@@ -8,6 +8,7 @@ import {
   markCodexAccountValidated,
   readCodexAccountRecord,
   saveCodexAccountCredential,
+  tombstoneCodexAccount,
   CodexCredentialGenerationConflictError,
   CodexCredentialRefreshLockTimeoutError,
   TokenRefreshError,
@@ -1026,7 +1027,8 @@ export async function handleCodexAuthAPI(
       });
       markCodexAccountValidated(body.id, warmup.validatedAt);
       clearAccountNeedsReauth(body.id);
-      const accounts = latestConfig.codexAccounts ?? [];
+      const previousAccounts = latestConfig.codexAccounts;
+      const accounts = [...(previousAccounts ?? [])];
       accounts.push(
         withCodexAccountLogLabel(
           { id: body.id, email: body.email, plan: body.plan, isMain: false },
@@ -1034,7 +1036,13 @@ export async function handleCodexAuthAPI(
         ),
       );
       latestConfig.codexAccounts = accounts;
-      saveRuntimeConfig(config, latestConfig);
+      try {
+        saveRuntimeConfig(config, latestConfig);
+      } catch (error) {
+        latestConfig.codexAccounts = previousAccounts;
+        tombstoneCodexAccount(body.id);
+        throw error;
+      }
       return jsonResponse({ ok: true });
     });
   }

@@ -63,12 +63,12 @@ test("forced Kiro rollback preserves an account added by a concurrent login", as
       {
         loadConfig: config,
         saveCredential: async (provider, cred, opts) => {
-          const written = await saveCredential(provider, cred, opts);
+          const ownership = await saveCredential(provider, cred, opts);
           await saveCredential(
             provider,
             credential("concurrent-access", "concurrent"),
           );
-          return written;
+          return ownership;
         },
         saveConfig: () => {
           throw new Error("config write failed");

@@ -14,6 +14,7 @@ import {
   refreshKiroToken,
   settleKiroLoginTransaction,
 } from "./kiro";
+import { createKiroCliSessionTransactionLock } from "./kiro-login-lock";
 import {
   applyExpiredAccountDisables,
   getAccountCredential,
@@ -23,6 +24,7 @@ import {
   saveCredential,
   getCredential,
   credentialGeneration,
+  createOAuthLoginTransactionLock,
   createOAuthRefreshIntentLock,
   mergeAccountCredential,
   markAccountNeedsReauthIfGeneration,
@@ -485,9 +487,12 @@ function isTerminalRefreshError(err: unknown): boolean {
 }
 function terminal(error: unknown): boolean {
   if (error instanceof XaiTokenRequestError)
-    return ["invalid_grant", "refresh_token_reused", "revoked_token"].includes(
-      error.oauthError ?? "",
-    );
+    return [
+      "invalid_grant",
+      "refresh_token_reused",
+      "revoked",
+      "revoked_token",
+    ].includes(error.oauthError ?? "");
   if (error instanceof AnthropicTokenError)
     return (
       (error.httpStatus === 400 || error.httpStatus === 401) &&
@@ -1116,22 +1121,42 @@ export async function runLogin(
   // for settlement even when source normalization below creates a derived credential object.
   const shouldRollbackKiroAccounts =
     provider === "kiro" && opts?.forceLogin === true;
-  const previousKiroAccounts = shouldRollbackKiroAccounts
-    ? getAccountSet(provider)
-    : undefined;
-  const previousKiroActiveId = previousKiroAccounts?.activeAccountId;
-  const previousKiroAccountIds = new Set(
-    previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
-  );
+  let previousKiroActiveId: string | undefined;
+  let previousKiroAccountIds = new Set<string>();
   let forcedKiroWrittenAccountId: Parameters<typeof rollbackNewAccountWrite>[1];
-  const rawCred = await def.login(ctrl, opts);
-  const cred: OAuthCredentials = rawCred.source
-    ? rawCred
-    : { ...rawCred, source: "oauth" };
   const settleKiroTransaction =
     deps.settleKiroLoginTransaction ?? settleKiroLoginTransaction;
+  let loginTransactionGuard: { release(): void } | null = null;
+  let externalKiroTransactionGuard: { release(): void } | null = null;
+  let successSettlementStarted = false;
+  let rawCred: OAuthCredentials | undefined;
+  let cred: OAuthCredentials | undefined;
   try {
     if (ctrl.signal?.aborted) throw new Error("Login cancelled");
+    if (provider === "kiro") {
+      // Kiro imports/mutates the shared user-level CLI session before OCX
+      // persistence starts. Serialize that external resource independently of
+      // OPENCODEX_HOME, then nest the config/auth-store transaction lock.
+      externalKiroTransactionGuard =
+        await createKiroCliSessionTransactionLock().acquire();
+      loginTransactionGuard =
+        await createOAuthLoginTransactionLock(provider).acquire();
+    }
+    rawCred = await def.login(ctrl, opts);
+    cred = rawCred.source ? rawCred : { ...rawCred, source: "oauth" };
+    if (ctrl.signal?.aborted) throw new Error("Login cancelled");
+    if (provider !== "chatgpt" && loginTransactionGuard === null) {
+      loginTransactionGuard =
+        await createOAuthLoginTransactionLock(provider).acquire();
+    }
+    if (shouldRollbackKiroAccounts) {
+      // Rollback state is valid only after serialization; a pre-lock snapshot can already be stale.
+      const previousKiroAccounts = getAccountSet(provider);
+      previousKiroActiveId = previousKiroAccounts?.activeAccountId;
+      previousKiroAccountIds = new Set(
+        previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
+      );
+    }
     // Validate the provider row before credential persistence. A namespace claimed during the
     // credential write is handled again below before the latest row is re-upserted.
     if (provider !== "chatgpt") {
@@ -1163,7 +1188,7 @@ export async function runLogin(
         provider,
         opts.reauthAccountId,
         cred,
-        { signal: ctrl.signal },
+        { signal: ctrl.signal, writeKind: "login" },
       );
     } else {
       accountCountBeforeWrite = getAccountSet(provider)?.accounts.length ?? 0;
@@ -1208,9 +1233,11 @@ export async function runLogin(
         saveLatestConfig(latestConfig);
       });
     }
+    successSettlementStarted = true;
+    settleKiroTransaction(rawCred, true);
   } catch (error) {
     const errors: unknown[] = [error];
-    if (shouldRollbackKiroAccounts) {
+    if (shouldRollbackKiroAccounts && !successSettlementStarted) {
       try {
         await rollbackForcedKiroAccountWrite(
           provider,
@@ -1223,10 +1250,12 @@ export async function runLogin(
         errors.push(rollbackError);
       }
     }
-    try {
-      settleKiroTransaction(rawCred, false);
-    } catch (restoreError) {
-      errors.push(restoreError);
+    if (rawCred && !successSettlementStarted) {
+      try {
+        settleKiroTransaction(rawCred, false);
+      } catch (restoreError) {
+        errors.push(restoreError);
+      }
     }
     if (errors.length > 1) {
       throw new AggregateError(
@@ -1235,8 +1264,13 @@ export async function runLogin(
       );
     }
     throw error;
+  } finally {
+    loginTransactionGuard?.release();
+    externalKiroTransactionGuard?.release();
   }
-  settleKiroTransaction(rawCred, true);
+  if (!rawCred || !cred) {
+    throw new Error("OAuth login finished without a credential");
+  }
   if (provider !== "chatgpt") {
     try {
       const { clearAccountQuotaCache, clearProviderQuotaCache } =

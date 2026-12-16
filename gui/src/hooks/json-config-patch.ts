@@ -53,8 +53,11 @@ export function buildConfigMergePatch(
   currentConfig: unknown,
   desiredConfig: unknown,
 ): Record<string, unknown> {
-  if (!isPlainObject(currentConfig) || !isPlainObject(desiredConfig)) {
-    return isPlainObject(desiredConfig) ? desiredConfig : {};
+  if (!isPlainObject(desiredConfig)) {
+    throw new TypeError("desired config must be an object");
+  }
+  if (!isPlainObject(currentConfig)) {
+    return desiredConfig;
   }
   const patch = mergePatchValue(currentConfig, desiredConfig);
   return isPlainObject(patch) ? patch : {};

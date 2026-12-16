@@ -41,6 +41,10 @@ import {
 import { recordOwnedConfigPath } from "../lib/config-ownership";
 import { validateCopilotApiBaseUrl } from "./github-copilot";
 import {
+  createOAuthSqliteTransactionLock,
+  type OAuthSqliteTransactionLockOptions,
+} from "./sqlite-lock";
+import {
   applyExpiryDisableToAccount,
   demoteExpiryDisabledActiveAccount,
   shouldAutoDisableExpiredAccount,
@@ -63,6 +67,10 @@ export function getAuthStorePath(): string {
 }
 export function getAuthStoreLockPath(): string {
   return join(getConfigDir(), "auth.store.lock");
+}
+export function getAuthLoginTransactionLockPath(provider: string): string {
+  const safeProvider = provider.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return join(getConfigDir(), `auth.login.${safeProvider}.lock.sqlite3`);
 }
 export function getAuthRefreshIntentLockPath(
   provider: string,
@@ -240,6 +248,9 @@ function cloneProviderAccount(account: ProviderAccount): ProviderAccount {
 function cloneProviderAccountSet(set: ProviderAccountSet): ProviderAccountSet {
   return {
     activeAccountId: set.activeAccountId,
+    ...(set.activeAccountToken !== undefined
+      ? { activeAccountToken: set.activeAccountToken }
+      : {}),
     accounts: set.accounts.map(cloneProviderAccount),
   };
 }
@@ -617,6 +628,21 @@ export function createOAuthRefreshIntentLock(
   });
 }
 
+/** Serializes the credential-write → config-write → rollback transaction for one provider. */
+export function createOAuthLoginTransactionLock(
+  provider: string,
+  overrides: Partial<OAuthSqliteTransactionLockOptions> = {},
+) {
+  const path = getAuthLoginTransactionLockPath(provider);
+  hardenConfigDir();
+  recordOwnedConfigPath(getConfigDir(), path);
+  return createOAuthSqliteTransactionLock({
+    path,
+    waitTimeoutMs: OAUTH_REFRESH_LOCK_WAIT_MS,
+    ...overrides,
+  });
+}
+
 /**
  * One-time downgrade safety net: the first time we persist the NEW shape over a file that
  * still contains legacy single-credential entries, keep a pristine copy. An older opencodex
@@ -722,6 +748,76 @@ function newAccountId(cred: OAuthCredentials): string {
   return stableSha256Hex(identity).slice(0, 8);
 }
 
+function activateAccount(set: ProviderAccountSet, accountId: string): string {
+  if (set.activeAccountId !== accountId) {
+    const previousActiveAccountId = set.activeAccountId;
+    const previousActiveAccountToken = set.activeAccountToken;
+    set.activeAccountId = accountId;
+    set.activeAccountToken = randomUUID();
+    const activatedRow = set.accounts.find(
+      (account) => account.id === accountId,
+    );
+    if (activatedRow) {
+      activatedRow.activatedFromAccountId = previousActiveAccountId;
+      if (previousActiveAccountToken !== undefined) {
+        activatedRow.activatedFromActiveToken = previousActiveAccountToken;
+      } else {
+        delete activatedRow.activatedFromActiveToken;
+      }
+    }
+  }
+  return set.activeAccountToken ?? "";
+}
+
+function restoreActiveAccount(
+  set: ProviderAccountSet,
+  accountId: string,
+  activeToken: string | undefined,
+): void {
+  set.activeAccountId = accountId;
+  if (activeToken !== undefined && activeToken.length > 0) {
+    set.activeAccountToken = activeToken;
+  } else {
+    delete set.activeAccountToken;
+  }
+}
+
+function retargetRolledBackActivation(
+  set: ProviderAccountSet,
+  ownership: WrittenAccountOwnership,
+  repairedSourceAccountId: string | undefined,
+  repairedSourceActiveToken: string | undefined,
+): void {
+  if (!ownership.activatedAccount) return;
+  const replacementAccountId =
+    repairedSourceAccountId ?? ownership.previousActiveAccountId;
+  const replacementActiveToken =
+    repairedSourceAccountId !== undefined
+      ? repairedSourceActiveToken
+      : ownership.previousActiveAccountToken;
+  for (const account of set.accounts) {
+    if (
+      account.activatedFromAccountId === ownership.accountId &&
+      account.activatedFromActiveToken === ownership.activeAccountToken
+    ) {
+      if (replacementAccountId !== undefined) {
+        account.activatedFromAccountId = replacementAccountId;
+      } else {
+        delete account.activatedFromAccountId;
+      }
+      if (replacementActiveToken !== undefined) {
+        account.activatedFromActiveToken = replacementActiveToken;
+      } else {
+        delete account.activatedFromActiveToken;
+      }
+    }
+  }
+}
+
+function issueLoginWriteToken(): string {
+  return randomUUID();
+}
+
 function persistAccountMeta(
   account: ProviderAccount,
 ): Omit<ProviderAccount, "id" | "credential"> {
@@ -735,6 +831,21 @@ function persistAccountMeta(
       : {}),
     ...(account.autoDisableOnExpiry ? { autoDisableOnExpiry: true } : {}),
     ...(account.disabledByExpiry ? { disabledByExpiry: true } : {}),
+    ...(account.credentialWriteKind
+      ? { credentialWriteKind: account.credentialWriteKind }
+      : {}),
+    ...(typeof account.loginWriteToken === "string" &&
+    account.loginWriteToken.length > 0
+      ? { loginWriteToken: account.loginWriteToken }
+      : {}),
+    ...(typeof account.activatedFromAccountId === "string" &&
+    account.activatedFromAccountId.length > 0
+      ? { activatedFromAccountId: account.activatedFromAccountId }
+      : {}),
+    ...(typeof account.activatedFromActiveToken === "string" &&
+    account.activatedFromActiveToken.length > 0
+      ? { activatedFromActiveToken: account.activatedFromActiveToken }
+      : {}),
   };
 }
 
@@ -763,6 +874,30 @@ function normalizeAccount(value: unknown): ProviderAccount | null {
   if (candidate.autoDisableOnExpiry === true)
     account.autoDisableOnExpiry = true;
   if (candidate.disabledByExpiry === true) account.disabledByExpiry = true;
+  if (
+    candidate.credentialWriteKind === "login" ||
+    candidate.credentialWriteKind === "credential-update"
+  ) {
+    account.credentialWriteKind = candidate.credentialWriteKind;
+  }
+  if (
+    typeof candidate.loginWriteToken === "string" &&
+    candidate.loginWriteToken.length > 0
+  ) {
+    account.loginWriteToken = candidate.loginWriteToken;
+  }
+  if (
+    typeof candidate.activatedFromAccountId === "string" &&
+    candidate.activatedFromAccountId.length > 0
+  ) {
+    account.activatedFromAccountId = candidate.activatedFromAccountId;
+  }
+  if (
+    typeof candidate.activatedFromActiveToken === "string" &&
+    candidate.activatedFromActiveToken.length > 0
+  ) {
+    account.activatedFromActiveToken = candidate.activatedFromActiveToken;
+  }
   return account;
 }
 
@@ -783,7 +918,17 @@ function normalizeAccountSet(raw: unknown): {
       accounts.some((a) => a.id === candidate.activeAccountId)
         ? candidate.activeAccountId
         : accounts[0]!.id;
-    return { set: { activeAccountId: active, accounts }, wasLegacy: false };
+    return {
+      set: {
+        activeAccountId: active,
+        ...(typeof candidate.activeAccountToken === "string" &&
+        candidate.activeAccountToken.length > 0
+          ? { activeAccountToken: candidate.activeAccountToken }
+          : {}),
+        accounts,
+      },
+      wasLegacy: false,
+    };
   }
   // Legacy single-credential value.
   const cred = normalizeCredential(raw);
@@ -868,7 +1013,18 @@ export function getCredential(provider: string): OAuthCredentials | null {
 export type WrittenAccountOwnership = {
   accountId: string;
   generation: string;
+  loginWriteToken: string;
+  activeAccountToken: string;
+  previousCredential?: OAuthCredentials;
+  previousNeedsReauth?: boolean;
+  previousActiveAccountId?: string;
+  previousActiveAccountToken?: string;
+  previousLoginWriteToken?: string;
+  activatedAccount: boolean;
+  createdAccount: boolean;
 };
+
+export type CredentialWriteKind = "login" | "credential-update";
 
 /**
  * Persist a credential as the ACTIVE account. Identity-matching (accountId ?? email) upserts
@@ -884,60 +1040,182 @@ export async function saveCredential(
   const safe = normalizeCredential(cred);
   if (!safe) return;
   const generation = credentialGeneration(safe);
-  const mutation = (store: AuthStore): WrittenAccountOwnership => {
-    const set = store[provider];
-    const identity = safe.accountId ?? safe.email;
-    if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
-      const id = newAccountId(safe);
-      store[provider] = {
-        activeAccountId: id,
-        accounts: [{ id, credential: safe, addedAt: Date.now() }],
-      };
-      return { accountId: id, generation };
-    }
-    if (identity) {
-      const existing = set.accounts.find(
-        (a) => (a.credential.accountId ?? a.credential.email) === identity,
-      );
-      if (existing) {
-        existing.credential = safe;
-        delete existing.needsReauth;
-        set.activeAccountId = existing.id;
-        return { accountId: existing.id, generation };
+  return await mutateStore(
+    (store): WrittenAccountOwnership => {
+      const set = store[provider];
+      const previousActiveAccountToken = set?.activeAccountToken;
+      const identity = safe.accountId ?? safe.email;
+      if (!set || SINGLE_SLOT_PROVIDERS.has(provider)) {
+        const id = newAccountId(safe);
+        const previousActiveAccountId = set?.activeAccountId;
+        const activeAccountToken = randomUUID();
+        const loginWriteToken = randomUUID();
+        store[provider] = {
+          activeAccountId: id,
+          activeAccountToken,
+          accounts: [
+            {
+              id,
+              credential: safe,
+              addedAt: Date.now(),
+              credentialWriteKind: "login",
+              loginWriteToken,
+            },
+          ],
+        };
+        return {
+          accountId: id,
+          generation,
+          loginWriteToken,
+          activeAccountToken,
+          ...(previousActiveAccountId ? { previousActiveAccountId } : {}),
+          ...(previousActiveAccountToken !== undefined
+            ? { previousActiveAccountToken }
+            : {}),
+          activatedAccount: previousActiveAccountId !== id,
+          createdAccount: true,
+        };
       }
-      // Legacy migration: a pre-identity row (no accountId/email) for this provider is the
-      // SAME human re-logging in after the identity extraction shipped — upgrading the
-      // active identity-less row in place prevents a stale duplicate that stays selectable
-      // and would re-refresh into a second row with the same identity.
+      if (identity) {
+        const existing = set.accounts.find(
+          (a) => (a.credential.accountId ?? a.credential.email) === identity,
+        );
+        if (existing) {
+          const previousActiveAccountId = set.activeAccountId;
+          const previousCredential = cloneCredential(existing.credential);
+          const previousNeedsReauth = existing.needsReauth;
+          const previousLoginWriteToken = existing.loginWriteToken;
+          existing.credential = safe;
+          existing.credentialWriteKind = "login";
+          existing.loginWriteToken = issueLoginWriteToken();
+          delete existing.needsReauth;
+          const activeAccountToken = activateAccount(set, existing.id);
+          return {
+            accountId: existing.id,
+            generation,
+            loginWriteToken: existing.loginWriteToken,
+            activeAccountToken,
+            previousCredential,
+            previousNeedsReauth,
+            previousActiveAccountId,
+            previousActiveAccountToken,
+            ...(previousLoginWriteToken !== undefined
+              ? { previousLoginWriteToken }
+              : {}),
+            activatedAccount: previousActiveAccountId !== existing.id,
+            createdAccount: false,
+          };
+        }
+        // Legacy migration: a pre-identity row (no accountId/email) for this provider is the
+        // SAME human re-logging in after the identity extraction shipped — upgrading the
+        // active identity-less row in place prevents a stale duplicate that stays selectable
+        // and would re-refresh into a second row with the same identity.
+        const active = set.accounts.find((a) => a.id === set.activeAccountId);
+        if (
+          !opts.preserveIdentityless &&
+          active &&
+          active.credential.accountId === undefined &&
+          active.credential.email === undefined
+        ) {
+          const previousActiveAccountId = set.activeAccountId;
+          const previousCredential = cloneCredential(active.credential);
+          const previousNeedsReauth = active.needsReauth;
+          const previousLoginWriteToken = active.loginWriteToken;
+          active.credential = safe;
+          active.credentialWriteKind = "login";
+          active.loginWriteToken = issueLoginWriteToken();
+          delete active.needsReauth;
+          return {
+            accountId: active.id,
+            generation,
+            loginWriteToken: active.loginWriteToken,
+            activeAccountToken: set.activeAccountToken ?? "",
+            previousCredential,
+            previousNeedsReauth,
+            previousActiveAccountId,
+            previousActiveAccountToken,
+            ...(previousLoginWriteToken !== undefined
+              ? { previousLoginWriteToken }
+              : {}),
+            activatedAccount: false,
+            createdAccount: false,
+          };
+        }
+        const id = newAccountId(safe);
+        const previousActiveAccountId = set.activeAccountId;
+        const loginWriteToken = issueLoginWriteToken();
+        const account: ProviderAccount = {
+          id,
+          credential: safe,
+          addedAt: Date.now(),
+          credentialWriteKind: "login",
+          loginWriteToken,
+        };
+        set.accounts.push(account);
+        const activeAccountToken = activateAccount(set, id);
+        return {
+          accountId: id,
+          generation,
+          loginWriteToken,
+          activeAccountToken,
+          previousActiveAccountId,
+          previousActiveAccountToken,
+          activatedAccount: true,
+          createdAccount: true,
+        };
+      }
+      // No identity: replace the active slot in place (single-account semantics).
       const active = set.accounts.find((a) => a.id === set.activeAccountId);
-      if (
-        !opts.preserveIdentityless &&
-        active &&
-        active.credential.accountId === undefined &&
-        active.credential.email === undefined
-      ) {
+      if (active) {
+        const previousActiveAccountId = set.activeAccountId;
+        const previousCredential = cloneCredential(active.credential);
+        const previousNeedsReauth = active.needsReauth;
+        const previousLoginWriteToken = active.loginWriteToken;
         active.credential = safe;
+        active.credentialWriteKind = "login";
+        active.loginWriteToken = issueLoginWriteToken();
         delete active.needsReauth;
-        return { accountId: active.id, generation };
+        return {
+          accountId: active.id,
+          generation,
+          loginWriteToken: active.loginWriteToken,
+          activeAccountToken: set.activeAccountToken ?? "",
+          previousCredential,
+          previousNeedsReauth,
+          previousActiveAccountId,
+          previousActiveAccountToken,
+          ...(previousLoginWriteToken !== undefined
+            ? { previousLoginWriteToken }
+            : {}),
+          activatedAccount: false,
+          createdAccount: false,
+        };
       }
       const id = newAccountId(safe);
-      set.accounts.push({ id, credential: safe, addedAt: Date.now() });
-      set.activeAccountId = id;
-      return { accountId: id, generation };
-    }
-    // No identity: replace the active slot in place (single-account semantics).
-    const active = set.accounts.find((a) => a.id === set.activeAccountId);
-    if (active) {
-      active.credential = safe;
-      delete active.needsReauth;
-      return { accountId: active.id, generation };
-    }
-    const id = newAccountId(safe);
-    set.accounts.push({ id, credential: safe, addedAt: Date.now() });
-    set.activeAccountId = id;
-    return { accountId: id, generation };
-  };
-  return await mutateStore(mutation, { signal: opts.signal });
+      const previousActiveAccountId = set.activeAccountId;
+      const loginWriteToken = issueLoginWriteToken();
+      const account: ProviderAccount = {
+        id,
+        credential: safe,
+        addedAt: Date.now(),
+        credentialWriteKind: "login",
+        loginWriteToken,
+      };
+      set.accounts.push(account);
+      const activeAccountToken = activateAccount(set, id);
+      return {
+        accountId: id,
+        generation,
+        loginWriteToken,
+        activeAccountToken,
+        previousActiveAccountId,
+        previousActiveAccountToken,
+        activatedAccount: true,
+        createdAccount: true,
+      };
+    },
+    { signal: opts.signal },
+  );
 }
 
 /** Remove the ACTIVE account; remaining accounts promote the first one. */
@@ -950,7 +1228,7 @@ export async function removeCredential(provider: string): Promise<void> {
       delete store[provider];
       return;
     }
-    set.activeAccountId = set.accounts[0]!.id;
+    activateAccount(set, set.accounts[0]!.id);
   });
 }
 
@@ -983,17 +1261,24 @@ export async function saveAccountCredential(
   provider: string,
   accountId: string,
   cred: OAuthCredentials,
-  opts: { signal?: AbortSignal } = {},
+  opts: { writeKind?: CredentialWriteKind; signal?: AbortSignal } = {},
 ): Promise<void> {
   const safe = normalizeCredential(cred);
   if (!safe) return;
-  const mutation = (store: AuthStore) => {
-    const account = store[provider]?.accounts.find((a) => a.id === accountId);
-    if (!account) return;
-    account.credential = safe;
-    delete account.needsReauth;
-  };
-  await mutateStore(mutation, { signal: opts.signal });
+  await mutateStore(
+    (store) => {
+      const set = store[provider];
+      const account = set?.accounts.find((a) => a.id === accountId);
+      if (!set || !account) return;
+      account.credential = safe;
+      account.credentialWriteKind = opts.writeKind ?? "credential-update";
+      if (account.credentialWriteKind === "login") {
+        account.loginWriteToken = issueLoginWriteToken();
+      }
+      delete account.needsReauth;
+    },
+    { signal: opts.signal },
+  );
 }
 
 export async function setActiveAccount(
@@ -1003,7 +1288,7 @@ export async function setActiveAccount(
   return await mutateStore((store) => {
     const set = store[provider];
     if (!set || !set.accounts.some((a) => a.id === accountId)) return false;
-    set.activeAccountId = accountId;
+    activateAccount(set, accountId);
     return true;
   });
 }
@@ -1105,7 +1390,7 @@ export async function removeAccount(
       return true;
     }
     if (set.activeAccountId === accountId)
-      set.activeAccountId = set.accounts[0]!.id;
+      activateAccount(set, set.accounts[0]!.id);
     return true;
   });
 }
@@ -1125,41 +1410,114 @@ export async function rollbackNewAccountWrite(
     typeof writtenAccount === "string"
       ? writtenAccount
       : writtenAccount?.accountId;
-  const writtenGeneration =
-    typeof writtenAccount === "string" ? undefined : writtenAccount?.generation;
+  const ownership =
+    typeof writtenAccount === "string" ? undefined : writtenAccount;
   if (!writtenAccountId) return;
   await mutateStore((store) => {
     const set = store[provider];
     if (!set) return;
-    const activeBeforeRemoval = set.activeAccountId;
+    const activeBeforeRollback = set.activeAccountId;
     const before = set.accounts.length;
     const writtenRow = set.accounts.find(
       (account) => account.id === writtenAccountId,
     );
+    if (!writtenRow) return;
+
+    if (ownership && writtenRow.loginWriteToken !== ownership.loginWriteToken) {
+      return;
+    }
     if (
-      writtenGeneration &&
-      writtenRow &&
-      credentialGeneration(writtenRow.credential) !== writtenGeneration
+      ownership?.activatedAccount &&
+      activeBeforeRollback === writtenAccountId &&
+      set.activeAccountToken !== ownership.activeAccountToken
     ) {
       return;
     }
-    set.accounts = set.accounts.filter(
-      (account) =>
-        account.id !== writtenAccountId || previousAccountIds.has(account.id),
-    );
+
+    const currentGeneration = credentialGeneration(writtenRow.credential);
+    const generationMatches =
+      !ownership?.generation || currentGeneration === ownership.generation;
+    if (!generationMatches) {
+      const currentWriteKind = writtenRow.credentialWriteKind;
+      // A credential refresh does not transfer active-account ownership, so it must
+      // not waive rollback of activation/removal. The login-write token survives that
+      // refresh; a newer login replaces it and is rejected above. Unknown writes do
+      // not prove refresh-only lineage and therefore supersede the failed login.
+      if (currentWriteKind !== "credential-update") return;
+    }
+
+    const writtenActivationSourceAccountId = writtenRow.activatedFromAccountId;
+    const writtenActivationSourceActiveToken =
+      writtenRow.activatedFromActiveToken;
+    if (ownership) {
+      retargetRolledBackActivation(
+        set,
+        ownership,
+        writtenActivationSourceAccountId,
+        writtenActivationSourceActiveToken,
+      );
+    }
+
+    if (ownership?.createdAccount === true) {
+      set.accounts = set.accounts.filter(
+        (account) => account.id !== writtenAccountId,
+      );
+    } else {
+      const previousCredential = ownership?.previousCredential;
+      if (previousCredential) {
+        if (generationMatches) {
+          writtenRow.credential = cloneCredential(previousCredential);
+          if (ownership?.previousNeedsReauth) {
+            writtenRow.needsReauth = true;
+          } else {
+            delete writtenRow.needsReauth;
+          }
+          if (ownership?.previousLoginWriteToken !== undefined) {
+            writtenRow.loginWriteToken = ownership.previousLoginWriteToken;
+          } else {
+            delete writtenRow.loginWriteToken;
+          }
+          delete writtenRow.credentialWriteKind;
+        }
+      } else if (!ownership) {
+        set.accounts = set.accounts.filter(
+          (account) =>
+            account.id !== writtenAccountId ||
+            previousAccountIds.has(account.id),
+        );
+      }
+    }
+
     const removed = set.accounts.length !== before;
     if (removed && set.accounts.length === 0) {
       delete store[provider];
       return;
     }
-    if (activeBeforeRemoval !== writtenAccountId) return;
-    if (
-      previousActiveId &&
-      set.accounts.some((account) => account.id === previousActiveId)
-    ) {
-      set.activeAccountId = previousActiveId;
+    if (ownership && !ownership.activatedAccount) return;
+    if (activeBeforeRollback !== writtenAccountId) return;
+    if (ownership && set.activeAccountToken !== ownership.activeAccountToken) {
+      return;
+    }
+    const restoreCandidates: (readonly [
+      string | undefined,
+      string | undefined,
+    ])[] = [
+      [writtenActivationSourceAccountId, writtenActivationSourceActiveToken],
+      [
+        ownership?.previousActiveAccountId,
+        ownership?.previousActiveAccountToken,
+      ],
+      [previousActiveId, undefined],
+    ];
+    const restoreCandidate = restoreCandidates.find(
+      ([accountId]) =>
+        accountId !== undefined &&
+        set.accounts.some((account) => account.id === accountId),
+    );
+    if (restoreCandidate?.[0]) {
+      restoreActiveAccount(set, restoreCandidate[0], restoreCandidate[1]);
     } else {
-      set.activeAccountId = set.accounts[0]!.id;
+      activateAccount(set, set.accounts[0]!.id);
     }
   });
 }
@@ -1176,6 +1534,9 @@ export async function replaceProviderAccountSet(
     }
     store[provider] = {
       activeAccountId: set.activeAccountId,
+      ...(set.activeAccountToken !== undefined
+        ? { activeAccountToken: set.activeAccountToken }
+        : {}),
       accounts: set.accounts.map((account) => ({
         id: account.id,
         credential: {
@@ -1227,6 +1588,7 @@ export async function mergeAccountCredential(
     )
       return { superseded: true, stored: account.credential };
     account.credential = safe;
+    account.credentialWriteKind = "credential-update";
     delete account.needsReauth;
     return { superseded: false };
   });

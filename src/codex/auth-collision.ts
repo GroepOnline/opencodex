@@ -112,10 +112,18 @@ export function checkAccountIdCollisionInAccounts(
 ): { collision: true; reason: string } | { collision: false } {
   const candidateEmail = normalizedEmail(email);
   const candidateWorkspace = isWorkspacePlan(plan);
+  const candidatePlanKnown = typeof plan === "string" && plan.trim() !== "";
   for (const account of accounts ?? []) {
     if (excludeAccountId && account.id === excludeAccountId) continue;
     if (!isSelectableCodexPoolAccount(account)) continue;
-    if (isWorkspacePlan(account.plan) !== candidateWorkspace) continue;
+    const accountPlanKnown =
+      typeof account.plan === "string" && account.plan.trim() !== "";
+    if (
+      candidatePlanKnown &&
+      accountPlanKnown &&
+      isWorkspacePlan(account.plan) !== candidateWorkspace
+    )
+      continue;
     const cred = getCodexAccountCredential(account.id);
     const poolEmail = normalizedEmail(account.email);
     if (

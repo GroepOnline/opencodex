@@ -706,6 +706,34 @@ describe("codex-auth API", () => {
     expect(body.error).toMatch(/too large|Invalid account id/i);
   });
 
+  test("POST /api/codex-auth/accounts rolls back the credential when the config save fails", async () => {
+    enableManualImport();
+    mockCodexWarmupSuccess();
+    const config = makeConfig();
+    (
+      config as unknown as { forceSerializationFailure: bigint }
+    ).forceSerializationFailure = 1n;
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-rollback" })),
+    });
+
+    await expect(
+      handleCodexAuthAPI(req, new URL(req.url), config),
+    ).rejects.toThrow();
+
+    expect(getCodexAccountCredential("manual-rollback")).toBeNull();
+    expect(readCodexAccountRecord("manual-rollback")?.deletedAt).toEqual(
+      expect.any(Number),
+    );
+    expect(
+      (config.codexAccounts ?? []).some(
+        (account) => account.id === "manual-rollback",
+      ),
+    ).toBe(false);
+  });
+
   test("GET /api/codex-auth/active returns expected shape", async () => {
     const req = new Request("http://localhost/api/codex-auth/active", {
       method: "GET",
