@@ -36,6 +36,7 @@ import {
   getTrackedCodexWebSocketCountForAccount,
   registerCodexWebSocket,
 } from "../src/codex/websocket-registry";
+import { queueManagementConfigWrite } from "../src/server/management/write-lock";
 import type { OcxConfig } from "../src/types";
 import type { WsData } from "../src/server/ws-bridge";
 import {
@@ -293,7 +294,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp).not.toBeNull();
     const data = (await resp!.json()) as { accounts: unknown[] };
     expect(Array.isArray(data.accounts)).toBe(true);
@@ -652,7 +653,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(manualImportBody({ id: "manual-disabled" })),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const body = (await resp!.json()) as { error: string; code: string };
 
     expect(resp!.status).toBe(403);
@@ -666,7 +671,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: "not json",
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const body = (await resp!.json()) as { code: string };
 
     expect(resp!.status).toBe(403);
@@ -681,8 +690,28 @@ describe("codex-auth API", () => {
       body: JSON.stringify({ id: "test" }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
+  });
+
+  test("POST /api/codex-auth/accounts rejects non-string credential fields", async () => {
+    enableManualImport();
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ accessToken: 42 })),
+    });
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
+
+    expect(resp!.status).toBe(400);
+    await expect(resp!.json()).resolves.toEqual({
+      error: "Credential fields must be strings",
+    });
+    expect(getCodexAccountCredential("manual-test")).toBeNull();
   });
 
   test("POST /api/codex-auth/accounts rejects oversized input when manual import is explicitly enabled", async () => {
@@ -699,10 +728,38 @@ describe("codex-auth API", () => {
       }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toMatch(/too large|Invalid account id/i);
+  });
+
+  test("POST /api/codex-auth/accounts rolls back the credential when the config save fails", async () => {
+    enableManualImport();
+    mockCodexWarmupSuccess();
+    const config = makeConfig();
+    (
+      config as unknown as { forceSerializationFailure: bigint }
+    ).forceSerializationFailure = 1n;
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-rollback" })),
+    });
+
+    await expect(
+      handleCodexAuthAPI(req, new URL(req.url), config),
+    ).rejects.toThrow();
+
+    expect(getCodexAccountCredential("manual-rollback")).toBeNull();
+    expect(readCodexAccountRecord("manual-rollback")?.deletedAt).toEqual(
+      expect.any(Number),
+    );
+    expect(
+      (config.codexAccounts ?? []).some(
+        (account) => account.id === "manual-rollback",
+      ),
+    ).toBe(false);
   });
 
   test("GET /api/codex-auth/active returns expected shape", async () => {
@@ -710,7 +767,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as Record<string, unknown>;
     expect("activeCodexAccountId" in data).toBe(true);
     expect(typeof data.autoSwitchThreshold).toBe("number");
@@ -796,7 +853,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { quotas: Record<string, unknown> };
     expect(data.quotas["q-test"]).toBeTruthy();
   });
@@ -1393,7 +1450,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp).toBeNull();
   });
 
@@ -1411,7 +1468,7 @@ describe("codex-auth API", () => {
       }),
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toContain("Invalid account id");
@@ -1453,7 +1510,7 @@ describe("codex-auth API", () => {
       body: "not json",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     expect(resp!.status).toBe(400);
     const body = (await resp!.json()) as { error: string };
     expect(body.error).toBe("Invalid JSON");
@@ -1487,6 +1544,70 @@ describe("codex-auth API", () => {
       readCodexAccountRecord("manual-enabled")?.lastCodexValidatedAt,
     ).toBeNumber();
     expect(warmup.calls()).toBe(1);
+  });
+
+  test("POST /api/codex-auth/accounts performs warmup outside the management queue but commits inside it", async () => {
+    enableManualImport();
+    let warmupRequested = false;
+    let releaseWarmup!: () => void;
+    const warmupGate = new Promise<void>((resolve) => {
+      releaseWarmup = resolve;
+    });
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input) === "https://chatgpt.com/backend-api/codex/responses") {
+        warmupRequested = true;
+        await warmupGate;
+        return new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+    const config = makeConfig();
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-queued" })),
+    });
+    const post = handleCodexAuthAPI(req, new URL(req.url), config);
+    for (let attempt = 0; attempt < 100 && !warmupRequested; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(warmupRequested).toBe(true);
+
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    releaseWarmup();
+    await Bun.sleep(20);
+    // The short config commit may run only after the already queued management writer.
+    expect(config.codexAccounts ?? []).toEqual([]);
+
+    releaseWriter();
+    await queuedWriter;
+    const resp = await post;
+    expect(resp!.status).toBe(200);
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "manual-queued",
+    ]);
   });
 
   test("POST /api/codex-auth/accounts allows a pool account matching the main login", async () => {
@@ -1664,6 +1785,52 @@ describe("codex-auth API", () => {
     expect(getCodexAccountCredential("manual-race")).toBeNull();
   });
 
+  test("manual import rechecks physical ChatGPT identity after warmup", async () => {
+    enableManualImport();
+    const config = makeConfig();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === "https://chatgpt.com/backend-api/codex/responses") {
+        config.codexAccounts = [
+          {
+            id: "existing-physical",
+            email: "manual-test@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("existing-physical", {
+          accessToken: "existing-access",
+          refreshToken: "existing-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-manual-test",
+        });
+        return new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      }
+      return previousFetch(input);
+    }) as typeof fetch;
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-physical-race" })),
+    });
+
+    const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
+
+    expect(resp!.status).toBe(400);
+    expect(await resp!.json()).toMatchObject({
+      error: "Account is already in the pool (existing-physical).",
+    });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "existing-physical",
+    ]);
+    expect(getCodexAccountCredential("manual-physical-race")).toBeNull();
+  });
+
   test("PUT /api/codex-auth/auto-switch rejects invalid threshold", async () => {
     for (const bad of [-1, 101, 50.5, "abc"]) {
       const req = new Request("http://localhost/api/codex-auth/auto-switch", {
@@ -1672,7 +1839,7 @@ describe("codex-auth API", () => {
         body: JSON.stringify({ threshold: bad }),
       });
       const url = new URL(req.url);
-      const resp = await handleCodexAuthAPI(req, url, {} as any);
+      const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
       expect(resp!.status).toBe(400);
     }
   });
@@ -1685,7 +1852,7 @@ describe("codex-auth API", () => {
         body: JSON.stringify({ threshold: good }),
       });
       const url = new URL(req.url);
-      const resp = await handleCodexAuthAPI(req, url, {} as any);
+      const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
       expect(resp!.status).toBe(200);
     }
   });
@@ -2151,6 +2318,153 @@ describe("codex-auth API", () => {
     expect(getAccountQuota("reused")).toBeNull();
   });
 
+  test("bulk pause commits inside the management queue after external quota refresh", async () => {
+    const config = makeConfig();
+    seedPoolAccount(config, {
+      id: "queued-exhausted",
+      email: "queued-exhausted@example.test",
+      plan: "plus",
+    });
+    let markFetchStarted!: () => void;
+    let releaseFetch!: () => void;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    const fetchGate = new Promise<void>((resolve) => {
+      releaseFetch = resolve;
+    });
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).includes("/backend-api/wham/usage")) {
+        markFetchStarted();
+        await fetchGate;
+        return Response.json({
+          plan_type: "plus",
+          rate_limit: { primary_window: { used_percent: 100 } },
+        });
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/pause-exhausted",
+      { method: "PUT" },
+    );
+    const pausePromise = handleCodexAuthAPI(req, new URL(req.url), config);
+    await fetchStarted;
+
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    releaseFetch();
+    await Bun.sleep(20);
+    expect(config.pausedCodexAccountIds).toBeUndefined();
+
+    releaseWriter();
+    await queuedWriter;
+    const resp = await pausePromise;
+    expect(resp!.status).toBe(200);
+    expect(await resp!.json()).toMatchObject({
+      pausedAccountIds: ["queued-exhausted"],
+      pausedCount: 1,
+    });
+    expect(config.pausedCodexAccountIds).toEqual(["queued-exhausted"]);
+  });
+
+  test("bulk pause does not use stale main quota after the credential is replaced", async () => {
+    const writeMainAuth = (accountId: string) => {
+      writeFileSync(
+        join(TEST_CODEX_HOME, "auth.json"),
+        JSON.stringify({
+          tokens: {
+            access_token: `${accountId}-access`,
+            account_id: accountId,
+          },
+        }),
+      );
+    };
+    writeMainAuth("main-before-pause");
+    let releaseFirstFetch!: () => void;
+    const firstFetchGate = new Promise<void>((resolve) => {
+      releaseFirstFetch = resolve;
+    });
+    let usageCalls = 0;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).includes("/backend-api/wham/usage")) {
+        usageCalls += 1;
+        if (usageCalls === 1) await firstFetchGate;
+        return Response.json({
+          email: "main@example.test",
+          plan_type: "plus",
+          rate_limit: { primary_window: { used_percent: 100 } },
+        });
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+
+    const config = makeConfig();
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/pause-exhausted",
+      { method: "PUT" },
+    );
+    const pausePromise = handleCodexAuthAPI(req, new URL(req.url), config);
+    for (let attempt = 0; attempt < 100 && usageCalls < 1; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(usageCalls).toBe(1);
+
+    writeMainAuth("main-replacement");
+    releaseFirstFetch();
+    for (let attempt = 0; attempt < 100 && usageCalls < 2; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(usageCalls).toBe(2);
+
+    writeMainAuth("main-newer-replacement");
+    await Bun.sleep(20);
+    releaseWriter();
+    await queuedWriter;
+    const resp = await pausePromise;
+
+    expect(resp!.status).toBe(502);
+    expect(await resp!.json()).toMatchObject({
+      ok: false,
+      checkedAccountCount: 0,
+      failedAccountCount: 1,
+    });
+    expect(config.pausedCodexAccountIds).toBeUndefined();
+  });
+
   test("PUT /api/codex-auth/accounts/pause-exhausted includes a freshly exhausted main account", async () => {
     writeFileSync(
       join(TEST_CODEX_HOME, "auth.json"),
@@ -2487,7 +2801,7 @@ describe("codex-auth API", () => {
       method: "GET",
     });
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { status: string };
     expect(data.status).toBe("idle");
   });
@@ -2498,7 +2812,7 @@ describe("codex-auth API", () => {
       { method: "GET" },
     );
     const url = new URL(req.url);
-    const resp = await handleCodexAuthAPI(req, url, {} as any);
+    const resp = await handleCodexAuthAPI(req, url, {} as OcxConfig);
     const data = (await resp!.json()) as { status: string };
     expect(data.status).toBe("expired");
   });
@@ -2510,7 +2824,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ flowId }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(200);
     const statusReq = new Request(
       `http://localhost/api/codex-auth/login-status?flowId=${flowId}`,
@@ -2519,7 +2837,7 @@ describe("codex-auth API", () => {
     const statusResp = await handleCodexAuthAPI(
       statusReq,
       new URL(statusReq.url),
-      {} as any,
+      {} as OcxConfig,
     );
     const data = (await statusResp!.json()) as {
       status: string;
@@ -2719,7 +3037,11 @@ describe("codex-auth API", () => {
       "http://localhost/api/codex-auth/login-status?flowId=missing&accountId=pool-login-recovery",
       { method: "GET" },
     );
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const data = (await resp!.json()) as { status: string; accountId?: string };
     expect(data).toEqual({ status: "done", accountId: "pool-login-recovery" });
   });
@@ -2736,7 +3058,11 @@ describe("codex-auth API", () => {
       "http://localhost/api/codex-auth/login-status?flowId=missing&accountId=pool-reauth-stale&reauth=1",
       { method: "GET" },
     );
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     const data = (await resp!.json()) as { status: string; accountId?: string };
     expect(data).toEqual({ status: "expired" });
   });
@@ -2747,7 +3073,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: "bad id" }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(400);
     const data = (await resp!.json()) as { error: string };
     expect(data.error).toContain("Invalid account id");
@@ -2792,7 +3122,11 @@ describe("codex-auth API", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: "existing" }),
     });
-    const resp = await handleCodexAuthAPI(req, new URL(req.url), {} as any);
+    const resp = await handleCodexAuthAPI(
+      req,
+      new URL(req.url),
+      {} as OcxConfig,
+    );
     expect(resp!.status).toBe(400);
     const data = (await resp!.json()) as { error: string };
     expect(data.error).toContain("Account id already exists");
@@ -2978,6 +3312,149 @@ describe("codex-auth API", () => {
     expect(getCodexAccountCredential("oauth-race")).toBeNull();
   });
 
+  test("OAuth pool login commits config before credentials and terminalizes serialization failures", async () => {
+    const config = makeConfig();
+    (
+      config as unknown as { forceSerializationFailure: bigint }
+    ).forceSerializationFailure = 1n;
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-serialization-failure" },
+      oauthAccountId: "acct-oauth-serialization-failure",
+      email: "oauth-serialization-failure@example.test",
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state.status).toBe("error");
+    expect(result.state.error ?? "").not.toHaveLength(0);
+    expect(config.codexAccounts ?? []).toEqual([]);
+    expect(getCodexAccountCredential("oauth-serialization-failure")).toBeNull();
+  });
+
+  test("OAuth pool login keeps warmup outside the management queue but commits inside it", async () => {
+    const config = makeConfig();
+    let committedBeforeWriterFinished: boolean | undefined;
+    const completion = completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-queued" },
+      oauthAccountId: "acct-oauth-queued",
+      email: "oauth-queued@example.test",
+      onWarmup: () => {
+        // Enter the FIFO only after the external warmup has completed. If the
+        // login commit joins that same FIFO, this probe must finish before the
+        // account becomes visible; if the commit bypasses it, the account is
+        // already present here.
+        void queueManagementConfigWrite(config, async () => {
+          for (let index = 0; index < 50; index += 1) {
+            await new Promise<void>((resolve) => queueMicrotask(resolve));
+          }
+          committedBeforeWriterFinished =
+            (config.codexAccounts ?? []).length > 0;
+        });
+      },
+    });
+
+    const result = await completion;
+    expect(result.state).toMatchObject({ status: "done" });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "oauth-queued",
+    ]);
+    expect(committedBeforeWriterFinished).toBe(false);
+  });
+
+  test("OAuth pool login rechecks physical ChatGPT identity after warmup", async () => {
+    const config = makeConfig();
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-physical-race" },
+      oauthAccountId: "acct-oauth-shared",
+      email: "oauth-shared@example.test",
+      onWarmup: () => {
+        config.codexAccounts = [
+          {
+            id: "existing-oauth-physical",
+            email: "oauth-shared@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("existing-oauth-physical", {
+          accessToken: "existing-oauth-access",
+          refreshToken: "existing-oauth-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-oauth-shared",
+        });
+      },
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state).toMatchObject({
+      status: "error",
+      error: "Account is already in the pool (existing-oauth-physical).",
+    });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "existing-oauth-physical",
+    ]);
+    expect(getCodexAccountCredential("oauth-physical-race")).toBeNull();
+  });
+
+  test("OAuth reauth cannot overwrite a replacement after delete and re-add during warmup", async () => {
+    const config = makeConfig({
+      codexAccounts: [
+        {
+          id: "reauth-replace-race",
+          email: "reauth-replace@example.test",
+          isMain: false,
+        },
+      ],
+    });
+    saveCodexAccountCredential("reauth-replace-race", {
+      accessToken: "old-replace-access",
+      refreshToken: "old-replace-refresh",
+      expiresAt: Date.now() + 5 * 60_000,
+      chatgptAccountId: "acct-reauth-replace",
+    });
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "reauth-replace-race", reauth: true },
+      oauthAccountId: "acct-reauth-replace",
+      email: "reauth-replace@example.test",
+      onWarmup: () => {
+        deleteCodexAccount(config, "reauth-replace-race");
+        config.codexAccounts = [
+          {
+            id: "reauth-replace-race",
+            email: "replacement@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("reauth-replace-race", {
+          accessToken: "replacement-access",
+          refreshToken: "replacement-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-replacement",
+        });
+      },
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state).toMatchObject({
+      status: "error",
+      error:
+        "Pool account changed while login was in progress. Sign in again to reauthenticate the current account.",
+    });
+    expect(config.codexAccounts).toEqual([
+      {
+        id: "reauth-replace-race",
+        email: "replacement@example.test",
+        isMain: false,
+      },
+    ]);
+    expect(getCodexAccountCredential("reauth-replace-race")).toMatchObject({
+      accessToken: "replacement-access",
+      chatgptAccountId: "acct-replacement",
+    });
+  });
+
   test("OAuth reauth cannot recreate an account deleted during warmup", async () => {
     const config = makeConfig({
       codexAccounts: [
@@ -3095,7 +3572,7 @@ describe("codex-auth API", () => {
   test("OAuth pool login stores a privacy log label at the account creation call site", async () => {
     const source = await Bun.file("src/codex/auth-api.ts").text();
     expect(source).toMatch(
-      /withCodexAccountLogLabel\(\s*\{\s*id: accountId,\s*email,\s*plan,\s*isMain: false,?\s*\},\s*accounts,?\s*\)/,
+      /withCodexAccountLogLabel\(\s*\{\s*id: accountId,\s*email,\s*plan,\s*isMain: false,?\s*\},\s*nextAccounts,?\s*\)/,
     );
   });
 

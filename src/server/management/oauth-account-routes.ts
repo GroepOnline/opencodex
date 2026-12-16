@@ -39,6 +39,7 @@ import {
 } from "../../lib/request-body";
 import { buildApiAccessEndpoints } from "./api-access";
 import { isPlainRecord } from "./shared";
+import { queueManagementConfigWrite } from "./write-lock";
 import type { ManagementContext } from "./context";
 import { codexAccountNamespaceProviderCollisionError } from "../../codex/account-namespace-match";
 
@@ -100,6 +101,9 @@ export async function handleOauthAccountRoutes(
       // Use persisted state, not the live object, as the merge base: another management
       // request may already have mutated live config and yielded before its save.
       const persistedBaseline = readConfigDiagnostics().config;
+      let reconciledWithCommit = false;
+      let commitReconcileFailed = false;
+      let commitReconcileError: unknown;
       // addAccount / reauth forces a fresh browser identity (skips local-CLI token import).
       const {
         url: authUrl,
@@ -115,10 +119,31 @@ export async function handleOauthAccountRoutes(
         },
         {
           // startLoginFlow returns the authorization URL before background persistence completes.
-          // Three-way reconcile settled disk changes so a failed login cannot leave a provider
-          // live-only and an in-flight management mutation cannot be erased before it saves.
-          onSettled: () =>
-            reconcileLiveConfigFromDisk(config, persistedBaseline),
+          // The external browser/network flow stays outside the write queue. On a successful
+          // post-credential disk commit, live adoption happens in the same FIFO critical
+          // section before any other management writer can overwrite that disk commit.
+          withConfigWrite: async (run) =>
+            queueManagementConfigWrite(config, async () => {
+              const result = await run();
+              reconciledWithCommit = true;
+              try {
+                reconcileLiveConfigFromDisk(config, persistedBaseline);
+              } catch (error) {
+                commitReconcileFailed = true;
+                commitReconcileError = error;
+              }
+              return result;
+            }),
+          onSettled: async () => {
+            if (commitReconcileFailed) throw commitReconcileError;
+            // Failed logins can still settle external disk edits; successful commits are
+            // already adopted atomically above and must not be queued as a second write.
+            if (!reconciledWithCommit) {
+              await queueManagementConfigWrite(config, () =>
+                reconcileLiveConfigFromDisk(config, persistedBaseline),
+              );
+            }
+          },
         },
       );
       if (authUrl && !deviceCode) {

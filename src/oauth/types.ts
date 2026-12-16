@@ -1,5 +1,6 @@
 /** Minimal OAuth types, ported from jawcode packages/ai/src/utils/oauth/types.ts. */
-export type OAuthCredentialSource = "oauth" | "local-cli" | "credential-file" | "environment" | "manual";
+export type OAuthCredentialSource =
+  "oauth" | "local-cli" | "credential-file" | "environment" | "manual";
 
 /** Account-scoped Kiro data required for refresh and request routing. */
 export interface KiroOAuthMetadata {
@@ -47,6 +48,14 @@ export interface ProviderAccount {
   autoDisableOnExpiry?: boolean;
   /** Latched after auto-disable fires; cleared when the operator extends or clears the seat, or turns off auto-disable. */
   disabledByExpiry?: boolean;
+  /** Internal auth-store write provenance used for transactional login rollback; not a management API field. */
+  credentialWriteKind?: "login" | "credential-update";
+  /** Unique login-write token for this row; refreshes preserve it so newer login ownership survives credential rotation. */
+  loginWriteToken?: string;
+  /** Internal active-account predecessor when this row was last activated; used only to compose transactional login rollback. */
+  activatedFromAccountId?: string;
+  /** Active-owner token of `activatedFromAccountId` at that activation; absent when the predecessor predates token tracking. */
+  activatedFromActiveToken?: string;
 }
 
 /** Result of lifting a runtime account cooldown. */
@@ -60,11 +69,17 @@ export interface OAuthCooldownClearResult {
 /** auth.json value per provider: N accounts + which one requests use. */
 export interface ProviderAccountSet {
   activeAccountId: string;
+  /** Active-owner fencing token; forward mutations issue a fresh value, while transactional rollback may restore the exact predecessor token together with the predecessor id. */
+  activeAccountToken?: string;
   accounts: ProviderAccount[];
 }
 
 export interface OAuthController {
-  onAuth?(info: { url: string; instructions?: string; deviceCode?: string }): void;
+  onAuth?(info: {
+    url: string;
+    instructions?: string;
+    deviceCode?: string;
+  }): void;
   onProgress?(message: string): void;
   onManualCodeInput?(expectedState?: string): Promise<string>;
   signal?: AbortSignal;
