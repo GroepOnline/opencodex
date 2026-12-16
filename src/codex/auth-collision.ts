@@ -193,7 +193,15 @@ function isWorkspacePlan(plan: string | undefined | null): boolean {
 // Main login and managed pool accounts are separate duplicate buckets.
 // Inside the pool, personal and workspace subscriptions are also separate buckets.
 // Within each pool bucket, keep the original ChatGPT account id + email collision guard.
-export function checkAccountIdCollision(
+export function checkAccountIdCollisionInAccounts(
+  accounts:
+    | readonly {
+        id: string;
+        email?: string | null;
+        plan?: string | null;
+        isMain: boolean;
+      }[]
+    | undefined,
   chatgptAccountId: string,
   email?: string | null,
   plan?: string | null,
@@ -201,13 +209,21 @@ export function checkAccountIdCollision(
 ): { collision: true; reason: string } | { collision: false } {
   const candidateEmail = normalizedEmail(email);
   const candidateWorkspace = isWorkspacePlan(plan);
-  const accounts = loadConfig().codexAccounts ?? [];
+  const poolAccounts = accounts ?? [];
+  const candidatePlanKnown = typeof plan === "string" && plan.trim() !== "";
   const snapshot =
-    accounts.length > 0 ? loadCodexAccountRecordSnapshot() : null;
-  for (const account of accounts) {
+    poolAccounts.length > 0 ? loadCodexAccountRecordSnapshot() : null;
+  for (const account of poolAccounts) {
     if (excludeAccountId && account.id === excludeAccountId) continue;
     if (!isSelectableCodexPoolAccount(account)) continue;
-    if (isWorkspacePlan(account.plan) !== candidateWorkspace) continue;
+    const accountPlanKnown =
+      typeof account.plan === "string" && account.plan.trim() !== "";
+    if (
+      candidatePlanKnown &&
+      accountPlanKnown &&
+      isWorkspacePlan(account.plan) !== candidateWorkspace
+    )
+      continue;
     const cred = snapshot
       ? getCodexAccountCredentialFromSnapshot(snapshot, account.id)
       : null;
@@ -224,4 +240,19 @@ export function checkAccountIdCollision(
     }
   }
   return { collision: false };
+}
+
+export function checkAccountIdCollision(
+  chatgptAccountId: string,
+  email?: string | null,
+  plan?: string | null,
+  excludeAccountId?: string | null,
+): { collision: true; reason: string } | { collision: false } {
+  return checkAccountIdCollisionInAccounts(
+    loadConfig().codexAccounts,
+    chatgptAccountId,
+    email,
+    plan,
+    excludeAccountId,
+  );
 }

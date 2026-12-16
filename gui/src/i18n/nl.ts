@@ -126,6 +126,8 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "prov.default": "Standaard",
   "prov.loadingConfig": "Laden…",
   "prov.saved": "Bewaard. Herstart de proxy om het live te zetten.",
+  "prov.savedConcurrentEdits":
+    "Bewaard. Nieuwere wijzigingen blijven open ter controle.",
   "prov.hasApiKey": "API-key gezet",
   "prov.enable": "Zet aan",
   "prov.disabledBadge": "Uit",
