@@ -37,6 +37,9 @@ const UNSERIALIZED_POST_PATHS = new Set([
   // Manual account import verifies the credential against ChatGPT before its
   // short local config commit; that commit is queued inside the route instead.
   "/api/codex-auth/accounts",
+  // Reset-credit consume only performs external ChatGPT work plus credential/
+  // quota-store refreshes; it never commits the shared runtime config.
+  "/api/codex-auth/reset-credits/consume",
   "/api/providers/test",
   "/api/startup-action",
   "/api/windows-tray",
@@ -55,20 +58,28 @@ const UNSERIALIZED_POST_PATHS = new Set([
   "/api/storage/trash/restore/test-stream",
 ]);
 
+const UNSERIALIZED_WRITE_PATHS = new Set([
+  // Bulk quota validation fans out to ChatGPT before its short pause/save
+  // commit; the route queues that commit itself.
+  "/api/codex-auth/accounts/pause-exhausted",
+]);
+
 function isUnserializedPostPath(pathname: string): boolean {
   return UNSERIALIZED_POST_PATHS.has(pathname);
 }
 
 /**
  * Conservative route-level classification. PUT/PATCH/DELETE management routes
- * are mutations by contract. POST is mixed, so long probe/login/storage work is
- * excluded explicitly; the remaining POST mutations share the same write queue.
+ * are mutations by contract except routes that explicitly queue only their short
+ * local commit after external work. POST is mixed, so long probe/login/storage
+ * work is excluded explicitly; the remaining POST mutations share the write queue.
  */
 export function requiresManagementConfigWriteSerialization(
   req: Request,
   url: URL,
 ): boolean {
   if (!url.pathname.startsWith("/api/")) return false;
+  if (UNSERIALIZED_WRITE_PATHS.has(url.pathname)) return false;
   if (
     req.method === "PUT" ||
     req.method === "PATCH" ||

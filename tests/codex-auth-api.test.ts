@@ -2216,6 +2216,72 @@ describe("codex-auth API", () => {
     expect(getAccountQuota("reused")).toBeNull();
   });
 
+  test("bulk pause commits inside the management queue after external quota refresh", async () => {
+    const config = makeConfig();
+    seedPoolAccount(config, {
+      id: "queued-exhausted",
+      email: "queued-exhausted@example.test",
+      plan: "plus",
+    });
+    let markFetchStarted!: () => void;
+    let releaseFetch!: () => void;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    const fetchGate = new Promise<void>((resolve) => {
+      releaseFetch = resolve;
+    });
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      if (String(input).includes("/backend-api/wham/usage")) {
+        markFetchStarted();
+        await fetchGate;
+        return Response.json({
+          plan_type: "plus",
+          rate_limit: { primary_window: { used_percent: 100 } },
+        });
+      }
+      return previousFetch(input, init);
+    }) as typeof fetch;
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/pause-exhausted",
+      { method: "PUT" },
+    );
+    const pausePromise = handleCodexAuthAPI(req, new URL(req.url), config);
+    await fetchStarted;
+
+    let writerEntered = false;
+    let releaseWriter!: () => void;
+    const writerGate = new Promise<void>((resolve) => {
+      releaseWriter = resolve;
+    });
+    const queuedWriter = queueManagementConfigWrite(config, async () => {
+      writerEntered = true;
+      await writerGate;
+    });
+    for (let attempt = 0; attempt < 100 && !writerEntered; attempt += 1) {
+      await Bun.sleep(1);
+    }
+    expect(writerEntered).toBe(true);
+
+    releaseFetch();
+    await Bun.sleep(20);
+    expect(config.pausedCodexAccountIds).toBeUndefined();
+
+    releaseWriter();
+    await queuedWriter;
+    const resp = await pausePromise;
+    expect(resp!.status).toBe(200);
+    expect(await resp!.json()).toMatchObject({
+      pausedAccountIds: ["queued-exhausted"],
+      pausedCount: 1,
+    });
+    expect(config.pausedCodexAccountIds).toEqual(["queued-exhausted"]);
+  });
+
   test("PUT /api/codex-auth/accounts/pause-exhausted includes a freshly exhausted main account", async () => {
     writeFileSync(
       join(TEST_CODEX_HOME, "auth.json"),

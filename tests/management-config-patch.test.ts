@@ -144,6 +144,24 @@ describe("PATCH /api/config", () => {
     expect(requiresManagementConfigWriteSerialization(req, url)).toBe(false);
   });
 
+  test("does not serialize external codex quota and reset-credit operations", () => {
+    const pauseUrl = new URL(
+      "http://127.0.0.1:10100/api/codex-auth/accounts/pause-exhausted",
+    );
+    const pauseReq = new Request(pauseUrl, { method: "PUT" });
+    expect(requiresManagementConfigWriteSerialization(pauseReq, pauseUrl)).toBe(
+      false,
+    );
+
+    const consumeUrl = new URL(
+      "http://127.0.0.1:10100/api/codex-auth/reset-credits/consume",
+    );
+    const consumeReq = new Request(consumeUrl, { method: "POST" });
+    expect(
+      requiresManagementConfigWriteSerialization(consumeReq, consumeUrl),
+    ).toBe(false);
+  });
+
   test("keeps PUT /api/config disabled with HTTP 405", async () => {
     saveConfig(makeConfig());
     const server = startServer(0);

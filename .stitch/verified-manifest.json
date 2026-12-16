@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "c57a69aa1c5f555b1c3521edd9bacea281a42f90",
-  "treeSha": "20542e8a7f0f6657a2c7f8599117375fc34088ad",
+  "headSha": "b161250819ec784f9b7731f2d9104fd58fa8e740",
+  "treeSha": "c6575d8f0622853dc67a023e91a4cde5af38e453",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -39,8 +39,8 @@
     {
       "path": "src/codex/auth-api.ts",
       "status": "modified",
-      "sha256": "e23d9f19b0c894a5bb6b8a22e627a45ab0ba73f273b4ebad62ddd59e6d9208b7",
-      "sizeBytes": 61110
+      "sha256": "c86a545f404b3280d1d510ceb681c0464cb94ac74241d7ee8315a4850b21bf2d",
+      "sizeBytes": 61946
     },
     {
       "path": "src/oauth/index.ts",
@@ -75,20 +75,20 @@
     {
       "path": "src/server/management/write-lock.ts",
       "status": "added",
-      "sha256": "3fdbf1fa4cf26673efd238372272db1cd8f9a9c29cc5e9d3bb34c1af0f257840",
-      "sizeBytes": 2533
+      "sha256": "1201097599c1cdf8fdaeb5a9f5cd307c73a9c7704f44ccaaea22690e4839a276",
+      "sizeBytes": 3094
     },
     {
       "path": "tests/codex-auth-api.test.ts",
       "status": "modified",
-      "sha256": "9edc8de9443731c529faff6a82efed6f9074eeb3fae1129c64d427ab65ba93de",
-      "sizeBytes": 113825
+      "sha256": "b7deadbcfb2cf2f75a5af15b588ed99de20c1cddaf11bc7c0609d40d996f2714",
+      "sizeBytes": 115881
     },
     {
       "path": "tests/management-config-patch.test.ts",
       "status": "added",
-      "sha256": "cb34509420710172f096c0727e01e5db8d59d5dd22d56c3d3312f6911bf5ebb7",
-      "sizeBytes": 32743
+      "sha256": "578ab4ffa6cfd16f97248f9ae228065ed95f5b0e11eb1fdba4fc72593605a95c",
+      "sizeBytes": 33391
     },
     {
       "path": "tests/oauth-public-surface.test.ts",

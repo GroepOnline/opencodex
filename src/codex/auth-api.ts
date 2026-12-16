@@ -813,12 +813,21 @@ function selectFallbackAfterPause(
   reconcileCodexActiveAfterExclusion(config, pausedActiveId);
 }
 
-async function pauseExhaustedCodexAccounts(
+interface PauseExhaustedAssessment {
+  mainAttempted: boolean;
+  mainResult: MainAccountInfoFetchResult;
+  poolResults: Array<{
+    account: CodexAccount;
+    quotaResult: PoolQuotaResult | null;
+  }>;
+}
+
+async function assessPauseExhaustedCodexAccounts(
   config: OcxConfig,
-): Promise<PauseExhaustedResult> {
-  const poolAccounts = (config.codexAccounts ?? []).filter(
-    (account) => !account.isMain,
-  );
+): Promise<PauseExhaustedAssessment> {
+  const poolAccounts = (config.codexAccounts ?? [])
+    .filter((account) => !account.isMain)
+    .map((account) => ({ ...account }));
   const mainAttempted = readCodexTokens() !== null;
   const [mainResult, poolResults] = await Promise.all([
     fetchMainAccountInfoAttempt(true, 1),
@@ -839,16 +848,25 @@ async function pauseExhaustedCodexAccounts(
       },
     ),
   ]);
+  return { mainAttempted, mainResult, poolResults };
+}
 
+function commitPauseExhaustedCodexAccounts(
+  config: OcxConfig,
+  assessment: PauseExhaustedAssessment,
+): PauseExhaustedResult {
   let checkedAccountCount = 0;
   let failedAccountCount = 0;
   const exhaustedIds: string[] = [];
-  if (mainAttempted) {
-    if (mainResult.freshQuota && mainResult.info.plan) {
+  if (assessment.mainAttempted) {
+    if (assessment.mainResult.freshQuota && assessment.mainResult.info.plan) {
       checkedAccountCount += 1;
       if (
         !isCodexAccountPaused(config, MAIN_CODEX_ACCOUNT_ID) &&
-        isCodexQuotaExhausted(mainResult.freshQuota, mainResult.info.plan)
+        isCodexQuotaExhausted(
+          assessment.mainResult.freshQuota,
+          assessment.mainResult.info.plan,
+        )
       ) {
         exhaustedIds.push(MAIN_CODEX_ACCOUNT_ID);
       }
@@ -856,7 +874,7 @@ async function pauseExhaustedCodexAccounts(
       failedAccountCount += 1;
     }
   }
-  for (const { account, quotaResult } of poolResults) {
+  for (const { account, quotaResult } of assessment.poolResults) {
     const currentAccount = (config.codexAccounts ?? []).find(
       (candidate) => candidate.id === account.id && !candidate.isMain,
     );
@@ -1099,7 +1117,18 @@ export async function handleCodexAuthAPI(
     req.method === "PUT"
   ) {
     const runtimeConfig = getRuntimeConfig(config);
-    const result = await pauseExhaustedCodexAccounts(runtimeConfig);
+    const assessment = await assessPauseExhaustedCodexAccounts(runtimeConfig);
+    const result = await queueManagementConfigWrite(config, () => {
+      const latestConfig = getRuntimeConfig(config);
+      const committed = commitPauseExhaustedCodexAccounts(
+        latestConfig,
+        assessment,
+      );
+      if (committed.pausedAccountIds.length > 0) {
+        saveRuntimeConfig(config, latestConfig);
+      }
+      return committed;
+    });
     const { pausedAccountIds, checkedAccountCount, failedAccountCount } =
       result;
     if (checkedAccountCount === 0 && failedAccountCount > 0) {
@@ -1113,7 +1142,6 @@ export async function handleCodexAuthAPI(
         502,
       );
     }
-    if (pausedAccountIds.length > 0) saveRuntimeConfig(config, runtimeConfig);
     return jsonResponse({
       ok: true,
       pausedAccountIds,
