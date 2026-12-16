@@ -23,8 +23,12 @@ export type CodexTokenReadResult =
   | { status: "missing" | "invalid" | "unreadable" };
 
 function hasErrnoCode(error: unknown, code: string): boolean {
-  return typeof error === "object" && error !== null && "code" in error
-    && (error as { code?: unknown }).code === code;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === code
+  );
 }
 
 /**
@@ -41,7 +45,11 @@ export function readCodexTokensResult(): CodexTokenReadResult {
   }
   try {
     const j = JSON.parse(raw) as {
-      tokens?: { access_token?: string; account_id?: string; id_token?: string };
+      tokens?: {
+        access_token?: string;
+        account_id?: string;
+        id_token?: string;
+      };
     };
     if (!j?.tokens?.access_token) return { status: "invalid" };
     return {
@@ -70,7 +78,10 @@ export function readCodexTokens(): CodexTokens | null {
 export function getMainChatgptAccountId(): string | null {
   const tokens = readCodexTokens();
   if (!tokens) return null;
-  return extractAccountId(tokens.id_token, tokens.access_token) ?? (tokens.account_id || null);
+  return (
+    extractAccountId(tokens.id_token, tokens.access_token) ??
+    (tokens.account_id || null)
+  );
 }
 
 function normalizedEmail(email: string | undefined | null): string | null {
@@ -85,7 +96,15 @@ function isWorkspacePlan(plan: string | undefined | null): boolean {
 // Main login and managed pool accounts are separate duplicate buckets.
 // Inside the pool, personal and workspace subscriptions are also separate buckets.
 // Within each pool bucket, keep the original ChatGPT account id + email collision guard.
-export function checkAccountIdCollision(
+export function checkAccountIdCollisionInAccounts(
+  accounts:
+    | readonly {
+        id: string;
+        email?: string | null;
+        plan?: string | null;
+        isMain: boolean;
+      }[]
+    | undefined,
   chatgptAccountId: string,
   email?: string | null,
   plan?: string | null,
@@ -93,15 +112,45 @@ export function checkAccountIdCollision(
 ): { collision: true; reason: string } | { collision: false } {
   const candidateEmail = normalizedEmail(email);
   const candidateWorkspace = isWorkspacePlan(plan);
-  for (const account of loadConfig().codexAccounts ?? []) {
+  const candidatePlanKnown = typeof plan === "string" && plan.trim() !== "";
+  for (const account of accounts ?? []) {
     if (excludeAccountId && account.id === excludeAccountId) continue;
     if (!isSelectableCodexPoolAccount(account)) continue;
-    if (isWorkspacePlan(account.plan) !== candidateWorkspace) continue;
+    const accountPlanKnown =
+      typeof account.plan === "string" && account.plan.trim() !== "";
+    if (
+      candidatePlanKnown &&
+      accountPlanKnown &&
+      isWorkspacePlan(account.plan) !== candidateWorkspace
+    )
+      continue;
     const cred = getCodexAccountCredential(account.id);
     const poolEmail = normalizedEmail(account.email);
-    if (cred && cred.chatgptAccountId === chatgptAccountId && (!candidateEmail || !poolEmail || poolEmail === candidateEmail)) {
-      return { collision: true, reason: `Account is already in the pool (${account.id}).` };
+    if (
+      cred &&
+      cred.chatgptAccountId === chatgptAccountId &&
+      (!candidateEmail || !poolEmail || poolEmail === candidateEmail)
+    ) {
+      return {
+        collision: true,
+        reason: `Account is already in the pool (${account.id}).`,
+      };
     }
   }
   return { collision: false };
+}
+
+export function checkAccountIdCollision(
+  chatgptAccountId: string,
+  email?: string | null,
+  plan?: string | null,
+  excludeAccountId?: string | null,
+): { collision: true; reason: string } | { collision: false } {
+  return checkAccountIdCollisionInAccounts(
+    loadConfig().codexAccounts,
+    chatgptAccountId,
+    email,
+    plan,
+    excludeAccountId,
+  );
 }
