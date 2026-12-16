@@ -32,7 +32,10 @@ export function bootstrapContrast(search: string): void {
   try {
     const params = new URLSearchParams(search);
     const param = params.get("contrast");
-    const contrast = param ?? localStorage.getItem(CONTRAST_KEY);
+    const contrast =
+      param === "standard" || param === "high" || param === "system"
+        ? param
+        : localStorage.getItem(CONTRAST_KEY);
     if (contrast === "standard" || contrast === "high") {
       document.documentElement.setAttribute("data-contrast", contrast);
       localStorage.setItem(CONTRAST_KEY, contrast);

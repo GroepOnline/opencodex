@@ -391,6 +391,11 @@ describe("SettingsSheet real Base UI behavior", () => {
 
     bootstrapContrast("?contrast=invalid");
     expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+
+    testWindow.localStorage.setItem("ocx-contrast", "high");
+    bootstrapContrast("?contrast=invalid");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
   });
 
   test("contrast controls render Dutch labels when locale is nl", async () => {
