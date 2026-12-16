@@ -1,25 +1,53 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { IconChevronDown, IconLogOut, IconUser } from "../../icons";
+import {
+  IconAlert,
+  IconChevronDown,
+  IconLogIn,
+  IconLogOut,
+  IconUser,
+} from "../../icons";
 import { useT } from "../../i18n/shared";
 import type { SessionIdentitySource } from "../../session-identity";
+
+function logoutHrefFor(source: SessionIdentitySource): string | null {
+  if (source === "oidc") return "/oauth/logout";
+  if (source === "cf-access") return "/cdn-cgi/access/logout";
+  return null;
+}
 
 export default function SessionIdentity({
   email,
   source = "oidc",
+  expired = false,
+  signInHref = "/oauth/login",
 }: {
   email: string | null;
   source?: SessionIdentitySource;
+  expired?: boolean;
+  signInHref?: string;
 }) {
-  if (!email) return null;
-  return <AccountMenu key={email} email={email} source={source} />;
+  if (!email && !expired) return null;
+  return (
+    <AccountMenu
+      key={`${email ?? ""}:${expired ? "expired" : "active"}`}
+      email={email}
+      source={source}
+      expired={expired}
+      signInHref={signInHref}
+    />
+  );
 }
 
 function AccountMenu({
   email,
   source,
+  expired,
+  signInHref,
 }: {
-  email: string;
+  email: string | null;
   source: SessionIdentitySource;
+  expired: boolean;
+  signInHref: string;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -27,11 +55,11 @@ function AccountMenu({
   const triggerId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const signOutRef = useRef<HTMLAnchorElement>(null);
+  const actionRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    signOutRef.current?.focus();
+    actionRef.current?.focus();
     const closeIfOutside = (event: MouseEvent | FocusEvent) => {
       if (
         containerRef.current &&
@@ -56,18 +84,31 @@ function AccountMenu({
     };
   }, [open]);
 
-  const statusLabel =
-    source === "cf-access"
+  const logoutHref = logoutHrefFor(source);
+  const statusLabel = expired
+    ? t("session.expiredStatus")
+    : source === "cf-access"
       ? t("session.signedInViaCloudflare")
-      : t("session.signedInViaChefGroep");
+      : source === "oidc"
+        ? t("session.signedInViaChefGroep")
+        : null;
+
+  const actionHref = expired ? signInHref : logoutHref;
 
   const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (open) signOutRef.current?.focus();
+      if (open) actionRef.current?.focus();
       else setOpen(true);
     }
   };
+
+  const triggerAriaLabel = expired
+    ? t("session.expiredAccountMenu")
+    : t("session.accountMenu", { email: email ?? "" });
+  const triggerTitle = expired
+    ? t("session.expiredStatus")
+    : t("session.signedInAs", { email: email ?? "" });
 
   return (
     <div className="session-identity-menu" ref={containerRef}>
@@ -75,17 +116,33 @@ function AccountMenu({
         ref={triggerRef}
         id={triggerId}
         type="button"
-        className="session-identity session-identity-trigger"
+        className={`session-identity session-identity-trigger${expired ? " session-identity--expired" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={t("session.accountMenu", { email })}
-        title={t("session.signedInAs", { email })}
+        aria-label={triggerAriaLabel}
+        title={triggerTitle}
         onClick={() => setOpen((prev) => !prev)}
         onKeyDown={handleTriggerKeyDown}
       >
-        <IconUser size={15} aria-hidden />
-        <span className="session-identity-email">{email}</span>
+        {expired ? (
+          <IconAlert
+            size={15}
+            className="session-identity-expired-icon"
+            aria-hidden
+          />
+        ) : (
+          <IconUser size={15} aria-hidden />
+        )}
+        <span
+          className={
+            expired
+              ? "session-identity-expired-label"
+              : "session-identity-email"
+          }
+        >
+          {expired ? t("session.expiredChip") : email}
+        </span>
         <IconChevronDown
           size={13}
           className={`session-identity-chevron${open ? " is-open" : ""}`}
@@ -101,22 +158,34 @@ function AccountMenu({
           className="session-popover"
         >
           <div className="session-popover-header">
-            <p className="session-popover-email">{email}</p>
-            <p className="session-popover-status">{statusLabel}</p>
+            {email && <p className="session-popover-email">{email}</p>}
+            {statusLabel && (
+              <p className="session-popover-status">{statusLabel}</p>
+            )}
           </div>
-          <hr className="session-popover-divider" />
-          <div className="session-popover-actions">
-            <a
-              ref={signOutRef}
-              href="/oauth/logout"
-              role="menuitem"
-              className="session-popover-item"
-              onClick={() => setOpen(false)}
-            >
-              <IconLogOut size={15} aria-hidden />
-              <span>{t("session.signOut")}</span>
-            </a>
-          </div>
+          {actionHref && (
+            <>
+              <hr className="session-popover-divider" />
+              <div className="session-popover-actions">
+                <a
+                  ref={actionRef}
+                  href={actionHref}
+                  role="menuitem"
+                  className="session-popover-item"
+                  onClick={() => setOpen(false)}
+                >
+                  {expired ? (
+                    <IconLogIn size={15} aria-hidden />
+                  ) : (
+                    <IconLogOut size={15} aria-hidden />
+                  )}
+                  <span>
+                    {expired ? t("session.signInAgain") : t("session.signOut")}
+                  </span>
+                </a>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
