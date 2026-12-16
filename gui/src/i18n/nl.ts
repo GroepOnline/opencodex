@@ -44,6 +44,19 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "session.expiredBanner":
     "Je ChefGroep Auth-sessie is verlopen. Log opnieuw in om door te gaan.",
   "session.signInAgain": "Opnieuw inloggen",
+  "session.expiredChip": "Sessie verlopen",
+  "session.expiredStatus": "Sessie verlopen",
+  "session.expiredAccountMenu": "Sessie verlopen — open accountmenu",
+  "auth.adminDialogTitle": "Beheerderstoegang vereist",
+  "auth.adminDialogBody":
+    "Voer je OpenCodex-beheerderstoken in om door te gaan.",
+  "auth.adminTokenLabel": "Beheerderstoken",
+  "auth.adminTokenPlaceholder": "Voer beheerderstoken in",
+  "auth.showToken": "Toon token",
+  "auth.hideToken": "Verberg token",
+  "auth.unlock": "Ontgrendelen",
+  "auth.adminLockedBanner":
+    "Beheerderstoegang is vergrendeld. Voer je beheerderstoken in om door te gaan.",
   "sub.overview": "Overzicht",
   "sub.logs": "Logs",
   "sub.debug": "Debug",

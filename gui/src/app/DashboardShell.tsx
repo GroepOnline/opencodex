@@ -1,4 +1,10 @@
-import { Suspense, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import ErrorBoundary from "../components/ErrorBoundary";
 import SettingsSheet from "../components/SettingsSheet";
 import SkipLink from "../components/SkipLink";
@@ -6,7 +12,13 @@ import { useT } from "../i18n/shared";
 import { canonicalHashFor, type Route } from "../app-routing";
 import {
   buildOidcLoginUrl,
+  cancelAdminTokenRequest,
+  getAdminTokenRequestState,
   getOidcSessionExpired,
+  reopenAdminTokenRequest,
+  settleAdminTokenRequestOnUnmount,
+  submitAdminToken,
+  subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
 } from "../api";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
@@ -16,7 +28,10 @@ import { useShellStatus } from "./use-shell-status";
 import ProductHeader from "./header/ProductHeader";
 import OfflineBanner from "./OfflineBanner";
 import SessionExpiredBanner from "./SessionExpiredBanner";
+import AdminTokenBanner from "./AdminTokenBanner";
+import AdminTokenDialog from "./AdminTokenDialog";
 import RouteOutlet from "./RouteOutlet";
+import { workspaceBannerVisibility } from "./workspace-banners";
 import DangerZone from "../features/system/components/DangerZone";
 import type { Theme } from "./use-app-theme";
 
@@ -43,6 +58,23 @@ export default function DashboardShell({
     getOidcSessionExpired,
     getOidcSessionExpired,
   );
+  const adminTokenState = useSyncExternalStore(
+    subscribeAdminTokenRequest,
+    getAdminTokenRequestState,
+    getAdminTokenRequestState,
+  );
+  const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
+  const bannerVisibility = workspaceBannerVisibility({
+    sessionExpired: oidcExpired.expired,
+    adminTokenCancelled: adminTokenState.cancelled,
+    proxyOffline: proxyOnline === false,
+  });
+
+  useEffect(() => {
+    return () => {
+      settleAdminTokenRequestOnUnmount();
+    };
+  }, []);
 
   const activeTkey =
     SUB_TABS[route.view].find((s) => s.sub === route.sub)?.tkey ??
@@ -60,6 +92,8 @@ export default function DashboardShell({
             proxyOnline={proxyOnline}
             identityEmail={identityEmail}
             identitySource={identitySource}
+            sessionExpired={oidcExpired.expired}
+            signInHref={signInHref}
             settingsTriggerRef={settingsTriggerRef}
             onOpenSettings={(instant) => {
               setSettingsInstant(instant);
@@ -67,14 +101,15 @@ export default function DashboardShell({
             }}
           />
 
-          {(oidcExpired.expired || proxyOnline === false) && (
+          {bannerVisibility.any && (
             <div className="workspace-banners">
-              {oidcExpired.expired && (
-                <SessionExpiredBanner
-                  signInHref={buildOidcLoginUrl(oidcExpired.loginUrl)}
-                />
+              {bannerVisibility.sessionExpired && (
+                <SessionExpiredBanner signInHref={signInHref} />
               )}
-              {proxyOnline === false && (
+              {bannerVisibility.adminLocked && (
+                <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
+              )}
+              {bannerVisibility.proxyOffline && (
                 <OfflineBanner
                   onOpenSystem={() =>
                     navigateTo({ view: "systeem", sub: null })
@@ -127,6 +162,12 @@ export default function DashboardShell({
             theme={theme}
             onTheme={setTheme}
             onClose={() => setSettingsOpen(false)}
+          />
+
+          <AdminTokenDialog
+            open={adminTokenState.open}
+            onSubmit={submitAdminToken}
+            onCancel={cancelAdminTokenRequest}
           />
         </div>
       </LazyMotion>

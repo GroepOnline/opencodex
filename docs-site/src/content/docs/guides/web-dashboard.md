@@ -37,7 +37,9 @@ the proxy mints short-lived GUI sessions into the served page and renews them si
 they expire or the proxy restarts. On a public host trusted for product OIDC, a valid ChefGroep
 Auth login also authorizes the dashboard without an admin-token prompt. Other dashboards
 bound to a non-loopback hostname require the admin token (`OPENCODEX_ADMIN_AUTH_TOKEN`, or the
-auto-generated `~/.opencodex/admin-api-token` file).
+auto-generated `~/.opencodex/admin-api-token` file). If you dismiss that token prompt, the
+inline **Unlock** recovery remains available next to an expired-session sign-in prompt because a
+valid admin token is an independent management credential.
 
 ChefGroep Auth OIDC is the product consumer for the same dashboard
 (`deploy/oidc/authentik-ocx-client.placeholder.json`, live `client_id`

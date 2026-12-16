@@ -223,6 +223,93 @@
   flex-shrink: 0;
   color: var(--muted);
 }
+.session-identity--expired .session-identity-expired-icon {
+  color: var(--amber);
+}
+.session-identity-expired-label {
+  white-space: nowrap;
+}
+.admin-token-banner-action {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.admin-token-dialog {
+  max-width: 440px;
+}
+.admin-token-dialog-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.admin-token-dialog-title {
+  margin: 0;
+  font-size: var(--text-title, 18px);
+  font-weight: var(--weight-semibold, 600);
+  color: var(--text);
+}
+.admin-token-dialog-body {
+  margin: 0;
+  font-size: var(--text-control);
+  color: var(--muted);
+}
+.admin-token-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.admin-token-label {
+  display: block;
+  margin-bottom: calc(-1 * var(--space-2-5, 10px));
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.admin-token-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.admin-token-input {
+  width: 100%;
+  min-height: var(--control-md, 38px);
+  padding: var(--space-2) var(--space-10, 40px) var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-control);
+  font-family: var(--font-ui);
+}
+.admin-token-input:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 1px var(--accent-blue);
+}
+.admin-token-toggle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2-5, 10px);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+}
+.admin-token-toggle:hover {
+  color: var(--text);
+}
+.admin-token-toggle:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: -2px;
+}
 .session-identity-chevron {
   transition: transform var(--motion-fast);
 }
