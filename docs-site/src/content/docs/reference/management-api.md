@@ -16,6 +16,29 @@ verified dashboard identity. When no human identity is available, `email` is
 `null` and `source` is `none`; an admin token does not imply a human identity.
 The response uses `Cache-Control: no-store` and never includes tokens or subjects.
 
+## Configuration JSON merge patch
+
+`PATCH /api/config` updates the non-secret runtime configuration with JSON
+merge-patch semantics. The dashboard JSON editor sends only the difference
+between the last GET response and the edited document, not the whole echoed
+payload.
+
+Top-level mutable keys are `defaultProvider`, `codexAutoStart`, and
+`providers`. Inside `providers`, `null` deletes a provider; `null` on an
+optional provider field clears that field. Missing keys are left unchanged.
+Fallback references are validated against the complete resulting provider map,
+so a patch cannot delete a provider that another provider still uses as a
+fallback target. Nested model and OpenRouter override objects merge recursively:
+an omitted nested key keeps its current value, while `null` deletes that nested
+entry or subfield. Arrays are atomic merge-patch values and are replaced as a
+whole rather than merged element by element.
+
+Secret material and server-derived echo fields are rejected instead of being
+silently ignored. Use the dedicated provider, key-pool, budget, and Codex
+account-mode routes for those mutations. In particular, `codexAccountMode`
+keeps its dedicated side-effect path and is not accepted by the generic config
+patch route.
+
 ## Provider quotas
 
 `GET /api/provider-quotas` returns quota reports for the configured providers. To

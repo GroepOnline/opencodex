@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "generator": "opencodex-preflight-mcp",
+  "baseRef": "origin/main",
+  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
+  "headSha": "6f0675e7eba09bf9427050a18f38ef434f50bc5c",
+  "treeSha": "0297f0a1768f929dd07f5bf4baf904d2d20fc88b",
+  "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/reference/management-api.md",
+      "status": "modified",
+      "sha256": "6a920c6a321baf1363121628fa456f70c06eb869bb1216d224b0b5a2c0beabd5",
+      "sizeBytes": 7417
+    },
+    {
+      "path": "gui/src/hooks/json-config-patch.ts",
+      "status": "added",
+      "sha256": "a11afef379b7fb7a72aed3e4247218c292b64e67de32fe084632dd102d682a74",
+      "sizeBytes": 2057
+    },
+    {
+      "path": "gui/src/hooks/useJsonConfigEditor.ts",
+      "status": "modified",
+      "sha256": "d9a620a70a846b8900a75293f53df4cf01fe6f391d220d4f01d0792fdc9a971c",
+      "sizeBytes": 4067
+    },
+    {
+      "path": "gui/tests/json-config-patch.test.ts",
+      "status": "added",
+      "sha256": "541d2c55df20f7c46aba3ef21deb667666fce2442b017b0ef482385671e5693e",
+      "sizeBytes": 2396
+    },
+    {
+      "path": "src/server/management/config-patch.ts",
+      "status": "added",
+      "sha256": "f1145bee761dc764915e64ec70f91149c7af041bcbce82551711ae78a33e6149",
+      "sizeBytes": 33318
+    },
+    {
+      "path": "src/server/management/config-routes.ts",
+      "status": "modified",
+      "sha256": "ef8146134d4bebfec3892b4a4cb5ccf15dc23c43884f5d549a32d5ec5b0e333f",
+      "sizeBytes": 18325
+    },
+    {
+      "path": "tests/management-config-patch.test.ts",
+      "status": "added",
+      "sha256": "45890dc877cb12fb67bd83e784e680f7f2073d544a81c0aee71f71db9e290fb9",
+      "sizeBytes": 30466
+    }
+  ],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
+  "checks": [
+    {
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
+      "exitCode": 0,
+      "skipped": 0
+    }
+  ],
+  "skipped": 0,
+  "passed": true
+}

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { buildConfigMergePatch } from "./json-config-patch";
+
 export interface Config {
   port: number;
   defaultProvider: string;
@@ -58,10 +60,11 @@ export function useJsonConfigEditor(deps: {
     setJsonSaving(true);
     try {
       const parsed = JSON.parse(draft);
+      const patch = buildConfigMergePatch(config, parsed);
       const res = await fetch(`${apiBase}/api/config`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed),
+        body: JSON.stringify(patch),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
@@ -84,7 +87,16 @@ export function useJsonConfigEditor(deps: {
     } finally {
       setJsonSaving(false);
     }
-  }, [apiBase, draft, fetchConfig, fetchProviderQuotas, notify, onSaved, t]);
+  }, [
+    apiBase,
+    config,
+    draft,
+    fetchConfig,
+    fetchProviderQuotas,
+    notify,
+    onSaved,
+    t,
+  ]);
 
   const openJsonEditor = useCallback(() => {
     const baseline = config ? JSON.stringify(config, null, 2) : draft;

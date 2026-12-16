@@ -6,7 +6,11 @@ import {
   saveConfigPreservingClaudeCode,
 } from "../../config";
 import { providerDestinationResolvedError } from "../../lib/destination-policy";
-import { releaseProviderCooldownDisableOwnership } from "../../providers/cap-cooldown";
+import {
+  clearProviderCapCooldown,
+  releaseProviderCooldownDisableOwnership,
+} from "../../providers/cap-cooldown";
+import { setProviderContextCap } from "../../providers/context-cap";
 import { providerFallbackError } from "../../providers/fallback";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
 import {
@@ -14,7 +18,6 @@ import {
   providerMatchesRegistryTransport,
 } from "../../providers/registry";
 import type {
-  CodexAccountMode,
   OcxConfig,
   OcxProviderConfig,
   OpenRouterProviderRouting,
@@ -65,6 +68,7 @@ const PROVIDER_READONLY_KEYS = new Set([
   "hasHeaders",
   "credentialSource",
   "keyPoolCount",
+  "codexAccountMode",
 ]);
 
 const PROVIDER_BOOLEAN_KEYS = [
@@ -96,7 +100,6 @@ const PROVIDER_ALLOWED_KEYS = new Set<string>([
   "apiKeyTransport",
   "credentialRef",
   "note",
-  "codexAccountMode",
   "fallback",
   "contextWindow",
   "modelContextWindows",
@@ -133,6 +136,18 @@ function fail(error: string, status: 400 | 409 = 400): PatchFailure {
   return { status, error };
 }
 
+function dependentProviderCombos(
+  config: OcxConfig,
+  deletedProviderNames: ReadonlySet<string>,
+): string[] {
+  return Object.entries(config.combos ?? {})
+    .filter(([, combo]) =>
+      combo.targets.some((target) => deletedProviderNames.has(target.provider)),
+    )
+    .map(([id]) => id)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
@@ -150,60 +165,6 @@ function parseNonEmptyStringArray(
   return [...new Set(value.map((item) => item.trim()))];
 }
 
-function normalizeModelKeyRecord<T>(
-  value: Record<string, unknown>,
-  field: string,
-  readValue: (raw: unknown, key: string) => T | PatchFailure,
-): Record<string, T> | PatchFailure {
-  const out: Record<string, T> = {};
-  for (const [rawKey, rawValue] of Object.entries(value)) {
-    const key = rawKey.trim();
-    if (!key || key === "__proto__" || Object.hasOwn(out, key)) {
-      return fail(
-        `${field} contains an empty, duplicate, or reserved model name`,
-      );
-    }
-    const parsed = readValue(rawValue, key);
-    if (isPatchFailure(parsed)) return parsed;
-    out[key] = parsed;
-  }
-  return out;
-}
-
-function parsePositiveIntRecord(
-  value: unknown,
-  field: string,
-): Record<string, number> | PatchFailure {
-  if (!isPlainRecord(value)) {
-    return fail(`${field} must be a plain object`);
-  }
-  return normalizeModelKeyRecord(value, field, (raw, key) => {
-    if (!isPositiveInteger(raw)) {
-      return fail(`${field}.${key} must be a positive integer`);
-    }
-    return raw;
-  });
-}
-
-function parseModelReasoningEfforts(
-  value: unknown,
-): Record<string, string[]> | PatchFailure {
-  if (!isPlainRecord(value)) {
-    return fail("modelReasoningEfforts must be a plain object");
-  }
-  return normalizeModelKeyRecord(value, "modelReasoningEfforts", (raw, key) => {
-    if (
-      !Array.isArray(raw) ||
-      raw.some((item) => typeof item !== "string" || !item.trim())
-    ) {
-      return fail(
-        `modelReasoningEfforts.${key} must be an array of non-empty strings`,
-      );
-    }
-    return [...new Set(raw.map((item) => item.trim()))];
-  });
-}
-
 function isPatchFailure(value: unknown): value is PatchFailure {
   return (
     isPlainRecord(value) &&
@@ -219,13 +180,16 @@ function validateTopLevelKeys(
     if (TOP_LEVEL_SECRET_KEYS.has(key)) {
       return fail(`secret field "${key}" cannot be patched via /api/config`);
     }
-    if (TOP_LEVEL_READONLY_KEYS.has(key)) continue;
+    if (TOP_LEVEL_READONLY_KEYS.has(key)) {
+      return fail(`read-only config field "${key}" cannot be patched`);
+    }
     if (!TOP_LEVEL_MUTABLE_KEYS.has(key)) {
       return fail(`unrecognized config field "${key}"`);
     }
   }
   if (
     Object.hasOwn(raw, "codexAutoStart") &&
+    raw.codexAutoStart !== null &&
     typeof raw.codexAutoStart !== "boolean"
   ) {
     return fail("codexAutoStart must be a boolean");
@@ -263,37 +227,49 @@ function applyProviderScalarFields(
     next.baseUrl = rawPatch.baseUrl.trim();
   }
   if (Object.hasOwn(rawPatch, "defaultModel")) {
-    if (typeof rawPatch.defaultModel !== "string") {
-      return fail(`provider ${name} defaultModel must be a string`);
+    if (rawPatch.defaultModel === null) {
+      delete next.defaultModel;
+    } else {
+      if (typeof rawPatch.defaultModel !== "string") {
+        return fail(`provider ${name} defaultModel must be a string`);
+      }
+      const dm = rawPatch.defaultModel.trim();
+      if (dm) next.defaultModel = dm;
+      else delete next.defaultModel;
     }
-    const dm = rawPatch.defaultModel.trim();
-    if (dm) next.defaultModel = dm;
-    else delete next.defaultModel;
   }
   if (Object.hasOwn(rawPatch, "credentialRef")) {
-    if (typeof rawPatch.credentialRef !== "string") {
-      return fail(`provider ${name} credentialRef must be a string`);
+    if (rawPatch.credentialRef === null) {
+      delete next.credentialRef;
+    } else {
+      if (typeof rawPatch.credentialRef !== "string") {
+        return fail(`provider ${name} credentialRef must be a string`);
+      }
+      const ref = rawPatch.credentialRef.trim();
+      if (ref) next.credentialRef = ref;
+      else delete next.credentialRef;
     }
-    const ref = rawPatch.credentialRef.trim();
-    if (ref) next.credentialRef = ref;
-    else delete next.credentialRef;
   }
   if (Object.hasOwn(rawPatch, "note")) {
-    if (typeof rawPatch.note !== "string") {
-      return fail(`provider ${name} note must be a string`);
-    }
-    const trimmed = rawPatch.note.trim();
-    const registryNote =
-      existing && providerMatchesRegistryTransport(name, existing)
-        ? getProviderRegistryEntry(name)?.note?.trim()
-        : undefined;
-    const isEchoedRegistryNote =
-      existing?.note === undefined &&
-      registryNote !== undefined &&
-      trimmed === registryNote;
-    if (!isEchoedRegistryNote) {
-      if (trimmed) next.note = trimmed;
-      else delete next.note;
+    if (rawPatch.note === null) {
+      delete next.note;
+    } else {
+      if (typeof rawPatch.note !== "string") {
+        return fail(`provider ${name} note must be a string`);
+      }
+      const trimmed = rawPatch.note.trim();
+      const registryNote =
+        existing && providerMatchesRegistryTransport(name, existing)
+          ? getProviderRegistryEntry(name)?.note?.trim()
+          : undefined;
+      const isEchoedRegistryNote =
+        existing?.note === undefined &&
+        registryNote !== undefined &&
+        trimmed === registryNote;
+      if (!isEchoedRegistryNote) {
+        if (trimmed) next.note = trimmed;
+        else delete next.note;
+      }
     }
   }
   return null;
@@ -305,28 +281,34 @@ function applyProviderEnumFields(
   next: OcxProviderConfig,
 ): PatchFailure | null {
   if (Object.hasOwn(rawPatch, "authMode")) {
-    if (typeof rawPatch.authMode !== "string") {
-      return fail(`provider ${name} authMode must be a string`);
-    }
-    const mode = rawPatch.authMode.trim();
-    if (
-      mode === "key" ||
-      mode === "forward" ||
-      mode === "oauth" ||
-      mode === "local"
-    ) {
-      next.authMode = mode;
-    } else if (mode === "") {
+    if (rawPatch.authMode === null) {
       delete next.authMode;
     } else {
-      return fail(
-        `provider ${name} authMode must be key, forward, oauth, or local`,
-      );
+      if (typeof rawPatch.authMode !== "string") {
+        return fail(`provider ${name} authMode must be a string`);
+      }
+      const mode = rawPatch.authMode.trim();
+      if (
+        mode === "key" ||
+        mode === "forward" ||
+        mode === "oauth" ||
+        mode === "local"
+      ) {
+        next.authMode = mode;
+      } else if (mode === "") {
+        delete next.authMode;
+      } else {
+        return fail(
+          `provider ${name} authMode must be key, forward, oauth, or local`,
+        );
+      }
     }
   }
   if (Object.hasOwn(rawPatch, "apiKeyTransport")) {
     const transport = rawPatch.apiKeyTransport;
-    if (transport === "x-api-key" || transport === "bearer") {
+    if (transport === null) {
+      delete next.apiKeyTransport;
+    } else if (transport === "x-api-key" || transport === "bearer") {
       next.apiKeyTransport = transport;
     } else if (transport === "") {
       delete next.apiKeyTransport;
@@ -335,13 +317,6 @@ function applyProviderEnumFields(
         `provider ${name} apiKeyTransport must be x-api-key, bearer, or empty to clear`,
       );
     }
-  }
-  if (Object.hasOwn(rawPatch, "codexAccountMode")) {
-    const mode = rawPatch.codexAccountMode;
-    if (mode !== "pool" && mode !== "direct") {
-      return fail(`provider ${name} codexAccountMode must be pool or direct`);
-    }
-    next.codexAccountMode = mode as CodexAccountMode;
   }
   return null;
 }
@@ -354,13 +329,20 @@ function applyProviderBooleanAndArrayFields(
   for (const key of PROVIDER_BOOLEAN_KEYS) {
     if (!Object.hasOwn(rawPatch, key)) continue;
     const value = rawPatch[key];
-    if (typeof value !== "boolean") {
+    if (value === null) {
+      delete next[key];
+    } else if (typeof value !== "boolean") {
       return fail(`provider ${name} ${key} must be a boolean`);
+    } else {
+      next[key] = value;
     }
-    next[key] = value;
   }
   for (const key of PROVIDER_STRING_ARRAY_KEYS) {
     if (!Object.hasOwn(rawPatch, key)) continue;
+    if (rawPatch[key] === null) {
+      delete next[key];
+      continue;
+    }
     const parsed = parseNonEmptyStringArray(
       rawPatch[key],
       `provider ${name} ${key}`,
@@ -371,63 +353,235 @@ function applyProviderBooleanAndArrayFields(
   return null;
 }
 
+function mergeModelKeyRecord<T>(
+  value: Record<string, unknown>,
+  field: string,
+  existing: Record<string, T> | undefined,
+  readValue: (raw: unknown, key: string) => T | PatchFailure,
+): Record<string, T> | PatchFailure {
+  const out: Record<string, T> = { ...(existing ?? {}) };
+  const seen = new Set<string>();
+  for (const [rawKey, rawValue] of Object.entries(value)) {
+    const key = rawKey.trim();
+    if (!key || key === "__proto__" || seen.has(key)) {
+      return fail(
+        `${field} contains an empty, duplicate, or reserved model name`,
+      );
+    }
+    seen.add(key);
+    if (rawValue === null) {
+      delete out[key];
+      continue;
+    }
+    const parsed = readValue(rawValue, key);
+    if (isPatchFailure(parsed)) return parsed;
+    out[key] = parsed;
+  }
+  return out;
+}
+
+function mergePositiveIntRecord(
+  value: Record<string, unknown>,
+  field: string,
+  existing: Record<string, number> | undefined,
+): Record<string, number> | PatchFailure {
+  return mergeModelKeyRecord(value, field, existing, (raw, key) => {
+    if (!isPositiveInteger(raw)) {
+      return fail(`${field}.${key} must be a positive integer`);
+    }
+    return raw;
+  });
+}
+
+function mergeModelReasoningEfforts(
+  value: Record<string, unknown>,
+  existing: Record<string, string[]> | undefined,
+): Record<string, string[]> | PatchFailure {
+  return mergeModelKeyRecord(
+    value,
+    "modelReasoningEfforts",
+    existing,
+    (raw, key) => {
+      if (
+        !Array.isArray(raw) ||
+        raw.some((item) => typeof item !== "string" || !item.trim())
+      ) {
+        return fail(
+          `modelReasoningEfforts.${key} must be an array of non-empty strings`,
+        );
+      }
+      return [...new Set(raw.map((item) => item.trim()))];
+    },
+  );
+}
+
+function mergeOpenRouterRouting(
+  value: unknown,
+  field: string,
+  existing: OpenRouterProviderRouting | undefined,
+): OpenRouterProviderRouting | PatchFailure {
+  if (!isPlainRecord(value)) {
+    return fail(`${field} must be a plain object`);
+  }
+  const out: OpenRouterProviderRouting = { ...(existing ?? {}) };
+  for (const key of Object.keys(value)) {
+    if (key !== "order" && key !== "only" && key !== "allowFallbacks") {
+      return fail(`${field} contains unrecognized field "${key}"`);
+    }
+  }
+  if (Object.hasOwn(value, "order")) {
+    if (value.order === null) {
+      delete out.order;
+    } else {
+      const parsed = parseNonEmptyStringArray(value.order, `${field}.order`);
+      if (isPatchFailure(parsed)) return parsed;
+      out.order = parsed;
+    }
+  }
+  if (Object.hasOwn(value, "only")) {
+    if (value.only === null) {
+      delete out.only;
+    } else {
+      const parsed = parseNonEmptyStringArray(value.only, `${field}.only`);
+      if (isPatchFailure(parsed)) return parsed;
+      out.only = parsed;
+    }
+  }
+  if (Object.hasOwn(value, "allowFallbacks")) {
+    if (value.allowFallbacks === null) {
+      delete out.allowFallbacks;
+    } else {
+      if (typeof value.allowFallbacks !== "boolean") {
+        return fail(`${field}.allowFallbacks must be a boolean`);
+      }
+      out.allowFallbacks = value.allowFallbacks;
+    }
+  }
+  return out;
+}
+
+function mergeModelOpenRouterRouting(
+  value: Record<string, unknown>,
+  field: string,
+  existing: Record<string, OpenRouterProviderRouting> | undefined,
+): Record<string, OpenRouterProviderRouting> | PatchFailure {
+  return mergeModelKeyRecord(value, field, existing, (raw, key) =>
+    mergeOpenRouterRouting(raw, `${field}.${key}`, existing?.[key]),
+  );
+}
+
 function applyProviderStructuredFields(
   name: string,
   rawPatch: Record<string, unknown>,
   next: OcxProviderConfig,
 ): PatchFailure | null {
   if (Object.hasOwn(rawPatch, "contextWindow")) {
-    if (!isPositiveInteger(rawPatch.contextWindow)) {
-      return fail(`provider ${name} contextWindow must be a positive integer`);
+    if (rawPatch.contextWindow === null) {
+      delete next.contextWindow;
+    } else {
+      if (!isPositiveInteger(rawPatch.contextWindow)) {
+        return fail(
+          `provider ${name} contextWindow must be a positive integer`,
+        );
+      }
+      next.contextWindow = rawPatch.contextWindow;
     }
-    next.contextWindow = rawPatch.contextWindow;
   }
   if (Object.hasOwn(rawPatch, "defaultMaxOutputTokens")) {
-    if (!isPositiveInteger(rawPatch.defaultMaxOutputTokens)) {
-      return fail(
-        `provider ${name} defaultMaxOutputTokens must be a positive integer`,
-      );
+    if (rawPatch.defaultMaxOutputTokens === null) {
+      delete next.defaultMaxOutputTokens;
+    } else {
+      if (!isPositiveInteger(rawPatch.defaultMaxOutputTokens)) {
+        return fail(
+          `provider ${name} defaultMaxOutputTokens must be a positive integer`,
+        );
+      }
+      next.defaultMaxOutputTokens = rawPatch.defaultMaxOutputTokens;
     }
-    next.defaultMaxOutputTokens = rawPatch.defaultMaxOutputTokens;
   }
   if (Object.hasOwn(rawPatch, "modelContextWindows")) {
-    const parsed = parsePositiveIntRecord(
-      rawPatch.modelContextWindows,
-      `provider ${name} modelContextWindows`,
-    );
-    if (isPatchFailure(parsed)) return parsed;
-    next.modelContextWindows = parsed;
+    if (rawPatch.modelContextWindows === null) {
+      delete next.modelContextWindows;
+    } else {
+      if (!isPlainRecord(rawPatch.modelContextWindows)) {
+        return fail(
+          `provider ${name} modelContextWindows must be a plain object`,
+        );
+      }
+      const parsed = mergePositiveIntRecord(
+        rawPatch.modelContextWindows,
+        `provider ${name} modelContextWindows`,
+        next.modelContextWindows,
+      );
+      if (isPatchFailure(parsed)) return parsed;
+      next.modelContextWindows = parsed;
+    }
   }
   if (Object.hasOwn(rawPatch, "modelMaxOutputTokens")) {
-    const parsed = parsePositiveIntRecord(
-      rawPatch.modelMaxOutputTokens,
-      `provider ${name} modelMaxOutputTokens`,
-    );
-    if (isPatchFailure(parsed)) return parsed;
-    next.modelMaxOutputTokens = parsed;
+    if (rawPatch.modelMaxOutputTokens === null) {
+      delete next.modelMaxOutputTokens;
+    } else {
+      if (!isPlainRecord(rawPatch.modelMaxOutputTokens)) {
+        return fail(
+          `provider ${name} modelMaxOutputTokens must be a plain object`,
+        );
+      }
+      const parsed = mergePositiveIntRecord(
+        rawPatch.modelMaxOutputTokens,
+        `provider ${name} modelMaxOutputTokens`,
+        next.modelMaxOutputTokens,
+      );
+      if (isPatchFailure(parsed)) return parsed;
+      next.modelMaxOutputTokens = parsed;
+    }
   }
   if (Object.hasOwn(rawPatch, "modelReasoningEfforts")) {
-    const parsed = parseModelReasoningEfforts(rawPatch.modelReasoningEfforts);
-    if (isPatchFailure(parsed)) return parsed;
-    next.modelReasoningEfforts = parsed;
+    if (rawPatch.modelReasoningEfforts === null) {
+      delete next.modelReasoningEfforts;
+    } else {
+      if (!isPlainRecord(rawPatch.modelReasoningEfforts)) {
+        return fail(
+          `provider ${name} modelReasoningEfforts must be a plain object`,
+        );
+      }
+      const parsed = mergeModelReasoningEfforts(
+        rawPatch.modelReasoningEfforts,
+        next.modelReasoningEfforts,
+      );
+      if (isPatchFailure(parsed)) return parsed;
+      next.modelReasoningEfforts = parsed;
+    }
   }
   if (Object.hasOwn(rawPatch, "openRouterRouting")) {
-    if (!isPlainRecord(rawPatch.openRouterRouting)) {
-      return fail(`provider ${name} openRouterRouting must be a plain object`);
+    if (rawPatch.openRouterRouting === null) {
+      delete next.openRouterRouting;
+    } else {
+      const parsed = mergeOpenRouterRouting(
+        rawPatch.openRouterRouting,
+        `provider ${name} openRouterRouting`,
+        next.openRouterRouting,
+      );
+      if (isPatchFailure(parsed)) return parsed;
+      next.openRouterRouting = parsed;
     }
-    next.openRouterRouting =
-      rawPatch.openRouterRouting as OpenRouterProviderRouting;
   }
   if (Object.hasOwn(rawPatch, "modelOpenRouterRouting")) {
-    if (!isPlainRecord(rawPatch.modelOpenRouterRouting)) {
-      return fail(
-        `provider ${name} modelOpenRouterRouting must be a plain object`,
+    if (rawPatch.modelOpenRouterRouting === null) {
+      delete next.modelOpenRouterRouting;
+    } else {
+      if (!isPlainRecord(rawPatch.modelOpenRouterRouting)) {
+        return fail(
+          `provider ${name} modelOpenRouterRouting must be a plain object`,
+        );
+      }
+      const parsed = mergeModelOpenRouterRouting(
+        rawPatch.modelOpenRouterRouting,
+        `provider ${name} modelOpenRouterRouting`,
+        next.modelOpenRouterRouting,
       );
+      if (isPatchFailure(parsed)) return parsed;
+      next.modelOpenRouterRouting = parsed;
     }
-    next.modelOpenRouterRouting = rawPatch.modelOpenRouterRouting as Record<
-      string,
-      OpenRouterProviderRouting
-    >;
   }
   return null;
 }
@@ -493,7 +647,11 @@ function mergeProviderPatch(
         `secret field "${key}" on provider ${name} cannot be patched via /api/config`,
       );
     }
-    if (PROVIDER_READONLY_KEYS.has(key)) continue;
+    if (PROVIDER_READONLY_KEYS.has(key)) {
+      return fail(
+        `read-only field "${key}" on provider ${name} cannot be patched via /api/config`,
+      );
+    }
     if (!PROVIDER_ALLOWED_KEYS.has(key)) {
       return fail(`unrecognized field "${key}" on provider ${name}`);
     }
@@ -639,6 +797,7 @@ async function handleConfigPatchInner(
     ...config.providers,
   };
   const mergedEntries = new Map<string, MergedProviderResult>();
+  const deletedProviderNames = new Set<string>();
 
   if (isPlainRecord(rawBody.providers)) {
     for (const [rawName, rawPatch] of Object.entries(rawBody.providers)) {
@@ -662,6 +821,13 @@ async function handleConfigPatchInner(
       const existing = hasOwnProvider(config.providers, name)
         ? config.providers[name]
         : undefined;
+      if (rawPatch === null) {
+        if (existing) {
+          delete nextProviders[name];
+          deletedProviderNames.add(name);
+        }
+        continue;
+      }
       const merged = mergeProviderPatch(name, rawPatch, existing);
       if (isPatchFailure(merged)) {
         return jsonResponse({ error: merged.error }, merged.status);
@@ -698,12 +864,57 @@ async function handleConfigPatchInner(
     }
   }
 
+  const deletionDependencyResponse = (): Response | null => {
+    if (deletedProviderNames.size === 0) return null;
+    const dependentCombos = dependentProviderCombos(
+      config,
+      deletedProviderNames,
+    );
+    if (dependentCombos.length === 0) return null;
+    const names = [...deletedProviderNames].sort((a, b) => a.localeCompare(b));
+    return jsonResponse(
+      {
+        error: `cannot delete provider${names.length === 1 ? "" : "s"} ${names
+          .map((name) => `"${name}"`)
+          .join(", ")} while combos depend on them`,
+        combos: dependentCombos,
+      },
+      409,
+    );
+  };
+  const initialDependencyResponse = deletionDependencyResponse();
+  if (initialDependencyResponse) return initialDependencyResponse;
+
   const validationErr = await validateModifiedProviders(
     nextProviders,
     mergedEntries,
   );
   if (validationErr) {
     return jsonResponse({ error: validationErr.error }, validationErr.status);
+  }
+  if (isPlainRecord(rawBody.providers)) {
+    for (const rawName of Object.keys(rawBody.providers)) {
+      const namespaceCollision = codexAccountNamespaceProviderCollisionError(
+        config.codexAccountNamespaces,
+        rawName,
+      );
+      if (namespaceCollision) {
+        return jsonResponse({ error: namespaceCollision }, 409);
+      }
+    }
+  }
+  const postValidationDependencyResponse = deletionDependencyResponse();
+  if (postValidationDependencyResponse) return postValidationDependencyResponse;
+  for (const [name, provider] of Object.entries(nextProviders)) {
+    if (!provider.fallback) continue;
+    const fallbackError = providerFallbackError(
+      name,
+      provider.fallback,
+      nextProviders,
+    );
+    if (fallbackError) {
+      return jsonResponse({ error: `provider ${name}: ${fallbackError}` }, 400);
+    }
   }
 
   for (const [name, wasPresent] of providerPresenceAtStart) {
@@ -753,10 +964,7 @@ async function handleConfigPatchInner(
     );
   }
 
-  const codexAutoStartChanged =
-    typeof rawBody.codexAutoStart === "boolean" &&
-    config.codexAutoStart !== rawBody.codexAutoStart;
-
+  const codexAutoStartEnabledAtStart = config.codexAutoStart !== false;
   const originalDefaultProvider = config.defaultProvider;
   const originalCodexAutoStart = config.codexAutoStart;
   const hadCodexAutoStart = Object.hasOwn(config, "codexAutoStart");
@@ -764,11 +972,24 @@ async function handleConfigPatchInner(
   for (const [name, entry] of mergedEntries) {
     if (entry.changed) modifiedNames.push(name);
   }
+  for (const name of deletedProviderNames) {
+    if (!modifiedNames.includes(name)) modifiedNames.push(name);
+  }
   const originalProviders = new Map<
     string,
     { present: boolean; value?: OcxProviderConfig }
   >();
-  const originalCooldownOwnership = new Map<string, boolean | undefined>();
+  const originalCooldowns = new Map<
+    string,
+    {
+      present: boolean;
+      value?: NonNullable<OcxConfig["providerCooldowns"]>[string];
+    }
+  >();
+  const originalContextCaps = new Map<
+    string,
+    { present: boolean; value?: number }
+  >();
   for (const name of modifiedNames) {
     originalProviders.set(
       name,
@@ -776,17 +997,39 @@ async function handleConfigPatchInner(
         ? { present: true, value: config.providers[name] }
         : { present: false },
     );
-    originalCooldownOwnership.set(
+    originalCooldowns.set(
       name,
-      config.providerCooldowns?.[name]?.disabledProvider,
+      config.providerCooldowns && Object.hasOwn(config.providerCooldowns, name)
+        ? {
+            present: true,
+            value: structuredClone(config.providerCooldowns[name]),
+          }
+        : { present: false },
+    );
+    originalContextCaps.set(
+      name,
+      config.providerContextCaps &&
+        Object.hasOwn(config.providerContextCaps, name)
+        ? { present: true, value: config.providerContextCaps[name] }
+        : { present: false },
     );
   }
 
-  if (typeof rawBody.codexAutoStart === "boolean") {
-    config.codexAutoStart = rawBody.codexAutoStart;
+  if (Object.hasOwn(rawBody, "codexAutoStart")) {
+    if (typeof rawBody.codexAutoStart === "boolean") {
+      config.codexAutoStart = rawBody.codexAutoStart;
+    } else {
+      delete config.codexAutoStart;
+    }
   }
   if (Object.hasOwn(rawBody, "defaultProvider")) {
     config.defaultProvider = nextDefaultProvider;
+  }
+
+  for (const name of deletedProviderNames) {
+    delete config.providers[name];
+    clearProviderCapCooldown(config, name);
+    setProviderContextCap(config, name, false);
   }
 
   for (const [name, entry] of mergedEntries) {
@@ -801,6 +1044,8 @@ async function handleConfigPatchInner(
       releaseProviderCooldownDisableOwnership(config, name);
     }
   }
+  const codexAutoStartChanged =
+    (config.codexAutoStart !== false) !== codexAutoStartEnabledAtStart;
 
   try {
     saveConfigPreservingClaudeCode(config);
@@ -812,11 +1057,27 @@ async function handleConfigPatchInner(
       if (previous.present) config.providers[name] = previous.value!;
       else delete config.providers[name];
     }
-    for (const [name, disabledProvider] of originalCooldownOwnership) {
-      const cooldown = config.providerCooldowns?.[name];
-      if (!cooldown) continue;
-      if (disabledProvider === undefined) delete cooldown.disabledProvider;
-      else cooldown.disabledProvider = disabledProvider;
+    for (const [name, previous] of originalCooldowns) {
+      if (previous.present) {
+        config.providerCooldowns ??= {};
+        config.providerCooldowns[name] = structuredClone(previous.value!);
+      } else if (config.providerCooldowns) {
+        delete config.providerCooldowns[name];
+        if (Object.keys(config.providerCooldowns).length === 0) {
+          delete config.providerCooldowns;
+        }
+      }
+    }
+    for (const [name, previous] of originalContextCaps) {
+      if (previous.present) {
+        config.providerContextCaps ??= {};
+        config.providerContextCaps[name] = previous.value!;
+      } else if (config.providerContextCaps) {
+        delete config.providerContextCaps[name];
+        if (Object.keys(config.providerContextCaps).length === 0) {
+          delete config.providerContextCaps;
+        }
+      }
     }
     throw error;
   }

@@ -15,6 +15,7 @@ import * as configModule from "../src/config";
 import { saveConfig } from "../src/config";
 import * as destinationPolicy from "../src/lib/destination-policy";
 import { startServer } from "../src/server";
+import * as startupHealthCache from "../src/server/startup-health-cache";
 import { handleManagementAPI } from "../src/server/management-api";
 import type { OcxConfig } from "../src/types";
 import {
@@ -217,7 +218,7 @@ describe("PATCH /api/config", () => {
     }
   });
 
-  test("round-trips GET /api/config safeConfigDTO with read-only fields and canonical openai", async () => {
+  test("round-trips GET /api/config through a minimal merge patch", async () => {
     const cfg = makeConfig();
     cfg.providers.openai = {
       adapter: "openai-responses",
@@ -238,22 +239,25 @@ describe("PATCH /api/config", () => {
       const dto = (await fetch(new URL("/api/config", server.url)).then((r) =>
         r.json(),
       )) as Record<string, unknown>;
-      const providers = dto.providers as Record<
-        string,
-        Record<string, unknown>
-      >;
-      providers.primary!.defaultModel = "model-roundtrip";
+      expect(dto.providers).toBeDefined();
+      const patch = {
+        providers: { primary: { defaultModel: "model-roundtrip" } },
+      };
 
       const patchRes = await fetch(new URL("/api/config", server.url), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dto),
+        body: JSON.stringify(patch),
       });
       expect(patchRes.status).toBe(200);
       const onDisk = readDiskConfig();
+      expect(onDisk.port).toBe(10100);
       expect(onDisk.providers.primary?.defaultModel).toBe("model-roundtrip");
       expect(onDisk.providers.primary?.apiKey).toBe("placeholder-primary-key");
+      expect(onDisk.providers.openai?.authMode).toBe("forward");
+      expect(onDisk.providers.openai?.codexAccountMode).toBe("pool");
       expect(onDisk.providers.openai?.note).toBeUndefined();
+      expect(onDisk.providerCooldowns?.secondary?.reason).toBe("weekly cap");
     } finally {
       server.stop(true);
     }
@@ -465,6 +469,24 @@ describe("PATCH /api/config", () => {
     }
   });
 
+  test("rejects a provider patch when a namespace collision appears during validation", async () => {
+    const cfg = makeConfig();
+    resolvedSpy.mockImplementation(async () => {
+      cfg.codexAccountNamespaces = { work: "acc-1" };
+      return null;
+    });
+    const res = await patchConfig(cfg, {
+      providers: {
+        work: {
+          adapter: "openai-chat",
+          baseUrl: "https://work.example.test/v1",
+        },
+      },
+    });
+    expect(res.status).toBe(409);
+    expect(cfg.providers.work).toBeUndefined();
+  });
+
   test("rejects prototype-polluting model override keys", async () => {
     const cfg = makeConfig();
     saveConfig(cfg);
@@ -483,6 +505,19 @@ describe("PATCH /api/config", () => {
 
   test("restores the live config when persistence fails", async () => {
     const cfg = makeConfig();
+    cfg.providers.tertiary = {
+      adapter: "openai-chat",
+      baseUrl: "https://tertiary.example.test/v1",
+      defaultModel: "model-c",
+    };
+    cfg.providerCooldowns = {
+      tertiary: {
+        until: Date.now() + 60_000,
+        reason: "weekly cap",
+        disabledProvider: true,
+      },
+    };
+    cfg.providerContextCaps = { tertiary: 350000 };
     saveConfig(cfg);
     const saveSpy = spyOn(
       configModule,
@@ -497,12 +532,16 @@ describe("PATCH /api/config", () => {
           codexAutoStart: false,
           providers: {
             primary: { defaultModel: "model-after-failure" },
+            tertiary: null,
           },
         }),
       ).rejects.toThrow("simulated disk failure");
       expect(cfg.defaultProvider).toBe("primary");
       expect(cfg.codexAutoStart).toBe(true);
       expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+      expect(cfg.providers.tertiary).toBeDefined();
+      expect(cfg.providerCooldowns?.tertiary?.disabledProvider).toBe(true);
+      expect(cfg.providerContextCaps?.tertiary).toBe(350000);
     } finally {
       saveSpy.mockRestore();
     }
@@ -546,6 +585,26 @@ describe("PATCH /api/config", () => {
     expect(res.status).toBe(409);
     expect(cfg.providers.primary?.disabled).toBe(true);
     expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+  });
+
+  test("deleting codexAutoStart restores the enabled default and invalidates startup health", async () => {
+    const cfg = makeConfig();
+    cfg.codexAutoStart = false;
+    const invalidateSpy = spyOn(
+      startupHealthCache,
+      "invalidateStartupHealthCache",
+    );
+    try {
+      const res = await patchConfig(cfg, { codexAutoStart: null });
+      expect(res.status).toBe(200);
+      expect((await res.json()).codexAutoStart).toBe(true);
+      expect(Object.hasOwn(cfg, "codexAutoStart")).toBe(false);
+      const onDisk = readDiskConfig();
+      expect(Object.hasOwn(onDisk, "codexAutoStart")).toBe(false);
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      invalidateSpy.mockRestore();
+    }
   });
 
   test("fails closed when requested codexAutoStart changes race a newer setting", async () => {
@@ -620,5 +679,239 @@ describe("PATCH /api/config", () => {
     expect(res!.status).toBe(200);
     expect(cfg.providers.secondary?.disabled).toBe(false);
     expect(cfg.providerCooldowns?.secondary?.disabledProvider).toBe(false);
+  });
+  test("rejects read-only echoed config fields instead of silently ignoring edits", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      port: 20200,
+      providers: {
+        primary: { hasApiKey: false },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(cfg.port).toBe(10100);
+    expect(cfg.providers.primary?.apiKey).toBe("placeholder-primary-key");
+  });
+
+  test("deletes an omitted provider through explicit merge-patch null semantics", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        secondary: null,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(Object.hasOwn(cfg.providers, "secondary")).toBe(false);
+    expect(Object.hasOwn(readDiskConfig().providers, "secondary")).toBe(false);
+  });
+
+  test("deleting a provider clears its provider cap cooldown", async () => {
+    const cfg = makeConfig();
+    cfg.providerCooldowns = {
+      secondary: {
+        until: Date.now() + 60_000,
+        reason: "weekly cap",
+        disabledProvider: true,
+      },
+    };
+    const res = await patchConfig(cfg, { providers: { secondary: null } });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.secondary).toBeUndefined();
+    expect(cfg.providerCooldowns?.secondary).toBeUndefined();
+    const onDisk = readDiskConfig();
+    expect(onDisk.providerCooldowns?.secondary).toBeUndefined();
+  });
+
+  test("rejects deleting a provider still referenced by a combo", async () => {
+    const cfg = makeConfig();
+    cfg.combos = {
+      secondarycombo: {
+        targets: [{ provider: "secondary", model: "model-b" }],
+        strategy: "failover",
+      },
+    };
+    const res = await patchConfig(cfg, { providers: { secondary: null } });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("combos depend");
+    expect(cfg.providers.secondary).toBeDefined();
+  });
+
+  test("rejects a provider deletion when a dependent combo appears during validation", async () => {
+    const cfg = makeConfig();
+    resolvedSpy.mockImplementation(async () => {
+      cfg.combos = {
+        secondarycombo: {
+          targets: [{ provider: "secondary", model: "model-b" }],
+          strategy: "failover",
+        },
+      };
+      return null;
+    });
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: { defaultModel: "model-a-v2" },
+        secondary: null,
+      },
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("combos depend");
+    expect(cfg.providers.secondary).toBeDefined();
+    expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+  });
+
+  test("deleting a provider clears its provider context cap", async () => {
+    const cfg = makeConfig();
+    cfg.providerContextCaps = { secondary: 350000 };
+    const res = await patchConfig(cfg, { providers: { secondary: null } });
+    expect(res.status).toBe(200);
+    expect(cfg.providerContextCaps?.secondary).toBeUndefined();
+    const onDisk = readDiskConfig();
+    expect(onDisk.providerContextCaps?.secondary).toBeUndefined();
+  });
+
+  test("rejects deleting a provider still referenced by fallback", async () => {
+    const cfg = makeConfig();
+    cfg.providers.primary!.fallback = [
+      { provider: "secondary", model: "model-b" },
+    ];
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        secondary: null,
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(Object.hasOwn(cfg.providers, "secondary")).toBe(true);
+  });
+
+  test("merges nested model override maps without dropping untouched entries", async () => {
+    const cfg = makeConfig();
+    cfg.providers.primary.modelContextWindows = {
+      "model-a": 1000,
+      "model-b": 2000,
+    };
+    cfg.providers.primary.modelReasoningEfforts = {
+      "model-a": ["low"],
+      "model-b": ["high"],
+    };
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: {
+          modelContextWindows: { "model-a": 1500 },
+          modelReasoningEfforts: { "model-a": ["medium"] },
+        },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.primary.modelContextWindows).toEqual({
+      "model-a": 1500,
+      "model-b": 2000,
+    });
+    expect(cfg.providers.primary.modelReasoningEfforts).toEqual({
+      "model-a": ["medium"],
+      "model-b": ["high"],
+    });
+  });
+
+  test("deletes nested model override entries through merge-patch null semantics", async () => {
+    const cfg = makeConfig();
+    cfg.providers.primary.modelContextWindows = {
+      "model-a": 1000,
+      "model-b": 2000,
+    };
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: { modelContextWindows: { "model-a": null } },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.primary.modelContextWindows).toEqual({
+      "model-b": 2000,
+    });
+  });
+
+  test("merges OpenRouter routing subfields and null-deletes them individually", async () => {
+    const cfg = makeConfig();
+    cfg.providers.primary.baseUrl = "https://openrouter.ai/api/v1";
+    cfg.providers.primary.openRouterRouting = {
+      order: ["a", "b"],
+      only: ["a"],
+      allowFallbacks: false,
+    };
+    const mergeRes = await patchConfig(cfg, {
+      providers: {
+        primary: { openRouterRouting: { allowFallbacks: true } },
+      },
+    });
+    expect(mergeRes.status).toBe(200);
+    expect(cfg.providers.primary.openRouterRouting).toEqual({
+      order: ["a", "b"],
+      only: ["a"],
+      allowFallbacks: true,
+    });
+    const deleteRes = await patchConfig(cfg, {
+      providers: {
+        primary: { openRouterRouting: { order: null, only: null } },
+      },
+    });
+    expect(deleteRes.status).toBe(200);
+    expect(cfg.providers.primary.openRouterRouting).toEqual({
+      allowFallbacks: true,
+    });
+  });
+
+  test("clears optional provider fields through merge-patch null semantics", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: {
+          defaultModel: null,
+          liveModels: null,
+        },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.primary?.defaultModel).toBeUndefined();
+    expect(cfg.providers.primary?.liveModels).toBeUndefined();
+    expect(cfg.providers.primary?.apiKey).toBe("placeholder-primary-key");
+  });
+
+  test("rejects malformed OpenRouter routing shapes", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: {
+          openRouterRouting: { order: "not-an-array" },
+          modelOpenRouterRouting: JSON.parse(
+            '{"__proto__":{"order":["evil"]}}',
+          ),
+        },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(cfg.providers.primary?.openRouterRouting).toBeUndefined();
+    expect(cfg.providers.primary?.modelOpenRouterRouting).toBeUndefined();
+  });
+
+  test("rejects codexAccountMode edits through generic config patch", async () => {
+    const cfg = makeConfig();
+    cfg.providers.openai = {
+      adapter: "openai-responses",
+      baseUrl: "https://api.openai.com/v1",
+      authMode: "forward",
+      codexAccountMode: "pool",
+    };
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        openai: { codexAccountMode: "direct" },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(cfg.providers.openai?.codexAccountMode).toBe("pool");
   });
 });
