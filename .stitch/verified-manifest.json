@@ -3,9 +3,15 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "64b141ea752f3dd177d36ab1d79e0a9d13644437",
-  "treeSha": "0a6eb98839a76f6641952c87e7b1880143c0e16f",
+  "headSha": "da4b4d60c1ef5a41ef18658897e748f731e8bb85",
+  "treeSha": "d2eea87d237307ed11984e691fa40d6d3e71779a",
   "changedFiles": [
+    {
+      "path": "gui/bun.lock",
+      "status": "modified",
+      "sha256": "214eb72852e209772e28c7f8e4242d775b01ccff76d35094e0f50bbe262c8047",
+      "sizeBytes": 69321
+    },
     {
       "path": "scripts/backup-state.ts",
       "status": "modified",
@@ -39,8 +45,8 @@
     {
       "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "b806face7c66e4205dfba7ec8412165282caa0f30c6a3641e167c58357f2af7c",
-      "sizeBytes": 43983
+      "sha256": "9ef770910737cc824b0aef2932397513b5858601eddd4aa3609e9484462e4626",
+      "sizeBytes": 44195
     },
     {
       "path": "src/usage/partition-rollup.ts",
@@ -105,14 +111,14 @@
     {
       "path": "tests/usage-log.test.ts",
       "status": "modified",
-      "sha256": "0a585f33cd69179730a068af6ea88275814dd0b2ebf33a22ddb3304f621ed71e",
-      "sizeBytes": 28628
+      "sha256": "847cee16500bd50968676f6f5f42c4314c283c547842bffb441a41321856be10",
+      "sizeBytes": 29269
     },
     {
       "path": "tests/usage-partitions.test.ts",
       "status": "added",
-      "sha256": "54ac920b6e2107c1141e3dee5373d41124ebeeaa9ec4356ac25b57e251357684",
-      "sizeBytes": 14480
+      "sha256": "2b951987fe8c9093fc377dd9fe12b3a8c035455c65b89d068caba83df957e11c",
+      "sizeBytes": 15270
     }
   ],
   "proofArtifacts": [
@@ -127,6 +133,12 @@
     {
       "name": "security-scan",
       "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
       "exitCode": 0,
       "skipped": 0
     },
@@ -149,8 +161,8 @@
       "skipped": 0
     },
     {
-      "name": "format-check",
-      "command": "prettier --check changed files",
+      "name": "gui-verify",
+      "command": "cd gui && bun install --frozen-lockfile && bun run test && bun run lint && bun run check:reachability && bun run build",
       "exitCode": 0,
       "skipped": 0
     },
@@ -168,7 +180,7 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test --isolate (29 usage/management/health/backup/reconcile/ownership/request-log/cache test files: 455 pass, 0 fail)",
+      "command": "bun test --isolate tests/usage-partitions.test.ts tests/usage-log.test.ts (39 pass, 0 fail)",
       "exitCode": 0,
       "skipped": 0
     }
