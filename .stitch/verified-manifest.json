@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "78070a5b8ca572475bafa0ac60afd2a6599be957",
-  "treeSha": "ec6f3ee910fb51a010af687fa92390ff6645bcd0",
+  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
+  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
   "changedFiles": [
     {
       "path": "src/codex/inject.ts",
@@ -15,14 +15,14 @@
     {
       "path": "src/server/cf-access-auth.ts",
       "status": "modified",
-      "sha256": "8225d32bac651e08fc1b6e08c04496cb6e240263765abf3e0232336e6829041c",
-      "sizeBytes": 2408
+      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
+      "sizeBytes": 2655
     },
     {
       "path": "tests/codex-inject.test.ts",
       "status": "modified",
-      "sha256": "86bd35204aa69b5ff7784c03d66db6183860764892d59ca628111ed6c960c5bb",
-      "sizeBytes": 27107
+      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
+      "sizeBytes": 27210
     },
     {
       "path": "tests/server-management-auth.test.ts",

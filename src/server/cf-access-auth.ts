@@ -2,8 +2,12 @@
  * Trusted Cloudflare Access hostname checks for Codex CLI service headers.
  */
 
+function trimLeadingTrailingC0OrSpace(value: string): string {
+  return value.replace(/^[\x00-\x20]+/, "").replace(/[\x00-\x20]+$/, "");
+}
+
 function explicitUrlPort(value: string): number | null {
-  const prepared = value.replace(/[\t\n\r]/g, "");
+  const prepared = trimLeadingTrailingC0OrSpace(value).replace(/[\t\n\r]/g, "");
   const match = /^https?:\/\/([^/?#\\]*)/i.exec(prepared);
   if (!match) return null;
   let authority = match[1];
@@ -30,12 +34,12 @@ function explicitUrlPort(value: string): number | null {
 }
 
 function normalizeCfAccessHost(value: string): string {
-  const trimmed = value.trim().toLowerCase();
-  if (!trimmed) return "";
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+  const urlInput = trimLeadingTrailingC0OrSpace(value).toLowerCase();
+  if (!urlInput) return "";
+  if (urlInput.startsWith("http://") || urlInput.startsWith("https://")) {
     try {
-      const hostname = new URL(trimmed).hostname.replace(/\.$/, "");
-      const explicitPort = explicitUrlPort(trimmed);
+      const hostname = new URL(urlInput).hostname.replace(/\.$/, "");
+      const explicitPort = explicitUrlPort(urlInput);
       return explicitPort === null
         ? hostname
         : hostWithPort(hostname, explicitPort);
@@ -43,7 +47,8 @@ function normalizeCfAccessHost(value: string): string {
       return "";
     }
   }
-  return trimmed.replace(/\.$/, "");
+  const hostname = value.trim().toLowerCase();
+  return hostname.replace(/\.$/, "");
 }
 
 export function cfAccessTrustedHosts(): Set<string> {

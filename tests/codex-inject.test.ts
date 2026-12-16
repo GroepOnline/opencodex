@@ -223,6 +223,8 @@ describe("Codex config injection", () => {
       for (const allowedHost of [
         "https://ocx.chefgroep.online:8\t443/edge",
         "https://ocx.chefgroep.online:8443\n\\edge",
+        "https://ocx.chefgroep.online:8443\x1b",
+        "\x01https://ocx.chefgroep.online:8443/edge",
       ]) {
         process.env.CF_ACCESS_ALLOWED_HOSTS = allowedHost;
         const wrongPort = buildProviderTableBlock(
