@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "610cc10a767b28062ffeff8ff8bf6d8d4624c50b",
-  "headSha": "ed80b870615340d1eb09d8e1aaf47aa2785aaf7d",
-  "treeSha": "5776ed0afa3607e858f00a39abda4edcf2edbaef",
+  "baseSha": "f5622660542ef59f7d13a908036c9d3b935f8a2a",
+  "headSha": "975a03bbfdcb249de2203fc9cbf73e0dc2c2404a",
+  "treeSha": "45e22355907bf197c12fc1dbef01eb340257a03a",
   "changedFiles": [
     {
       "path": "gui/src/features/usage/components/UsageBudgetsPanel.tsx",
@@ -71,14 +71,80 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "prettier --check changed files",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-i18n",
+      "command": "cd gui && bun run lint:i18n",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-page-reachability",
+      "command": "cd gui && node scripts/check-page-reachability.mjs",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "targeted-tests",
+      "command": "bun test tests/usage-budgets.test.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high",
       "exitCode": 0,
       "skipped": 0
     }
