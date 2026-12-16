@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "197e306f720f2a54026b85fe735d36d7730fab25",
-  "treeSha": "2442c5d158ccd5c3ca083bb5b7e139dd698657e9",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "acb22561432a594bbbe0a14d736da3a1c2566beb",
+  "treeSha": "32f279ee4fcc1f187d2b29eec8b0d07951ac82c4",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/contributing.md",
