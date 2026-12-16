@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
+  cancelLoginFlow,
   clearLoginState,
   getLoginStatus,
   isOAuthProvider,
@@ -12,6 +13,7 @@ import {
   startLoginFlow,
   upsertOAuthProvider,
 } from "../src/oauth";
+import { AnthropicOAuthFlow } from "../src/oauth/anthropic";
 import { handleManagementAPI } from "../src/server/management-api";
 import type { OcxConfig } from "../src/types";
 import type { OAuthController } from "../src/oauth/types";
@@ -313,6 +315,450 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
         { id: "key-b", key: "test-key-b" },
       ],
     });
+  });
+
+  test("management OAuth cancel and manual code are fenced by flow id", async () => {
+    const liveConfig = config();
+    saveConfig(liveConfig);
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "flow-fenced-device-code",
+      });
+      await new Promise<never>((_, reject) => {
+        ctrl.signal.addEventListener(
+          "abort",
+          () => reject(new Error("cancelled")),
+          { once: true },
+        );
+      });
+    };
+
+    try {
+      const startReq = new Request("http://localhost/api/oauth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ provider: "xai", flowId: "flow-current" }),
+      });
+      const startRes = await handleManagementAPI(
+        startReq,
+        new URL(startReq.url),
+        liveConfig,
+      );
+      expect(startRes?.status).toBe(200);
+      expect(await startRes?.json()).toMatchObject({ flowId: "flow-current" });
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      const post = (path: string, body: unknown) =>
+        handleManagementAPI(
+          new Request(`http://localhost${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+          new URL(`http://localhost${path}`),
+          liveConfig,
+        );
+
+      const staleCode = await post("/api/oauth/login/code", {
+        provider: "xai",
+        input: "raw-code",
+        flowId: "flow-old",
+      });
+      expect(staleCode?.status).toBe(409);
+      expect(((await staleCode?.json()) as { error?: string }).error).toContain(
+        "stale login flow",
+      );
+
+      const currentCode = await post("/api/oauth/login/code", {
+        provider: "xai",
+        input: "raw-code",
+        flowId: "flow-current",
+      });
+      expect(currentCode?.status).toBe(200);
+
+      const staleCancel = await post("/api/oauth/login/cancel", {
+        provider: "xai",
+        flowId: "flow-old",
+      });
+      expect(staleCancel?.status).toBe(200);
+      expect(await staleCancel?.json()).toEqual({
+        ok: true,
+        cancelled: false,
+      });
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      const currentCancel = await post("/api/oauth/login/cancel", {
+        provider: "xai",
+        flowId: "flow-current",
+      });
+      expect(currentCancel?.status).toBe(200);
+      expect(await currentCancel?.json()).toEqual({
+        ok: true,
+        cancelled: true,
+      });
+      const status = await waitForOAuthDone("xai");
+      expect(status.done).toBe(true);
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("stale settlement cannot clobber a replacement login flow", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let rejectFlowA!: (error: Error) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl, opts) => {
+      ctrl.onAuth({
+        url: `https://auth.example.test/${opts?.flowId}`,
+        deviceCode: `device-${opts?.flowId}`,
+      });
+      if (opts?.flowId === "flow-stale") {
+        return await new Promise<never>((_, reject) => {
+          rejectFlowA = reject;
+        });
+      }
+      return await new Promise<never>((_, reject) => {
+        ctrl.signal.addEventListener(
+          "abort",
+          () => reject(new Error("replacement cancelled")),
+          { once: true },
+        );
+      });
+    };
+
+    try {
+      const startA = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-stale",
+      });
+      expect(startA.flowId).toBe("flow-stale");
+      expect(cancelLoginFlow("xai", "flow-stale")).toBe(true);
+
+      const startB = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-replacement-active",
+      });
+      expect(startB.flowId).toBe("flow-replacement-active");
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      rejectFlowA(new Error("cancelled"));
+      await Bun.sleep(10);
+
+      const replacementStatus = getLoginStatus("xai");
+      expect(replacementStatus.done).toBe(false);
+      expect(replacementStatus.error).toBeUndefined();
+      expect(cancelLoginFlow("xai", "flow-replacement-active")).toBe(true);
+      const finalStatus = await waitForOAuthDone("xai");
+      expect(finalStatus.error).toBe("Login cancelled");
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("late settlement cannot overwrite terminal cancellation or persist after it", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let finishLogin!: (credential: {
+      access: string;
+      refresh: string;
+      expires: number;
+    }) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "cancel-race-device-code",
+      });
+      return await new Promise((resolve) => {
+        finishLogin = resolve;
+      });
+    };
+
+    try {
+      await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-cancel-late-success",
+      });
+      expect(cancelLoginFlow("xai", "flow-cancel-late-success")).toBe(true);
+      finishLogin({
+        access: "late-success-access",
+        refresh: "late-success-refresh",
+        expires: Date.now() + 60_000,
+      });
+      await Bun.sleep(20);
+
+      expect(getLoginStatus("xai")).toMatchObject({
+        done: true,
+        error: "Login cancelled",
+      });
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("runLogin does not persist a credential after the flow signal was aborted", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    const abort = new AbortController();
+    let saveCalls = 0;
+    OAUTH_PROVIDERS.xai.login = async () => {
+      abort.abort("cancelled");
+      return {
+        access: "post-cancel-access",
+        refresh: "post-cancel-refresh",
+        expires: Date.now() + 60_000,
+      };
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "xai",
+          { signal: abort.signal } as OAuthController,
+          {},
+          {
+            saveCredential: async () => {
+              saveCalls += 1;
+            },
+          },
+        ),
+      ).rejects.toThrow();
+      expect(saveCalls).toBe(0);
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("cancellation during the credential-store write queue prevents persistence", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let releaseStoreMutation!: () => void;
+    const storeGate = new Promise<void>((resolve) => {
+      releaseStoreMutation = resolve;
+    });
+    const heldMutation = oauthStore.mutateStore(async () => {
+      await storeGate;
+    });
+    let finishLogin!: (credential: {
+      access: string;
+      refresh: string;
+      expires: number;
+    }) => void;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "write-queue-device-code",
+      });
+      return await new Promise((resolve) => {
+        finishLogin = resolve;
+      });
+    };
+
+    try {
+      const start = await startLoginFlow("xai", {
+        forceLogin: true,
+        flowId: "flow-cancel-write-queue",
+      });
+      expect(start.flowId).toBe("flow-cancel-write-queue");
+      finishLogin({
+        access: "write-queue-access",
+        refresh: "write-queue-refresh",
+        expires: Date.now() + 60_000,
+      });
+      await Bun.sleep(0);
+      expect(cancelLoginFlow("xai", "flow-cancel-write-queue")).toBe(true);
+      releaseStoreMutation();
+      await heldMutation;
+      await Bun.sleep(20);
+
+      expect(getLoginStatus("xai")).toMatchObject({
+        done: true,
+        error: "Login cancelled",
+      });
+      expect(getCredential("xai")).toBeNull();
+    } finally {
+      releaseStoreMutation();
+      await heldMutation.catch(() => undefined);
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("cancelled forced Kiro login still settles its external CLI transaction", async () => {
+    const originalLogin = OAUTH_PROVIDERS.kiro!.login;
+    const abort = new AbortController();
+    const settled: boolean[] = [];
+    let saveCalls = 0;
+    const rawCredential = {
+      access: "cancelled-kiro-access",
+      refresh: "cancelled-kiro-refresh",
+      expires: Date.now() + 60_000,
+      accountId: "cancelled-kiro-account",
+      source: "local-cli" as const,
+    };
+    OAUTH_PROVIDERS.kiro!.login = async () => {
+      abort.abort("cancelled");
+      return rawCredential;
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "kiro",
+          { signal: abort.signal } as OAuthController,
+          { forceLogin: true },
+          {
+            saveCredential: async () => {
+              saveCalls += 1;
+            },
+            settleKiroLoginTransaction: (_cred, persisted) => {
+              settled.push(persisted);
+            },
+          },
+        ),
+      ).rejects.toThrow("Login cancelled");
+      expect(saveCalls).toBe(0);
+      expect(settled).toEqual([false]);
+    } finally {
+      OAUTH_PROVIDERS.kiro!.login = originalLogin;
+      clearLoginState("kiro");
+    }
+  });
+
+  test("cancelled forced Kiro login does not roll back a concurrent account before its write", async () => {
+    const originalLogin = OAUTH_PROVIDERS.kiro!.login;
+    const abort = new AbortController();
+    const concurrentCredential = {
+      access: "concurrent-access",
+      refresh: "concurrent-refresh",
+      expires: Date.now() + 60_000,
+      accountId:
+        "arn:aws:codewhisperer:us-east-1:123456789012:profile/concurrent",
+      source: "local-cli" as const,
+    };
+    await oauthStore.saveCredential("kiro", {
+      access: "old-access",
+      refresh: "old-refresh",
+      expires: Date.now() + 60_000,
+      accountId: "arn:aws:codewhisperer:us-east-1:123456789012:profile/old",
+      source: "local-cli" as const,
+    });
+    OAUTH_PROVIDERS.kiro!.login = async () => {
+      await oauthStore.saveCredential("kiro", concurrentCredential);
+      abort.abort("cancelled");
+      return {
+        access: "cancelled-kiro-access",
+        refresh: "cancelled-kiro-refresh",
+        expires: Date.now() + 60_000,
+        accountId: "arn:aws:codewhisperer:us-east-1:123456789012:profile/new",
+        source: "local-cli" as const,
+      };
+    };
+
+    try {
+      await expect(
+        runLogin(
+          "kiro",
+          { signal: abort.signal } as OAuthController,
+          { forceLogin: true },
+          {
+            settleKiroLoginTransaction: () => undefined,
+          },
+        ),
+      ).rejects.toThrow("Login cancelled");
+      const accesses = (oauthStore.getAccountSet("kiro")?.accounts ?? []).map(
+        (account) => account.credential.access,
+      );
+      expect(accesses).toContain("concurrent-access");
+      expect(accesses).not.toContain("cancelled-kiro-access");
+    } finally {
+      OAUTH_PROVIDERS.kiro!.login = originalLogin;
+      clearLoginState("kiro");
+    }
+  });
+
+  test("Anthropic token exchange propagates the login abort signal", async () => {
+    const originalFetch = globalThis.fetch;
+    const abort = new AbortController();
+    abort.abort("cancelled");
+    let observedAbort: boolean | undefined;
+    globalThis.fetch = (async (_input, init) => {
+      observedAbort = init?.signal?.aborted;
+      throw new DOMException("The operation was aborted", "AbortError");
+    }) as typeof fetch;
+
+    try {
+      const flow = new AnthropicOAuthFlow({
+        signal: abort.signal,
+      } as OAuthController);
+      await expect(
+        flow.exchangeToken("code", "state", "http://localhost/callback"),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(observedAbort).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("a cancelled flow id is fail-closed when its start arrives later", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let loginCalls = 0;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      loginCalls += 1;
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "late-start-device-code",
+      });
+      return {
+        access: "late-start-access",
+        refresh: "late-start-refresh",
+        expires: Date.now() + 60_000,
+      };
+    };
+
+    try {
+      expect(cancelLoginFlow("xai", "flow-cancelled-before-start")).toBe(false);
+      expect(cancelLoginFlow("xai", "flow-second-cancelled-before-start")).toBe(
+        false,
+      );
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-second-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      expect(loginCalls).toBe(0);
+
+      OAUTH_PROVIDERS.xai.login = async () => {
+        loginCalls += 1;
+        throw new Error("replacement start failed");
+      };
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-replacement",
+        }),
+      ).rejects.toThrow("replacement start failed");
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      expect(loginCalls).toBe(1);
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
   });
 
   test("management OAuth activates the live provider only after persistence succeeds", async () => {
