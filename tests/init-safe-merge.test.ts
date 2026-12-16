@@ -191,14 +191,27 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
       "new-model",
       "", // keep existing port (10999)
       "n", // keep existing defaultProvider
-      "n", // Claude Code
-      "n", // Codex inject
-      "n", // Codex shim
+      "no", // Claude Code
+      " NO ", // Codex inject
+      "No", // Codex shim
     ]);
 
+    const optionalActions: string[] = [];
     let probed: Array<{ name: string; provider: OcxProviderConfig }> = [];
     await runInit([], {
       prompt,
+      runClaude: async () => {
+        optionalActions.push("claude");
+        return 0;
+      },
+      injectCodex: async () => {
+        optionalActions.push("inject");
+        return { success: true, message: "injected" };
+      },
+      installShim: () => {
+        optionalActions.push("shim");
+        return { installed: true, message: "installed" };
+      },
       probeConnectivity: async (name, provider) => {
         probed.push({ name, provider });
         return {
@@ -210,6 +223,7 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
       },
     });
 
+    expect(optionalActions).toEqual([]);
     expect(probed).toHaveLength(1);
     expect(probed[0]!.name).toBe("new-prov");
     expect(probed[0]!.provider.apiKey).toBe("sk-new-secret");

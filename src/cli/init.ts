@@ -61,6 +61,11 @@ export interface InitDeps {
 
 const INIT_USAGE = "Usage: ocx init [--reset] [--skip-test]";
 
+function confirmsDefaultYes(answer: string): boolean {
+  const normalized = answer.trim().toLowerCase();
+  return normalized === "" || normalized === "y" || normalized === "yes";
+}
+
 export function parseInitArgs(argv: string[]): InitOptions {
   let reset = false;
   let skipTest = false;
@@ -557,7 +562,7 @@ export async function runInit(
     const claudeAnswer = await prompt.ask(
       "Launch Claude Code wired to this proxy? [Y/n]: ",
     );
-    if (claudeAnswer.trim().toLowerCase() !== "n") {
+    if (confirmsDefaultYes(claudeAnswer)) {
       try {
         const runClaude =
           deps.runClaude ??
@@ -581,7 +586,7 @@ export async function runInit(
     const injectAnswer = await prompt.ask(
       "Inject into Codex config.toml? [Y/n]: ",
     );
-    if (injectAnswer.trim().toLowerCase() !== "n") {
+    if (confirmsDefaultYes(injectAnswer)) {
       console.log("Fetching available models from provider...");
       const inject = deps.injectCodex ?? injectCodexConfig;
       const result = await inject(port, config);
@@ -593,7 +598,7 @@ export async function runInit(
     const shimAnswer = await prompt.ask(
       "Install Codex autostart shim? [Y/n]: ",
     );
-    if (shimAnswer.trim().toLowerCase() !== "n") {
+    if (confirmsDefaultYes(shimAnswer)) {
       try {
         const installShim =
           deps.installShim ??
