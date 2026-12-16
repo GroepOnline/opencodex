@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as modelCache from "../src/codex/model-cache";
+import * as configModule from "../src/config";
 import { saveConfig } from "../src/config";
 import * as destinationPolicy from "../src/lib/destination-policy";
 import { startServer } from "../src/server";
@@ -66,6 +67,24 @@ function readDiskConfig(): OcxConfig {
   return JSON.parse(
     readFileSync(join(testDir, "config.json"), "utf8"),
   ) as OcxConfig;
+}
+
+async function patchConfig(
+  cfg: OcxConfig,
+  body: unknown,
+  refreshCodexCatalog: () => Promise<void> = async () => undefined,
+): Promise<Response> {
+  const url = new URL("http://127.0.0.1:10100/api/config");
+  const req = new Request(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const res = await handleManagementAPI(req, url, cfg, {
+    refreshCodexCatalog,
+  });
+  if (!res) throw new Error("PATCH /api/config was not handled");
+  return res;
 }
 
 describe("PATCH /api/config", () => {
@@ -444,6 +463,135 @@ describe("PATCH /api/config", () => {
     } finally {
       server.stop(true);
     }
+  });
+
+  test("rejects prototype-polluting model override keys", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: {
+          modelContextWindows: JSON.parse('{"__proto__":131072}'),
+          modelReasoningEfforts: JSON.parse('{"__proto__":["high"]}'),
+        },
+      },
+    });
+    expect(res.status).toBe(400);
+    expect(cfg.providers.primary?.modelContextWindows).toBeUndefined();
+    expect(cfg.providers.primary?.modelReasoningEfforts).toBeUndefined();
+  });
+
+  test("restores the live config when persistence fails", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    const saveSpy = spyOn(
+      configModule,
+      "saveConfigPreservingClaudeCode",
+    ).mockImplementation(() => {
+      throw new Error("simulated disk failure");
+    });
+    try {
+      await expect(
+        patchConfig(cfg, {
+          defaultProvider: "secondary",
+          codexAutoStart: false,
+          providers: {
+            primary: { defaultModel: "model-after-failure" },
+          },
+        }),
+      ).rejects.toThrow("simulated disk failure");
+      expect(cfg.defaultProvider).toBe("primary");
+      expect(cfg.codexAutoStart).toBe(true);
+      expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+    } finally {
+      saveSpy.mockRestore();
+    }
+  });
+
+  test("preserves credentials rotated while async validation is running", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    resolvedSpy.mockImplementation(async () => {
+      cfg.providers.primary!.apiKeyPool = [
+        cfg.providers.primary!.apiKeyPool![1]!,
+      ];
+      cfg.providers.primary!.apiKey = "placeholder-backup-key";
+      return null;
+    });
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: { defaultModel: "model-a-v2" },
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.primary?.defaultModel).toBe("model-a-v2");
+    expect(cfg.providers.primary?.apiKey).toBe("placeholder-backup-key");
+    expect(cfg.providers.primary?.apiKeyPool).toEqual([
+      { id: "k2", key: "placeholder-backup-key", label: "backup" },
+    ]);
+  });
+
+  test("fails closed when provider non-secret fields change during validation", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    resolvedSpy.mockImplementation(async () => {
+      cfg.providers.primary!.disabled = true;
+      return null;
+    });
+    const res = await patchConfig(cfg, {
+      providers: {
+        primary: { defaultModel: "model-a-v2" },
+      },
+    });
+    expect(res.status).toBe(409);
+    expect(cfg.providers.primary?.disabled).toBe(true);
+    expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+  });
+
+  test("fails closed when requested codexAutoStart changes race a newer setting", async () => {
+    const cfg = makeConfig();
+    delete cfg.codexAutoStart;
+    saveConfig(cfg);
+    resolvedSpy.mockImplementation(async () => {
+      cfg.codexAutoStart = true;
+      return null;
+    });
+    const res = await patchConfig(cfg, {
+      codexAutoStart: false,
+      providers: {
+        primary: { defaultModel: "model-a-v2" },
+      },
+    });
+    expect(res.status).toBe(409);
+    expect(cfg.codexAutoStart).toBe(true);
+    expect(cfg.providers.primary?.defaultModel).toBe("model-a");
+  });
+
+  test("serializes concurrent config patches across async validation", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    let activeValidations = 0;
+    let maxActiveValidations = 0;
+    resolvedSpy.mockImplementation(async () => {
+      activeValidations += 1;
+      maxActiveValidations = Math.max(maxActiveValidations, activeValidations);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      activeValidations -= 1;
+      return null;
+    });
+    const [first, second] = await Promise.all([
+      patchConfig(cfg, {
+        providers: { primary: { defaultModel: "model-a-v2" } },
+      }),
+      patchConfig(cfg, {
+        providers: { secondary: { defaultModel: "model-b-v2" } },
+      }),
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(maxActiveValidations).toBe(1);
+    expect(cfg.providers.primary?.defaultModel).toBe("model-a-v2");
+    expect(cfg.providers.secondary?.defaultModel).toBe("model-b-v2");
   });
 
   test("releases cooldown disable ownership when disabled changes", async () => {

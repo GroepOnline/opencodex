@@ -109,6 +109,15 @@ const PROVIDER_ALLOWED_KEYS = new Set<string>([
   ...PROVIDER_STRING_ARRAY_KEYS,
 ]);
 
+const PROVIDER_CREDENTIAL_KEYS = [
+  "apiKey",
+  "apiKeyPool",
+  "headers",
+  "awsAccessKeyId",
+  "awsSecretAccessKey",
+  "awsSessionToken",
+] as const satisfies readonly (keyof OcxProviderConfig)[];
+
 type PatchFailure = { status: 400 | 409; error: string };
 
 interface MergedProviderResult {
@@ -141,6 +150,26 @@ function parseNonEmptyStringArray(
   return [...new Set(value.map((item) => item.trim()))];
 }
 
+function normalizeModelKeyRecord<T>(
+  value: Record<string, unknown>,
+  field: string,
+  readValue: (raw: unknown, key: string) => T | PatchFailure,
+): Record<string, T> | PatchFailure {
+  const out: Record<string, T> = {};
+  for (const [rawKey, rawValue] of Object.entries(value)) {
+    const key = rawKey.trim();
+    if (!key || key === "__proto__" || Object.hasOwn(out, key)) {
+      return fail(
+        `${field} contains an empty, duplicate, or reserved model name`,
+      );
+    }
+    const parsed = readValue(rawValue, key);
+    if (isPatchFailure(parsed)) return parsed;
+    out[key] = parsed;
+  }
+  return out;
+}
+
 function parsePositiveIntRecord(
   value: unknown,
   field: string,
@@ -148,14 +177,12 @@ function parsePositiveIntRecord(
   if (!isPlainRecord(value)) {
     return fail(`${field} must be a plain object`);
   }
-  const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (!isPositiveInteger(v)) {
-      return fail(`${field}.${k} must be a positive integer`);
+  return normalizeModelKeyRecord(value, field, (raw, key) => {
+    if (!isPositiveInteger(raw)) {
+      return fail(`${field}.${key} must be a positive integer`);
     }
-    out[k] = v;
-  }
-  return out;
+    return raw;
+  });
 }
 
 function parseModelReasoningEfforts(
@@ -164,19 +191,17 @@ function parseModelReasoningEfforts(
   if (!isPlainRecord(value)) {
     return fail("modelReasoningEfforts must be a plain object");
   }
-  const out: Record<string, string[]> = {};
-  for (const [k, v] of Object.entries(value)) {
+  return normalizeModelKeyRecord(value, "modelReasoningEfforts", (raw, key) => {
     if (
-      !Array.isArray(v) ||
-      v.some((item) => typeof item !== "string" || !item.trim())
+      !Array.isArray(raw) ||
+      raw.some((item) => typeof item !== "string" || !item.trim())
     ) {
       return fail(
-        `modelReasoningEfforts.${k} must be an array of non-empty strings`,
+        `modelReasoningEfforts.${key} must be an array of non-empty strings`,
       );
     }
-    out[k] = [...new Set(v.map((item) => item.trim()))];
-  }
-  return out;
+    return [...new Set(raw.map((item) => item.trim()))];
+  });
 }
 
 function isPatchFailure(value: unknown): value is PatchFailure {
@@ -414,6 +439,34 @@ function stableProviderSnapshot(provider: OcxProviderConfig): string {
   return JSON.stringify(entries);
 }
 
+function nonSecretProviderSnapshot(provider: OcxProviderConfig): string {
+  const copy: OcxProviderConfig = { ...provider };
+  for (const key of PROVIDER_CREDENTIAL_KEYS) {
+    delete copy[key];
+  }
+  return stableProviderSnapshot(copy);
+}
+
+function preserveLatestProviderCredentials(
+  next: OcxProviderConfig,
+  latest: OcxProviderConfig,
+): OcxProviderConfig {
+  const merged: OcxProviderConfig = { ...next };
+  if (latest.apiKey === undefined) delete merged.apiKey;
+  else merged.apiKey = latest.apiKey;
+  if (latest.apiKeyPool === undefined) delete merged.apiKeyPool;
+  else merged.apiKeyPool = latest.apiKeyPool;
+  if (latest.headers === undefined) delete merged.headers;
+  else merged.headers = latest.headers;
+  if (latest.awsAccessKeyId === undefined) delete merged.awsAccessKeyId;
+  else merged.awsAccessKeyId = latest.awsAccessKeyId;
+  if (latest.awsSecretAccessKey === undefined) delete merged.awsSecretAccessKey;
+  else merged.awsSecretAccessKey = latest.awsSecretAccessKey;
+  if (latest.awsSessionToken === undefined) delete merged.awsSessionToken;
+  else merged.awsSessionToken = latest.awsSessionToken;
+  return merged;
+}
+
 function providerChangedIgnoringDisabled(
   existing: OcxProviderConfig | undefined,
   next: OcxProviderConfig,
@@ -545,7 +598,23 @@ async function validateModifiedProviders(
   return null;
 }
 
+let configPatchQueue: Promise<void> = Promise.resolve();
+
 export async function handleConfigPatch(
+  ctx: ManagementContext,
+  rawBody: unknown,
+): Promise<Response> {
+  const result = configPatchQueue.then(() =>
+    handleConfigPatchInner(ctx, rawBody),
+  );
+  configPatchQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+async function handleConfigPatchInner(
   ctx: ManagementContext,
   rawBody: unknown,
 ): Promise<Response> {
@@ -557,6 +626,15 @@ export async function handleConfigPatch(
   if (topErr) return jsonResponse({ error: topErr.error }, topErr.status);
 
   const { config } = ctx;
+  const defaultProviderAtStart = config.defaultProvider;
+  const codexAutoStartAtStart = config.codexAutoStart;
+  const hadCodexAutoStartAtStart = Object.hasOwn(config, "codexAutoStart");
+  const providerPresenceAtStart = new Map<string, boolean>();
+  const providerNonSecretAtStart = new Map<string, string>();
+  for (const [name, provider] of Object.entries(config.providers)) {
+    providerPresenceAtStart.set(name, true);
+    providerNonSecretAtStart.set(name, nonSecretProviderSnapshot(provider));
+  }
   const nextProviders: Record<string, OcxProviderConfig> = {
     ...config.providers,
   };
@@ -628,9 +706,81 @@ export async function handleConfigPatch(
     return jsonResponse({ error: validationErr.error }, validationErr.status);
   }
 
+  for (const [name, wasPresent] of providerPresenceAtStart) {
+    const isPresent = hasOwnProvider(config.providers, name);
+    if (
+      isPresent !== wasPresent ||
+      (isPresent &&
+        nonSecretProviderSnapshot(config.providers[name]!) !==
+          providerNonSecretAtStart.get(name))
+    ) {
+      return jsonResponse(
+        {
+          error: `provider "${name}" changed while the patch was being validated`,
+        },
+        409,
+      );
+    }
+  }
+  for (const name of Object.keys(config.providers)) {
+    if (!providerPresenceAtStart.has(name)) {
+      return jsonResponse(
+        {
+          error: `provider "${name}" was created while the patch was being validated`,
+        },
+        409,
+      );
+    }
+  }
+  if (
+    (Object.hasOwn(rawBody, "defaultProvider") ||
+      Object.hasOwn(rawBody, "providers")) &&
+    config.defaultProvider !== defaultProviderAtStart
+  ) {
+    return jsonResponse(
+      { error: "defaultProvider changed while the patch was being validated" },
+      409,
+    );
+  }
+  if (
+    Object.hasOwn(rawBody, "codexAutoStart") &&
+    (Object.hasOwn(config, "codexAutoStart") !== hadCodexAutoStartAtStart ||
+      config.codexAutoStart !== codexAutoStartAtStart)
+  ) {
+    return jsonResponse(
+      { error: "codexAutoStart changed while the patch was being validated" },
+      409,
+    );
+  }
+
   const codexAutoStartChanged =
     typeof rawBody.codexAutoStart === "boolean" &&
     config.codexAutoStart !== rawBody.codexAutoStart;
+
+  const originalDefaultProvider = config.defaultProvider;
+  const originalCodexAutoStart = config.codexAutoStart;
+  const hadCodexAutoStart = Object.hasOwn(config, "codexAutoStart");
+  const modifiedNames: string[] = [];
+  for (const [name, entry] of mergedEntries) {
+    if (entry.changed) modifiedNames.push(name);
+  }
+  const originalProviders = new Map<
+    string,
+    { present: boolean; value?: OcxProviderConfig }
+  >();
+  const originalCooldownOwnership = new Map<string, boolean | undefined>();
+  for (const name of modifiedNames) {
+    originalProviders.set(
+      name,
+      hasOwnProvider(config.providers, name)
+        ? { present: true, value: config.providers[name] }
+        : { present: false },
+    );
+    originalCooldownOwnership.set(
+      name,
+      config.providerCooldowns?.[name]?.disabledProvider,
+    );
+  }
 
   if (typeof rawBody.codexAutoStart === "boolean") {
     config.codexAutoStart = rawBody.codexAutoStart;
@@ -639,17 +789,37 @@ export async function handleConfigPatch(
     config.defaultProvider = nextDefaultProvider;
   }
 
-  const modifiedNames: string[] = [];
   for (const [name, entry] of mergedEntries) {
     if (!entry.changed) continue;
-    config.providers[name] = nextProviders[name]!;
+    const latest = hasOwnProvider(config.providers, name)
+      ? config.providers[name]
+      : undefined;
+    config.providers[name] = latest
+      ? preserveLatestProviderCredentials(nextProviders[name]!, latest)
+      : nextProviders[name]!;
     if (entry.disabledChanged) {
       releaseProviderCooldownDisableOwnership(config, name);
     }
-    modifiedNames.push(name);
   }
 
-  saveConfigPreservingClaudeCode(config);
+  try {
+    saveConfigPreservingClaudeCode(config);
+  } catch (error) {
+    config.defaultProvider = originalDefaultProvider;
+    if (hadCodexAutoStart) config.codexAutoStart = originalCodexAutoStart;
+    else delete config.codexAutoStart;
+    for (const [name, previous] of originalProviders) {
+      if (previous.present) config.providers[name] = previous.value!;
+      else delete config.providers[name];
+    }
+    for (const [name, disabledProvider] of originalCooldownOwnership) {
+      const cooldown = config.providerCooldowns?.[name];
+      if (!cooldown) continue;
+      if (disabledProvider === undefined) delete cooldown.disabledProvider;
+      else cooldown.disabledProvider = disabledProvider;
+    }
+    throw error;
+  }
   for (const name of modifiedNames) {
     clearModelCache(name);
   }
