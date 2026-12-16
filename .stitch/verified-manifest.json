@@ -2,33 +2,141 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
-  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "c4e3647ed7418ff3d5d610dc4385f341d1526ed1",
+  "treeSha": "760743ade4cb753bc5ba9fc813c04c1465db27ad",
   "changedFiles": [
     {
-      "path": "src/codex/inject.ts",
+      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
       "status": "modified",
-      "sha256": "79c9c8b5fffc5a42aac547bf9d097c872dc4f29c410cbfb4c1612d84e40411bc",
-      "sizeBytes": 44392
+      "sha256": "4a14e51674442d8f9d0dae0f2daf2edac226881d7214cbe66e83346c0001db26",
+      "sizeBytes": 37229
     },
     {
-      "path": "src/server/cf-access-auth.ts",
+      "path": "gui/src/components/add-provider-modal-reducer.ts",
       "status": "modified",
-      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
-      "sizeBytes": 2655
+      "sha256": "834a66367db85f14a230e0882dfddc997c2a4388bade48f0869575596851f2c3",
+      "sizeBytes": 3301
     },
     {
-      "path": "tests/codex-inject.test.ts",
+      "path": "gui/src/components/add-provider-oauth-pane.tsx",
       "status": "modified",
-      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
-      "sizeBytes": 27210
+      "sha256": "f8aea328422ddb543ee3c35a75575e24d1e8659c7d8840f9b001972722d22b98",
+      "sizeBytes": 4110
     },
     {
-      "path": "tests/server-management-auth.test.ts",
+      "path": "gui/src/components/AddProviderModal.tsx",
       "status": "modified",
-      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
-      "sizeBytes": 20631
+      "sha256": "c8e06440eed4ecf3cd54a27ae55dc257901ccd97c046b9e3083cf68934c17614",
+      "sizeBytes": 13540
+    },
+    {
+      "path": "gui/src/components/OAuthLoginSessionPanel.tsx",
+      "status": "added",
+      "sha256": "8773744c780d2821b5da10f1ceb04d26c5d10350e4ece914703ced56bf5fe649",
+      "sizeBytes": 5015
+    },
+    {
+      "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+      "status": "modified",
+      "sha256": "09615b0905c780bb40aab89a4f8411e4d164a86cdf47be657bf88d830323de00",
+      "sizeBytes": 35059
+    },
+    {
+      "path": "gui/src/components/provider-workspace/types.ts",
+      "status": "modified",
+      "sha256": "09a529cc947ff22113d9aa6b12bb06ab4a90aa69518fef4d43037fcf89fb62ce",
+      "sizeBytes": 3973
+    },
+    {
+      "path": "gui/src/components/use-add-provider-oauth.ts",
+      "status": "modified",
+      "sha256": "d3278b433c10b6e537d14ca6b0c1ecfd8136960263dc2503027bfc36f5e06fcf",
+      "sizeBytes": 78
+    },
+    {
+      "path": "gui/src/hooks/useOAuthLoginSession.ts",
+      "status": "added",
+      "sha256": "47332d685949854b4badaf3380fad8814ccdb9d1681da3c3b045765189a9a944",
+      "sizeBytes": 14254
+    },
+    {
+      "path": "gui/src/pages/Providers.tsx",
+      "status": "modified",
+      "sha256": "d6555e22471e16428dcf10e1fc1f51d9a5309594a8b8cdfb1e2a0353e50b60e0",
+      "sizeBytes": 18944
+    },
+    {
+      "path": "gui/src/pages/use-providers-oauth.ts",
+      "status": "modified",
+      "sha256": "4e79ab7b77e27d690d283c3c6c95cde4ab0f6a97cf24e612f0101311e9965fc6",
+      "sizeBytes": 6482
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "cc15a1bf532189ae425b496d8acac3b9229d36d251527af97df2c321f35e8823",
+      "sizeBytes": 109650
+    },
+    {
+      "path": "gui/src/styles/oauth-login-session-panel.css",
+      "status": "added",
+      "sha256": "709742a23123471cd752e03736b9ab37124952dedee960a94550780cfec23ea4",
+      "sizeBytes": 2170
+    },
+    {
+      "path": "gui/tests/oauth-login-session-unification.test.tsx",
+      "status": "added",
+      "sha256": "eb6b8642542474184f14a24b73d231df0c185a702638918e7641b226bb916934",
+      "sizeBytes": 51956
+    },
+    {
+      "path": "src/oauth/anthropic.ts",
+      "status": "modified",
+      "sha256": "c0e7a5332f550d30489215da776e1d888facee4d3f2f9232767dfdc007e9d341",
+      "sizeBytes": 8018
+    },
+    {
+      "path": "src/oauth/index.ts",
+      "status": "modified",
+      "sha256": "42793e1e5042fcd0f0a872958cddc95e2c449ad2bc6344c86b0cb1637e41daa2",
+      "sizeBytes": 56025
+    },
+    {
+      "path": "src/oauth/store.ts",
+      "status": "modified",
+      "sha256": "7284b3a817735c2baca1c1b3db9e45cc9d18f85e6596dddab071884a86d39440",
+      "sizeBytes": 39523
+    },
+    {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "4e5bf87e49dc0010e918064053cab7725f9015e66ab4d33050ad5f67647a17df",
+      "sizeBytes": 33243
+    },
+    {
+      "path": "structure/05_gui-and-management-api.md",
+      "status": "modified",
+      "sha256": "fbeecfe4776b8b953a6612bad045300e515e1ec8d340fec145a7d1073f08ff57",
+      "sizeBytes": 32098
+    },
+    {
+      "path": "tests/oauth-public-surface.test.ts",
+      "status": "modified",
+      "sha256": "7d229752b1262d0b8524ffbdce12fb7614cf98b7a7023c37883fb6ad791eedca",
+      "sizeBytes": 35302
+    },
+    {
+      "path": "tests/oauth-store-rollback.test.ts",
+      "status": "added",
+      "sha256": "a23be1cd2e0e86fcbec2c652b3ddc1b541672fe94586a417090088c8158c5287",
+      "sizeBytes": 5178
+    },
+    {
+      "path": "tests/provider-workspace-auth.test.ts",
+      "status": "modified",
+      "sha256": "1dc363b7fbe108d9d7e277c9fd5875a6306b9e198b1c6e7f8011e0e3288585a4",
+      "sizeBytes": 12692
     }
   ],
   "proofArtifacts": [
