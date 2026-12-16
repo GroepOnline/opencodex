@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "e26c8b4b1e19aa14d51c7e19fa8a454254738587",
-  "treeSha": "ab3d919cd5cda05f0a4caf85f8637267a87b1ad8",
+  "headSha": "c4e3647ed7418ff3d5d610dc4385f341d1526ed1",
+  "treeSha": "760743ade4cb753bc5ba9fc813c04c1465db27ad",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
@@ -57,8 +57,8 @@
     {
       "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "added",
-      "sha256": "830674af9e4877fd4ebfab1d4ea198ed9a3f42da79ec33e8f948bb653dec0154",
-      "sizeBytes": 12531
+      "sha256": "47332d685949854b4badaf3380fad8814ccdb9d1681da3c3b045765189a9a944",
+      "sizeBytes": 14254
     },
     {
       "path": "gui/src/pages/Providers.tsx",
@@ -87,8 +87,8 @@
     {
       "path": "gui/tests/oauth-login-session-unification.test.tsx",
       "status": "added",
-      "sha256": "131ac01ebb9e65ad6b5054ab5745207245019cd587abca3974353059754d2492",
-      "sizeBytes": 46367
+      "sha256": "eb6b8642542474184f14a24b73d231df0c185a702638918e7641b226bb916934",
+      "sizeBytes": 51956
     },
     {
       "path": "src/oauth/anthropic.ts",

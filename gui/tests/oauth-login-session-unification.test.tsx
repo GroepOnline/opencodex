@@ -1310,6 +1310,214 @@ test("useOAuthLoginSession does not clear or report cancellation until the serve
   expect(cancelled).toBe(1);
 });
 
+test("useOAuthLoginSession fences terminal polling while cancellation transport is in flight", async () => {
+  let resolveCancel: ((res: Response) => void) | null = null;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (
+        url.pathname === "/api/oauth/login/cancel" &&
+        init?.method === "POST"
+      ) {
+        return await new Promise<Response>((resolve) => {
+          resolveCancel = resolve;
+        });
+      }
+      if (url.pathname === "/api/oauth/status") {
+        return Response.json({ error: "Login cancelled", done: true });
+      }
+      return Response.json({});
+    },
+  });
+
+  let errors = 0;
+  let cancelled = 0;
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({
+      apiBase: "",
+      t,
+      onCancelled: () => {
+        cancelled += 1;
+      },
+    });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({
+      provider: "kiro",
+      onError: () => {
+        errors += 1;
+      },
+    });
+  });
+  await flush(10);
+  let cancelPromise: Promise<void> | null = null;
+  act(() => {
+    cancelPromise = sessionApi!.cancelLogin("kiro");
+  });
+  await flush(OAUTH_LOGIN_POLL_INTERVAL_MS + 100);
+
+  expect(errors).toBe(0);
+  expect(cancelled).toBe(0);
+
+  await act(async () => {
+    resolveCancel?.(Response.json({ ok: true, cancelled: true }));
+    await cancelPromise;
+  });
+
+  expect(errors).toBe(0);
+  expect(cancelled).toBe(1);
+});
+
+test("useOAuthLoginSession does not treat an unperformed cancel response as confirmation", async () => {
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (
+        url.pathname === "/api/oauth/login/cancel" &&
+        init?.method === "POST"
+      ) {
+        return Response.json({ ok: true, cancelled: false });
+      }
+      if (url.pathname === "/api/oauth/status") {
+        return Response.json({ loggedIn: false });
+      }
+      return Response.json({});
+    },
+  });
+
+  let cancelled = 0;
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({
+      apiBase: "",
+      t,
+      onCancelled: () => {
+        cancelled += 1;
+      },
+    });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  await flush(10);
+  await act(async () => {
+    await sessionApi!.cancelLogin("kiro");
+  });
+
+  expect(sessionApi!.busyProvider).toBe("kiro");
+  expect(sessionApi!.session?.provider).toBe("kiro");
+  expect(cancelled).toBe(0);
+});
+
+test("useOAuthLoginSession accepts terminal cancellation status when cancel transport fails", async () => {
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (
+        url.pathname === "/api/oauth/login/cancel" &&
+        init?.method === "POST"
+      ) {
+        throw new TypeError("network unavailable");
+      }
+      if (url.pathname === "/api/oauth/status") {
+        return Response.json({ error: "Login cancelled", done: true });
+      }
+      return Response.json({});
+    },
+  });
+
+  let errors = 0;
+  let cancelled = 0;
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({
+      apiBase: "",
+      t,
+      onCancelled: () => {
+        cancelled += 1;
+      },
+    });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({
+      provider: "kiro",
+      onError: () => {
+        errors += 1;
+      },
+    });
+  });
+  await flush(10);
+  act(() => {
+    void sessionApi!.cancelLogin("kiro");
+  });
+  await flush(OAUTH_LOGIN_POLL_INTERVAL_MS + 100);
+
+  expect(errors).toBe(0);
+  expect(cancelled).toBe(1);
+  expect(sessionApi!.busyProvider).toBeNull();
+});
+
 test("ProviderAuthPanel resets local manual code state at login session boundaries", async () => {
   let resolveCode: ((res: Response) => void) | null = null;
   Object.defineProperty(globalThis, "fetch", {

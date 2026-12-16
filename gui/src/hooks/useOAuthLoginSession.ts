@@ -47,30 +47,33 @@ type ActiveGeneration = {
   flowId: string;
 };
 
-function postCancelLogin(
+async function postCancelLogin(
   apiBase: string,
   provider: string,
   flowId?: string,
 ): Promise<boolean> {
-  return fetch(`${apiBase}/api/oauth/login/cancel`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider, ...(flowId ? { flowId } : {}) }),
-  })
-    .then((res) => {
-      if (res && !res.ok) {
-        console.debug(
-          "[oauth] cancel login returned non-OK status",
-          provider,
-          res.status,
-        );
-      }
-      return Boolean(res?.ok);
-    })
-    .catch((err: unknown) => {
-      console.debug("[oauth] cancel login request failed", provider, err);
-      return false;
+  try {
+    const res = await fetch(`${apiBase}/api/oauth/login/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider, ...(flowId ? { flowId } : {}) }),
     });
+    if (!res.ok) {
+      console.debug(
+        "[oauth] cancel login returned non-OK status",
+        provider,
+        res.status,
+      );
+      return false;
+    }
+    const body = (await res.json().catch(() => null)) as {
+      cancelled?: boolean;
+    } | null;
+    return body?.cancelled === true;
+  } catch (err: unknown) {
+    console.debug("[oauth] cancel login request failed", provider, err);
+    return false;
+  }
 }
 
 export function useOAuthLoginSession({
@@ -91,6 +94,12 @@ export function useOAuthLoginSession({
 
   const aliveRef = useRef(true);
   const oauthLoginGenerationRef = useRef<Map<string, number>>(new Map());
+  const cancelInFlightRef = useRef<
+    Map<
+      string,
+      { generation: number; flowId?: string; terminalObserved?: boolean }
+    >
+  >(new Map());
   const activeRef = useRef<ActiveGeneration | null>(null);
   const sessionProviderRef = useRef<string | null>(null);
   const manualCodeRef = useRef("");
@@ -162,7 +171,40 @@ export function useOAuthLoginSession({
           : undefined;
       const generationAtCancel =
         oauthLoginGenerationRef.current.get(target) ?? 0;
-      const confirmed = await postCancelLogin(apiBase, target, flowId);
+      const cancelInFlight: {
+        generation: number;
+        flowId?: string;
+        terminalObserved?: boolean;
+      } = {
+        generation: generationAtCancel,
+        ...(flowId ? { flowId } : {}),
+      };
+      cancelInFlightRef.current.set(target, cancelInFlight);
+      let confirmed: boolean;
+      try {
+        confirmed = await postCancelLogin(apiBase, target, flowId);
+        const stillCurrent =
+          aliveRef.current &&
+          oauthLoginGenerationRef.current.get(target) === generationAtCancel;
+        if (!confirmed && stillCurrent) {
+          const statusRes = await fetch(
+            `${apiBase}/api/oauth/status?provider=${encodeURIComponent(target)}`,
+          ).catch(() => null);
+          const status = statusRes
+            ? ((await readJsonIfOk<OAuthStatusResponse>(statusRes)) ?? null)
+            : null;
+          if (status?.error === "Login cancelled") {
+            cancelInFlight.terminalObserved = true;
+          }
+        }
+        if (!confirmed && cancelInFlight.terminalObserved === true) {
+          confirmed = true;
+        }
+      } finally {
+        if (cancelInFlightRef.current.get(target) === cancelInFlight) {
+          cancelInFlightRef.current.delete(target);
+        }
+      }
       if (!aliveRef.current) return;
       if (oauthLoginGenerationRef.current.get(target) !== generationAtCancel) {
         return;
@@ -283,6 +325,13 @@ export function useOAuthLoginSession({
             : null;
           if (!isCurrent(provider, generation)) return;
           if (!status) continue;
+          const cancelInFlight = cancelInFlightRef.current.get(provider);
+          if (cancelInFlight?.generation === generation) {
+            if (status.error === "Login cancelled") {
+              cancelInFlight.terminalObserved = true;
+            }
+            continue;
+          }
           if (status.error) {
             activeRef.current = null;
             clearSessionState(provider);
