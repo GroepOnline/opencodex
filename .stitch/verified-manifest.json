@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "111741e241a065a2832a16fee3898ff00e901421",
-  "treeSha": "0d44670ed13a59b7c073b99b5399914096ebc268",
+  "headSha": "9b49664df68eeca348d9b84edfc1baab0adacf48",
+  "treeSha": "e73d5b6f60e370940faf34c44032b11d72fcd28e",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -39,8 +39,14 @@
     {
       "path": "src/codex/auth-api.ts",
       "status": "modified",
-      "sha256": "db6ac48d3c1b23a2062f8a58e69221a2d0d9cf6265ee46a22543aabf71e664dc",
-      "sizeBytes": 62357
+      "sha256": "231ae081d02473798c8f1e52ea26beb75e84e680ed35937a7eb090bb18a0d560",
+      "sizeBytes": 65635
+    },
+    {
+      "path": "src/codex/auth-collision.ts",
+      "status": "modified",
+      "sha256": "8a34a4f25b05db3c95924f0baf8168e7b4ac730a304d323ba5fc548a675a1ad8",
+      "sizeBytes": 4838
     },
     {
       "path": "src/oauth/index.ts",
@@ -81,8 +87,8 @@
     {
       "path": "tests/codex-auth-api.test.ts",
       "status": "modified",
-      "sha256": "7688e48020b9c2d656b8fad0b4a02357d80d3c6bb52d7830d1d0cf3cdc42948e",
-      "sizeBytes": 118369
+      "sha256": "2fea0c688d08abeae9d898f3b942aeaa20e196a28275d8137a667d73a0f28c40",
+      "sizeBytes": 123139
     },
     {
       "path": "tests/management-config-patch.test.ts",

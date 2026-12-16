@@ -1729,6 +1729,52 @@ describe("codex-auth API", () => {
     expect(getCodexAccountCredential("manual-race")).toBeNull();
   });
 
+  test("manual import rechecks physical ChatGPT identity after warmup", async () => {
+    enableManualImport();
+    const config = makeConfig();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === "https://chatgpt.com/backend-api/codex/responses") {
+        config.codexAccounts = [
+          {
+            id: "existing-physical",
+            email: "manual-test@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("existing-physical", {
+          accessToken: "existing-access",
+          refreshToken: "existing-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-manual-test",
+        });
+        return new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      }
+      return previousFetch(input);
+    }) as typeof fetch;
+    const req = new Request("http://localhost/api/codex-auth/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(manualImportBody({ id: "manual-physical-race" })),
+    });
+
+    const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
+
+    expect(resp!.status).toBe(400);
+    expect(await resp!.json()).toMatchObject({
+      error: "Account is already in the pool (existing-physical).",
+    });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "existing-physical",
+    ]);
+    expect(getCodexAccountCredential("manual-physical-race")).toBeNull();
+  });
+
   test("PUT /api/codex-auth/auto-switch rejects invalid threshold", async () => {
     for (const bad of [-1, 101, 50.5, "abc"]) {
       const req = new Request("http://localhost/api/codex-auth/auto-switch", {
@@ -3219,6 +3265,99 @@ describe("codex-auth API", () => {
       "oauth-queued",
     ]);
     expect(committedBeforeWriterFinished).toBe(false);
+  });
+
+  test("OAuth pool login rechecks physical ChatGPT identity after warmup", async () => {
+    const config = makeConfig();
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "oauth-physical-race" },
+      oauthAccountId: "acct-oauth-shared",
+      email: "oauth-shared@example.test",
+      onWarmup: () => {
+        config.codexAccounts = [
+          {
+            id: "existing-oauth-physical",
+            email: "oauth-shared@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("existing-oauth-physical", {
+          accessToken: "existing-oauth-access",
+          refreshToken: "existing-oauth-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-oauth-shared",
+        });
+      },
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state).toMatchObject({
+      status: "error",
+      error: "Account is already in the pool (existing-oauth-physical).",
+    });
+    expect(config.codexAccounts?.map((account) => account.id)).toEqual([
+      "existing-oauth-physical",
+    ]);
+    expect(getCodexAccountCredential("oauth-physical-race")).toBeNull();
+  });
+
+  test("OAuth reauth cannot overwrite a replacement after delete and re-add during warmup", async () => {
+    const config = makeConfig({
+      codexAccounts: [
+        {
+          id: "reauth-replace-race",
+          email: "reauth-replace@example.test",
+          isMain: false,
+        },
+      ],
+    });
+    saveCodexAccountCredential("reauth-replace-race", {
+      accessToken: "old-replace-access",
+      refreshToken: "old-replace-refresh",
+      expiresAt: Date.now() + 5 * 60_000,
+      chatgptAccountId: "acct-reauth-replace",
+    });
+    const result = await completeMockCodexOAuth({
+      config,
+      requestBody: { id: "reauth-replace-race", reauth: true },
+      oauthAccountId: "acct-reauth-replace",
+      email: "reauth-replace@example.test",
+      onWarmup: () => {
+        deleteCodexAccount(config, "reauth-replace-race");
+        config.codexAccounts = [
+          {
+            id: "reauth-replace-race",
+            email: "replacement@example.test",
+            isMain: false,
+          },
+        ];
+        saveCodexAccountCredential("reauth-replace-race", {
+          accessToken: "replacement-access",
+          refreshToken: "replacement-refresh",
+          expiresAt: Date.now() + 5 * 60_000,
+          chatgptAccountId: "acct-replacement",
+        });
+      },
+    });
+
+    expect(result.startStatus).toBe(200);
+    expect(result.state).toMatchObject({
+      status: "error",
+      error:
+        "Pool account changed while login was in progress. Sign in again to reauthenticate the current account.",
+    });
+    expect(config.codexAccounts).toEqual([
+      {
+        id: "reauth-replace-race",
+        email: "replacement@example.test",
+        isMain: false,
+      },
+    ]);
+    expect(getCodexAccountCredential("reauth-replace-race")).toMatchObject({
+      accessToken: "replacement-access",
+      chatgptAccountId: "acct-replacement",
+    });
   });
 
   test("OAuth reauth cannot recreate an account deleted during warmup", async () => {

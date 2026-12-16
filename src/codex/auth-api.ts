@@ -6,6 +6,7 @@ import {
   getValidCodexToken,
   isCodexAccountGenerationLive,
   markCodexAccountValidated,
+  readCodexAccountRecord,
   saveCodexAccountCredential,
   CodexCredentialGenerationConflictError,
   CodexCredentialRefreshLockTimeoutError,
@@ -31,6 +32,7 @@ import {
 } from "./pool-rotation";
 import {
   checkAccountIdCollision,
+  checkAccountIdCollisionInAccounts,
   getMainChatgptAccountId,
   readCodexTokens,
   readCodexTokensResult,
@@ -1007,6 +1009,15 @@ export async function handleCodexAuthAPI(
         "create",
       );
       if (commitConflict) return jsonResponse({ error: commitConflict }, 400);
+      const commitCollision = checkAccountIdCollisionInAccounts(
+        latestConfig.codexAccounts,
+        derivedAccountId,
+        body.email,
+        body.plan,
+      );
+      if (commitCollision.collision) {
+        return jsonResponse({ error: commitCollision.reason }, 400);
+      }
       saveCodexAccountCredential(body.id, {
         accessToken: body.accessToken,
         refreshToken: body.refreshToken,
@@ -1582,15 +1593,25 @@ export async function handleCodexAuthAPI(
               }
               // Reauth must refresh the same ChatGPT identity already bound to this pool slot.
               // Otherwise a different login would silently overwrite credentials under a trusted id.
+              let reauthCredentialGeneration: number | undefined;
+              let reauthExpectedChatgptId: string | undefined;
+              let reauthExpectedEmail: string | undefined;
               if (reauth) {
-                const existingCred = getCodexAccountCredential(accountId);
+                const existingRecord = readCodexAccountRecord(accountId);
+                const existingCred =
+                  existingRecord && existingRecord.deletedAt == null
+                    ? existingRecord.credential
+                    : undefined;
                 const poolAccount = configuredPoolAccount(
                   getRuntimeConfig(config),
                   accountId,
                 );
+                reauthCredentialGeneration = existingRecord?.generation;
                 const expectedChatgptId =
                   existingCred?.chatgptAccountId?.trim();
                 const expectedEmail = poolAccount?.email?.trim().toLowerCase();
+                reauthExpectedChatgptId = expectedChatgptId || undefined;
+                reauthExpectedEmail = expectedEmail || undefined;
                 const gotEmail = email.trim().toLowerCase();
                 if (expectedChatgptId) {
                   if (expectedChatgptId !== oauthAccountId) {
@@ -1680,6 +1701,56 @@ export async function handleCodexAuthAPI(
                   );
                   if (commitConflict) {
                     return { ok: false as const, error: commitConflict };
+                  }
+                  if (reauth) {
+                    const currentRecord = readCodexAccountRecord(accountId);
+                    const currentCredential =
+                      currentRecord && currentRecord.deletedAt == null
+                        ? currentRecord.credential
+                        : undefined;
+                    const currentPoolAccount = configuredPoolAccount(
+                      latestConfig,
+                      accountId,
+                    );
+                    const continuityError =
+                      "Pool account changed while login was in progress. Sign in again to reauthenticate the current account.";
+                    if (
+                      currentRecord?.generation !== reauthCredentialGeneration
+                    ) {
+                      return { ok: false as const, error: continuityError };
+                    }
+                    if (reauthExpectedChatgptId) {
+                      if (
+                        currentCredential?.chatgptAccountId?.trim() !==
+                          reauthExpectedChatgptId ||
+                        reauthExpectedChatgptId !== oauthAccountId
+                      ) {
+                        return { ok: false as const, error: continuityError };
+                      }
+                    } else if (reauthExpectedEmail) {
+                      if (
+                        currentPoolAccount?.email?.trim().toLowerCase() !==
+                          reauthExpectedEmail ||
+                        email.trim().toLowerCase() !== reauthExpectedEmail
+                      ) {
+                        return { ok: false as const, error: continuityError };
+                      }
+                    } else {
+                      return { ok: false as const, error: continuityError };
+                    }
+                  }
+                  const commitCollision = checkAccountIdCollisionInAccounts(
+                    latestConfig.codexAccounts,
+                    oauthAccountId,
+                    email,
+                    plan,
+                    reauth ? accountId : undefined,
+                  );
+                  if (commitCollision.collision) {
+                    return {
+                      ok: false as const,
+                      error: commitCollision.reason,
+                    };
                   }
 
                   saveCodexAccountCredential(accountId, {
