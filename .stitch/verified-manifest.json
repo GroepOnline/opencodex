@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "generator": "opencodex-preflight-mcp",
+  "baseRef": "origin/main",
+  "baseSha": "610cc10a767b28062ffeff8ff8bf6d8d4624c50b",
+  "headSha": "2e40359fb3e03c365d924699e0fc6bf772ec6b86",
+  "treeSha": "d6a43843d04fc53e3c2d97a7a0e796ca0ea8647d",
+  "changedFiles": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "modified",
+      "sha256": "dfc5fd402ff54eb8135ebf816474025a6d63a7a5e389ae3e1e8ac364e44b1025",
+      "sizeBytes": 14815
+    },
+    {
+      "path": "gui/bun.lock",
+      "status": "modified",
+      "sha256": "f917f3e12148f696f6369a727cebb28bd120a26634194faf9a4219995be0b35b",
+      "sizeBytes": 67781
+    },
+    {
+      "path": "gui/package.json",
+      "status": "modified",
+      "sha256": "76e3ab478680ef35cea7bb1aad0604af16f204bc890d1c34aad2dddedb00db93",
+      "sizeBytes": 1969
+    },
+    {
+      "path": "gui/scripts/check-page-reachability.mjs",
+      "status": "added",
+      "sha256": "86302cf2555660e4fe278dc3f234459d725d6ba5315547b2f8c5073c551dc8fd",
+      "sizeBytes": 11836
+    },
+    {
+      "path": "gui/src/log-conversation-id.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Instellingen.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-speed-label.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-surface-filter.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/logs-tab-keydown.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Logs.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/pages/Modellen.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/status-codes.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/frontend-component-coverage.test.tsx",
+      "status": "modified",
+      "sha256": "a897b2efe2bce1add7e618249ce3a967889aba92187e8d348079ee3ddfb313ff",
+      "sizeBytes": 18022
+    },
+    {
+      "path": "gui/tests/logs-auto-refresh.test.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-speed-label.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-surface-filter.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/logs-tab-keydown.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/modellen-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/page-reachability.test.ts",
+      "status": "added",
+      "sha256": "a86e6435d8234d0c996645f8ae1fac16d8a7ad49f40b837fbe6ff79382033842",
+      "sizeBytes": 15268
+    },
+    {
+      "path": "gui/tests/settings-layout.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/tests/workspace-tab-targets.test.tsx",
+      "status": "modified",
+      "sha256": "3d1c1430fc76351fb1b1d843193decec4fba68c3ecda58444498dfd5bc0c64df",
+      "sizeBytes": 3846
+    }
+  ],
+  "proofArtifacts": [],
+  "checks": [
+    {
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    }
+  ],
+  "skipped": 0,
+  "passed": true
+}
