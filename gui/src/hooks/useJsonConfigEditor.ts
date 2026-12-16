@@ -54,6 +54,7 @@ export function useJsonConfigEditor(deps: {
   const [jsonSaving, setJsonSaving] = useState(false);
   const [jsonLeaveOpen, setJsonLeaveOpen] = useState(false);
   const jsonEditorOpenRef = useRef(false);
+  const jsonSavingRef = useRef(false);
 
   useEffect(() => {
     if (config && !jsonEditorOpenRef.current)
@@ -61,16 +62,28 @@ export function useJsonConfigEditor(deps: {
   }, [config]);
 
   const saveConfig = useCallback(async (): Promise<boolean> => {
+    if (jsonSavingRef.current) return false;
+    jsonSavingRef.current = true;
     setJsonSaving(true);
+    let parsed: Record<string, unknown>;
+    let patch: ReturnType<typeof buildConfigMergePatch>;
     try {
-      const parsed = JSON.parse(draft);
-      if (!isPlainJsonObject(parsed))
+      const candidate = JSON.parse(draft) as unknown;
+      if (!isPlainJsonObject(candidate))
         throw new Error("top-level JSON value must be an object");
-      const baselineParsed = JSON.parse(jsonBaseline);
+      parsed = candidate;
+      const baselineParsed = JSON.parse(jsonBaseline) as unknown;
       if (!isPlainJsonObject(baselineParsed)) {
         throw new Error("JSON editor baseline must be an object");
       }
-      const patch = buildConfigMergePatch(baselineParsed, parsed);
+      patch = buildConfigMergePatch(baselineParsed, parsed);
+    } catch {
+      notify(t("prov.invalidJson"), false);
+      jsonSavingRef.current = false;
+      setJsonSaving(false);
+      return false;
+    }
+    try {
       const res = await fetch(`${apiBase}/api/config`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -92,9 +105,10 @@ export function useJsonConfigEditor(deps: {
       onSaved();
       return true;
     } catch {
-      notify(t("prov.invalidJson"), false);
+      notify(t("prov.saveFailed"), false);
       return false;
     } finally {
+      jsonSavingRef.current = false;
       setJsonSaving(false);
     }
   }, [

@@ -465,15 +465,20 @@ export async function getValidAccessTokenForAccount(
 }
 
 /** Terminal refresh failures (revoked/rotated-away grants) — retrying cannot succeed. */
+const GENERIC_TERMINAL_REFRESH_ERROR_CODES = [
+  "invalid_grant",
+  "refresh_token_reused",
+  "revoked_token",
+  "refresh_token_revoked",
+  // GitHub Copilot refresh surfaces allowlisted OAuth codes (github-copilot.ts):
+  "access_denied",
+  "expired_token",
+] as const;
+
 function isTerminalRefreshError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
-  return (
-    msg.includes("invalid_grant") ||
-    msg.includes("refresh_token_reused") ||
-    msg.includes("revoked") ||
-    // GitHub Copilot refresh surfaces allowlisted OAuth codes (github-copilot.ts):
-    msg.includes("access_denied") ||
-    msg.includes("expired_token")
+  return GENERIC_TERMINAL_REFRESH_ERROR_CODES.some((code) =>
+    new RegExp(`(?:^|[^a-z0-9_])${code}(?:$|[^a-z0-9_])`).test(msg),
   );
 }
 function terminal(error: unknown): boolean {
@@ -721,6 +726,12 @@ export async function refreshGenericAccountWithLock(
   try {
     const stored = getAccountCredential(provider, accountId);
     if (!stored) throw new OAuthLoginRequiredError(provider);
+    const account = getAccountSet(provider)?.accounts.find(
+      (candidate) => candidate.id === accountId,
+    );
+    if (account?.needsReauth) {
+      throw new OAuthLoginRequiredError(provider);
+    }
     if (
       credentialGeneration(stored) !== credentialGeneration(callerCredential) &&
       stored.expires > Date.now() + REFRESH_SKEW_MS
@@ -1070,12 +1081,14 @@ async function rollbackForcedKiroAccountWrite(
   provider: string,
   previousActiveId: string | undefined,
   previousAccountIds: ReadonlySet<string>,
+  writtenAccountId: string | undefined,
   deps: Pick<RunLoginDeps, "removeAccount" | "setActiveAccount">,
 ): Promise<void> {
   const set = getAccountSet(provider);
   if (!set) return;
   for (const account of [...set.accounts]) {
-    if (previousAccountIds.has(account.id)) continue;
+    if (account.id !== writtenAccountId || previousAccountIds.has(account.id))
+      continue;
     await (deps.removeAccount ?? removeAccount)(provider, account.id);
   }
   if (previousActiveId && getAccountCredential(provider, previousActiveId)) {
@@ -1116,6 +1129,7 @@ export async function runLogin(
   const previousKiroAccountIds = new Set(
     previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
   );
+  let forcedKiroWrittenAccountId: string | undefined;
   const rawCred = await def.login(ctrl, opts);
   const cred: OAuthCredentials = rawCred.source
     ? rawCred
@@ -1160,6 +1174,13 @@ export async function runLogin(
       await (deps.saveCredential ?? saveCredential)(provider, cred, {
         preserveIdentityless: provider === "kiro" && opts?.forceLogin === true,
       });
+      if (shouldRollbackKiroAccounts) {
+        const writtenGeneration = credentialGeneration(cred);
+        forcedKiroWrittenAccountId = getAccountSet(provider)?.accounts.find(
+          (account) =>
+            credentialGeneration(account.credential) === writtenGeneration,
+        )?.id;
+      }
     }
     if (provider !== "chatgpt") {
       const withConfigWrite =
@@ -1197,6 +1218,7 @@ export async function runLogin(
           provider,
           previousKiroActiveId,
           previousKiroAccountIds,
+          forcedKiroWrittenAccountId,
           deps,
         );
       } catch (rollbackError) {

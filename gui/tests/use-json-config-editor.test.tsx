@@ -57,6 +57,7 @@ async function renderHarness(initialConfig: Config) {
   const container = document.createElement("div");
   document.body.append(container);
   const { createRoot } = await import("react-dom/client");
+  const notify = mock();
   let root!: Root;
   let editor!: ReturnType<typeof useJsonConfigEditor>;
   let setConfig!: (config: Config) => void;
@@ -67,7 +68,7 @@ async function renderHarness(initialConfig: Config) {
     editor = useJsonConfigEditor({
       apiBase: "http://localhost:10100",
       config,
-      notify: mock(),
+      notify,
       fetchConfig: async () => {},
       fetchProviderQuotas: async () => {},
       onSaved: () => {},
@@ -84,6 +85,7 @@ async function renderHarness(initialConfig: Config) {
     root,
     getEditor: () => editor,
     setConfig,
+    notify,
   };
 }
 
@@ -169,6 +171,84 @@ test("save rejects a valid non-object JSON document instead of reporting success
     expect(saved).toBe(false);
     expect(fetchCalled).toBe(false);
     expect(getEditor().jsonEditorOpen).toBe(true);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
+
+test("save reports a network failure as save failure rather than invalid JSON", async () => {
+  const initial = providerConfig({
+    primary: {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+    },
+  });
+  const { root, getEditor, notify } = await renderHarness(initial);
+  try {
+    await act(async () => {
+      getEditor().openJsonEditor();
+    });
+
+    globalThis.fetch = (async () => {
+      throw new TypeError("network unavailable");
+    }) as typeof fetch;
+
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await getEditor().saveConfig();
+    });
+
+    expect(saved).toBe(false);
+    expect(notify).toHaveBeenCalledWith("prov.saveFailed", false);
+    expect(notify).not.toHaveBeenCalledWith("prov.invalidJson", false);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
+
+test("save ignores a second invocation while the first PATCH is still in flight", async () => {
+  const initial = providerConfig({
+    primary: {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+    },
+  });
+  const { root, getEditor } = await renderHarness(initial);
+  try {
+    await act(async () => {
+      getEditor().openJsonEditor();
+    });
+
+    let fetchCalls = 0;
+    let finishFetch!: (response: Response) => void;
+    const fetchGate = new Promise<Response>((resolve) => {
+      finishFetch = resolve;
+    });
+    globalThis.fetch = (async () => {
+      fetchCalls++;
+      return await fetchGate;
+    }) as typeof fetch;
+
+    let firstSave!: Promise<boolean>;
+    let secondSave!: Promise<boolean>;
+    await act(async () => {
+      firstSave = getEditor().saveConfig();
+      secondSave = getEditor().saveConfig();
+    });
+
+    let firstResult: boolean | undefined;
+    let secondResult: boolean | undefined;
+    await act(async () => {
+      finishFetch(new Response("{}", { status: 200 }));
+      [firstResult, secondResult] = await Promise.all([firstSave, secondSave]);
+    });
+    expect(firstResult).toBe(true);
+    expect(secondResult).toBe(false);
+    expect(fetchCalls).toBe(1);
   } finally {
     await act(async () => {
       root.unmount();
