@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0f9ca53bc3c8815594435f895dbc8b4b73e062da",
-  "headSha": "2dccee35cbdc7495c40dfefe949fa56945c5321a",
-  "treeSha": "0808c96b8b93d8bf4d6d4202bfcb050302e5674b",
+  "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
+  "headSha": "03bb5416baedf242043bf3965eafc19341fc12c4",
+  "treeSha": "fd0b519b3b0d4e91204370c52f40d9304309ae8a",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -114,7 +114,7 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test --isolate tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts",
+      "command": "bun test --isolate tests/src-module-reachability.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts",
       "exitCode": 0,
       "skipped": 0
     }
