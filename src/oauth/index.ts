@@ -146,7 +146,10 @@ function cached(p: string, a: string, c: OAuthCredentials, now: () => number) {
 
 export interface LoginOpts {
   forceLogin?: boolean;
-  /** When set, persist into this account slot and require matching identity. */ reauthAccountId?: string;
+  /** When set, persist into this account slot and require matching identity. */
+  reauthAccountId?: string;
+  /** Client-generated correlation id used to fence cancel/manual-code requests to this flow. */
+  flowId?: string;
 }
 
 export interface LoginFlowLifecycle {
@@ -1079,7 +1082,7 @@ async function rollbackForcedKiroAccountWrite(
   provider: string,
   previousActiveId: string | undefined,
   previousAccountIds: ReadonlySet<string>,
-  writtenAccountId: string | undefined,
+  writtenAccountId: Parameters<typeof rollbackNewAccountWrite>[1],
   deps: Pick<RunLoginDeps, "rollbackNewAccountWrite">,
 ): Promise<void> {
   await (deps.rollbackNewAccountWrite ?? rollbackNewAccountWrite)(
@@ -1120,7 +1123,7 @@ export async function runLogin(
   const previousKiroAccountIds = new Set(
     previousKiroAccounts?.accounts.map((account) => account.id) ?? [],
   );
-  let forcedKiroWrittenAccountId: string | undefined;
+  let forcedKiroWrittenAccountId: Parameters<typeof rollbackNewAccountWrite>[1];
   const rawCred = await def.login(ctrl, opts);
   const cred: OAuthCredentials = rawCred.source
     ? rawCred
@@ -1128,6 +1131,7 @@ export async function runLogin(
   const settleKiroTransaction =
     deps.settleKiroLoginTransaction ?? settleKiroLoginTransaction;
   try {
+    if (ctrl.signal?.aborted) throw new Error("Login cancelled");
     // Validate the provider row before credential persistence. A namespace claimed during the
     // credential write is handled again below before the latest row is re-upserted.
     if (provider !== "chatgpt") {
@@ -1159,18 +1163,21 @@ export async function runLogin(
         provider,
         opts.reauthAccountId,
         cred,
+        { signal: ctrl.signal },
       );
     } else {
       accountCountBeforeWrite = getAccountSet(provider)?.accounts.length ?? 0;
-      await (deps.saveCredential ?? saveCredential)(provider, cred, {
-        preserveIdentityless: provider === "kiro" && opts?.forceLogin === true,
-      });
+      const writtenAccount = await (deps.saveCredential ?? saveCredential)(
+        provider,
+        cred,
+        {
+          preserveIdentityless:
+            provider === "kiro" && opts?.forceLogin === true,
+          signal: ctrl.signal,
+        },
+      );
       if (shouldRollbackKiroAccounts) {
-        const writtenGeneration = credentialGeneration(cred);
-        forcedKiroWrittenAccountId = getAccountSet(provider)?.accounts.find(
-          (account) =>
-            credentialGeneration(account.credential) === writtenGeneration,
-        )?.id;
+        forcedKiroWrittenAccountId = writtenAccount || undefined;
       }
     }
     if (provider !== "chatgpt") {
@@ -1252,8 +1259,16 @@ export async function runLogin(
  * localhost), the GUI can POST the final redirect URL or authorization code via
  * submitManualLoginCode(), which feeds OAuthController.onManualCodeInput.
  */
-const loginState = new Map<string, { error?: string; done: boolean }>();
+interface LoginState {
+  error?: string;
+  done: boolean;
+  flowId?: string;
+}
+
+const loginState = new Map<string, LoginState>();
 const loginAbort = new Map<string, AbortController>();
+const cancelledLoginFlows = new Map<string, Set<string>>();
+const CANCELLED_LOGIN_FLOW_TOMBSTONE_LIMIT = 16;
 
 /** Pending paste for a login in progress: either a waiter or a stashed early submission. */
 interface ManualCodeSlot {
@@ -1317,11 +1332,15 @@ function waitForManualLoginCode(
 export function submitManualLoginCode(
   provider: string,
   input: string,
+  flowId?: string,
 ): { ok: true } | { ok: false; error: string } {
   const trimmed = input.trim();
   if (!trimmed) return { ok: false, error: "empty code" };
   const st = loginState.get(provider);
   if (!st || st.done) return { ok: false, error: "no login in progress" };
+  if (flowId && st.flowId !== flowId) {
+    return { ok: false, error: "stale login flow" };
+  }
   const slot = ensureManualCodeSlot(provider);
   // Synchronous validation (validated request/ack): reject un-parseable input and
   // authorization responses (url/query kind) whose state is missing or mismatched
@@ -1413,14 +1432,35 @@ export function clearLoginState(provider: string): void {
   loginState.delete(provider);
 }
 
-export function cancelLoginFlow(provider: string): boolean {
+export function cancelLoginFlow(provider: string, flowId?: string): boolean {
   const ctrl = loginAbort.get(provider);
   const existing = loginState.get(provider);
+  if (flowId && existing?.flowId !== flowId) {
+    // A start request carrying this id can still be in flight behind its cancel.
+    // Remember only the not-yet/terminal-flow case; never tombstone a different active login.
+    if (!existing || existing.done) {
+      let tombstones = cancelledLoginFlows.get(provider);
+      if (!tombstones) {
+        tombstones = new Set();
+        cancelledLoginFlows.set(provider, tombstones);
+      }
+      tombstones.add(flowId);
+      if (tombstones.size > CANCELLED_LOGIN_FLOW_TOMBSTONE_LIMIT) {
+        const oldest = tombstones.values().next().value;
+        if (oldest !== undefined) tombstones.delete(oldest);
+      }
+    }
+    return false;
+  }
   if (!ctrl && (!existing || existing.done)) return false;
   ctrl?.abort("cancelled");
   loginAbort.delete(provider);
   clearManualCodeSlot(provider);
-  loginState.set(provider, { done: true, error: "Login cancelled" });
+  loginState.set(provider, {
+    done: true,
+    error: "Login cancelled",
+    ...(existing?.flowId ? { flowId: existing.flowId } : {}),
+  });
   return true;
 }
 
@@ -1428,15 +1468,30 @@ export async function startLoginFlow(
   provider: string,
   opts?: LoginOpts,
   lifecycle?: LoginFlowLifecycle,
-): Promise<{ url: string; instructions?: string; deviceCode?: string }> {
+): Promise<{
+  url: string;
+  instructions?: string;
+  deviceCode?: string;
+  flowId: string;
+}> {
   const def = OAUTH_PROVIDERS[provider];
   if (!def) throw new UnsupportedOAuthProviderError(provider);
+  const flowId =
+    typeof opts?.flowId === "string" && opts.flowId.trim()
+      ? opts.flowId.trim()
+      : crypto.randomUUID();
   const existing = loginState.get(provider);
   if (existing && !existing.done) {
     throw new Error(`A login for ${provider} is already in progress`);
   }
+  if (cancelledLoginFlows.get(provider)?.has(flowId)) {
+    loginState.set(provider, { done: true, error: "Login cancelled", flowId });
+    throw new Error("Login cancelled");
+  }
+  // A tombstone is flow-specific and intentionally survives unrelated replacement
+  // attempts; otherwise a failed replacement could reopen the door for the cancelled start.
   clearManualCodeSlot(provider);
-  loginState.set(provider, { done: false });
+  loginState.set(provider, { done: false, flowId });
   const abort = new AbortController();
   loginAbort.set(provider, abort);
   return new Promise((resolve, reject) => {
@@ -1444,7 +1499,7 @@ export async function startLoginFlow(
     const ctrl: OAuthController = {
       onAuth: ({ url, instructions, deviceCode }) => {
         urlResolved = true;
-        resolve({ url, instructions, deviceCode });
+        resolve({ url, instructions, deviceCode, flowId });
       },
       onProgress: () => {},
       // GUI fallback when the browser cannot hit the loopback callback server.
@@ -1461,10 +1516,21 @@ export async function startLoginFlow(
         // runtime config. For an already-failed login, keep the original recovery error.
         if (finalError === undefined) finalError = settleError;
       }
+      const currentLoginState = loginState.get(provider);
+      if (currentLoginState?.flowId !== flowId || currentLoginState.done) {
+        // A cancelled/cleared flow may finish after its replacement has already
+        // started, or after cancellation already made this same flow terminal.
+        // Its lifecycle hook may still settle above, but provider-wide abort,
+        // manual-code and login state must remain terminal or belong to the replacement.
+        if (!urlResolved) {
+          reject(finalError ?? new Error("Login superseded"));
+        }
+        return;
+      }
       if (finalError === undefined) {
         loginAbort.delete(provider);
         clearManualCodeSlot(provider);
-        loginState.set(provider, { done: true });
+        loginState.set(provider, { done: true, flowId });
         // Local-token import (grok-cli / Claude Code keychain) completes WITHOUT firing onAuth —
         // resolve so the GUI call returns instead of hanging.
         if (!urlResolved)
@@ -1472,6 +1538,7 @@ export async function startLoginFlow(
             url: "",
             instructions:
               "Logged in via an existing local CLI/keychain token — no browser needed.",
+            flowId,
           });
         return;
       }
@@ -1480,7 +1547,7 @@ export async function startLoginFlow(
       loginAbort.delete(provider);
       clearManualCodeSlot(provider);
       const msg = e instanceof Error ? e.message : String(e);
-      loginState.set(provider, { done: true, error: msg });
+      loginState.set(provider, { done: true, error: msg, flowId });
       if (!urlResolved) reject(e);
     };
     // Background: runLogin persists the credential + provider entry to disk. The lifecycle hook
@@ -1496,10 +1563,14 @@ export async function startLoginFlow(
       )
       .catch((e: unknown) => {
         // settle catches lifecycle failures, so this is only a defensive promise-boundary guard.
+        if (loginState.get(provider)?.flowId !== flowId) {
+          if (!urlResolved) reject(e);
+          return;
+        }
         loginAbort.delete(provider);
         clearManualCodeSlot(provider);
         const msg = e instanceof Error ? e.message : String(e);
-        loginState.set(provider, { done: true, error: msg });
+        loginState.set(provider, { done: true, error: msg, flowId });
         if (!urlResolved) reject(e);
       });
   });

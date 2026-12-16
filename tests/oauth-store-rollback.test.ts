@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  credentialGeneration,
   getAccountSet,
   rollbackNewAccountWrite,
   saveCredential,
@@ -45,12 +46,14 @@ function credential(access: string, accountId: string): OAuthCredentials {
 async function writeOldAndNewAccounts() {
   await saveCredential("kiro", credential("old-access", "old-account"));
   const previous = getAccountSet("kiro")!;
-  await saveCredential("kiro", credential("new-access", "new-account"));
-  const afterWrite = getAccountSet("kiro")!;
+  const writtenAccount = await saveCredential(
+    "kiro",
+    credential("new-access", "new-account"),
+  );
   return {
     previousActiveId: previous.activeAccountId,
     previousAccountIds: new Set(previous.accounts.map((account) => account.id)),
-    writtenAccountId: afterWrite.activeAccountId,
+    writtenAccountId: writtenAccount,
   };
 }
 
@@ -124,4 +127,43 @@ test("atomic rollback preserves active ownership transferred before rollback", a
       (account) => account.credential.access === "concurrent-access",
     ),
   ).toBe(true);
+});
+
+test("saveCredential returns the written row ownership token atomically", async () => {
+  const cred = credential("owned-access", "owned-account");
+  const written = await saveCredential("kiro", cred);
+  const set = getAccountSet("kiro")!;
+
+  expect(written).toEqual({
+    accountId: set.activeAccountId,
+    generation: credentialGeneration(cred),
+  });
+});
+
+test("atomic rollback preserves a newer concurrent credential generation on the written row", async () => {
+  await saveCredential("kiro", credential("old-access", "old-account"));
+  const previous = getAccountSet("kiro")!;
+  const written = await saveCredential(
+    "kiro",
+    credential("failed-access", "same-account"),
+  );
+  expect(written).toBeTruthy();
+  await saveCredential(
+    "kiro",
+    credential("newer-concurrent-access", "same-account"),
+  );
+
+  await rollbackNewAccountWrite(
+    "kiro",
+    written,
+    new Set(previous.accounts.map((account) => account.id)),
+    previous.activeAccountId,
+  );
+
+  const set = getAccountSet("kiro")!;
+  const row = set.accounts.find(
+    (account) => account.credential.accountId === "same-account",
+  );
+  expect(row?.credential.access).toBe("newer-concurrent-access");
+  expect(set.activeAccountId).toBe(row?.id);
 });

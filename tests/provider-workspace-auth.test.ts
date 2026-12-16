@@ -6,7 +6,10 @@ import {
 import type { WorkspaceItem } from "../gui/src/provider-workspace/catalog";
 import type { TFn } from "../gui/src/i18n";
 
-function provider(name: string, overrides: Partial<WorkspaceItem> = {}): WorkspaceItem {
+function provider(
+  name: string,
+  overrides: Partial<WorkspaceItem> = {},
+): WorkspaceItem {
   return {
     name,
     adapter: "openai-chat",
@@ -29,16 +32,38 @@ describe("provider workspace auth surface", () => {
       baseUrl: "https://chatgpt.com/backend-api/codex",
     });
     expect(providerAuthSurface(canonical)).toBe("codex-accounts");
-    expect(providerAuthSurface({ ...canonical, name: "custom-forward" })).toBeNull();
-    expect(providerAuthSurface({ ...canonical, baseUrl: "https://proxy.example.com/codex" })).toBeNull();
+    expect(
+      providerAuthSurface({ ...canonical, name: "custom-forward" }),
+    ).toBeNull();
+    expect(
+      providerAuthSurface({
+        ...canonical,
+        baseUrl: "https://proxy.example.com/codex",
+      }),
+    ).toBeNull();
   });
 
   test("OAuth, key, optional-key, and local providers get honest surfaces", () => {
-    expect(providerAuthSurface(provider("anthropic", { authMode: "oauth" }))).toBe("oauth-accounts");
-    expect(providerAuthSurface(provider("paid", { authMode: "key" }))).toBe("api-keys");
-    expect(providerAuthSurface(provider("configured", { hasApiKey: true }))).toBe("api-keys");
-    expect(providerAuthSurface(provider("free", { keyOptional: true }))).toBeNull();
-    expect(providerAuthSurface(provider("ollama", { authMode: "local", baseUrl: "http://127.0.0.1:11434/v1" }))).toBeNull();
+    expect(
+      providerAuthSurface(provider("anthropic", { authMode: "oauth" })),
+    ).toBe("oauth-accounts");
+    expect(providerAuthSurface(provider("paid", { authMode: "key" }))).toBe(
+      "api-keys",
+    );
+    expect(
+      providerAuthSurface(provider("configured", { hasApiKey: true })),
+    ).toBe("api-keys");
+    expect(
+      providerAuthSurface(provider("free", { keyOptional: true })),
+    ).toBeNull();
+    expect(
+      providerAuthSurface(
+        provider("ollama", {
+          authMode: "local",
+          baseUrl: "http://127.0.0.1:11434/v1",
+        }),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -49,11 +74,17 @@ describe("safe OAuth account labels", () => {
   ];
 
   test("uses an already-masked email when supplied", () => {
-    expect(oauthAccountDisplayLabel(accounts, accounts[0]!, t)).toBe("f***@example.com");
+    expect(oauthAccountDisplayLabel(accounts, accounts[0]!, t)).toBe(
+      "f***@example.com",
+    );
   });
 
   test("prefers a user alias without exposing the opaque account id", () => {
-    const account = { id: "opaque-123", alias: "Work", email: "w***@example.com" };
+    const account = {
+      id: "opaque-123",
+      alias: "Work",
+      email: "w***@example.com",
+    };
     expect(oauthAccountDisplayLabel([account], account, t)).toBe("Work");
   });
 
@@ -64,52 +95,71 @@ describe("safe OAuth account labels", () => {
   });
 
   test("unknown rows fail closed to the first generic ordinal", () => {
-    expect(oauthAccountDisplayLabel(accounts, { id: "unlisted" }, t)).toBe("Account 1");
+    expect(oauthAccountDisplayLabel(accounts, { id: "unlisted" }, t)).toBe(
+      "Account 1",
+    );
   });
 });
 
 async function providersPageSeam(): Promise<string> {
-  const [page, oauth, utils, modals, pools] = await Promise.all([
+  const [page, oauth, oauthSession, utils, modals, pools] = await Promise.all([
     Bun.file("gui/src/pages/Providers.tsx").text(),
     Bun.file("gui/src/pages/use-providers-oauth.ts").text(),
+    Bun.file("gui/src/hooks/useOAuthLoginSession.ts").text(),
     Bun.file("gui/src/pages/providers-page-utils.ts").text(),
     Bun.file("gui/src/pages/providers-page-modals.tsx").text(),
     Bun.file("gui/src/hooks/useProviderAccountPools.ts").text(),
   ]);
-  return page + oauth + utils + modals + pools;
+  return page + oauth + oauthSession + utils + modals + pools;
 }
 
 describe("workspace account integration seam", () => {
   test("passes account state and handlers into provider details", async () => {
     const source = await providersPageSeam();
-    expect(source).toMatch(/accountLoadState=\{\s*accountLoadStates\[item\.name\]/);
-    expect(source).toMatch(/switchingAccountId=\{\s*switchingAccount\?\.provider === item\.name/);
-    expect(source).toMatch(/onRetryAccounts: async \(provider\) => \{\s*await fetchAccountSets\(\[provider\]\);\s*\}/);
+    expect(source).toMatch(
+      /accountLoadState=\{\s*accountLoadStates\[item\.name\]/,
+    );
+    expect(source).toMatch(
+      /switchingAccountId=\{\s*switchingAccount\?\.provider === item\.name/,
+    );
+    expect(source).toMatch(
+      /onRetryAccounts: async \(provider\) => \{\s*await fetchAccountSets\(\[provider\]\);\s*\}/,
+    );
     expect(source).toContain("key={item.name}");
     expect(source).toContain("switchingAccountRef.current");
-    expect(source).toContain("const refreshed = await fetchAccountSets([provider])");
+    expect(source).toContain(
+      "const refreshed = await fetchAccountSets([provider])",
+    );
     expect(source).toContain("if (!refreshed)");
   });
 
   test("owns an accessible dynamic account panel instead of nesting auth in Settings", async () => {
-    const source = await Bun.file("gui/src/components/provider-workspace/ProviderDetails.tsx").text();
+    const source = await Bun.file(
+      "gui/src/components/provider-workspace/ProviderDetails.tsx",
+    ).text();
     expect(source).toContain('id: "accounts" as const');
-    expect(source).toContain('<PageTabPanel');
-    expect(source).toContain('id={activePanelId}');
-    expect(source).toContain('labelledBy={activeTabId}');
-    expect(source).toContain('controls={`pws-panel-${candidate.id}`}');
-    const primitive = await Bun.file("gui/src/components/primitives/page-tabs.tsx").text();
+    expect(source).toContain("<PageTabPanel");
+    expect(source).toContain("id={activePanelId}");
+    expect(source).toContain("labelledBy={activeTabId}");
+    expect(source).toContain("controls={`pws-panel-${candidate.id}`}");
+    const primitive = await Bun.file(
+      "gui/src/components/primitives/page-tabs.tsx",
+    ).text();
     expect(primitive).toContain('role="tabpanel"');
-    expect(primitive).toContain('aria-labelledby={labelledBy}');
-    expect(primitive).toContain('aria-controls={controls}');
+    expect(primitive).toContain("aria-labelledby={labelledBy}");
+    expect(primitive).toContain("aria-controls={controls}");
     expect(source).toContain('tab === "accounts"');
-    expect(source.lastIndexOf('tab === "accounts"')).toBeLessThan(source.lastIndexOf('tab === "settings" &&'));
+    expect(source.lastIndexOf('tab === "accounts"')).toBeLessThan(
+      source.lastIndexOf('tab === "settings" &&'),
+    );
   });
 
   test("does not fall back to opaque ids in workspace account feedback", async () => {
     const [page, panel, codexPool] = await Promise.all([
       providersPageSeam(),
-      Bun.file("gui/src/components/provider-workspace/ProviderAuthPanel.tsx").text(),
+      Bun.file(
+        "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+      ).text(),
       Bun.file("gui/src/components/CodexAccountPool.tsx").text(),
     ]);
     expect(page).not.toContain("account.email ?? account.id");
@@ -129,37 +179,56 @@ describe("workspace account integration seam", () => {
     // Upstream replaced the setToast state with showActionFeedback; the contract this
     // pins is unchanged and slightly tighter — the failure path must surface
     // codexAuth.removeFailed AND mark it as an error tone via the second argument.
-    expect(codexPool).toContain('showActionFeedback(t("codexAuth.removeFailed"), true)');
+    expect(codexPool).toContain(
+      'showActionFeedback(t("codexAuth.removeFailed"), true)',
+    );
     expect(hook).toContain("pauseTokensRef");
   });
 
   test("gives canonical Codex accounts explicit native switch actions", async () => {
-    const source = await Bun.file("gui/src/components/CodexAccountPool.tsx").text();
+    const source = await Bun.file(
+      "gui/src/components/CodexAccountPool.tsx",
+    ).text();
     expect(source).toContain("codex-account-switch");
-    expect(source).not.toContain('onClick={() => !a.needsReauth && setConfirm(a)}');
-    expect(source).not.toContain('onClick={() => !isMainActive ? setConfirm');
+    expect(source).not.toContain(
+      "onClick={() => !a.needsReauth && setConfirm(a)}",
+    );
+    expect(source).not.toContain("onClick={() => !isMainActive ? setConfirm");
   });
 
   test("wires active reauth health into workspace rail status", async () => {
     const [shell, page] = await Promise.all([
-      Bun.file("gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx").text(),
+      Bun.file(
+        "gui/src/components/provider-workspace/ProviderWorkspaceShell.tsx",
+      ).text(),
       providersPageSeam(),
     ]);
     expect(shell).toContain("applyActiveAccountReauth");
     expect(shell).toContain("activeAccountNeedsReauth");
     expect(page).toContain("activeAccountNeedsReauth");
-    expect(page).toContain("activeAccountNeedsReauth={activeAccountNeedsReauth}");
+    expect(page).toContain(
+      "activeAccountNeedsReauth={activeAccountNeedsReauth}",
+    );
     expect(shell).toContain("oauthAccountPresence");
     expect(page).toContain("oauthAccountPresence={accountSets}");
   });
 
   test("wires OAuth re-authenticate handlers into the workspace detail", async () => {
-    const [page, panel, details, overview] = await Promise.all([
-      providersPageSeam(),
-      Bun.file("gui/src/components/provider-workspace/ProviderAuthPanel.tsx").text(),
-      Bun.file("gui/src/components/provider-workspace/ProviderDetails.tsx").text(),
-      Bun.file("gui/src/components/provider-workspace/ProviderOverview.tsx").text(),
-    ]);
+    const [page, authPanel, sessionPanel, details, overview] =
+      await Promise.all([
+        providersPageSeam(),
+        Bun.file(
+          "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+        ).text(),
+        Bun.file("gui/src/components/OAuthLoginSessionPanel.tsx").text(),
+        Bun.file(
+          "gui/src/components/provider-workspace/ProviderDetails.tsx",
+        ).text(),
+        Bun.file(
+          "gui/src/components/provider-workspace/ProviderOverview.tsx",
+        ).text(),
+      ]);
+    const panel = authPanel + sessionPanel;
     expect(page).toContain("onReauth:");
     expect(page).toContain("onCancelLogin: cancelLoginOAuth");
     expect(page).toContain("loginOAuth(provider, true, accountId)");
@@ -181,16 +250,19 @@ describe("workspace account integration seam", () => {
   });
 
   test("wires Codex active reauth health into openai rail status", async () => {
-    const [page, pool, panel, modal, hook, oauthHook, cards, mainCard] = await Promise.all([
-      providersPageSeam(),
-      Bun.file("gui/src/components/CodexAccountPool.tsx").text(),
-      Bun.file("gui/src/components/provider-workspace/ProviderAuthPanel.tsx").text(),
-      Bun.file("gui/src/components/AddCodexAccountModal.tsx").text(),
-      Bun.file("gui/src/hooks/useCodexAccountPool.ts").text(),
-      Bun.file("gui/src/components/use-add-codex-account-oauth.ts").text(),
-      Bun.file("gui/src/components/codex-account-pool-cards.tsx").text(),
-      Bun.file("gui/src/components/codex-account-pool-main-card.tsx").text(),
-    ]);
+    const [page, pool, panel, modal, hook, oauthHook, cards, mainCard] =
+      await Promise.all([
+        providersPageSeam(),
+        Bun.file("gui/src/components/CodexAccountPool.tsx").text(),
+        Bun.file(
+          "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
+        ).text(),
+        Bun.file("gui/src/components/AddCodexAccountModal.tsx").text(),
+        Bun.file("gui/src/hooks/useCodexAccountPool.ts").text(),
+        Bun.file("gui/src/components/use-add-codex-account-oauth.ts").text(),
+        Bun.file("gui/src/components/codex-account-pool-cards.tsx").text(),
+        Bun.file("gui/src/components/codex-account-pool-main-card.tsx").text(),
+      ]);
     expect(page).toContain("codexActiveNeedsReauth");
     expect(page).toContain("buildActiveAccountNeedsReauthMap");
     expect(page).toContain("map.openai = true");
@@ -198,13 +270,17 @@ describe("workspace account integration seam", () => {
     // WP3: reauth health is DERIVED from the shared controller. The page used to keep a
     // second state copy refreshed by its own 30s timer, which meant two background
     // owners read the same endpoints and pauseRefresh() could not stop one of them.
-    expect(page).toContain("const codexActiveNeedsReauth = codexPool.activeNeedsReauth;");
+    expect(page).toContain(
+      "const codexActiveNeedsReauth = codexPool.activeNeedsReauth;",
+    );
     expect(page).not.toContain("fetchCodexActiveReauth");
     expect(page).not.toContain("codexReauthGenerationRef");
     expect(page).not.toContain("setCodexActiveNeedsReauth");
 
     // Health-only reauth_required must reach both aggregate surfaces.
-    expect(pool).toContain("onActiveNeedsReauthChange?.(activePoolNeedsReauth)");
+    expect(pool).toContain(
+      "onActiveNeedsReauthChange?.(activePoolNeedsReauth)",
+    );
     expect(hook).toContain("accountNeedsReauth(activeAccount)");
     expect(hook).toContain("!activeAccount?.paused &&");
     expect(hook).toContain("activePoolAccount ?? mainAccount");
