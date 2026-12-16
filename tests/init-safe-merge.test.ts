@@ -1,0 +1,585 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
+import {
+  buildInitProviders,
+  createConfigBackup,
+  parseInitArgs,
+  runInit,
+  type InitPrompt,
+} from "../src/cli/init";
+import {
+  CliUsageError,
+  PromptCancelledError,
+  promptSecret,
+  type CliStdin,
+} from "../src/cli/runtime-api";
+import { getConfigPath, loadConfig, saveConfig } from "../src/config";
+import type { OcxConfig, OcxProviderConfig } from "../src/types";
+
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
+const cliPath = join(repoRoot, "src", "cli", "index.ts");
+
+function makeScriptedPrompt(answers: string[]): {
+  prompt: InitPrompt;
+  asked: Array<{ kind: "ask" | "secret"; question: string }>;
+} {
+  const queue = [...answers];
+  const asked: Array<{ kind: "ask" | "secret"; question: string }> = [];
+  const prompt: InitPrompt = {
+    async ask(question: string) {
+      asked.push({ kind: "ask", question });
+      return queue.shift() ?? "";
+    },
+    async askSecret(question: string) {
+      asked.push({ kind: "secret", question });
+      return queue.shift() ?? "";
+    },
+    close() {},
+  };
+  return { prompt, asked };
+}
+
+class ExitSignal extends Error {
+  constructor(readonly code: number) {
+    super(`exit(${code})`);
+  }
+}
+
+function makeMockTtyStdin(initialRaw = false): CliStdin &
+  EventEmitter & {
+    rawTransitions: boolean[];
+    pausedCount: number;
+  } {
+  const emitter = new EventEmitter() as CliStdin &
+    EventEmitter & {
+      rawTransitions: boolean[];
+      pausedCount: number;
+    };
+  emitter.isTTY = true;
+  emitter.isRaw = initialRaw;
+  emitter.rawTransitions = [];
+  emitter.pausedCount = 0;
+  emitter.setRawMode = (mode: boolean) => {
+    emitter.isRaw = mode;
+    emitter.rawTransitions.push(mode);
+    return emitter;
+  };
+  emitter.resume = () => emitter;
+  emitter.pause = () => {
+    emitter.pausedCount += 1;
+    return emitter;
+  };
+  return emitter;
+}
+
+describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
+  const dirs: string[] = [];
+  let prevHome: string | undefined;
+
+  beforeEach(() => {
+    prevHome = process.env.OPENCODEX_HOME;
+    const dir = mkdtempSync(join(tmpdir(), "ocx-init-safe-"));
+    dirs.push(dir);
+    process.env.OPENCODEX_HOME = dir;
+  });
+
+  afterEach(() => {
+    if (prevHome === undefined) delete process.env.OPENCODEX_HOME;
+    else process.env.OPENCODEX_HOME = prevHome;
+    while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+  });
+
+  function writeExistingConfig(): OcxConfig {
+    const existing: OcxConfig = {
+      port: 10999,
+      hostname: "127.0.0.1",
+      defaultProvider: "existing-prov",
+      providers: {
+        "existing-prov": {
+          adapter: "openai-chat",
+          baseUrl: "https://existing.example.test/v1",
+          apiKey: "sk-existing-secret",
+          defaultModel: "existing-model",
+          models: ["existing-model", "custom-model-2"],
+        },
+      },
+      combos: {
+        "fast-combo": {
+          strategy: "failover",
+          targets: [{ provider: "existing-prov", model: "existing-model" }],
+        },
+      },
+      budgets: {
+        tokenDaily: 100000,
+        costDailyEur: 25,
+      },
+    } as OcxConfig;
+    saveConfig(existing);
+    return loadConfig();
+  }
+
+  test("parseInitArgs supports --reset and --skip-test and rejects unknown flags", () => {
+    expect(parseInitArgs([])).toEqual({ reset: false, skipTest: false });
+    expect(parseInitArgs(["--reset"])).toEqual({
+      reset: true,
+      skipTest: false,
+    });
+    expect(parseInitArgs(["--skip-test"])).toEqual({
+      reset: false,
+      skipTest: true,
+    });
+    expect(parseInitArgs(["--reset", "--skip-test"])).toEqual({
+      reset: true,
+      skipTest: true,
+    });
+
+    expect(() => parseInitArgs(["--bogus"])).toThrow(CliUsageError);
+    expect(() => parseInitArgs(["unexpected"])).toThrow(CliUsageError);
+  });
+
+  test("CLI rejects unknown init/setup flags and documents flags in --help", () => {
+    const unknown = spawnSync(process.execPath, [cliPath, "init", "--bogus"], {
+      cwd: repoRoot,
+      env: process.env,
+      encoding: "utf8",
+    });
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toContain("Unknown option for init: --bogus");
+    expect(unknown.stderr).toContain("Usage: ocx init [--reset] [--skip-test]");
+
+    for (const cmd of ["init", "setup"]) {
+      const help = spawnSync(process.execPath, [cliPath, cmd, "--help"], {
+        cwd: repoRoot,
+        env: process.env,
+        encoding: "utf8",
+      });
+      expect(help.status).toBe(0);
+      expect(help.stdout).toContain(
+        `Usage: ocx ${cmd} [--reset] [--skip-test]`,
+      );
+      expect(help.stdout).toContain("--reset");
+      expect(help.stdout).toContain("--skip-test");
+    }
+  });
+
+  test("default merge preserves existing providers, combos, custom models, budgets, port, and defaultProvider", async () => {
+    writeExistingConfig();
+    const providers = buildInitProviders();
+    const customChoice = String(providers.length + 1);
+
+    const { prompt, asked } = makeScriptedPrompt([
+      customChoice,
+      "new-prov",
+      "https://new.example.test/v1",
+      "openai-chat",
+      "sk-new-secret",
+      "new-model",
+      "", // keep existing port (10999)
+      "n", // keep existing defaultProvider
+      "n", // Claude Code
+      "n", // Codex inject
+      "n", // Codex shim
+    ]);
+
+    let probed: Array<{ name: string; provider: OcxProviderConfig }> = [];
+    await runInit([], {
+      prompt,
+      probeConnectivity: async (name, provider) => {
+        probed.push({ name, provider });
+        return {
+          ok: true,
+          latencyMs: 12,
+          models: 3,
+          message: "Connected — 3 models available.",
+        };
+      },
+    });
+
+    expect(probed).toHaveLength(1);
+    expect(probed[0]!.name).toBe("new-prov");
+    expect(probed[0]!.provider.apiKey).toBe("sk-new-secret");
+    // API key was collected via masked askSecret, not plaintext ask
+    expect(
+      asked.some(
+        (entry) =>
+          entry.kind === "secret" && entry.question.includes("API key"),
+      ),
+    ).toBe(true);
+
+    const saved = loadConfig();
+    expect(saved.port).toBe(10999);
+    expect(saved.defaultProvider).toBe("existing-prov");
+    expect(saved.providers["existing-prov"]?.apiKey).toBe("sk-existing-secret");
+    expect(saved.providers["existing-prov"]?.models).toEqual([
+      "existing-model",
+      "custom-model-2",
+    ]);
+    expect(saved.providers["new-prov"]?.baseUrl).toBe(
+      "https://new.example.test/v1",
+    );
+    expect(saved.providers["new-prov"]?.apiKey).toBe("sk-new-secret");
+    expect(saved.combos?.["fast-combo"]?.targets).toEqual([
+      { provider: "existing-prov", model: "existing-model" },
+    ]);
+    expect(saved.budgets?.tokenDaily).toBe(100000);
+    expect(saved.budgets?.costDailyEur).toBe(25);
+  });
+
+  test("default merge prompts before replacing an existing provider and respects decline or confirmation", async () => {
+    writeExistingConfig();
+    const providers = buildInitProviders();
+    const customChoice = String(providers.length + 1);
+
+    // Decline replacing existing-prov
+    const decline = makeScriptedPrompt([customChoice, "existing-prov", "n"]);
+    await runInit(["--skip-test"], { prompt: decline.prompt });
+    expect(loadConfig().providers["existing-prov"]?.apiKey).toBe(
+      "sk-existing-secret",
+    );
+
+    // Confirm replacing existing-prov
+    const confirm = makeScriptedPrompt([
+      customChoice,
+      "existing-prov",
+      "y",
+      "https://updated.example.test/v1",
+      "openai-chat",
+      "sk-updated-secret",
+      "updated-model",
+      "",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit(["--skip-test"], { prompt: confirm.prompt });
+    const saved = loadConfig();
+    expect(saved.providers["existing-prov"]?.baseUrl).toBe(
+      "https://updated.example.test/v1",
+    );
+    expect(saved.providers["existing-prov"]?.apiKey).toBe("sk-updated-secret");
+    expect(saved.combos?.["fast-combo"]).toBeDefined();
+    expect(saved.budgets?.costDailyEur).toBe(25);
+  });
+
+  test("--reset requires confirmation and creates a collision-safe .bak backup before overwriting", async () => {
+    writeExistingConfig();
+    const configPath = getConfigPath();
+    const originalRaw = readFileSync(configPath, "utf8");
+    const providers = buildInitProviders();
+    const customChoice = String(providers.length + 1);
+
+    // Declining --reset leaves config untouched and creates no backup
+    const decline = makeScriptedPrompt(["n"]);
+    await runInit(["--reset", "--skip-test"], { prompt: decline.prompt });
+    expect(readFileSync(configPath, "utf8")).toBe(originalRaw);
+    expect(
+      readdirSync(dirname(configPath)).filter((f) => f.endsWith(".bak")),
+    ).toHaveLength(0);
+
+    // Confirming --reset creates a .bak backup and replaces config
+    const confirm = makeScriptedPrompt([
+      "y",
+      customChoice,
+      "fresh-prov",
+      "https://fresh.example.test/v1",
+      "openai-chat",
+      "sk-fresh",
+      "fresh-model",
+      "10200",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit(["--reset", "--skip-test"], { prompt: confirm.prompt });
+
+    const backups = readdirSync(dirname(configPath)).filter((f) =>
+      f.endsWith(".bak"),
+    );
+    expect(backups).toHaveLength(1);
+    expect(readFileSync(join(dirname(configPath), backups[0]!), "utf8")).toBe(
+      originalRaw,
+    );
+
+    const saved = loadConfig();
+    expect(saved.port).toBe(10200);
+    expect(saved.defaultProvider).toBe("fresh-prov");
+    expect(Object.keys(saved.providers)).toEqual(["fresh-prov"]);
+    expect(saved.combos).toBeUndefined();
+  });
+
+  test("createConfigBackup avoids overwriting an existing .bak file (COPYFILE_EXCL)", () => {
+    writeExistingConfig();
+    const configPath = getConfigPath();
+    const now = Date.now();
+    const occupied = `${configPath}.${now}.bak`;
+    writeFileSync(occupied, "pre-existing-backup", "utf8");
+
+    const realNow = Date.now;
+    Date.now = () => now;
+    let created: string;
+    try {
+      created = createConfigBackup(configPath);
+    } finally {
+      Date.now = realNow;
+    }
+
+    expect(created).not.toBe(occupied);
+    expect(existsSync(created)).toBe(true);
+    expect(readFileSync(occupied, "utf8")).toBe("pre-existing-backup");
+    expect(readFileSync(created, "utf8")).toBe(
+      readFileSync(configPath, "utf8"),
+    );
+  });
+
+  test("promptSecret masks TTY input, handles paste and backspace, and restores raw mode", async () => {
+    const stdin = makeMockTtyStdin(false);
+    const chunks: string[] = [];
+    const stdout = new PassThrough();
+    stdout.on("data", (chunk) => chunks.push(chunk.toString("utf8")));
+
+    const promise = promptSecret("API key: ", { stdin, stdout });
+    stdin.emit("data", Buffer.from("\x1b[200~sk-secrXt\x1b[201~"));
+    stdin.emit("data", Buffer.from("\u007f\u007fet-123\r"));
+
+    const secret = await promise;
+    expect(secret).toBe("sk-secret-123");
+    expect(stdin.rawTransitions).toEqual([true, false]);
+    expect(stdin.isRaw).toBe(false);
+    const written = chunks.join("");
+    expect(written).toContain("API key: ");
+    expect(written).not.toContain("sk-secret");
+    expect(written).not.toContain("123");
+  });
+
+  test("promptSecret restores TTY raw mode on Ctrl+C and SIGINT", async () => {
+    const stdinCtrlC = makeMockTtyStdin(false);
+    const stdout1 = new PassThrough();
+    const p1 = promptSecret("API key: ", {
+      stdin: stdinCtrlC,
+      stdout: stdout1,
+    });
+    stdinCtrlC.emit("data", Buffer.from("sk-partial\u0003"));
+    await expect(p1).rejects.toThrow(PromptCancelledError);
+    expect(stdinCtrlC.rawTransitions).toEqual([true, false]);
+    expect(stdinCtrlC.isRaw).toBe(false);
+
+    const stdinSigint = makeMockTtyStdin(false);
+    const stdout2 = new PassThrough();
+    const p2 = promptSecret("API key: ", {
+      stdin: stdinSigint,
+      stdout: stdout2,
+    });
+    process.emit("SIGINT");
+    await expect(p2).rejects.toThrow(PromptCancelledError);
+    expect(stdinSigint.rawTransitions).toEqual([true, false]);
+    expect(stdinSigint.isRaw).toBe(false);
+  });
+
+  test("promptSecret falls back cleanly for piped stdin without echoing or hanging on EOF", async () => {
+    const piped = new PassThrough();
+    const outChunks: string[] = [];
+    const stdout = new PassThrough();
+    stdout.on("data", (chunk) => outChunks.push(chunk.toString("utf8")));
+
+    const p = promptSecret("API key: ", { stdin: piped, stdout });
+    piped.end("sk-piped-secret\n");
+    expect(await p).toBe("sk-piped-secret");
+    expect(outChunks.join("")).toBe("API key: ");
+    expect(outChunks.join("")).not.toContain("sk-piped-secret");
+
+    // Already-ended stream resolves immediately without hanging
+    const ended = new PassThrough();
+    ended.resume();
+    const endedDone = new Promise((resolve) => ended.once("end", resolve));
+    ended.end();
+    await endedDone;
+    expect(await promptSecret("API key: ", { stdin: ended, stdout })).toBe("");
+  });
+
+  test("runInit over piped stdin never echoes the API key to stdout", async () => {
+    const providers = buildInitProviders();
+    const customChoice = String(providers.length + 1);
+    const stdin = new PassThrough();
+    const stdoutChunks: string[] = [];
+    const stdout = new PassThrough();
+    stdout.on("data", (chunk) => stdoutChunks.push(chunk.toString("utf8")));
+
+    stdin.end(
+      [
+        customChoice,
+        "piped-prov",
+        "https://piped.example.test/v1",
+        "openai-chat",
+        "test-piped-key-value",
+        "piped-model",
+        "10100",
+        "n",
+        "n",
+        "n",
+      ].join("\n") + "\n",
+    );
+
+    await runInit(["--skip-test"], { stdin, stdout });
+    const output = stdoutChunks.join("");
+    expect(output).not.toContain("test-piped-key-value");
+    expect(loadConfig().providers["piped-prov"]?.apiKey).toBe(
+      "test-piped-key-value",
+    );
+  });
+
+  test("pre-save connectivity probe supports retry on failure, save anyway, abort, --skip-test, and skips forward/oauth", async () => {
+    const providers = buildInitProviders();
+    const keyIdx = providers.findIndex((p) => p.kind === "key");
+    const oauthIdx = providers.findIndex((p) => p.kind === "oauth");
+    const forwardIdx = providers.findIndex((p) => p.kind === "forward");
+    expect(keyIdx).toBeGreaterThanOrEqual(0);
+    expect(oauthIdx).toBeGreaterThanOrEqual(0);
+    expect(forwardIdx).toBeGreaterThanOrEqual(0);
+
+    // 1) Failure -> retry with new key -> pass
+    let attempts = 0;
+    const retryPrompt = makeScriptedPrompt([
+      String(keyIdx + 1),
+      "sk-bad-key",
+      "",
+      "r", // retry
+      "sk-good-key",
+      "10100",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit([], {
+      prompt: retryPrompt.prompt,
+      probeConnectivity: async (_name, prov) => {
+        attempts += 1;
+        if (prov.apiKey === "sk-bad-key") {
+          return {
+            ok: false,
+            latencyMs: 5,
+            error: "upstream /models returned 401",
+          };
+        }
+        return {
+          ok: true,
+          latencyMs: 7,
+          models: 2,
+          message: "Connected — 2 models available.",
+        };
+      },
+    });
+    expect(attempts).toBe(2);
+    expect(loadConfig().providers[providers[keyIdx]!.id]?.apiKey).toBe(
+      "sk-good-key",
+    );
+
+    // 2) Failure -> save anyway
+    rmSync(getConfigPath(), { force: true });
+    const saveAnyway = makeScriptedPrompt([
+      String(keyIdx + 1),
+      "sk-offline-key",
+      "",
+      "s", // save anyway
+      "10100",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit([], {
+      prompt: saveAnyway.prompt,
+      probeConnectivity: async () => ({
+        ok: false,
+        latencyMs: 5,
+        error: "connection refused",
+      }),
+    });
+    expect(loadConfig().providers[providers[keyIdx]!.id]?.apiKey).toBe(
+      "sk-offline-key",
+    );
+
+    // 3) Failure -> abort leaves config untouched
+    rmSync(getConfigPath(), { force: true });
+    const abortPrompt = makeScriptedPrompt([
+      String(keyIdx + 1),
+      "sk-aborted-key",
+      "",
+      "a",
+    ]);
+    await runInit([], {
+      prompt: abortPrompt.prompt,
+      probeConnectivity: async () => ({
+        ok: false,
+        latencyMs: 5,
+        error: "unauthorized",
+      }),
+    });
+    expect(existsSync(getConfigPath())).toBe(false);
+
+    // 4) --skip-test bypasses connectivity probe
+    let skippedProbeCalls = 0;
+    const skipPrompt = makeScriptedPrompt([
+      String(keyIdx + 1),
+      "sk-skipped-key",
+      "",
+      "10100",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit(["--skip-test"], {
+      prompt: skipPrompt.prompt,
+      probeConnectivity: async () => {
+        skippedProbeCalls += 1;
+        return { ok: true, latencyMs: 1, models: 1 };
+      },
+    });
+    expect(skippedProbeCalls).toBe(0);
+
+    // 5) forward and oauth providers skip live connectivity probe automatically
+    rmSync(getConfigPath(), { force: true });
+    let nonKeyProbeCalls = 0;
+    for (const idx of [forwardIdx, oauthIdx]) {
+      const p = makeScriptedPrompt([
+        String(idx + 1),
+        "10100",
+        "n", // keep defaultProvider if merging
+        "n",
+        "n",
+        "n",
+      ]);
+      await runInit([], {
+        prompt: p.prompt,
+        probeConnectivity: async () => {
+          nonKeyProbeCalls += 1;
+          return { ok: true, latencyMs: 1, models: 1 };
+        },
+      });
+    }
+    expect(nonKeyProbeCalls).toBe(0);
+  });
+
+  test("runInit exits cleanly with code 1 on unknown flag via injected exit", async () => {
+    await expect(
+      runInit(["--nope"], {
+        exit: (code) => {
+          throw new ExitSignal(code);
+        },
+      }),
+    ).rejects.toThrow("exit(1)");
+  });
+});

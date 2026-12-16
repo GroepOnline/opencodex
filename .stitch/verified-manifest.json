@@ -2,33 +2,51 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "9018ff53e04d0794ec7e9a256d8043cde38bb705",
-  "treeSha": "079c463f9e0ea4f3139baeea197f9f1804a8b30d",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "f9cf86b80fc150a50b75d5b7c7c5128bd70280be",
+  "treeSha": "4694af5c57b7409c755ce7616e692de9b3de2acf",
   "changedFiles": [
     {
-      "path": "src/codex/inject.ts",
+      "path": "src/cli/help.ts",
       "status": "modified",
-      "sha256": "79c9c8b5fffc5a42aac547bf9d097c872dc4f29c410cbfb4c1612d84e40411bc",
-      "sizeBytes": 44392
+      "sha256": "bb0c680729763c01fe548452a0936a65649457f6b0d4aa259d081123b73a69c5",
+      "sizeBytes": 21969
     },
     {
-      "path": "src/server/cf-access-auth.ts",
+      "path": "src/cli/index.ts",
       "status": "modified",
-      "sha256": "960ec1d48e14db43b05e2b897366217764d9a42de4b184c1b7142909530af2e2",
-      "sizeBytes": 2655
+      "sha256": "f11293b59cd2232d43fa90e99aeeb6f4b13f9409eb5f62d5950dd24140bee4cd",
+      "sizeBytes": 61960
     },
     {
-      "path": "tests/codex-inject.test.ts",
+      "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "7931c00eec943ff2c3f37645d78ceddcc9b18f1bfae6c10618e494d292d122fa",
-      "sizeBytes": 27210
+      "sha256": "2b477d7bb9b02bca4827c19b9cec9acf824f9e758ea2cb3720f38aa8eb3a1a2f",
+      "sizeBytes": 20056
     },
     {
-      "path": "tests/server-management-auth.test.ts",
+      "path": "src/cli/runtime-api.ts",
       "status": "modified",
-      "sha256": "7c6934af910a27b9e8194d1ecc6627173a7c8cd2293ff9fb45e47ad83d1e22ac",
-      "sizeBytes": 20631
+      "sha256": "efe80cae20e5db8addf57cc41027410e179f2a540a6b03f281d31084f7c80137",
+      "sizeBytes": 18472
+    },
+    {
+      "path": "src/providers/connectivity.ts",
+      "status": "added",
+      "sha256": "e78715e935bd3e99ecd5a7dba290fcc30c3cf2ca5bfcfcc8b77dfdc38e879484",
+      "sizeBytes": 4854
+    },
+    {
+      "path": "src/server/management/provider-routes.ts",
+      "status": "modified",
+      "sha256": "a4f32ddf52823db683e8bb6f4163cdd3091f6a3226e3326ae8e31bd76b95208d",
+      "sizeBytes": 32647
+    },
+    {
+      "path": "tests/init-safe-merge.test.ts",
+      "status": "added",
+      "sha256": "26acfe092cc9e026081e1eb669f7475d51762050ca404673e69c1a3246ed41f1",
+      "sizeBytes": 18148
     }
   ],
   "proofArtifacts": [

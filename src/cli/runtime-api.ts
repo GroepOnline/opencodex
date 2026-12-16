@@ -12,7 +12,23 @@
 import { findLiveProxy, probeHostname } from "../server/proxy-liveness";
 import { runningProxyUpdateHeaders } from "../oauth/login-cli";
 
-export type CliStdin = NodeJS.ReadableStream & { isTTY?: boolean; readableEnded?: boolean };
+export type CliStdin = NodeJS.ReadableStream & {
+  isTTY?: boolean;
+  readableEnded?: boolean;
+  isRaw?: boolean;
+  setRawMode?: (mode: boolean) => unknown;
+  resume?: () => unknown;
+  pause?: () => unknown;
+};
+
+export type CliStdout = NodeJS.WritableStream & { isTTY?: boolean };
+
+export class PromptCancelledError extends Error {
+  constructor(message = "Prompt cancelled") {
+    super(message);
+    this.name = "PromptCancelledError";
+  }
+}
 
 export interface RuntimeApiDeps {
   baseUrl?: string;
@@ -23,7 +39,10 @@ export interface RuntimeApiDeps {
 }
 
 export class CliUsageError extends Error {
-  constructor(message: string, readonly usage?: string) {
+  constructor(
+    message: string,
+    readonly usage?: string,
+  ) {
     super(message);
     this.name = "CliUsageError";
   }
@@ -40,10 +59,17 @@ export class RuntimeApiError extends Error {
   }
 }
 
-export async function runtimeBaseUrl(deps: RuntimeApiDeps = {}): Promise<string> {
+export async function runtimeBaseUrl(
+  deps: RuntimeApiDeps = {},
+): Promise<string> {
   if (deps.baseUrl) return deps.baseUrl.replace(/\/$/, "");
   const live = await findLiveProxy();
-  if (!live) throw new RuntimeApiError("Proxy is not running. Start it with: ocx start", 503, null);
+  if (!live)
+    throw new RuntimeApiError(
+      "Proxy is not running. Start it with: ocx start",
+      503,
+      null,
+    );
   return `http://${probeHostname(live.hostname)}:${live.port}`;
 }
 
@@ -65,11 +91,15 @@ export async function runtimeRequest<T = unknown>(
 ): Promise<T> {
   const baseUrl = await runtimeBaseUrl(deps);
   const headers = runningProxyUpdateHeaders();
-  for (const [key, value] of new Headers(init.headers).entries()) headers.set(key, value);
+  for (const [key, value] of new Headers(init.headers).entries())
+    headers.set(key, value);
   const fetchImpl = deps.fetchImpl ?? fetch;
   let response: Response;
   try {
-    response = await fetchImpl(`${baseUrl}${path.startsWith("/") ? path : `/${path}`}`, { ...init, headers });
+    response = await fetchImpl(
+      `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`,
+      { ...init, headers },
+    );
   } catch (error) {
     throw new RuntimeApiError(
       `Management API is unreachable: ${error instanceof Error ? error.message : String(error)}`,
@@ -80,10 +110,18 @@ export async function runtimeRequest<T = unknown>(
   const text = await response.text();
   let body: unknown = null;
   if (text) {
-    try { body = JSON.parse(text); }
-    catch { body = text; }
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
   }
-  if (!response.ok) throw new RuntimeApiError(responseMessage(body, response.status), response.status, body);
+  if (!response.ok)
+    throw new RuntimeApiError(
+      responseMessage(body, response.status),
+      response.status,
+      body,
+    );
   return body as T;
 }
 
@@ -98,32 +136,54 @@ export function takeOption(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
   if (index === -1) return undefined;
   const value = args[index + 1];
-  if (value === undefined || value.startsWith("--")) throw new CliUsageError(`${flag} requires a value`);
+  if (value === undefined || value.startsWith("--"))
+    throw new CliUsageError(`${flag} requires a value`);
   args.splice(index, 2);
   return value;
 }
 
-export function takeBooleanOption(args: string[], flag: string): boolean | undefined {
+export function takeBooleanOption(
+  args: string[],
+  flag: string,
+): boolean | undefined {
   const raw = takeOption(args, flag);
   if (raw === undefined) return undefined;
-  if (["on", "true", "yes", "1", "enabled"].includes(raw.toLowerCase())) return true;
-  if (["off", "false", "no", "0", "disabled"].includes(raw.toLowerCase())) return false;
+  if (["on", "true", "yes", "1", "enabled"].includes(raw.toLowerCase()))
+    return true;
+  if (["off", "false", "no", "0", "disabled"].includes(raw.toLowerCase()))
+    return false;
   throw new CliUsageError(`${flag} must be on or off`);
 }
 
-export function takeIntegerOption(args: string[], flag: string, options: { min?: number } = {}): number | undefined {
+export function takeIntegerOption(
+  args: string[],
+  flag: string,
+  options: { min?: number } = {},
+): number | undefined {
   const raw = takeOption(args, flag);
   if (raw === undefined) return undefined;
   const value = Number(raw.replace(/[_,]/g, ""));
-  if (!Number.isInteger(value) || value < (options.min ?? Number.MIN_SAFE_INTEGER)) {
-    throw new CliUsageError(`${flag} must be an integer${options.min !== undefined ? ` >= ${options.min}` : ""}`);
+  if (
+    !Number.isInteger(value) ||
+    value < (options.min ?? Number.MIN_SAFE_INTEGER)
+  ) {
+    throw new CliUsageError(
+      `${flag} must be an integer${options.min !== undefined ? ` >= ${options.min}` : ""}`,
+    );
   }
   return value;
 }
 
 export function csv(value: string | undefined): string[] | undefined {
   if (value === undefined) return undefined;
-  return [...new Set(value.split(",").map(item => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /**
@@ -162,7 +222,9 @@ function redactSecretArgs(args: string[], redactValues = false): string[] {
   const out: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] as string;
-    const inline = SECRET_OPTIONS.find(option => arg.startsWith(`${option}=`));
+    const inline = SECRET_OPTIONS.find((option) =>
+      arg.startsWith(`${option}=`),
+    );
     if (inline) {
       out.push(`${inline}=<redacted>`);
       continue;
@@ -198,10 +260,17 @@ export interface RejectArgsOptions {
   redactValues?: boolean;
 }
 
-export function rejectArgs(args: string[], usage: string, options?: RejectArgsOptions): void {
+export function rejectArgs(
+  args: string[],
+  usage: string,
+  options?: RejectArgsOptions,
+): void {
   if (args.length > 0) {
     const shown = redactSecretArgs(args, options?.redactValues === true);
-    throw new CliUsageError(`Unexpected argument(s): ${shown.join(" ")}`, usage);
+    throw new CliUsageError(
+      `Unexpected argument(s): ${shown.join(" ")}`,
+      usage,
+    );
   }
 }
 
@@ -217,13 +286,16 @@ export function takeOptionWithSyntax(
   args: string[],
   flag: string,
 ): { value: string; inline: boolean } | undefined {
-  const occurrences = args.filter(arg => arg === flag || arg.startsWith(`${flag}=`)).length;
+  const occurrences = args.filter(
+    (arg) => arg === flag || arg.startsWith(`${flag}=`),
+  ).length;
   // Taking only the first occurrence would leave the second value in the
   // leftovers for rejectArgs to report. Say what is wrong without repeating
   // either value.
-  if (occurrences > 1) throw new CliUsageError(`${flag} was given more than once`);
+  if (occurrences > 1)
+    throw new CliUsageError(`${flag} was given more than once`);
 
-  const inlineIndex = args.findIndex(arg => arg.startsWith(`${flag}=`));
+  const inlineIndex = args.findIndex((arg) => arg.startsWith(`${flag}=`));
   if (inlineIndex !== -1) {
     const [raw] = args.splice(inlineIndex, 1) as [string];
     const value = raw.slice(flag.length + 1);
@@ -241,13 +313,17 @@ export function takeOptionWithSyntax(
  * newline, on end-of-stream, or reject on timeout, and always drop the
  * listeners so a caller that continues running does not leak them.
  */
-export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promise<string> {
+export async function readSecretLine(
+  deps: RuntimeApiDeps,
+  label: string,
+): Promise<string> {
   const input: CliStdin = deps.stdinImpl ?? process.stdin;
   const timeoutMs = deps.stdinTimeoutMs ?? 120_000;
   // A stream that already ended emits nothing more, so attaching listeners
   // would wait out the full timeout and then blame a slow paste. `echo … |
   // something-else | ocx account code <p>` reaches here that way.
-  if (input.readableEnded === true) throw new CliUsageError(`${label} input was empty`);
+  if (input.readableEnded === true)
+    throw new CliUsageError(`${label} input was empty`);
   const line = await new Promise<string>((resolve, reject) => {
     let buffer = "";
     let settled = false;
@@ -271,7 +347,10 @@ export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promi
     const onEnd = () => finish(() => resolve(buffer.trim()));
     const onError = (error: Error) => finish(() => reject(error));
     const timer = setTimeout(
-      () => finish(() => reject(new CliUsageError(`timed out waiting for ${label} on stdin`))),
+      () =>
+        finish(() =>
+          reject(new CliUsageError(`timed out waiting for ${label} on stdin`)),
+        ),
       timeoutMs,
     );
     input.on("data", onData);
@@ -282,30 +361,189 @@ export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promi
   return line;
 }
 
-export function printData(value: unknown, wantsJson: boolean, lines?: string[]): void {
+export interface PromptSecretOptions {
+  stdin?: CliStdin;
+  stdout?: CliStdout;
+  /** Optional replacement character echoed per keystroke on a TTY; defaults to "" (no echo). */
+  mask?: string;
+}
+
+/**
+ * Prompt for a secret value interactively without echoing typed or pasted characters.
+ * Switches TTY stdin into raw mode and always restores terminal state in a `finally` block
+ * (including on Ctrl+C / SIGINT). Falls back cleanly to single-line non-echoing reads on piped stdin.
+ */
+export async function promptSecret(
+  question: string,
+  options: PromptSecretOptions = {},
+): Promise<string> {
+  const input: CliStdin = options.stdin ?? process.stdin;
+  const output: CliStdout = options.stdout ?? process.stdout;
+  const mask = options.mask ?? "";
+
+  if (question) {
+    output.write(question);
+  }
+
+  if (input.isTTY === true && typeof input.setRawMode === "function") {
+    const wasRaw = Boolean(input.isRaw);
+    input.setRawMode(true);
+    input.resume?.();
+
+    let value = "";
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+          input.removeListener("data", onData);
+          input.removeListener("end", onEnd);
+          input.removeListener("error", onError);
+          process.removeListener("SIGINT", onSigint);
+        };
+        const finish = (fn: () => void) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          fn();
+        };
+        const onSigint = () => {
+          output.write("\n");
+          finish(() => reject(new PromptCancelledError()));
+        };
+        const onEnd = () => {
+          output.write("\n");
+          finish(() => resolve(value));
+        };
+        const onError = (error: Error) => {
+          finish(() => reject(error));
+        };
+        const onData = (chunk: unknown) => {
+          const raw = Buffer.isBuffer(chunk)
+            ? chunk.toString("utf8")
+            : String(chunk);
+          // Strip bracketed paste wrappers (\x1b[200~ ... \x1b[201~) and common ANSI escape sequences.
+          const text = raw
+            .replace(/\x1b\[200~/g, "")
+            .replace(/\x1b\[201~/g, "")
+            .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+
+          for (let i = 0; i < text.length; i++) {
+            const ch = text[i]!;
+            const code = ch.charCodeAt(0);
+            if (ch === "\u0003") {
+              output.write("\n");
+              finish(() => reject(new PromptCancelledError()));
+              return;
+            }
+            if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+              output.write("\n");
+              finish(() => resolve(value));
+              return;
+            }
+            if (ch === "\u007f" || ch === "\b") {
+              if (value.length > 0) {
+                value = value.slice(0, -1);
+                if (mask) output.write("\b \b");
+              }
+              continue;
+            }
+            if (code < 0x20) continue;
+            value += ch;
+            if (mask) output.write(mask);
+          }
+        };
+
+        input.on("data", onData);
+        input.on("end", onEnd);
+        input.on("error", onError);
+        process.on("SIGINT", onSigint);
+      });
+    } finally {
+      try {
+        input.setRawMode(wasRaw);
+      } catch {
+        // Best-effort restore if stdin already closed.
+      }
+      if (!wasRaw) {
+        try {
+          input.pause?.();
+        } catch {
+          // Best-effort pause.
+        }
+      }
+    }
+  }
+
+  // Piped / non-TTY stdin fallback: never echo and never hang on an ended stream.
+  if (input.readableEnded === true) return "";
+  input.resume?.();
+  return await new Promise<string>((resolve, reject) => {
+    let buffer = "";
+    let settled = false;
+    const cleanup = () => {
+      input.removeListener("data", onData);
+      input.removeListener("end", onEnd);
+      input.removeListener("error", onError);
+    };
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+    const onData = (chunk: unknown) => {
+      buffer += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+      const newline = buffer.search(/[\r\n]/);
+      if (newline >= 0) finish(() => resolve(buffer.slice(0, newline)));
+    };
+    const onEnd = () => finish(() => resolve(buffer));
+    const onError = (error: Error) => finish(() => reject(error));
+
+    input.on("data", onData);
+    input.on("end", onEnd);
+    input.on("error", onError);
+  });
+}
+
+export function printData(
+  value: unknown,
+  wantsJson: boolean,
+  lines?: string[],
+): void {
   if (wantsJson || !lines) console.log(JSON.stringify(value, null, 2));
   else for (const line of lines) console.log(line);
 }
 
 /** Compact human view for safe management DTOs; JSON remains available for complete fidelity. */
 export function summaryLines(value: unknown, prefix = "", depth = 0): string[] {
-  if (!value || typeof value !== "object" || depth > 1) return [`${prefix || "value"}: ${String(value)}`];
+  if (!value || typeof value !== "object" || depth > 1)
+    return [`${prefix || "value"}: ${String(value)}`];
   const lines: string[] = [];
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
     const label = prefix ? `${prefix}.${key}` : key;
     if (Array.isArray(child)) {
-      const scalar = child.every(item => item === null || ["string", "number", "boolean"].includes(typeof item));
-      lines.push(`${label}: ${scalar ? child.join(", ") || "none" : `${child.length} item(s)`}`);
+      const scalar = child.every(
+        (item) =>
+          item === null ||
+          ["string", "number", "boolean"].includes(typeof item),
+      );
+      lines.push(
+        `${label}: ${scalar ? child.join(", ") || "none" : `${child.length} item(s)`}`,
+      );
     } else if (child && typeof child === "object" && depth < 1) {
       lines.push(...summaryLines(child, label, depth + 1));
     } else {
-      lines.push(`${label}: ${child === null || child === undefined || child === "" ? "-" : String(child)}`);
+      lines.push(
+        `${label}: ${child === null || child === undefined || child === "" ? "-" : String(child)}`,
+      );
     }
   }
   return lines;
 }
 
-export async function runCliAction(action: () => Promise<void>): Promise<number> {
+export async function runCliAction(
+  action: () => Promise<void>,
+): Promise<number> {
   try {
     await action();
     return 0;
@@ -319,7 +557,9 @@ export async function runCliAction(action: () => Promise<void>): Promise<number>
       console.error(`Error: ${error.message}`);
       return error.status === 404 ? 4 : error.status === 409 ? 5 : 1;
     }
-    console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `Error: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return 1;
   }
 }

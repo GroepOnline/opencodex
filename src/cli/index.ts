@@ -1171,7 +1171,7 @@ switch (command) {
   case "init":
   case "setup": {
     const { runInit } = await import("./init");
-    await runInit();
+    await runInit(args.slice(1));
     break;
   }
   case "start":
