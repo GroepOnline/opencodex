@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "9b49664df68eeca348d9b84edfc1baab0adacf48",
-  "treeSha": "e73d5b6f60e370940faf34c44032b11d72fcd28e",
+  "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
+  "headSha": "a61df2264daee95d5e65b9c7084e8b2e8e6c583c",
+  "treeSha": "e1948377191c44e55e363af9560896b4807dc3f4",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
