@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "85645dfa6e9c0ddbda4948ebf43af574ff5a2b9a",
-  "treeSha": "3380ca3ecf738efc524fd8e6e7d881638f005ea9",
+  "headSha": "6008c8148168c39fba735a0d8d8740f48f220280",
+  "treeSha": "4551754a55603c0ab4666a0cf40fe0e0264610de",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -51,8 +51,8 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "33e87e6693267d93cfe645ef5fdcb71a53476ac19ae32864ecc0cb27fc9fcbec",
-      "sizeBytes": 54855
+      "sha256": "9273ec40f4599212850882d38465d34dd674f925512f68310ef6d62b7c8d68ed",
+      "sizeBytes": 54974
     },
     {
       "path": "src/server/management-api.ts",
@@ -93,8 +93,8 @@
     {
       "path": "tests/kiro-forced-login-rollback.test.ts",
       "status": "added",
-      "sha256": "675ea91ad79daffe08c2803ff1ed04e6edeb3fa22b5e4d11e71f9bc493b7040e",
-      "sizeBytes": 2955
+      "sha256": "ac60a77cdc4ebef78a358b348528494b39d863edd43027a6c2ce6d514732b5ca",
+      "sizeBytes": 2962
     },
     {
       "path": "tests/management-config-patch.test.ts",

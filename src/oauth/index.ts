@@ -1086,12 +1086,17 @@ async function rollbackForcedKiroAccountWrite(
 ): Promise<void> {
   const set = getAccountSet(provider);
   if (!set) return;
+  const activeWasWrittenAccount = set.activeAccountId === writtenAccountId;
   for (const account of [...set.accounts]) {
     if (account.id !== writtenAccountId || previousAccountIds.has(account.id))
       continue;
     await (deps.removeAccount ?? removeAccount)(provider, account.id);
   }
-  if (previousActiveId && getAccountCredential(provider, previousActiveId)) {
+  if (
+    activeWasWrittenAccount &&
+    previousActiveId &&
+    getAccountCredential(provider, previousActiveId)
+  ) {
     await (deps.setActiveAccount ?? setActiveAccount)(
       provider,
       previousActiveId,

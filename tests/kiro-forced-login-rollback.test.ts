@@ -91,5 +91,5 @@ test("forced Kiro rollback preserves an account added by a concurrent login", as
   const active = accounts.find(
     (account) => account.id === getAccountSet("kiro")!.activeAccountId,
   );
-  expect(active?.credential.access).toBe("old-access");
+  expect(active?.credential.access).toBe("concurrent-access");
 });
