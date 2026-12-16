@@ -210,12 +210,6 @@
   max-width: 460px;
 }
 
-.add-codex-waiting-spinner {
-  display: flex;
-  justify-content: center;
-  padding: 24px 0;
-}
-
 .dialog-backdrop {
   animation: ocx-fade var(--motion-fast) var(--ease-out) both;
 }

@@ -250,7 +250,7 @@ describe("workspace account integration seam", () => {
   });
 
   test("wires Codex active reauth health into openai rail status", async () => {
-    const [page, pool, panel, modal, hook, oauthHook, cards, mainCard] =
+    const [page, pool, panel, modal, hook, codexTransport, cards, mainCard] =
       await Promise.all([
         providersPageSeam(),
         Bun.file("gui/src/components/CodexAccountPool.tsx").text(),
@@ -259,7 +259,7 @@ describe("workspace account integration seam", () => {
         ).text(),
         Bun.file("gui/src/components/AddCodexAccountModal.tsx").text(),
         Bun.file("gui/src/hooks/useCodexAccountPool.ts").text(),
-        Bun.file("gui/src/components/use-add-codex-account-oauth.ts").text(),
+        Bun.file("gui/src/hooks/codexOAuthTransport.ts").text(),
         Bun.file("gui/src/components/codex-account-pool-cards.tsx").text(),
         Bun.file("gui/src/components/codex-account-pool-main-card.tsx").text(),
       ]);
@@ -294,10 +294,10 @@ describe("workspace account integration seam", () => {
     expect(hook).toContain("if (!enabled || pauseCount > 0) return;");
     // The initial load must not be re-triggered by pause transitions.
     expect(hook).toContain("}, [enabled, load]);");
-    // Reauth OAuth payload lives in the extracted OAuth hook (modal only wires props).
-    expect(oauthHook).toContain("reauth: true");
-    expect(oauthHook).toContain("startedReauthRef");
-    expect(oauthHook).toContain("&reauth=1");
+    // Reauth OAuth payload lives in the Codex OAuth transport; StrictMode latch lives in modal.
+    expect(codexTransport).toContain("reauth: true");
+    expect(codexTransport).toContain("&reauth=1");
+    expect(modal).toContain("startedReauthRef");
     expect(modal).toContain("reauthAccountId");
     expect(cards).toContain("codexAuth.reauthenticate");
     expect(cards).toContain('showReauth ? "btn-primary" : "btn-ghost"');
