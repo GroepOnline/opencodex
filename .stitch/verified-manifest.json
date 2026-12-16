@@ -3,9 +3,21 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "77b4da748ed6c8f5b7d4654d685cee8dc3b5abf1",
-  "headSha": "591c399d53baf11e388515fd27e0fb6f11468325",
-  "treeSha": "3b6de9ddc6e65a01577ce25e03747f5da44b9507",
+  "headSha": "76634564d3b8555f7e0d24a9a7d7e831df48e9bc",
+  "treeSha": "a6d2db9f46d894f669684460af1be9f7bb92022a",
   "changedFiles": [
+    {
+      "path": "gui/bun.lock",
+      "status": "modified",
+      "sha256": "6fa3a1890693ff507b546f40bbdf9ee0382ad5507cc77ac7fc67b2fa6acb6426",
+      "sizeBytes": 69321
+    },
+    {
+      "path": "gui/package.json",
+      "status": "modified",
+      "sha256": "4e84fc6afe2f087123936eeb6f8372b76edd38a5c7487528c8c95625b3e3520a",
+      "sizeBytes": 1969
+    },
     {
       "path": "gui/src/components/AddProviderModal.tsx",
       "status": "modified",
@@ -21,8 +33,8 @@
     {
       "path": "gui/src/components/primitives/use-modal-focus.ts",
       "status": "modified",
-      "sha256": "5476420bd81970b3da5e5c71bf3b8cd51ee877b767c91d2fcf984ead630db3f2",
-      "sizeBytes": 6359
+      "sha256": "4e910ccf877bb8cac0acc9cbe97cf7239f791fde7c55a4ccd3518eeedf04fdd2",
+      "sizeBytes": 6802
     },
     {
       "path": "gui/src/components/storage-workspace/archived-cleanup-panel.tsx",
@@ -57,8 +69,8 @@
     {
       "path": "gui/tests/modal-focus.test.tsx",
       "status": "added",
-      "sha256": "1f00211a7491c2adc507ca366ab87b4d77bf41de941e46363bab43f7fe5e6660",
-      "sizeBytes": 20946
+      "sha256": "00d7ccd574712d1ac5f1389c7e3babd815a2b5644cd0af75bb00958623e5ead9",
+      "sizeBytes": 22027
     },
     {
       "path": "tests/oauth-tos-warning.test.ts",

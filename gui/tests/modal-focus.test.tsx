@@ -249,6 +249,41 @@ test("Modal suspends focus trapping while suspended and resumes focus ownership 
   expect(dismissed).toBe(1);
 });
 
+test("Modal ignores an open non-modal native dialog that does not own focus", async () => {
+  await mount(
+    <Modal aria-label="Dialog above non-modal native dialog">
+      <ModalCard>
+        <button type="button" id="inside-modal">
+          Inside
+        </button>
+      </ModalCard>
+    </Modal>,
+  );
+  const inside = host.querySelector<HTMLButtonElement>("#inside-modal")!;
+  expect(document.activeElement).toBe(inside);
+
+  const native = document.createElement("dialog");
+  native.setAttribute("open", "");
+  const nativeButton = document.createElement("button");
+  nativeButton.type = "button";
+  native.append(nativeButton);
+  const originalMatches = native.matches.bind(native);
+  Object.defineProperty(native, "matches", {
+    configurable: true,
+    value: (selector: string) =>
+      selector === ":modal" ? false : originalMatches(selector),
+  });
+  document.body.append(native);
+  try {
+    background.focus();
+    expect(
+      host.querySelector(".modal-overlay")!.contains(document.activeElement),
+    ).toBe(true);
+  } finally {
+    native.remove();
+  }
+});
+
 test("Modal resuming preserves focus inside a controlled popup", async () => {
   let setSuspendedExternal!: (value: boolean) => void;
 

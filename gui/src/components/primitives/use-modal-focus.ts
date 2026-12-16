@@ -74,6 +74,19 @@ function focusInitialTarget(
   (getModalFocusable(container)[0] ?? container).focus();
 }
 
+function hasBlockingNativeDialog(doc: Document): boolean {
+  return [...doc.querySelectorAll("dialog[open]")].some((nativeDialog) => {
+    if (nativeDialog.contains(doc.activeElement)) return true;
+    try {
+      return nativeDialog.matches(":modal");
+    } catch {
+      // Older DOM implementations cannot evaluate `:modal`; keep the prior
+      // conservative behavior there rather than letting two traps compete.
+      return true;
+    }
+  });
+}
+
 /** Focus ownership for non-native overlays; native dialogs and nested popups keep their own events. */
 export function useModalFocus(
   containerRef: RefObject<HTMLElement | null>,
@@ -102,7 +115,7 @@ export function useModalFocus(
     const container = containerRef.current;
     if (!container) return;
     const doc = container.ownerDocument;
-    if (doc.querySelector("dialog[open]")) return;
+    if (hasBlockingNativeDialog(doc)) return;
     const dialog =
       container.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ??
       container;
@@ -136,7 +149,7 @@ export function useModalFocus(
     )
       parents.push(parent);
     const ownsFocus = () => {
-      if (suspended() || doc.querySelector("dialog[open]")) return false;
+      if (suspended() || hasBlockingNativeDialog(doc)) return false;
       const top = [...doc.querySelectorAll('[aria-modal="true"]')].at(-1);
       return !top || top === dialog;
     };
