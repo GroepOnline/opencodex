@@ -44,4 +44,13 @@ describe("dependency security floors", () => {
       ),
     ).toBe(true);
   });
+
+  test("gui lockfile resolves vite outside the vulnerable range", () => {
+    expect(
+      atLeast(
+        lockedVersion(readFileSync("gui/bun.lock", "utf8"), "vite"),
+        "8.3.7",
+      ),
+    ).toBe(true);
+  });
 });
