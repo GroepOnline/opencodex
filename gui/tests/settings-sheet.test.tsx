@@ -313,4 +313,98 @@ describe("SettingsSheet real Base UI behavior", () => {
       expect(events.themes).toEqual([]);
     }
   });
+
+  test("contrast controls toggle data-contrast attribute and persist across reloads", async () => {
+    const { bootstrapContrast } = await import("../src/app/contrast");
+    await mount();
+    await until(() => dialog() !== null);
+
+    const group = dialog()!.querySelector(
+      '[role="group"][aria-label="Contrast"]',
+    )!;
+    const controls = [...group.querySelectorAll<HTMLButtonElement>("button")];
+    expect(controls.map((button) => button.textContent?.trim())).toEqual([
+      "System",
+      "Standard",
+      "High",
+    ]);
+    expect(
+      controls.map((button) => button.getAttribute("aria-pressed")),
+    ).toEqual(["true", "false", "false"]);
+    expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBeNull();
+
+    // Switch to High contrast
+    await act(async () => {
+      controls[2].click();
+    });
+    expect(
+      controls.map((button) => button.getAttribute("aria-pressed")),
+    ).toEqual(["false", "false", "true"]);
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+
+    // Simulate reload: clear attribute, bootstrap before first paint, remount
+    document.documentElement.removeAttribute("data-contrast");
+    bootstrapContrast("");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+
+    await act(async () => {
+      root!.unmount();
+    });
+    root = undefined;
+    await mount();
+    await until(() => dialog() !== null);
+    const reloadedControls = [
+      ...dialog()!
+        .querySelector('[role="group"][aria-label="Contrast"]')!
+        .querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    expect(
+      reloadedControls.map((button) => button.getAttribute("aria-pressed")),
+    ).toEqual(["false", "false", "true"]);
+
+    // Switch to Standard contrast
+    await act(async () => {
+      reloadedControls[1].click();
+    });
+    expect(document.documentElement.getAttribute("data-contrast")).toBe(
+      "standard",
+    );
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("standard");
+
+    // Switch back to System
+    await act(async () => {
+      reloadedControls[0].click();
+    });
+    expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBeNull();
+
+    // Query param bootstrap overrides and ignores invalid values
+    bootstrapContrast("?contrast=high");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+
+    bootstrapContrast("?contrast=system");
+    expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBeNull();
+
+    bootstrapContrast("?contrast=invalid");
+    expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+  });
+
+  test("contrast controls render Dutch labels when locale is nl", async () => {
+    testWindow.localStorage.setItem("ocx-lang", "nl");
+    await mount();
+    await until(() => dialog() !== null);
+    const group = dialog()!.querySelector(
+      '[role="group"][aria-label="Contrast"]',
+    )!;
+    const controls = [...group.querySelectorAll<HTMLButtonElement>("button")];
+    expect(controls.map((button) => button.textContent?.trim())).toEqual([
+      "Systeem",
+      "Standaard",
+      "Hoog",
+    ]);
+  });
 });

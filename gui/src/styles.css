@@ -263,6 +263,62 @@
   --glass-blur: none;
 }
 
+/* Opt-in high-contrast mode (WCAG 2.2 SC 1.4.3 AA, Technique G174) with OS
+   prefers-contrast: more support. Foreground and background tokens are paired
+   explicitly to avoid Failure F24, and Windows forced-colors: active is
+   respected without overriding system colors. */
+:root[data-contrast="high"] {
+  --bg: light-dark(#f7f6f5, #121111);
+  --rail: light-dark(#f2f1f0, #171615);
+  --surface: light-dark(#ffffff, #1b1a19);
+  --raised: light-dark(#efefef, #242322);
+  --text: light-dark(#191919, #f0eeeb);
+  --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
+  --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
+  --green: light-dark(#13652b, #3fb950);
+  --amber: light-dark(#8f4200, #d9a038);
+  --red: light-dark(#a81924, #ff7b72);
+  --accent-blue: var(--accent-blue-ink);
+}
+
+:root[data-style="strak"][data-contrast="high"] {
+  --bg: light-dark(#f4f6f9, #0f1013);
+  --rail: light-dark(#eef1f6, #141519);
+  --surface: light-dark(#ffffff, #16181c);
+  --raised: light-dark(#ebeef3, #1e2126);
+  --text: light-dark(#131417, #ecedf0);
+  --muted: light-dark(#4b5159, #a2a8b3);
+  --faint: light-dark(#5c636e, #8c939f);
+  --accent-blue: var(--accent-blue-ink);
+}
+
+@media (prefers-contrast: more) and (forced-colors: none) {
+  :root:not([data-contrast="standard"]) {
+    --bg: light-dark(#f7f6f5, #121111);
+    --rail: light-dark(#f2f1f0, #171615);
+    --surface: light-dark(#ffffff, #1b1a19);
+    --raised: light-dark(#efefef, #242322);
+    --text: light-dark(#191919, #f0eeeb);
+    --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
+    --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
+    --green: light-dark(#13652b, #3fb950);
+    --amber: light-dark(#8f4200, #d9a038);
+    --red: light-dark(#a81924, #ff7b72);
+    --accent-blue: var(--accent-blue-ink);
+  }
+
+  :root[data-style="strak"]:not([data-contrast="standard"]) {
+    --bg: light-dark(#f4f6f9, #0f1013);
+    --rail: light-dark(#eef1f6, #141519);
+    --surface: light-dark(#ffffff, #16181c);
+    --raised: light-dark(#ebeef3, #1e2126);
+    --text: light-dark(#131417, #ecedf0);
+    --muted: light-dark(#4b5159, #a2a8b3);
+    --faint: light-dark(#5c636e, #8c939f);
+    --accent-blue: var(--accent-blue-ink);
+  }
+}
+
 * {
   box-sizing: border-box;
 }

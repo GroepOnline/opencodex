@@ -1,5 +1,10 @@
 /* Application preferences; destructive actions remain in System. */
 import { useRef, useState, type RefObject } from "react";
+import {
+  applyContrast,
+  readStoredContrast,
+  type Contrast,
+} from "../app/contrast";
 import { IconGithub, IconMonitor, IconMoon, IconSun, IconX } from "../icons";
 import { useI18n, useT, LOCALES, type Locale, type TKey } from "../i18n/shared";
 import { Select } from "../ui";
@@ -23,6 +28,11 @@ const THEME_OPTIONS: { id: Theme; tkey: TKey; Icon: typeof IconSun }[] = [
 const SKIN_OPTIONS: { id: Skin; tkey: TKey }[] = [
   { id: "devin", tkey: "skin.devin" },
   { id: "strak", tkey: "skin.strak" },
+];
+const CONTRAST_OPTIONS: { id: Contrast; tkey: TKey }[] = [
+  { id: "system", tkey: "contrast.system" },
+  { id: "standard", tkey: "contrast.standard" },
+  { id: "high", tkey: "contrast.high" },
 ];
 
 function readStoredSkin(): Skin {
@@ -64,6 +74,7 @@ export default function SettingsSheet({
   const { locale, setLocale } = useI18n();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [skin, setSkin] = useState<Skin>(readStoredSkin);
+  const [contrast, setContrast] = useState<Contrast>(readStoredContrast);
 
   return (
     <Sheet
@@ -139,6 +150,32 @@ export default function SettingsSheet({
               }}
             >
               {SKIN_OPTIONS.map(({ id, tkey }) => (
+                <ToggleGroupItem key={id} value={id}>
+                  {t(tkey)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="sheet-section">
+            <div className="sheet-label">{t("settings.contrast")}</div>
+            <ToggleGroup
+              value={[contrast]}
+              variant="outline"
+              aria-label={t("settings.contrast")}
+              onValueChange={(values) => {
+                const next = values[0];
+                if (
+                  next === "system" ||
+                  next === "standard" ||
+                  next === "high"
+                ) {
+                  setContrast(next);
+                  applyContrast(next);
+                }
+              }}
+            >
+              {CONTRAST_OPTIONS.map(({ id, tkey }) => (
                 <ToggleGroupItem key={id} value={id}>
                   {t(tkey)}
                 </ToggleGroupItem>
