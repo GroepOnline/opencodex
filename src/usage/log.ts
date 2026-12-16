@@ -1161,6 +1161,7 @@ function readRecentEntriesFromFile(
       size,
       Math.max(64 * 1024, Math.ceil(limit) * 4 * 1024),
     );
+    let newestEntries: PersistedUsageEntry[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       const start = Math.max(0, size - windowBytes);
       const buf = Buffer.alloc(size - start);
@@ -1179,12 +1180,14 @@ function readRecentEntriesFromFile(
       // Parse ALL lines first, then take the last N valid entries. This way corrupt
       // or partial lines are filtered out during parsing and we always return the
       // most recent N valid rows (not N physical lines minus corrupt ones).
-      const entries = parseUsageLines(lines);
-      if (entries.length >= limit || start === 0 || windowBytes >= size)
-        return entries.slice(-limit);
+      newestEntries = parseUsageLines(lines).slice(-limit);
+      if (newestEntries.length >= limit || start === 0)
+        return newestEntries;
       windowBytes = Math.min(size, windowBytes * 4);
     }
-    return [];
+    // Keep valid rows found within the bounded read, then let older partitions
+    // fill any remaining slots.
+    return newestEntries;
   } catch {
     return [];
   } finally {

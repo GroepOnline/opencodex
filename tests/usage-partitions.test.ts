@@ -321,6 +321,30 @@ describe("daily-rotated usage log partitions", () => {
     }
   });
 
+  test("recent reads keep newer rows when a sparse tail exhausts the read budget", () => {
+    const older = Date.UTC(2026, 5, 10, 14);
+    const newer = Date.UTC(2026, 5, 11, 14);
+    mkdirSync(usageLogDir(), { recursive: true });
+    writeFileSync(
+      usagePartitionPath(usagePartitionDateKey(older)),
+      JSON.stringify(makeEntry("older", older)) + "\n",
+    );
+    writeFileSync(
+      usagePartitionPath(usagePartitionDateKey(newer)),
+      "invalid\n".repeat(50_000) +
+        [makeEntry("newer-a", newer), makeEntry("newer-b", newer + 1)]
+          .map((entry) => JSON.stringify(entry))
+          .join("\n") +
+        "\n",
+    );
+
+    expect(readRecentUsageEntries(3).map((entry) => entry.requestId)).toEqual([
+      "older",
+      "newer-a",
+      "newer-b",
+    ]);
+  });
+
   test("readRecentUsageEntries and readUsageEntriesSince scan accurately across partition boundaries and legacy file", () => {
     const base = Date.UTC(2026, 7, 1, 12, 0, 0);
     // Legacy entry
