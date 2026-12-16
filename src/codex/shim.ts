@@ -748,12 +748,8 @@ function writeShim(wrapperPath: string, realCodexPath: string): void {
       content = buildWindowsCodexShim(realCodexPath, bun, cli);
     } else {
       // Extensionless Git-Bash sh launcher: sh shim with forward-slash paths.
-      content = buildUnixCodexShim(
-        gitBashPath(realCodexPath),
-        gitBashPath(bun),
-        gitBashPath(cli),
-        gitBashPath(serviceApiTokenFilePath()),
-      );
+      // prettier-ignore
+      content = buildUnixCodexShim(gitBashPath(realCodexPath), gitBashPath(bun), gitBashPath(cli), gitBashPath(serviceApiTokenFilePath()));
     }
   } else {
     content = buildUnixCodexShim(realCodexPath, bun, cli);

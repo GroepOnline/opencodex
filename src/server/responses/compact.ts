@@ -445,12 +445,8 @@ export async function handleResponsesCompact(
     // req.signal makes a queued wait abortable: a client disconnect stops the
     // pacing wait and returns the cancellation response before any upstream send.
     if (usesCodexForwardPoolAuth(authCtx, route.provider)) {
-      await codexPaceBeforeSend(
-        config,
-        authCtx.accountId,
-        configuredCodexPoolSize(config),
-        req.signal,
-      );
+      // prettier-ignore
+      await codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), req.signal);
       if (req.signal.aborted) {
         return formatErrorResponse(
           499,

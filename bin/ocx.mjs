@@ -111,10 +111,8 @@ function repairCodexShimIfNeeded() {
 }
 
 function repairClaudeDesktopProtocolIfNeeded() {
-  if (
-    process.platform !== "linux" ||
-    !existsSync(join(configDir(), "claude-desktop-protocol.json"))
-  )
+  // prettier-ignore
+  if (process.platform !== "linux" || !existsSync(join(configDir(), "claude-desktop-protocol.json")))
     return;
   const launcher = fileURLToPath(import.meta.url);
   const result = spawnSync(
@@ -388,11 +386,8 @@ function runNpmSelfUpdate() {
         else process.env.OCX_BAKE_PORT = prevBake;
       }
     } else {
-      for (const line of foregroundRestartAdvice({
-        stoppedLocalProxy: hasRuntimeState,
-        port: bakePort,
-        proxyOnly,
-      })) {
+      // prettier-ignore
+      for (const line of foregroundRestartAdvice({ stoppedLocalProxy: hasRuntimeState, port: bakePort, proxyOnly })) {
         console.log(line);
       }
     }
@@ -483,11 +478,8 @@ if (updateHelpRequested) {
   process.exit(0);
 }
 
-if (
-  process.argv[2] === "update" &&
-  isNodeModulesInstall() &&
-  !isBunGlobalInstall()
-) {
+// prettier-ignore
+if (process.argv[2] === "update" && isNodeModulesInstall() && !isBunGlobalInstall()) {
   runNpmSelfUpdate();
 }
 
@@ -512,10 +504,8 @@ const bun = resolveBun();
 // this must stay a plain assignment and never be collapsed to a falsy check.
 // Disabling Bun's dotenv wholesale with --no-env-file is NOT an option: config
 // interpolation and provider settings legitimately read the project environment.
-const preBunAnthropicSlots = [
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_AUTH_TOKEN",
-].filter(
+// prettier-ignore
+const preBunAnthropicSlots = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"].filter(
   (name) => typeof process.env[name] === "string" && process.env[name] !== "",
 );
 const child = spawn(bun, [cliPath, ...process.argv.slice(2)], {
