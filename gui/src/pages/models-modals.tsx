@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useRef, type Dispatch, type SetStateAction } from "react";
 import { Notice, Select } from "../ui";
 import { Button } from "../components/primitives/button";
 import { Spinner } from "../components/primitives/spinner";
@@ -60,15 +60,14 @@ export function ModelsModals({
   onSaveCustom,
 }: ModelsModalsProps) {
   const t = useT();
+  const modelIdInputRef = useRef<HTMLInputElement>(null);
   return (
     <>
       {v2HelpOpen && (
         <Modal
           aria-label={t("models.v2Label")}
+          onDismiss={() => setV2HelpOpen(false)}
           onClick={() => setV2HelpOpen(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setV2HelpOpen(false);
-          }}
         >
           <ModalCard onClick={(e) => e.stopPropagation()}>
             <ModalHead
@@ -120,11 +119,12 @@ export function ModelsModals({
       {customModalOpen && (
         <Modal
           aria-label={t("models.customAdd")}
-          onClick={() => {
+          onDismiss={() => {
             if (!customSaving) setCustomModalOpen(false);
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !customSaving) setCustomModalOpen(false);
+          initialFocusRef={modelIdInputRef}
+          onClick={() => {
+            if (!customSaving) setCustomModalOpen(false);
           }}
         >
           <ModalCard onClick={(e) => e.stopPropagation()}>
@@ -159,12 +159,12 @@ export function ModelsModals({
               <label className="text-label models-field">
                 {t("models.customFieldModelId")}
                 <input
+                  ref={modelIdInputRef}
                   className="input"
                   value={customFormModelId}
                   onChange={(e) => setCustomFormModelId(e.target.value)}
                   disabled={customSaving}
                   placeholder={t("models.customFieldModelIdPlaceholder")}
-                  autoFocus
                 />
               </label>
 
@@ -250,13 +250,23 @@ export function ModelsModals({
                 </div>
               </div>
 
-              <fieldset className="models-field" style={{ border: 0, padding: 0, minWidth: 0 }}>
-                <legend className="text-label">{t("models.customFieldReasoningEfforts")}</legend>
-                <div className="text-label muted" style={{ fontSize: "0.85em", marginBottom: "0.5em" }}>
+              <fieldset
+                className="models-field"
+                style={{ border: 0, padding: 0, minWidth: 0 }}
+              >
+                <legend className="text-label">
+                  {t("models.customFieldReasoningEfforts")}
+                </legend>
+                <div
+                  className="text-label muted"
+                  style={{ fontSize: "0.85em", marginBottom: "0.5em" }}
+                >
                   {t("models.customFieldReasoningEffortsDesc")}
                 </div>
                 <div className="row models-field-row">
-                  {(["low", "medium", "high", "xhigh", "max", "ultra"] as const).map((effort) => (
+                  {(
+                    ["low", "medium", "high", "xhigh", "max", "ultra"] as const
+                  ).map((effort) => (
                     <label key={effort} className="row models-modality-option">
                       <input
                         type="checkbox"
