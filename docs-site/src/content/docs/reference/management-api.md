@@ -20,8 +20,12 @@ The response uses `Cache-Control: no-store` and never includes tokens or subject
 
 `PATCH /api/config` updates the non-secret runtime configuration with JSON
 merge-patch semantics. The dashboard JSON editor sends only the difference
-between the last GET response and the edited document, not the whole echoed
-payload.
+between the configuration snapshot used to open the editor and the edited
+document, not the whole echoed payload; a later background refresh therefore
+cannot turn an unseen concurrent provider addition into an unintended `null`
+deletion. Management routes that validate and write the shared runtime
+configuration are serialized in the server, so one writer cannot commit a
+stale whole-provider copy over another writer's accepted patch.
 
 Top-level mutable keys are `defaultProvider`, `codexAutoStart`, and
 `providers`. Inside `providers`, `null` deletes a provider; `null` on an
@@ -34,10 +38,11 @@ entry or subfield. Arrays are atomic merge-patch values and are replaced as a
 whole rather than merged element by element.
 
 Secret material and server-derived echo fields are rejected instead of being
-silently ignored. Use the dedicated provider, key-pool, budget, and Codex
-account-mode routes for those mutations. In particular, `codexAccountMode`
-keeps its dedicated side-effect path and is not accepted by the generic config
-patch route.
+silently ignored. The editor likewise rejects valid JSON whose top-level value
+is not an object instead of treating it as a successful empty patch. Use the
+dedicated provider, key-pool, budget, and Codex account-mode routes for those
+mutations. In particular, `codexAccountMode` keeps its dedicated side-effect
+path and is not accepted by the generic config patch route.
 
 ## Provider quotas
 

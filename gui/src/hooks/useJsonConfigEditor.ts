@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { buildConfigMergePatch } from "./json-config-patch";
 
+function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export interface Config {
   port: number;
   defaultProvider: string;
@@ -60,7 +64,13 @@ export function useJsonConfigEditor(deps: {
     setJsonSaving(true);
     try {
       const parsed = JSON.parse(draft);
-      const patch = buildConfigMergePatch(config, parsed);
+      if (!isPlainJsonObject(parsed))
+        throw new Error("top-level JSON value must be an object");
+      const baselineParsed = JSON.parse(jsonBaseline);
+      if (!isPlainJsonObject(baselineParsed)) {
+        throw new Error("JSON editor baseline must be an object");
+      }
+      const patch = buildConfigMergePatch(baselineParsed, parsed);
       const res = await fetch(`${apiBase}/api/config`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -89,8 +99,8 @@ export function useJsonConfigEditor(deps: {
     }
   }, [
     apiBase,
-    config,
     draft,
+    jsonBaseline,
     fetchConfig,
     fetchProviderQuotas,
     notify,

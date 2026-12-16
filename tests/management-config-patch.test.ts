@@ -88,6 +88,27 @@ async function patchConfig(
   return res;
 }
 
+async function patchProvider(
+  cfg: OcxConfig,
+  name: string,
+  body: unknown,
+  refreshCodexCatalog: () => Promise<void> = async () => undefined,
+): Promise<Response> {
+  const url = new URL(
+    `http://127.0.0.1:10100/api/providers?name=${encodeURIComponent(name)}`,
+  );
+  const req = new Request(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const res = await handleManagementAPI(req, url, cfg, {
+    refreshCodexCatalog,
+  });
+  if (!res) throw new Error("PATCH /api/providers was not handled");
+  return res;
+}
+
 describe("PATCH /api/config", () => {
   let resolvedSpy: ReturnType<
     typeof spyOn<typeof destinationPolicy, "providerDestinationResolvedError">
@@ -651,6 +672,46 @@ describe("PATCH /api/config", () => {
     expect(maxActiveValidations).toBe(1);
     expect(cfg.providers.primary?.defaultModel).toBe("model-a-v2");
     expect(cfg.providers.secondary?.defaultModel).toBe("model-b-v2");
+  });
+
+  test("serializes provider field patches with config patches", async () => {
+    const cfg = makeConfig();
+    saveConfig(cfg);
+    let releaseFirstValidation!: () => void;
+    const firstValidation = new Promise<void>((resolve) => {
+      releaseFirstValidation = resolve;
+    });
+    let first = true;
+    let enteredFirstValidation = false;
+    resolvedSpy.mockImplementation(async () => {
+      if (!first) return null;
+      first = false;
+      enteredFirstValidation = true;
+      await firstValidation;
+      return null;
+    });
+
+    const providerPatch = patchProvider(cfg, "primary", {
+      note: "provider-note",
+    });
+    for (let index = 0; index < 10 && !enteredFirstValidation; index += 1) {
+      await Promise.resolve();
+    }
+    expect(enteredFirstValidation).toBe(true);
+
+    const configPatch = patchConfig(cfg, {
+      providers: { primary: { defaultModel: "model-config-patch" } },
+    });
+    releaseFirstValidation();
+    const [providerRes, configRes] = await Promise.all([
+      providerPatch,
+      configPatch,
+    ]);
+
+    expect(providerRes.status).toBe(200);
+    expect(configRes.status).toBe(200);
+    expect(cfg.providers.primary?.note).toBe("provider-note");
+    expect(cfg.providers.primary?.defaultModel).toBe("model-config-patch");
   });
 
   test("releases cooldown disable ownership when disabled changes", async () => {

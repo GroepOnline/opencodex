@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "d5337cda46e59a5ce60e479d42fb0146a1c5e908",
-  "headSha": "6f0675e7eba09bf9427050a18f38ef434f50bc5c",
-  "treeSha": "0297f0a1768f929dd07f5bf4baf904d2d20fc88b",
+  "headSha": "cf40281e43fb2e06aae85a083e6562fbfe1b20f8",
+  "treeSha": "6ad7587d1e9b08717735c7374accd9317acf7d5a",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
       "status": "modified",
-      "sha256": "6a920c6a321baf1363121628fa456f70c06eb869bb1216d224b0b5a2c0beabd5",
-      "sizeBytes": 7417
+      "sha256": "783bbecdecc74f2aecf4c08ddd0062ff4269fe4006efa900a938e503d22d5023",
+      "sizeBytes": 7899
     },
     {
       "path": "gui/src/hooks/json-config-patch.ts",
@@ -21,14 +21,26 @@
     {
       "path": "gui/src/hooks/useJsonConfigEditor.ts",
       "status": "modified",
-      "sha256": "d9a620a70a846b8900a75293f53df4cf01fe6f391d220d4f01d0792fdc9a971c",
-      "sizeBytes": 4067
+      "sha256": "74cc38dd0c56954a90982c237138077e8dd6742ebb7130509972c48f6811783d",
+      "sizeBytes": 4525
     },
     {
       "path": "gui/tests/json-config-patch.test.ts",
       "status": "added",
       "sha256": "541d2c55df20f7c46aba3ef21deb667666fce2442b017b0ef482385671e5693e",
       "sizeBytes": 2396
+    },
+    {
+      "path": "gui/tests/use-json-config-editor.test.tsx",
+      "status": "added",
+      "sha256": "9c27d560068e931e7c65be2d1846e84a2d14f54010558e1e056f7259e658a97c",
+      "sizeBytes": 4839
+    },
+    {
+      "path": "src/server/management-api.ts",
+      "status": "modified",
+      "sha256": "ff2870720d231195474297e0f16bdb955978f1cc6afb8fd7f9e64a9e25f9df57",
+      "sizeBytes": 11022
     },
     {
       "path": "src/server/management/config-patch.ts",
@@ -43,10 +55,16 @@
       "sizeBytes": 18325
     },
     {
+      "path": "src/server/management/write-lock.ts",
+      "status": "added",
+      "sha256": "b2e2b5d362584a71e7c6bfe704771b0e2f5b44c5f903c19eed429dc0ae84f481",
+      "sizeBytes": 2341
+    },
+    {
       "path": "tests/management-config-patch.test.ts",
       "status": "added",
-      "sha256": "45890dc877cb12fb67bd83e784e680f7f2073d544a81c0aee71f71db9e290fb9",
-      "sizeBytes": 30466
+      "sha256": "e9a2cbed0440554d811702de3ca8bb13e42ce4d0542a8daeb8fbe68240ccf402",
+      "sizeBytes": 32344
     }
   ],
   "proofArtifacts": [

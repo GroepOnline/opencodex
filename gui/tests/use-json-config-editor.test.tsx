@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { act, useState } from "react";
+import type { Root } from "react-dom/client";
+import { Window } from "happy-dom";
+import {
+  useJsonConfigEditor,
+  type Config,
+} from "../src/hooks/useJsonConfigEditor";
+
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
+const originalFetch = globalThis.fetch;
+let previousGlobals: Record<(typeof globals)[number], unknown>;
+let testWindow: Window;
+
+beforeEach(() => {
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
+  testWindow = new Window({ url: "http://localhost/" });
+  Object.defineProperties(globalThis, {
+    document: { configurable: true, value: testWindow.document },
+    window: { configurable: true, value: testWindow },
+    navigator: { configurable: true, value: testWindow.navigator },
+    localStorage: { configurable: true, value: testWindow.localStorage },
+  });
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  testWindow.close();
+  for (const key of globals) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
+  }
+});
+
+function providerConfig(providers: Config["providers"]): Config {
+  return {
+    port: 10100,
+    defaultProvider: "primary",
+    providers,
+  };
+}
+
+async function renderHarness(initialConfig: Config) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const { createRoot } = await import("react-dom/client");
+  let root!: Root;
+  let editor!: ReturnType<typeof useJsonConfigEditor>;
+  let setConfig!: (config: Config) => void;
+
+  function Harness() {
+    const [config, setConfigState] = useState(initialConfig);
+    setConfig = setConfigState;
+    editor = useJsonConfigEditor({
+      apiBase: "http://localhost:10100",
+      config,
+      notify: mock(),
+      fetchConfig: async () => {},
+      fetchProviderQuotas: async () => {},
+      onSaved: () => {},
+      t: (key: string) => key,
+    });
+    return null;
+  }
+
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<Harness />);
+  });
+  return {
+    root,
+    getEditor: () => editor,
+    setConfig,
+  };
+}
+
+test("save diffs against the editor-open baseline rather than newer polled config", async () => {
+  const initial = providerConfig({
+    primary: {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+      defaultModel: "model-a",
+    },
+  });
+  const { root, getEditor, setConfig } = await renderHarness(initial);
+  try {
+    await act(async () => {
+      getEditor().openJsonEditor();
+    });
+
+    const withConcurrentAddition = providerConfig({
+      primary: initial.providers.primary,
+      secondary: {
+        adapter: "openai-chat",
+        baseUrl: "https://secondary.example.test/v1",
+      },
+    });
+    await act(async () => {
+      setConfig(withConcurrentAddition);
+    });
+
+    const edited = structuredClone(initial);
+    edited.providers.primary.note = "intentional edit";
+    await act(async () => {
+      getEditor().setDraft(JSON.stringify(edited, null, 2));
+    });
+
+    let requestBody = "";
+    globalThis.fetch = (async (_input, init) => {
+      requestBody = String(init?.body ?? "");
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await getEditor().saveConfig();
+    });
+
+    expect(saved).toBe(true);
+    expect(JSON.parse(requestBody)).toEqual({
+      providers: { primary: { note: "intentional edit" } },
+    });
+    expect(JSON.parse(requestBody).providers.secondary).toBeUndefined();
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
+
+test("save rejects a valid non-object JSON document instead of reporting success", async () => {
+  const initial = providerConfig({
+    primary: {
+      adapter: "openai-chat",
+      baseUrl: "https://api.example.test/v1",
+    },
+  });
+  const { root, getEditor } = await renderHarness(initial);
+  try {
+    await act(async () => {
+      getEditor().openJsonEditor();
+      getEditor().setDraft("[]");
+    });
+
+    let fetchCalled = false;
+    globalThis.fetch = (async () => {
+      fetchCalled = true;
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await getEditor().saveConfig();
+    });
+
+    expect(saved).toBe(false);
+    expect(fetchCalled).toBe(false);
+    expect(getEditor().jsonEditorOpen).toBe(true);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+  }
+});
