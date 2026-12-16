@@ -27,29 +27,9 @@ export function QuarantineTrashPanel({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const busyRef = useRef(false);
   const loadGenerationRef = useRef(0);
 
-  useEffect(() => {
-    busyRef.current = busy;
-  }, [busy]);
-
   const closeConfirm = useCallback(() => setConfirmEntry(null), []);
-
-  useEffect(() => {
-    if (!confirmEntry) return;
-    previousFocusRef.current = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    const onKey = (e: WindowEventMap["keydown"]) => {
-      if (e.key === "Escape" && !busyRef.current) closeConfirm();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      previousFocusRef.current?.focus();
-    };
-  }, [confirmEntry, closeConfirm]);
 
   const loadTrash = useCallback(
     async (signal?: AbortSignal) => {
@@ -243,6 +223,7 @@ export function QuarantineTrashPanel({
         <StorageConfirmDialog
           labelledBy="storage-trash-confirm-title"
           onDismiss={() => !busy && closeConfirm()}
+          initialFocusRef={cancelRef}
         >
           <h3 id="storage-trash-confirm-title">
             {t("storage.trash.confirmTitle")}
