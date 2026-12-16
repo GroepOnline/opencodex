@@ -950,6 +950,7 @@ export const en = {
   "usage.budgets.title": "Budgets & enforcement",
   "usage.budgets.loading": "Loading budget status…",
   "usage.budgets.loadError": "Could not load budget status.",
+  "usage.budgets.retry": "Retry",
   "usage.budgets.saveError": "Could not save budget settings.",
   "usage.budgets.saved": "Budget settings saved.",
   "usage.budgets.invalidLimits": "Limits must be positive numbers.",
@@ -960,11 +961,20 @@ export const en = {
   "usage.budgets.enforcementMode": "Enforcement mode",
   "usage.budgets.modeAlert": "Alert only",
   "usage.budgets.modeBlock": "Hard block",
+  "usage.budgets.modeBlockHelp":
+    "Hard block rejects proxy requests with HTTP 429 (budget_exceeded) when any limit is exceeded.",
+  "usage.budgets.blockConfirmLabel":
+    "I understand proxy traffic will be rejected with HTTP 429 immediately",
+  "usage.budgets.blockConfirmRequired":
+    "Confirm HTTP 429 traffic blocking before saving Hard block while a budget is exceeded.",
   "usage.budgets.statusExceeded": "Budget exceeded",
   "usage.budgets.alertActions": "Alert actions",
   "usage.budgets.actionLog": "Server log",
   "usage.budgets.actionPosthog": "PostHog",
   "usage.budgets.actionWebhook": "Webhook",
+  "usage.budgets.webhookActionWarning":
+    "Webhook alerts are off. Live alerts will not fire until Webhook is enabled.",
+  "usage.budgets.enableWebhookAction": "Enable webhook alerts",
   "usage.budgets.webhookUrl": "Webhook URL (HTTPS)",
   "usage.budgets.webhookSecret": "Webhook HMAC secret",
   "usage.budgets.secretSet": "configured",
@@ -978,6 +988,7 @@ export const en = {
   "usage.budgets.webhookDelivered": "Test webhook delivered.",
   "usage.budgets.webhookFailed": "Test webhook failed",
   "usage.budgets.deliveriesTitle": "Recent webhook deliveries",
+  "usage.budgets.deliveriesLoadError": "Could not load webhook deliveries.",
   "usage.budgets.deliveriesEmpty": "No webhook deliveries recorded yet.",
   "usage.budgets.deliveryDelivered": "Delivered",
   "usage.budgets.deliveryFailed": "Failed",
