@@ -28,7 +28,12 @@ afterEach(() => {
   if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
 });
 
-function seedAccount(id: string, email: string, chatgptAccountId: string, plan?: string): OcxConfig {
+function seedAccount(
+  id: string,
+  email: string,
+  chatgptAccountId: string,
+  plan?: string,
+): OcxConfig {
   const config: OcxConfig = {
     port: 10100,
     providers: {},
@@ -47,25 +52,49 @@ function seedAccount(id: string, email: string, chatgptAccountId: string, plan?:
 
 describe("codex auth account collision", () => {
   test("allows different team members that share a ChatGPT account id", async () => {
-    seedAccount("team-member-a", "member-a@example.test", "shared-team-account");
+    seedAccount(
+      "team-member-a",
+      "member-a@example.test",
+      "shared-team-account",
+    );
 
-    expect(checkAccountIdCollision("shared-team-account", "member-b@example.test")).toEqual({
+    expect(
+      checkAccountIdCollision("shared-team-account", "member-b@example.test"),
+    ).toEqual({
       collision: false,
     });
   });
 
   test("allows the same email and account id because personal and business subscriptions can coexist", async () => {
-    seedAccount("team-member-a", "member-a@example.test", "shared-team-account");
+    seedAccount(
+      "team-member-a",
+      "member-a@example.test",
+      "shared-team-account",
+      "personal",
+    );
 
-    expect(checkAccountIdCollision("shared-team-account", "MEMBER-A@example.test", "business")).toEqual({
+    expect(
+      checkAccountIdCollision(
+        "shared-team-account",
+        "MEMBER-A@example.test",
+        "business",
+      ),
+    ).toEqual({
       collision: false,
     });
   });
 
   test("rejects the same personal account within the personal bucket", async () => {
-    seedAccount("team-member-a", "member-a@example.test", "shared-team-account");
+    seedAccount(
+      "team-member-a",
+      "member-a@example.test",
+      "shared-team-account",
+    );
 
-    const result = checkAccountIdCollision("shared-team-account", "MEMBER-A@example.test");
+    const result = checkAccountIdCollision(
+      "shared-team-account",
+      "MEMBER-A@example.test",
+    );
     expect(result.collision).toBe(true);
     if (result.collision) {
       expect(result.reason).toContain("Account is already in the pool");
@@ -73,22 +102,61 @@ describe("codex auth account collision", () => {
   });
 
   test("rejects the same workspace account within the workspace bucket", async () => {
-    seedAccount("workspace-a", "member-a@example.test", "shared-team-account", "team");
+    seedAccount(
+      "workspace-a",
+      "member-a@example.test",
+      "shared-team-account",
+      "team",
+    );
 
-    const result = checkAccountIdCollision("shared-team-account", "MEMBER-A@example.test", "business");
+    const result = checkAccountIdCollision(
+      "shared-team-account",
+      "MEMBER-A@example.test",
+      "business",
+    );
     expect(result.collision).toBe(true);
     if (result.collision) {
       expect(result.reason).toContain("Account is already in the pool");
     }
   });
 
+  test("rejects matching account ids when either plan bucket is unknown", () => {
+    seedAccount(
+      "workspace-a",
+      "member-a@example.test",
+      "shared-team-account",
+      "team",
+    );
+
+    const missingCandidatePlan = checkAccountIdCollision(
+      "shared-team-account",
+      "member-a@example.test",
+    );
+    expect(missingCandidatePlan.collision).toBe(true);
+
+    seedAccount(
+      "unknown-plan",
+      "member-b@example.test",
+      "shared-unknown-account",
+    );
+    const missingStoredPlan = checkAccountIdCollision(
+      "shared-unknown-account",
+      "member-b@example.test",
+      "business",
+    );
+    expect(missingStoredPlan.collision).toBe(true);
+  });
+
   test("allows pool registration matching the main Codex login account id", async () => {
-    writeFileSync(join(TEST_CODEX_HOME, "auth.json"), JSON.stringify({
-      tokens: {
-        access_token: "not-a-jwt",
-        account_id: "main-chatgpt-account",
-      },
-    }));
+    writeFileSync(
+      join(TEST_CODEX_HOME, "auth.json"),
+      JSON.stringify({
+        tokens: {
+          access_token: "not-a-jwt",
+          account_id: "main-chatgpt-account",
+        },
+      }),
+    );
     saveConfig({
       port: 10100,
       providers: {},
@@ -96,24 +164,33 @@ describe("codex auth account collision", () => {
       codexAccounts: [],
     } as OcxConfig);
 
-    const result = checkAccountIdCollision("main-chatgpt-account", "main@example.test", "business");
+    const result = checkAccountIdCollision(
+      "main-chatgpt-account",
+      "main@example.test",
+      "business",
+    );
     expect(result).toEqual({ collision: false });
   });
 
   test("excludeAccountId skips self so reauth of the same pool row is not a collision", () => {
     seedAccount("pool-reauth", "member-a@example.test", "chatgpt-reauth-acct");
 
-    const withoutExclude = checkAccountIdCollision("chatgpt-reauth-acct", "member-a@example.test");
+    const withoutExclude = checkAccountIdCollision(
+      "chatgpt-reauth-acct",
+      "member-a@example.test",
+    );
     expect(withoutExclude.collision).toBe(true);
     if (withoutExclude.collision) {
       expect(withoutExclude.reason).toContain("Account is already in the pool");
     }
 
-    expect(checkAccountIdCollision(
-      "chatgpt-reauth-acct",
-      "member-a@example.test",
-      undefined,
-      "pool-reauth",
-    )).toEqual({ collision: false });
+    expect(
+      checkAccountIdCollision(
+        "chatgpt-reauth-acct",
+        "member-a@example.test",
+        undefined,
+        "pool-reauth",
+      ),
+    ).toEqual({ collision: false });
   });
 });
