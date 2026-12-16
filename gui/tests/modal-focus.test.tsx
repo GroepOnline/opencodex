@@ -399,7 +399,6 @@ test("ModelsModals custom model dialog preserves controlled Select popup focus w
   const popup = document.getElementById(popupId!);
   expect(popup).not.toBeNull();
   const option = popup!.querySelector<HTMLElement>('[role="option"]')!;
-  option.tabIndex = 0;
   option.focus();
   // Modal focusin containment must allow focus inside the controlled Select popup
   expect(popup!.contains(document.activeElement)).toBe(true);
