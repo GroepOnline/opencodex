@@ -17,7 +17,7 @@ import {
   clearRequestLogsForTests,
   getRequestLogEntries,
 } from "../src/server/request-log";
-import { flushUsageLog, usageLogPath } from "../src/usage/log";
+import { flushUsageLog, listUsageLogFiles } from "../src/usage/log";
 import type { OcxConfig } from "../src/types";
 import {
   installIsolatedCodexHome,
@@ -144,9 +144,10 @@ test("identical non-streaming request hits the cache on the second call", async 
     expect(apiLogs.at(-1)?.clientUserAgent).toBe("mystery-cli/9.9");
     expect(JSON.stringify(apiLogs)).not.toContain("fixture-secret-never-log");
     flushUsageLog();
-    expect(readFileSync(usageLogPath(), "utf8")).not.toContain(
-      "fixture-secret-never-log",
-    );
+    const persistedRaw = listUsageLogFiles()
+      .map((file) => readFileSync(file.path, "utf8"))
+      .join("\n");
+    expect(persistedRaw).not.toContain("fixture-secret-never-log");
     const replayed = (await second.json()) as {
       object: string;
       choices: Array<{ message: { content: string } }>;

@@ -14,7 +14,7 @@ import {
   readUsageEntries,
   resetUsageReadCacheForTests,
   subscribeUsageAppends,
-  usageLogPath,
+  usagePartitionPath,
   usageLogWriterStatsForTests,
   type PersistedUsageEntry,
   type UsageAppendObservation,
@@ -62,12 +62,12 @@ describe("buffered usage.jsonl writer", () => {
     );
 
     appendUsageEntry(entry("buffered-1"));
-    expect(existsSync(usageLogPath())).toBe(false);
+    expect(existsSync(usagePartitionPath(1))).toBe(false);
     expect(seen).toHaveLength(0);
 
     flushUsageLog();
     expect(
-      readFileSync(usageLogPath(), "utf8").trim().split("\n"),
+      readFileSync(usagePartitionPath(1), "utf8").trim().split("\n"),
     ).toHaveLength(1);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ status: 200, durationMs: 1 });
@@ -85,7 +85,7 @@ describe("buffered usage.jsonl writer", () => {
       appendUsageEntry(entry(`bulk-${index}`));
     expect(usageLogWriterStatsForTests().bufferedRows).toBe(0);
     expect(
-      readFileSync(usageLogPath(), "utf8").trim().split("\n"),
+      readFileSync(usagePartitionPath(1), "utf8").trim().split("\n"),
     ).toHaveLength(64);
   });
 
@@ -95,7 +95,7 @@ describe("buffered usage.jsonl writer", () => {
       subscribeUsageAppends((observation) => seen.push(observation)),
     );
     // Occupy the log path with a directory so the batched write fails (EISDIR).
-    mkdirSync(usageLogPath(), { recursive: true });
+    mkdirSync(usagePartitionPath(1), { recursive: true });
     const droppedBefore = usageLogWriterStatsForTests().droppedRows;
 
     expect(() => appendUsageEntry(entry("dropped-1"))).not.toThrow();
@@ -107,7 +107,7 @@ describe("buffered usage.jsonl writer", () => {
     expect(usageLogWriterStatsForTests().bufferedRows).toBe(0);
 
     // Recovery: the next append writes normally and notifies exactly once.
-    rmSync(usageLogPath(), { recursive: true, force: true });
+    rmSync(usagePartitionPath(1), { recursive: true, force: true });
     appendUsageEntry(entry("recovered-1"));
     flushUsageLog();
     expect(seen).toHaveLength(1);

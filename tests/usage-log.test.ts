@@ -20,6 +20,7 @@ import {
   resetUsageReadCacheForTests,
   usageForFinalLog,
   usageLogPath,
+  usagePartitionPath,
   usageStatusForFinalLog,
   usageTotalTokens,
   usageReadCacheStatsForTests,
@@ -68,7 +69,9 @@ describe("usage log", () => {
       clientUserAgent: `unknown-cli/2.4.6 Bearer ${secret}`,
     });
     flushUsageLog();
-    expect(readFileSync(usageLogPath(), "utf8")).not.toContain(secret);
+    expect(
+      readFileSync(usagePartitionPath(row.timestamp), "utf8"),
+    ).not.toContain(secret);
     expect(readUsageEntries()[0]?.clientUserAgent).toBe("unknown-cli/2.4.6");
 
     // Records written by an older version must not leak through the usage APIs.
@@ -124,7 +127,9 @@ describe("usage log", () => {
       `${Array.from({ length: 2_100 }, (_, index) => persistedLine(`old-${index}`)).join("\n")}\n`,
     );
     const oldRead = readUsageSnapshotForManagement();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    while (usageReadCacheStatsForTests().parsedLines === 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
+    }
     writeFileSync(usageLogPath(), `${persistedLine("replacement")}\n`);
     const newRead = readUsageSnapshotForManagement();
     const [oldSnapshot, newSnapshot] = await Promise.all([oldRead, newRead]);
@@ -243,9 +248,11 @@ describe("usage log", () => {
       adapter: "openai-responses",
       promptCache: { ...core, ttl: "30m" },
     };
-    expect(JSON.parse(readFileSync(usageLogPath(), "utf8"))).toEqual(expected);
+    expect(
+      JSON.parse(readFileSync(usagePartitionPath(entry.timestamp), "utf8")),
+    ).toEqual(expected);
     expect(readUsageEntries()).toEqual([expected]);
-
+    rmSync(usagePartitionPath(entry.timestamp), { force: true });
     writeFileSync(usageLogPath(), JSON.stringify(entry) + "\n");
     resetUsageReadCacheForTests();
     expect(readUsageEntries()).toEqual([expected]);
@@ -403,7 +410,7 @@ describe("usage log", () => {
     } as unknown as Parameters<typeof appendUsageEntry>[0]);
     flushUsageLog();
 
-    const raw = readFileSync(usageLogPath(), "utf-8");
+    const raw = readFileSync(usagePartitionPath(1), "utf-8");
     for (const forbidden of [
       "attempt-token",
       "attempt body secret",
@@ -668,8 +675,9 @@ describe("usage log", () => {
     });
 
     flushUsageLog();
-    expect(existsSync(usageLogPath())).toBe(true);
-    const raw = readFileSync(usageLogPath(), "utf-8");
+    const partPath = usagePartitionPath(1);
+    expect(existsSync(partPath)).toBe(true);
+    const raw = readFileSync(partPath, "utf-8");
     expect(raw).toContain('"requestId":"ocx-1"');
     expect(raw).not.toContain("prompt");
     expect(raw).not.toContain("authorization");
@@ -691,7 +699,7 @@ describe("usage log", () => {
       },
     ]);
     if (process.platform !== "win32") {
-      expect((statSync(usageLogPath()).mode & 0o777).toString(8)).toBe("600");
+      expect((statSync(partPath).mode & 0o777).toString(8)).toBe("600");
     }
   });
 
@@ -721,7 +729,7 @@ describe("usage log", () => {
     } as unknown as Parameters<typeof appendUsageEntry>[0]);
     flushUsageLog();
 
-    const raw = readFileSync(usageLogPath(), "utf-8");
+    const raw = readFileSync(usagePartitionPath(2), "utf-8");
     for (const leaked of [
       "secret prompt text",
       "secret message",

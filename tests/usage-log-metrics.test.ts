@@ -12,7 +12,7 @@ import {
   flushUsageLog,
   subscribeUsageAppends,
   usageLogWriterStatsForTests,
-  usageLogPath,
+  usagePartitionPath,
   type PersistedUsageEntry,
   type UsageAppendObservation,
 } from "../src/usage/log";
@@ -113,7 +113,7 @@ describe("usage append observers", () => {
     ]);
     // Both rows are on disk; only the post-registration one was observed.
     expect(
-      readFileSync(usageLogPath(), "utf8").trim().split("\n"),
+      readFileSync(usagePartitionPath(100), "utf8").trim().split("\n"),
     ).toHaveLength(2);
   });
 
@@ -184,7 +184,7 @@ describe("usage append observers", () => {
     // The buffered writer is error-tolerant by contract: append never throws,
     // the failed batch is dropped without emitting an observation, and the
     // failure is visible through the writer stats.
-    mkdirSync(usageLogPath(), { recursive: true });
+    mkdirSync(usagePartitionPath(100), { recursive: true });
     const droppedBefore = usageLogWriterStatsForTests().droppedRows;
     expect(() => appendUsageEntry(usageEntry())).not.toThrow();
     expect(() => flushUsageLog()).not.toThrow();
@@ -217,7 +217,9 @@ describe("usage append observers", () => {
     expect(firstSeen[0]!.usage).toEqual(secondSeen[0]!.usage);
     expect(firstSeen[0]!.usage).not.toBe(secondSeen[0]!.usage);
     // The row itself was still appended despite the throwing observer.
-    expect(readFileSync(usageLogPath(), "utf8")).toContain("secret-request-id");
+    expect(readFileSync(usagePartitionPath(100), "utf8")).toContain(
+      "secret-request-id",
+    );
   });
 
   test("unsubscribe is idempotent and the registration cap is enforced", () => {

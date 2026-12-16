@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { flushUsageLog } from "../src/usage/log";
+import { flushUsageLog, listUsageLogFiles } from "../src/usage/log";
 
 type Capture = {
   url: string;
@@ -766,13 +766,11 @@ describe("OpenAI provider-option integration spine", () => {
         ),
       ).toBe(true);
       flushUsageLog();
-      const usageLines = existsSync(join(opencodexHome, "usage.jsonl"))
-        ? readFileSync(join(opencodexHome, "usage.jsonl"), "utf8")
-            .trim()
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => JSON.parse(line) as Record<string, unknown>)
-        : [];
+      const usageLines = listUsageLogFiles(opencodexHome)
+        .flatMap((file) =>
+          readFileSync(file.path, "utf8").trim().split("\n").filter(Boolean),
+        )
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
       for (const expected of [
         {
           provider: "openai-p123abc",

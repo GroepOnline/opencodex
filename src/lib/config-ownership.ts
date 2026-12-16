@@ -67,15 +67,19 @@ const INITIAL_OWNED_PATHS = [
   "tray-heartbeat.json",
   "tray-state.json",
   "update-job.json",
+  "usage",
   "usage-debug.jsonl",
   "usage.jsonl",
   "version.json",
   "winsw",
 ] as const;
-const ownershipCache = new Map<string, {
-  owner: ConfigOwner;
-  manifest: ConfigUninstallManifest;
-} | null>();
+const ownershipCache = new Map<
+  string,
+  {
+    owner: ConfigOwner;
+    manifest: ConfigUninstallManifest;
+  } | null
+>();
 
 function ownershipCacheKey(configDir: string): string {
   const key = resolve(configDir);
@@ -93,25 +97,32 @@ function readBoundedJson(path: string): unknown {
   if (!metadata.isFile() || metadata.isSymbolicLink()) {
     throw new Error("ownership metadata is not a regular file");
   }
-  if (metadata.size > METADATA_MAX_BYTES) throw new Error("ownership metadata is too large");
+  if (metadata.size > METADATA_MAX_BYTES)
+    throw new Error("ownership metadata is too large");
   return JSON.parse(readFileSync(path, "utf8")) as unknown;
 }
 
 function isOwner(value: unknown): value is ConfigOwner {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const owner = value as Record<string, unknown>;
-  return owner.version === 1
-    && typeof owner.ownerId === "string"
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(owner.ownerId)
-    && typeof owner.root === "string";
+  return (
+    owner.version === 1 &&
+    typeof owner.ownerId === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      owner.ownerId,
+    ) &&
+    typeof owner.root === "string"
+  );
 }
 
 function isManifest(value: unknown): value is ConfigUninstallManifest {
   if (!isOwner(value)) return false;
   const paths = (value as Record<string, unknown>).paths;
-  return Array.isArray(paths)
-    && paths.length <= MANIFEST_MAX_PATHS
-    && paths.every(path => typeof path === "string");
+  return (
+    Array.isArray(paths) &&
+    paths.length <= MANIFEST_MAX_PATHS &&
+    paths.every((path) => typeof path === "string")
+  );
 }
 
 function canonicalRoot(configDir: string): string {
@@ -120,32 +131,42 @@ function canonicalRoot(configDir: string): string {
 
 function isWithinRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
-  return rel === "" || (
-    rel !== ".."
-    && !rel.startsWith(`..${sep}`)
-    && !isAbsolute(rel)
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
   );
 }
 
-function manifestRelativePath(configDir: string, candidatePath: string): string | null {
+function manifestRelativePath(
+  configDir: string,
+  candidatePath: string,
+): string | null {
   const root = resolve(configDir);
   const candidate = resolve(candidatePath);
   const rel = relative(root, candidate);
-  if (
-    !rel
-    || rel === ".."
-    || rel.startsWith(`..${sep}`)
-    || isAbsolute(rel)
-  ) return null;
+  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+    return null;
   const normalized = rel.split(sep).join("/");
-  if (normalized.split("/").some(part => !part || part === "." || part === ".." || part.includes("\\"))) {
+  if (
+    normalized
+      .split("/")
+      .some(
+        (part) => !part || part === "." || part === ".." || part.includes("\\"),
+      )
+  ) {
     return null;
   }
-  if (normalized === CONFIG_OWNER_FILE || normalized === CONFIG_UNINSTALL_MANIFEST) return null;
+  if (
+    normalized === CONFIG_OWNER_FILE ||
+    normalized === CONFIG_UNINSTALL_MANIFEST
+  )
+    return null;
   return normalized;
 }
 
-function loadOwnership(configDir: string): { owner: ConfigOwner; manifest: ConfigUninstallManifest } | null {
+function loadOwnership(
+  configDir: string,
+): { owner: ConfigOwner; manifest: ConfigUninstallManifest } | null {
   const ownerPath = join(configDir, CONFIG_OWNER_FILE);
   const manifestPath = join(configDir, CONFIG_UNINSTALL_MANIFEST);
   if (!existsSync(ownerPath) || !existsSync(manifestPath)) return null;
@@ -154,53 +175,86 @@ function loadOwnership(configDir: string): { owner: ConfigOwner; manifest: Confi
     const manifest = readBoundedJson(manifestPath);
     const root = canonicalRoot(configDir);
     if (
-      !isOwner(owner)
-      || !isManifest(manifest)
-      || owner.ownerId !== manifest.ownerId
-      || !samePath(owner.root, root)
-      || !samePath(manifest.root, root)
-    ) return null;
+      !isOwner(owner) ||
+      !isManifest(manifest) ||
+      owner.ownerId !== manifest.ownerId ||
+      !samePath(owner.root, root) ||
+      !samePath(manifest.root, root)
+    )
+      return null;
     return { owner, manifest };
   } catch {
     return null;
   }
 }
 
-function createOwnership(configDir: string): { owner: ConfigOwner; manifest: ConfigUninstallManifest } | null {
+function createOwnership(
+  configDir: string,
+): { owner: ConfigOwner; manifest: ConfigUninstallManifest } | null {
   const rootStat = lstatSync(configDir);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink() || readdirSync(configDir).length !== 0) return null;
+  if (
+    !rootStat.isDirectory() ||
+    rootStat.isSymbolicLink() ||
+    readdirSync(configDir).length !== 0
+  )
+    return null;
   const owner: ConfigOwner = {
     version: 1,
     ownerId: randomUUID(),
     root: canonicalRoot(configDir),
   };
-  const manifest: ConfigUninstallManifest = { ...owner, paths: [...INITIAL_OWNED_PATHS] };
-  writeFileSync(join(configDir, CONFIG_OWNER_FILE), `${JSON.stringify(owner, null, 2)}\n`, {
-    encoding: "utf8",
-    flag: "wx",
-    mode: 0o600,
-  });
-  try {
-    writeFileSync(join(configDir, CONFIG_UNINSTALL_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, {
+  const manifest: ConfigUninstallManifest = {
+    ...owner,
+    paths: [...INITIAL_OWNED_PATHS],
+  };
+  writeFileSync(
+    join(configDir, CONFIG_OWNER_FILE),
+    `${JSON.stringify(owner, null, 2)}\n`,
+    {
       encoding: "utf8",
       flag: "wx",
       mode: 0o600,
-    });
+    },
+  );
+  try {
+    writeFileSync(
+      join(configDir, CONFIG_UNINSTALL_MANIFEST),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      {
+        encoding: "utf8",
+        flag: "wx",
+        mode: 0o600,
+      },
+    );
   } catch (error) {
-    try { unlinkSync(join(configDir, CONFIG_OWNER_FILE)); } catch { /* incomplete metadata fails closed */ }
+    try {
+      unlinkSync(join(configDir, CONFIG_OWNER_FILE));
+    } catch {
+      /* incomplete metadata fails closed */
+    }
     throw error;
   }
   return { owner, manifest };
 }
 
-function writeManifest(configDir: string, manifest: ConfigUninstallManifest): void {
+function writeManifest(
+  configDir: string,
+  manifest: ConfigUninstallManifest,
+): void {
   const path = join(configDir, CONFIG_UNINSTALL_MANIFEST);
   const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(temp, `${JSON.stringify(manifest, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   try {
     renameSync(temp, path);
   } catch (error) {
-    try { unlinkSync(temp); } catch { /* best effort */ }
+    try {
+      unlinkSync(temp);
+    } catch {
+      /* best effort */
+    }
     throw error;
   }
 }
@@ -218,7 +272,9 @@ function removeOwnedEntry(root: string, path: string): void {
 
   const realDirectory = realpathSync.native(path);
   if (!isWithinRoot(root, realDirectory)) {
-    throw new Error(`owned directory resolves outside the config root: ${path}`);
+    throw new Error(
+      `owned directory resolves outside the config root: ${path}`,
+    );
   }
   for (const name of readdirSync(path)) {
     removeOwnedEntry(root, join(path, name));
@@ -226,7 +282,10 @@ function removeOwnedEntry(root: string, path: string): void {
   rmdirSync(path);
 }
 
-export function recordOwnedConfigPath(configDir: string, candidatePath: string): boolean {
+export function recordOwnedConfigPath(
+  configDir: string,
+  candidatePath: string,
+): boolean {
   const rel = manifestRelativePath(configDir, candidatePath);
   if (!rel) return false;
   const cacheKey = ownershipCacheKey(configDir);
@@ -271,7 +330,10 @@ export function removeOwnedConfigState(configDir: string): ConfigRemovalResult {
   }
 
   for (const rel of ownership.manifest.paths) {
-    const path = manifestRelativePath(configDir, join(configDir, ...rel.split("/")));
+    const path = manifestRelativePath(
+      configDir,
+      join(configDir, ...rel.split("/")),
+    );
     if (path !== rel) {
       return {
         status: "refused",
@@ -303,10 +365,14 @@ export function removeOwnedConfigState(configDir: string): ConfigRemovalResult {
     return {
       status: "partial",
       reason: `could not remove ownership metadata: ${error instanceof Error ? error.message : String(error)}`,
-      residualPaths: readdirSync(configDir).map(name => join(configDir, name)),
+      residualPaths: readdirSync(configDir).map((name) =>
+        join(configDir, name),
+      ),
     };
   }
-  const residualPaths = readdirSync(configDir).map(name => join(configDir, name));
+  const residualPaths = readdirSync(configDir).map((name) =>
+    join(configDir, name),
+  );
   if (residualPaths.length > 0) {
     return {
       status: "partial",

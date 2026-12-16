@@ -10,8 +10,8 @@ import {
 import { addRequestLog } from "../src/server/request-log";
 import {
   flushUsageLog,
+  listUsageLogFiles,
   subscribeUsageAppends,
-  usageLogPath,
 } from "../src/usage/log";
 
 let testDir = "";
@@ -34,7 +34,10 @@ afterEach(() => {
 
 function lastPersistedLine(): Record<string, unknown> {
   flushUsageLog();
-  const lines = readFileSync(usageLogPath(), "utf-8").trim().split("\n");
+  const files = listUsageLogFiles();
+  const lines = files
+    .flatMap((file) => readFileSync(file.path, "utf-8").trim().split("\n"))
+    .filter(Boolean);
   return JSON.parse(lines.at(-1)!) as Record<string, unknown>;
 }
 

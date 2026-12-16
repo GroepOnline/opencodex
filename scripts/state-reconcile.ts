@@ -21,6 +21,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -28,8 +29,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { validateConfigCandidate } from "../src/config";
+import { parseUsagePartitionDateKey } from "../src/usage/log";
 
 export const STATE_RECONCILE_SCHEMA_VERSION = 1;
 export const BACKUP_MANIFEST_NAME = "reconcile-backup.manifest.json";
@@ -208,8 +210,43 @@ function sha256Bytes(bytes: Uint8Array | string): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+function listUsagePartitionRelativePaths(dir: string): string[] {
+  const usageDir = join(dir, "usage");
+  if (!existsSync(usageDir) || !statSync(usageDir).isDirectory()) return [];
+  return readdirSync(usageDir)
+    .filter((name) => parseUsagePartitionDateKey(name) !== null)
+    .sort()
+    .map((name) => `usage/${name}`);
+}
+
+function readAllUsageText(dir: string): string {
+  const parts: string[] = [];
+  const legacyPath = join(dir, "usage.jsonl");
+  if (existsSync(legacyPath) && statSync(legacyPath).isFile()) {
+    parts.push(readFileSync(legacyPath, "utf8"));
+  }
+  for (const rel of listUsagePartitionRelativePaths(dir)) {
+    const filePath = join(dir, ...rel.split("/"));
+    if (existsSync(filePath) && statSync(filePath).isFile()) {
+      parts.push(readFileSync(filePath, "utf8"));
+    }
+  }
+  return parts.join("\n");
+}
+
+function copyRelativeStateFile(
+  fromDir: string,
+  toDir: string,
+  rel: string,
+): void {
+  const src = join(fromDir, ...rel.split("/"));
+  const dst = join(toDir, ...rel.split("/"));
+  mkdirSync(dirname(dst), { recursive: true, mode: 0o700 });
+  copyFileSync(src, dst);
+}
+
 export function fingerprintFile(dir: string, name: string): FileFingerprint {
-  const path = join(dir, name);
+  const path = join(dir, ...name.split("/"));
   if (!existsSync(path) || !statSync(path).isFile()) {
     return { name, present: false, size: null, sha256: null };
   }
@@ -322,11 +359,9 @@ function inventoryUsage(dir: string): {
   requestIds: string[];
   providers: string[];
 } {
-  const path = join(dir, "usage.jsonl");
-  if (!existsSync(path)) return { lines: 0, requestIds: [], providers: [] };
-  const rows = readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .filter((line) => line.trim());
+  const text = readAllUsageText(dir);
+  if (!text.trim()) return { lines: 0, requestIds: [], providers: [] };
+  const rows = text.split(/\r?\n/).filter((line) => line.trim());
   const requestIds: string[] = [];
   const providers = new Set<string>();
   for (const line of rows) {
@@ -381,7 +416,9 @@ export function inventoryStore(dir: string, label: string): StoreInventory {
   return {
     label,
     path: dir,
-    files: STATE_FILES.map((name) => fingerprintFile(dir, name)),
+    files: [...STATE_FILES, ...listUsagePartitionRelativePaths(dir)].map(
+      (name) => fingerprintFile(dir, name),
+    ),
     schemaVersion:
       typeof config?.schemaVersion === "number"
         ? config.schemaVersion
@@ -539,10 +576,13 @@ export function createBackup(
   backupDir: string,
 ): BackupManifest {
   mkdirSync(backupDir, { recursive: true, mode: 0o700 });
-  const files = STATE_FILES.map((name) => {
-    const source = join(currentDir, name);
+  const targetNames = [
+    ...STATE_FILES,
+    ...listUsagePartitionRelativePaths(currentDir),
+  ];
+  const files = targetNames.map((name) => {
     const fingerprint = fingerprintFile(currentDir, name);
-    if (fingerprint.present) copyFileSync(source, join(backupDir, name));
+    if (fingerprint.present) copyRelativeStateFile(currentDir, backupDir, name);
     return fingerprintFile(backupDir, name);
   });
   const manifest: BackupManifest = {
@@ -905,9 +945,7 @@ export function materializeStaging(
   let auth = existsSync(join(currentDir, "auth.json"))
     ? normalizeAuthStore(readJsonValue(join(currentDir, "auth.json")))
     : {};
-  let usage = existsSync(join(currentDir, "usage.jsonl"))
-    ? readFileSync(join(currentDir, "usage.jsonl"), "utf8")
-    : "";
+  let usage = readAllUsageText(currentDir);
 
   for (const legacyDir of legacyDirs) {
     if (existsSync(join(legacyDir, "config.json"))) {
@@ -924,11 +962,9 @@ export function materializeStaging(
         prefer,
       );
     }
-    if (existsSync(join(legacyDir, "usage.jsonl"))) {
-      usage = mergeUsage(
-        usage,
-        readFileSync(join(legacyDir, "usage.jsonl"), "utf8"),
-      );
+    const legacyUsage = readAllUsageText(legacyDir);
+    if (legacyUsage.trim()) {
+      usage = mergeUsage(usage, legacyUsage);
     }
   }
 
@@ -983,9 +1019,13 @@ export function promoteStaging(
   const rollbackDir = join(backupDir, "pre-promote");
   mkdirSync(rollbackDir, { recursive: true, mode: 0o700 });
   const restored: string[] = [];
-  for (const name of STATE_FILES) {
-    const live = join(currentDir, name);
-    if (existsSync(live)) copyFileSync(live, join(rollbackDir, name));
+  const prePromoteNames = [
+    ...STATE_FILES,
+    ...listUsagePartitionRelativePaths(currentDir),
+  ];
+  for (const name of prePromoteNames) {
+    const live = join(currentDir, ...name.split("/"));
+    if (existsSync(live)) copyRelativeStateFile(currentDir, rollbackDir, name);
   }
   writeFileSync(
     join(backupDir, ROLLBACK_POINTER_NAME),
@@ -1015,10 +1055,14 @@ export function rollbackLive(currentDir: string, backupDir: string): string[] {
   if (!existsSync(source))
     throw new ReconcileError("no rollback snapshot found");
   const restored: string[] = [];
-  for (const name of STATE_FILES) {
-    const from = join(source, name);
+  const restoreNames = [
+    ...STATE_FILES,
+    ...listUsagePartitionRelativePaths(source),
+  ];
+  for (const name of restoreNames) {
+    const from = join(source, ...name.split("/"));
     if (!existsSync(from)) continue;
-    copyFileSync(from, join(currentDir, name));
+    copyRelativeStateFile(source, currentDir, name);
     restored.push(name);
   }
   if (restored.length === 0)

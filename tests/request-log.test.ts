@@ -45,9 +45,9 @@ import type { AdapterEvent, OcxUsage } from "../src/types";
 import {
   appendUsageEntry,
   flushUsageLog,
+  listUsageLogFiles,
   readUsageEntries,
   resetUsageReadCacheForTests,
-  usageLogPath,
   type PersistedUsageEntry,
 } from "../src/usage/log";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -726,7 +726,9 @@ describe("request log metadata", () => {
       expect(logged?.clientAddress).toBe("100.65.83.0");
       expect(logged?.clientUserAgent).toBe("droid/1.2.3");
       const [persisted] = readUsageEntries();
-      const persistedRaw = readFileSync(usageLogPath(), "utf8");
+      const persistedRaw = listUsageLogFiles()
+        .map((file) => readFileSync(file.path, "utf8"))
+        .join("\n");
       expect(persistedRaw).not.toContain(secret);
       expect(persistedRaw).not.toContain("100.65.83.86");
       expect(persisted?.clientAddress).toBe("100.65.83.0");
@@ -765,9 +767,10 @@ describe("request log metadata", () => {
         );
         expect(getRequestLogEntries().at(-1)?.clientUserAgent).toBeUndefined();
         expect(readUsageEntries().at(-1)?.clientUserAgent).toBeUndefined();
-        expect(readFileSync(usageLogPath(), "utf8")).not.toContain(
-          credentialProduct,
-        );
+        const persistedCredRaw = listUsageLogFiles()
+          .map((file) => readFileSync(file.path, "utf8"))
+          .join("\n");
+        expect(persistedCredRaw).not.toContain(credentialProduct);
       }
     } finally {
       if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
@@ -1650,7 +1653,9 @@ describe("request log metadata", () => {
       ).toBe(0);
       expect(logCtx.providerAccountId).toBeUndefined();
       flushUsageLog();
-      const raw = readFileSync(usageLogPath(), "utf-8");
+      const raw = listUsageLogFiles()
+        .map((file) => readFileSync(file.path, "utf-8"))
+        .join("\n");
       expect(raw).not.toContain(secret);
       expect(raw).not.toContain("sk-test-000111");
       const [entry] = readUsageEntries();

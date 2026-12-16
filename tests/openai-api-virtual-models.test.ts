@@ -13,7 +13,7 @@ import {
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
-import { flushUsageLog, usageLogPath } from "../src/usage/log";
+import { flushUsageLog, listUsageLogFiles } from "../src/usage/log";
 import { clearKeyPoolCooldowns, resolveOutcome } from "../src/availability";
 import type { OcxConfig } from "../src/types";
 
@@ -383,13 +383,11 @@ describe("OpenAI API compact transport", () => {
       >;
     const readUsage = (): Array<Record<string, unknown>> => {
       flushUsageLog();
-      return existsSync(usageLogPath())
-        ? readFileSync(usageLogPath(), "utf8")
-            .trim()
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => JSON.parse(line) as Record<string, unknown>)
-        : [];
+      return listUsageLogFiles()
+        .flatMap((file) =>
+          readFileSync(file.path, "utf8").trim().split("\n").filter(Boolean),
+        )
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
     };
     const compact = (model: string, signal?: AbortSignal) =>
       originalFetch(new URL("/v1/responses/compact", server.url), {
@@ -674,13 +672,11 @@ describe("OpenAI API Pro transport identities", () => {
     const server = startServer(0);
     const readUsage = (): Array<Record<string, unknown>> => {
       flushUsageLog();
-      return existsSync(usageLogPath())
-        ? readFileSync(usageLogPath(), "utf8")
-            .trim()
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => JSON.parse(line) as Record<string, unknown>)
-        : [];
+      return listUsageLogFiles()
+        .flatMap((file) =>
+          readFileSync(file.path, "utf8").trim().split("\n").filter(Boolean),
+        )
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
     };
     const readLogs = () =>
       originalFetch(new URL("/api/logs", server.url), {

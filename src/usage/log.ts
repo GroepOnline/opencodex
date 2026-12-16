@@ -5,12 +5,18 @@ import {
   fstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   readSync,
   appendFileSync,
   statSync,
 } from "node:fs";
-import { join } from "node:path";
+import {
+  open as openAsync,
+  readdir as readdirAsync,
+  stat as statAsync,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { maskClientAddress } from "../lib/client-ip";
 import { sanitizeClientUserAgent } from "../lib/client-user-agent";
 import { getConfigDir } from "../config";
@@ -157,8 +163,128 @@ export function isKnownUsageSurface(
   );
 }
 
+const USAGE_PARTITION_DIR_NAME = "usage";
+const USAGE_PARTITION_FILE_RE = /^usage-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+const USAGE_LOG_DAY_MS = 86_400_000;
+
+export interface UsageLogFileInfo {
+  path: string;
+  dateKey: string | null;
+  isLegacy: boolean;
+}
+
 export function usageLogPath(): string {
   return join(getConfigDir(), "usage.jsonl");
+}
+
+export function usageLogDir(configDir = getConfigDir()): string {
+  return join(configDir, USAGE_PARTITION_DIR_NAME);
+}
+
+export function usagePartitionDateKey(timestamp: number): string {
+  const safeTs = Number.isFinite(timestamp) ? timestamp : Date.now();
+  const date = new Date(safeTs);
+  if (Number.isNaN(date.getTime())) {
+    return new Date().toISOString().slice(0, 10);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+export function usagePartitionPath(
+  timestampOrDateKey: number | string,
+  configDir = getConfigDir(),
+): string {
+  const dateKey =
+    typeof timestampOrDateKey === "string"
+      ? timestampOrDateKey
+      : usagePartitionDateKey(timestampOrDateKey);
+  return join(usageLogDir(configDir), `usage-${dateKey}.jsonl`);
+}
+
+export function parseUsagePartitionDateKey(fileName: string): string | null {
+  const match = USAGE_PARTITION_FILE_RE.exec(fileName);
+  return match ? match[1]! : null;
+}
+
+export function listUsageLogFiles(
+  configDir = getConfigDir(),
+): UsageLogFileInfo[] {
+  const files: UsageLogFileInfo[] = [];
+  const legacyPath = join(configDir, "usage.jsonl");
+  if (existsSync(legacyPath)) {
+    files.push({ path: legacyPath, dateKey: null, isLegacy: true });
+  }
+  const partDir = usageLogDir(configDir);
+  if (existsSync(partDir)) {
+    try {
+      const names = readdirSync(partDir);
+      const partitions: UsageLogFileInfo[] = [];
+      for (const name of names) {
+        const dateKey = parseUsagePartitionDateKey(name);
+        if (!dateKey) continue;
+        partitions.push({
+          path: join(partDir, name),
+          dateKey,
+          isLegacy: false,
+        });
+      }
+      partitions.sort((a, b) => a.dateKey!.localeCompare(b.dateKey!));
+      files.push(...partitions);
+    } catch {
+      /* unreadable or non-directory usage/ is handled by callers */
+    }
+  }
+  return files;
+}
+
+export async function listUsageLogFilesAsync(
+  configDir = getConfigDir(),
+): Promise<UsageLogFileInfo[]> {
+  const legacyPath = join(configDir, "usage.jsonl");
+  const partDir = usageLogDir(configDir);
+  const [hasLegacy, partNames] = await Promise.all([
+    statAsync(legacyPath)
+      .then(() => true)
+      .catch((err: NodeJS.ErrnoException) => {
+        if (err?.code === "ENOENT") return false;
+        throw err;
+      }),
+    readdirAsync(partDir).catch((err: NodeJS.ErrnoException) => {
+      if (err?.code === "ENOENT") return [] as string[];
+      throw err;
+    }),
+  ]);
+  const files: UsageLogFileInfo[] = [];
+  if (hasLegacy) {
+    files.push({ path: legacyPath, dateKey: null, isLegacy: true });
+  }
+  const partitions: UsageLogFileInfo[] = [];
+  for (const name of partNames) {
+    const dateKey = parseUsagePartitionDateKey(name);
+    if (!dateKey) continue;
+    partitions.push({
+      path: join(partDir, name),
+      dateKey,
+      isLegacy: false,
+    });
+  }
+  partitions.sort((a, b) => a.dateKey!.localeCompare(b.dateKey!));
+  files.push(...partitions);
+  return files;
+}
+
+export function selectUsageFilesForRange(
+  files: UsageLogFileInfo[],
+  range?: "7d" | "30d" | "all",
+  now = Date.now(),
+): UsageLogFileInfo[] {
+  if (!range || range === "all") return files;
+  const days = range === "7d" ? 7 : 30;
+  const minDateKey = usagePartitionDateKey(now - days * USAGE_LOG_DAY_MS);
+  return files.filter(
+    (file) =>
+      file.isLegacy || (file.dateKey !== null && file.dateKey >= minDateKey),
+  );
 }
 
 export function usageTotalTokens(
@@ -497,7 +623,7 @@ function normalizeUsageEntry(entry: PersistedUsageEntry): PersistedUsageEntry {
 
 function ensureUsageLogDir(): void {
   const dir = getConfigDir();
-  recordOwnedConfigPath(dir, usageLogPath());
+  recordOwnedConfigPath(dir, usageLogDir(dir));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
     chmodSync(dir, 0o700);
@@ -697,6 +823,13 @@ export function flushUsageLog(): void {
         start = end;
         continue;
       }
+      const targetDir = dirname(batch[0]!.path);
+      mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(targetDir, 0o700);
+      } catch {
+        /* best-effort on platforms that ignore chmod */
+      }
       appendFileSync(batch[0]!.path, batch.map((row) => row.line).join(""), {
         encoding: "utf-8",
         mode: 0o600,
@@ -727,17 +860,17 @@ function ensureUsageLogExitHook(): void {
 }
 
 export function appendUsageEntry(entry: PersistedUsageEntry): void {
-  const path = usageLogPath();
-  assertUsageLogPathIsolatedForTests(path);
-  ensureUsageLogDir();
-  const dir = getConfigDir();
-  const stat = statSync(dir);
   const normalized = normalizeUsageEntry({
     ...entry,
     durationMs: sanitizeUsageDurationMs(entry.durationMs, {
       persisted: true,
     }),
   });
+  const path = usagePartitionPath(normalized.timestamp);
+  assertUsageLogPathIsolatedForTests(path);
+  ensureUsageLogDir();
+  const dir = getConfigDir();
+  const stat = statSync(dir);
   bufferedUsageRows.push({
     path,
     dir,
@@ -752,8 +885,9 @@ export function appendUsageEntry(entry: PersistedUsageEntry): void {
   else scheduleUsageLogFlush();
 }
 
-export type UsageLogRevision = {
+export type UsageFileRevision = {
   path: string;
+  dateKey: string | null;
   dev: number;
   ino: number;
   birthtimeMs: number;
@@ -762,7 +896,12 @@ export type UsageLogRevision = {
   ctimeMs: number;
 };
 
+export type UsageLogRevision = {
+  files: UsageFileRevision[];
+};
+
 let usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
+const usagePartitionCacheResetHooks: (() => void)[] = [];
 let managementUsageReadInflight: {
   key: string;
   promise: Promise<{
@@ -771,11 +910,19 @@ let managementUsageReadInflight: {
   }>;
 } | null = null;
 
+export function registerUsagePartitionCacheReset(resetFn: () => void): void {
+  usagePartitionCacheResetHooks.push(resetFn);
+}
+
 /** Test-only observability for proving that unchanged prefixes are not reparsed. */
 export function usageReadCacheStatsForTests(): Readonly<
   typeof usageReadCacheStats
 > {
   return { ...usageReadCacheStats };
+}
+
+export function incrementUsageFullReads(): void {
+  usageReadCacheStats.fullReads += 1;
 }
 
 export function resetUsageReadCacheForTests(): void {
@@ -784,36 +931,25 @@ export function resetUsageReadCacheForTests(): void {
   flushUsageLog();
   usageReadCacheStats = { fullReads: 0, tailReads: 0, parsedLines: 0 };
   managementUsageReadInflight = null;
+  for (const resetFn of usagePartitionCacheResetHooks) resetFn();
 }
 
-function readExactly(
-  fd: number,
-  length: number,
-  position: number,
-): Buffer | null {
-  const output = Buffer.allocUnsafe(length);
-  let offset = 0;
-  while (offset < length) {
-    const read = readSync(
-      fd,
-      output,
-      offset,
-      length - offset,
-      position + offset,
-    );
-    if (read === 0) return null;
-    offset += read;
-  }
-  return output;
-}
-
-function usageLogRevision(
-  path: string,
-  stat: ReturnType<typeof fstatSync>,
-): UsageLogRevision {
+function buildUsageFileRevision(
+  file: UsageLogFileInfo,
+  stat: {
+    isFile(): boolean;
+    dev: number | bigint;
+    ino: number | bigint;
+    birthtimeMs: number;
+    size: number | bigint;
+    mtimeMs: number;
+    ctimeMs: number;
+  },
+): UsageFileRevision {
   if (!stat.isFile()) throw new Error("usage log is not a regular file");
   return {
-    path,
+    path: file.path,
+    dateKey: file.dateKey,
     dev: Number(stat.dev),
     ino: Number(stat.ino),
     birthtimeMs: Number(stat.birthtimeMs),
@@ -823,8 +959,7 @@ function usageLogRevision(
   };
 }
 
-export function usageLogRevisionKey(revision: UsageLogRevision | null): string {
-  if (!revision) return "missing";
+export function usageFileRevisionKey(revision: UsageFileRevision): string {
   return [
     revision.path,
     revision.dev,
@@ -836,20 +971,56 @@ export function usageLogRevisionKey(revision: UsageLogRevision | null): string {
   ].join("\0");
 }
 
-export function currentUsageLogRevision(): UsageLogRevision | null {
-  flushUsageLog();
-  const path = usageLogPath();
-  if (!existsSync(path)) return null;
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, "r");
-    return usageLogRevision(path, fstatSync(fd));
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
+export function usageLogRevisionKey(revision: UsageLogRevision | null): string {
+  if (!revision || revision.files.length === 0) return "missing";
+  return revision.files.map(usageFileRevisionKey).join("\x01");
 }
 
-async function parseUsageTextCooperatively(
+export function currentUsageLogRevision(options?: {
+  range?: "7d" | "30d" | "all";
+  now?: number;
+}): UsageLogRevision | null {
+  flushUsageLog();
+  const files = selectUsageFilesForRange(
+    listUsageLogFiles(),
+    options?.range,
+    options?.now,
+  );
+  if (files.length === 0) return null;
+  const revisions: UsageFileRevision[] = [];
+  for (const file of files) {
+    let fd: number | undefined;
+    try {
+      fd = openSync(file.path, "r");
+      revisions.push(buildUsageFileRevision(file, fstatSync(fd)));
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
+  return { files: revisions };
+}
+
+export async function currentUsageLogRevisionAsync(options?: {
+  range?: "7d" | "30d" | "all";
+  now?: number;
+}): Promise<UsageLogRevision | null> {
+  flushUsageLog();
+  const files = selectUsageFilesForRange(
+    await listUsageLogFilesAsync(),
+    options?.range,
+    options?.now,
+  );
+  if (files.length === 0) return null;
+  const revisions = await Promise.all(
+    files.map(async (file) => {
+      const stat = await statAsync(file.path);
+      return buildUsageFileRevision(file, stat);
+    }),
+  );
+  return { files: revisions };
+}
+
+export async function parseUsageTextCooperatively(
   text: string,
 ): Promise<PersistedUsageEntry[]> {
   const lines = text.split(/\r?\n/);
@@ -867,46 +1038,62 @@ async function parseUsageTextCooperatively(
   return entries;
 }
 
-async function readUsageEntriesFullCooperatively(
-  path: string,
-): Promise<{ entries: PersistedUsageEntry[]; revision: UsageLogRevision }> {
-  let fd: number | undefined;
+export async function readUsageFileAsync(
+  file: UsageLogFileInfo,
+): Promise<{ entries: PersistedUsageEntry[]; revision: UsageFileRevision }> {
+  const handle = await openAsync(file.path, "r");
   try {
-    fd = openSync(path, "r");
-    const stat = fstatSync(fd);
-    const size = Number(stat.size);
-    const bytes = readExactly(fd, size, 0);
-    if (bytes === null)
-      throw new Error("usage log changed while it was being read");
-    const entries = await parseUsageTextCooperatively(bytes.toString("utf-8"));
-    usageReadCacheStats.fullReads += 1;
-    return { entries, revision: usageLogRevision(path, stat) };
+    const stat = await handle.stat();
+    const revision = buildUsageFileRevision(file, stat);
+    const text = await handle.readFile({ encoding: "utf-8" });
+    const entries = await parseUsageTextCooperatively(text);
+    return { entries, revision };
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    await handle.close();
   }
 }
 
+async function readUsageFilesFullCooperatively(
+  files: UsageLogFileInfo[],
+): Promise<{ entries: PersistedUsageEntry[]; revision: UsageLogRevision }> {
+  const entries: PersistedUsageEntry[] = [];
+  const revisions: UsageFileRevision[] = [];
+  for (const file of files) {
+    const result = await readUsageFileAsync(file);
+    entries.push(...result.entries);
+    revisions.push(result.revision);
+  }
+  usageReadCacheStats.fullReads += 1;
+  return { entries, revision: { files: revisions } };
+}
+
 /**
- * Management API reader: full parses yield between bounded batches and concurrent
- * callers share work only when they observed the same exact file revision. Parsed rows
- * are returned to the request and never retained in module state.
+ * Management API reader: selects partitions overlapping the requested range,
+ * uses asynchronous node:fs/promises I/O, yields between bounded parse batches,
+ * and shares in-flight reads when concurrent callers observe the same revision.
  */
-export async function readUsageSnapshotForManagement(): Promise<{
+export async function readUsageSnapshotForManagement(options?: {
+  range?: "7d" | "30d" | "all";
+  now?: number;
+}): Promise<{
   entries: PersistedUsageEntry[];
   revision: UsageLogRevision | null;
 }> {
-  flushUsageLog();
-  const path = usageLogPath();
-  if (!existsSync(path)) return { entries: [], revision: null };
-  const observed = currentUsageLogRevision();
+  const observed = await currentUsageLogRevisionAsync(options);
+  if (!observed) return { entries: [], revision: null };
   const key = usageLogRevisionKey(observed);
   if (managementUsageReadInflight?.key === key) {
     const shared = await managementUsageReadInflight.promise;
     return { entries: shared.entries.slice(), revision: shared.revision };
   }
+  const files: UsageLogFileInfo[] = observed.files.map((rev) => ({
+    path: rev.path,
+    dateKey: rev.dateKey,
+    isLegacy: rev.dateKey === null,
+  }));
   const inflight = {
     key,
-    promise: readUsageEntriesFullCooperatively(path),
+    promise: readUsageFilesFullCooperatively(files),
   };
   managementUsageReadInflight = inflight;
   try {
@@ -917,31 +1104,24 @@ export async function readUsageSnapshotForManagement(): Promise<{
   }
 }
 
-export async function readUsageEntriesForManagement(): Promise<
-  PersistedUsageEntry[]
-> {
-  return (await readUsageSnapshotForManagement()).entries;
+export async function readUsageEntriesForManagement(options?: {
+  range?: "7d" | "30d" | "all";
+  now?: number;
+}): Promise<PersistedUsageEntry[]> {
+  return (await readUsageSnapshotForManagement(options)).entries;
 }
 
 export function readUsageEntries(): PersistedUsageEntry[] {
   flushUsageLog();
-  const path = usageLogPath();
-  if (!existsSync(path)) return [];
-  const lines = readFileSync(path, "utf-8").split(/\r?\n/);
+  const files = listUsageLogFiles();
+  if (files.length === 0) return [];
   const entries: PersistedUsageEntry[] = [];
-  for (const line of lines) {
-    if (!line.trim()) continue;
+  for (const file of files) {
     try {
-      const parsed = JSON.parse(line) as PersistedUsageEntry;
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        typeof parsed.requestId === "string"
-      ) {
-        entries.push(normalizeUsageEntry(parsed));
-      }
+      const lines = readFileSync(file.path, "utf-8").split(/\r?\n/);
+      entries.push(...parseUsageLines(lines));
     } catch {
-      /* keep reading after a partially written or hand-edited line */
+      /* skip unreadable files in best-effort sync read */
     }
   }
   return entries;
@@ -967,15 +1147,10 @@ function parseUsageLines(lines: string[]): PersistedUsageEntry[] {
   return entries;
 }
 
-/**
- * Read only the newest `limit` usage.jsonl rows without loading the whole append-only
- * file into memory. Used by request-log hydration on `ocx start`.
- */
-export function readRecentUsageEntries(limit: number): PersistedUsageEntry[] {
-  if (!Number.isFinite(limit) || limit <= 0) return [];
-  flushUsageLog();
-  const path = usageLogPath();
-  if (!existsSync(path)) return [];
+function readRecentEntriesFromFile(
+  path: string,
+  limit: number,
+): PersistedUsageEntry[] {
   let fd: number | undefined;
   try {
     fd = openSync(path, "r");
@@ -1024,15 +1199,34 @@ export function readRecentUsageEntries(limit: number): PersistedUsageEntry[] {
 }
 
 /**
- * Read usage.jsonl rows whose timestamp is >= `sinceMs` by scanning backwards from
- * the tail of the append-only file. Bounds startup rehydration latency on large
- * historical logs while remaining exact for the requested time window.
+ * Read only the newest `limit` usage rows by scanning daily partitions (and
+ * legacy usage.jsonl if needed) backwards from newest to oldest. Used by
+ * request-log hydration on `ocx start`.
  */
-export function readUsageEntriesSince(sinceMs: number): PersistedUsageEntry[] {
-  if (!Number.isFinite(sinceMs)) return [];
+export function readRecentUsageEntries(limit: number): PersistedUsageEntry[] {
+  if (!Number.isFinite(limit) || limit <= 0) return [];
   flushUsageLog();
-  const path = usageLogPath();
-  if (!existsSync(path)) return [];
+  const files = listUsageLogFiles();
+  if (files.length === 0) return [];
+  const chunks: PersistedUsageEntry[][] = [];
+  let remaining = Math.ceil(limit);
+  for (let i = files.length - 1; i >= 0 && remaining > 0; i -= 1) {
+    const entries = readRecentEntriesFromFile(files[i]!.path, remaining);
+    if (entries.length > 0) {
+      chunks.push(entries);
+      remaining -= entries.length;
+    }
+  }
+  if (chunks.length === 0) return [];
+  chunks.reverse();
+  const combined = chunks.flat();
+  return combined.length > limit ? combined.slice(-limit) : combined;
+}
+
+function readEntriesSinceFromFile(
+  path: string,
+  sinceMs: number,
+): PersistedUsageEntry[] {
   let fd: number | undefined;
   try {
     fd = openSync(path, "r");
@@ -1075,4 +1269,28 @@ export function readUsageEntriesSince(sinceMs: number): PersistedUsageEntry[] {
       }
     }
   }
+}
+
+/**
+ * Read usage rows whose timestamp is >= `sinceMs` by scanning daily partitions
+ * backwards from newest to oldest (plus legacy usage.jsonl if present).
+ */
+export function readUsageEntriesSince(sinceMs: number): PersistedUsageEntry[] {
+  if (!Number.isFinite(sinceMs)) return [];
+  flushUsageLog();
+  const files = listUsageLogFiles();
+  if (files.length === 0) return [];
+  const minDateKey = usagePartitionDateKey(sinceMs);
+  const chunks: PersistedUsageEntry[][] = [];
+  for (let i = files.length - 1; i >= 0; i -= 1) {
+    const file = files[i]!;
+    if (!file.isLegacy && file.dateKey !== null && file.dateKey < minDateKey) {
+      continue;
+    }
+    const entries = readEntriesSinceFromFile(file.path, sinceMs);
+    if (entries.length > 0) chunks.push(entries);
+  }
+  if (chunks.length === 0) return [];
+  chunks.reverse();
+  return chunks.flat();
 }

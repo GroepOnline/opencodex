@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { getConfigPath } from "../config";
 import { isProviderAccountSelectable } from "../oauth/account-expiry";
 import { peekAuthStore } from "../oauth/store";
-import { usageLogPath } from "../usage/log";
+import { usageLogDir, usageLogPath } from "../usage/log";
 import type { OcxConfig, OcxProviderConfig } from "../types";
 
 export type HealthComponentStatus = "ok" | "degraded" | "down" | "unknown";
@@ -53,14 +53,18 @@ function aggregateStatus(
 function persistenceHealth(): HealthComponent {
   const configPath = getConfigPath();
   const usagePath = usageLogPath();
+  const usageDir = usageLogDir();
+  const hasConfig = existsSync(configPath);
+  const hasLegacyUsage = existsSync(usagePath);
+  const hasPartitionDir = existsSync(usageDir);
   const missing: string[] = [];
-  if (!existsSync(configPath)) missing.push("config");
-  if (!existsSync(usagePath)) missing.push("usage_log");
+  if (!hasConfig) missing.push("config");
+  if (!hasLegacyUsage && !hasPartitionDir) missing.push("usage_log");
   if (missing.length === 2) {
     return {
       status: "down",
       since: null,
-      message: "config.json and usage.jsonl are both missing",
+      message: "config.json and usage log are both missing",
     };
   }
   if (missing.length === 1) {
@@ -72,11 +76,28 @@ function persistenceHealth(): HealthComponent {
   }
   try {
     statSync(configPath);
-    statSync(usagePath);
+    if (hasLegacyUsage) {
+      if (!statSync(usagePath).isFile()) {
+        return {
+          status: "degraded",
+          since: null,
+          message: "usage.jsonl is not a regular file",
+        };
+      }
+    }
+    if (hasPartitionDir) {
+      if (!statSync(usageDir).isDirectory()) {
+        return {
+          status: "degraded",
+          since: null,
+          message: "usage partition path is not a directory",
+        };
+      }
+    }
     return {
       status: "ok",
       since: null,
-      message: "config.json and usage.jsonl are readable",
+      message: "config.json and usage log are readable",
     };
   } catch (err) {
     return {

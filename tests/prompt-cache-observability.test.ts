@@ -14,6 +14,7 @@ import {
   type RequestLogContext,
 } from "../src/server/request-log";
 import {
+  listUsageLogFiles,
   readUsageEntries,
   resetUsageReadCacheForTests,
   usageLogPath,
@@ -521,7 +522,9 @@ describe("prompt cache observability", () => {
           toolCount: 1,
         },
       });
-      const persisted = readFileSync(usageLogPath(), "utf8");
+      const persisted = listUsageLogFiles()
+        .map((file) => readFileSync(file.path, "utf8"))
+        .join("\n");
       expect(persisted).not.toContain("private-cache-key");
       expect(persisted).not.toContain("private fixed prefix");
       expect(persisted).not.toContain('"shell"');
