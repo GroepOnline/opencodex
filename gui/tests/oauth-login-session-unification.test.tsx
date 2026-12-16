@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n/provider";
 import { useT } from "../src/i18n/shared";
 import AddProviderModal from "../src/components/AddProviderModal";
+import { AddProviderOAuthPane } from "../src/components/add-provider-oauth-pane";
 import ProviderAuthPanel from "../src/components/provider-workspace/ProviderAuthPanel";
 import type { WorkspaceItem } from "../src/provider-workspace/catalog";
 import type { ProviderAuthHandlers } from "../src/components/provider-workspace/types";
@@ -511,7 +512,8 @@ test("manual code submission updates message and status atomically without stale
   const errEl = host.querySelector(".oauth-session-manual-feedback");
   expect(errEl?.getAttribute("role")).toBe("alert");
   expect(errEl?.textContent).toContain("invalid code");
-  expect(codeCalls[0]).toEqual({ provider: "kiro", input: "bad-token" });
+  expect(codeCalls[0]).toMatchObject({ provider: "kiro", input: "bad-token" });
+  expect(typeof codeCalls[0]?.flowId).toBe("string");
 
   // Second submission succeeds -> role="status" with ok text and cleared input
   await act(async () => {
@@ -526,7 +528,11 @@ test("manual code submission updates message and status atomically without stale
   expect(okEl?.getAttribute("role")).toBe("status");
   expect(okEl?.textContent).toContain("Code submitted");
   expect(input.value).toBe("");
-  expect(codeCalls[1]).toEqual({ provider: "kiro", input: "aoa_valid_token" });
+  expect(codeCalls[1]).toMatchObject({
+    provider: "kiro",
+    input: "aoa_valid_token",
+  });
+  expect(codeCalls[1]?.flowId).toBe(codeCalls[0]?.flowId);
 });
 
 test("ProviderAuthPanel renders Kiro instructions, manual token paste, Submit, and Cancel without empty URL block", async () => {
@@ -688,12 +694,13 @@ test("useProvidersOAuth preserves multi-account add, reauth identity checks, and
       await hookApi!.loginOAuth("anthropic", true, "acct-2");
     });
 
-    expect(loginCalls[0]).toEqual({
+    expect(loginCalls[0]).toMatchObject({
       provider: "anthropic",
       addAccount: true,
       accountId: "acct-2",
       reauth: true,
     });
+    expect(typeof loginCalls[0]?.flowId).toBe("string");
     expect(notifications[0]?.ok).toBe(true);
     expect(configRefreshes).toBe(1);
     expect(quotaRefreshes).toBe(1);
@@ -961,4 +968,501 @@ test("ProviderAuthPanel local manual code submit ignores late responses after pr
   // Kimi panel must NOT show kiro's stale error feedback
   expect(host.querySelector(".oauth-session-manual-feedback")).toBeNull();
   expect(host.textContent).not.toContain("stale error");
+});
+
+test("useOAuthLoginSession reports malformed successful start JSON as a start error", async () => {
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        return new Response("not-json", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return Response.json({});
+    },
+  });
+
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({ apiBase: "", t });
+    return null;
+  }
+
+  const startErrors: string[] = [];
+  let networkErrors = 0;
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  await act(async () => {
+    await sessionApi!.startLogin({
+      provider: "kiro",
+      onStartError: (error) => startErrors.push(error),
+      onNetworkError: () => {
+        networkErrors += 1;
+      },
+    });
+  });
+
+  expect(startErrors).toHaveLength(1);
+  expect(networkErrors).toBe(0);
+  expect(sessionApi!.busyProvider).toBeNull();
+  expect(sessionApi!.session).toBeNull();
+});
+
+test("useOAuthLoginSession best-effort cancels a start whose response is lost", async () => {
+  const startBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login" && init?.method === "POST") {
+        startBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+        throw new TypeError("response lost");
+      }
+      if (
+        url.pathname === "/api/oauth/login/cancel" &&
+        init?.method === "POST"
+      ) {
+        cancelBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+      }
+      return Response.json({ ok: true });
+    },
+  });
+
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  let networkErrors = 0;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({ apiBase: "", t });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  await act(async () => {
+    await sessionApi!.startLogin({
+      provider: "kiro",
+      onNetworkError: () => {
+        networkErrors += 1;
+      },
+    });
+  });
+
+  expect(networkErrors).toBe(1);
+  expect(cancelBodies).toHaveLength(1);
+  expect(cancelBodies[0]?.flowId).toBe(startBodies[0]?.flowId);
+});
+
+test("useOAuthLoginSession does not submit manual code without a matching active session", async () => {
+  let codePosts = 0;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login/code" && init?.method === "POST") {
+        codePosts += 1;
+      }
+      return Response.json({ ok: true });
+    },
+  });
+
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({ apiBase: "", t });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  await act(async () => {
+    sessionApi!.setManualCode("aoa_without_session");
+  });
+  await act(async () => {
+    await sessionApi!.submitManualCode("kiro");
+  });
+
+  expect(codePosts).toBe(0);
+  expect(sessionApi!.manualCodeBusy).toBe(false);
+});
+
+test("useOAuthLoginSession suppresses stale onCancelled after same-provider restart", async () => {
+  let resolveCancel: ((res: Response) => void) | null = null;
+  const loginBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/oauth/login" && method === "POST") {
+        loginBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+        return Response.json({
+          url: "https://example.test/oauth",
+          instructions: "Paste code below",
+        });
+      }
+      if (url.pathname === "/api/oauth/login/cancel" && method === "POST") {
+        cancelBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+        return await new Promise<Response>((resolve) => {
+          resolveCancel = resolve;
+        });
+      }
+      if (url.pathname === "/api/oauth/status" && method === "GET") {
+        return Response.json({ loggedIn: false });
+      }
+      return Response.json({});
+    },
+  });
+
+  let cancelled = 0;
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({
+      apiBase: "",
+      t,
+      onCancelled: () => {
+        cancelled += 1;
+      },
+    });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  await flush();
+
+  let cancelPromise: Promise<void> | null = null;
+  act(() => {
+    cancelPromise = sessionApi!.cancelLogin("kiro");
+  });
+  await flush(10);
+  act(() => {
+    void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  await flush(10);
+  expect(loginBodies).toHaveLength(2);
+  expect(cancelBodies).toHaveLength(1);
+  expect(cancelBodies[0]?.flowId).toBeTruthy();
+  expect(cancelBodies[0]?.flowId).toBe(loginBodies[0]?.flowId);
+  expect(loginBodies[1]?.flowId).toBeTruthy();
+  expect(loginBodies[1]?.flowId).not.toBe(loginBodies[0]?.flowId);
+
+  await act(async () => {
+    resolveCancel?.(Response.json({ ok: true, cancelled: true }));
+    await cancelPromise;
+  });
+  await flush(10);
+
+  expect(cancelled).toBe(0);
+  expect(sessionApi!.busyProvider).toBe("kiro");
+});
+
+test("ProviderAuthPanel resets local manual code state at login session boundaries", async () => {
+  let resolveCode: ((res: Response) => void) | null = null;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/oauth/login/code" && init?.method === "POST") {
+        return await new Promise<Response>((resolve) => {
+          resolveCode = resolve;
+        });
+      }
+      return Response.json({});
+    },
+  });
+
+  const item: WorkspaceItem = {
+    name: "kiro",
+    adapter: "openai-chat",
+    baseUrl: "https://codewhisperer.us-east-1.amazonaws.com",
+    authMode: "oauth",
+  };
+  const handlers: ProviderAuthHandlers = {
+    onLogin: noop,
+    onCancelLogin: noop,
+    onLogout: noop,
+    onReauth: noop,
+    onSwitchAccount: noop,
+    onRemoveAccount: noop,
+    onAddApiKey: async () => true,
+    onSwitchApiKey: noop,
+    onRemoveApiKey: noop,
+    onEditAlias: noop,
+  };
+
+  const { createRoot } = await import("react-dom/client");
+  const renderPanel = async (busy: boolean) => {
+    await act(async () => {
+      root!.render(
+        <LanguageProvider>
+          <ProviderAuthPanel
+            item={item}
+            apiBase=""
+            busy={busy}
+            loginHint={
+              busy
+                ? {
+                    provider: item.name,
+                    url: "",
+                    instructions: "Paste code for kiro",
+                  }
+                : null
+            }
+            authHandlers={handlers}
+          />
+        </LanguageProvider>,
+      );
+    });
+  };
+
+  await act(async () => {
+    root = createRoot(host);
+  });
+  await renderPanel(true);
+
+  const input = host.querySelector(
+    "input[placeholder='Paste redirect URL or code']",
+  ) as HTMLInputElement;
+  await act(async () => {
+    setInputValue(input, "aoa_boundary_token");
+  });
+  act(() => {
+    clickButton("Submit");
+  });
+  await flush(10);
+  expect(input.disabled).toBe(true);
+
+  await renderPanel(false);
+  await renderPanel(true);
+  await act(async () => {
+    resolveCode?.(Response.json({ ok: true }));
+  });
+  await flush(10);
+
+  const restartedInput = host.querySelector(
+    "input[placeholder='Paste redirect URL or code']",
+  ) as HTMLInputElement;
+  expect(restartedInput.value).toBe("");
+  expect(restartedInput.disabled).toBe(false);
+  expect(host.querySelector(".oauth-session-manual-feedback")).toBeNull();
+});
+
+test("AddProviderOAuthPane keeps waiting feedback without a session and renders oauthMsg during an active session", async () => {
+  const preset = {
+    id: "kiro",
+    label: "Kiro",
+    adapter: "openai-chat",
+    baseUrl: "https://codewhisperer.us-east-1.amazonaws.com",
+    auth: "oauth" as const,
+    oauthProvider: "kiro",
+  };
+  const props = {
+    preset,
+    oauthSupported: ["kiro"],
+    oauthBusy: true,
+    oauthMsg: "Check the browser before continuing",
+    oauthMsgTone: "warn" as const,
+    manualCode: "",
+    manualCodeBusy: false,
+    manualCodeFeedback: null,
+    onRequestLogin: noop,
+    onCancelLogin: noop,
+    onUseApiKeyInstead: noop,
+    onManualCodeChange: noop,
+    onSubmitManualCode: noop,
+    onBack: noop,
+  };
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <AddProviderOAuthPane {...props} session={null} />
+      </LanguageProvider>,
+    );
+  });
+
+  expect(host.textContent).toContain("Waiting for browser");
+  const button = host.querySelector("button.btn-primary") as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+
+  await act(async () => {
+    root!.render(
+      <LanguageProvider>
+        <AddProviderOAuthPane
+          {...props}
+          session={{
+            provider: "kiro",
+            url: "https://example.test/oauth",
+            instructions: "Paste the redirect",
+            deviceCode: "",
+          }}
+        />
+      </LanguageProvider>,
+    );
+  });
+
+  expect(host.textContent).toContain("Check the browser before continuing");
+  expect(host.textContent).toContain("Paste the redirect");
+});
+
+test("useOAuthLoginSession fences manual code and cancellation with the client flow id", async () => {
+  let resolveStart: ((res: Response) => void) | null = null;
+  const startBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const codeBodies: Array<{
+    provider?: string;
+    input?: string;
+    flowId?: string;
+  }> = [];
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/oauth/login" && method === "POST") {
+        startBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+        return await new Promise<Response>((resolve) => {
+          resolveStart = resolve;
+        });
+      }
+      if (url.pathname === "/api/oauth/login/cancel" && method === "POST") {
+        cancelBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            flowId?: string;
+          },
+        );
+        return Response.json({ ok: true, cancelled: true });
+      }
+      if (url.pathname === "/api/oauth/login/code" && method === "POST") {
+        codeBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as {
+            provider?: string;
+            input?: string;
+            flowId?: string;
+          },
+        );
+        return Response.json({ ok: true });
+      }
+      return Response.json({});
+    },
+  });
+
+  let sessionApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+  function SessionHarness() {
+    const t = useT();
+    sessionApi = useOAuthLoginSession({ apiBase: "", t });
+    return null;
+  }
+
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <SessionHarness />
+      </LanguageProvider>,
+    );
+  });
+
+  act(() => {
+    void sessionApi!.startLogin({ provider: "kiro" });
+  });
+  await flush(10);
+  const flowId = startBodies[0]?.flowId;
+  expect(flowId).toBeTruthy();
+
+  await act(async () => {
+    sessionApi!.setManualCode("aoa_flow_fenced");
+  });
+  await act(async () => {
+    await sessionApi!.submitManualCode("kiro");
+  });
+  expect(codeBodies[0]?.flowId).toBe(flowId);
+
+  let cancelPromise: Promise<void> | null = null;
+  act(() => {
+    cancelPromise = sessionApi!.cancelLogin("kiro");
+  });
+  await flush(10);
+  expect(cancelBodies[0]?.flowId).toBe(flowId);
+
+  await act(async () => {
+    resolveStart?.(
+      Response.json({
+        url: "https://example.test/oauth",
+        instructions: "Paste code below",
+        flowId,
+      }),
+    );
+    await cancelPromise;
+  });
 });

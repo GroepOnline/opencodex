@@ -88,6 +88,7 @@ export type LoginHint = {
   url?: string;
   instructions?: string;
   deviceCode?: string;
+  flowId?: string;
 };
 
 export type AccountLoadState = "idle" | "loading" | "ready" | "error";

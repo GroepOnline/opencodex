@@ -11,6 +11,7 @@ export type OAuthLoginSession = {
   url: string;
   instructions: string;
   deviceCode: string;
+  flowId: string;
 };
 
 export type ManualCodeFeedback = {
@@ -42,13 +43,18 @@ export interface CancelOAuthLoginOptions {
 type ActiveGeneration = {
   provider: string;
   generation: number;
+  flowId: string;
 };
 
-function postCancelLogin(apiBase: string, provider: string): Promise<void> {
+function postCancelLogin(
+  apiBase: string,
+  provider: string,
+  flowId?: string,
+): Promise<void> {
   return fetch(`${apiBase}/api/oauth/login/cancel`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider }),
+    body: JSON.stringify({ provider, ...(flowId ? { flowId } : {}) }),
   })
     .then((res) => {
       if (res && !res.ok) {
@@ -118,7 +124,7 @@ export function useOAuthLoginSession({
       if (active) {
         const next = (generations.get(active.provider) ?? 0) + 1;
         generations.set(active.provider, next);
-        void postCancelLogin(apiBase, active.provider);
+        void postCancelLogin(apiBase, active.provider, active.flowId);
       }
     };
   }, [apiBase]);
@@ -140,6 +146,10 @@ export function useOAuthLoginSession({
     async (provider?: string, options?: CancelOAuthLoginOptions) => {
       const target = provider ?? activeRef.current?.provider;
       if (!target) return;
+      const flowId =
+        activeRef.current?.provider === target
+          ? activeRef.current.flowId
+          : undefined;
       const gen = bumpGeneration(target);
       if (activeRef.current?.provider === target) {
         activeRef.current = null;
@@ -147,13 +157,13 @@ export function useOAuthLoginSession({
       if (aliveRef.current) {
         clearSessionState(target);
       }
-      await postCancelLogin(apiBase, target);
+      await postCancelLogin(apiBase, target, flowId);
       if (!aliveRef.current) return;
       if (oauthLoginGenerationRef.current.get(target) === gen) {
         clearSessionState(target);
-      }
-      if (!options?.silent) {
-        onCancelled?.(target);
+        if (!options?.silent) {
+          onCancelled?.(target);
+        }
       }
     },
     [apiBase, bumpGeneration, clearSessionState, onCancelled],
@@ -176,15 +186,26 @@ export function useOAuthLoginSession({
       const previousActive = activeRef.current;
       if (previousActive && previousActive.provider !== provider) {
         bumpGeneration(previousActive.provider);
-        void postCancelLogin(apiBase, previousActive.provider);
+        void postCancelLogin(
+          apiBase,
+          previousActive.provider,
+          previousActive.flowId,
+        );
       }
       const generation = bumpGeneration(provider);
-      activeRef.current = { provider, generation };
+      const flowId = crypto.randomUUID();
+      activeRef.current = { provider, generation, flowId };
       sessionProviderRef.current = provider;
       const reauthTargetId = accountId?.trim() || undefined;
 
       setBusyProvider(provider);
-      setSession({ provider, url: "", instructions: "", deviceCode: "" });
+      setSession({
+        provider,
+        url: "",
+        instructions: "",
+        deviceCode: "",
+        flowId,
+      });
       manualCodeRef.current = "";
       manualCodeBusyRef.current = false;
       setManualCode("");
@@ -197,6 +218,7 @@ export function useOAuthLoginSession({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             provider,
+            flowId,
             ...(addAccount || reauthTargetId ? { addAccount: true } : {}),
             ...(reauthTargetId
               ? { accountId: reauthTargetId, reauth: true }
@@ -213,17 +235,25 @@ export function useOAuthLoginSession({
           onStartError?.(data.error ?? "");
           return;
         }
-        const data = (await res.json()) as {
+        const data = (await res.json().catch(() => null)) as {
           url?: string;
           instructions?: string;
           deviceCode?: string;
-        };
+        } | null;
         if (!isCurrent(provider, generation)) return;
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+          void postCancelLogin(apiBase, provider, flowId);
+          activeRef.current = null;
+          clearSessionState(provider);
+          onStartError?.("");
+          return;
+        }
         setSession({
           provider,
           url: data.url ?? "",
           instructions: data.instructions ?? "",
           deviceCode: data.deviceCode ?? "",
+          flowId,
         });
 
         for (let i = 0; i < maxPolls && isCurrent(provider, generation); i++) {
@@ -259,7 +289,7 @@ export function useOAuthLoginSession({
         if (isCurrent(provider, generation)) {
           activeRef.current = null;
           clearSessionState(provider);
-          await postCancelLogin(apiBase, provider);
+          await postCancelLogin(apiBase, provider, flowId);
           if (
             aliveRef.current &&
             oauthLoginGenerationRef.current.get(provider) === generation
@@ -269,6 +299,7 @@ export function useOAuthLoginSession({
         }
       } catch {
         if (isCurrent(provider, generation)) {
+          void postCancelLogin(apiBase, provider, flowId);
           activeRef.current = null;
           clearSessionState(provider);
           onNetworkError?.();
@@ -289,6 +320,15 @@ export function useOAuthLoginSession({
       const input = manualCodeRef.current.trim();
       if (!target || !input || manualCodeBusyRef.current) return;
       const generation = oauthLoginGenerationRef.current.get(target);
+      const active = activeRef.current;
+      if (
+        sessionProviderRef.current !== target ||
+        !active ||
+        active.provider !== target ||
+        active.generation !== generation
+      ) {
+        return;
+      }
       const isMatchingManualSubmission = () =>
         aliveRef.current &&
         sessionProviderRef.current === target &&
@@ -300,7 +340,11 @@ export function useOAuthLoginSession({
         const res = await fetch(`${apiBase}/api/oauth/login/code`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: target, input }),
+          body: JSON.stringify({
+            provider: target,
+            input,
+            flowId: active.flowId,
+          }),
         });
         if (!isMatchingManualSubmission()) {
           return;

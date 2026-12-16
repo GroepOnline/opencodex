@@ -97,27 +97,30 @@ export default function ProviderAuthPanel({
   const [cooldownError, setCooldownError] = useState<string | null>(null);
   const [reserveQuotaSlots, setReserveQuotaSlots] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [localManual, setLocalManual] = useState<{
+  type LocalManualState = {
     provider: string;
     code: string;
     busy: boolean;
     feedback: ManualCodeFeedback | null;
-  } | null>(null);
+  };
+  const [localManual, setLocalManual] = useState<LocalManualState | null>(null);
   const mountedRef = useRef(true);
-  const localManualGenRef = useRef(0);
   const doctorCopy = useCopyFeedback<string>();
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      localManualGenRef.current += 1;
     };
   }, []);
 
-  useEffect(() => {
-    localManualGenRef.current += 1;
-  }, [item.name, busy]);
+  const manualBoundary = `${item.name}\0${busy ? "busy" : "idle"}`;
+  const [previousManualBoundary, setPreviousManualBoundary] =
+    useState(manualBoundary);
+  if (previousManualBoundary !== manualBoundary) {
+    setPreviousManualBoundary(manualBoundary);
+    setLocalManual(null);
+  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
@@ -208,21 +211,26 @@ export default function ProviderAuthPanel({
     const provider = item.name;
     const input = localManualCode.trim();
     if (!input || localManualCodeBusy) return;
-    const gen = localManualGenRef.current + 1;
-    localManualGenRef.current = gen;
-    const isStale = () =>
-      !mountedRef.current || localManualGenRef.current !== gen;
-    setLocalManual({
+    const submission: LocalManualState = {
       provider,
       code: localManualCode,
       busy: true,
       feedback: null,
-    });
+    };
+    const isStale = () => !mountedRef.current;
+    const replaceSubmission = (next: LocalManualState) => {
+      setLocalManual((current) => (current === submission ? next : current));
+    };
+    setLocalManual(submission);
     try {
       const res = await fetch(`${apiBase}/api/oauth/login/code`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, input }),
+        body: JSON.stringify({
+          provider,
+          input,
+          ...(hintForThis?.flowId ? { flowId: hintForThis.flowId } : {}),
+        }),
       });
       if (isStale()) return;
       if (!res.ok) {
@@ -230,18 +238,18 @@ export default function ProviderAuthPanel({
           error?: string;
         };
         if (isStale()) return;
-        setLocalManual((prev) => ({
+        replaceSubmission({
           provider,
-          code: prev?.provider === provider ? prev.code : localManualCode,
+          code: localManualCode,
           busy: false,
           feedback: {
             ok: false,
             msg: t("prov.pasteFail", { error: data.error || res.statusText }),
           },
-        }));
+        });
         return;
       }
-      setLocalManual({
+      replaceSubmission({
         provider,
         code: "",
         busy: false,
@@ -249,12 +257,12 @@ export default function ProviderAuthPanel({
       });
     } catch {
       if (isStale()) return;
-      setLocalManual((prev) => ({
+      replaceSubmission({
         provider,
-        code: prev?.provider === provider ? prev.code : localManualCode,
+        code: localManualCode,
         busy: false,
         feedback: { ok: false, msg: t("modal.networkError") },
-      }));
+      });
     }
   };
 

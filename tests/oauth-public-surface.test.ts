@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
+  cancelLoginFlow,
   clearLoginState,
   getLoginStatus,
   isOAuthProvider,
@@ -313,6 +314,153 @@ describe("legacy ChatGPT OAuth public-surface exclusion", () => {
         { id: "key-b", key: "test-key-b" },
       ],
     });
+  });
+
+  test("management OAuth cancel and manual code are fenced by flow id", async () => {
+    const liveConfig = config();
+    saveConfig(liveConfig);
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "flow-fenced-device-code",
+      });
+      await new Promise<never>((_, reject) => {
+        ctrl.signal.addEventListener(
+          "abort",
+          () => reject(new Error("cancelled")),
+          { once: true },
+        );
+      });
+    };
+
+    try {
+      const startReq = new Request("http://localhost/api/oauth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ provider: "xai", flowId: "flow-current" }),
+      });
+      const startRes = await handleManagementAPI(
+        startReq,
+        new URL(startReq.url),
+        liveConfig,
+      );
+      expect(startRes?.status).toBe(200);
+      expect(await startRes?.json()).toMatchObject({ flowId: "flow-current" });
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      const post = (path: string, body: unknown) =>
+        handleManagementAPI(
+          new Request(`http://localhost${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+          new URL(`http://localhost${path}`),
+          liveConfig,
+        );
+
+      const staleCode = await post("/api/oauth/login/code", {
+        provider: "xai",
+        input: "raw-code",
+        flowId: "flow-old",
+      });
+      expect(staleCode?.status).toBe(409);
+      expect(((await staleCode?.json()) as { error?: string }).error).toContain(
+        "stale login flow",
+      );
+
+      const currentCode = await post("/api/oauth/login/code", {
+        provider: "xai",
+        input: "raw-code",
+        flowId: "flow-current",
+      });
+      expect(currentCode?.status).toBe(200);
+
+      const staleCancel = await post("/api/oauth/login/cancel", {
+        provider: "xai",
+        flowId: "flow-old",
+      });
+      expect(staleCancel?.status).toBe(200);
+      expect(await staleCancel?.json()).toEqual({
+        ok: true,
+        cancelled: false,
+      });
+      expect(getLoginStatus("xai").done).toBe(false);
+
+      const currentCancel = await post("/api/oauth/login/cancel", {
+        provider: "xai",
+        flowId: "flow-current",
+      });
+      expect(currentCancel?.status).toBe(200);
+      expect(await currentCancel?.json()).toEqual({
+        ok: true,
+        cancelled: true,
+      });
+      const status = await waitForOAuthDone("xai");
+      expect(status.done).toBe(true);
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
+  });
+
+  test("a cancelled flow id is fail-closed when its start arrives later", async () => {
+    const originalLogin = OAUTH_PROVIDERS.xai.login;
+    let loginCalls = 0;
+    OAUTH_PROVIDERS.xai.login = async (ctrl) => {
+      loginCalls += 1;
+      ctrl.onAuth({
+        url: "https://auth.example.test/authorize",
+        deviceCode: "late-start-device-code",
+      });
+      return {
+        access: "late-start-access",
+        refresh: "late-start-refresh",
+        expires: Date.now() + 60_000,
+      };
+    };
+
+    try {
+      expect(cancelLoginFlow("xai", "flow-cancelled-before-start")).toBe(false);
+      expect(cancelLoginFlow("xai", "flow-second-cancelled-before-start")).toBe(
+        false,
+      );
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-second-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      expect(loginCalls).toBe(0);
+
+      OAUTH_PROVIDERS.xai.login = async () => {
+        loginCalls += 1;
+        throw new Error("replacement start failed");
+      };
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-replacement",
+        }),
+      ).rejects.toThrow("replacement start failed");
+      await expect(
+        startLoginFlow("xai", {
+          forceLogin: true,
+          flowId: "flow-cancelled-before-start",
+        }),
+      ).rejects.toThrow("Login cancelled");
+      expect(loginCalls).toBe(1);
+    } finally {
+      OAUTH_PROVIDERS.xai.login = originalLogin;
+      clearLoginState("xai");
+    }
   });
 
   test("management OAuth activates the live provider only after persistence succeeds", async () => {

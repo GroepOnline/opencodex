@@ -3,9 +3,15 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "6ffd9cf9310d4175a10c36e3411f5db58e176770",
-  "treeSha": "5278880b5449e1d98cf8c09d96ddc54e9c036027",
+  "headSha": "b11bc459e3cfd4b6ad1fcadc969fc63944c425ee",
+  "treeSha": "35f7245f1580c12965df1b45840560e9d424100f",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
+      "status": "modified",
+      "sha256": "3962a971245bc0d2d632e41e689f1c55666f7ae02c12f3d9adceddf3973f76ed",
+      "sizeBytes": 37232
+    },
     {
       "path": "gui/src/components/add-provider-modal-reducer.ts",
       "status": "modified",
@@ -15,8 +21,8 @@
     {
       "path": "gui/src/components/add-provider-oauth-pane.tsx",
       "status": "modified",
-      "sha256": "ac3503ea53950313cec08423f89f272380fe68afc02db66d93db41290ad1f4a1",
-      "sizeBytes": 3943
+      "sha256": "f8aea328422ddb543ee3c35a75575e24d1e8659c7d8840f9b001972722d22b98",
+      "sizeBytes": 4110
     },
     {
       "path": "gui/src/components/AddProviderModal.tsx",
@@ -33,14 +39,14 @@
     {
       "path": "gui/src/components/provider-workspace/ProviderAuthPanel.tsx",
       "status": "modified",
-      "sha256": "50da3d4a8ed18bd62dbb2947e0e744a3f7932116225e7d1cce200562db41489d",
-      "sizeBytes": 34810
+      "sha256": "09615b0905c780bb40aab89a4f8411e4d164a86cdf47be657bf88d830323de00",
+      "sizeBytes": 35059
     },
     {
       "path": "gui/src/components/provider-workspace/types.ts",
       "status": "modified",
-      "sha256": "e4f03e4eeca30edcd5f408f3a494e63e47721d8bb3c266755410b9a4ef08900b",
-      "sizeBytes": 3954
+      "sha256": "09a529cc947ff22113d9aa6b12bb06ab4a90aa69518fef4d43037fcf89fb62ce",
+      "sizeBytes": 3973
     },
     {
       "path": "gui/src/components/use-add-provider-oauth.ts",
@@ -51,8 +57,8 @@
     {
       "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "added",
-      "sha256": "c737fd10e040339df6b5774bd6021e0ffc8225de47a20baaaf856868cc81a2f9",
-      "sizeBytes": 11011
+      "sha256": "1ca67877756544962713d1d66c7f12a9e4d022a46ca97987939c2a9573ab3ef1",
+      "sizeBytes": 12126
     },
     {
       "path": "gui/src/pages/Providers.tsx",
@@ -81,8 +87,32 @@
     {
       "path": "gui/tests/oauth-login-session-unification.test.tsx",
       "status": "added",
-      "sha256": "a2fb6260fd9a3af67c8638d8e68a26068cfb214a8809d10eac20e4cea07bc0b1",
-      "sizeBytes": 28554
+      "sha256": "68dc4b50d7d210c7e941dd242777e05c0f359a5b5b1f505ee057ff07a966b7e7",
+      "sizeBytes": 43260
+    },
+    {
+      "path": "src/oauth/index.ts",
+      "status": "modified",
+      "sha256": "94392f21e2b4a4ffed1ef64b63aa48cee1137b0ab2ab687cd93a93cd613582e9",
+      "sizeBytes": 55094
+    },
+    {
+      "path": "src/server/management/oauth-account-routes.ts",
+      "status": "modified",
+      "sha256": "4e5bf87e49dc0010e918064053cab7725f9015e66ab4d33050ad5f67647a17df",
+      "sizeBytes": 33243
+    },
+    {
+      "path": "structure/05_gui-and-management-api.md",
+      "status": "modified",
+      "sha256": "fbeecfe4776b8b953a6612bad045300e515e1ec8d340fec145a7d1073f08ff57",
+      "sizeBytes": 32098
+    },
+    {
+      "path": "tests/oauth-public-surface.test.ts",
+      "status": "modified",
+      "sha256": "5c72c0198c9be1cfe4940baf9cb770a1538fce1027a6e68692dd27c00ad8a691",
+      "sizeBytes": 25863
     },
     {
       "path": "tests/provider-workspace-auth.test.ts",
@@ -101,74 +131,14 @@
   ],
   "checks": [
     {
-      "name": "typecheck",
-      "command": "bun run typecheck",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "doctor-gui-if-changed",
-      "command": "bun run doctor:gui:if-changed",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint",
-      "command": "cd gui && bun run lint",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-i18n",
-      "command": "cd gui && bun run lint:i18n",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-design-tokens",
-      "command": "cd gui && bun run lint:design-tokens",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-check-reachability",
-      "command": "cd gui && bun run check:reachability",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-build",
-      "command": "cd gui && bun run build",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "oauth-and-seam-tests",
-      "command": "bun test ./tests/provider-workspace-auth.test.ts ./tests/oauth-manual-code.test.ts ./tests/oauth-accounts-api.test.ts ./tests/oauth-public-surface.test.ts ./tests/github-copilot-oauth.test.ts ./tests/kimi-oauth-identity.test.ts ./tests/kiro-oauth.test.ts ./tests/account-pool-management-api.test.ts ./tests/verify-gate-hooks.test.ts",
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

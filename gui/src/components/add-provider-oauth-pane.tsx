@@ -44,42 +44,55 @@ export function AddProviderOAuthPane({
   const providerId = preset.oauthProvider ?? "";
   const activeSession =
     oauthBusy && session?.provider === providerId ? session : null;
+  const statusMessage = oauthMsg ? (
+    <div
+      className="text-label"
+      style={{
+        color: oauthMsgTone === "warn" ? "var(--amber)" : "var(--accent-hover)",
+      }}
+    >
+      {oauthMsg}
+    </div>
+  ) : null;
 
   if (activeSession) {
     return (
-      <OAuthLoginSessionPanel
-        url={activeSession.url}
-        instructions={activeSession.instructions}
-        deviceCode={activeSession.deviceCode}
-        manualCode={manualCode}
-        manualCodeBusy={manualCodeBusy}
-        manualCodeFeedback={manualCodeFeedback}
-        onManualCodeChange={onManualCodeChange}
-        onSubmitManualCode={() => {
-          if (providerId) onSubmitManualCode(providerId);
-        }}
-        onCancel={() => {
-          if (providerId) onCancelLogin(providerId);
-        }}
-        footerLeading={
-          <button
-            type="button"
-            className="link-btn"
-            onClick={onUseApiKeyInstead}
-          >
-            {t("modal.useApiKeyInstead")}
-          </button>
-        }
-        footerTrailing={
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onBack}
-          >
-            {t("modal.back")}
-          </button>
-        }
-      />
+      <>
+        <OAuthLoginSessionPanel
+          url={activeSession.url}
+          instructions={activeSession.instructions}
+          deviceCode={activeSession.deviceCode}
+          manualCode={manualCode}
+          manualCodeBusy={manualCodeBusy}
+          manualCodeFeedback={manualCodeFeedback}
+          onManualCodeChange={onManualCodeChange}
+          onSubmitManualCode={() => {
+            if (providerId) onSubmitManualCode(providerId);
+          }}
+          onCancel={() => {
+            if (providerId) onCancelLogin(providerId);
+          }}
+          footerLeading={
+            <button
+              type="button"
+              className="link-btn"
+              onClick={onUseApiKeyInstead}
+            >
+              {t("modal.useApiKeyInstead")}
+            </button>
+          }
+          footerTrailing={
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onBack}
+            >
+              {t("modal.back")}
+            </button>
+          }
+        />
+        {statusMessage}
+      </>
     );
   }
 
@@ -97,7 +110,9 @@ export function AddProviderOAuthPane({
           style={{ width: "100%", padding: "12px 16px" }}
         >
           <IconLock />
-          {t("modal.logInWith", { label: preset.label })}
+          {oauthBusy
+            ? t("prov.waitingBrowser")
+            : t("modal.logInWith", { label: preset.label })}
         </button>
       ) : (
         <div
@@ -113,17 +128,7 @@ export function AddProviderOAuthPane({
           {t("modal.oauthComingSoon", { label: preset.label })}
         </div>
       )}
-      {oauthMsg && (
-        <div
-          className="text-label"
-          style={{
-            color:
-              oauthMsgTone === "warn" ? "var(--amber)" : "var(--accent-hover)",
-          }}
-        >
-          {oauthMsg}
-        </div>
-      )}
+      {statusMessage}
       <div
         style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2 }}
       >
