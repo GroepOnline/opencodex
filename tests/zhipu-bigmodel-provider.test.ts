@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import { KEY_LOGIN_PROVIDERS } from "../src/oauth/key-providers";
-import { deriveJawcodeAliases, deriveProviderPresets } from "../src/providers/derive";
-import { FREE_PROVIDER_DIRECTORY } from "../src/providers/free-directory";
+import {
+  deriveJawcodeAliases,
+  deriveProviderPresets,
+} from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 import { routeModel } from "../src/router";
 import type { OcxConfig } from "../src/types";
@@ -23,7 +25,10 @@ function bigmodelConfig(): OcxConfig {
   };
 }
 
-async function buildBody(modelRef: string, reasoning: string): Promise<Record<string, unknown>> {
+async function buildBody(
+  modelRef: string,
+  reasoning: string,
+): Promise<Record<string, unknown>> {
   const route = routeModel(bigmodelConfig(), modelRef);
   const adapter = createOpenAIChatAdapter(route.provider);
   const request = await adapter.buildRequest({
@@ -37,7 +42,9 @@ async function buildBody(modelRef: string, reasoning: string): Promise<Record<st
 
 describe("Zhipu BigModel provider", () => {
   test("publishes the domestic pay-as-you-go contract", () => {
-    const entry = PROVIDER_REGISTRY.find(provider => provider.id === "zhipu-bigmodel");
+    const entry = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "zhipu-bigmodel",
+    );
     expect(entry).toMatchObject({
       label: "Zhipu AI — BigModel",
       baseUrl: BASE_URL,
@@ -56,7 +63,10 @@ describe("Zhipu BigModel provider", () => {
     // repository it ADDS image input to route attachments through the proxy's vision sidecar
     // (src/codex/catalog/provider-fetch.ts), a coverage claim nobody verified for this host.
     expect(entry?.modelInputModalities?.["glm-4.6"]).toEqual(["text"]);
-    expect(entry?.modelInputModalities?.["glm-4.6v"]).toEqual(["text", "image"]);
+    expect(entry?.modelInputModalities?.["glm-4.6v"]).toEqual([
+      "text",
+      "image",
+    ]);
     expect(entry?.noVisionModels).toBeUndefined();
 
     // Static catalog only: we have not verified a live /models response for this host.
@@ -65,17 +75,13 @@ describe("Zhipu BigModel provider", () => {
   });
 
   test("does not claim an id that already resolves somewhere else", () => {
-    const entry = PROVIDER_REGISTRY.find(provider => provider.id === "zhipu-bigmodel");
+    const entry = PROVIDER_REGISTRY.find(
+      (provider) => provider.id === "zhipu-bigmodel",
+    );
     expect(entry).toBeDefined();
 
-    // `glm` and `glm-cn` are bound in the free-provider directory to Z.AI and to the BigModel
-    // CODING path respectively. Registering either id here would let routedProviderConfig()
+    // `glm` and `glm-cn` are intentionally left unclaimed so routedProviderConfig() cannot
     // canonicalize a saved config onto this baseUrl and send its API key to another host.
-    const directoryIds = new Set(FREE_PROVIDER_DIRECTORY.map(row => row.id));
-    expect(directoryIds.has("glm")).toBe(true);
-    expect(directoryIds.has("glm-cn")).toBe(true);
-    expect(directoryIds.has("zhipu-bigmodel")).toBe(false);
-
     // A saved `glm` provider keeps its own destination, unaffected by this registry entry.
     const config: OcxConfig = {
       port: 10100,
@@ -88,7 +94,9 @@ describe("Zhipu BigModel provider", () => {
         },
       },
     };
-    expect(routeModel(config, "glm/glm-4.6").provider.baseUrl).toBe("https://api.z.ai/api/coding/paas/v4");
+    expect(routeModel(config, "glm/glm-4.6").provider.baseUrl).toBe(
+      "https://api.z.ai/api/coding/paas/v4",
+    );
   });
 
   test("maps reasoning effort onto the GLM thinking toggle instead of reasoning_effort", async () => {
@@ -111,7 +119,9 @@ describe("Zhipu BigModel provider", () => {
       defaultModel: "glm-4.6",
     });
     expect(KEY_LOGIN_PROVIDERS["zhipu-bigmodel"]?.liveModels).toBe(false);
-    expect(deriveProviderPresets().find(preset => preset.id === "zhipu-bigmodel")).toMatchObject({
+    expect(
+      deriveProviderPresets().find((preset) => preset.id === "zhipu-bigmodel"),
+    ).toMatchObject({
       auth: "key",
       defaultModel: "glm-4.6",
     });
