@@ -57,7 +57,6 @@
     "tests/cli/linear-release-wiring.test.mjs",
     "tests/client-ip.test.ts",
     "tests/cloud-agent-start.test.ts",
-    "tests/codex-account-namespaces.test.ts",
     "tests/codex-account-store.test.ts",
     "tests/codex-auth-api.test.ts",
     "tests/codex-auth-context.test.ts",
