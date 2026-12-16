@@ -363,8 +363,16 @@ export async function runInit(
     const providers = buildInitProviders();
     printMenu(providers);
 
-    const choice = await prompt.ask("\nSelect default provider (number): ");
-    const idx = parseInt(choice, 10) - 1;
+    const choice = (await prompt.ask("\nSelect default provider (number): ")).trim();
+    const lastChoice = providers.length + 1;
+    const selection = Number(choice);
+    if (!/^\d+$/.test(choice) || selection < 1 || selection > lastChoice) {
+      throw new CliUsageError(
+        `Select a provider number between 1 and ${lastChoice}.`,
+        INIT_USAGE,
+      );
+    }
+    const idx = selection - 1;
 
     let providerName: string;
     let providerConfig: OcxProviderConfig;

@@ -179,6 +179,18 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     }
   });
 
+  test("invalid provider choices stop before config changes or further prompts", async () => {
+    const beyondMenu = String(buildInitProviders().length + 2);
+    for (const choice of ["", "1x", "1.5", "0", "-1", beyondMenu]) {
+      const { prompt, asked } = makeScriptedPrompt([choice]);
+      await expect(runInit(["--skip-test"], { prompt })).rejects.toThrow(
+        /Select a provider number between 1 and/,
+      );
+      expect(asked).toHaveLength(1);
+      expect(existsSync(getConfigPath())).toBe(false);
+    }
+  });
+
   test("default merge preserves existing providers, combos, custom models, budgets, port, and defaultProvider", async () => {
     writeExistingConfig();
     const providers = buildInitProviders();
