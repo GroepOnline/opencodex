@@ -4750,7 +4750,7 @@ button.prov-account-row.active {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle, var(--surface));
+  background: var(--surface);
 }
 .budget-meter-head {
   display: flex;
@@ -4760,7 +4760,7 @@ button.prov-account-row.active {
   font-size: 12px;
 }
 .budget-meter-label {
-  color: var(--text-muted);
+  color: var(--muted);
   font-weight: 500;
 }
 .budget-meter-value {
@@ -4779,7 +4779,7 @@ button.prov-account-row.active {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--accent, var(--primary));
+  background: var(--accent);
   transition: width 160ms ease;
 }
 .budget-bar-fill-warn {
@@ -4787,6 +4787,11 @@ button.prov-account-row.active {
 }
 .budget-bar-fill-err {
   background: var(--status-auth-failed-fg, var(--err));
+}
+@media (prefers-reduced-motion: reduce) {
+  .budget-bar-fill {
+    transition: none;
+  }
 }
 .budget-form {
   display: flex;
@@ -4809,7 +4814,7 @@ button.prov-account-row.active {
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 .budget-field input[type="number"],
 .budget-field input[type="url"],
@@ -4841,10 +4846,40 @@ button.prov-account-row.active {
   gap: 8px;
   align-items: center;
 }
+.budget-helper-text {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.budget-inline-notice {
+  max-width: none;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+.budget-inline-notice__content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.budget-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+}
 .budget-submit-row {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+.budget-confirm-checkbox {
+  font-size: 12px;
 }
 .budget-deliveries {
   margin-top: 18px;
