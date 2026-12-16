@@ -630,6 +630,25 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     }
   });
 
+  test("createPrompt preserves a UTF-8 character split across piped byte chunks", async () => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const prompt = createPrompt(stdin, stdout);
+    try {
+      const first = prompt.ask("");
+      const second = prompt.ask("");
+      const bytes = Buffer.from("één");
+      stdin.write(bytes.subarray(0, 1));
+      stdin.write(bytes.subarray(1));
+      stdin.write("\r");
+      stdin.end("\nvolgende");
+      expect(await first).toBe("één");
+      expect(await second).toBe("volgende");
+    } finally {
+      prompt.close();
+    }
+  });
+
   test("createPrompt splits piped answers separated by lone carriage returns and split CRLF", async () => {
     const stdin = new EventEmitter() as unknown as CliStdin & EventEmitter;
     stdin.isTTY = false;

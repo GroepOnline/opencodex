@@ -1,4 +1,5 @@
 import * as readline from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import {
   constants as fsConstants,
   copyFileSync,
@@ -108,6 +109,7 @@ function parsePortInput(raw: string, fallback: number): number {
 function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   const queue: string[] = [];
   const waiters: Array<(line: string) => void> = [];
+  const decoder = new StringDecoder("utf8");
   let buffer = "";
   let pendingCr = false;
   let ended = stdin.readableEnded === true;
@@ -119,10 +121,9 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
     }
   };
 
-  const onData = (chunk: unknown) => {
-    let incoming = Buffer.isBuffer(chunk)
-      ? chunk.toString("utf8")
-      : String(chunk);
+  const acceptText = (text: string) => {
+    if (!text) return;
+    let incoming = text;
     if (pendingCr) {
       pendingCr = false;
       if (incoming.startsWith("\n")) {
@@ -147,7 +148,14 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
     flush();
   };
 
+  const onData = (chunk: unknown) => {
+    acceptText(
+      Buffer.isBuffer(chunk) ? decoder.write(chunk) : decoder.end() + String(chunk),
+    );
+  };
+
   const onEnd = () => {
+    acceptText(decoder.end());
     if (buffer.length > 0) {
       queue.push(buffer);
       buffer = "";
