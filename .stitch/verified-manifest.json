@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "8128aa11edd3c6323898cdd55111fa07ab0f6d6d",
-  "treeSha": "b4270df63a12ddec1d02970cda6f70d8b8e8591c",
+  "headSha": "e241b6cc5e3d8ce82b32d4ad14f6c26480be043d",
+  "treeSha": "adba2877f6fd546097fc0a2301569d9f2d1dfd39",
   "changedFiles": [
     {
       "path": "gui/src/components/AddProviderModal.tsx",
@@ -59,6 +59,12 @@
       "status": "added",
       "sha256": "df96d4423d2b92fa682cedf215fd8f711c2d500bac5dcada83e6eacaf73f0158",
       "sizeBytes": 19575
+    },
+    {
+      "path": "tests/oauth-tos-warning.test.ts",
+      "status": "modified",
+      "sha256": "3aa26ccc6a8cbb82b9a94f5813b78c4f289060d2d2e3dd7f17bf7144538156f0",
+      "sizeBytes": 3505
     }
   ],
   "proofArtifacts": [
