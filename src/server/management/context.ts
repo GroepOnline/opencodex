@@ -1,4 +1,5 @@
 import type { OcxConfig } from "../../types";
+import type { OidcIdentity } from "../oidc-auth";
 import type { StartupInstallAction } from "../startup-action-control";
 
 export interface ManagementApiDeps {
@@ -6,19 +7,22 @@ export interface ManagementApiDeps {
   refreshCodexCatalog?: () => Promise<void>;
   clearThreadAccountMap?: () => void;
   clearProviderQuotaCache?: () => void;
-  primeCodexPoolQuotas?: (config: OcxConfig, reason: string) => Promise<void> | void;
+  primeCodexPoolQuotas?: (
+    config: OcxConfig,
+    reason: string,
+  ) => Promise<void> | void;
   runStartupInstallAction?: (
     action: StartupInstallAction,
     options?: { repair?: boolean },
   ) => Promise<{ message: string }>;
 }
 
-
 export interface ManagementContext {
   req: Request;
   url: URL;
   config: OcxConfig;
   deps: ManagementApiDeps;
+  oidcIdentity?: OidcIdentity | null;
   refreshCodexCatalogBestEffort: () => Promise<void>;
   syncClaudeAgentDefsBestEffort: () => Promise<void>;
 }
