@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "35aeb60b70410b436481ba29416a97f80531f4ad",
-  "headSha": "6008c8148168c39fba735a0d8d8740f48f220280",
-  "treeSha": "4551754a55603c0ab4666a0cf40fe0e0264610de",
+  "headSha": "f4d6da6be112f983b1c961eed29da411ff380727",
+  "treeSha": "6e727a65831826944fb459d639850dd0eb899d92",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/reference/management-api.md",
@@ -51,8 +51,14 @@
     {
       "path": "src/oauth/index.ts",
       "status": "modified",
-      "sha256": "9273ec40f4599212850882d38465d34dd674f925512f68310ef6d62b7c8d68ed",
-      "sizeBytes": 54974
+      "sha256": "ff931629a725a7e899d9606940fad6bc7821ac3f6dd3a026f7531fa22975ec1d",
+      "sizeBytes": 54504
+    },
+    {
+      "path": "src/oauth/store.ts",
+      "status": "modified",
+      "sha256": "17d41e57698266b170869264be23c5bf815d3a5b2b1638ea0c5583941946ee35",
+      "sizeBytes": 38045
     },
     {
       "path": "src/server/management-api.ts",
@@ -113,6 +119,12 @@
       "status": "added",
       "sha256": "20ee8611848c7926b079847dcc86e1248811c644b84e57deed89809b16a2e51b",
       "sizeBytes": 3564
+    },
+    {
+      "path": "tests/oauth-store-rollback.test.ts",
+      "status": "added",
+      "sha256": "5b0e051e763e15a3536d7542620d61ee6a16442ec88db3062990dd2ab2eadf49",
+      "sizeBytes": 2958
     }
   ],
   "proofArtifacts": [

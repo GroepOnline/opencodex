@@ -1090,6 +1090,44 @@ export async function removeAccount(
   });
 }
 
+/**
+ * Atomically roll back a newly written login account while preserving concurrent ownership.
+ * The active-owner predicate is evaluated inside the same mutation lock as removal and
+ * compare-and-set restoration; no concurrent account switch can be overwritten by a stale snapshot.
+ */
+export async function rollbackNewAccountWrite(
+  provider: string,
+  writtenAccountId: string | undefined,
+  previousAccountIds: ReadonlySet<string>,
+  previousActiveId: string | undefined,
+): Promise<void> {
+  if (!writtenAccountId) return;
+  await mutateStore((store) => {
+    const set = store[provider];
+    if (!set) return;
+    const activeBeforeRemoval = set.activeAccountId;
+    const before = set.accounts.length;
+    set.accounts = set.accounts.filter(
+      (account) =>
+        account.id !== writtenAccountId || previousAccountIds.has(account.id),
+    );
+    if (set.accounts.length === before) return;
+    if (set.accounts.length === 0) {
+      delete store[provider];
+      return;
+    }
+    if (activeBeforeRemoval !== writtenAccountId) return;
+    if (
+      previousActiveId &&
+      set.accounts.some((account) => account.id === previousActiveId)
+    ) {
+      set.activeAccountId = previousActiveId;
+    } else {
+      set.activeAccountId = set.accounts[0]!.id;
+    }
+  });
+}
+
 /** Replace or clear a provider account set (used for transactional Kiro add-account rollback). */
 export async function replaceProviderAccountSet(
   provider: string,

@@ -18,10 +18,9 @@ import {
   applyExpiredAccountDisables,
   getAccountCredential,
   getAccountSet,
-  removeAccount,
+  rollbackNewAccountWrite,
   saveAccountCredential,
   saveCredential,
-  setActiveAccount,
   getCredential,
   credentialGeneration,
   createOAuthRefreshIntentLock,
@@ -1071,8 +1070,7 @@ interface RunLoginDeps {
   loadConfig?: typeof loadConfig;
   saveConfig?: typeof saveConfig;
   settleKiroLoginTransaction?: typeof settleKiroLoginTransaction;
-  removeAccount?: typeof removeAccount;
-  setActiveAccount?: typeof setActiveAccount;
+  rollbackNewAccountWrite?: typeof rollbackNewAccountWrite;
   withConfigWrite?: <T>(run: () => Promise<T> | T) => Promise<T>;
 }
 
@@ -1082,26 +1080,14 @@ async function rollbackForcedKiroAccountWrite(
   previousActiveId: string | undefined,
   previousAccountIds: ReadonlySet<string>,
   writtenAccountId: string | undefined,
-  deps: Pick<RunLoginDeps, "removeAccount" | "setActiveAccount">,
+  deps: Pick<RunLoginDeps, "rollbackNewAccountWrite">,
 ): Promise<void> {
-  const set = getAccountSet(provider);
-  if (!set) return;
-  const activeWasWrittenAccount = set.activeAccountId === writtenAccountId;
-  for (const account of [...set.accounts]) {
-    if (account.id !== writtenAccountId || previousAccountIds.has(account.id))
-      continue;
-    await (deps.removeAccount ?? removeAccount)(provider, account.id);
-  }
-  if (
-    activeWasWrittenAccount &&
-    previousActiveId &&
-    getAccountCredential(provider, previousActiveId)
-  ) {
-    await (deps.setActiveAccount ?? setActiveAccount)(
-      provider,
-      previousActiveId,
-    );
-  }
+  await (deps.rollbackNewAccountWrite ?? rollbackNewAccountWrite)(
+    provider,
+    writtenAccountId,
+    previousAccountIds,
+    previousActiveId,
+  );
 }
 
 /** Run the login flow, persist the credential + upsert the provider entry to disk, return cred. */
