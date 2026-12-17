@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "8d63537d21c381df84388864e2fa443ab21e5dc3",
-  "treeSha": "15d50cd0290680aae4c16ec9c0150c01415e6d9c",
+  "baseSha": "14918f87c34596daacd145b3376ef8cd16fa95ae",
+  "headSha": "f218f28083a8d29be7164d1c69a632664ca4260d",
+  "treeSha": "511b29f9131bb3daf4d8ed5727ebb1370e52987f",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
@@ -106,14 +106,14 @@
       "skipped": 0
     },
     {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
       "exitCode": 0,
       "skipped": 0
     },
@@ -124,32 +124,62 @@
       "skipped": 0
     },
     {
-      "name": "lint-imports",
+      "name": "root-lint",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "unused-imports",
       "command": "bun run lint:imports",
       "exitCode": 0,
       "skipped": 0
     },
     {
+      "name": "format-check",
+      "command": "git diff --name-only --diff-filter=ACMR origin/main...HEAD | xargs -r bun x prettier --ignore-unknown --check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "backend-targeted-tests",
-      "command": "bun test tests/codex-auth-modal-status.test.ts tests/provider-workspace-auth.test.ts tests/dependency-security-floor.test.ts --isolate",
+      "command": "bun test tests/codex-auth-modal-status.test.ts tests/provider-workspace-auth.test.ts tests/dependency-security-floor.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint",
+      "command": "cd gui && bun run lint && bun run lint:i18n",
       "exitCode": 0,
       "skipped": 0
     },
     {
       "name": "gui-test",
-      "command": "bun test tests --isolate",
+      "command": "cd gui && bun test tests --isolate",
       "exitCode": 0,
       "skipped": 0
     },
     {
       "name": "gui-lint-design-tokens",
-      "command": "bun run lint:design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
       "exitCode": 0,
       "skipped": 0
     },
     {
       "name": "gui-build",
-      "command": "bun run build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
       "exitCode": 0,
       "skipped": 0
     },
