@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "14bc167bd8ae6ea76f5bf491671987d2e6769b80",
-  "treeSha": "a41ac32e55b35636d63f1f00372f17fc483b03a6",
+  "headSha": "ac93a45798a923358a0e12faaf38d21f40996652",
+  "treeSha": "bd684515bbfa04e1f8b55f55dcee5f4e48f3c23b",
   "changedFiles": [
     {
       "path": "gui/scripts/check-design-drift.mjs",
@@ -81,7 +81,7 @@
     {
       "path": "gui/tests/add-provider-placeholder-hint.test.tsx",
       "status": "added",
-      "sha256": "b2de9b038a3064342ce75ff68bd0921547eaffb83dadc8016de7128f383c57a0",
+      "sha256": "44a6f35ff544c93140cbfbb474fe8d703581019fe2d6e28e2629e2a13ce849e7",
       "sizeBytes": 4234
     },
     {

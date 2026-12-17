@@ -82,6 +82,8 @@ function form(baseUrl: string): ProviderPayloadForm {
   };
 }
 
+const noop = () => undefined;
+
 async function mountPane(candidate: CatalogPreset, baseUrl: string) {
   const { createRoot } = await import("react-dom/client");
   await act(async () => {
@@ -98,12 +100,12 @@ async function mountPane(candidate: CatalogPreset, baseUrl: string) {
           isCustom={false}
           isLocal={false}
           isReservedForward={false}
-          presetDescription={() => undefined}
-          onFormChange={() => {}}
-          onEndpointChoiceChange={() => {}}
-          onSubmit={() => {}}
-          onUseOauthLogin={() => {}}
-          onBack={() => {}}
+          presetDescription={noop}
+          onFormChange={noop}
+          onEndpointChoiceChange={noop}
+          onSubmit={noop}
+          onUseOauthLogin={noop}
+          onBack={noop}
         />
       </LanguageProvider>,
     );
