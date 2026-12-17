@@ -125,6 +125,14 @@
   min-height: var(--control-lg);
   justify-content: space-between;
 }
+.settings-trigger {
+  color: var(--text);
+  background: transparent;
+}
+.settings-trigger:hover {
+  background: var(--hover);
+  color: var(--text);
+}
 .settings-sheet-body [data-slot="toggle-group"] {
   width: 100%;
 }
@@ -132,6 +140,8 @@
   flex: 1;
   min-width: 0;
   min-height: var(--control-lg);
+  background: var(--surface);
+  color: var(--text);
 }
 .settings-sheet-body [data-slot="toggle-group-item"][aria-pressed="true"] {
   background: var(--accent-soft);
