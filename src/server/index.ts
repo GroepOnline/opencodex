@@ -74,7 +74,6 @@ export {
   formatCodexProviderForLog,
   resolveCodexAccountForThread,
 } from "../codex/routing";
-import { formatCodexProviderForLog } from "../codex/routing";
 import {
   registerCodexWebSocket,
   unregisterCodexWebSocket,
@@ -85,12 +84,9 @@ export { resolveGuiFilePath, rootFallbackPayload } from "./gui-static";
 export { resolveAdapter } from "./adapter-resolve";
 import { formatErrorResponse, type ResponsesTerminalStatus } from "../bridge";
 import {
-  drainAndShutdown,
-  getActiveTurnCount,
   isDraining,
   registerTurn,
   setServerRef,
-  trackStreamLifetime,
   unregisterTurn,
 } from "./lifecycle";
 export {
@@ -128,13 +124,7 @@ export {
   type RequestLogContext,
   type RequestLogEntry,
 } from "./request-log";
-import {
-  consumeForInspection,
-  relaySseWithHeartbeat,
-  relayWithAbort,
-  responseWithDeferredRequestLog,
-  sanitizePassthroughHeaders,
-} from "./relay";
+import { responseWithDeferredRequestLog } from "./relay";
 export {
   consumeForInspection,
   relaySseWithFailedTail,
@@ -151,13 +141,10 @@ import {
   effectiveBindHostname,
   isAllowedRequestOrigin,
   isAllowedManagementOrigin,
-  isApiAuthRequired,
-  isLoopbackHostname,
   jsonResponse,
   requireApiAuth,
   requireDataPlaneAdmissionAuth,
   requireResponsesApiAuth,
-  safeConfigDTO,
   setCorsOrigin,
   withCors,
   withManagementCors,

@@ -11,7 +11,12 @@ import { handleManagementAPI } from "../src/server/management-api";
 import type { OcxConfig } from "../src/types";
 
 function makeConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
-  return { port: 10100, providers: {}, defaultProvider: "openai", ...overrides } as OcxConfig;
+  return {
+    port: 10100,
+    providers: {},
+    defaultProvider: "openai",
+    ...overrides,
+  } as OcxConfig;
 }
 
 function nativeTemplate(): Record<string, unknown> {
@@ -22,7 +27,9 @@ function nativeTemplate(): Record<string, unknown> {
     priority: 1,
     visibility: "list",
     base_instructions: "You are Codex, a coding agent based on GPT-5.",
-    model_messages: { instructions_template: "You are Codex, a coding agent based on GPT-5." },
+    model_messages: {
+      instructions_template: "You are Codex, a coding agent based on GPT-5.",
+    },
     supported_reasoning_levels: [
       { effort: "low", description: "native low" },
       { effort: "high", description: "native high" },
@@ -32,7 +39,9 @@ function nativeTemplate(): Record<string, unknown> {
 
 describe("native GPT model toggles (bare slugs in disabledModels)", () => {
   test("disabledNativeSlugs picks bare ids only; routed namespaced ids are ignored", () => {
-    const set = disabledNativeSlugs({ disabledModels: ["gpt-5.4", "kiro/claude-opus-4.6", "gpt-5.6-luna"] });
+    const set = disabledNativeSlugs({
+      disabledModels: ["gpt-5.4", "kiro/claude-opus-4.6", "gpt-5.6-luna"],
+    });
     expect([...set].sort()).toEqual(["gpt-5.4", "gpt-5.6-luna"]);
   });
 
@@ -40,7 +49,9 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
     const all = visibleNativeSlugs({ disabledModels: [] });
     // Use gpt-5.6-sol: guaranteed present (documented native addition, always in the list
     // regardless of whether a live catalog exists — CI has no catalog file).
-    const filtered = visibleNativeSlugs({ disabledModels: ["gpt-5.6-sol", "cursor/gpt-5.4"] });
+    const filtered = visibleNativeSlugs({
+      disabledModels: ["gpt-5.6-sol", "cursor/gpt-5.4"],
+    });
     expect(all).toContain("gpt-5.6-sol");
     expect(filtered).not.toContain("gpt-5.6-sol");
     // Routed blocklist entries never affect the native list.
@@ -49,25 +60,45 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
 
   test("nativeModelRows lists the full static supported set regardless of disabled state", () => {
     const rows = nativeModelRows({ disabledModels: ["gpt-5.6-sol"] });
-    expect(rows.map(r => r.slug)).toEqual([...NATIVE_OPENAI_MODELS]);
-    expect(rows.find(r => r.slug === "gpt-5.6-sol")?.disabled).toBe(true);
-    expect(rows.find(r => r.slug === "gpt-5.5")?.disabled).toBe(false);
+    expect(rows.map((r) => r.slug)).toEqual([...NATIVE_OPENAI_MODELS]);
+    expect(rows.find((r) => r.slug === "gpt-5.6-sol")?.isDisabled).toBe(true);
+    expect(rows.find((r) => r.slug === "gpt-5.5")?.isDisabled).toBe(false);
     // Known context metadata rides along for the dashboard.
-    expect(rows.find(r => r.slug === "gpt-5.6-sol")?.contextWindow).toBe(372_000);
+    expect(rows.find((r) => r.slug === "gpt-5.6-sol")?.contextWindow).toBe(
+      372_000,
+    );
   });
 
   test("catalog sync flips supported natives to visibility hide and restores list on re-enable", () => {
     const native = nativeTemplate();
     const disabledOnce = mergeCatalogEntriesForSync(
-      [native], [], new Map(), [], false, new Set(), null, new Set(["gpt-5.5"]),
+      [native],
+      [],
+      new Map(),
+      [],
+      false,
+      new Set(),
+      null,
+      new Set(["gpt-5.5"]),
     );
-    expect(disabledOnce.find(e => e.slug === "gpt-5.5")?.visibility).toBe("hide");
+    expect(disabledOnce.find((e) => e.slug === "gpt-5.5")?.visibility).toBe(
+      "hide",
+    );
 
     // Re-enable: the SAME preserved (hidden) entry flips back to list on the next sync.
     const reEnabled = mergeCatalogEntriesForSync(
-      disabledOnce, [], new Map(), [], false, new Set(), null, new Set(),
+      disabledOnce,
+      [],
+      new Map(),
+      [],
+      false,
+      new Set(),
+      null,
+      new Set(),
     );
-    expect(reEnabled.find(e => e.slug === "gpt-5.5")?.visibility).toBe("list");
+    expect(reEnabled.find((e) => e.slug === "gpt-5.5")?.visibility).toBe(
+      "list",
+    );
   });
 
   test("visibility hide survives the upstream-upgrade branch for synthesized 5.6 entries", () => {
@@ -79,9 +110,16 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
       display_name: "gpt-5.6-luna",
     };
     const merged = mergeCatalogEntriesForSync(
-      [synthesizedLuna], [], new Map(), [], false, new Set(), null, new Set(["gpt-5.6-luna"]),
+      [synthesizedLuna],
+      [],
+      new Map(),
+      [],
+      false,
+      new Set(),
+      null,
+      new Set(["gpt-5.6-luna"]),
     );
-    const luna = merged.find(e => e.slug === "gpt-5.6-luna");
+    const luna = merged.find((e) => e.slug === "gpt-5.6-luna");
     expect(luna?.display_name).toBe("GPT-5.6-Luna"); // upgrade branch fired
     expect(luna?.visibility).toBe("hide"); // ...and could not clobber the hide flag
   });
@@ -89,13 +127,22 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
   test("backfilled missing natives are synthesized hidden while disabled", () => {
     // Catalog has ONE native (the template source); every other supported slug is backfilled.
     const merged = mergeCatalogEntriesForSync(
-      [nativeTemplate()], [], new Map(), [], false, new Set(), nativeTemplate() as never, new Set(["gpt-5.6-terra"]),
+      [nativeTemplate()],
+      [],
+      new Map(),
+      [],
+      false,
+      new Set(),
+      nativeTemplate() as never,
+      new Set(["gpt-5.6-terra"]),
     );
-    const terra = merged.find(e => e.slug === "gpt-5.6-terra");
+    const terra = merged.find((e) => e.slug === "gpt-5.6-terra");
     expect(terra).toBeDefined();
     expect(terra?.visibility).toBe("hide");
     // A non-disabled backfilled sibling stays picker-visible.
-    expect(merged.find(e => e.slug === "gpt-5.6-sol")?.visibility).toBe("list");
+    expect(merged.find((e) => e.slug === "gpt-5.6-sol")?.visibility).toBe(
+      "list",
+    );
   });
 
   test("applyNativeVisibility never touches routed or unsupported entries", () => {
@@ -103,7 +150,10 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
       { slug: "kiro/claude-opus-4.6", visibility: "list" },
       { slug: "gpt-legacy-unsupported", visibility: "list" },
     ];
-    applyNativeVisibility(entries, new Set(["kiro/claude-opus-4.6", "gpt-legacy-unsupported"]));
+    applyNativeVisibility(
+      entries,
+      new Set(["kiro/claude-opus-4.6", "gpt-legacy-unsupported"]),
+    );
     expect(entries[0].visibility).toBe("list");
     expect(entries[1].visibility).toBe("list");
   });
@@ -112,19 +162,27 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
     const config = makeConfig({ disabledModels: ["gpt-5.6-sol"] });
 
     const modelsRes = await handleManagementAPI(
-      new Request("http://localhost/api/models"), new URL("http://localhost/api/models"), config,
+      new Request("http://localhost/api/models"),
+      new URL("http://localhost/api/models"),
+      config,
     );
-    const rows = await modelsRes!.json() as Array<{ namespaced: string; native?: boolean; disabled: boolean }>;
-    const nativeRows = rows.filter(r => r.native);
-    expect(nativeRows.map(r => r.namespaced)).toEqual([...NATIVE_OPENAI_MODELS]);
-    expect(nativeRows.find(r => r.namespaced === "gpt-5.6-sol")?.disabled).toBe(true);
+    const rows = (await modelsRes!.json()) as Record<string, unknown>[];
+    const nativeRows = rows.filter((r) => Boolean(r["native"]));
+    expect(nativeRows.map((r) => r["namespaced"])).toEqual([
+      ...NATIVE_OPENAI_MODELS,
+    ]);
+    expect(
+      nativeRows.find((r) => r["namespaced"] === "gpt-5.6-sol")?.["disabled"],
+    ).toBe(true);
     // Native rows lead the response so the GUI pins the group first.
-    expect(rows[0]?.native).toBe(true);
+    expect(rows[0]?.["native"]).toBe(true);
 
     const subRes = await handleManagementAPI(
-      new Request("http://localhost/api/subagent-models"), new URL("http://localhost/api/subagent-models"), config,
+      new Request("http://localhost/api/subagent-models"),
+      new URL("http://localhost/api/subagent-models"),
+      config,
     );
-    const sub = await subRes!.json() as { available: string[] };
+    const sub = (await subRes!.json()) as { available: string[] };
     // Bare disabled slugs flow through the existing namespaced-string filter automatically.
     expect(sub.available).not.toContain("gpt-5.6-sol");
     expect(sub.available).toContain("gpt-5.6-terra");

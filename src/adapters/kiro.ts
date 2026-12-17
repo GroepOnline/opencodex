@@ -3,7 +3,10 @@ import { decodeEventStream } from "../lib/eventstream-decoder";
 import { estimateTokens } from "../lib/token-estimate";
 import { debugProviderDiagnostic } from "../lib/debug";
 import { resolveKiroApiRegion, resolveKiroProfileArn } from "../oauth/kiro";
-import { KIRO_MODEL_CONTEXT_WINDOWS, normalizeKiroModelId } from "../providers/kiro-models";
+import {
+  KIRO_MODEL_CONTEXT_WINDOWS,
+  normalizeKiroModelId,
+} from "../providers/kiro-models";
 import { modelRecordValue } from "../reasoning-effort";
 import { parseKiroEvent } from "./kiro-events";
 import {
@@ -15,8 +18,20 @@ import {
   type KiroErrorClassification,
 } from "./kiro-errors";
 import { KiroThinkingParser } from "./kiro-thinking";
-import { isCompleteKiroToolInput, kiroTruncationErrorMessage } from "./kiro-truncation";
-import { createKiroToolNameRegistry, fallbackToolUseId, fingerprint, invocationId, isValidKiroConversationId, mapModelId, normalizeToolId, osTag, stableConversationId } from "./kiro-wire";
+import {
+  isCompleteKiroToolInput,
+  kiroTruncationErrorMessage,
+} from "./kiro-truncation";
+import {
+  createKiroToolNameRegistry,
+  fingerprint,
+  invocationId,
+  isValidKiroConversationId,
+  mapModelId,
+  normalizeToolId,
+  osTag,
+  stableConversationId,
+} from "./kiro-wire";
 import { namespacedToolName } from "../types";
 import type {
   AdapterEvent,
@@ -32,7 +47,11 @@ import type {
 } from "../types";
 import type { ProviderAdapter } from "./base";
 import type { AdapterFetchContext, AdapterRequest } from "./base";
-import { extractKiroImages, normalizeKiroImages, type KiroImage } from "./kiro-images";
+import {
+  extractKiroImages,
+  normalizeKiroImages,
+  type KiroImage,
+} from "./kiro-images";
 import { sniffImageDimensions } from "./anthropic-image-guard";
 import { fetchKiroWithRetry, noteKiroTransientThrottle } from "./kiro-retry";
 import { convertKiroToolContext } from "./kiro-tools";
@@ -49,14 +68,19 @@ import {
   type KiroCompletionMode,
 } from "./kiro-constants";
 
-const AMZ_TARGET = "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
+const AMZ_TARGET =
+  "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
 const SDK_VERSION = "1.0.27";
 const NODE_VERSION = "22.21.1";
 const KIRO_IDE_VERSION = "1.0.0";
 type KiroWireClient = "ide" | "cli";
 
 function kiroCliPlatform(): "linux" | "macos" | "windows" {
-  return process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+  return process.platform === "win32"
+    ? "windows"
+    : process.platform === "darwin"
+      ? "macos"
+      : "linux";
 }
 
 function kiroCliUserAgent(includeAppVersion: boolean): string {
@@ -79,7 +103,7 @@ interface KiroToolUse {
   toolUseId: string;
 }
 interface KiroToolResult {
-  content: Array<{ text: string }>;
+  content: { text: string }[];
   status: string;
   toolUseId: string;
 }
@@ -100,8 +124,9 @@ interface KiroHistoryEntry {
 
 function kiroToolWireNames(tools: readonly unknown[]): string[] {
   return tools
-    .map(tool => {
-      const spec = (tool as { toolSpecification?: { name?: unknown } }).toolSpecification;
+    .map((tool) => {
+      const spec = (tool as { toolSpecification?: { name?: unknown } })
+        .toolSpecification;
       return typeof spec?.name === "string" ? spec.name : undefined;
     })
     .filter((name): name is string => typeof name === "string");
@@ -109,13 +134,16 @@ function kiroToolWireNames(tools: readonly unknown[]): string[] {
 
 function userContentText(content: string | OcxContentPart[]): string {
   if (typeof content === "string") return content;
-  return content.map(p => (p.type === "text" ? p.text : "")).filter(Boolean).join("\n");
+  return content
+    .map((p) => (p.type === "text" ? p.text : ""))
+    .filter(Boolean)
+    .join("\n");
 }
 
 function usageContentText(content: string | OcxContentPart[]): string {
   if (typeof content === "string") return content;
   return content
-    .map(p => {
+    .map((p) => {
       if (p.type === "text") return p.text;
       if (p.type === "image") return `[image:${p.detail ?? "auto"}]`;
       return "";
@@ -124,10 +152,16 @@ function usageContentText(content: string | OcxContentPart[]): string {
     .join("\n");
 }
 function serializeForUsage(value: unknown): string {
-  try { return JSON.stringify(value); } catch { return String(value); }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
 }
 function currentTurnUsageMessages(messages: OcxMessage[]): OcxMessage[] {
-  return messages.slice(messages.map(m => m.role).lastIndexOf("assistant") + 1).filter(m => m.role !== "assistant");
+  return messages
+    .slice(messages.map((m) => m.role).lastIndexOf("assistant") + 1)
+    .filter((m) => m.role !== "assistant");
 }
 function kiroPayloadMessages(parsed: OcxParsedRequest): OcxMessage[] {
   return parsed.context.messages;
@@ -144,7 +178,9 @@ function messageUsageText(msg: OcxMessage): string {
         msg.toolCallId,
         msg.isError ? "error" : "success",
         usageContentText(msg.content),
-      ].filter(Boolean).join("\n");
+      ]
+        .filter(Boolean)
+        .join("\n");
     case "assistant":
       return "";
   }
@@ -152,19 +188,28 @@ function messageUsageText(msg: OcxMessage): string {
 
 function messageLogText(msg: OcxMessage): string {
   if (msg.role !== "assistant") return messageUsageText(msg);
-  return msg.content.map(part => {
-    if (part.type === "text") return part.text;
-    if (part.type === "toolCall") return [part.name, part.id, serializeForUsage(part.arguments)].join("\n");
-    return part.thinking;
-  }).filter(Boolean).join("\n");
+  return msg.content
+    .map((part) => {
+      if (part.type === "text") return part.text;
+      if (part.type === "toolCall")
+        return [part.name, part.id, serializeForUsage(part.arguments)].join(
+          "\n",
+        );
+      return part.thinking;
+    })
+    .filter(Boolean)
+    .join("\n");
 }
 
 function estimateKiroImageTokens(image: KiroImage): number {
   const dimensions = sniffImageDimensions(image.source.bytes);
   if (dimensions) {
-    return Math.max(256, Math.ceil(dimensions.width * dimensions.height / 750));
+    return Math.max(
+      256,
+      Math.ceil((dimensions.width * dimensions.height) / 750),
+    );
   }
-  const decodedBytes = Math.floor(image.source.bytes.length * 3 / 4);
+  const decodedBytes = Math.floor((image.source.bytes.length * 3) / 4);
   return Math.max(256, Math.ceil(decodedBytes / 512));
 }
 
@@ -172,41 +217,54 @@ function estimateKiroTokens(text: string, modelId?: string): number {
   return estimateTokens(text, modelId ? `kiro/${modelId}` : "kiro");
 }
 
-function estimateKiroPayloadInputTokens(payload: Record<string, unknown>, modelId: string): number {
-  const conversationState = (payload as {
-    conversationState?: {
-      history?: KiroHistoryEntry[];
-      currentMessage?: KiroHistoryEntry;
-    };
-  }).conversationState;
+function estimateKiroPayloadInputTokens(
+  payload: Record<string, unknown>,
+  modelId: string,
+): number {
+  const conversationState = (
+    payload as {
+      conversationState?: {
+        history?: KiroHistoryEntry[];
+        currentMessage?: KiroHistoryEntry;
+      };
+    }
+  ).conversationState;
   if (!conversationState) return 0;
 
   const parts: string[] = [];
   let imageTokens = 0;
   const entries = [
     ...(conversationState.history ?? []),
-    ...(conversationState.currentMessage ? [conversationState.currentMessage] : []),
+    ...(conversationState.currentMessage
+      ? [conversationState.currentMessage]
+      : []),
   ];
   for (const entry of entries) {
     const user = entry.userInputMessage;
     if (user) {
       if (user.content) parts.push(user.content);
-      for (const image of user.images ?? []) imageTokens += estimateKiroImageTokens(image);
+      for (const image of user.images ?? [])
+        imageTokens += estimateKiroImageTokens(image);
       const context = user.userInputMessageContext;
       if (context?.tools?.length) parts.push(serializeForUsage(context.tools));
-      if (context?.toolResults?.length) parts.push(serializeForUsage(context.toolResults));
+      if (context?.toolResults?.length)
+        parts.push(serializeForUsage(context.toolResults));
     }
     const assistant = entry.assistantResponseMessage;
     if (assistant) {
       if (assistant.content) parts.push(assistant.content);
-      if (assistant.toolUses?.length) parts.push(serializeForUsage(assistant.toolUses));
+      if (assistant.toolUses?.length)
+        parts.push(serializeForUsage(assistant.toolUses));
     }
   }
   return estimateKiroTokens(parts.join("\n"), modelId) + imageTokens;
 }
 
 function shouldCountStablePromptOverhead(parsed: OcxParsedRequest): boolean {
-  return !parsed.previousResponseId && !parsed.context.messages.some(m => m.role === "assistant");
+  return (
+    !parsed.previousResponseId &&
+    !parsed.context.messages.some((m) => m.role === "assistant")
+  );
 }
 
 function estimateKiroInputTokens(parsed: OcxParsedRequest): number {
@@ -215,8 +273,10 @@ function estimateKiroInputTokens(parsed: OcxParsedRequest): number {
     .filter(Boolean);
 
   if (shouldCountStablePromptOverhead(parsed)) {
-    if (parsed.context.systemPrompt?.length) parts.push(...parsed.context.systemPrompt);
-    if (parsed.context.tools?.length) parts.push(serializeForUsage(parsed.context.tools));
+    if (parsed.context.systemPrompt?.length)
+      parts.push(...parsed.context.systemPrompt);
+    if (parsed.context.tools?.length)
+      parts.push(serializeForUsage(parsed.context.tools));
   }
 
   return estimateKiroTokens(parts.join("\n"), parsed.modelId);
@@ -224,25 +284,40 @@ function estimateKiroInputTokens(parsed: OcxParsedRequest): number {
 
 function estimateKiroLogInputTokens(parsed: OcxParsedRequest): number {
   const parts = parsed.context.messages.map(messageLogText).filter(Boolean);
-  if (parsed.context.systemPrompt?.length) parts.push(...parsed.context.systemPrompt);
-  if (parsed.context.tools?.length) parts.push(serializeForUsage(parsed.context.tools));
-  return Math.max(estimateKiroInputTokens(parsed), estimateKiroTokens(parts.join("\n"), parsed.modelId));
+  if (parsed.context.systemPrompt?.length)
+    parts.push(...parsed.context.systemPrompt);
+  if (parsed.context.tools?.length)
+    parts.push(serializeForUsage(parsed.context.tools));
+  return Math.max(
+    estimateKiroInputTokens(parsed),
+    estimateKiroTokens(parts.join("\n"), parsed.modelId),
+  );
 }
 
-function kiroUpstreamContextWindow(modelId: string | undefined): number | undefined {
+function kiroUpstreamContextWindow(
+  modelId: string | undefined,
+): number | undefined {
   if (!modelId) return undefined;
   const normalizedModelId = normalizeKiroModelId(modelId);
   if (normalizedModelId === "auto") return undefined;
-  const window = modelRecordValue(KIRO_MODEL_CONTEXT_WINDOWS, modelId)
-    ?? modelRecordValue(KIRO_MODEL_CONTEXT_WINDOWS, normalizedModelId);
-  return typeof window === "number" && Number.isFinite(window) && window > 0 ? window : undefined;
+  const window =
+    modelRecordValue(KIRO_MODEL_CONTEXT_WINDOWS, modelId) ??
+    modelRecordValue(KIRO_MODEL_CONTEXT_WINDOWS, normalizedModelId);
+  return typeof window === "number" && Number.isFinite(window) && window > 0
+    ? window
+    : undefined;
 }
 
-function kiroRuntimeEndpoint(provider: OcxProviderConfig, region: string): string {
+function kiroRuntimeEndpoint(
+  provider: OcxProviderConfig,
+  region: string,
+): string {
   const configured = new URL(provider.baseUrl);
   if (
-    /^runtime\.[a-z]{2}(?:-[a-z]+)+-\d\.kiro\.dev$/i.test(configured.hostname)
-    && configured.pathname === "/"
+    /^runtime\.[a-z]{2}(?:-[a-z]+)+-\d\.kiro\.dev$/i.test(
+      configured.hostname,
+    ) &&
+    configured.pathname === "/"
   ) {
     return `https://runtime.${region}.kiro.dev/`;
   }
@@ -254,14 +329,17 @@ export type KiroReasoningMode = "native" | "emulated";
 // Kiro takes a verified native effort field for these models, and each model family names it
 // differently: the Sol-only `reasoning.effort` versus the Claude-specific `output_config.effort`.
 // Models absent from this table fall back to emulated thinking instructions.
-const KIRO_NATIVE_EFFORT_FIELDS: Record<string, "reasoning" | "output_config"> = {
-  "gpt-5.6-sol": "reasoning",
-  "claude-opus-5": "output_config",
-};
+const KIRO_NATIVE_EFFORT_FIELDS: Record<string, "reasoning" | "output_config"> =
+  {
+    "gpt-5.6-sol": "reasoning",
+    "claude-opus-5": "output_config",
+  };
 
 const KIRO_NATIVE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
-function kiroNativeEffortField(modelId: string): "reasoning" | "output_config" | undefined {
+function kiroNativeEffortField(
+  modelId: string,
+): "reasoning" | "output_config" | undefined {
   return KIRO_NATIVE_EFFORT_FIELDS[normalizeKiroModelId(modelId)];
 }
 
@@ -274,18 +352,23 @@ function kiroThinkingBudget(parsed: OcxParsedRequest): number | undefined {
   if (!effort || effort === "none") return undefined;
   const maxTokens = parsed.options.maxOutputTokens || 4096;
   const percent: Record<string, number> = {
-    minimal: 0.10,
-    low: 0.20,
-    medium: 0.50,
-    high: 0.80,
-    xhigh: 0.90,
+    minimal: 0.1,
+    low: 0.2,
+    medium: 0.5,
+    high: 0.8,
+    xhigh: 0.9,
     max: 0.95,
   };
   const ratio = percent[effort];
-  return ratio === undefined ? undefined : Math.max(1, Math.floor(maxTokens * ratio));
+  return ratio === undefined
+    ? undefined
+    : Math.max(1, Math.floor(maxTokens * ratio));
 }
 
-function injectKiroThinkingTags(content: string, parsed: OcxParsedRequest): string {
+function injectKiroThinkingTags(
+  content: string,
+  parsed: OcxParsedRequest,
+): string {
   if (kiroReasoningMode(parsed.modelId) !== "emulated") return content;
   const budget = kiroThinkingBudget(parsed);
   if (!budget) return content;
@@ -306,7 +389,9 @@ function injectKiroThinkingTags(content: string, parsed: OcxParsedRequest): stri
 function validateKiroCapabilities(parsed: OcxParsedRequest): void {
   const choice = parsed.options.toolChoice;
   if (choice !== undefined && choice !== "auto" && choice !== "none") {
-    throw new Error("Kiro supports only automatic tool choice or tool_choice:none");
+    throw new Error(
+      "Kiro supports only automatic tool choice or tool_choice:none",
+    );
   }
   if (parsed.options.parallelToolCalls === true) {
     throw new Error("Kiro does not support parallel tool calls");
@@ -316,12 +401,19 @@ function validateKiroCapabilities(parsed: OcxParsedRequest): void {
   }
   const raw = parsed._rawBody as Record<string, unknown> | undefined;
   if (parsed._structuredOutput || raw?.text !== undefined) {
-    throw new Error("Kiro does not support Responses text controls or structured output");
+    throw new Error(
+      "Kiro does not support Responses text controls or structured output",
+    );
   }
 }
 
 type KiroTurn =
-  | { kind: "user"; content: string; images: KiroImage[]; toolResults: KiroToolResult[] }
+  | {
+      kind: "user";
+      content: string;
+      images: KiroImage[];
+      toolResults: KiroToolResult[];
+    }
   | { kind: "assistant"; content: string; toolUses: KiroToolUse[] };
 
 function appendTurnText(target: string, next: string): string {
@@ -329,7 +421,10 @@ function appendTurnText(target: string, next: string): string {
   return target ? `${target}\n\n${next}` : next;
 }
 
-function validateKiroConversationState(history: KiroHistoryEntry[], currentMessage: KiroHistoryEntry): void {
+function validateKiroConversationState(
+  history: KiroHistoryEntry[],
+  currentMessage: KiroHistoryEntry,
+): void {
   const entries = [...history, currentMessage];
   const pendingToolUses = new Set<string>();
   let previousRole: "user" | "assistant" | undefined;
@@ -338,23 +433,31 @@ function validateKiroConversationState(history: KiroHistoryEntry[], currentMessa
     const user = entry.userInputMessage;
     const assistant = entry.assistantResponseMessage;
     if (Boolean(user) === Boolean(assistant)) {
-      throw new Error("Kiro conversation entries must contain exactly one message role");
+      throw new Error(
+        "Kiro conversation entries must contain exactly one message role",
+      );
     }
     const role = user ? "user" : "assistant";
-    if (role === previousRole) throw new Error("Kiro conversation roles must alternate");
+    if (role === previousRole)
+      throw new Error("Kiro conversation roles must alternate");
     previousRole = role;
 
     if (user) {
-      const hasPayload = Boolean(user.content.trim())
-        || Boolean(user.images?.length)
-        || Boolean(user.userInputMessageContext?.toolResults?.length);
+      const hasPayload =
+        Boolean(user.content.trim()) ||
+        Boolean(user.images?.length) ||
+        Boolean(user.userInputMessageContext?.toolResults?.length);
       if (!hasPayload) throw new Error("Kiro user messages must not be empty");
       for (const result of user.userInputMessageContext?.toolResults ?? []) {
         if (!pendingToolUses.delete(result.toolUseId)) {
-          throw new Error(`Kiro tool result has no matching tool use ${JSON.stringify(result.toolUseId)}`);
+          throw new Error(
+            `Kiro tool result has no matching tool use ${JSON.stringify(result.toolUseId)}`,
+          );
         }
-        if (!result.content.some(part => part.text.trim())) {
-          throw new Error(`Kiro tool result must not be empty ${JSON.stringify(result.toolUseId)}`);
+        if (!result.content.some((part) => part.text.trim())) {
+          throw new Error(
+            `Kiro tool result must not be empty ${JSON.stringify(result.toolUseId)}`,
+          );
         }
       }
       continue;
@@ -366,15 +469,21 @@ function validateKiroConversationState(history: KiroHistoryEntry[], currentMessa
     }
     for (const toolUse of toolUses) {
       if (pendingToolUses.has(toolUse.toolUseId)) {
-        throw new Error(`Kiro conversation contains duplicate tool use ${JSON.stringify(toolUse.toolUseId)}`);
+        throw new Error(
+          `Kiro conversation contains duplicate tool use ${JSON.stringify(toolUse.toolUseId)}`,
+        );
       }
       pendingToolUses.add(toolUse.toolUseId);
     }
   }
-  if (pendingToolUses.size > 0) throw new Error("Kiro conversation contains an unanswered tool use");
+  if (pendingToolUses.size > 0)
+    throw new Error("Kiro conversation contains an unanswered tool use");
 }
 
-function boundedInjectedInstruction(text: string, used: { value: number }): string | undefined {
+function boundedInjectedInstruction(
+  text: string,
+  used: { value: number },
+): string | undefined {
   const remaining = MAX_KIRO_INJECTED_INSTRUCTION_CHARS - used.value;
   if (remaining <= 0 || !text) return undefined;
   const result = text.length <= remaining ? text : text.slice(0, remaining);
@@ -386,7 +495,8 @@ function kiroCompletionTool(): Record<string, unknown> {
   return {
     toolSpecification: {
       name: KIRO_COMPLETION_TOOL_NAME,
-      description: "Finish the task and return the complete user-facing final answer. Call only when no more work or tool calls are needed.",
+      description:
+        "Finish the task and return the complete user-facing final answer. Call only when no more work or tool calls are needed.",
       inputSchema: {
         json: {
           type: "object",
@@ -419,35 +529,57 @@ export function buildKiroPayload(
   const registry = createKiroToolNameRegistry();
   const toolContext = convertKiroToolContext(parsed, registry);
   const ordinaryTools = toolContext.tools;
-  const completionMode: KiroCompletionMode = forcedCompletionMode
-    ?? (ordinaryTools.length > 0 ? "required" : "disabled");
-  const kiroTools = completionMode === "disabled"
-    ? ordinaryTools
-    : [...ordinaryTools, kiroCompletionTool()];
+  const completionMode: KiroCompletionMode =
+    forcedCompletionMode ??
+    (ordinaryTools.length > 0 ? "required" : "disabled");
+  const kiroTools =
+    completionMode === "disabled"
+      ? ordinaryTools
+      : [...ordinaryTools, kiroCompletionTool()];
   const nameMap = toolContext.nameMap;
   const systemParts: string[] = [];
   const injectedChars = { value: 0 };
   // Neutralize Codex's GPT-5 identity line so a routed Kiro model never misreports as GPT-5/OpenAI
   // and the proxy identity never leaks upstream.
-  if (parsed.context.systemPrompt?.length) systemParts.push(neutralizeIdentity(parsed.context.systemPrompt.join("\n\n")));
-  const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeFromNames(kiroToolWireNames(kiroTools));
-  const boundedNudge = toolCatalogNudge ? boundedInjectedInstruction(toolCatalogNudge, injectedChars) : undefined;
+  if (parsed.context.systemPrompt?.length)
+    systemParts.push(
+      neutralizeIdentity(parsed.context.systemPrompt.join("\n\n")),
+    );
+  const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeFromNames(
+    kiroToolWireNames(kiroTools),
+  );
+  const boundedNudge = toolCatalogNudge
+    ? boundedInjectedInstruction(toolCatalogNudge, injectedChars)
+    : undefined;
   if (boundedNudge) systemParts.push(boundedNudge);
   if (completionMode !== "disabled") {
-    const boundedCompletion = boundedInjectedInstruction(KIRO_COMPLETION_INSTRUCTIONS, injectedChars);
+    const boundedCompletion = boundedInjectedInstruction(
+      KIRO_COMPLETION_INSTRUCTIONS,
+      injectedChars,
+    );
     if (boundedCompletion) systemParts.push(boundedCompletion);
   }
-  const systemPrefix = systemParts.length > 0 ? `${systemParts.join("\n\n")}\n\n` : "";
+  const systemPrefix =
+    systemParts.length > 0 ? `${systemParts.join("\n\n")}\n\n` : "";
   const turns: KiroTurn[] = [];
   const priorCalls = new Map<string, { wireName: string }>();
-  const pushUser = (content: string, images: KiroImage[] = [], toolResults: KiroToolResult[] = []): void => {
+  const pushUser = (
+    content: string,
+    images: KiroImage[] = [],
+    toolResults: KiroToolResult[] = [],
+  ): void => {
     const last = turns.at(-1);
     if (last?.kind === "user") {
       last.content = appendTurnText(last.content, content);
       last.images.push(...images);
       last.toolResults.push(...toolResults);
     } else {
-      turns.push({ kind: "user", content, images: [...images], toolResults: [...toolResults] });
+      turns.push({
+        kind: "user",
+        content,
+        images: [...images],
+        toolResults: [...toolResults],
+      });
     }
   };
   const pushAssistant = (content: string, toolUses: KiroToolUse[]): void => {
@@ -462,62 +594,91 @@ export function buildKiroPayload(
 
   for (const msg of kiroPayloadMessages(parsed)) {
     if (msg.role === "user" || msg.role === "developer") {
-      const text = userContentText((msg as { content: string | OcxContentPart[] }).content);
-      const images = extractKiroImages((msg as { content: string | OcxContentPart[] }).content);
+      const text = userContentText(
+        (msg as { content: string | OcxContentPart[] }).content,
+      );
+      const images = extractKiroImages(
+        (msg as { content: string | OcxContentPart[] }).content,
+      );
       pushUser(text, images);
     } else if (msg.role === "assistant") {
       const aMsg = msg as OcxAssistantMessage;
       const text = (aMsg.content || [])
         .filter((b): b is OcxTextContent => b.type === "text")
-        .map(b => b.text)
+        .map((b) => b.text)
         .join("");
-      const toolCalls = (aMsg.content || [])
-        .filter((b): b is OcxToolCall => b.type === "toolCall");
-      const toolUses: KiroToolUse[] = toolCalls.map(tc => {
+      const toolCalls = (aMsg.content || []).filter(
+        (b): b is OcxToolCall => b.type === "toolCall",
+      );
+      const toolUses: KiroToolUse[] = toolCalls.map((tc) => {
         const toolUseId = normalizeToolId(tc.id);
-        if (!toolUseId) throw new Error("Kiro history contains a tool call with an empty id");
-        if (priorCalls.has(toolUseId)) throw new Error(`Kiro history contains duplicate tool call id ${JSON.stringify(tc.id)}`);
+        if (!toolUseId)
+          throw new Error("Kiro history contains a tool call with an empty id");
+        if (priorCalls.has(toolUseId))
+          throw new Error(
+            `Kiro history contains duplicate tool call id ${JSON.stringify(tc.id)}`,
+          );
         const wireName = namespacedToolName(tc.namespace, tc.name);
         const name = registry.alias(wireName);
         priorCalls.set(toolUseId, { wireName });
-        return { name, input: (tc.arguments ?? {}) as Record<string, unknown>, toolUseId };
+        return {
+          name,
+          input: (tc.arguments ?? {}) as Record<string, unknown>,
+          toolUseId,
+        };
       });
       if (!text && toolUses.length === 0) {
-        const hasReasoning = aMsg.content.some(part => part.type === "thinking" && part.thinking.trim());
+        const hasReasoning = aMsg.content.some(
+          (part) => part.type === "thinking" && part.thinking.trim(),
+        );
         if (hasReasoning) continue;
       }
       pushAssistant(text, toolUses);
     } else if (msg.role === "toolResult") {
       const tr = msg as OcxToolResultMessage;
       if (tr.containsEncryptedContent) {
-        throw new Error(`Kiro cannot translate encrypted output for tool call ${JSON.stringify(tr.toolCallId)}`);
+        throw new Error(
+          `Kiro cannot translate encrypted output for tool call ${JSON.stringify(tr.toolCallId)}`,
+        );
       }
       const text = userContentText(tr.content);
       const resultText = text.trim() ? text : KIRO_EMPTY_TOOL_RESULT_MESSAGE;
       const images = extractKiroImages(tr.content);
       const toolUseId = normalizeToolId(tr.toolCallId);
       if (!priorCalls.has(toolUseId)) {
-        throw new Error(`Kiro history contains an orphaned tool result for call ${JSON.stringify(tr.toolCallId)}`);
+        throw new Error(
+          `Kiro history contains an orphaned tool result for call ${JSON.stringify(tr.toolCallId)}`,
+        );
       }
       // Carrier text is a placeholder for an OTHERWISE EMPTY tool-result turn, not a prefix.
       // Passing it here would push proxy filler AHEAD of a human instruction that Claude Code
       // sends in the same turn (mid-turn steering / queued_command, issue #543), burying the
       // newest user intent behind boilerplate. Backfill below only when nothing else speaks.
-      pushUser("", images, [{
-        content: [{ text: resultText }],
-        status: tr.isError ? "error" : "success",
-        toolUseId,
-      }]);
+      pushUser("", images, [
+        {
+          content: [{ text: resultText }],
+          status: tr.isError ? "error" : "success",
+          toolUseId,
+        },
+      ]);
     }
   }
 
   if (turns.length === 0 || turns[0].kind === "assistant") {
-    turns.unshift({ kind: "user", content: KIRO_CONTINUATION_MESSAGE, images: [], toolResults: [] });
+    turns.unshift({
+      kind: "user",
+      content: KIRO_CONTINUATION_MESSAGE,
+      images: [],
+      toolResults: [],
+    });
   }
   if (turns.at(-1)?.kind === "assistant") {
     turns.push({
       kind: "user",
-      content: completionMode === "text_fallback" ? KIRO_COMPLETION_RETRY_MESSAGE : KIRO_CONTINUATION_MESSAGE,
+      content:
+        completionMode === "text_fallback"
+          ? KIRO_COMPLETION_RETRY_MESSAGE
+          : KIRO_CONTINUATION_MESSAGE,
       images: [],
       toolResults: [],
     });
@@ -528,46 +689,63 @@ export function buildKiroPayload(
   // empty current content, which validateKiroConversationState accepts (tool results count as
   // payload) and would therefore fail silently.
   for (const turn of turns) {
-    if (turn.kind === "user" && !turn.content.trim() && turn.toolResults.length > 0) {
+    if (
+      turn.kind === "user" &&
+      !turn.content.trim() &&
+      turn.toolResults.length > 0
+    ) {
       turn.content = KIRO_TOOL_RESULT_CARRIER_MESSAGE;
     }
   }
 
   const currentTurn = turns.pop();
-  if (!currentTurn || currentTurn.kind !== "user") throw new Error("Kiro request must end with a user turn");
-  const toEntry = (turn: KiroTurn): KiroHistoryEntry => turn.kind === "assistant"
-    ? {
-        assistantResponseMessage: {
-          content: turn.content,
-          ...(turn.toolUses.length > 0 ? { toolUses: turn.toolUses } : {}),
-        },
-      }
-    : {
-        userInputMessage: {
-          content: turn.content,
-          modelId,
-          origin: wireClient === "cli" ? "KIRO_CLI" : "AI_EDITOR",
-          ...(turn.images.length > 0 ? { images: turn.images } : {}),
-          ...(turn.toolResults.length > 0 ? { userInputMessageContext: { toolResults: turn.toolResults } } : {}),
-        },
-      };
+  if (!currentTurn || currentTurn.kind !== "user")
+    throw new Error("Kiro request must end with a user turn");
+  const toEntry = (turn: KiroTurn): KiroHistoryEntry =>
+    turn.kind === "assistant"
+      ? {
+          assistantResponseMessage: {
+            content: turn.content,
+            ...(turn.toolUses.length > 0 ? { toolUses: turn.toolUses } : {}),
+          },
+        }
+      : {
+          userInputMessage: {
+            content: turn.content,
+            modelId,
+            origin: wireClient === "cli" ? "KIRO_CLI" : "AI_EDITOR",
+            ...(turn.images.length > 0 ? { images: turn.images } : {}),
+            ...(turn.toolResults.length > 0
+              ? { userInputMessageContext: { toolResults: turn.toolResults } }
+              : {}),
+          },
+        };
   const history = turns.map(toEntry);
   const currentEntry = toEntry(currentTurn);
   const currentUim = currentEntry.userInputMessage!;
 
   if (systemPrefix) {
-    const firstUser = history.find(e => e.userInputMessage)?.userInputMessage;
+    const firstUser = history.find((e) => e.userInputMessage)?.userInputMessage;
     if (firstUser) firstUser.content = systemPrefix + firstUser.content;
     else currentUim.content = systemPrefix + currentUim.content;
   }
   if (kiroTools.length > 0) {
-    currentUim.userInputMessageContext = { ...(currentUim.userInputMessageContext ?? {}), tools: kiroTools };
+    currentUim.userInputMessageContext = {
+      ...(currentUim.userInputMessageContext ?? {}),
+      tools: kiroTools,
+    };
   }
   if (completionMode === "text_fallback") {
     if (currentUim.content !== KIRO_COMPLETION_RETRY_MESSAGE) {
-      currentUim.content = appendTurnText(currentUim.content, KIRO_COMPLETION_RETRY_MESSAGE);
+      currentUim.content = appendTurnText(
+        currentUim.content,
+        KIRO_COMPLETION_RETRY_MESSAGE,
+      );
     }
-  } else if (!currentUim.userInputMessageContext?.toolResults && currentUim.content !== KIRO_CONTINUATION_MESSAGE) {
+  } else if (
+    !currentUim.userInputMessageContext?.toolResults &&
+    currentUim.content !== KIRO_CONTINUATION_MESSAGE
+  ) {
     currentUim.content = injectKiroThinkingTags(currentUim.content, parsed);
   }
 
@@ -576,10 +754,12 @@ export function buildKiroPayload(
   const payload: Record<string, unknown> = {
     conversationState: {
       chatTriggerType: "MANUAL",
-      ...(wireClient === "cli" ? {
-        agentContinuationId: crypto.randomUUID(),
-        agentTaskType: "vibe",
-      } : {}),
+      ...(wireClient === "cli"
+        ? {
+            agentContinuationId: crypto.randomUUID(),
+            agentTaskType: "vibe",
+          }
+        : {}),
       conversationId,
       currentMessage: { userInputMessage: currentUim },
       ...(history.length > 0 ? { history } : {}),
@@ -589,7 +769,9 @@ export function buildKiroPayload(
   const effortField = kiroNativeEffortField(parsed.modelId);
   if (effortField && effort && effort !== "none") {
     if (!KIRO_NATIVE_EFFORTS.includes(effort)) {
-      throw new Error(`Kiro ${normalizeKiroModelId(parsed.modelId)} does not support reasoning effort ${JSON.stringify(effort)}`);
+      throw new Error(
+        `Kiro ${normalizeKiroModelId(parsed.modelId)} does not support reasoning effort ${JSON.stringify(effort)}`,
+      );
     }
     payload.additionalModelRequestFields = { [effortField]: { effort } };
   }
@@ -642,17 +824,21 @@ function mergeKiroUsage(
       ? (typeof a === "number" ? a : 0) + (typeof b === "number" ? b : 0)
       : undefined;
   };
-  const totalTokens = typeof first.totalTokens === "number" && typeof second.totalTokens === "number"
-    ? first.totalTokens + second.totalTokens
-    : undefined;
-  const carriedContextTotal = preserveFirstContextGrowth && typeof first.contextTotalTokens === "number"
-    ? first.contextTotalTokens + second.outputTokens
-    : undefined;
+  const totalTokens =
+    typeof first.totalTokens === "number" &&
+    typeof second.totalTokens === "number"
+      ? first.totalTokens + second.totalTokens
+      : undefined;
+  const carriedContextTotal =
+    preserveFirstContextGrowth && typeof first.contextTotalTokens === "number"
+      ? first.contextTotalTokens + second.outputTokens
+      : undefined;
   const combinedOutputTokens = first.outputTokens + second.outputTokens;
   return {
     inputTokens: first.inputTokens + second.inputTokens,
     outputTokens: combinedOutputTokens,
-    ...(typeof first.contextTotalTokens === "number" || typeof second.contextTotalTokens === "number"
+    ...(typeof first.contextTotalTokens === "number" ||
+    typeof second.contextTotalTokens === "number"
       ? {
           contextTotalTokens: Math.max(
             first.contextTotalTokens ?? 0,
@@ -663,10 +849,18 @@ function mergeKiroUsage(
         }
       : {}),
     ...(totalTokens !== undefined ? { totalTokens } : {}),
-    ...(sumOptional("cachedInputTokens") !== undefined ? { cachedInputTokens: sumOptional("cachedInputTokens") } : {}),
-    ...(sumOptional("cacheReadInputTokens") !== undefined ? { cacheReadInputTokens: sumOptional("cacheReadInputTokens") } : {}),
-    ...(sumOptional("cacheCreationInputTokens") !== undefined ? { cacheCreationInputTokens: sumOptional("cacheCreationInputTokens") } : {}),
-    ...(sumOptional("reasoningOutputTokens") !== undefined ? { reasoningOutputTokens: sumOptional("reasoningOutputTokens") } : {}),
+    ...(sumOptional("cachedInputTokens") !== undefined
+      ? { cachedInputTokens: sumOptional("cachedInputTokens") }
+      : {}),
+    ...(sumOptional("cacheReadInputTokens") !== undefined
+      ? { cacheReadInputTokens: sumOptional("cacheReadInputTokens") }
+      : {}),
+    ...(sumOptional("cacheCreationInputTokens") !== undefined
+      ? { cacheCreationInputTokens: sumOptional("cacheCreationInputTokens") }
+      : {}),
+    ...(sumOptional("reasoningOutputTokens") !== undefined
+      ? { reasoningOutputTokens: sumOptional("reasoningOutputTokens") }
+      : {}),
     ...(first.estimated || second.estimated ? { estimated: true } : {}),
   };
 }
@@ -694,14 +888,18 @@ function retryableKiroIncomplete(
  * are replay-safe. Malformed event payloads (`invalid Kiro …`) and any post-output failure
  * stay terminal — same spirit as cursor's emittedOutput gate.
  */
-export function isRetryableKiroStreamCatchError(err: unknown, emittedOutput: boolean): boolean {
+export function isRetryableKiroStreamCatchError(
+  err: unknown,
+  emittedOutput: boolean,
+): boolean {
   if (emittedOutput) return false;
   const message = err instanceof Error ? err.message : String(err);
   if (/^invalid Kiro\b/i.test(message)) return false;
   // Include Smithy/eventstream truncation (`eventstream: truncated message at end of stream`):
   // partial frame + clean EOF with zero output is the same replay-safe class as a socket close.
-  return /socket connection was closed|connection(?: was)? closed unexpectedly|ECONNRESET|EPIPE|UND_ERR_|fetch failed|decoder failed|premature close|other side closed|unexpected EOF|network connection lost|terminated|truncated message at end of stream|eventstream:\s*truncated/i
-    .test(message);
+  return /socket connection was closed|connection(?: was)? closed unexpectedly|ECONNRESET|EPIPE|UND_ERR_|fetch failed|decoder failed|premature close|other side closed|unexpected EOF|network connection lost|terminated|truncated message at end of stream|eventstream:\s*truncated/i.test(
+    message,
+  );
 }
 
 /** Native clean-stop reason eligible for bounded private-completion validation. */
@@ -755,15 +953,28 @@ async function* parseKiroAttemptEvents(
   contextInputEstimate?: number,
   priorEmittedOutput = false,
 ): AsyncGenerator<AdapterEvent, KiroAttemptResult> {
-  const emptyResult = (): KiroAttemptResult => ({ assistantText: "", sawReasoning: false });
+  const emptyResult = (): KiroAttemptResult => ({
+    assistantText: "",
+    sawReasoning: false,
+  });
   if (!response.body) {
     return {
       ...emptyResult(),
-      terminal: { type: "error", message: "Kiro response has no body", status: 502, errorType: "upstream_error" },
+      terminal: {
+        type: "error",
+        message: "Kiro response has no body",
+        status: 502,
+        errorType: "upstream_error",
+      },
     };
   }
 
-  let open: { id: string; name: string; chunks: string[]; completion: boolean } | null = null;
+  let open: {
+    id: string;
+    name: string;
+    chunks: string[];
+    isCompletion: boolean;
+  } | null = null;
   let outputChars = "";
   let contextUsagePercentage: number | undefined;
   let returnedConversationId = conversationId;
@@ -779,11 +990,16 @@ async function* parseKiroAttemptEvents(
   const thinking = new KiroThinkingParser();
 
   const providerState = (): { kiro: { conversationId: string } } | undefined =>
-    returnedConversationId ? { kiro: { conversationId: returnedConversationId } } : undefined;
+    returnedConversationId
+      ? { kiro: { conversationId: returnedConversationId } }
+      : undefined;
 
   const contextUsageTotalFloor = (): number | undefined => {
-    if (contextUsagePercentage === undefined || !contextWindowState.value) return undefined;
-    const floor = Math.ceil(contextWindowState.value * Math.min(contextUsagePercentage, 100) / 100);
+    if (contextUsagePercentage === undefined || !contextWindowState.value)
+      return undefined;
+    const floor = Math.ceil(
+      (contextWindowState.value * Math.min(contextUsagePercentage, 100)) / 100,
+    );
     return Number.isFinite(floor) && floor > 0 ? floor : undefined;
   };
   const usage = (): OcxUsage => {
@@ -792,32 +1008,39 @@ async function* parseKiroAttemptEvents(
       outputTokens: estimateKiroTokens(outputChars, modelId),
       estimated: true,
     };
-    const estimatedContextTotal = contextInputEstimate !== undefined
-      ? contextInputEstimate + base.outputTokens
-      : undefined;
+    const estimatedContextTotal =
+      contextInputEstimate !== undefined
+        ? contextInputEstimate + base.outputTokens
+        : undefined;
     const authoritativeTurnTotal = base.inputTokens + base.outputTokens;
     const contextTotal = Math.max(
       estimatedContextTotal ?? 0,
       contextUsageTotalFloor() ?? 0,
       authoritativeTurnTotal,
     );
-    return contextTotal > 0 ? { ...base, contextTotalTokens: contextTotal } : base;
+    return contextTotal > 0
+      ? { ...base, contextTotalTokens: contextTotal }
+      : base;
   };
 
-  const classifiedTerminal = (failure: KiroErrorClassification): AdapterEvent => {
+  const classifiedTerminal = (
+    failure: KiroErrorClassification,
+  ): AdapterEvent => {
     // Upstream exception/error frames can arrive after commentary was already staged (and will be
     // flushed before this terminal is yielded). Replaying after that content would duplicate it.
-    const emittedOutput = priorEmittedOutput
-      || sawText
-      || sawReasoning
-      || sawRealTool
-      || assistantText.length > 0
-      || deferred.length > 0
-      || completionAnswer !== undefined
-      || completionCalls > 0
-      || open !== null
-      || fallbackEvents.length > 0;
-    if (failure.status === 429 && failure.retryable) noteKiroTransientThrottle();
+    const emittedOutput =
+      priorEmittedOutput ||
+      sawText ||
+      sawReasoning ||
+      sawRealTool ||
+      assistantText.length > 0 ||
+      deferred.length > 0 ||
+      completionAnswer !== undefined ||
+      completionCalls > 0 ||
+      open !== null ||
+      fallbackEvents.length > 0;
+    if (failure.status === 429 && failure.retryable)
+      noteKiroTransientThrottle();
     return {
       type: "error",
       message: failure.message,
@@ -829,7 +1052,10 @@ async function* parseKiroAttemptEvents(
     };
   };
 
-  const protocolTerminal = (message: string, malformedCompletion = false): AdapterEvent => {
+  const protocolTerminal = (
+    message: string,
+    malformedCompletion = false,
+  ): AdapterEvent => {
     if (mode === "text_fallback" && malformedCompletion) {
       return retryableKiroIncomplete(
         "malformed_kiro_completion",
@@ -845,30 +1071,44 @@ async function* parseKiroAttemptEvents(
       message,
       status: 502,
       errorType: "upstream_error",
-      code: malformedCompletion ? "invalid_kiro_completion" : "kiro_stream_protocol_error",
+      code: malformedCompletion
+        ? "invalid_kiro_completion"
+        : "kiro_stream_protocol_error",
       retryable: false,
       usage: usage(),
     };
   };
 
-  const classifyTool = (
-    tool: { id: string; name: string; chunks: string[]; completion: boolean },
-  ): AdapterEvent | undefined => {
+  const classifyTool = (tool: {
+    id: string;
+    name: string;
+    chunks: string[];
+    isCompletion: boolean;
+  }): AdapterEvent | undefined => {
     if (tool.name !== KIRO_COMPLETION_TOOL_NAME) {
-      tool.completion = false;
+      tool.isCompletion = false;
       return completionAnswer !== undefined || completionCalls > 0
-        ? protocolTerminal("Kiro returned a real tool call alongside a private final answer")
+        ? protocolTerminal(
+            "Kiro returned a real tool call alongside a private final answer",
+          )
         : undefined;
     }
     if (mode === "disabled") {
-      return protocolTerminal("Kiro returned the reserved private final-answer tool while explicit completion was disabled");
+      return protocolTerminal(
+        "Kiro returned the reserved private final-answer tool while explicit completion was disabled",
+      );
     }
-    tool.completion = true;
+    tool.isCompletion = true;
     if (completionAnswer !== undefined || completionCalls > 0) {
-      return protocolTerminal("Kiro returned more than one private final-answer tool call", true);
+      return protocolTerminal(
+        "Kiro returned more than one private final-answer tool call",
+        true,
+      );
     }
     if (sawRealTool) {
-      return protocolTerminal("Kiro returned a private final answer alongside a real tool call");
+      return protocolTerminal(
+        "Kiro returned a private final answer alongside a real tool call",
+      );
     }
     return undefined;
   };
@@ -876,8 +1116,16 @@ async function* parseKiroAttemptEvents(
   const beginTool = (
     id: string,
     name: string,
-  ): { tool?: { id: string; name: string; chunks: string[]; completion: boolean }; terminal?: AdapterEvent } => {
-    const next = { id, name, chunks: [], completion: false };
+  ): {
+    tool?: {
+      id: string;
+      name: string;
+      chunks: string[];
+      isCompletion: boolean;
+    };
+    terminal?: AdapterEvent;
+  } => {
+    const next = { id, name, chunks: [], isCompletion: false };
     const terminal = classifyTool(next);
     return terminal ? { terminal } : { tool: next };
   };
@@ -898,17 +1146,22 @@ async function* parseKiroAttemptEvents(
       assistantText += event.text;
       if (event.text.trim()) sawText = true;
       outputChars += event.text;
-      const phased = mode === "disabled"
-        ? event
-        : { ...event, phase: "commentary" as const };
+      const phased =
+        mode === "disabled"
+          ? event
+          : { ...event, phase: "commentary" as const };
       if (mode === "text_fallback") {
         fallbackEvents.push(phased);
         return [];
       }
       return mode === "required" ? defer(phased) : [phased];
     }
-    if (event.type === "reasoning_raw_delta" || event.type === "thinking_delta") {
-      const text = event.type === "reasoning_raw_delta" ? event.text : event.thinking;
+    if (
+      event.type === "reasoning_raw_delta" ||
+      event.type === "thinking_delta"
+    ) {
+      const text =
+        event.type === "reasoning_raw_delta" ? event.text : event.thinking;
       if (text.trim()) sawReasoning = true;
       outputChars += text;
     }
@@ -925,10 +1178,14 @@ async function* parseKiroAttemptEvents(
     try {
       value = JSON.parse(raw || "{}");
     } catch {
-      return new Error("Kiro returned invalid JSON for the private final-answer tool");
+      return new Error(
+        "Kiro returned invalid JSON for the private final-answer tool",
+      );
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return new Error("Kiro returned a non-object value for the private final-answer tool");
+      return new Error(
+        "Kiro returned a non-object value for the private final-answer tool",
+      );
     }
     const answer = (value as { answer?: unknown }).answer;
     if (typeof answer !== "string" || !answer.trim()) {
@@ -943,30 +1200,59 @@ async function* parseKiroAttemptEvents(
     open = null;
     const input = tool.chunks.join("");
     if (!isCompleteKiroToolInput(input)) {
-      return { events: [], terminal: protocolTerminal(kiroTruncationErrorMessage("incomplete tool input JSON"), tool.completion) };
+      return {
+        events: [],
+        terminal: protocolTerminal(
+          kiroTruncationErrorMessage("incomplete tool input JSON"),
+          tool.isCompletion,
+        ),
+      };
     }
-    if (tool.completion) {
+    if (tool.isCompletion) {
       completionCalls++;
       if (completionCalls > 1) {
-        return { events: [], terminal: protocolTerminal("Kiro returned more than one private final-answer tool call", true) };
+        return {
+          events: [],
+          terminal: protocolTerminal(
+            "Kiro returned more than one private final-answer tool call",
+            true,
+          ),
+        };
       }
       if (sawRealTool) {
-        return { events: [], terminal: protocolTerminal("Kiro returned a private final answer alongside a real tool call") };
+        return {
+          events: [],
+          terminal: protocolTerminal(
+            "Kiro returned a private final answer alongside a real tool call",
+          ),
+        };
       }
       const answer = parseCompletion(tool.chunks);
-      if (answer instanceof Error) return { events: [], terminal: protocolTerminal(answer.message, true) };
+      if (answer instanceof Error)
+        return { events: [], terminal: protocolTerminal(answer.message, true) };
       completionAnswer = answer;
       return { events: [] };
     }
     if (completionAnswer !== undefined || completionCalls > 0) {
-      return { events: [], terminal: protocolTerminal("Kiro returned a real tool call alongside a private final answer") };
+      return {
+        events: [],
+        terminal: protocolTerminal(
+          "Kiro returned a real tool call alongside a private final answer",
+        ),
+      };
     }
     sawRealTool = true;
     const restored = nameMap?.get(tool.name) ?? tool.name;
     return {
       events: [
         { type: "tool_call_start", id: tool.id, name: restored },
-        ...tool.chunks.filter(Boolean).map(argumentsChunk => ({ type: "tool_call_delta", arguments: argumentsChunk }) as AdapterEvent),
+        ...tool.chunks.filter(Boolean).map(
+          (argumentsChunk) =>
+            ({
+              type: "tool_call_delta",
+              arguments: argumentsChunk,
+            }) as AdapterEvent,
+        ),
         { type: "tool_call_end" },
       ],
     };
@@ -980,7 +1266,12 @@ async function* parseKiroAttemptEvents(
         return {
           assistantText,
           sawReasoning,
-          terminal: classifiedTerminal(classifyKiroStreamError(msg.headers, new TextDecoder().decode(msg.payload))),
+          terminal: classifiedTerminal(
+            classifyKiroStreamError(
+              msg.headers,
+              new TextDecoder().decode(msg.payload),
+            ),
+          ),
         };
       }
       if (mt !== "event") {
@@ -988,34 +1279,53 @@ async function* parseKiroAttemptEvents(
         return {
           assistantText,
           sawReasoning,
-          terminal: protocolTerminal(`Kiro response protocol error: unsupported Smithy message type ${JSON.stringify(mt ?? "missing")}`),
+          terminal: protocolTerminal(
+            `Kiro response protocol error: unsupported Smithy message type ${JSON.stringify(mt ?? "missing")}`,
+          ),
         };
       }
       const eventType = msg.headers[":event-type"];
       if (!eventType) {
         open = null;
-        return { assistantText, sawReasoning, terminal: protocolTerminal("Kiro response protocol error: event is missing :event-type") };
+        return {
+          assistantText,
+          sawReasoning,
+          terminal: protocolTerminal(
+            "Kiro response protocol error: event is missing :event-type",
+          ),
+        };
       }
       const ev = parseKiroEvent(eventType, msg.payload);
       if (!ev) continue;
       switch (ev.type) {
         case "metadata":
           if (ev.usage) authoritativeUsage = ev.usage;
-          if (ev.contextUsagePercentage !== undefined && ev.contextUsagePercentage > 0) {
+          if (
+            ev.contextUsagePercentage !== undefined &&
+            ev.contextUsagePercentage > 0
+          ) {
             contextUsagePercentage = ev.contextUsagePercentage;
           }
           if (ev.stopReason !== undefined) stopReason = ev.stopReason;
           break;
         case "message_metadata":
-          if (isValidKiroConversationId(ev.conversationId)) returnedConversationId = ev.conversationId;
+          if (isValidKiroConversationId(ev.conversationId))
+            returnedConversationId = ev.conversationId;
           break;
         case "content":
           if (ev.modelId) {
-            contextWindowState.value = kiroUpstreamContextWindow(ev.modelId) ?? contextWindowState.value;
+            contextWindowState.value =
+              kiroUpstreamContextWindow(ev.modelId) ?? contextWindowState.value;
           }
           if (open) {
             open = null;
-            return { assistantText, sawReasoning, terminal: protocolTerminal(kiroTruncationErrorMessage("content arrived before tool stop")) };
+            return {
+              assistantText,
+              sawReasoning,
+              terminal: protocolTerminal(
+                kiroTruncationErrorMessage("content arrived before tool stop"),
+              ),
+            };
           }
           if (ev.data) {
             for (const contentEvent of thinking.feed(ev.data)) {
@@ -1028,7 +1338,11 @@ async function* parseKiroAttemptEvents(
             for (const staged of stage(contentEvent)) yield staged;
           }
           if (ev.data) {
-            for (const staged of stage({ type: "reasoning_raw_delta", text: ev.data })) yield staged;
+            for (const staged of stage({
+              type: "reasoning_raw_delta",
+              text: ev.data,
+            }))
+              yield staged;
           }
           break;
         case "tool": {
@@ -1037,20 +1351,45 @@ async function* parseKiroAttemptEvents(
           }
           if (!open) {
             if (ev.stop === true) {
-              return { assistantText, sawReasoning, terminal: protocolTerminal("Kiro response protocol error: tool stop received without an open tool call") };
+              return {
+                assistantText,
+                sawReasoning,
+                terminal: protocolTerminal(
+                  "Kiro response protocol error: tool stop received without an open tool call",
+                ),
+              };
             }
             if (!ev.toolUseId || !ev.name) {
-              return { assistantText, sawReasoning, terminal: protocolTerminal("Kiro response protocol error: new tool event is missing toolUseId or name") };
+              return {
+                assistantText,
+                sawReasoning,
+                terminal: protocolTerminal(
+                  "Kiro response protocol error: new tool event is missing toolUseId or name",
+                ),
+              };
             }
             const started = beginTool(ev.toolUseId, ev.name);
-            if (started.terminal) return { assistantText, sawReasoning, terminal: started.terminal };
+            if (started.terminal)
+              return {
+                assistantText,
+                sawReasoning,
+                terminal: started.terminal,
+              };
             open = started.tool!;
           } else if (
-            (ev.toolUseId && ev.toolUseId !== open.id)
-            || (ev.name && open.name !== "unknown" && ev.name !== open.name)
+            (ev.toolUseId && ev.toolUseId !== open.id) ||
+            (ev.name && open.name !== "unknown" && ev.name !== open.name)
           ) {
             open = null;
-            return { assistantText, sawReasoning, terminal: protocolTerminal(kiroTruncationErrorMessage("tool input changed identity before stop")) };
+            return {
+              assistantText,
+              sawReasoning,
+              terminal: protocolTerminal(
+                kiroTruncationErrorMessage(
+                  "tool input changed identity before stop",
+                ),
+              ),
+            };
           }
           if (open && open.name === "unknown" && ev.name) {
             open.name = ev.name;
@@ -1066,7 +1405,12 @@ async function* parseKiroAttemptEvents(
           }
           if (ev.stop === true) {
             const flushed = flushOpen();
-            if (flushed.terminal) return { assistantText, sawReasoning, terminal: flushed.terminal };
+            if (flushed.terminal)
+              return {
+                assistantText,
+                sawReasoning,
+                terminal: flushed.terminal,
+              };
             for (const event of flushed.events) {
               for (const staged of stage(event)) yield staged;
             }
@@ -1077,13 +1421,32 @@ async function* parseKiroAttemptEvents(
         }
         case "invalid_state":
           open = null;
-          return { assistantText, sawReasoning, terminal: classifiedTerminal(classifyKiroEventError(undefined, ev.message ?? "Kiro entered an invalid state")) };
+          return {
+            assistantText,
+            sawReasoning,
+            terminal: classifiedTerminal(
+              classifyKiroEventError(
+                undefined,
+                ev.message ?? "Kiro entered an invalid state",
+              ),
+            ),
+          };
         case "error":
           open = null;
-          return { assistantText, sawReasoning, terminal: classifiedTerminal(classifyKiroEventError(ev.reason, ev.message)) };
+          return {
+            assistantText,
+            sawReasoning,
+            terminal: classifiedTerminal(
+              classifyKiroEventError(ev.reason, ev.message),
+            ),
+          };
         case "truncation":
           open = null;
-          return { assistantText, sawReasoning, terminal: protocolTerminal(kiroTruncationErrorMessage(ev.data)) };
+          return {
+            assistantText,
+            sawReasoning,
+            terminal: protocolTerminal(kiroTruncationErrorMessage(ev.data)),
+          };
       }
     }
 
@@ -1093,16 +1456,20 @@ async function* parseKiroAttemptEvents(
     if (open) {
       const input = open.chunks.join("");
       if (!isCompleteKiroToolInput(input)) {
-        const privateTool = open.completion;
+        const privateTool = open.isCompletion;
         open = null;
         return {
           assistantText,
           sawReasoning,
-          terminal: protocolTerminal(kiroTruncationErrorMessage("stream ended before tool stop"), privateTool),
+          terminal: protocolTerminal(
+            kiroTruncationErrorMessage("stream ended before tool stop"),
+            privateTool,
+          ),
         };
       }
       const flushed = flushOpen();
-      if (flushed.terminal) return { assistantText, sawReasoning, terminal: flushed.terminal };
+      if (flushed.terminal)
+        return { assistantText, sawReasoning, terminal: flushed.terminal };
       for (const event of flushed.events) {
         for (const staged of stage(event)) yield staged;
       }
@@ -1113,19 +1480,22 @@ async function* parseKiroAttemptEvents(
     if (contextUsagePercentage !== undefined) {
       debugProviderDiagnostic("kiro", "context_usage", {
         contextUsagePercentage,
-        ...(contextWindowState.value ? { upstreamContextWindow: contextWindowState.value } : {}),
+        ...(contextWindowState.value
+          ? { upstreamContextWindow: contextWindowState.value }
+          : {}),
       });
     }
     // Native stop metadata proves that this inference ended, but it does not prove that ordinary
     // text is a final answer. Kiro has emitted END_TURN for progress prose, so tool-enabled turns
     // still require the private completion call to distinguish commentary from completion (#531).
     const normalizedStopReason = stopReason?.trim().toUpperCase();
-    const nativeCompletionStop = (normalizedStopReason === KIRO_END_TURN_STOP_REASON
-      || normalizedStopReason === "STOP_SEQUENCE")
-      && sawText
-      && !sawRealTool
-      && completionAnswer === undefined
-      && completionCalls === 0;
+    const nativeCompletionStop =
+      (normalizedStopReason === KIRO_END_TURN_STOP_REASON ||
+        normalizedStopReason === "STOP_SEQUENCE") &&
+      sawText &&
+      !sawRealTool &&
+      completionAnswer === undefined &&
+      completionCalls === 0;
 
     debugProviderDiagnostic("kiro", "attempt_complete", {
       mode,
@@ -1145,11 +1515,22 @@ async function* parseKiroAttemptEvents(
     if (mode === "text_fallback") {
       if (completionAnswer !== undefined) {
         for (const event of fallbackEvents) yield event;
-        yield { type: "text_delta", text: completionAnswer, phase: "final_answer" };
+        yield {
+          type: "text_delta",
+          text: completionAnswer,
+          phase: "final_answer",
+        };
         return {
           assistantText,
           sawReasoning,
-          terminal: { type: "done", usage: finalUsage, endTurn: true, ...(finalProviderState ? { providerState: finalProviderState } : {}) },
+          terminal: {
+            type: "done",
+            usage: finalUsage,
+            endTurn: true,
+            ...(finalProviderState
+              ? { providerState: finalProviderState }
+              : {}),
+          },
         };
       }
       if (sawRealTool) {
@@ -1157,7 +1538,14 @@ async function* parseKiroAttemptEvents(
         return {
           assistantText,
           sawReasoning,
-          terminal: { type: "done", usage: finalUsage, endTurn: false, ...(finalProviderState ? { providerState: finalProviderState } : {}) },
+          terminal: {
+            type: "done",
+            usage: finalUsage,
+            endTurn: false,
+            ...(finalProviderState
+              ? { providerState: finalProviderState }
+              : {}),
+          },
         };
       }
       if (sawText) {
@@ -1168,7 +1556,14 @@ async function* parseKiroAttemptEvents(
         return {
           assistantText,
           sawReasoning,
-          terminal: { type: "done", usage: finalUsage, endTurn: true, ...(finalProviderState ? { providerState: finalProviderState } : {}) },
+          terminal: {
+            type: "done",
+            usage: finalUsage,
+            endTurn: true,
+            ...(finalProviderState
+              ? { providerState: finalProviderState }
+              : {}),
+          },
         };
       }
       for (const event of fallbackEvents) yield event;
@@ -1189,18 +1584,32 @@ async function* parseKiroAttemptEvents(
     }
 
     if (completionAnswer !== undefined) {
-      yield { type: "text_delta", text: completionAnswer, phase: "final_answer" };
+      yield {
+        type: "text_delta",
+        text: completionAnswer,
+        phase: "final_answer",
+      };
       return {
         assistantText,
         sawReasoning,
-        terminal: { type: "done", usage: finalUsage, endTurn: true, ...(finalProviderState ? { providerState: finalProviderState } : {}) },
+        terminal: {
+          type: "done",
+          usage: finalUsage,
+          endTurn: true,
+          ...(finalProviderState ? { providerState: finalProviderState } : {}),
+        },
       };
     }
     if (sawRealTool) {
       return {
         assistantText,
         sawReasoning,
-        terminal: { type: "done", usage: finalUsage, endTurn: false, ...(finalProviderState ? { providerState: finalProviderState } : {}) },
+        terminal: {
+          type: "done",
+          usage: finalUsage,
+          endTurn: false,
+          ...(finalProviderState ? { providerState: finalProviderState } : {}),
+        },
       };
     }
     if (mode === "required" && nativeCompletionStop) {
@@ -1221,7 +1630,9 @@ async function* parseKiroAttemptEvents(
     // END_TURN and STOP_SEQUENCE with text take the bounded validation path above; reaching here
     // with either means the turn produced no replayable text.
     if (mode === "required" && normalizedStopReason !== undefined) {
-      const providerStateField = finalProviderState ? { providerState: finalProviderState } : {};
+      const providerStateField = finalProviderState
+        ? { providerState: finalProviderState }
+        : {};
       const incomplete = (reason: string, retryable: boolean) => ({
         assistantText,
         sawReasoning,
@@ -1246,7 +1657,8 @@ async function* parseKiroAttemptEvents(
           sawReasoning,
           terminal: {
             type: "error" as const,
-            message: "Kiro stopped because the model context window was exhausted",
+            message:
+              "Kiro stopped because the model context window was exhausted",
             status: 400,
             errorType: "invalid_request_error",
             code: "context_length_exceeded",
@@ -1255,23 +1667,45 @@ async function* parseKiroAttemptEvents(
           },
         };
       }
-      if (normalizedStopReason === "MAX_TOKENS") return incomplete("max_output_tokens", true);
-      if (normalizedStopReason === "CONTENT_FILTERED" || normalizedStopReason === "GUARDRAIL_INTERVENED") {
+      if (normalizedStopReason === "MAX_TOKENS")
+        return incomplete("max_output_tokens", true);
+      if (
+        normalizedStopReason === "CONTENT_FILTERED" ||
+        normalizedStopReason === "GUARDRAIL_INTERVENED"
+      ) {
         return incomplete("content_filter", false);
       }
-      if (normalizedStopReason === "MALFORMED_TOOL_USE") return incomplete("kiro_malformed_tool_use", false);
-      if (normalizedStopReason === "MALFORMED_MODEL_OUTPUT") return incomplete("kiro_malformed_model_output", false);
+      if (normalizedStopReason === "MALFORMED_TOOL_USE")
+        return incomplete("kiro_malformed_tool_use", false);
+      if (normalizedStopReason === "MALFORMED_MODEL_OUTPUT")
+        return incomplete("kiro_malformed_model_output", false);
       // TOOL_USE here means Kiro claimed a tool call it never emitted.
-      if (normalizedStopReason === "TOOL_USE") return incomplete("kiro_tool_use_without_call", false);
-      if (normalizedStopReason === KIRO_END_TURN_STOP_REASON || normalizedStopReason === "STOP_SEQUENCE") {
-        return incomplete(`kiro_${normalizedStopReason.toLowerCase()}_without_text`, false);
+      if (normalizedStopReason === "TOOL_USE")
+        return incomplete("kiro_tool_use_without_call", false);
+      if (
+        normalizedStopReason === KIRO_END_TURN_STOP_REASON ||
+        normalizedStopReason === "STOP_SEQUENCE"
+      ) {
+        return incomplete(
+          `kiro_${normalizedStopReason.toLowerCase()}_without_text`,
+          false,
+        );
       }
-      return incomplete(`kiro_${normalizedStopReason.toLowerCase() || "unknown_stop"}`, false);
+      return incomplete(
+        `kiro_${normalizedStopReason.toLowerCase() || "unknown_stop"}`,
+        false,
+      );
     }
     // Kiro text has no trustworthy final/progress marker. When completion is required, ordinary
     // text and reasoning remain unfinished until the one bounded fallback validates the turn.
     if (mode === "required" && (sawText || sawReasoning)) {
-      return { assistantText, sawReasoning, needsFallback: true, usage: finalUsage, providerState: finalProviderState };
+      return {
+        assistantText,
+        sawReasoning,
+        needsFallback: true,
+        usage: finalUsage,
+        providerState: finalProviderState,
+      };
     }
     if (!sawText && !sawReasoning) {
       return {
@@ -1302,22 +1736,26 @@ async function* parseKiroAttemptEvents(
     // — including content flushed by a prior attempt before a bounded fallback — fail closed;
     // the client may already have partial output. Protocol parse throws stay non-retryable even
     // with zero output.
-    const emittedOutput = priorEmittedOutput
-      || sawText
-      || sawReasoning
-      || sawRealTool
-      || assistantText.length > 0
-      || deferred.length > 0
-      || completionAnswer !== undefined
-      || completionCalls > 0
-      || open !== null
-      || fallbackEvents.length > 0;
+    const emittedOutput =
+      priorEmittedOutput ||
+      sawText ||
+      sawReasoning ||
+      sawRealTool ||
+      assistantText.length > 0 ||
+      deferred.length > 0 ||
+      completionAnswer !== undefined ||
+      completionCalls > 0 ||
+      open !== null ||
+      fallbackEvents.length > 0;
     return {
       assistantText,
       sawReasoning,
       terminal: {
         type: "error",
-        message: safeKiroErrorMessage({}, err instanceof Error ? err.message : String(err)),
+        message: safeKiroErrorMessage(
+          {},
+          err instanceof Error ? err.message : String(err),
+        ),
         status: 502,
         errorType: "server_error",
         code: "kiro_stream_protocol_error",
@@ -1374,7 +1812,8 @@ export async function* parseKiroStream(
   // First attempt already flushed deferred progress before this point. Gate fallback
   // setup/HTTP failures the same way as the second-stream catch so a replay cannot
   // duplicate visible commentary (#520).
-  const priorEmittedOutput = Boolean(firstResult.assistantText.trim()) || firstResult.sawReasoning;
+  const priorEmittedOutput =
+    Boolean(firstResult.assistantText.trim()) || firstResult.sawReasoning;
   let fallback: KiroFallbackAttempt;
   try {
     fallback = await fallbackFactory(
@@ -1385,7 +1824,10 @@ export async function* parseKiroStream(
   } catch (err) {
     yield {
       type: "error",
-      message: safeKiroErrorMessage({}, err instanceof Error ? err.message : String(err)),
+      message: safeKiroErrorMessage(
+        {},
+        err instanceof Error ? err.message : String(err),
+      ),
       status: err instanceof Error && err.name === "TimeoutError" ? 504 : 502,
       errorType: "upstream_error",
       retryable: !priorEmittedOutput,
@@ -1394,8 +1836,12 @@ export async function* parseKiroStream(
     return;
   }
   if (!fallback.response.ok) {
-    const payload = await readBoundedErrorText(fallback.response) ?? "";
-    const failure = classifyKiroHttpError(fallback.response.status, fallback.response.headers, payload);
+    const payload = (await readBoundedErrorText(fallback.response)) ?? "";
+    const failure = classifyKiroHttpError(
+      fallback.response.status,
+      fallback.response.headers,
+      payload,
+    );
     yield {
       type: "error",
       message: failure.message,
@@ -1431,35 +1877,54 @@ export async function* parseKiroStream(
     yield retryableKiroIncomplete(
       "empty_kiro_fallback",
       "Kiro's bounded completion retry ended without a terminal result",
-      mergeKiroUsage(firstResult.usage, secondResult.usage, Boolean(firstResult.assistantText))
-        ?? { inputTokens, outputTokens: 0, estimated: true },
+      mergeKiroUsage(
+        firstResult.usage,
+        secondResult.usage,
+        Boolean(firstResult.assistantText),
+      ) ?? { inputTokens, outputTokens: 0, estimated: true },
       secondResult.providerState ?? firstResult.providerState,
       !priorEmittedOutput,
     );
     return;
   }
-  if (secondResult.terminal.type === "done" || secondResult.terminal.type === "incomplete") {
+  if (
+    secondResult.terminal.type === "done" ||
+    secondResult.terminal.type === "incomplete"
+  ) {
     yield {
       ...secondResult.terminal,
       // Belt-and-suspenders: never advertise a replay-safe incomplete after flushed progress.
       ...(secondResult.terminal.type === "incomplete" && priorEmittedOutput
         ? { retryable: false as const }
         : {}),
-      usage: mergeKiroUsage(firstResult.usage, secondResult.terminal.usage, Boolean(firstResult.assistantText)),
-      providerState: secondResult.terminal.providerState ?? firstResult.providerState,
+      usage: mergeKiroUsage(
+        firstResult.usage,
+        secondResult.terminal.usage,
+        Boolean(firstResult.assistantText),
+      ),
+      providerState:
+        secondResult.terminal.providerState ?? firstResult.providerState,
     };
     return;
   }
   yield {
     ...secondResult.terminal,
     ...(secondResult.terminal.type === "error"
-      ? { usage: mergeKiroUsage(firstResult.usage, secondResult.terminal.usage, Boolean(firstResult.assistantText)) }
+      ? {
+          usage: mergeKiroUsage(
+            firstResult.usage,
+            secondResult.terminal.usage,
+            Boolean(firstResult.assistantText),
+          ),
+        }
       : {}),
   };
 }
 
 // Adapter
-export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter {
+export function createKiroAdapter(
+  provider: OcxProviderConfig,
+): ProviderAdapter {
   // Per-request closure (resolveAdapter builds a fresh adapter per request — server.ts:440 — so this
   // is race-free) carrying the heuristic input-token estimate from buildRequest into the stream.
   let inputTokens = 0;
@@ -1494,32 +1959,43 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
     // request path. Enterprise profiles retain the existing IDE-shaped request.
     const wireClient: KiroWireClient = isApiKey || !profileArn ? "cli" : "ide";
     const fp = fingerprint().slice(0, 64);
-    const headers: Record<string, string> = wireClient === "cli" ? {
-      authorization: `Bearer ${provider.apiKey}`,
-      "content-type": "application/x-amz-json-1.0",
-      accept: "*/*",
-      "x-amz-target": AMZ_TARGET,
-      "user-agent": kiroCliUserAgent(true),
-      "x-amz-user-agent": kiroCliUserAgent(false),
-      "x-amzn-codewhisperer-optout": "true",
-      "amz-sdk-request": "attempt=1; max=3",
-      "amz-sdk-invocation-id": invocationId(),
-      ...(isApiKey ? { tokentype: "API_KEY" } : {}),
-    } : {
-      authorization: `Bearer ${provider.apiKey}`,
-      "content-type": "application/x-amz-json-1.0",
-      accept: "application/vnd.amazon.eventstream",
-      "x-amz-target": AMZ_TARGET,
-      "user-agent": `aws-sdk-js/${SDK_VERSION} ua/2.1 os/${osTag()} lang/js md/nodejs#${NODE_VERSION} api/codewhispererstreaming#${SDK_VERSION} m/E KiroIDE-${KIRO_IDE_VERSION}-${fp}`,
-      "x-amz-user-agent": `aws-sdk-js/${SDK_VERSION} KiroIDE-${KIRO_IDE_VERSION}-${fp}`,
-      "x-amzn-codewhisperer-optout": "true",
-      "x-amzn-kiro-agent-mode": "vibe",
-      "amz-sdk-invocation-id": invocationId(),
-    };
+    const headers: Record<string, string> =
+      wireClient === "cli"
+        ? {
+            authorization: `Bearer ${provider.apiKey}`,
+            "content-type": "application/x-amz-json-1.0",
+            accept: "*/*",
+            "x-amz-target": AMZ_TARGET,
+            "user-agent": kiroCliUserAgent(true),
+            "x-amz-user-agent": kiroCliUserAgent(false),
+            "x-amzn-codewhisperer-optout": "true",
+            "amz-sdk-request": "attempt=1; max=3",
+            "amz-sdk-invocation-id": invocationId(),
+            ...(isApiKey ? { tokentype: "API_KEY" } : {}),
+          }
+        : {
+            authorization: `Bearer ${provider.apiKey}`,
+            "content-type": "application/x-amz-json-1.0",
+            accept: "application/vnd.amazon.eventstream",
+            "x-amz-target": AMZ_TARGET,
+            "user-agent": `aws-sdk-js/${SDK_VERSION} ua/2.1 os/${osTag()} lang/js md/nodejs#${NODE_VERSION} api/codewhispererstreaming#${SDK_VERSION} m/E KiroIDE-${KIRO_IDE_VERSION}-${fp}`,
+            "x-amz-user-agent": `aws-sdk-js/${SDK_VERSION} KiroIDE-${KIRO_IDE_VERSION}-${fp}`,
+            "x-amzn-codewhisperer-optout": "true",
+            "x-amzn-kiro-agent-mode": "vibe",
+            "amz-sdk-invocation-id": invocationId(),
+          };
     if (profileArn) headers["x-amzn-kiro-profile-arn"] = profileArn;
-    const built = buildKiroPayload(parsed, profileArn, forcedCompletionMode, wireClient);
+    const built = buildKiroPayload(
+      parsed,
+      profileArn,
+      forcedCompletionMode,
+      wireClient,
+    );
     await normalizeKiroImages(built.payload);
-    const contextInputEstimate = estimateKiroPayloadInputTokens(built.payload, parsed.modelId);
+    const contextInputEstimate = estimateKiroPayloadInputTokens(
+      built.payload,
+      parsed.modelId,
+    );
     const body = JSON.stringify(built.payload);
     debugProviderDiagnostic("kiro", "request", {
       region,
@@ -1538,7 +2014,10 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
         method: "POST",
         headers,
         body,
-        usageLog: { inputTokens: estimateKiroLogInputTokens(parsed), estimated: true },
+        usageLog: {
+          inputTokens: estimateKiroLogInputTokens(parsed),
+          estimated: true,
+        },
       },
       nameMap: built.nameMap,
       conversationId: built.conversationId,
@@ -1553,7 +2032,8 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
     assistantText,
     _sawReasoning,
   ) => {
-    if (!requestSnapshot) throw new Error("Kiro completion retry lost its request state");
+    if (!requestSnapshot)
+      throw new Error("Kiro completion retry lost its request state");
     if (requestAbortSignal?.aborted) {
       throw requestAbortSignal.reason instanceof Error
         ? requestAbortSignal.reason
@@ -1562,7 +2042,9 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
     const retryParsed = structuredClone(requestSnapshot);
     retryParsed._providerContinuation = {
       ...(retryParsed._providerContinuation ?? {}),
-      ...(returnedConversationId ? { kiro: { conversationId: returnedConversationId } } : {}),
+      ...(returnedConversationId
+        ? { kiro: { conversationId: returnedConversationId } }
+        : {}),
     };
     // Reasoning is not replayable on the Kiro wire. Adding an empty assistant turn merely to mark
     // that reasoning existed creates REQUEST_BODY_INVALID; only visible text earns a replay turn.
@@ -1620,7 +2102,10 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
       );
     },
 
-    fetchResponse(request: AdapterRequest, ctx?: AdapterFetchContext): Promise<Response> {
+    fetchResponse(
+      request: AdapterRequest,
+      ctx?: AdapterFetchContext,
+    ): Promise<Response> {
       // The normal Responses path supplies cancellation at fetch time rather than build time.
       // Keep it for the adapter-owned bounded continuation so cancelling the client turn aborts
       // both the first Kiro request and its one allowed completion retry.
@@ -1628,7 +2113,11 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
       return fetchKiroWithRetry(request, ctx);
     },
 
-    formatErrorBody(status: number, headers: Headers, payloadText: string): string {
+    formatErrorBody(
+      status: number,
+      headers: Headers,
+      payloadText: string,
+    ): string {
       return safeKiroHttpErrorMessage(status, headers, payloadText);
     },
 
@@ -1648,7 +2137,8 @@ export function createKiroAdapter(provider: OcxProviderConfig): ProviderAdapter 
         completionMode,
         completionMode === "required" ? fallbackFactory : undefined,
         contextInputEstimate,
-      )) events.push(e);
+      ))
+        events.push(e);
       return events;
     },
   };

@@ -1,0 +1,9 @@
+[test]
+coverageDir = "coverage"
+coverageSkipTestFiles = true
+
+# Aggregate ratcheted coverage floor enforced by `bun run test:coverage`.
+# Measured baseline (lcov): 37.71% lines, 35.67% functions.
+[test.coverageRatchet]
+lines = 35
+functions = 33
