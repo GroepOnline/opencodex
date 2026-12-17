@@ -404,14 +404,16 @@ function resourceClaimMatches(
   return false;
 }
 
-function oidcExpectedPlane(): string {
-  return Bun.env.OIDC_EXPECTED_PLANE?.trim() || "internal";
+function explicitOidcExpectedPlane(): string | null {
+  const raw = Bun.env.OIDC_EXPECTED_PLANE?.trim();
+  return raw ? raw : null;
 }
 
 function cgPlaneValid(cgPlane: unknown): boolean {
-  if (cgPlane === undefined) return true;
+  const explicit = explicitOidcExpectedPlane();
+  if (cgPlane === undefined) return explicit === null;
   if (typeof cgPlane !== "string") return false;
-  return cgPlane.trim() === oidcExpectedPlane();
+  return cgPlane.trim() === (explicit ?? "internal");
 }
 
 function jwtResourceValid(
@@ -436,27 +438,51 @@ function jwtResourceValid(
   return true;
 }
 
-function accessTokenResourceValid(
+type LocalAccessTokenResourceCheck =
+  "verified" | "mismatch" | "needs_introspection";
+
+function checkAccessTokenResourceLocally(
   accessToken: string,
+  expectedResource: string | null,
+): LocalAccessTokenResourceCheck {
+  if (!expectedResource) return "verified";
+  const parsed = parseOidcJwt(accessToken);
+  if (!parsed) return "needs_introspection";
+  if (!cgPlaneValid(parsed.payload.cg_plane)) return "mismatch";
+  if (parsed.payload.resource !== undefined) {
+    return resourceClaimMatches(parsed.payload.resource, expectedResource)
+      ? "verified"
+      : "mismatch";
+  }
+  if (parsed.payload.aud !== undefined) {
+    return resourceClaimMatches(parsed.payload.aud, expectedResource)
+      ? "verified"
+      : "mismatch";
+  }
+  return "needs_introspection";
+}
+
+/**
+ * Validates RFC 7662 / RFC 8707 resource binding on an introspection response
+ * when `OIDC_RESOURCE` is configured:
+ * - If `resource` is present, it must match `expectedResource` (allowing `aud`
+ *   to carry `client_id` or additional audiences).
+ * - Otherwise, `aud` must be present and match `expectedResource`.
+ * - If neither `resource` nor `aud` is present, fail closed (`false`) because
+ *   resource binding cannot be confirmed.
+ */
+function introspectionResourceValid(
+  result: { aud?: unknown; resource?: unknown },
   expectedResource: string | null,
 ): boolean {
   if (!expectedResource) return true;
-  const parsed = parseOidcJwt(accessToken);
-  if (!parsed) return true;
-  if (!cgPlaneValid(parsed.payload.cg_plane)) return false;
-  if (
-    parsed.payload.aud !== undefined &&
-    !resourceClaimMatches(parsed.payload.aud, expectedResource)
-  ) {
-    return false;
+  if (result.resource !== undefined) {
+    return resourceClaimMatches(result.resource, expectedResource);
   }
-  if (
-    parsed.payload.resource !== undefined &&
-    !resourceClaimMatches(parsed.payload.resource, expectedResource)
-  ) {
-    return false;
+  if (result.aud !== undefined) {
+    return resourceClaimMatches(result.aud, expectedResource);
   }
-  return true;
+  return false;
 }
 
 function readClientSecret(): string | null {
@@ -962,7 +988,7 @@ async function verifyOidcIdTokenDetailed(
       };
     }
     const policy = readOidcRolePolicy();
-    if (!policy.configured) {
+    if (!policy.isConfigured) {
       return {
         status: "forbidden",
         reason: "OIDC authorization policy is not configured",
@@ -1079,12 +1105,10 @@ async function introspectAccessToken(params: {
       aud?: unknown;
       resource?: unknown;
     };
-    const resourceOk =
-      !params.expectedResource ||
-      resourceClaimMatches(
-        result.aud ?? result.resource,
-        params.expectedResource,
-      );
+    const resourceOk = introspectionResourceValid(
+      result,
+      params.expectedResource,
+    );
     const active =
       result.active === true &&
       resourceOk &&
@@ -1117,7 +1141,7 @@ async function verifyUserinfoSession(params: {
   expectedSub: string;
   policy: OidcRolePolicy;
 }): Promise<SessionActiveCheckResult> {
-  if (!params.policy.configured) {
+  if (!params.policy.isConfigured) {
     return {
       status: "forbidden",
       reason: "OIDC authorization policy is not configured",
@@ -1188,7 +1212,7 @@ async function sessionStillActive(
   session: OidcSessionRecord,
 ): Promise<SessionActiveCheckResult> {
   const policy = readOidcRolePolicy();
-  if (!policy.configured) {
+  if (!policy.isConfigured) {
     return {
       status: "forbidden",
       reason: "OIDC authorization policy is not configured",
@@ -1200,7 +1224,11 @@ async function sessionStillActive(
     return { status: "revoked" };
   }
   const expectedResource = oidcResource();
-  if (!accessTokenResourceValid(session.accessToken, expectedResource)) {
+  const localResourceCheck = checkAccessTokenResourceLocally(
+    session.accessToken,
+    expectedResource,
+  );
+  if (localResourceCheck === "mismatch") {
     return { status: "revoked" };
   }
   let discovery: OidcDiscovery;
@@ -1240,6 +1268,11 @@ async function sessionStillActive(
     return combineParallelActiveChecks(introspect, userinfo);
   }
   if (discovery.userinfo_endpoint) {
+    if (localResourceCheck === "needs_introspection") {
+      // Fail closed: opaque access tokens (or JWTs without resource/aud claims)
+      // cannot confirm OIDC_RESOURCE binding without introspection.
+      return { status: "revoked" };
+    }
     return verifyUserinfoSession({
       endpoint: discovery.userinfo_endpoint,
       accessToken: session.accessToken,
@@ -1727,7 +1760,7 @@ async function lookupSession(
   now = currentNow(),
 ): Promise<OidcVerificationResult> {
   const policy = readOidcRolePolicy();
-  if (!policy.configured) {
+  if (!policy.isConfigured) {
     return {
       status: "forbidden",
       reason: "OIDC authorization policy is not configured",
@@ -2474,8 +2507,13 @@ async function verifyCallbackAccessTokenResource(params: {
   discovery: OidcDiscovery;
 }): Promise<SessionActiveCheckResult> {
   const expectedResource = oidcResource();
-  if (!expectedResource || !params.accessToken) return { status: "active" };
-  if (!accessTokenResourceValid(params.accessToken, expectedResource)) {
+  if (!expectedResource) return { status: "active" };
+  if (!params.accessToken) return { status: "revoked" };
+  const localCheck = checkAccessTokenResourceLocally(
+    params.accessToken,
+    expectedResource,
+  );
+  if (localCheck === "mismatch") {
     return { status: "revoked" };
   }
   const secret = readClientSecret();
@@ -2488,6 +2526,11 @@ async function verifyCallbackAccessTokenResource(params: {
       expectedSub: params.expectedSub,
       expectedResource,
     });
+  }
+  if (localCheck === "needs_introspection") {
+    // Fail closed: opaque access tokens (or JWTs without resource/aud claims)
+    // cannot confirm OIDC_RESOURCE binding when introspection is unavailable.
+    return { status: "revoked" };
   }
   return { status: "active" };
 }
@@ -2572,7 +2615,7 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
     pending.completionStarted = true;
     const identity = verified.identity;
     const policy = readOidcRolePolicy();
-    if (!policy.configured) {
+    if (!policy.isConfigured) {
       consumePendingFlow(query.state);
       return clearFlowErrorResponse(
         req,

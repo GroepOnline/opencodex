@@ -17,7 +17,7 @@ export interface OidcRolePolicy {
   owner: Set<string>;
   operator: Set<string>;
   viewer: Set<string>;
-  configured: boolean;
+  isConfigured: boolean;
 }
 
 export function isManagementRole(value: unknown): value is ManagementRole {
@@ -48,7 +48,7 @@ function resolveRequiredGroupsFallbackRole(): ManagementRole | null {
 
 /**
  * Reads the active OIDC group-to-role mapping from environment variables.
- * Fails closed (`configured: false`) when no role or required group is set.
+ * Fails closed (`isConfigured: false`) when no role or required group is set.
  *
  * Supported variables:
  * - `OIDC_OWNER_GROUPS`    -> `owner`
@@ -78,12 +78,12 @@ export function readOidcRolePolicy(): OidcRolePolicy {
     owner,
     operator,
     viewer,
-    configured: owner.size > 0 || operator.size > 0 || viewer.size > 0,
+    isConfigured: owner.size > 0 || operator.size > 0 || viewer.size > 0,
   };
 }
 
 export function oidcGroupPolicyConfigured(): boolean {
-  return readOidcRolePolicy().configured;
+  return readOidcRolePolicy().isConfigured;
 }
 
 export function oidcAllowedGroups(
@@ -105,7 +105,7 @@ export function resolveOidcRoleFromGroups(
   groups: readonly string[] | undefined,
   policy: OidcRolePolicy = readOidcRolePolicy(),
 ): ManagementRole | null {
-  if (!policy.configured || !groups?.length) return null;
+  if (!policy.isConfigured || !groups?.length) return null;
   if (groups.some((group) => policy.owner.has(group))) return "owner";
   if (groups.some((group) => policy.operator.has(group))) return "operator";
   if (groups.some((group) => policy.viewer.has(group))) return "viewer";

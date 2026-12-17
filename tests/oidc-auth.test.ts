@@ -215,10 +215,15 @@ function mockOidcNetwork(options?: {
       if (options?.tokenStatus && options.tokenStatus !== 200) {
         return new Response("nope", { status: options.tokenStatus });
       }
+      const hasAccessTokenOption =
+        options !== undefined && "accessToken" in options;
+      const accessToken = hasAccessTokenOption
+        ? options.accessToken
+        : "default-access-token";
       return Response.json({
         id_token:
           options?.idToken ?? signJwt(validPayload({ nonce: "will-replace" })),
-        access_token: options?.accessToken ?? "default-access-token",
+        ...(accessToken !== undefined ? { access_token: accessToken } : {}),
       });
     }
     if (url === USERINFO) {
@@ -479,7 +484,13 @@ describe("OIDC consumer", () => {
         expect(body.get("code_verifier")).toBeTruthy();
         return Response.json({
           id_token: signJwt(validPayload({ nonce: capturedNonce })),
-          access_token: "public-access",
+          access_token: signJwt({
+            iss: ISSUER,
+            aud: "https://auth.example.test/v1",
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 300,
+            sub: "user-1",
+          }),
         });
       }
       return new Response("missing", { status: 404 });
@@ -1107,7 +1118,13 @@ describe("OIDC consumer", () => {
             ...(idTokenGroups ? { groups: idTokenGroups } : {}),
             ...(idTokenRoles ? { roles: idTokenRoles } : {}),
           }),
-          access_token: "cg-access-token",
+          access_token: signEsJwt({
+            iss: cgIssuer,
+            aud: "https://ocx.chefgroep.online",
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 300,
+            sub: "user-cg-1",
+          }),
         });
       }
       if (url === cgUserinfo) {
@@ -4364,5 +4381,256 @@ try {
     );
     expect(viewerRead).toBeNull();
     expect(authCtx.principal?.role).toBe("viewer");
+  });
+
+  test("fails closed when OIDC_EXPECTED_PLANE is set and token or userinfo omits cg_plane", async () => {
+    configureOidc(true);
+    process.env.OIDC_EXPECTED_PLANE = "internal";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    let userinfoPlane: string | undefined;
+    let capturedNonce = "";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({ nonce: capturedNonce, cg_plane: "internal" }),
+          ),
+          access_token: "access-plane-test",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          ...(userinfoPlane !== undefined ? { cg_plane: userinfoPlane } : {}),
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // JWT missing cg_plane is rejected when OIDC_EXPECTED_PLANE is explicitly set
+    const missingPlaneJwt = signJwt(validPayload());
+    await expect(verifyOidcIdToken(missingPlaneJwt)).resolves.toBeNull();
+
+    // JWT with matching cg_plane is accepted
+    const matchingPlaneJwt = signJwt(validPayload({ cg_plane: "internal" }));
+    const okIdentity = await verifyOidcIdToken(matchingPlaneJwt);
+    expect(okIdentity?.sub).toBe("user-1");
+
+    // Session revalidation rejects userinfo missing cg_plane when OIDC_EXPECTED_PLANE is set
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=plane&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(cb.status).toBe(302);
+    const sessionPair = cookiePair(cb, "ocx_oidc") ?? "";
+
+    userinfoPlane = undefined;
+    const missingPlaneReval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(missingPlaneReval.status).toBe("unauthenticated");
+
+    // Re-mint and verify matching userinfo cg_plane succeeds
+    userinfoPlane = "internal";
+    const started2 = await startLogin("/");
+    capturedNonce = started2.nonce;
+    const cb2 = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=plane2&state=${started2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started2.flow } },
+      ),
+    );
+    expect(cb2.status).toBe(302);
+    const sessionPair2 = cookiePair(cb2, "ocx_oidc") ?? "";
+    const okReval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair2 },
+      }),
+    );
+    expect(okReval.status).toBe("authenticated");
+  });
+
+  test("fails closed for opaque access tokens when OIDC_RESOURCE is set without introspection", async () => {
+    configureOidc(false);
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    let capturedNonce = "";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["RS256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "opaque-without-introspection",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // Callback rejects opaque access token when OIDC_RESOURCE is set and introspection is unavailable
+    const started = await startLogin("/");
+    capturedNonce = started.nonce;
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=opaque&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(cb.status).toBe(403);
+    expect(cookiePair(cb, "ocx_oidc")).toBeNull();
+
+    // Existing persisted session with opaque access token also fails closed on revalidation
+    const now = Date.now();
+    putOidcSession(
+      "ocx_oidc_opaque_no_introspect",
+      {
+        identity: {
+          email: "operator@example.test",
+          sub: "user-1",
+          groups: ["operator"],
+          role: "owner",
+        },
+        accessToken: "opaque-without-introspection",
+        expiresAt: now + 60_000,
+        lastVerifiedAt: now - 10_000,
+      },
+      128,
+      now,
+    );
+    const reval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Cookie: "ocx_oidc=ocx_oidc_opaque_no_introspect",
+        },
+      }),
+    );
+    expect(reval.status).toBe("unauthenticated");
+  });
+
+  test("checks both resource and aud on introspection responses and fails closed when neither is present", async () => {
+    configureOidc(true);
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    let introspectBody: Record<string, unknown> = {
+      active: true,
+      sub: "user-1",
+      client_id: CLIENT_ID,
+      aud: CLIENT_ID,
+      resource: "https://ocx.chefgroep.online/",
+    };
+    let capturedNonce = "";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(true));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(validPayload({ nonce: capturedNonce })),
+          access_token: "opaque-introspect-token",
+        });
+      }
+      if (url === INTROSPECT) {
+        return Response.json(introspectBody);
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["operator"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // 1. aud = client_id AND resource = OIDC_RESOURCE -> accepted (does not let aud shadow resource)
+    const s1 = await startLogin("/");
+    capturedNonce = s1.nonce;
+    const okCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c1&state=${s1.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s1.flow } },
+      ),
+    );
+    expect(okCb.status).toBe(302);
+    const sessionPair = cookiePair(okCb, "ocx_oidc") ?? "";
+    const okReval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(okReval.status).toBe("authenticated");
+
+    // 2. resource mismatched even when aud matches OIDC_RESOURCE -> fail closed
+    introspectBody = {
+      active: true,
+      sub: "user-1",
+      client_id: CLIENT_ID,
+      aud: "https://ocx.chefgroep.online",
+      resource: "https://other.chefgroep.online",
+    };
+    const s2 = await startLogin("/");
+    capturedNonce = s2.nonce;
+    const mismatchResourceCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c2&state=${s2.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s2.flow } },
+      ),
+    );
+    expect(mismatchResourceCb.status).toBe(403);
+
+    // 3. Neither aud nor resource present -> fail closed when OIDC_RESOURCE is configured
+    introspectBody = {
+      active: true,
+      sub: "user-1",
+      client_id: CLIENT_ID,
+    };
+    const s3 = await startLogin("/");
+    capturedNonce = s3.nonce;
+    const missingBothCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=c3&state=${s3.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: s3.flow } },
+      ),
+    );
+    expect(missingBothCb.status).toBe(403);
+  });
+
+  test("mockOidcNetwork honors explicit accessToken: undefined for missing-access-token paths", async () => {
+    configureOidc(true);
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online";
+    mockOidcNetwork({ introspectActive: true });
+    const started = await startLogin("/");
+    mockOidcNetwork({
+      idToken: signJwt(validPayload({ nonce: started.nonce })),
+      accessToken: undefined,
+      introspectActive: true,
+    });
+    const cb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=no-at&state=${started.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: started.flow } },
+      ),
+    );
+    expect(cb.status).toBe(403);
   });
 });

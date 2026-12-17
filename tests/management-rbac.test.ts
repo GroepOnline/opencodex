@@ -105,7 +105,7 @@ afterEach(() => {
 describe("management RBAC policy", () => {
   test("fails closed when no OIDC group or role policy is configured", () => {
     expect(oidcGroupPolicyConfigured()).toBe(false);
-    expect(readOidcRolePolicy().configured).toBe(false);
+    expect(readOidcRolePolicy().isConfigured).toBe(false);
     expect(
       resolveOidcRoleFromGroups(["owner", "operator", "viewer"]),
     ).toBeNull();
@@ -418,6 +418,166 @@ describe("management RBAC policy", () => {
     });
   });
 
+  test("preserves oidc-gui source, oidcIdentity, and live role revalidation for bearer-only OIDC GUI sessions", async () => {
+    process.env.OIDC_ISSUER =
+      "https://auth.chefgroep.online/application/o/ocx/";
+    process.env.OIDC_CLIENT_ID = "chefgroep-ocx-oidc";
+    process.env.OIDC_REDIRECT_URI =
+      "https://ocx.chefgroep.online/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+    process.env.OIDC_OWNER_GROUPS = "ocx-owner";
+    process.env.OIDC_VIEWER_GROUPS = "ocx-viewer";
+
+    setVerifyOidcRequestForTests(async (req) => {
+      if (req.headers.get("authorization") === "Bearer id-token-only") {
+        return {
+          email: "bearer@example.test",
+          sub: "sub-bearer-only",
+          groups: ["ocx-owner"],
+          role: "owner",
+        };
+      }
+      return null;
+    });
+
+    const config = remoteConfig();
+    const state = initializeManagementAuthState(config);
+    const guiSession = await issueGuiSession(
+      new Request("http://0.0.0.0:10100/", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          Authorization: "Bearer id-token-only",
+        },
+      }),
+      config,
+      state,
+    );
+    expect(guiSession).not.toBeNull();
+    expect(guiSession?.role).toBe("owner");
+    expect(guiSession?.oidcSubject).toBe("sub-bearer-only");
+
+    // Subsequent API call carries only the GUI session token (no browser OIDC cookie)
+    const authCtx: ManagementAuthContext = {};
+    const okErr = await requireManagementAuth(
+      new Request("http://0.0.0.0:10100/api/whoami", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          Authorization: `Bearer ${guiSession!.token}`,
+        },
+      }),
+      state,
+      config,
+      authCtx,
+    );
+    expect(okErr).toBeNull();
+    expect(authCtx.principal?.source).toBe("oidc-gui");
+    expect(authCtx.principal?.role).toBe("owner");
+    expect(authCtx.oidcIdentity).toEqual({
+      email: "bearer@example.test",
+      sub: "sub-bearer-only",
+      groups: ["ocx-owner"],
+      role: "owner",
+    });
+
+    // Live policy demotion takes effect immediately on the bearer-only GUI session
+    delete process.env.OIDC_OWNER_GROUPS;
+    process.env.OIDC_VIEWER_GROUPS = "ocx-owner";
+    const demotedPost = await requireManagementAuth(
+      new Request("http://0.0.0.0:10100/api/stop", {
+        method: "POST",
+        headers: {
+          Host: "ocx.chefgroep.online",
+          Origin: "https://ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          "x-opencodex-csrf-token": guiSession!.csrfToken,
+          Authorization: `Bearer ${guiSession!.token}`,
+        },
+      }),
+      state,
+      config,
+    );
+    expect(demotedPost?.status).toBe(403);
+
+    // Removing policy revokes the bearer-only GUI session immediately
+    delete process.env.OIDC_VIEWER_GROUPS;
+    const revokedGet = await requireManagementAuth(
+      new Request("http://0.0.0.0:10100/api/whoami", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          Authorization: `Bearer ${guiSession!.token}`,
+        },
+      }),
+      state,
+      config,
+    );
+    expect(revokedGet?.status).toBe(403);
+  });
+
+  test("rejects a browser-backed GUI session if it expires or is revoked while OIDC verification is awaited", async () => {
+    process.env.OIDC_ISSUER =
+      "https://auth.chefgroep.online/application/o/ocx/";
+    process.env.OIDC_CLIENT_ID = "chefgroep-ocx-oidc";
+    process.env.OIDC_REDIRECT_URI =
+      "https://ocx.chefgroep.online/oauth/callback";
+    process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
+    process.env.OIDC_OWNER_GROUPS = "ocx-owner";
+
+    let onVerifyInFlight: (() => void) | undefined;
+    setVerifyOidcRequestForTests(async () => {
+      onVerifyInFlight?.();
+      return {
+        email: "owner@example.test",
+        sub: "sub-race",
+        groups: ["ocx-owner"],
+        role: "owner",
+      };
+    });
+
+    const config = remoteConfig();
+    const state = initializeManagementAuthState(config);
+    expect(state.available).toBe(true);
+    if (!state.available) return;
+
+    const guiSession = await issueGuiSession(
+      new Request("http://0.0.0.0:10100/", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          Cookie: "ocx_oidc=ocx_oidc_browser_race",
+        },
+      }),
+      config,
+      state,
+    );
+    expect(guiSession).not.toBeNull();
+
+    // Simulate the GUI session being deleted/expired while OIDC verification is pending
+    onVerifyInFlight = () => {
+      state.sessions.delete(guiSession!.token);
+    };
+
+    const res = await requireManagementAuth(
+      new Request("http://0.0.0.0:10100/api/whoami", {
+        headers: {
+          Host: "ocx.chefgroep.online",
+          "x-forwarded-proto": "https",
+          "x-opencodex-gui-origin": "https://ocx.chefgroep.online",
+          Authorization: `Bearer ${guiSession!.token}`,
+          Cookie: "ocx_oidc=ocx_oidc_browser_race",
+        },
+      }),
+      state,
+      config,
+    );
+    expect(res?.status).toBe(401);
+  });
+
   test("logs a startup warning when OIDC is enabled without any group or role policy", async () => {
     process.env.OIDC_ISSUER =
       "https://auth.chefgroep.online/application/o/ocx/";
@@ -426,20 +586,26 @@ describe("management RBAC policy", () => {
     saveConfig(config);
 
     const warnings: string[] = [];
-    const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.map(String).join(" "));
-    };
-    const server = startServer(0);
+    const originalStderrWrite = process.stderr.write;
+    let server: ReturnType<typeof startServer> | undefined;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      warnings.push(
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"),
+      );
+      return true;
+    }) as typeof process.stderr.write;
     try {
+      server = startServer(0);
       expect(
         warnings.some((line) =>
           line.includes("OIDC is configured without a group or role policy"),
         ),
       ).toBe(true);
     } finally {
-      console.warn = originalWarn;
-      await server.stop(true);
+      process.stderr.write = originalStderrWrite;
+      if (server) {
+        await server.stop(true);
+      }
     }
   });
 });

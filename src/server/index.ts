@@ -2108,8 +2108,8 @@ export function startServer(port?: number) {
   if (oidcConfigured()) {
     console.log(`   GET  /oauth/login  → Authentik OIDC authorize`);
     if (!oidcGroupPolicyConfigured()) {
-      console.warn(
-        "WARNING: OIDC is configured without a group or role policy (set OIDC_OWNER_GROUPS, OIDC_OPERATOR_GROUPS, OIDC_VIEWER_GROUPS, or OIDC_REQUIRED_GROUPS). OIDC logins and management requests will fail closed until at least one allowed group is configured.",
+      process.stderr.write(
+        "WARNING: OIDC is configured without a group or role policy (set OIDC_OWNER_GROUPS, OIDC_OPERATOR_GROUPS, OIDC_VIEWER_GROUPS, or OIDC_REQUIRED_GROUPS). OIDC logins and management requests will fail closed until at least one allowed group is configured.\n",
       );
     }
   }
