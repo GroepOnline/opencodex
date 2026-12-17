@@ -3,56 +3,62 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "2fcf1317263d23bd805a53301fe551a80de5744b",
-  "treeSha": "872f2859f009890a53415ad1b2fb461ed886942a",
+  "headSha": "f2b2a8a039b66050a606a00491a75ee6082274c6",
+  "treeSha": "8fa7cb99c6acc4e5dbb934197b2782a1fb71efbe",
   "changedFiles": [
     {
-      "path": "src/cli/help.ts",
+      "path": "src/server/management/logs-usage-routes.ts",
       "status": "modified",
-      "sha256": "da71cd99045e03f9831e19d7ebda8a21c97d4e0ec4b3c36b9b0f466457d3e6f3",
-      "sizeBytes": 21720
+      "sha256": "e1ccb1ab49ae34ea5c9945372a0f1b24ceedc4115f59984219a2521c69d2c6c6",
+      "sizeBytes": 22539
     },
     {
-      "path": "src/cli/index.ts",
-      "status": "modified",
-      "sha256": "75160db17f428034f9d19dfd358b9f44e6d728f7e77efaf2ae084b13cace2d51",
-      "sizeBytes": 62004
-    },
-    {
-      "path": "src/cli/init.ts",
-      "status": "modified",
-      "sha256": "0429811bf3b9eef3faaee1d3d2a782715f221bf82fa4b6d1a5442c1a1e38a784",
-      "sizeBytes": 22567
-    },
-    {
-      "path": "src/cli/runtime-api.ts",
-      "status": "modified",
-      "sha256": "16a23cea47d255d96f3b1b6cf382595f8763431bce0d8a1be47e8896db7e47df",
-      "sizeBytes": 22007
-    },
-    {
-      "path": "src/providers/connectivity.ts",
+      "path": "src/usage/latency-histogram.ts",
       "status": "added",
-      "sha256": "027a206cef21f75278749882833a90b45fa4de8e279f69b8cdc688638debb700",
-      "sizeBytes": 4878
+      "sha256": "835d2f197f2768c57fe7322c5e5937426e82ee418130be448433ad9d125ecf01",
+      "sizeBytes": 6399
     },
     {
-      "path": "src/server/management/provider-routes.ts",
+      "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "d719cce99f2577e9f107330f3cee15aeb8d5e5144707b229cb706c9118709f5d",
-      "sizeBytes": 30461
+      "sha256": "d8da371a314178ea29e3173683dd9be28a56886ae7fa9df0888cfd0e893374f8",
+      "sizeBytes": 50164
     },
     {
-      "path": "tests/cli-account.test.ts",
-      "status": "modified",
-      "sha256": "d4205fb1c677f7fa565abe0cbacd1b455037cd68d720f6ceb89bd97926220d6c",
-      "sizeBytes": 56121
-    },
-    {
-      "path": "tests/init-safe-merge.test.ts",
+      "path": "src/usage/rollup.ts",
       "status": "added",
-      "sha256": "cdd7c97fd49071ce1857c335584c28c2d2c3bdcb57afe96a6a30fc2e72c0462d",
-      "sizeBytes": 29731
+      "sha256": "6cf475e1114537bbfdd76af5d9facb572176cb4926b02679c596b48685aa9406",
+      "sizeBytes": 21792
+    },
+    {
+      "path": "src/usage/summary.ts",
+      "status": "modified",
+      "sha256": "3000a75a7b782c60202388d31a3b891d4c7a585f132026d4fad25df19d83e850",
+      "sizeBytes": 24014
+    },
+    {
+      "path": "tests/api-usage.test.ts",
+      "status": "modified",
+      "sha256": "1587bf7bd62ca012f4e746cea10ce90fee7177e57cec0bc74599514d23c59dbb",
+      "sizeBytes": 17883
+    },
+    {
+      "path": "tests/usage-log.test.ts",
+      "status": "modified",
+      "sha256": "b50c078bbb609a6b96fee469387f9eb2684dcb0f2d1e3f5505444094dc42b2c3",
+      "sizeBytes": 37833
+    },
+    {
+      "path": "tests/usage-rollup.test.ts",
+      "status": "added",
+      "sha256": "6086d361a06edfe4a61c6c400f3603aa9126d3b6ec0ab537821b3a012e8a927e",
+      "sizeBytes": 14278
+    },
+    {
+      "path": "tests/usage-summary.test.ts",
+      "status": "modified",
+      "sha256": "913e4a699f5c49da45db4c347bcb1e7fad5b60309d6c00529d65c47bfe0687a9",
+      "sizeBytes": 32684
     }
   ],
   "proofArtifacts": [
@@ -65,14 +71,74 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-root",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-gui",
+      "command": "bun run lint:gui",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "bun x prettier --ignore-unknown --check changed files",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "targeted-tests",
+      "command": "bun test --isolate tests/src-module-reachability.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts tests/root-quality-gates.test.ts",
       "exitCode": 0,
       "skipped": 0
     }
