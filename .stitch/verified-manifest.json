@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "d458a6ed68fe5ca6f963ff360eacd2e8b62308a9",
-  "treeSha": "e8c0a3211fa021b8a4fb279ba186deb19ec29a85",
+  "headSha": "04e8d8f181d4302417e5324aa21808a69e6ed175",
+  "treeSha": "73d349ab378141eba4fcbb7c916e650da7b09dbe",
   "changedFiles": [
     {
       "path": "src/images/loop.ts",
@@ -37,12 +37,6 @@
       "sizeBytes": 2803
     },
     {
-      "path": "src/lib/sidecar-bridge.ts",
-      "status": "added",
-      "sha256": "f0ab0dac4e84d8565ecb2660bfffdc9f91b49adcc30efbd6128f0ed45267427e",
-      "sizeBytes": 1132
-    },
-    {
       "path": "src/web-search/loop.ts",
       "status": "modified",
       "sha256": "b4c7f99d6e232e6d1e5573fc30975e5cd5d02422361e5f1b85bd1cabe032eba3",
@@ -66,6 +60,12 @@
     {
       "name": "typecheck",
       "command": "bun x tsc --noEmit",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "src-module-reachability",
+      "command": "bun test tests/src-module-reachability.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
