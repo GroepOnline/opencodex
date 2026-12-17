@@ -1,40 +1,38 @@
 import type { AdapterRequest, ProviderAdapter } from "../adapters/base";
-import type { AdapterEvent, OcxMessage, OcxParsedRequest, OcxProviderConfig, OcxThinkingContent, OcxUsage } from "../types";
-import { namespacedToolName } from "../types";
+import type {
+  AdapterEvent,
+  OcxMessage,
+  OcxParsedRequest,
+  OcxProviderConfig,
+  OcxThinkingContent,
+  OcxUsage,
+} from "../types";
 import { bridgeToResponsesSSE } from "../bridge";
-import { runWebSearch, type SidecarOutcome, type SidecarOutcomeRecorder, type SidecarSettings } from "./executor";
+import {
+  runWebSearch,
+  type SidecarOutcome,
+  type SidecarOutcomeRecorder,
+  type SidecarSettings,
+} from "./executor";
 import { runAnthropicWebSearch } from "./anthropic-executor";
-import { clearableDeadline } from "../lib/abort";
 import { redactSecretString } from "../lib/redact";
-import { readBoundedResponseBody } from "../lib/bounded-body";
-import { fetchWithResetRetry } from "../lib/upstream-retry";
+import {
+  drainIterationGenerator,
+  prepareHttpIterationEvents,
+  type IterationResponse,
+} from "../lib/sidecar-bridge-http";
+import {
+  SSE_HEADERS,
+  LoopError,
+  createLinkedAbort,
+  extractBridgeToolMetadata,
+  jsonError,
+  replay,
+} from "../lib/sidecar-bridge-protocol";
+import { consumeIterationStream } from "../lib/sidecar-bridge-stream";
+import { extractIterationThinking } from "../lib/sidecar-bridge-thinking";
 import { formatWebSearchResults } from "./format-result";
-import { parseStreamWithProgress, RoutedModelInactivityError, WebSearchStreamProtocolError } from "./progress-stream";
-import { isAccountPoolHopStatus } from "../availability/classify";
 import { WEB_SEARCH_TOOL_NAME } from "./synthetic-tool";
-
-const SSE_HEADERS = {
-  "Content-Type": "text/event-stream",
-  "Cache-Control": "no-cache",
-  "Connection": "keep-alive",
-  "X-Accel-Buffering": "no",
-};
-
-/** Hard-cap JSON is already buffered; a hanging 429 body must not stall rotation. */
-const BRIDGE_HOP_PEEK_TIMEOUT_MS = 25;
-
-async function peekBridgeHopMessage(response: Response, signal?: AbortSignal): Promise<string | undefined> {
-  try {
-    const body = await readBoundedResponseBody(response.clone(), {
-      signal,
-      totalTimeoutMs: BRIDGE_HOP_PEEK_TIMEOUT_MS,
-      inactivityTimeoutMs: BRIDGE_HOP_PEEK_TIMEOUT_MS,
-    });
-    return body.displaySafe ? body.text : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 interface WebSearchCall {
   id: string;
@@ -55,11 +53,16 @@ function parseQueries(argsBuf: string): string[] {
     if (!o || typeof o !== "object") return [];
     const obj = o as { query?: unknown; queries?: unknown };
     if (Array.isArray(obj.queries)) {
-      const qs = obj.queries.filter((q): q is string => typeof q === "string" && q.trim() !== "");
+      const qs = obj.queries.filter(
+        (q): q is string => typeof q === "string" && q.trim() !== "",
+      );
       if (qs.length > 0) return qs;
     }
-    if (typeof obj.query === "string" && obj.query.trim() !== "") return [obj.query];
-  } catch { /* malformed args → empty */ }
+    if (typeof obj.query === "string" && obj.query.trim() !== "")
+      return [obj.query];
+  } catch {
+    /* malformed args → empty */
+  }
   return [];
 }
 
@@ -77,7 +80,12 @@ export function scanEventsForWebSearch(events: AdapterEvent[]): {
   const calls: WebSearchCall[] = [];
   const passthrough: AdapterEvent[] = [];
   let hasRealToolCall = false;
-  let pending: { name: string; id: string; argsBuf: string; events: AdapterEvent[] } | null = null;
+  let pending: {
+    name: string;
+    id: string;
+    argsBuf: string;
+    events: AdapterEvent[];
+  } | null = null;
   const flushPending = (): void => {
     if (pending && pending.name !== WEB_SEARCH_TOOL_NAME) {
       passthrough.push(...pending.events);
@@ -109,76 +117,6 @@ export function scanEventsForWebSearch(events: AdapterEvent[]): {
   return { calls, passthrough, hasRealToolCall };
 }
 
-async function* replay(events: AdapterEvent[]): AsyncGenerator<AdapterEvent> {
-  for (const e of events) yield e;
-}
-
-/**
- * Collect the thinking block that preceded a web_search call in this iteration's events, so the
- * replayed assistant turn can carry it. Anthropic extended thinking REQUIRES the assistant
- * message that contains tool_use to start with its signed thinking/redacted_thinking blocks —
- * replaying a bare toolCall 400s ("Expected `thinking` or `redacted_thinking`, but found
- * `tool_use`"). The signature validity gate stays in the anthropic adapter; other adapters
- * ignore or serialize the part harmlessly.
- *
- * Each signed block keeps its OWN signature and text, mirroring src/images/loop.ts: a signature
- * authenticates the exact block it closed, so flattening two blocks under the last signature
- * 400s on replay just as it does there.
- *
- * Raw reasoning (`reasoning_raw_delta`, what OpenAI-compatible providers emit instead of signed
- * thinking) accumulates into a SEPARATE UNSIGNED part. It must never join a signed block: the
- * anthropic serializer skips signature-less parts, while openai-chat serializes their text as
- * `reasoning_content` — which DeepSeek V4 thinking mode requires back alongside the replayed
- * tool_calls, and whose absence ended the turn as a provider 400 (issue #688).
- *
- * This assumes raw reasoning never interleaves INSIDE an unfinished signed block: Anthropic-family
- * adapters emit thinking_delta/signature and OpenAI-compatible ones emit reasoning_raw_delta, and
- * the two never share a stream. Honoring a genuinely mixed stream would need per-segment state,
- * not another accumulator.
- */
-function extractIterationThinking(events: AdapterEvent[]): OcxThinkingContent[] {
-  const parts: OcxThinkingContent[] = [];
-  let thinking = "";
-  let signature: string | undefined;
-  let rawReasoning = "";
-
-  const flushVisible = () => {
-    if (!thinking && !signature) return;
-    parts.push({
-      type: "thinking",
-      thinking,
-      ...(signature ? { signature } : {}),
-    });
-    thinking = "";
-    signature = undefined;
-  };
-  const flushRaw = () => {
-    if (!rawReasoning) return;
-    parts.push({ type: "thinking", thinking: rawReasoning });
-    rawReasoning = "";
-  };
-
-  for (const e of events) {
-    if (e.type === "thinking_delta") {
-      flushRaw();
-      thinking += e.thinking;
-    } else if (e.type === "reasoning_raw_delta") {
-      flushVisible();
-      rawReasoning += e.text;
-    } else if (e.type === "thinking_signature") {
-      signature = e.signature;
-      flushVisible();
-    } else if (e.type === "redacted_thinking") {
-      flushVisible();
-      flushRaw();
-      parts.push({ type: "thinking", thinking: "", redacted: [e.data] });
-    }
-  }
-  flushVisible();
-  flushRaw();
-  return parts;
-}
-
 /** Normalize a query for failed-query de-duplication (case/whitespace-insensitive). */
 function normalizeQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, " ");
@@ -200,22 +138,6 @@ function forcedAnswerNudge(): OcxMessage {
       "not invent sources that were not returned.",
     timestamp: Date.now(),
   };
-}
-
-function jsonError(status: number, message: string): Response {
-  return new Response(JSON.stringify({ error: { message, type: "upstream_error", code: null } }), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-/** Hard provider/parse failure inside an iteration. The eager first iteration converts it to a
- *  non-200 jsonError; later (already-streaming) iterations surface it as an in-stream error event. */
-class LoopError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
-    this.name = "LoopError";
-  }
 }
 
 export interface WebSearchLoopDeps {
@@ -269,8 +191,19 @@ export interface WebSearchLoopDeps {
  * preliminary assistant output. If the model invokes web_search, run it via the hosted sidecar,
  * inject the answer as a tool_result, and loop (bounded by `maxSearches`).
  */
-export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Response> {
-  const { parsed, selectedForwardHeaders, forwardProvider, hostedTool, settings, maxSearches, abortSignal, recordSidecarOutcome } = deps;
+export async function runWithWebSearch(
+  deps: WebSearchLoopDeps,
+): Promise<Response> {
+  const {
+    parsed,
+    selectedForwardHeaders,
+    forwardProvider,
+    hostedTool,
+    settings,
+    maxSearches,
+    abortSignal,
+    recordSidecarOutcome,
+  } = deps;
   const backend = deps.backend ?? "openai";
   const anthropicSidecar = deps.anthropicSidecar;
   // Mutable: 429 key-failover (deps.on429) can swap in a rebuilt adapter mid-loop.
@@ -281,192 +214,82 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
   const allTools = parsed.context.tools ?? [];
   // For the forced-answer pass we drop the synthetic web_search tool so the model MUST answer from the
   // results already in `messages` (can't search again) — this guarantees a non-empty final answer.
-  const toolsNoWebSearch = allTools.filter(t => !t.webSearch);
+  const toolsNoWebSearch = allTools.filter((t) => !t.webSearch);
   let searchesExecuted = 0;
   let executedSearchCount = 0;
   // Queries whose search already failed this turn — repeats are short-circuited so a model that keeps
   // re-asking the same failing query doesn't burn the whole search budget on it.
   const failedQueries = new Set<string>();
 
-  // Link an internal AbortController to the turn signal so a client cancel of the SSE body (bridge
-  // `onCancel`) aborts in-flight model fetches AND the sidecar — the work now runs INSIDE the stream,
-  // so without this a cancelled turn would leak fetches and keep draining tokens.
-  const internalAbort = new AbortController();
-  const linkAbort = (): void => internalAbort.abort(abortSignal?.reason);
-  if (abortSignal) {
-    if (abortSignal.aborted) linkAbort();
-    else abortSignal.addEventListener("abort", linkAbort, { once: true });
-  }
-  const signal = internalAbort.signal;
+  const {
+    controller: internalAbort,
+    signal,
+    unlink: unlinkAbort,
+  } = createLinkedAbort(abortSignal);
 
   // Hard iteration bound (termination safety net); forceAnswer normally ends the loop sooner.
   const HARD_CAP = maxSearches + 2;
   const connectTimeoutMs = deps.connectTimeoutMs ?? 200_000;
   const routedModelStallTimeoutMs = deps.routedModelStallTimeoutMs ?? 200_000;
 
-  interface IterationResponse {
-    response: Response;
-    responseAdapter: ProviderAdapter;
-  }
   type IterationSplit = ReturnType<typeof scanEventsForWebSearch>;
 
   // Acquire one iteration's final response headers. The first call is drained eagerly so an initial
   // connect/header/HTTP failure stays a non-2xx JSON response. Its successful BODY is deliberately
   // left unread until the downstream Responses SSE bridge exists.
-  const prepareIterationEvents = async function* (forceAnswer: boolean): AsyncGenerator<AdapterEvent, IterationResponse> {
+  const prepareIterationEvents = async function* (
+    forceAnswer: boolean,
+  ): AsyncGenerator<AdapterEvent, IterationResponse> {
     // On the forced-answer pass the synthetic web_search tool is gone, so the model MUST answer
     // from the results already in `messages`. A weak model can still produce a thin answer that
     // ignores what the search found, which reads to the user as "the search did nothing". Nudge it
     // (iteration-locally — never mutate the shared `messages`) to actually use the gathered results.
     // Only when a REAL search ran (executedSearchCount, not empty-query/limit/repeat placeholders).
-    const iterMessages: OcxMessage[] = forceAnswer && executedSearchCount > 0
-      ? [...messages, forcedAnswerNudge()]
-      : messages;
+    const iterMessages: OcxMessage[] =
+      forceAnswer && executedSearchCount > 0
+        ? [...messages, forcedAnswerNudge()]
+        : messages;
     const iterParsed: OcxParsedRequest = {
-      ...parsed, stream: true,
-      context: { ...parsed.context, messages: iterMessages, tools: forceAnswer ? toolsNoWebSearch : allTools },
+      ...parsed,
+      stream: true,
+      context: {
+        ...parsed.context,
+        messages: iterMessages,
+        tools: forceAnswer ? toolsNoWebSearch : allTools,
+      },
     };
-    // One cumulative header deadline spans every pool-key 429 rotation in this model iteration.
-    // clear() stops only its timer after final headers; the direct turn signal remains attached to
-    // the returned response body through AbortSignal.any().
-    const headerDeadline = clearableDeadline(connectTimeoutMs, signal);
-    try {
-      const fetchOnce = async (requestAdapter: ProviderAdapter): Promise<IterationResponse> => {
-        const request = await requestAdapter.buildRequest(iterParsed, {
-          headers: selectedForwardHeaders,
-          abortSignal: headerDeadline.signal,
-        });
-        try {
-          deps.onRequestBuilt?.(request);
-        } catch {
-          // Diagnostics are best-effort and must never abort a web-search iteration.
-        }
-        const response = requestAdapter.fetchResponse
-          ? await requestAdapter.fetchResponse(request, {
-              abortSignal: headerDeadline.signal,
-              timeoutMs: connectTimeoutMs,
-              returnRawErrors: true,
-              stream: true,
-            })
-          : await fetchWithResetRetry(
-              () => {
-                const h = new Headers(request.headers);
-                if (!h.has("accept-encoding")) h.set("accept-encoding", "identity");
-                return fetch(request.url, {
-                  method: request.method,
-                  headers: h,
-                  body: request.body,
-                  signal: headerDeadline.signal,
-                });
-              },
-              { abortSignal: headerDeadline.signal, label: "web-search-loop" },
-            );
-        return { response, responseAdapter: requestAdapter };
-      };
-
-      let prepared = await fetchOnce(adapter);
-      // 429/529 key-failover parity with the normal routed path: rotate pool keys until one
-      // responds or the pool is exhausted (deps.on429 returns null — cooldown map guarantees
-      // termination). Peek the body before cancel so hard-cap copy reaches Availability.
-      while (isAccountPoolHopStatus(prepared.response.status) && deps.on429) {
-        const hopMessage = await peekBridgeHopMessage(prepared.response, headerDeadline.signal);
-        const rotated = deps.on429(prepared.response.headers.get("retry-after"), {
-          status: prepared.response.status,
-          ...(hopMessage !== undefined ? { message: hopMessage } : {}),
-          // Fase C: provider-specific rate-limit parsing reads these without touching the body.
-          headers: prepared.response.headers,
-        });
-        if (!rotated) break;
-        // Never let a broken body's cancel promise outlive the cumulative header deadline. Observe
-        // it, but proceed immediately to the rotated fetch under the SAME deadline signal.
-        try { void prepared.response.body?.cancel().catch(() => {}); } catch { /* already closed */ }
+    return yield* prepareHttpIterationEvents({
+      iterParsed,
+      adapter,
+      signal,
+      connectTimeoutMs,
+      label: "web-search",
+      headers: selectedForwardHeaders,
+      onRequestBuilt: deps.onRequestBuilt,
+      on429: deps.on429,
+      onAdapterRotated: (rotated) => {
         adapter = rotated;
-        // Stall-watchdog seam between bounded retry fetches (audit 011 B3).
-        yield { type: "heartbeat" };
-        prepared = await fetchOnce(adapter);
-      }
-
-      // Final headers have arrived. Clear only the deadline timer before ANY body read.
-      headerDeadline.clear();
-      if (!prepared.response.ok) {
-        let body: Awaited<ReturnType<typeof readBoundedResponseBody>>;
-        try {
-          body = await readBoundedResponseBody(prepared.response, { signal });
-        } catch {
-          // The response status is authoritative even when its untrusted error body fails while
-          // being read (including a synchronous getReader() failure). Never route that failure
-          // through the adapter formatter or the generic transport error, which could expose its
-          // raw message. A parent/client cancellation still owns the request lifecycle as 499.
-          if (signal.aborted) throw new LoopError(499, "client closed request during web-search");
-          throw new LoopError(prepared.response.status, `Provider error ${prepared.response.status}`);
-        }
-        let formatted = "";
-        if (body.displaySafe && !body.truncated && body.text.trim() && prepared.responseAdapter.formatErrorBody) {
-          try {
-            formatted = prepared.responseAdapter.formatErrorBody(
-              prepared.response.status,
-              prepared.response.headers,
-              body.text,
-            ).trim();
-          } catch { /* formatter hooks are best-effort; unsafe raw text is never the fallback */ }
-        }
-        const suffix = formatted ? `: ${formatted.slice(0, 400)}` : "";
-        throw new LoopError(prepared.response.status, `Provider error ${prepared.response.status}${suffix}`);
-      }
-      return prepared;
-    } catch (error) {
-      if (headerDeadline.didExpire()) {
-        throw new LoopError(504, `Provider response-header timeout after ${connectTimeoutMs}ms during web-search`);
-      }
-      if (signal.aborted) throw new LoopError(499, "client closed request during web-search");
-      if (error instanceof LoopError) throw error;
-      throw new LoopError(502, `Provider unreachable: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      headerDeadline.clear();
-    }
+      },
+    });
   };
 
-  const prepareIterationDrained = async (forceAnswer: boolean): Promise<IterationResponse> => {
-    const it = prepareIterationEvents(forceAnswer);
-    let r = await it.next();
-    while (!r.done) r = await it.next();
-    return r.value;
-  };
+  const prepareIterationDrained = (
+    forceAnswer: boolean,
+  ): Promise<IterationResponse> =>
+    drainIterationGenerator(prepareIterationEvents(forceAnswer));
 
   // Consume and validate one successful response body under a resettable raw-byte inactivity guard.
-  // Only invisible heartbeat events escape while semantic output remains buffered for safe scanning.
-  const consumeIterationEvents = async function* (prepared: IterationResponse): AsyncGenerator<AdapterEvent, IterationSplit> {
-    const events: AdapterEvent[] = [];
-    try {
-      const parse = prepared.responseAdapter.parseStream.bind(prepared.responseAdapter);
-      for await (const event of parseStreamWithProgress(prepared.response, parse, {
-        signal,
-        inactivityTimeoutMs: routedModelStallTimeoutMs,
-      })) {
-        if (event.type === "heartbeat") yield event;
-        // Kiro's explicit-completion protocol marks ordinary assistant text as commentary while
-        // it performs a bounded final-answer retry. That text is safe to surface immediately and
-        // is exactly what the native Kiro transport streams. Keeping it in the search scanner made
-        // Codex show only `Working` until both Kiro attempts had finished (often 30-40 seconds).
-        // Tool events remain buffered below, so the decision to invoke the hosted sidecar is still
-        // atomic and no search call can escape before its stream has validated successfully.
-        else if (event.type === "text_delta" && event.phase === "commentary") yield event;
-        else events.push(event);
-      }
-    } catch (error) {
-      if (signal.aborted) throw new LoopError(499, "client closed request during web-search");
-      if (error instanceof RoutedModelInactivityError) throw new LoopError(504, error.message);
-      if (error instanceof WebSearchStreamProtocolError) throw new LoopError(502, error.message);
-      throw new LoopError(502, `Provider stream error: ${error instanceof Error ? error.message : String(error)}`);
-    }
-
-    const terminalIndexes = events.flatMap((event, index) =>
-      event.type === "done" || event.type === "incomplete" || event.type === "error" ? [index] : []);
-    if (terminalIndexes.length !== 1 || terminalIndexes[0] !== events.length - 1) {
-      throw new LoopError(502, `Web-search adapter stream protocol error: expected one final terminal event, received ${terminalIndexes.length}`);
-    }
-    const terminal = events[terminalIndexes[0]!];
-    if (terminal.type === "error") throw new LoopError(502, terminal.message);
+  // Only invisible heartbeat events (and Kiro commentary text deltas) escape while semantic output
+  // remains buffered for safe scanning.
+  const consumeIterationEvents = async function* (
+    prepared: IterationResponse,
+  ): AsyncGenerator<AdapterEvent, IterationSplit> {
+    const events = yield* consumeIterationStream(prepared, {
+      signal,
+      inactivityTimeoutMs: routedModelStallTimeoutMs,
+      label: "web-search",
+      isPassthroughCommentary: true,
+    });
     return scanEventsForWebSearch(events);
   };
 
@@ -476,14 +299,24 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
   // valid, and surface as ONE search cell carrying every attempted query. A real search (one that
   // hits the sidecar) shows the spinner WHILE the batch runs. Empty/limit/repeat placeholders never
   // emit a cell (matching the prior single-query behavior).
-  async function* runSearchCall(call: WebSearchCall, precedingThinking: OcxThinkingContent[] = []): AsyncGenerator<AdapterEvent> {
+  async function* runSearchCall(
+    call: WebSearchCall,
+    precedingThinking: OcxThinkingContent[] = [],
+  ): AsyncGenerator<AdapterEvent> {
     const results: { query: string; outcome: SidecarOutcome }[] = [];
     let beganCell = false;
     if (call.queries.length === 0) {
       // The model called web_search with neither query nor queries — count it against the budget
       // (loop-bounding) exactly as the old empty-query placeholder did, but emit no cell.
       searchesExecuted++;
-      results.push({ query: "", outcome: { text: "", sources: [], error: "the model called web_search with an empty query" } });
+      results.push({
+        query: "",
+        outcome: {
+          text: "",
+          sources: [],
+          error: "the model called web_search with an empty query",
+        },
+      });
     }
     for (const query of call.queries) {
       // Stall-watchdog seam: batched queries run sequentially inside ONE begin/end cell, and
@@ -493,9 +326,19 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
       let outcome: SidecarOutcome;
       if (failedQueries.has(normalizeQuery(query))) {
         // Already failed this turn — don't spend another real search on it.
-        outcome = { text: "", sources: [], error: "this query already failed earlier in the turn — do not call web_search again for it; answer from existing context" };
+        outcome = {
+          text: "",
+          sources: [],
+          error:
+            "this query already failed earlier in the turn — do not call web_search again for it; answer from existing context",
+        };
       } else if (searchesExecuted >= maxSearches) {
-        outcome = { text: "", sources: [], error: "web search limit reached for this turn — answer from results already gathered" };
+        outcome = {
+          text: "",
+          sources: [],
+          error:
+            "web search limit reached for this turn — answer from results already gathered",
+        };
       } else {
         // Real sidecar search. Open the cell once, before the first real query runs.
         if (!beganCell) {
@@ -510,15 +353,36 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
         // signal.aborted both after the await and in the catch (a fulfilled {error} on an aborted
         // signal would otherwise look like an ordinary degradable failure).
         try {
-          outcome = backend === "anthropic" && anthropicSidecar
-            ? await runAnthropicWebSearch(query, anthropicSidecar.providerName, anthropicSidecar.provider, settings, signal)
-            : await runWebSearch(query, hostedTool, forwardProvider!, selectedForwardHeaders, settings, signal, recordSidecarOutcome);
-          if (signal.aborted) throw new LoopError(499, "client closed request during web-search");
+          outcome =
+            backend === "anthropic" && anthropicSidecar
+              ? await runAnthropicWebSearch(
+                  query,
+                  anthropicSidecar.providerName,
+                  anthropicSidecar.provider,
+                  settings,
+                  signal,
+                )
+              : await runWebSearch(
+                  query,
+                  hostedTool,
+                  forwardProvider!,
+                  selectedForwardHeaders,
+                  settings,
+                  signal,
+                  recordSidecarOutcome,
+                );
+          if (signal.aborted)
+            throw new LoopError(499, "client closed request during web-search");
         } catch (e) {
           if (e instanceof LoopError) throw e;
-          if (signal.aborted) throw new LoopError(499, "client closed request during web-search");
+          if (signal.aborted)
+            throw new LoopError(499, "client closed request during web-search");
           // Unexpected executor throw: degrade this query to a failed tool result (redacted).
-          outcome = { text: "", sources: [], error: `sidecar failed: ${redactSecretString(e instanceof Error ? e.message : String(e))}` };
+          outcome = {
+            text: "",
+            sources: [],
+            error: `sidecar failed: ${redactSecretString(e instanceof Error ? e.message : String(e))}`,
+          };
         }
         searchesExecuted++;
         executedSearchCount++;
@@ -529,30 +393,39 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
     const now = Date.now();
     // Preserve the singular `{query}` arg shape for a single-query call (avoids prompt-history drift);
     // use `{queries}` only when the model actually batched several.
-    const callArgs: Record<string, unknown> = call.queries.length > 1
-      ? { queries: call.queries }
-      : { query: call.queries[0] ?? "" };
+    const callArgs: Record<string, unknown> =
+      call.queries.length > 1
+        ? { queries: call.queries }
+        : { query: call.queries[0] ?? "" };
     messages.push({
       role: "assistant",
       content: [
         // Signed thinking must precede tool_use on replay (Anthropic extended thinking), and
         // unsigned raw reasoning has to ride along for providers that require it back (#688).
         ...precedingThinking,
-        { type: "toolCall" as const, id: call.id, name: WEB_SEARCH_TOOL_NAME, arguments: callArgs },
+        {
+          type: "toolCall" as const,
+          id: call.id,
+          name: WEB_SEARCH_TOOL_NAME,
+          arguments: callArgs,
+        },
       ],
       timestamp: now,
     });
     // One aggregated tool result. isError only when EVERY query failed (a partial success is usable).
-    const allFailed = results.every(r => !!r.outcome.error);
+    const allFailed = results.every((r) => !!r.outcome.error);
     messages.push({
-      role: "toolResult", toolCallId: call.id, toolName: WEB_SEARCH_TOOL_NAME,
+      role: "toolResult",
+      toolCallId: call.id,
+      toolName: WEB_SEARCH_TOOL_NAME,
       content: formatWebSearchResults(results, !!parsed._structuredOutput),
-      isError: allFailed, timestamp: now,
+      isError: allFailed,
+      timestamp: now,
     });
     if (beganCell) {
       // The cell is "completed" if any query produced a usable result, else "failed". `queries`
       // carries every attempted query so Codex renders the native plural label.
-      const anySuccess = results.some(r => !r.outcome.error);
+      const anySuccess = results.some((r) => !r.outcome.error);
       // Collect the citations backing this batch (dedup by URL), so the bridge can attach them as
       // url_citation annotations on the following assistant message → the app's Sources chip.
       const sources: { url: string; title?: string }[] = [];
@@ -561,11 +434,14 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
         for (const s of r.outcome.sources) {
           if (seenSrc.has(s.url)) continue;
           seenSrc.add(s.url);
-          sources.push(s.title ? { url: s.url, title: s.title } : { url: s.url });
+          sources.push(
+            s.title ? { url: s.url, title: s.title } : { url: s.url },
+          );
         }
       }
       yield {
-        type: "web_search_call_end", id: call.id,
+        type: "web_search_call_end",
+        id: call.id,
         queries: call.queries,
         status: anySuccess ? "completed" : "failed",
         ...(sources.length > 0 ? { sources } : {}),
@@ -580,19 +456,14 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
   try {
     firstPrepared = await prepareIterationDrained(false);
   } catch (e) {
-    if (abortSignal) abortSignal.removeEventListener("abort", linkAbort);
+    unlinkAbort();
     if (e instanceof LoopError) return jsonError(e.status, e.message);
     throw e;
   }
 
-  const toolNsMap = new Map<string, { namespace: string; name: string }>();
-  const freeform = new Set<string>();
-  const toolSearch = new Set<string>();
-  for (const t of parsed.context.tools ?? []) {
-    if (t.namespace) toolNsMap.set(namespacedToolName(t.namespace, t.name), { namespace: t.namespace, name: t.name });
-    if (t.freeform) freeform.add(t.name);
-    if (t.toolSearch) toolSearch.add(t.name);
-  }
+  const { toolNsMap, freeform, toolSearch } = extractBridgeToolMetadata(
+    parsed.context.tools,
+  );
 
   // Drive the remaining iterations live. Search cells (begin/end) are yielded interleaved with the
   // real sidecar timing, the final answer's passthrough events come last — matching native ordering
@@ -614,14 +485,15 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
           // Loop (search + re-ask) ONLY when the model's actionable output is purely web_search. A real
           // tool call (e.g. shell/apply_patch) means this turn is terminal for Codex — finalize so those
           // calls reach Codex. forceAnswer also finalizes.
-          const shouldLoop = split.calls.length > 0 && !split.hasRealToolCall && !forceAnswer;
+          const shouldLoop =
+            split.calls.length > 0 && !split.hasRealToolCall && !forceAnswer;
           if (!shouldLoop) {
             if (executedSearchCount > 0) {
               const failedCount = failedQueries.size;
               console.warn(
-                `[web-search-loop] done — ${executedSearchCount} search${executedSearchCount > 1 ? "es" : ""}`
-                + (failedCount > 0 ? ` (${failedCount} failed)` : "")
-                + `, ${i + 1} iteration${i > 0 ? "s" : ""}, ${Date.now() - loopT0}ms`,
+                `[web-search-loop] done — ${executedSearchCount} search${executedSearchCount > 1 ? "es" : ""}` +
+                  (failedCount > 0 ? ` (${failedCount} failed)` : "") +
+                  `, ${i + 1} iteration${i > 0 ? "s" : ""}, ${Date.now() - loopT0}ms`,
               );
             }
             yield* replay(split.passthrough);
@@ -630,30 +502,51 @@ export async function runWithWebSearch(deps: WebSearchLoopDeps): Promise<Respons
           // The thinking that led to the search belongs to the FIRST call's assistant replay turn.
           const iterationThinking = extractIterationThinking(split.passthrough);
           for (const [callIndex, call] of split.calls.entries()) {
-            yield* runSearchCall(call, callIndex === 0 ? iterationThinking : []);
+            yield* runSearchCall(
+              call,
+              callIndex === 0 ? iterationThinking : [],
+            );
           }
         } catch (e) {
-          yield { type: "error", message: e instanceof LoopError ? e.message : (e instanceof Error ? e.message : String(e)) };
+          yield {
+            type: "error",
+            message:
+              e instanceof LoopError
+                ? e.message
+                : e instanceof Error
+                  ? e.message
+                  : String(e),
+          };
           return;
         }
       }
     } finally {
-      if (abortSignal) abortSignal.removeEventListener("abort", linkAbort);
+      unlinkAbort();
     }
   }
 
   const sse = bridgeToResponsesSSE(
-    produce(), parsed.modelId, toolNsMap, freeform, toolSearch, () => {
+    produce(),
+    parsed.modelId,
+    toolNsMap,
+    freeform,
+    toolSearch,
+    () => {
       const elapsed = Date.now() - loopT0;
       if (executedSearchCount > 0 || searchesExecuted > 0) {
-        console.warn(`[web-search-loop] cancelled — ${executedSearchCount} real searches, ${searchesExecuted - executedSearchCount} placeholders, ${elapsed}ms`);
+        process.stderr.write(
+          `[web-search-loop] cancelled — ${executedSearchCount} real searches, ${searchesExecuted - executedSearchCount} placeholders, ${elapsed}ms\n`,
+        );
       }
       internalAbort.abort("client closed responses stream");
-    }, undefined,
+    },
+    undefined,
     {
       ...(deps.forceEmptyResponseId ? { responseId: "" } : {}),
       hideThinkingSummary: parsed.options.hideThinkingSummary,
-      ...(deps.stallTimeoutSec !== undefined ? { stallTimeoutSec: deps.stallTimeoutSec } : {}),
+      ...(deps.stallTimeoutSec !== undefined
+        ? { stallTimeoutSec: deps.stallTimeoutSec }
+        : {}),
       ...(deps.onFirstOutput ? { onFirstOutput: deps.onFirstOutput } : {}),
       ...(deps.onUsage ? { onUsage: deps.onUsage } : {}),
     },
