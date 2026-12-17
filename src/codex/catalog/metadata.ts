@@ -137,13 +137,13 @@ export function visibleNativeSlugs(
 
 export function nativeModelRows(
   config: Pick<OcxConfig, "disabledModels">,
-): { slug: string; disabled: boolean; contextWindow?: number }[] {
+): { slug: string; isDisabled: boolean; contextWindow?: number }[] {
   const disabled = disabledNativeSlugs(config);
   return NATIVE_OPENAI_MODELS.map((slug) => {
     const contextWindow = nativeOpenAiContextWindow(slug);
     return {
       slug,
-      disabled: disabled.has(slug),
+      isDisabled: disabled.has(slug),
       ...(contextWindow !== undefined ? { contextWindow } : {}),
     };
   });

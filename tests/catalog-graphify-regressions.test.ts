@@ -300,4 +300,109 @@ describe("codex catalog PR #514 regressions", () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("handleResponsesCompact returns generic 404 message on routeModel failure without leaking internal error", async () => {
+    const stderrChunks: string[] = [];
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderrChunks.push(
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"),
+      );
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const config = {
+        defaultProvider: "openai-apikey",
+        providers: {},
+      } as unknown as OcxConfig;
+      const req = new Request("http://localhost/v1/responses/compact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "nonexistent-provider/secret-internal-model",
+          input: [],
+        }),
+      });
+      const res = await handleResponsesCompact(req, config, {
+        model: "",
+        provider: "",
+      });
+      expect(res.status).toBe(404);
+      const body = (await res.json()) as {
+        error?: { type?: string; message?: string };
+      };
+      expect(body.error?.type).toBe("invalid_request_error");
+      expect(body.error?.message).toBe("Requested model is not available");
+      expect(stderrChunks.join("")).toContain(
+        "responses/compact model routing failed:",
+      );
+    } finally {
+      process.stderr.write = origWrite;
+    }
+  });
+
+  test("handleResponsesCompact returns generic 502 message on synthetic compaction error without leaking upstream json.error", async () => {
+    const originalFetch = globalThis.fetch;
+    const stderrChunks: string[] = [];
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderrChunks.push(
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"),
+      );
+      return true;
+    }) as typeof process.stderr.write;
+    globalThis.fetch = (async () => {
+      return Response.json({
+        id: "resp_err",
+        status: "failed",
+        error: { message: "internal upstream stack trace token=sk-secret123" },
+        output: [],
+      });
+    }) as typeof fetch;
+    try {
+      const config = {
+        defaultProvider: "gw",
+        providers: {
+          gw: {
+            adapter: "openai-responses",
+            baseUrl: "https://gateway.example/v1",
+            authMode: "key",
+            apiKey: "test-key",
+          },
+        },
+      } as unknown as OcxConfig;
+      const req = new Request("http://localhost/v1/responses/compact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "gw/some-model",
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "earlier turn" }],
+            },
+          ],
+        }),
+      });
+      const res = await handleResponsesCompact(req, config, {
+        model: "",
+        provider: "",
+      });
+      expect(res.status).toBe(502);
+      const body = (await res.json()) as {
+        error?: { type?: string; message?: string };
+      };
+      expect(body.error?.type).toBe("server_error");
+      expect(body.error?.message).toBe("Upstream compaction request failed");
+      expect(JSON.stringify(body)).not.toContain("internal upstream stack");
+      expect(stderrChunks.join("")).toContain(
+        "synthetic compaction turn failed:",
+      );
+      expect(stderrChunks.join("")).not.toContain("sk-secret123");
+    } finally {
+      process.stderr.write = origWrite;
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

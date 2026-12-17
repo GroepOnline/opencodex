@@ -70,7 +70,7 @@ export async function handleModelRoutes(
       provider: "openai",
       id: row.slug,
       namespaced: row.slug,
-      disabled: row.disabled,
+      disabled: row.isDisabled,
       native: true,
       ...(row.contextWindow !== undefined
         ? { contextWindow: row.contextWindow }
@@ -221,7 +221,7 @@ export async function handleModelRoutes(
     const supportedNative = new Set(
       nativeModelRows(config).map((row) => row.slug),
     );
-    const targets: { id: string; native: boolean }[] = [];
+    const targets: { id: string; isNative: boolean }[] = [];
     const seen = new Set<string>();
     for (const value of body.targets) {
       if (
@@ -232,18 +232,18 @@ export async function handleModelRoutes(
         return jsonResponse({ error: "invalid model visibility target" }, 400);
       }
       const id = value.id.trim();
-      const native = value.native === true;
+      const isNative = value.native === true;
       if (
         !id ||
-        (provider === "openai") !== native ||
-        (native && !supportedNative.has(id))
+        (provider === "openai") !== isNative ||
+        (isNative && !supportedNative.has(id))
       ) {
         return jsonResponse({ error: "invalid model visibility target" }, 400);
       }
-      const key = `${native ? "native" : "routed"}:${id}`;
+      const key = `${isNative ? "native" : "routed"}:${id}`;
       if (!seen.has(key)) {
         seen.add(key);
-        targets.push({ id, native });
+        targets.push({ id, isNative });
       }
     }
     if (targets.length === 0)
@@ -278,9 +278,9 @@ export async function handleModelRoutes(
     }
     const matchesTarget = (
       stored: string,
-      target: { id: string; native: boolean },
+      target: { id: string; isNative: boolean },
     ) =>
-      target.native
+      target.isNative
         ? stored === target.id
         : isVirtualComboNamespace
           ? targetComboSelectors.get(target.id)!.has(stored)
@@ -313,7 +313,7 @@ export async function handleModelRoutes(
           providerConfig.selectedModels.length > 0
         ) {
           const additions = targets
-            .filter((target) => !target.native)
+            .filter((target) => !target.isNative)
             .map((target) => target.id);
           providerConfig.selectedModels = [
             ...new Set([...providerConfig.selectedModels, ...additions]),
@@ -325,7 +325,7 @@ export async function handleModelRoutes(
       }
     } else {
       for (const target of targets) {
-        const canonical = target.native
+        const canonical = target.isNative
           ? target.id
           : isVirtualComboNamespace
             ? comboModelId(target.id)
