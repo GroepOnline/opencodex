@@ -2,77 +2,172 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "4ebf8024628a580b59d67ea5b7d9b3a971593755",
-  "headSha": "ac35f021db5e8364f5a4a2320edf4ec2cb4e22aa",
-  "treeSha": "bf1473380d1bfd6d2fa8903efe4ea2ee004e0f73",
+  "baseSha": "7214e307e043df42e4557f55bf973a8fce6613e6",
+  "headSha": "c6aa97f63c7e0d2509d3ed697d1decbc1cacb1c5",
+  "treeSha": "cf0e933dff964196443946dd1d1e58d97e3db8d8",
   "changedFiles": [
     {
-      "path": "src/cli/help.ts",
+      "path": "gui/bun.lock",
       "status": "modified",
-      "sha256": "da71cd99045e03f9831e19d7ebda8a21c97d4e0ec4b3c36b9b0f466457d3e6f3",
-      "sizeBytes": 21720
+      "sha256": "d4b878b578e7206da5cf56e53a7b1dc78138500774f4e8ceef31218171ec247c",
+      "sizeBytes": 68333
     },
     {
-      "path": "src/cli/index.ts",
+      "path": "gui/package.json",
       "status": "modified",
-      "sha256": "75160db17f428034f9d19dfd358b9f44e6d728f7e77efaf2ae084b13cace2d51",
-      "sizeBytes": 62004
+      "sha256": "e69d6b0d130e5678c5b210e7fdce9b45f74dcd2eb0bdb7c1bb0e064fe01e5574",
+      "sizeBytes": 2166
     },
     {
-      "path": "src/cli/init.ts",
-      "status": "modified",
-      "sha256": "0429811bf3b9eef3faaee1d3d2a782715f221bf82fa4b6d1a5442c1a1e38a784",
-      "sizeBytes": 22567
+      "path": "gui/src/components/add-codex-account-reducer.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "src/cli/runtime-api.ts",
-      "status": "modified",
-      "sha256": "16a23cea47d255d96f3b1b6cf382595f8763431bce0d8a1be47e8896db7e47df",
-      "sizeBytes": 22007
+      "path": "gui/src/components/add-codex-account-waiting-step.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     },
     {
-      "path": "src/providers/connectivity.ts",
+      "path": "gui/src/components/AddCodexAccountModal.tsx",
+      "status": "modified",
+      "sha256": "c5f041a9917bd7a0693f7993f58a3f68427d986f2c8ebd3ad759c05595a28c4a",
+      "sizeBytes": 7081
+    },
+    {
+      "path": "gui/src/components/OAuthLoginSessionPanel.tsx",
+      "status": "modified",
+      "sha256": "daa8c825046509a0169b3990755f60b447bd62e8fb6440550a1f12e1b9bdf5a1",
+      "sizeBytes": 5300
+    },
+    {
+      "path": "gui/src/components/use-add-codex-account-oauth.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/hooks/codexOAuthTransport.ts",
       "status": "added",
-      "sha256": "027a206cef21f75278749882833a90b45fa4de8e279f69b8cdc688638debb700",
-      "sizeBytes": 4878
+      "sha256": "0c3557f8ad0dc524a07d2f2db014ecf7afe834b297857c59346b8fb9ad2e6dbd",
+      "sizeBytes": 8601
     },
     {
-      "path": "src/server/management/provider-routes.ts",
+      "path": "gui/src/hooks/useOAuthLoginSession.ts",
       "status": "modified",
-      "sha256": "d719cce99f2577e9f107330f3cee15aeb8d5e5144707b229cb706c9118709f5d",
-      "sizeBytes": 30461
+      "sha256": "3be7e279d0cf49be6b6a0f0270a3c4c34a1710263b7dba8d8b65b774b5255dd7",
+      "sizeBytes": 21057
     },
     {
-      "path": "tests/cli-account.test.ts",
+      "path": "gui/src/styles/pages-providers.css",
       "status": "modified",
-      "sha256": "d4205fb1c677f7fa565abe0cbacd1b455037cd68d720f6ceb89bd97926220d6c",
-      "sizeBytes": 56121
+      "sha256": "ae4de919a02e4f770be47e371c652b1f9e26aa6aa9e2266256dcfb0341dc25cc",
+      "sizeBytes": 6465
     },
     {
-      "path": "tests/init-safe-merge.test.ts",
-      "status": "added",
-      "sha256": "cdd7c97fd49071ce1857c335584c28c2d2c3bdcb57afe96a6a30fc2e72c0462d",
-      "sizeBytes": 29731
+      "path": "gui/tests/add-codex-account-oauth.test.tsx",
+      "status": "modified",
+      "sha256": "1901fc9310e42f29f34e3dc224b593163856a760e2c8ad9dc1390903d837083b",
+      "sizeBytes": 36755
+    },
+    {
+      "path": "gui/tests/workspace-dialogs-layout.test.ts",
+      "status": "modified",
+      "sha256": "93e8542458432158a24a2f08d93d0439456384e03678f195829e7345388aa124",
+      "sizeBytes": 3587
+    },
+    {
+      "path": "tests/codex-auth-modal-status.test.ts",
+      "status": "modified",
+      "sha256": "679e68f470d4ba46fb97335413e40b98ef21b6b7b89fa4a9958d73287a64695f",
+      "sizeBytes": 1906
+    },
+    {
+      "path": "tests/dependency-security-floor.test.ts",
+      "status": "modified",
+      "sha256": "3285ea10260421922f9c6517fe6c77e81d6ea749893ce5212bd34d7c08b99575",
+      "sizeBytes": 1611
+    },
+    {
+      "path": "tests/provider-workspace-auth.test.ts",
+      "status": "modified",
+      "sha256": "79e1a1cb32a425c8c365ada912614e09bc08d36f6d148002d630829694d3f5d7",
+      "sizeBytes": 12715
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-root",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-gui",
+      "command": "bun run lint:gui",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "backend-targeted-tests",
+      "command": "bun test tests/codex-auth-modal-status.test.ts tests/provider-workspace-auth.test.ts tests/dependency-security-floor.test.ts tests/cli-account.test.ts tests/init-safe-merge.test.ts --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
       "exitCode": 0,
       "skipped": 0
     }
