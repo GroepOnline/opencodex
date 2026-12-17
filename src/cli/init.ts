@@ -62,6 +62,14 @@ export interface InitDeps {
 
 const INIT_USAGE = "Usage: ocx init [--reset] [--skip-test]";
 
+function writeLine(message: string): void {
+  process.stdout.write(`${message}\n`);
+}
+
+function writeErrorLine(message: string): void {
+  process.stderr.write(`${message}\n`);
+}
+
 function confirmsDefaultYes(answer: string): boolean {
   const normalized = answer.trim().toLowerCase();
   return normalized === "" || normalized === "y" || normalized === "yes";
@@ -91,14 +99,14 @@ function parsePortInput(raw: string, fallback: number): number {
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
   if (!/^\d+$/.test(trimmed)) {
-    console.warn(
+    writeErrorLine(
       `⚠️  Invalid port "${trimmed}" (must be 1–65535). Using ${fallback}.`,
     );
     return fallback;
   }
   const parsed = Number.parseInt(trimmed, 10);
   if (parsed < 1 || parsed > 65535) {
-    console.warn(
+    writeErrorLine(
       `⚠️  Invalid port "${trimmed}" (must be 1–65535). Using ${fallback}.`,
     );
     return fallback;
@@ -264,16 +272,16 @@ const KIND_HEADING: Record<InitKind, string> = {
 };
 
 function printMenu(providers: InitProvider[]): void {
-  console.log("Choose a provider to configure (you can add more later):");
+  writeLine("Choose a provider to configure (you can add more later):");
   let lastKind: InitKind | null = null;
   providers.forEach((p, i) => {
     if (p.kind !== lastKind) {
-      console.log(`\n  ${KIND_HEADING[p.kind]}:`);
+      writeLine(`\n  ${KIND_HEADING[p.kind]}:`);
       lastKind = p.kind;
     }
-    console.log(`   ${String(i + 1).padStart(2)}. ${p.label}`);
+    writeLine(`   ${String(i + 1).padStart(2)}. ${p.label}`);
   });
-  console.log(`\n   ${providers.length + 1}. custom (enter URL manually)`);
+  writeLine(`\n   ${providers.length + 1}. custom (enter URL manually)`);
 }
 
 const envKeyFor = (id: string) =>
@@ -317,7 +325,7 @@ export function cleanupOpenAiTierBackupAfterInit(
         throw error;
       }
       unlinkSync(backup);
-      console.warn(
+      writeErrorLine(
         `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}`,
       );
       return;
@@ -337,8 +345,8 @@ export async function runInit(
     options = parseInitArgs(argv);
   } catch (err) {
     if (err instanceof CliUsageError) {
-      console.error(err.message);
-      if (err.usage) console.error(err.usage);
+      writeErrorLine(err.message);
+      if (err.usage) writeErrorLine(err.usage);
       exit(1);
     }
     throw err;
@@ -348,7 +356,7 @@ export async function runInit(
   const probe = deps.probeConnectivity ?? probeProviderConnectivity;
 
   try {
-    console.log("\n🔧 opencodex (ocx) setup\n");
+    writeLine("\n🔧 opencodex (ocx) setup\n");
 
     const configPath = getConfigPath();
     const hasExistingConfig = existsSync(configPath);
@@ -359,13 +367,13 @@ export async function runInit(
         `⚠️  --reset will replace your existing config at ${configPath} (a .bak backup will be created). Continue? [y/N]: `,
       );
       if (!isConfirmed(confirmReset)) {
-        console.log("Reset cancelled. Existing config was not modified.");
+        writeLine("Reset cancelled. Existing config was not modified.");
         return;
       }
     } else if (hasExistingConfig) {
       existingConfig = loadConfig();
       const existingCount = Object.keys(existingConfig.providers).length;
-      console.log(
+      writeLine(
         `ℹ️  Existing config found at ${configPath} (${existingCount} provider${existingCount === 1 ? "" : "s"}). Merging changes (use --reset to start fresh).\n`,
       );
     }
@@ -406,13 +414,13 @@ export async function runInit(
           `\nProvider "${providerName}" is already configured. Replace it? [y/N]: `,
         );
         if (!isConfirmed(replaceAnswer)) {
-          console.log("Existing config left unchanged.");
+          writeLine("Existing config left unchanged.");
           return;
         }
       }
 
-      console.log(`\n📡 ${p.label}`);
-      console.log(`   Base URL: ${p.baseUrl}`);
+      writeLine(`\n📡 ${p.label}`);
+      writeLine(`   Base URL: ${p.baseUrl}`);
 
       if (p.kind === "forward") {
         providerConfig = {
@@ -420,7 +428,7 @@ export async function runInit(
           baseUrl: p.baseUrl,
           authMode: "forward",
         };
-        console.log(
+        writeLine(
           "   No API key needed — forwards your existing `codex login`.",
         );
       } else if (p.kind === "oauth") {
@@ -433,8 +441,7 @@ export async function runInit(
         oauthHint = true;
       } else {
         // key + local: collect a key (local usually blank).
-        if (p.dashboardUrl)
-          console.log(`   🔑 Get your key: ${p.dashboardUrl}`);
+        if (p.dashboardUrl) writeLine(`   🔑 Get your key: ${p.dashboardUrl}`);
         // Template URL with placeholders (e.g. Cloudflare's {account_id}) needs a resolved value.
         let baseUrl = p.baseUrl;
         if (/\{[^}]*\}/.test(baseUrl)) {
@@ -442,7 +449,7 @@ export async function runInit(
             await prompt.ask(`   Your endpoint URL (${baseUrl}): `)
           ).trim();
           if (!resolved) {
-            console.error(
+            writeErrorLine(
               "   A resolved URL is required — replace the {placeholder} with your actual value.",
             );
             exit(1);
@@ -479,7 +486,7 @@ export async function runInit(
       providerKind = "custom";
       providerName = (await prompt.ask("Provider name: ")).trim();
       if (!isValidProviderName(providerName)) {
-        console.error(
+        writeErrorLine(
           "Provider name must use letters, numbers, dot, underscore, or hyphen and cannot be a reserved object key.",
         );
         exit(1);
@@ -492,7 +499,7 @@ export async function runInit(
           `Provider "${providerName}" is already configured. Replace it? [y/N]: `,
         );
         if (!isConfirmed(replaceAnswer)) {
-          console.log("Existing config left unchanged.");
+          writeLine("Existing config left unchanged.");
           return;
         }
       }
@@ -517,15 +524,15 @@ export async function runInit(
       providerKind !== "oauth";
     if (shouldProbe) {
       while (true) {
-        console.log(`\n🔍 Testing connectivity to ${providerName}...`);
+        writeLine(`\n🔍 Testing connectivity to ${providerName}...`);
         const probeResult = await probe(providerName, providerConfig);
         if (probeResult.ok) {
-          console.log(
+          writeLine(
             `✅ ${probeResult.message ?? "Connected"} (${probeResult.latencyMs}ms)`,
           );
           break;
         }
-        console.warn(
+        writeErrorLine(
           `⚠️  Connectivity check failed: ${probeResult.error ?? "unknown error"}`,
         );
         const action = (
@@ -555,7 +562,7 @@ export async function runInit(
           }
           continue;
         }
-        console.log("Setup aborted. Config was not modified.");
+        writeLine("Setup aborted. Config was not modified.");
         return;
       }
     }
@@ -597,7 +604,7 @@ export async function runInit(
 
     if (hasExistingConfig && options.reset) {
       const backupPath = createConfigBackup(configPath);
-      console.log(`📦 Backed up previous config to ${backupPath}`);
+      writeLine(`📦 Backed up previous config to ${backupPath}`);
     }
 
     saveConfig(config);
@@ -608,9 +615,9 @@ export async function runInit(
     // valid pre-migration (v1) config is a user-intentional rollback point and is
     // preserved by renaming it out of the collision path (sol review 260722).
     cleanupOpenAiTierBackupAfterInit();
-    console.log(`\n✅ Config saved to ${configPath}`);
+    writeLine(`\n✅ Config saved to ${configPath}`);
     if (oauthHint)
-      console.log(
+      writeLine(
         `🔐 Authenticate this provider with:  ocx login ${providerName}`,
       );
 
@@ -627,13 +634,13 @@ export async function runInit(
             return await cmdClaude([]);
           });
         const code = await runClaude();
-        console.log(
+        writeLine(
           code === 0
             ? `✅ Claude Code launched wired to the proxy.`
             : `⚠️  Claude Code launch returned status ${code}.`,
         );
       } catch (err) {
-        console.log(
+        writeLine(
           `⚠️  Claude Code wiring skipped: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
@@ -643,10 +650,10 @@ export async function runInit(
       "Inject into Codex config.toml? [Y/n]: ",
     );
     if (confirmsDefaultYes(injectAnswer)) {
-      console.log("Fetching available models from provider...");
+      writeLine("Fetching available models from provider...");
       const inject = deps.injectCodex ?? injectCodexConfig;
       const result = await inject(port, config);
-      console.log(
+      writeLine(
         result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
       );
     }
@@ -663,22 +670,22 @@ export async function runInit(
             return installCodexShim();
           });
         const result = await installShim();
-        console.log(
+        writeLine(
           result.installed ? `✅ ${result.message}` : `⚠️  ${result.message}`,
         );
       } catch (err) {
-        console.log(
+        writeLine(
           `⚠️  Codex autostart shim skipped: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
 
-    console.log(
+    writeLine(
       `\n🚀 Setup complete! Run 'ocx start' (or 'ocx claude') to start the proxy.`,
     );
   } catch (err) {
     if (err instanceof PromptCancelledError) {
-      console.log("\nSetup cancelled.");
+      writeLine("\nSetup cancelled.");
       exit(130);
     }
     throw err;
