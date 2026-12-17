@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  appendFileSync,
   existsSync,
   mkdtempSync,
+  openSync,
+  closeSync,
+  writeSync,
   readFileSync,
   rmSync,
   statSync,
@@ -13,11 +17,14 @@ import {
   appendUsageEntry,
   currentUsageLogRevision,
   flushUsageLog,
+  managementReaderStateForTests,
   readRecentUsageEntries,
   readUsageEntries,
   readUsageEntriesForManagement,
   readUsageSnapshotForManagement,
+  readUsageSummaryForManagement,
   resetUsageReadCacheForTests,
+  setUsageParseYieldHookForTests,
   usageForFinalLog,
   usageLogPath,
   usageStatusForFinalLog,
@@ -123,18 +130,275 @@ describe("usage log", () => {
       usageLogPath(),
       `${Array.from({ length: 2_100 }, (_, index) => persistedLine(`old-${index}`)).join("\n")}\n`,
     );
-    const oldRead = readUsageSnapshotForManagement();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    let markOldInFlight!: () => void;
+    const oldInFlight = new Promise<void>((resolve) => {
+      markOldInFlight = resolve;
+    });
+    let releaseOldRead!: () => void;
+    const oldReadGate = new Promise<void>((resolve) => {
+      releaseOldRead = resolve;
+    });
+    let oldReadCompleted = false;
+
+    setUsageParseYieldHookForTests(async () => {
+      setUsageParseYieldHookForTests(null);
+      markOldInFlight();
+      await oldReadGate;
+    });
+
+    const oldRead = readUsageSnapshotForManagement().then((snapshot) => {
+      oldReadCompleted = true;
+      return snapshot;
+    });
+    await oldInFlight;
+    expect(oldReadCompleted).toBe(false);
+
     writeFileSync(usageLogPath(), `${persistedLine("replacement")}\n`);
-    const newRead = readUsageSnapshotForManagement();
-    const [oldSnapshot, newSnapshot] = await Promise.all([oldRead, newRead]);
-    expect(oldSnapshot.entries).toHaveLength(2_100);
+    const newSnapshot = await readUsageSnapshotForManagement();
+    // Replacement read must finish independently while oldRead is still paused in flight.
+    expect(oldReadCompleted).toBe(false);
     expect(newSnapshot.entries.map((entry) => entry.requestId)).toEqual([
       "replacement",
     ]);
+
+    releaseOldRead();
+    const oldSnapshot = await oldRead;
+    expect(oldSnapshot.entries).toHaveLength(2_100);
     expect(usageLogRevisionKey(newSnapshot.revision)).not.toBe(
       usageLogRevisionKey(oldSnapshot.revision),
     );
+  });
+
+  test("includes a complete valid final JSON row without trailing newline without double-counting", async () => {
+    const now = Date.now();
+    const row = (requestId: string, tokens: number) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 10,
+        usageStatus: "reported",
+        usage: { inputTokens: tokens, outputTokens: 0 },
+        totalTokens: tokens,
+      });
+
+    // Full read of a log ending in a complete valid JSON row without '\n'.
+    writeFileSync(usageLogPath(), `${row("r1", 10)}\n${row("r2", 20)}`);
+    const initial = await readUsageSummaryForManagement("30d", now);
+    expect(initial.summary.requests).toBe(2);
+    expect(initial.summary.totalTokens).toBe(30);
+    expect(readUsageEntries()).toHaveLength(2);
+
+    // Appending a newline later must not double-count r2.
+    appendFileSync(usageLogPath(), "\n");
+    const afterNewline = await readUsageSummaryForManagement("30d", now);
+    expect(afterNewline.summary.requests).toBe(2);
+    expect(afterNewline.summary.totalTokens).toBe(30);
+
+    // Incremental tail read of a complete valid JSON row without '\n'.
+    appendFileSync(usageLogPath(), row("r3", 40));
+    const afterTailNoNewline = await readUsageSummaryForManagement("30d", now);
+    expect(afterTailNoNewline.summary.requests).toBe(3);
+    expect(afterTailNoNewline.summary.totalTokens).toBe(70);
+
+    // Appending '\n' + another row must count r4 once and never double-count r3.
+    appendFileSync(usageLogPath(), `\n${row("r4", 50)}\n`);
+    const afterNextRow = await readUsageSummaryForManagement("30d", now);
+    expect(afterNextRow.summary.requests).toBe(4);
+    expect(afterNextRow.summary.totalTokens).toBe(120);
+  });
+
+  test("management summary reads stay purely rollup-backed without retaining raw entries", async () => {
+    const now = Date.now();
+    const makeRow = (requestId: string) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 10,
+        usageStatus: "reported",
+        usage: { inputTokens: 5, outputTokens: 5 },
+        totalTokens: 10,
+      });
+
+    writeFileSync(usageLogPath(), `${makeRow("s1")}\n${makeRow("s2")}\n`);
+    const first = await readUsageSummaryForManagement("30d", now);
+    expect(first.summary.requests).toBe(2);
+    expect(managementReaderStateForTests()).toMatchObject({
+      hasState: true,
+      hasRetainedEntries: false,
+    });
+
+    appendFileSync(usageLogPath(), `${makeRow("s3")}\n`);
+    const second = await readUsageSummaryForManagement("30d", now);
+    expect(second.summary.requests).toBe(3);
+    expect(managementReaderStateForTests()).toMatchObject({
+      hasState: true,
+      hasRetainedEntries: false,
+    });
+
+    // Snapshot reads must not populate or retain module-level entries either.
+    resetUsageReadCacheForTests();
+    const snapshot = await readUsageSnapshotForManagement();
+    expect(snapshot.entries).toHaveLength(3);
+    expect(managementReaderStateForTests()).toEqual({
+      hasState: false,
+      hasRetainedEntries: false,
+      offset: null,
+    });
+  });
+
+  test("management snapshot reports revision matching consumed bytes when a partial trailing line is present", async () => {
+    const completeLine = `${persistedLine("complete-1")}\n`;
+    const nextLine = `${persistedLine("complete-2")}\n`;
+    const splitAt = Math.floor(nextLine.length / 2);
+
+    writeFileSync(
+      usageLogPath(),
+      `${completeLine}${nextLine.slice(0, splitAt)}`,
+    );
+    const partialSnapshot = await readUsageSnapshotForManagement();
+    expect(partialSnapshot.entries.map((entry) => entry.requestId)).toEqual([
+      "complete-1",
+    ]);
+    expect(partialSnapshot.revision?.size).toBe(
+      Buffer.byteLength(completeLine, "utf-8"),
+    );
+
+    appendFileSync(usageLogPath(), nextLine.slice(splitAt));
+    const fullSnapshot = await readUsageSnapshotForManagement();
+    expect(fullSnapshot.entries.map((entry) => entry.requestId)).toEqual([
+      "complete-1",
+      "complete-2",
+    ]);
+    expect(fullSnapshot.revision?.size).toBe(
+      Buffer.byteLength(`${completeLine}${nextLine}`, "utf-8"),
+    );
+    expect(usageLogRevisionKey(fullSnapshot.revision)).not.toBe(
+      usageLogRevisionKey(partialSnapshot.revision),
+    );
+  });
+
+  test("ENOENT during an in-flight management read invalidates stale state commit", async () => {
+    const now = Date.now();
+    const rows = Array.from({ length: 2_100 }, (_, index) =>
+      JSON.stringify({
+        requestId: `stale-${index}`,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
+    ).join("\n");
+    writeFileSync(usageLogPath(), `${rows}\n`);
+
+    let markInFlight!: () => void;
+    const inFlight = new Promise<void>((resolve) => {
+      markInFlight = resolve;
+    });
+    let releaseStaleRead!: () => void;
+    const staleGate = new Promise<void>((resolve) => {
+      releaseStaleRead = resolve;
+    });
+
+    setUsageParseYieldHookForTests(async () => {
+      setUsageParseYieldHookForTests(null);
+      markInFlight();
+      await staleGate;
+    });
+
+    const staleRead = readUsageSummaryForManagement("30d", now);
+    await inFlight;
+
+    // Delete the file while staleRead is still in-flight inside cooperative parsing.
+    rmSync(usageLogPath());
+    const missingSummary = await readUsageSummaryForManagement("30d", now);
+    expect(missingSummary.summary.requests).toBe(0);
+
+    // Let the older in-flight read finish: it must NOT commit stale state.
+    releaseStaleRead();
+    await staleRead;
+    expect(managementReaderStateForTests()).toEqual({
+      hasState: false,
+      hasRetainedEntries: false,
+      offset: null,
+    });
+
+    // A fresh single-row log must rebuild cleanly without inheriting stale rows.
+    writeFileSync(
+      usageLogPath(),
+      `${JSON.stringify({
+        requestId: "fresh-after-delete",
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: 7, outputTokens: 3 },
+        totalTokens: 10,
+      })}\n`,
+    );
+    const freshSummary = await readUsageSummaryForManagement("30d", now);
+    expect(freshSummary.summary.requests).toBe(1);
+    expect(freshSummary.summary.totalTokens).toBe(10);
+  });
+
+  test("rebuilds when bytes beyond the first 4KB prefix are edited in place before an append", async () => {
+    const now = Date.now();
+    const makeRow = (requestId: string, tokens: number) =>
+      JSON.stringify({
+        requestId,
+        timestamp: now,
+        provider: "openai",
+        model: "gpt-5.5",
+        status: 200,
+        durationMs: 5,
+        usageStatus: "reported",
+        usage: { inputTokens: tokens, outputTokens: 0 },
+        totalTokens: tokens,
+      });
+
+    // Build a file > 8KB so the last row sits strictly beyond the first 4KB prefix.
+    const prefixRows = Array.from({ length: 60 }, (_, idx) =>
+      makeRow(`pad-${String(idx).padStart(4, "0")}`, 10),
+    );
+    const editableRowBefore = makeRow("edit-target", 100);
+    const editableRowAfter = makeRow("edit-target", 999);
+    expect(editableRowBefore.length).toBe(editableRowAfter.length);
+
+    const initialPrefix = `${prefixRows.join("\n")}\n`;
+    expect(Buffer.byteLength(initialPrefix, "utf-8")).toBeGreaterThan(4_096);
+    const editOffset = Buffer.byteLength(initialPrefix, "utf-8");
+
+    writeFileSync(usageLogPath(), `${initialPrefix}${editableRowBefore}\n`);
+    const initial = await readUsageSummaryForManagement("30d", now);
+    expect(initial.summary.requests).toBe(61);
+    expect(initial.summary.totalTokens).toBe(60 * 10 + 100);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(1);
+
+    // Modify bytes beyond 4KB in place (same byte length), then append a new row.
+    const fd = openSync(usageLogPath(), "r+");
+    try {
+      const replacementBuf = Buffer.from(editableRowAfter, "utf-8");
+      writeSync(fd, replacementBuf, 0, replacementBuf.length, editOffset);
+    } finally {
+      closeSync(fd);
+    }
+    appendFileSync(usageLogPath(), `${makeRow("appended-after-edit", 50)}\n`);
+
+    const updated = await readUsageSummaryForManagement("30d", now);
+    expect(updated.summary.requests).toBe(62);
+    expect(updated.summary.totalTokens).toBe(60 * 10 + 999 + 50);
+    expect(usageReadCacheStatsForTests().fullReads).toBe(2);
   });
 
   test("persists conversationId for Logs session correlation", () => {
