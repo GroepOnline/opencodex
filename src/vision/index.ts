@@ -1,15 +1,28 @@
 import { createHash } from "node:crypto";
-import type { OcxConfig, OcxContentPart, OcxMessage, OcxParsedRequest, OcxProviderConfig, OcxTextContent } from "../types";
+import type {
+  OcxConfig,
+  OcxContentPart,
+  OcxMessage,
+  OcxParsedRequest,
+  OcxProviderConfig,
+  OcxTextContent,
+} from "../types";
 import { modelInList } from "../types";
-import { describeImage, type DescribeOutcome, type VisionSettings } from "./describe";
+import {
+  describeImage,
+  type DescribeOutcome,
+  type VisionSettings,
+} from "./describe";
 import { describeImageAnthropic } from "./anthropic-describe";
-import type { CodexAuthContext } from "../codex/auth-context";
 import { getAccountSet } from "../oauth/store";
 import type { ResolvedOpenAiForwardSidecar } from "../providers/openai-sidecar";
 import type { SidecarOutcomeRecorder } from "../web-search/executor";
 
 export { describeImage } from "./describe";
-export { describeImageAnthropic, parseAnthropicVisionSSE } from "./anthropic-describe";
+export {
+  describeImageAnthropic,
+  parseAnthropicVisionSSE,
+} from "./anthropic-describe";
 
 const DEFAULT_VISION_MODEL = "gpt-5.4-mini";
 const DEFAULT_ANTHROPIC_VISION_MODEL = "claude-sonnet-5";
@@ -57,11 +70,16 @@ class BoundedLruDescriptionCache implements VisionDescriptionCache {
   }
 }
 
-let descriptionCache: VisionDescriptionCache = new BoundedLruDescriptionCache(DESCRIPTION_CACHE_MAX_ENTRIES);
+let descriptionCache: VisionDescriptionCache = new BoundedLruDescriptionCache(
+  DESCRIPTION_CACHE_MAX_ENTRIES,
+);
 
 /** Replace the process cache (primarily for deterministic tests). Passing undefined restores the default LRU. */
-export function setVisionDescriptionCache(cache?: VisionDescriptionCache): void {
-  descriptionCache = cache ?? new BoundedLruDescriptionCache(DESCRIPTION_CACHE_MAX_ENTRIES);
+export function setVisionDescriptionCache(
+  cache?: VisionDescriptionCache,
+): void {
+  descriptionCache =
+    cache ?? new BoundedLruDescriptionCache(DESCRIPTION_CACHE_MAX_ENTRIES);
 }
 
 export function resetVisionDescriptionCache(): void {
@@ -77,7 +95,11 @@ export function resolveMaxDescriptionsPerTurn(value: unknown): number {
 }
 
 /** Run `worker` over `items` with bounded concurrency, preserving input order in the result array. */
-async function runBounded<T, R>(items: T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+async function runBounded<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
   const runner = async (): Promise<void> => {
@@ -86,7 +108,9 @@ async function runBounded<T, R>(items: T[], limit: number, worker: (item: T) => 
       results[i] = await worker(items[i]);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, runner));
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, runner),
+  );
   return results;
 }
 
@@ -100,12 +124,22 @@ export interface AnthropicVisionProvider {
 }
 
 /** First enabled Anthropic OAuth provider whose active stored account is not marked for reauth. */
-export function findAnthropicVisionProvider(config: OcxConfig): AnthropicVisionProvider | undefined {
+export function findAnthropicVisionProvider(
+  config: OcxConfig,
+): AnthropicVisionProvider | undefined {
   for (const [providerName, provider] of Object.entries(config.providers)) {
-    if (provider.disabled === true || provider.adapter !== "anthropic" || provider.authMode !== "oauth") continue;
+    if (
+      provider.disabled === true ||
+      provider.adapter !== "anthropic" ||
+      provider.authMode !== "oauth"
+    )
+      continue;
     const accountSet = getAccountSet(providerName);
-    const active = accountSet?.accounts.find(account => account.id === accountSet.activeAccountId);
-    if (active && active.needsReauth !== true) return { providerName, provider };
+    const active = accountSet?.accounts.find(
+      (account) => account.id === accountSet.activeAccountId,
+    );
+    if (active && active.needsReauth !== true)
+      return { providerName, provider };
   }
   return undefined;
 }
@@ -124,8 +158,12 @@ function carriesImages(role: string): boolean {
 }
 
 function messagesHaveImage(parsed: OcxParsedRequest): boolean {
-  return parsed.context.messages.some(m =>
-    carriesImages(m.role) && Array.isArray(m.content) && (m.content as OcxContentPart[]).some(p => p.type === "image"));
+  return parsed.context.messages.some(
+    (m) =>
+      carriesImages(m.role) &&
+      Array.isArray(m.content) &&
+      (m.content as OcxContentPart[]).some((p) => p.type === "image"),
+  );
 }
 
 export function shouldResolveOpenAiVisionSidecar(
@@ -134,10 +172,17 @@ export function shouldResolveOpenAiVisionSidecar(
   modelId: string,
   parsed: OcxParsedRequest,
 ): boolean {
-  if (!modelInList(provider.noVisionModels, modelId) || !messagesHaveImage(parsed)) return false;
+  if (
+    !modelInList(provider.noVisionModels, modelId) ||
+    !messagesHaveImage(parsed)
+  )
+    return false;
   const cfg = config.visionSidecar ?? {};
   if (cfg.enabled === false) return false;
-  return resolveVisionBackend(cfg.backend, findAnthropicVisionProvider(config)) === "openai";
+  return (
+    resolveVisionBackend(cfg.backend, findAnthropicVisionProvider(config)) ===
+    "openai"
+  );
 }
 
 export interface VisionPlan {
@@ -167,14 +212,19 @@ export function planVisionSidecar(
   if (cfg.enabled === false) return undefined;
   const anthropicSidecar = findAnthropicVisionProvider(config);
   const backend = resolveVisionBackend(cfg.backend, anthropicSidecar);
-  const maxDescriptionsPerTurn = resolveMaxDescriptionsPerTurn(cfg.maxDescriptionsPerTurn);
+  const maxDescriptionsPerTurn = resolveMaxDescriptionsPerTurn(
+    cfg.maxDescriptionsPerTurn,
+  );
 
   if (backend === "anthropic") {
     if (!anthropicSidecar) return undefined;
     return {
       backend,
       anthropicSidecar,
-      settings: { model: cfg.model ?? DEFAULT_ANTHROPIC_VISION_MODEL, timeoutMs: cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+      settings: {
+        model: cfg.model ?? DEFAULT_ANTHROPIC_VISION_MODEL,
+        timeoutMs: cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      },
       maxDescriptionsPerTurn,
     };
   }
@@ -183,7 +233,10 @@ export function planVisionSidecar(
   return {
     backend,
     forwardSidecar: openAiSidecar,
-    settings: { model: cfg.model ?? DEFAULT_VISION_MODEL, timeoutMs: cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS },
+    settings: {
+      model: cfg.model ?? DEFAULT_VISION_MODEL,
+      timeoutMs: cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    },
     maxDescriptionsPerTurn,
   };
 }
@@ -195,7 +248,10 @@ interface ImageJob {
 }
 
 /** Render one describe outcome as the replacement text part (clamped to the per-image budget). */
-function renderDescription(out: { text: string; error?: string }): OcxTextContent {
+function renderDescription(out: {
+  text: string;
+  error?: string;
+}): OcxTextContent {
   return {
     type: "text",
     text: out.error
@@ -212,7 +268,10 @@ function normalizedContext(contextText: string): string {
   return contextText.trim().replace(/\s+/g, " ");
 }
 
-function descriptionIdentity(job: ImageJob, plan: VisionPlan): { key: string; persistent: boolean } {
+function descriptionIdentity(
+  job: ImageJob,
+  plan: VisionPlan,
+): { key: string; persistent: boolean } {
   let imageHash: string;
   let persistent = false;
   const data = /^data:[^;,]+;base64,(.*)$/s.exec(job.imageUrl);
@@ -243,7 +302,8 @@ async function executeDescription(
 ): Promise<DescribeOutcome> {
   if (plan.backend === "anthropic") {
     const sidecar = plan.anthropicSidecar;
-    if (!sidecar) return { text: "", error: "anthropic vision sidecar is unavailable" };
+    if (!sidecar)
+      return { text: "", error: "anthropic vision sidecar is unavailable" };
     return describeImageAnthropic(
       job.imageUrl,
       job.detail,
@@ -254,7 +314,8 @@ async function executeDescription(
       abortSignal,
     );
   }
-  if (!plan.forwardSidecar) return { text: "", error: "OpenAI vision sidecar is unavailable" };
+  if (!plan.forwardSidecar)
+    return { text: "", error: "OpenAI vision sidecar is unavailable" };
   return describeImage(
     job.imageUrl,
     job.detail,
@@ -286,14 +347,15 @@ export async function describeImagesInPlace(
   for (const msg of parsed.context.messages) {
     if (!carriesImages(msg.role) || !Array.isArray(msg.content)) continue;
     const parts = msg.content as OcxContentPart[];
-    if (!parts.some(p => p.type === "image")) continue;
+    if (!parts.some((p) => p.type === "image")) continue;
     const contextText = parts
       .filter((p): p is OcxTextContent => p.type === "text")
-      .map(p => p.text)
+      .map((p) => p.text)
       .join(" ")
       .slice(0, CONTEXT_MAX_CHARS);
     for (const p of parts) {
-      if (p.type === "image") jobs.push({ imageUrl: p.imageUrl, detail: p.detail, contextText });
+      if (p.type === "image")
+        jobs.push({ imageUrl: p.imageUrl, detail: p.detail, contextText });
     }
     targets.push({ msg, parts });
   }
@@ -307,7 +369,9 @@ export async function describeImagesInPlace(
 
   for (const job of jobs) {
     const identity = descriptionIdentity(job, plan);
-    const cached = identity.persistent ? descriptionCache.get(identity.key) : undefined;
+    const cached = identity.persistent
+      ? descriptionCache.get(identity.key)
+      : undefined;
     if (cached !== undefined) {
       outcomePromises.push(Promise.resolve({ text: cached }));
       continue;
@@ -320,7 +384,10 @@ export async function describeImagesInPlace(
     }
 
     if (misses >= plan.maxDescriptionsPerTurn) {
-      const capped = Promise.resolve<DescribeOutcome>({ text: "", error: "description cap reached for this turn" });
+      const capped = Promise.resolve<DescribeOutcome>({
+        text: "",
+        error: "description cap reached for this turn",
+      });
       inFlight.set(identity.key, capped);
       outcomePromises.push(capped);
       continue;
@@ -328,30 +395,43 @@ export async function describeImagesInPlace(
 
     misses += 1;
     let resolveOutcome!: (outcome: DescribeOutcome) => void;
-    const pending = new Promise<DescribeOutcome>(resolve => { resolveOutcome = resolve; });
+    const pending = new Promise<DescribeOutcome>((resolve) => {
+      resolveOutcome = resolve;
+    });
     inFlight.set(identity.key, pending);
     outcomePromises.push(pending);
     executions.push(async () => {
       let outcome: DescribeOutcome;
       try {
-        outcome = await executeDescription(job, plan, selectedForwardHeaders, abortSignal, recordSidecarOutcome);
+        outcome = await executeDescription(
+          job,
+          plan,
+          selectedForwardHeaders,
+          abortSignal,
+          recordSidecarOutcome,
+        );
       } catch (error) {
-        outcome = { text: "", error: error instanceof Error ? error.message : String(error) };
+        outcome = {
+          text: "",
+          error: error instanceof Error ? error.message : String(error),
+        };
       }
       const successfulText = outcome.error ? "" : outcome.text.trim();
-      if (identity.persistent && successfulText) descriptionCache.set(identity.key, successfulText);
+      if (identity.persistent && successfulText)
+        descriptionCache.set(identity.key, successfulText);
       resolveOutcome(outcome);
     });
   }
 
-  await runBounded(executions, VISION_CONCURRENCY, execute => execute());
+  await runBounded(executions, VISION_CONCURRENCY, (execute) => execute());
   const outcomes = await Promise.all(outcomePromises);
 
   // 3. Rebuild each message, replacing image parts with their descriptions in order.
   let oi = 0;
   for (const { msg, parts } of targets) {
     const newParts: OcxContentPart[] = [];
-    for (const p of parts) newParts.push(p.type === "image" ? renderDescription(outcomes[oi++]) : p);
+    for (const p of parts)
+      newParts.push(p.type === "image" ? renderDescription(outcomes[oi++]) : p);
     msg.content = newParts;
   }
 }
@@ -367,10 +447,15 @@ export function stripImagesInPlace(parsed: OcxParsedRequest): boolean {
   for (const msg of parsed.context.messages) {
     if (!carriesImages(msg.role) || !Array.isArray(msg.content)) continue;
     const parts = msg.content as OcxContentPart[];
-    if (!parts.some(p => p.type === "image")) continue;
-    msg.content = parts.map(p => p.type === "image"
-      ? { type: "text", text: "[image omitted: this model is text-only and the vision sidecar is unavailable (no ChatGPT login)]" } as OcxContentPart
-      : p);
+    if (!parts.some((p) => p.type === "image")) continue;
+    msg.content = parts.map((p) =>
+      p.type === "image"
+        ? ({
+            type: "text",
+            text: "[image omitted: this model is text-only and the vision sidecar is unavailable (no ChatGPT login)]",
+          } as OcxContentPart)
+        : p,
+    );
     stripped = true;
   }
   return stripped;

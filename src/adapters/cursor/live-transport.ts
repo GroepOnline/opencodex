@@ -1,7 +1,15 @@
 import http2 from "node:http2";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
-import { namespacedToolName, type OcxProviderConfig, type OcxUsage } from "../../types";
-import { CONNECT_FLAG_END_STREAM, decodeAvailableConnectFrames, encodeConnectFrame } from "./framing";
+import {
+  namespacedToolName,
+  type OcxProviderConfig,
+  type OcxUsage,
+} from "../../types";
+import {
+  CONNECT_FLAG_END_STREAM,
+  decodeAvailableConnectFrames,
+  encodeConnectFrame,
+} from "./framing";
 import { activePromptText, prepareCursorRunRequest } from "./protobuf-request";
 import {
   createCursorContextUsageTracker,
@@ -9,9 +17,7 @@ import {
   finalizeTurnEvents,
   mapCursorProtobufServerMessage,
   mapSyntheticMcpExecToToolEvents,
-  reportableContextTokens,
   resolvedTurnUsage,
-  usageFromContextTokens,
 } from "./protobuf-events";
 import {
   AgentClientMessageSchema,
@@ -38,10 +44,18 @@ import {
   type InteractionResponse,
 } from "./gen/agent_pb";
 import { debugProviderDiagnostic } from "../../lib/debug";
-import { classifyCursorError, isCursorBenignCancelError, safeCursorErrorMessage } from "./cursor-errors";
+import {
+  classifyCursorError,
+  isCursorBenignCancelError,
+  safeCursorErrorMessage,
+} from "./cursor-errors";
 import { mcpArgsFromToolCall } from "./protobuf-events";
 import { OCX_RESPONSES_TOOL_PROVIDER } from "./tool-definitions";
-import { handleCursorNativeExec, handleCursorNativeKv, type CursorNativeExecContext } from "./native-exec";
+import {
+  handleCursorNativeExec,
+  handleCursorNativeKv,
+  type CursorNativeExecContext,
+} from "./native-exec";
 import { effectiveCursorNativeExecAllow } from "./exec-policy";
 import { resolveMcpServers } from "./mcp-config";
 import { CursorMcpManager } from "./mcp-manager";
@@ -58,7 +72,11 @@ import {
   requestedCursorToolUseCount,
 } from "./tool-definitions";
 import type { CursorNativeToolDeps } from "./native-exec-tools";
-import type { CursorClientMessage, CursorRunRequest, CursorServerMessage } from "./types";
+import type {
+  CursorClientMessage,
+  CursorRunRequest,
+  CursorServerMessage,
+} from "./types";
 import type { CursorTransport, CursorTransportFactoryInput } from "./transport";
 
 const CURSOR_RUN_PATH = "/agent.v1.AgentService/Run";
@@ -82,7 +100,11 @@ export function createTerminalSettler(hooks: {
   fail: (error: Error) => void;
   finish: () => void;
   clearTimer: () => void;
-}): { settleFail: (error: Error) => void; settleFinish: () => void; settled: () => boolean } {
+}): {
+  settleFail: (error: Error) => void;
+  settleFinish: () => void;
+  settled: () => boolean;
+} {
   let settled = false;
   return {
     settleFail(error) {
@@ -112,15 +134,26 @@ export function armTimeoutDestroyFallback(
   graceMs: number,
 ): ReturnType<typeof setTimeout> {
   const timer = setTimeout(() => {
-    try { if (!stream.destroyed) stream.destroy(); } catch { /* gone */ }
-    try { if (!session.destroyed) session.destroy(); } catch { /* gone */ }
+    try {
+      if (!stream.destroyed) stream.destroy();
+    } catch {
+      /* gone */
+    }
+    try {
+      if (!session.destroyed) session.destroy();
+    } catch {
+      /* gone */
+    }
   }, graceMs);
   timer.unref?.();
   return timer;
 }
 
 /** Carry context-usage totals across conversation-id rotation for external-model replay. */
-export function rekeyCursorContextUsage(fromConversationId: string, toConversationId: string): void {
+export function rekeyCursorContextUsage(
+  fromConversationId: string,
+  toConversationId: string,
+): void {
   cursorContextUsageTracker.rekey(fromConversationId, toConversationId);
 }
 
@@ -128,17 +161,24 @@ export class CursorMissingCredentialError extends Error {
   readonly code = "cursor_missing_credential";
 
   constructor() {
-    super("Cursor live transport requires a Cursor access token in provider.apiKey, Authorization, or OPENCODEX_CURSOR_TEST_TOKEN.");
+    super(
+      "Cursor live transport requires a Cursor access token in provider.apiKey, Authorization, or OPENCODEX_CURSOR_TEST_TOKEN.",
+    );
     this.name = "CursorMissingCredentialError";
   }
 }
 
-export function resolveCursorToken(provider: OcxProviderConfig, headers?: Headers): string {
+export function resolveCursorToken(
+  provider: OcxProviderConfig,
+  headers?: Headers,
+): string {
   const providerKey = provider.apiKey?.trim();
   if (providerKey) return providerKey;
 
-  const forwarded = headers?.get("authorization") ?? headers?.get("Authorization");
-  if (forwarded?.toLowerCase().startsWith("bearer ")) return forwarded.slice("bearer ".length).trim();
+  const forwarded =
+    headers?.get("authorization") ?? headers?.get("Authorization");
+  if (forwarded?.toLowerCase().startsWith("bearer "))
+    return forwarded.slice("bearer ".length).trim();
 
   const envToken = process.env.OPENCODEX_CURSOR_TEST_TOKEN?.trim();
   if (envToken) return envToken;
@@ -153,9 +193,13 @@ export function resolveCursorToken(provider: OcxProviderConfig, headers?: Header
  */
 export function parseConnectEndStreamError(payload: Uint8Array): Error | null {
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(payload)) as { error?: { code?: string; message?: string } };
+    const parsed = JSON.parse(new TextDecoder().decode(payload)) as {
+      error?: { code?: string; message?: string };
+    };
     if (parsed?.error) {
-      return new Error(`Cursor Connect error ${parsed.error.code ?? "unknown"}: ${parsed.error.message ?? "Unknown error"}`);
+      return new Error(
+        `Cursor Connect error ${parsed.error.code ?? "unknown"}: ${parsed.error.message ?? "Unknown error"}`,
+      );
     }
     return null;
   } catch {
@@ -163,8 +207,15 @@ export function parseConnectEndStreamError(payload: Uint8Array): Error | null {
   }
 }
 
-function encodeClientMessage(message: Parameters<typeof create<typeof AgentClientMessageSchema>>[1]): Uint8Array {
-  return encodeConnectFrame(toBinary(AgentClientMessageSchema, create(AgentClientMessageSchema, message)));
+function encodeClientMessage(
+  message: Parameters<typeof create<typeof AgentClientMessageSchema>>[1],
+): Uint8Array {
+  return encodeConnectFrame(
+    toBinary(
+      AgentClientMessageSchema,
+      create(AgentClientMessageSchema, message),
+    ),
+  );
 }
 
 /**
@@ -201,24 +252,43 @@ export function planMcpArgsHandling(
   state: ReturnType<typeof createCursorProtobufEventState>,
 ): McpArgsPlan {
   if (execMsg.message.case !== "mcpArgs") {
-    return { handledByResponsesBridge: false, events: [], cancelCursorRun: false, finalizeWhenDrained: false };
+    return {
+      handledByResponsesBridge: false,
+      events: [],
+      cancelCursorRun: false,
+      finalizeWhenDrained: false,
+    };
   }
   const args = execMsg.message.value;
   if (args.providerIdentifier !== OCX_RESPONSES_TOOL_PROVIDER) {
     // A real MCP server tool: native exec handles it (executed locally, real mcpResult written).
-    return { handledByResponsesBridge: false, events: [], cancelCursorRun: false, finalizeWhenDrained: false };
+    return {
+      handledByResponsesBridge: false,
+      events: [],
+      cancelCursorRun: false,
+      finalizeWhenDrained: false,
+    };
   }
 
   // From here on the Responses bridge owns the exec: never fall through to native exec, which would
   // send Cursor a bogus "bridge suspension not implemented" mcpResult error.
-  const toolEvents = mapSyntheticMcpExecToToolEvents(args, `exec_${execMsg.id}`, {
-    allowEmptyArgs: true,
-    state,
-  });
+  const toolEvents = mapSyntheticMcpExecToToolEvents(
+    args,
+    `exec_${execMsg.id}`,
+    {
+      allowEmptyArgs: true,
+      state,
+    },
+  );
 
-  if (toolEvents.some(event => event.type === "error")) {
+  if (toolEvents.some((event) => event.type === "error")) {
     // The error is itself the terminal signal; do not also emit `done`.
-    return { handledByResponsesBridge: true, events: toolEvents, cancelCursorRun: true, finalizeWhenDrained: false };
+    return {
+      handledByResponsesBridge: true,
+      events: toolEvents,
+      cancelCursorRun: true,
+      finalizeWhenDrained: false,
+    };
   }
 
   // Parallel safety ("tool use N"): Cursor sends one exec mcpArgs per client tool call. An empty
@@ -258,10 +328,17 @@ export function planMcpArgsHandling(
  *     left waiting; the command itself was never run locally.
  * Pure (no I/O) for unit testing; `handleServerMessage` writes the frame and emits liveness.
  */
-export function planInteractionQueryReply(query: InteractionQuery): { response: InteractionResponse; replyCase: string; planText?: string } {
-  const NON_INTERACTIVE_REASON = "opencodex bridge is non-interactive; proceed without this interaction.";
+export function planInteractionQueryReply(query: InteractionQuery): {
+  response: InteractionResponse;
+  replyCase: string;
+  planText?: string;
+} {
+  const NON_INTERACTIVE_REASON =
+    "opencodex bridge is non-interactive; proceed without this interaction.";
   const q = query.query;
-  const respond = (result: InteractionResponse["result"]): InteractionResponse =>
+  const respond = (
+    result: InteractionResponse["result"],
+  ): InteractionResponse =>
     create(InteractionResponseSchema, { id: query.id, result });
 
   if (q.case === "createPlanRequestQuery") {
@@ -270,12 +347,19 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
       args?.name ? `Plan: ${args.name}` : undefined,
       args?.overview?.trim() ? args.overview.trim() : undefined,
       args?.plan?.trim() ? args.plan.trim() : undefined,
-    ].filter((part): part is string => typeof part === "string" && part.length > 0);
+    ].filter(
+      (part): part is string => typeof part === "string" && part.length > 0,
+    );
     return {
       response: respond({
         case: "createPlanRequestResponse",
         value: create(CreatePlanRequestResponseSchema, {
-          result: create(CreatePlanResultSchema, { result: { case: "success", value: create(CreatePlanSuccessSchema, {}) } }),
+          result: create(CreatePlanResultSchema, {
+            result: {
+              case: "success",
+              value: create(CreatePlanSuccessSchema, {}),
+            },
+          }),
         }),
       }),
       replyCase: "createPlanRequestResponse:success",
@@ -288,7 +372,12 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
         case: "askQuestionInteractionResponse",
         value: create(AskQuestionInteractionResponseSchema, {
           result: create(AskQuestionResultSchema, {
-            result: { case: "rejected", value: create(AskQuestionRejectedSchema, { reason: NON_INTERACTIVE_REASON }) },
+            result: {
+              case: "rejected",
+              value: create(AskQuestionRejectedSchema, {
+                reason: NON_INTERACTIVE_REASON,
+              }),
+            },
           }),
         }),
       }),
@@ -300,7 +389,12 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
       response: respond({
         case: "switchModeRequestResponse",
         value: create(SwitchModeRequestResponseSchema, {
-          result: { case: "rejected", value: create(SwitchModeRequestResponse_RejectedSchema, { reason: NON_INTERACTIVE_REASON }) },
+          result: {
+            case: "rejected",
+            value: create(SwitchModeRequestResponse_RejectedSchema, {
+              reason: NON_INTERACTIVE_REASON,
+            }),
+          },
         }),
       }),
       replyCase: "switchModeRequestResponse:rejected",
@@ -311,7 +405,10 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
       response: respond({
         case: "webSearchRequestResponse",
         value: create(WebSearchRequestResponseSchema, {
-          result: { case: "approved", value: create(WebSearchRequestResponse_ApprovedSchema, {}) },
+          result: {
+            case: "approved",
+            value: create(WebSearchRequestResponse_ApprovedSchema, {}),
+          },
         }),
       }),
       replyCase: "webSearchRequestResponse:approved",
@@ -322,7 +419,10 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
       response: respond({
         case: "exaSearchRequestResponse",
         value: create(ExaSearchRequestResponseSchema, {
-          result: { case: "approved", value: create(ExaSearchRequestResponse_ApprovedSchema, {}) },
+          result: {
+            case: "approved",
+            value: create(ExaSearchRequestResponse_ApprovedSchema, {}),
+          },
         }),
       }),
       replyCase: "exaSearchRequestResponse:approved",
@@ -333,7 +433,10 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
       response: respond({
         case: "exaFetchRequestResponse",
         value: create(ExaFetchRequestResponseSchema, {
-          result: { case: "approved", value: create(ExaFetchRequestResponse_ApprovedSchema, {}) },
+          result: {
+            case: "approved",
+            value: create(ExaFetchRequestResponse_ApprovedSchema, {}),
+          },
         }),
       }),
       replyCase: "exaFetchRequestResponse:approved",
@@ -362,21 +465,33 @@ export function planInteractionQueryReply(query: InteractionQuery): { response: 
  * sibling client tool call announced after the timer was armed reopens `openToolCalls`, so this
  * returns `[]` (the pending finalize is revoked); a later drain re-arms it. Pure for unit testing.
  */
-export function finalizeAfterDrain(state: ReturnType<typeof createCursorProtobufEventState>): CursorServerMessage[] {
+export function finalizeAfterDrain(
+  state: ReturnType<typeof createCursorProtobufEventState>,
+): CursorServerMessage[] {
   if (state.terminated) return [];
   if (state.openToolCalls.size > 0) return [];
   return finalizeTurnEvents(state);
 }
 
-export function clientToolFinalizeGraceMsForRequest(request: CursorRunRequest, baseGraceMs = CLIENT_TOOL_FINALIZE_GRACE_MS): number {
+export function clientToolFinalizeGraceMsForRequest(
+  request: CursorRunRequest,
+  baseGraceMs = CLIENT_TOOL_FINALIZE_GRACE_MS,
+): number {
   if (request.rawMessages?.at(-1)?.role === "toolResult") return baseGraceMs;
   const text = activePromptText(request);
-  if (!cursorRequestHasShellAlias(request.tools) || !isGenericToolUseCountDemoPrompt(text)) return baseGraceMs;
+  if (
+    !cursorRequestHasShellAlias(request.tools) ||
+    !isGenericToolUseCountDemoPrompt(text)
+  )
+    return baseGraceMs;
   const requestedCount = requestedCursorToolUseCount(text);
   const expandedGraceMs = requestedCount
     ? Math.min(
         GENERIC_TOOL_COUNT_MAX_FINALIZE_GRACE_MS,
-        Math.max(GENERIC_TOOL_COUNT_MIN_FINALIZE_GRACE_MS, requestedCount * GENERIC_TOOL_COUNT_PER_TOOL_GRACE_MS),
+        Math.max(
+          GENERIC_TOOL_COUNT_MIN_FINALIZE_GRACE_MS,
+          requestedCount * GENERIC_TOOL_COUNT_PER_TOOL_GRACE_MS,
+        ),
       )
     : GENERIC_TOOL_COUNT_MIN_FINALIZE_GRACE_MS;
   return Math.max(baseGraceMs, expandedGraceMs);
@@ -401,8 +516,8 @@ class LiveCursorTransport implements CursorTransport {
   // close; safe to read after a stream failure because open() owns the only writer before run().
   private turnStartedAt = 0;
   private framesReceived = 0;
- private firstFrameAt?: number;
- private firstFrameLogged = false;
+  private firstFrameAt?: number;
+  private firstFrameLogged = false;
   // Upstream Retry-After from the HTTP/2 response headers, kept so a quota failure can cool the
   // failing account down for the interval the server actually asked for instead of the generic
   // default. Read after failure: open() is the only writer and it lands before any terminal error.
@@ -415,15 +530,22 @@ class LiveCursorTransport implements CursorTransport {
     // Grace window before a drained client-tool turn is finalized. Small enough not to look like a
     // stall, large enough to catch a sibling tool call announced in the next receive chunk. Injectable
     // so the transport-level race test can drive it deterministically.
-    this.clientToolFinalizeGraceMs = input.clientToolFinalizeGraceMs ?? CLIENT_TOOL_FINALIZE_GRACE_MS;
+    this.clientToolFinalizeGraceMs =
+      input.clientToolFinalizeGraceMs ?? CLIENT_TOOL_FINALIZE_GRACE_MS;
     this.activeClientToolFinalizeGraceMs = this.clientToolFinalizeGraceMs;
     // Desktop (computer-use / record-screen) executors are available even with no MCP servers.
     this.desktopDeps = desktopDepsFromConfig(input.provider.desktopExecutor);
-    this.execContext = { ...this.desktopDeps, unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(input.provider, input.requestDeclaresFullAccess === true) };
+    this.execContext = {
+      ...this.desktopDeps,
+      unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(
+        input.provider,
+        input.requestDeclaresFullAccess === true,
+      ),
+    };
     const servers = resolveMcpServers(input.provider);
     if (servers.length > 0) {
       this.mcpManager = new CursorMcpManager(servers, {
-        log: message => console.warn(message),
+        log: (message) => console.warn(message),
       });
     }
   }
@@ -444,10 +566,16 @@ class LiveCursorTransport implements CursorTransport {
             ...this.desktopDeps,
             ...mcpDepsFromManager(this.mcpManager!),
             mcpToolDefs,
-            unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(this.input.provider, this.input.requestDeclaresFullAccess === true),
+            unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(
+              this.input.provider,
+              this.input.requestDeclaresFullAccess === true,
+            ),
           };
         } catch (err) {
-          throw new Error(`Cursor MCP preparation failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+          throw new Error(
+            `Cursor MCP preparation failed: ${err instanceof Error ? err.message : String(err)}`,
+            { cause: err },
+          );
         }
       })();
     }
@@ -458,7 +586,10 @@ class LiveCursorTransport implements CursorTransport {
     return { type: "LiveCursorTransport", credential: "redacted" };
   }
 
-  async *run(request: CursorRunRequest, signal?: AbortSignal): AsyncIterable<CursorServerMessage> {
+  async *run(
+    request: CursorRunRequest,
+    signal?: AbortSignal,
+  ): AsyncIterable<CursorServerMessage> {
     const queue: CursorServerMessage[] = [];
     let notify: (() => void) | undefined;
     let done = false;
@@ -469,15 +600,22 @@ class LiveCursorTransport implements CursorTransport {
     // operator can see how far the turn got and how it was classified without re-scanning every
     // frame. Gated behind provider debug (`ocx debug provider on`).
     const summarizeFailure = (err: Error): Error => {
-      if (!failureLogged && !(this.expectedClose && isCursorBenignCancelError(err))) {
+      if (
+        !failureLogged &&
+        !(this.expectedClose && isCursorBenignCancelError(err))
+      ) {
         failureLogged = true;
         debugProviderDiagnostic("cursor", "turn-failed", {
           committed: this.committed,
           framesReceived: this.framesReceived,
           outputTokens: state.usage.outputTokens,
           contextTokens: state.contextTokens,
-          firstFrameMs: this.firstFrameAt ? this.firstFrameAt - this.turnStartedAt : undefined,
-          elapsedMs: this.turnStartedAt ? Date.now() - this.turnStartedAt : undefined,
+          firstFrameMs: this.firstFrameAt
+            ? this.firstFrameAt - this.turnStartedAt
+            : undefined,
+          elapsedMs: this.turnStartedAt
+            ? Date.now() - this.turnStartedAt
+            : undefined,
           classified: classifyCursorError(err.message),
           errorCode: (err as { code?: unknown }).code ?? undefined,
           message: redactCursorForLog(err.message),
@@ -499,13 +637,26 @@ class LiveCursorTransport implements CursorTransport {
     // Advertise MCP tools before the stream opens — the server only calls tools it was told about.
     await this.prepareMcp();
     const activeText = activePromptText(request);
-    this.activeClientToolFinalizeGraceMs = clientToolFinalizeGraceMsForRequest(request, this.clientToolFinalizeGraceMs);
-    const cursorVisibleTools = cursorToolsForActivePrompt(request.tools, activeText, request.toolChoice);
-    const clientToolDefs = buildCursorToolDefinitions(cursorVisibleTools, request.toolChoice);
+    this.activeClientToolFinalizeGraceMs = clientToolFinalizeGraceMsForRequest(
+      request,
+      this.clientToolFinalizeGraceMs,
+    );
+    const cursorVisibleTools = cursorToolsForActivePrompt(
+      request.tools,
+      activeText,
+      request.toolChoice,
+    );
+    const clientToolDefs = buildCursorToolDefinitions(
+      cursorVisibleTools,
+      request.toolChoice,
+    );
     this.execContext = {
       ...this.execContext,
       clientToolDefs,
-      rejectNativeFileMutations: cursorRequestAdvertisesApplyPatch(request.tools, request.toolChoice),
+      rejectNativeFileMutations: cursorRequestAdvertisesApplyPatch(
+        request.tools,
+        request.toolChoice,
+      ),
     };
     const toolSchemas = new Map<string, unknown>();
     const cursorToolNameMap = new Map<string, string>();
@@ -515,19 +666,25 @@ class LiveCursorTransport implements CursorTransport {
       // Advertising `cmd` while also storing that schema here left `cmd` unmapped and Codex
       // rejected shell_command with "missing field `command`" (#399).
       toolSchemas.set(cursorWireName, cursorToolArgNormalizeSchema(tool));
-      cursorToolNameMap.set(cursorWireName, namespacedToolName(tool.namespace, tool.name));
+      cursorToolNameMap.set(
+        cursorWireName,
+        namespacedToolName(tool.namespace, tool.name),
+      );
     }
-    const contextUsage = cursorContextUsageTracker.controlsForConversation(request.conversationId, {
-      clearPrior: request.contextUsageReset === true,
-      storeCheckpoints: request.contextUsageStoreCheckpoints !== false,
-    });
+    const contextUsage = cursorContextUsageTracker.controlsForConversation(
+      request.conversationId,
+      {
+        clearPrior: request.contextUsageReset === true,
+        storeCheckpoints: request.contextUsageStoreCheckpoints !== false,
+      },
+    );
     // Build the payload once. The estimate is only worth deriving when there is no
     // carry-forward to fall back on — with a carry present it would never be used (#373).
     const prepared = prepareCursorRunRequest(request, {
       estimateInputTokens: contextUsage.carryForwardTokens === undefined,
     });
     state = createCursorProtobufEventState({
-      clientToolNames: clientToolDefs.map(tool => tool.toolName || tool.name),
+      clientToolNames: clientToolDefs.map((tool) => tool.toolName || tool.name),
       parallelToolCalls: request.parallelToolCalls,
       toolSchemas,
       cursorToolNameMap,
@@ -537,13 +694,20 @@ class LiveCursorTransport implements CursorTransport {
         : {}),
     });
 
-    this.open(prepared.bytes, signal, state, push, err => {
-      failure = err;
-      wake();
-    }, () => {
-      done = true;
-      wake();
-    });
+    this.open(
+      prepared.bytes,
+      signal,
+      state,
+      push,
+      (err) => {
+        failure = err;
+        wake();
+      },
+      () => {
+        done = true;
+        wake();
+      },
+    );
 
     while (!done || queue.length > 0) {
       while (queue.length > 0) {
@@ -557,7 +721,7 @@ class LiveCursorTransport implements CursorTransport {
         throw attachPartialUsage(summarizeFailure(failure), state);
       }
       if (done) break;
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         notify = resolve;
       });
     }
@@ -641,7 +805,8 @@ class LiveCursorTransport implements CursorTransport {
       if (terminal.length === 0) return;
       for (const event of terminal) push(event);
       debugProviderDiagnostic("cursor", "client-tool-suspend", {
-        reason: "Responses bridge owns client tools; ending turn without fake mcpResult",
+        reason:
+          "Responses bridge owns client tools; ending turn without fake mcpResult",
         framesReceived: this.framesReceived,
         elapsedMs: Date.now() - this.turnStartedAt,
       });
@@ -662,15 +827,21 @@ class LiveCursorTransport implements CursorTransport {
     this.firstFrameAt = undefined;
     this.firstFrameLogged = false;
     this.upstreamRetryAfter = null;
-    const dialHost = cursorHostLabel(this.input.provider.baseUrl || "https://api2.cursor.sh");
+    const dialHost = cursorHostLabel(
+      this.input.provider.baseUrl || "https://api2.cursor.sh",
+    );
     debugProviderDiagnostic("cursor", "dial", { host: dialHost });
-    this.session = http2.connect(this.input.provider.baseUrl || "https://api2.cursor.sh");
+    this.session = http2.connect(
+      this.input.provider.baseUrl || "https://api2.cursor.sh",
+    );
     // The run request is buffered until the HTTP/2 session connects. Failures before `connect`
     // (DNS, ECONNREFUSED, TLS, connect timeout) mean the server never received the request, so they
     // are safe to retry. Once connected, bytes flush to the server and the turn must not be replayed.
     this.session.on("connect", () => {
       this.committed = true;
-      debugProviderDiagnostic("cursor", "connected", { connectMs: Date.now() - this.turnStartedAt });
+      debugProviderDiagnostic("cursor", "connected", {
+        connectMs: Date.now() - this.turnStartedAt,
+      });
     });
     this.stream = this.session.request({
       ":method": "POST",
@@ -713,7 +884,7 @@ class LiveCursorTransport implements CursorTransport {
     const stream = this.stream;
     // Session-level errors (TLS/socket/GOAWAY) do not always propagate to the stream listener;
     // without this handler they could bypass orderly failure reporting entirely.
-    session.on("error", err => {
+    session.on("error", (err) => {
       const realErr = err instanceof Error ? err : new Error(String(err));
       debugProviderDiagnostic("cursor", "session-error", {
         code: String((realErr as { code?: unknown }).code ?? ""),
@@ -724,24 +895,46 @@ class LiveCursorTransport implements CursorTransport {
     });
     this.firstFrameTimer = setTimeout(() => {
       this.firstFrameTimer = undefined;
-      debugProviderDiagnostic("cursor", "first-frame-timeout", { timeoutMs: this.input.firstFrameTimeoutMs ?? CURSOR_FIRST_FRAME_TIMEOUT_MS });
-      try { stream.close(); } catch { /* already closing */ }
-      try { session.close(); } catch { /* already closing */ }
+      debugProviderDiagnostic("cursor", "first-frame-timeout", {
+        timeoutMs:
+          this.input.firstFrameTimeoutMs ?? CURSOR_FIRST_FRAME_TIMEOUT_MS,
+      });
+      try {
+        stream.close();
+      } catch {
+        /* already closing */
+      }
+      try {
+        session.close();
+      } catch {
+        /* already closing */
+      }
       // close() waits for in-flight frames; a dead socket can ignore it — force-destroy shortly
       // after so a stalled TLS session cannot linger past the timeout.
-      armTimeoutDestroyFallback(stream, session, this.input.timeoutDestroyGraceMs ?? CURSOR_TIMEOUT_DESTROY_GRACE_MS);
-      settler.settleFail(new Error("Cursor transport timed out before first response"));
+      armTimeoutDestroyFallback(
+        stream,
+        session,
+        this.input.timeoutDestroyGraceMs ?? CURSOR_TIMEOUT_DESTROY_GRACE_MS,
+      );
+      settler.settleFail(
+        new Error("Cursor transport timed out before first response"),
+      );
     }, this.input.firstFrameTimeoutMs ?? CURSOR_FIRST_FRAME_TIMEOUT_MS);
 
     let pending: Uint8Array<ArrayBufferLike> = new Uint8Array();
-    this.stream.on("data", chunk => {
+    this.stream.on("data", (chunk) => {
       this.clearFirstFrameTimer();
       if (!this.firstFrameLogged) {
         this.firstFrameLogged = true;
         this.firstFrameAt = Date.now();
-        debugProviderDiagnostic("cursor", "first-frame", { latencyMs: this.firstFrameAt - this.turnStartedAt });
+        debugProviderDiagnostic("cursor", "first-frame", {
+          latencyMs: this.firstFrameAt - this.turnStartedAt,
+        });
       }
-      const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      const bytes =
+        typeof chunk === "string"
+          ? new TextEncoder().encode(chunk)
+          : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
       pending = concatBytes(pending, bytes);
       try {
         const decoded = decodeAvailableConnectFrames(pending);
@@ -749,19 +942,35 @@ class LiveCursorTransport implements CursorTransport {
         const frames = decoded.frames;
         for (const frame of frames) {
           this.framesReceived++;
-          if ((frame.flags & CONNECT_FLAG_END_STREAM) === CONNECT_FLAG_END_STREAM) {
+          if (
+            (frame.flags & CONNECT_FLAG_END_STREAM) ===
+            CONNECT_FLAG_END_STREAM
+          ) {
             const endError = parseConnectEndStreamError(frame.payload);
-            debugProviderDiagnostic("cursor", "connect-end-stream", endError ? {
-              code: cursorConnectErrorCode(frame.payload),
-              message: redactCursorForLog(endError.message),
-              classified: classifyCursorError(endError.message),
-              framesReceived: this.framesReceived,
-              elapsedMs: Date.now() - this.turnStartedAt,
-            } : { framesReceived: this.framesReceived, elapsedMs: Date.now() - this.turnStartedAt });
+            debugProviderDiagnostic(
+              "cursor",
+              "connect-end-stream",
+              endError
+                ? {
+                    code: cursorConnectErrorCode(frame.payload),
+                    message: redactCursorForLog(endError.message),
+                    classified: classifyCursorError(endError.message),
+                    framesReceived: this.framesReceived,
+                    elapsedMs: Date.now() - this.turnStartedAt,
+                  }
+                : {
+                    framesReceived: this.framesReceived,
+                    elapsedMs: Date.now() - this.turnStartedAt,
+                  },
+            );
             if (endError) failAndClear(endError);
             continue;
           }
-          void this.handleServerMessage(fromBinary(AgentServerMessageSchema, frame.payload), state, push).catch(err => {
+          void this.handleServerMessage(
+            fromBinary(AgentServerMessageSchema, frame.payload),
+            state,
+            push,
+          ).catch((err) => {
             failAndClear(err instanceof Error ? err : new Error(String(err)));
           });
         }
@@ -772,17 +981,22 @@ class LiveCursorTransport implements CursorTransport {
     // Connect-over-HTTP/2 carries quota backoff in the ordinary Retry-After response header, which
     // arrives before the end-stream error frame that reports RESOURCE_EXHAUSTED. Capture it here so
     // the pool cooldown can honour the server's interval; the value is only consumed on failure.
-    this.stream.on("response", headers => {
+    this.stream.on("response", (headers) => {
       const header = headers["retry-after"];
       const value = Array.isArray(header) ? header[0] : header;
-      if (typeof value === "string" && value.trim() !== "") this.upstreamRetryAfter = value.trim();
+      if (typeof value === "string" && value.trim() !== "")
+        this.upstreamRetryAfter = value.trim();
     });
-    this.stream.on("trailers", trailers => {
+    this.stream.on("trailers", (trailers) => {
       const status = trailers["grpc-status"];
-      if (status !== undefined) debugProviderDiagnostic("cursor", "trailers", { grpcStatus: String(status) });
-      if (status && status !== "0") failAndClear(new Error(`Cursor gRPC error ${status}`));
+      if (status !== undefined)
+        debugProviderDiagnostic("cursor", "trailers", {
+          grpcStatus: String(status),
+        });
+      if (status && status !== "0")
+        failAndClear(new Error(`Cursor gRPC error ${status}`));
     });
-    this.stream.on("error", err => {
+    this.stream.on("error", (err) => {
       const realErr = err instanceof Error ? err : new Error(String(err));
       if (this.expectedClose) {
         failAndClear(realErr);
@@ -791,8 +1005,14 @@ class LiveCursorTransport implements CursorTransport {
       const code = (realErr as { code?: unknown }).code;
       const errno = (realErr as { errno?: unknown }).errno;
       debugProviderDiagnostic("cursor", "stream-error", {
-        code: typeof code === "string" || typeof code === "number" ? String(code) : undefined,
-        errno: typeof errno === "string" || typeof errno === "number" ? String(errno) : undefined,
+        code:
+          typeof code === "string" || typeof code === "number"
+            ? String(code)
+            : undefined,
+        errno:
+          typeof errno === "string" || typeof errno === "number"
+            ? String(errno)
+            : undefined,
         name: realErr.name,
         message: redactCursorForLog(realErr.message),
         committed: this.committed,
@@ -814,22 +1034,35 @@ class LiveCursorTransport implements CursorTransport {
       // swallow the turn (WP4 review blocker 1). With frames, the protobuf event state
       // owns terminal semantics as before.
       if (this.framesReceived === 0 && !this.expectedClose) {
-        settler.settleFail(new Error("Cursor stream ended before any response frame (unexpected EOF)"));
+        settler.settleFail(
+          new Error(
+            "Cursor stream ended before any response frame (unexpected EOF)",
+          ),
+        );
         return;
       }
       settler.settleFinish();
     });
 
-    signal?.addEventListener("abort", () => {
-      this.close();
-      failAndClear(new Error("Cursor request was aborted"));
-    }, { once: true });
+    signal?.addEventListener(
+      "abort",
+      () => {
+        this.close();
+        failAndClear(new Error("Cursor request was aborted"));
+      },
+      { once: true },
+    );
 
     this.stream.write(encodeConnectFrame(encodedRequest));
     this.heartbeat = setInterval(() => {
-      this.stream?.write(encodeClientMessage({
-        message: { case: "clientHeartbeat", value: create(ClientHeartbeatSchema, {}) },
-      }));
+      this.stream?.write(
+        encodeClientMessage({
+          message: {
+            case: "clientHeartbeat",
+            value: create(ClientHeartbeatSchema, {}),
+          },
+        }),
+      );
     }, HEARTBEAT_MS);
   }
 
@@ -839,9 +1072,15 @@ class LiveCursorTransport implements CursorTransport {
     push: (message: CursorServerMessage) => void,
   ): Promise<void> {
     if (!this.stream) return;
-    debugProviderDiagnostic("cursor", "frame", describeCursorServerFrame(message));
+    debugProviderDiagnostic(
+      "cursor",
+      "frame",
+      describeCursorServerFrame(message),
+    );
     if (message.message.case === "kvServerMessage") {
-      this.stream.write(encodeConnectFrame(handleCursorNativeKv(message.message.value)));
+      this.stream.write(
+        encodeConnectFrame(handleCursorNativeKv(message.message.value)),
+      );
       return;
     }
     if (message.message.case === "execServerMessage") {
@@ -852,7 +1091,8 @@ class LiveCursorTransport implements CursorTransport {
           this.noteClientToolActivity();
           for (const event of plan.events) push(event);
           if (plan.cancelCursorRun) this.cancelCursorRun();
-          else if (plan.finalizeWhenDrained) this.scheduleClientToolFinalize(state, push);
+          else if (plan.finalizeWhenDrained)
+            this.scheduleClientToolFinalize(state, push);
           return;
         }
       }
@@ -861,7 +1101,10 @@ class LiveCursorTransport implements CursorTransport {
       // an eventual invalid_argument cannot cause the adapter's fresh-conversation fallback to
       // run the same local action twice.
       push({ type: "local_side_effect" });
-      const replies = await handleCursorNativeExec(message.message.value, this.execContext);
+      const replies = await handleCursorNativeExec(
+        message.message.value,
+        this.execContext,
+      );
       for (const reply of replies) this.stream.write(encodeConnectFrame(reply));
       return;
     }
@@ -871,8 +1114,16 @@ class LiveCursorTransport implements CursorTransport {
       // the non-interactive default and emit liveness so the bridge watchdog sees progress.
       const query = message.message.value;
       const plan = planInteractionQueryReply(query);
-      debugProviderDiagnostic("cursor", "interaction-query", { id: query.id, queryCase: query.query.case ?? "unknown", reply: plan.replyCase });
-      this.stream.write(encodeClientMessage({ message: { case: "interactionResponse", value: plan.response } }));
+      debugProviderDiagnostic("cursor", "interaction-query", {
+        id: query.id,
+        queryCase: query.query.case ?? "unknown",
+        reply: plan.replyCase,
+      });
+      this.stream.write(
+        encodeClientMessage({
+          message: { case: "interactionResponse", value: plan.response },
+        }),
+      );
       if (!state.terminated) {
         if (plan.planText) push({ type: "text", text: plan.planText });
         push({ type: "heartbeat" });
@@ -907,9 +1158,12 @@ class LiveCursorTransport implements CursorTransport {
  * Returns undefined when the stream died before ANY token signal (nothing meaningful to report).
  * Exported for unit testing.
  */
-export function partialUsageFromEventState(state: ReturnType<typeof createCursorProtobufEventState>): OcxUsage | undefined {
+export function partialUsageFromEventState(
+  state: ReturnType<typeof createCursorProtobufEventState>,
+): OcxUsage | undefined {
   const out = state.usage.outputTokens;
-  const hasCurrentCheckpoint = Number.isFinite(state.contextTokens) && (state.contextTokens ?? 0) > 0;
+  const hasCurrentCheckpoint =
+    Number.isFinite(state.contextTokens) && (state.contextTokens ?? 0) > 0;
   const hasCurrentOutput = Number.isFinite(out) && out > 0;
   // A carry-forward value belongs to an earlier successful turn. It can complete current-turn
   // usage math after this turn emits output, but cannot by itself prove that a first-frame failure
@@ -924,9 +1178,13 @@ export function partialUsageFromEventState(state: ReturnType<typeof createCursor
  * Attach partial usage to a transport failure so the adapter's error path can surface real token
  * consumption for 502/stall rows instead of `usageStatus: unreported` with 0 tokens.
  */
-function attachPartialUsage(failure: Error, state: ReturnType<typeof createCursorProtobufEventState>): Error {
+function attachPartialUsage(
+  failure: Error,
+  state: ReturnType<typeof createCursorProtobufEventState>,
+): Error {
   const usage = partialUsageFromEventState(state);
-  if (usage) (failure as Error & { partialUsage?: OcxUsage }).partialUsage = usage;
+  if (usage)
+    (failure as Error & { partialUsage?: OcxUsage }).partialUsage = usage;
   return failure;
 }
 
@@ -934,12 +1192,20 @@ function attachPartialUsage(failure: Error, state: ReturnType<typeof createCurso
  * Compact frame descriptor for provider debug (`ocx debug provider on`): outer case plus the inner
  * interactionUpdate/exec case and tool-call union case when present. No payload content is logged.
  */
-function describeCursorServerFrame(message: AgentServerMessage): Record<string, unknown> {
-  const out: Record<string, unknown> = { case: message.message.case ?? "unknown" };
+function describeCursorServerFrame(
+  message: AgentServerMessage,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    case: message.message.case ?? "unknown",
+  };
   if (message.message.case === "interactionUpdate") {
     const update = message.message.value.message;
     out.update = update.case ?? "unknown";
-    if (update.case === "toolCallStarted" || update.case === "partialToolCall" || update.case === "toolCallCompleted") {
+    if (
+      update.case === "toolCallStarted" ||
+      update.case === "partialToolCall" ||
+      update.case === "toolCallCompleted"
+    ) {
       out.toolCase = update.value.toolCall?.tool.case ?? "none";
       out.callId = update.value.callId;
     }
@@ -1023,13 +1289,17 @@ function redactCursorForLog(message: string): string {
  * diagnostics. Returns undefined when the payload is not the expected Connect error shape. */
 function cursorConnectErrorCode(payload: Uint8Array): string | undefined {
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(payload)) as { error?: { code?: string } };
+    const parsed = JSON.parse(new TextDecoder().decode(payload)) as {
+      error?: { code?: string };
+    };
     return parsed?.error?.code;
   } catch {
     return undefined;
   }
 }
 
-export function createLiveCursorTransport(input: CursorTransportFactoryInput): CursorTransport {
+export function createLiveCursorTransport(
+  input: CursorTransportFactoryInput,
+): CursorTransport {
   return new LiveCursorTransport(input);
 }

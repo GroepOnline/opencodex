@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
-import type { VideoBridgePlan, VideoCallResult } from "./types";
-import { submitVideoJob, pollVideoJob } from "./xai-video-client";
-import { downloadVideoToArtifact, createVideoBudget, type VideoBudget } from "./artifacts";
+import type { VideoCallResult } from "./types";
+import { pollVideoJob } from "./xai-video-client";
+import { createVideoBudget, type VideoBudget } from "./artifacts";
 
 /** Parsed arguments from the model's video_gen tool call. */
 export interface ParsedVideoArgs {
@@ -27,8 +27,14 @@ export type PollVideoJobFn = (
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(new Error("aborted"));
   return new Promise((resolve, reject) => {
-    const onAbort = (): void => { clearTimeout(timer); reject(new Error("aborted")); };
-    const timer = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new Error("aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
@@ -37,9 +43,9 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * Parse the JSON arguments string from a video_gen tool call. Mirrors fulfillImageCall's
  * defensive parsing: invalid JSON or missing prompt returns an error result.
  */
-export function parseVideoCallArgs(raw: string):
-  | ParsedVideoArgs
-  | { ok: false; error: string } {
+export function parseVideoCallArgs(
+  raw: string,
+): ParsedVideoArgs | { ok: false; error: string } {
   let args: unknown;
   try {
     args = JSON.parse(raw || "{}");
@@ -52,7 +58,11 @@ export function parseVideoCallArgs(raw: string):
   const obj = args as Record<string, unknown>;
 
   const prompt =
-    typeof obj.prompt === "string" ? obj.prompt : typeof obj.input === "string" ? obj.input : "";
+    typeof obj.prompt === "string"
+      ? obj.prompt
+      : typeof obj.input === "string"
+        ? obj.input
+        : "";
   if (!prompt) {
     return { ok: false, error: "missing prompt" };
   }
@@ -64,12 +74,16 @@ export function parseVideoCallArgs(raw: string):
     result.duration = Math.max(1, Math.min(15, Math.floor(obj.duration)));
   }
 
-  if (typeof obj.resolution === "string" && (obj.resolution === "480p" || obj.resolution === "720p")) {
+  if (
+    typeof obj.resolution === "string" &&
+    (obj.resolution === "480p" || obj.resolution === "720p")
+  ) {
     result.resolution = obj.resolution;
   }
   if (typeof obj.aspect_ratio === "string") {
     const VALID_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"];
-    if (VALID_RATIOS.includes(obj.aspect_ratio)) result.aspectRatio = obj.aspect_ratio;
+    if (VALID_RATIOS.includes(obj.aspect_ratio))
+      result.aspectRatio = obj.aspect_ratio;
   }
 
   return result;
@@ -107,7 +121,10 @@ export async function* pollVideoWithHeartbeats(
         if (poll.videoUrl) {
           return { ok: true, videoUrl: poll.videoUrl };
         }
-        return { ok: false, error: "video generation completed but no video URL was returned" };
+        return {
+          ok: false,
+          error: "video generation completed but no video URL was returned",
+        };
       }
       if (poll.status === "failed") {
         return { ok: false, error: "video generation failed" };
@@ -119,14 +136,24 @@ export async function* pollVideoWithHeartbeats(
     } catch (e) {
       // Distinguish deadline-expiry from client-cancel.
       // AbortSignal.timeout sets signal.reason to a TimeoutError.
-      const isDeadline = signal.aborted && e instanceof Error && e.name === "TimeoutError";
+      const isDeadline =
+        signal.aborted && e instanceof Error && e.name === "TimeoutError";
       if (isDeadline) return { ok: false, error: timeoutStr };
-      if (signal.aborted) return { ok: false, error: "client closed request during video generation" };
+      if (signal.aborted)
+        return {
+          ok: false,
+          error: "client closed request during video generation",
+        };
       const status = (e as Error & { status?: number }).status;
       if (status && status >= 400 && status < 500 && status !== 429) {
-        return { ok: false, error: `video poll failed permanently: HTTP ${status}` };
+        return {
+          ok: false,
+          error: `video poll failed permanently: HTTP ${status}`,
+        };
       }
-      console.warn(`[videos] poll error (will retry): ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(
+        `[videos] poll error (will retry): ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
 
     const elapsed = Math.floor((Date.now() - start) / 1000);
@@ -135,19 +162,32 @@ export async function* pollVideoWithHeartbeats(
     try {
       await sleepFn(interval, signal);
     } catch {
-      const isDeadline = signal.aborted && signal.reason instanceof Error && signal.reason.name === "TimeoutError";
+      const isDeadline =
+        signal.aborted &&
+        signal.reason instanceof Error &&
+        signal.reason.name === "TimeoutError";
       if (isDeadline) return { ok: false, error: timeoutStr };
-      return { ok: false, error: "client closed request during video generation" };
+      return {
+        ok: false,
+        error: "client closed request during video generation",
+      };
     }
 
-    interval = Math.min(MAX_POLL_INTERVAL_MS, Math.floor(interval * POLL_BACKOFF));
+    interval = Math.min(
+      MAX_POLL_INTERVAL_MS,
+      Math.floor(interval * POLL_BACKOFF),
+    );
   }
 }
 
 /**
  * Build a success VideoCallResult after the video has been downloaded to disk.
  */
-export function buildVideoResult(path: string, prompt: string, model: string): VideoCallResult {
+export function buildVideoResult(
+  path: string,
+  prompt: string,
+  model: string,
+): VideoCallResult {
   return {
     ok: true,
     model,

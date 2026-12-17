@@ -1,4 +1,7 @@
-import { CANONICAL_EFFORT_SUFFIXES, cursorModelEffortLadder } from "./effort-map";
+import {
+  CANONICAL_EFFORT_SUFFIXES,
+  cursorModelEffortLadder,
+} from "./effort-map";
 
 export interface CursorModelInfo {
   id: string;
@@ -9,7 +12,6 @@ export interface CursorModelInfo {
 
 export const CURSOR_DEFAULT_CONTEXT_WINDOW = 128_000;
 
-const CURSOR_REASONING_EFFORTS = ["low", "medium", "high"] as const;
 const CURSOR_DEFAULT_INPUT_MODALITIES = ["text", "image"] as const;
 const CONTEXT_1M = 1_000_000;
 const CONTEXT_GEMINI = 1_048_576;
@@ -36,21 +38,26 @@ export function inferCursorContextWindow(modelId: string): number {
 
 function normalizeInputModalities(input: string[] | undefined): string[] {
   const values = (input ?? [...CURSOR_DEFAULT_INPUT_MODALITIES])
-    .map(item => item.trim())
+    .map((item) => item.trim())
     .filter(Boolean);
-  return values.length > 0 ? [...new Set(values)] : [...CURSOR_DEFAULT_INPUT_MODALITIES];
+  return values.length > 0
+    ? [...new Set(values)]
+    : [...CURSOR_DEFAULT_INPUT_MODALITIES];
 }
 
-export function normalizeCursorModels(models: readonly CursorModelInfo[]): CursorModelInfo[] {
+export function normalizeCursorModels(
+  models: readonly CursorModelInfo[],
+): CursorModelInfo[] {
   const byId = new Map<string, CursorModelInfo>();
   for (const model of models) {
     const id = model.id.trim();
     if (!id || byId.has(id)) continue;
     byId.set(id, {
       id,
-      contextWindow: typeof model.contextWindow === "number" && model.contextWindow > 0
-        ? model.contextWindow
-        : inferCursorContextWindow(id),
+      contextWindow:
+        typeof model.contextWindow === "number" && model.contextWindow > 0
+          ? model.contextWindow
+          : inferCursorContextWindow(id),
       supportsReasoningEffort: model.supportsReasoningEffort === true,
       inputModalities: normalizeInputModalities(model.inputModalities),
     });
@@ -71,12 +78,18 @@ function stripCursorWirePrefix(id: string): string {
  * True when a configured Cursor base model should remain exposed after live GetUsableModels filtering.
  * Live ids are full effort-suffixed variants (`claude-4.6-opus-high`); base ids match exactly or by prefix.
  */
-export function isCursorModelAvailableForAccount(modelId: string, liveIds: readonly string[]): boolean {
-  return liveIds.some(raw => {
+export function isCursorModelAvailableForAccount(
+  modelId: string,
+  liveIds: readonly string[],
+): boolean {
+  return liveIds.some((raw) => {
     const id = stripCursorWirePrefix(raw);
     if (id === modelId) return true;
     const effortPrefix = `${modelId}-`;
-    return id.startsWith(effortPrefix) && CANONICAL_EFFORT_SUFFIXES.has(id.slice(effortPrefix.length));
+    return (
+      id.startsWith(effortPrefix) &&
+      CANONICAL_EFFORT_SUFFIXES.has(id.slice(effortPrefix.length))
+    );
   });
 }
 
@@ -84,8 +97,12 @@ export function isCursorModelAvailableForAccount(modelId: string, liveIds: reado
 export const CURSOR_AUTO_MODEL_ID = "auto";
 
 /** Cursor Router's public optimization modes (cost -> intelligence Pareto frontier). */
-export const CURSOR_ROUTING_LEVELS = ["cost", "balance", "intelligence"] as const;
-export type CursorRoutingLevel = typeof CURSOR_ROUTING_LEVELS[number];
+export const CURSOR_ROUTING_LEVELS = [
+  "cost",
+  "balance",
+  "intelligence",
+] as const;
+export type CursorRoutingLevel = (typeof CURSOR_ROUTING_LEVELS)[number];
 
 /**
  * Codex cannot render Cursor's model-specific parameter control, so expose each optimization mode
@@ -93,7 +110,7 @@ export type CursorRoutingLevel = typeof CURSOR_ROUTING_LEVELS[number];
  */
 export const CURSOR_ROUTER_MODEL_IDS = [
   CURSOR_AUTO_MODEL_ID,
-  ...CURSOR_ROUTING_LEVELS.map(level => `${CURSOR_AUTO_MODEL_ID}-${level}`),
+  ...CURSOR_ROUTING_LEVELS.map((level) => `${CURSOR_AUTO_MODEL_ID}-${level}`),
 ] as const;
 
 /** Wire id Cursor Connect expects for the auto-router (GetUsableModels returns `default`, not `auto`). */
@@ -105,14 +122,22 @@ export interface CursorWireModelSelection {
 }
 
 /** Resolve a Codex-facing model id into Cursor's wire model plus optional router parameter. */
-export function cursorWireModelSelection(modelId: string): CursorWireModelSelection {
-  const normalized = modelId.startsWith("cursor/") ? modelId.slice("cursor/".length) : modelId;
-  if (normalized === CURSOR_AUTO_MODEL_ID) return { modelId: CURSOR_AUTO_WIRE_MODEL_ID };
+export function cursorWireModelSelection(
+  modelId: string,
+): CursorWireModelSelection {
+  const normalized = modelId.startsWith("cursor/")
+    ? modelId.slice("cursor/".length)
+    : modelId;
+  if (normalized === CURSOR_AUTO_MODEL_ID)
+    return { modelId: CURSOR_AUTO_WIRE_MODEL_ID };
   const prefix = `${CURSOR_AUTO_MODEL_ID}-`;
   if (normalized.startsWith(prefix)) {
     const level = normalized.slice(prefix.length);
     if ((CURSOR_ROUTING_LEVELS as readonly string[]).includes(level)) {
-      return { modelId: CURSOR_AUTO_WIRE_MODEL_ID, routingLevel: level as CursorRoutingLevel };
+      return {
+        modelId: CURSOR_AUTO_WIRE_MODEL_ID,
+        routingLevel: level as CursorRoutingLevel,
+      };
     }
   }
   return { modelId: normalized };
@@ -130,7 +155,8 @@ export function cursorCodexToWireModelId(modelId: string): string {
 export function isCursorNativeWireModel(modelId: string): boolean {
   const wire = cursorCodexToWireModelId(modelId).trim().toLowerCase();
   const bare = stripCursorEffortSuffix(wire);
-  if (bare === CURSOR_AUTO_WIRE_MODEL_ID || bare === CURSOR_AUTO_MODEL_ID) return true;
+  if (bare === CURSOR_AUTO_WIRE_MODEL_ID || bare === CURSOR_AUTO_MODEL_ID)
+    return true;
   return bare.startsWith("composer-");
 }
 
@@ -140,10 +166,13 @@ export function isCursorExternalWireModel(modelId: string): boolean {
 }
 
 function stripCursorEffortSuffix(wireModelId: string): string {
-  const suffixes = [...CANONICAL_EFFORT_SUFFIXES].sort((a, b) => b.length - a.length);
+  const suffixes = [...CANONICAL_EFFORT_SUFFIXES].sort(
+    (a, b) => b.length - a.length,
+  );
   for (const suffix of suffixes) {
     const marker = `-${suffix}`;
-    if (wireModelId.endsWith(marker)) return wireModelId.slice(0, -marker.length);
+    if (wireModelId.endsWith(marker))
+      return wireModelId.slice(0, -marker.length);
   }
   return wireModelId;
 }
@@ -153,107 +182,210 @@ export function isCursorRouterModelId(modelId: string): boolean {
 }
 
 /** Filter the static Cursor seed to models this account can use. */
-export function filterCursorConfiguredModelsByLiveDiscovery<T extends { id: string }>(
-  configured: readonly T[],
-  liveIds: readonly string[],
-): T[] {
-  return configured.filter(model =>
-    isCursorRouterModelId(model.id) || isCursorModelAvailableForAccount(model.id, liveIds),
+export function filterCursorConfiguredModelsByLiveDiscovery<
+  T extends { id: string },
+>(configured: readonly T[], liveIds: readonly string[]): T[] {
+  return configured.filter(
+    (model) =>
+      isCursorRouterModelId(model.id) ||
+      isCursorModelAvailableForAccount(model.id, liveIds),
   );
 }
 
-export const CURSOR_STATIC_MODELS: readonly CursorModelInfo[] = normalizeCursorModels([
-  // Context windows and the model lineup mirror Cursor's public models/pricing docs plus the jawcode
-  // SOT (../jawcode/packages/ai/src/models.json, `cursor` provider), which mirrors the real
-  // GetUsableModels catalog. Live discovery is the preferred path when logged in; these ids seed the
-  // routed Codex catalog and provide a static fallback. Cursor base ids carry no effort suffix here —
-  // the request builder appends the per-model suffix (see effort-map.ts) and reasoning models
-  // advertise effort so Codex exposes the tier picker. `supportsReasoningEffort` tracks whether the
-  // model has *selectable effort tiers* (CURSOR_MODEL_EFFORT_TIERS), NOT merely whether it reasons:
-  // gemini/gpt-5-mini/kimi-k2.7-code are reasoning models in the SOT but are sent bare (no tier
-  // picker), while grok-4.5* and kimi-k3 do have verified tiers in the effort map.
-  ...CURSOR_ROUTER_MODEL_IDS.map(id => ({ id, contextWindow: CONTEXT_200K, supportsReasoningEffort: false })),
+export const CURSOR_STATIC_MODELS: readonly CursorModelInfo[] =
+  normalizeCursorModels([
+    // Context windows and the model lineup mirror Cursor's public models/pricing docs plus the jawcode
+    // SOT (../jawcode/packages/ai/src/models.json, `cursor` provider), which mirrors the real
+    // GetUsableModels catalog. Live discovery is the preferred path when logged in; these ids seed the
+    // routed Codex catalog and provide a static fallback. Cursor base ids carry no effort suffix here —
+    // the request builder appends the per-model suffix (see effort-map.ts) and reasoning models
+    // advertise effort so Codex exposes the tier picker. `supportsReasoningEffort` tracks whether the
+    // model has *selectable effort tiers* (CURSOR_MODEL_EFFORT_TIERS), NOT merely whether it reasons:
+    // gemini/gpt-5-mini/kimi-k2.7-code are reasoning models in the SOT but are sent bare (no tier
+    // picker), while grok-4.5* and kimi-k3 do have verified tiers in the effort map.
+    ...CURSOR_ROUTER_MODEL_IDS.map((id) => ({
+      id,
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: false,
+    })),
 
-  { id: "claude-sonnet-5", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-4-sonnet", contextWindow: CONTEXT_200K },
-  { id: "claude-4-sonnet-1m", contextWindow: CONTEXT_1M },
-  { id: "claude-4.5-haiku", contextWindow: CONTEXT_200K },
-  { id: "claude-4.5-sonnet", contextWindow: CONTEXT_200K },
-  { id: "claude-4.5-opus", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-4.6-opus", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-4.6-sonnet", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-opus-4-7", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  // opus-4-7-fast: effort-suffix tiers unverified -> no tier picker; sent bare like live-only ids.
-  { id: "claude-opus-4-7-fast", contextWindow: CONTEXT_200K },
-  { id: "claude-opus-4-8", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-opus-5", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "claude-fable-5", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
+    {
+      id: "claude-sonnet-5",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    { id: "claude-4-sonnet", contextWindow: CONTEXT_200K },
+    { id: "claude-4-sonnet-1m", contextWindow: CONTEXT_1M },
+    { id: "claude-4.5-haiku", contextWindow: CONTEXT_200K },
+    { id: "claude-4.5-sonnet", contextWindow: CONTEXT_200K },
+    {
+      id: "claude-4.5-opus",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "claude-4.6-opus",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "claude-4.6-sonnet",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "claude-opus-4-7",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    // opus-4-7-fast: effort-suffix tiers unverified -> no tier picker; sent bare like live-only ids.
+    { id: "claude-opus-4-7-fast", contextWindow: CONTEXT_200K },
+    {
+      id: "claude-opus-4-8",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "claude-opus-5",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "claude-fable-5",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
 
-  { id: "composer-1", contextWindow: CONTEXT_200K },
-  { id: "composer-2.5", contextWindow: CONTEXT_200K },
-  { id: "composer-2.5-fast", contextWindow: CONTEXT_200K },
+    { id: "composer-1", contextWindow: CONTEXT_200K },
+    { id: "composer-2.5", contextWindow: CONTEXT_200K },
+    { id: "composer-2.5-fast", contextWindow: CONTEXT_200K },
 
-  { id: "gemini-2.5-flash", contextWindow: CONTEXT_GEMINI },
-  { id: "gemini-3-flash", contextWindow: CONTEXT_GEMINI },
-  { id: "gemini-3-pro", contextWindow: CONTEXT_GEMINI },
-  { id: "gemini-3-pro-image-preview", contextWindow: CONTEXT_200K },
-  { id: "gemini-3.1-pro", contextWindow: CONTEXT_GEMINI },
-  { id: "gemini-3.5-flash", contextWindow: CONTEXT_GEMINI },
+    { id: "gemini-2.5-flash", contextWindow: CONTEXT_GEMINI },
+    { id: "gemini-3-flash", contextWindow: CONTEXT_GEMINI },
+    { id: "gemini-3-pro", contextWindow: CONTEXT_GEMINI },
+    { id: "gemini-3-pro-image-preview", contextWindow: CONTEXT_200K },
+    { id: "gemini-3.1-pro", contextWindow: CONTEXT_GEMINI },
+    { id: "gemini-3.5-flash", contextWindow: CONTEXT_GEMINI },
 
-  { id: "gpt-5-codex", contextWindow: CONTEXT_272K },
-  { id: "gpt-5-fast", contextWindow: CONTEXT_272K },
-  { id: "gpt-5-mini", contextWindow: CONTEXT_272K },
-  { id: "gpt-5.1", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.1-codex", contextWindow: CONTEXT_272K },
-  { id: "gpt-5.1-codex-max", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.1-codex-mini", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.2", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.2-codex", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.3-codex", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.4", contextWindow: CONTEXT_1M, supportsReasoningEffort: true },
-  { id: "gpt-5.4-mini", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.4-nano", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  { id: "gpt-5.5", contextWindow: CONTEXT_272K, supportsReasoningEffort: true },
-  // gpt-5.5-extra: absent from cursor.com docs but SURVIVES the live GetUsableModels filter
-  // (account-verified 260709, devlog/model_update/260709_model_refresh/004_live_snapshot.md).
-  { id: "gpt-5.5-extra", contextWindow: CONTEXT_200K, supportsReasoningEffort: true },
-  { id: "gpt-5.6-sol", contextWindow: CONTEXT_GPT56, supportsReasoningEffort: true },
-  { id: "gpt-5.6-terra", contextWindow: CONTEXT_GPT56, supportsReasoningEffort: true },
-  { id: "gpt-5.6-luna", contextWindow: CONTEXT_GPT56, supportsReasoningEffort: true },
+    { id: "gpt-5-codex", contextWindow: CONTEXT_272K },
+    { id: "gpt-5-fast", contextWindow: CONTEXT_272K },
+    { id: "gpt-5-mini", contextWindow: CONTEXT_272K },
+    {
+      id: "gpt-5.1",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    { id: "gpt-5.1-codex", contextWindow: CONTEXT_272K },
+    {
+      id: "gpt-5.1-codex-max",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.1-codex-mini",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.2",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.2-codex",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.3-codex",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    { id: "gpt-5.4", contextWindow: CONTEXT_1M, supportsReasoningEffort: true },
+    {
+      id: "gpt-5.4-mini",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.4-nano",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.5",
+      contextWindow: CONTEXT_272K,
+      supportsReasoningEffort: true,
+    },
+    // gpt-5.5-extra: absent from cursor.com docs but SURVIVES the live GetUsableModels filter
+    // (account-verified 260709, devlog/model_update/260709_model_refresh/004_live_snapshot.md).
+    {
+      id: "gpt-5.5-extra",
+      contextWindow: CONTEXT_200K,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.6-sol",
+      contextWindow: CONTEXT_GPT56,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.6-terra",
+      contextWindow: CONTEXT_GPT56,
+      supportsReasoningEffort: true,
+    },
+    {
+      id: "gpt-5.6-luna",
+      contextWindow: CONTEXT_GPT56,
+      supportsReasoningEffort: true,
+    },
 
-  // 260709 refresh: stale grok/composer/kimi/gpt ids dropped per current cursor.com docs; the
-  // 260709 note: grok-4.5 was deferred; confirmed live 260708 (cursor.com/models, xAI launch).
+    // 260709 refresh: stale grok/composer/kimi/gpt ids dropped per current cursor.com docs; the
+    // 260709 note: grok-4.5 was deferred; confirmed live 260708 (cursor.com/models, xAI launch).
 
-  // Conflict resolution (260709): keep the refreshed 1M context + kimi-k2.7-code from de12fc8,
-  // take PR #73's supportsReasoningEffort for glm-5.2 (its effort-map tiers landed with the PR).
-  { id: "glm-5.2", contextWindow: CONTEXT_1M, supportsReasoningEffort: true },
-  { id: "kimi-k2.7-code", contextWindow: CONTEXT_262K },
-  // kimi-k3: cursor.com/docs/models/kimi-k3; account-verified via GetUsableModels (2026-07-28) —
-  // ships only as effort-suffixed kimi-k3-{low,high,max}, so the tier picker is exposed.
-  { id: "kimi-k3", contextWindow: CONTEXT_262K, supportsReasoningEffort: true },
-  // `-thinking` ids are complete Cursor wire ids (the historical `claude-*-thinking` naming), and no
-  // `-thinking-<effort>` variant is verified in GetUsableModels -> no tier picker, sent bare like
-  // claude-opus-4-7-fast. Give them effort-map tiers only once live ids confirm the suffixes.
-  { id: "claude-opus-5-thinking", contextWindow: CONTEXT_200K },
-  { id: "claude-opus-4-8-thinking", contextWindow: CONTEXT_200K },
-  { id: "claude-opus-4-7-thinking", contextWindow: CONTEXT_200K },
-  { id: "claude-fable-5-thinking", contextWindow: CONTEXT_200K },
-  { id: "claude-sonnet-5-thinking", contextWindow: CONTEXT_200K },
-  { id: "gemini-3.6-flash", contextWindow: CONTEXT_GEMINI },
+    // Conflict resolution (260709): keep the refreshed 1M context + kimi-k2.7-code from de12fc8,
+    // take PR #73's supportsReasoningEffort for glm-5.2 (its effort-map tiers landed with the PR).
+    { id: "glm-5.2", contextWindow: CONTEXT_1M, supportsReasoningEffort: true },
+    { id: "kimi-k2.7-code", contextWindow: CONTEXT_262K },
+    // kimi-k3: cursor.com/docs/models/kimi-k3; account-verified via GetUsableModels (2026-07-28) —
+    // ships only as effort-suffixed kimi-k3-{low,high,max}, so the tier picker is exposed.
+    {
+      id: "kimi-k3",
+      contextWindow: CONTEXT_262K,
+      supportsReasoningEffort: true,
+    },
+    // `-thinking` ids are complete Cursor wire ids (the historical `claude-*-thinking` naming), and no
+    // `-thinking-<effort>` variant is verified in GetUsableModels -> no tier picker, sent bare like
+    // claude-opus-4-7-fast. Give them effort-map tiers only once live ids confirm the suffixes.
+    { id: "claude-opus-5-thinking", contextWindow: CONTEXT_200K },
+    { id: "claude-opus-4-8-thinking", contextWindow: CONTEXT_200K },
+    { id: "claude-opus-4-7-thinking", contextWindow: CONTEXT_200K },
+    { id: "claude-fable-5-thinking", contextWindow: CONTEXT_200K },
+    { id: "claude-sonnet-5-thinking", contextWindow: CONTEXT_200K },
+    { id: "gemini-3.6-flash", contextWindow: CONTEXT_GEMINI },
 
-  { id: "grok-4.5", contextWindow: 500_000, supportsReasoningEffort: true },
-  { id: "grok-4.5-fast", contextWindow: 500_000, supportsReasoningEffort: true },
-]);
+    { id: "grok-4.5", contextWindow: 500_000, supportsReasoningEffort: true },
+    {
+      id: "grok-4.5-fast",
+      contextWindow: 500_000,
+      supportsReasoningEffort: true,
+    },
+  ]);
 
-export function cursorModelIds(models: readonly CursorModelInfo[] = CURSOR_STATIC_MODELS): string[] {
-  return normalizeCursorModels(models).map(model => model.id);
+export function cursorModelIds(
+  models: readonly CursorModelInfo[] = CURSOR_STATIC_MODELS,
+): string[] {
+  return normalizeCursorModels(models).map((model) => model.id);
 }
 
 export function cursorModelContextWindows(
   models: readonly CursorModelInfo[] = CURSOR_STATIC_MODELS,
 ): Record<string, number> {
   return Object.fromEntries(
-    normalizeCursorModels(models).map(model => [model.id, model.contextWindow ?? inferCursorContextWindow(model.id)]),
+    normalizeCursorModels(models).map((model) => [
+      model.id,
+      model.contextWindow ?? inferCursorContextWindow(model.id),
+    ]),
   );
 }
 
@@ -261,7 +393,10 @@ export function cursorModelInputModalities(
   models: readonly CursorModelInfo[] = CURSOR_STATIC_MODELS,
 ): Record<string, string[]> {
   return Object.fromEntries(
-    normalizeCursorModels(models).map(model => [model.id, normalizeInputModalities(model.inputModalities)]),
+    normalizeCursorModels(models).map((model) => [
+      model.id,
+      normalizeInputModalities(model.inputModalities),
+    ]),
   );
 }
 
@@ -269,10 +404,10 @@ export function cursorModelReasoningEfforts(
   models: readonly CursorModelInfo[] = CURSOR_STATIC_MODELS,
 ): Record<string, string[]> {
   return Object.fromEntries(
-    normalizeCursorModels(models).map(model => [
+    normalizeCursorModels(models).map((model) => [
       model.id,
       model.supportsReasoningEffort === true
-        ? cursorModelEffortLadder(model.id) ?? []
+        ? (cursorModelEffortLadder(model.id) ?? [])
         : [],
     ]),
   );
