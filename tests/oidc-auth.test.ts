@@ -2149,7 +2149,8 @@ describe("OIDC consumer", () => {
       return new Response("missing", { status: 404 });
     });
 
-    const now = Date.now();
+    let fakeNow = Date.now();
+    setOidcNowForTests(() => fakeNow);
     const token = "ocx_oidc_cap_test_token";
     putOidcSession(
       token,
@@ -2158,11 +2159,11 @@ describe("OIDC consumer", () => {
         accessToken: "access-expiring-soon",
         refreshToken: "refresh-v1",
         // Expires in 30.06s -> minus 30s skew = 60ms cache cap (much less than 15000ms TTL)
-        accessTokenExpiresAt: now + 30_060,
-        expiresAt: now + 600_000,
+        accessTokenExpiresAt: fakeNow + 30_060,
+        expiresAt: fakeNow + 600_000,
       },
       128,
-      now,
+      fakeNow,
     );
 
     const req = new Request("http://127.0.0.1:10100/api/usage", {
@@ -2172,8 +2173,8 @@ describe("OIDC consumer", () => {
     expect(introspectCalls).toBe(1);
     expect(refreshCalls).toBe(0);
 
-    // Wait past the 60ms capped expiry (still far below 15000ms TTL): must trigger refresh, not stale cache
-    await new Promise((r) => setTimeout(r, 80));
+    // Advance past the 60ms capped expiry (still far below 15000ms TTL): must trigger refresh, not stale cache
+    fakeNow += 80;
     expect((await verifyOidcRequest(req))?.sub).toBe("user-1");
     expect(refreshCalls).toBe(1);
 
