@@ -19,7 +19,7 @@ export interface UnusedImportFinding {
   column: number;
   symbol: string;
   moduleSpecifier: string;
-  statementDead: boolean;
+  isStatementDead: boolean;
 }
 
 export const PROTECTED_DIRECTORIES = [
@@ -234,7 +234,7 @@ export function findUnusedImportsInSource(
   );
 
   const referenced = new Set<string>();
-  const scopes: Array<Set<string>> = [];
+  const scopes: Set<string>[] = [];
   const isShadowed = (name: string): boolean => scopes.some((s) => s.has(name));
 
   const visit = (node: ts.Node): void => {
@@ -260,7 +260,7 @@ export function findUnusedImportsInSource(
       ? stmt.moduleSpecifier.text
       : stmt.moduleSpecifier.getText(sourceFile);
 
-    const bindings: Array<{ name: string; node: ts.Identifier }> = [];
+    const bindings: { name: string; node: ts.Identifier }[] = [];
     if (stmt.importClause.name) {
       bindings.push({
         name: stmt.importClause.name.text,
@@ -286,7 +286,7 @@ export function findUnusedImportsInSource(
     const unused = bindings.filter((b) => !referenced.has(b.name));
     if (unused.length === 0) continue;
 
-    const statementDead = unused.length === bindings.length;
+    const isStatementDead = unused.length === bindings.length;
     for (const item of unused) {
       const pos = sourceFile.getLineAndCharacterOfPosition(
         item.node.getStart(sourceFile),
@@ -297,7 +297,7 @@ export function findUnusedImportsInSource(
         column: pos.character + 1,
         symbol: item.name,
         moduleSpecifier,
-        statementDead,
+        isStatementDead,
       });
     }
   }
@@ -474,19 +474,19 @@ if (import.meta.main) {
   const { checkedFiles, findings } = checkUnusedImports(repoRoot, explicitArgs);
 
   if (findings.length > 0) {
-    console.error(
-      `unused-imports: found ${findings.length} unused imported symbol(s) across ${new Set(findings.map((f) => f.file)).size} file(s):`,
+    process.stderr.write(
+      `unused-imports: found ${findings.length} unused imported symbol(s) across ${new Set(findings.map((f) => f.file)).size} file(s):\n`,
     );
     for (const f of findings) {
-      const tag = f.statementDead ? "dead-import" : "unused-specifier";
-      console.error(
-        `  ${f.file}:${f.line}:${f.column} [${tag}] '${f.symbol}' from "${f.moduleSpecifier}"`,
+      const tag = f.isStatementDead ? "dead-import" : "unused-specifier";
+      process.stderr.write(
+        `  ${f.file}:${f.line}:${f.column} [${tag}] '${f.symbol}' from "${f.moduleSpecifier}"\n`,
       );
     }
     process.exit(1);
   }
 
-  console.log(
-    `unused-imports: PASS (${checkedFiles.length} scoped file(s) clean)`,
+  process.stdout.write(
+    `unused-imports: PASS (${checkedFiles.length} scoped file(s) clean)\n`,
   );
 }

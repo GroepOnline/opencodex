@@ -34,7 +34,7 @@ export function nativeEffortClamp(
   if (slug.includes("/")) return null; // routed models map efforts in their adapters
   const entry = UPSTREAM_NATIVE_ENTRIES.get(slug);
   const levels = Array.isArray(entry?.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   if (levels.length === 0) {
     // Not snapshot-covered. gpt-5.6 natives have a REAL max rung (ensureGpt56ReasoningLevels
@@ -83,7 +83,7 @@ export function catalogModelEfforts(
     );
     if (callerSlug === undefined) continue;
     const levels = Array.isArray(entry.supported_reasoning_levels)
-      ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+      ? (entry.supported_reasoning_levels as { effort?: string }[])
       : [];
     const efforts = levels.flatMap((l) =>
       typeof l.effort === "string" ? [l.effort] : [],
@@ -95,7 +95,7 @@ export function catalogModelEfforts(
 
 export function catalogEntryEfforts(entry: RawEntry): string[] {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   return levels.flatMap((level) =>
     typeof level.effort === "string" ? [level.effort] : [],
@@ -205,7 +205,7 @@ export function isGpt56NativeSlug(slug: string): boolean {
 
 export function ensureGpt56ReasoningLevels(entry: RawEntry): void {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   const out = [...levels];
   // max is a real native rung on the 5.6 family — always restored; ultra always advertised.
@@ -223,7 +223,7 @@ export function ensureGpt56ReasoningLevels(entry: RawEntry): void {
 
 export function ensureUltraReasoningLevel(entry: RawEntry): void {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   if (levels.length === 0) return;
   const wanted = ["max", "ultra"];
@@ -263,8 +263,8 @@ export function codexSupportedReasoningEfforts(
 export function clampedDefaultEffort(
   original: string,
   surviving: readonly string[],
-): string {
-  if (surviving.length === 0) return "medium";
+): string | undefined {
+  if (surviving.length === 0) return undefined;
   const ranked = [...surviving]
     .map((effort) => ({ effort, rank: codexEffortRank(effort) }))
     .sort((a, b) => a.rank - b.rank);
@@ -281,7 +281,7 @@ export function clampEntryToCodexSupportedEfforts(
 ): void {
   if (!supported) return;
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : null;
   if (levels && levels.length > 0) {
     const kept = levels.filter(
@@ -309,10 +309,12 @@ export function clampEntryToCodexSupportedEfforts(
         ? [(level as { effort: string }).effort]
         : [],
     );
-    entry.default_reasoning_level = clampedDefaultEffort(
-      currentDefault,
-      surviving,
-    );
+    const nextDefault = clampedDefaultEffort(currentDefault, surviving);
+    if (nextDefault !== undefined) {
+      entry.default_reasoning_level = nextDefault;
+    } else {
+      delete entry.default_reasoning_level;
+    }
   }
 }
 
@@ -388,17 +390,19 @@ export function clampCatalogModelsToCodexSupport(
       runtimeVersion = resolved.runtime.version;
       process.stderr.write(`${formatRuntimeLogLine(resolved.runtime)}\n`);
       if (resolved.persistError) {
-        console.warn(
-          `[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.`,
+        process.stderr.write(
+          `[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.\n`,
         );
       }
       if (
         resolved.replacedConfigured &&
         resolved.replacedConfigured.from.command !== resolved.runtime.command
       ) {
-        console.warn(`[opencodex] Preferred Codex runtime is unavailable.`);
-        console.warn(
-          `[opencodex] Falling back from ${displayCodexRuntimePath(resolved.replacedConfigured.from.command)} to ${displayCodexRuntimePath(runtimePath)}.`,
+        process.stderr.write(
+          `[opencodex] Preferred Codex runtime is unavailable.\n`,
+        );
+        process.stderr.write(
+          `[opencodex] Falling back from ${displayCodexRuntimePath(resolved.replacedConfigured.from.command)} to ${displayCodexRuntimePath(runtimePath)}.\n`,
         );
       }
     } catch (error) {
@@ -407,8 +411,8 @@ export function clampCatalogModelsToCodexSupport(
         0,
         200,
       );
-      console.warn(
-        `[opencodex] Codex runtime resolve failed during catalog clamp: ${redacted}`,
+      process.stderr.write(
+        `[opencodex] Codex runtime resolve failed during catalog clamp: ${redacted}\n`,
       );
     }
   }
@@ -420,7 +424,9 @@ export function clampCatalogModelsToCodexSupport(
       removedEfforts: [...removed].sort(),
       affectedModels: affected,
     };
-    for (const line of formatClampLogLines(diagnostic)) console.warn(line);
+    for (const line of formatClampLogLines(diagnostic)) {
+      process.stderr.write(`${line}\n`);
+    }
     if (!deps.commandCandidates)
       persistEffortClamp(diagnostic, { configDir: deps.configDir });
     deps.onEffortClamp?.(diagnostic);

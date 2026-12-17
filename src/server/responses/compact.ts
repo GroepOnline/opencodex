@@ -158,14 +158,24 @@ function supportsSyntheticCompactFallback(
 async function nativeCompactEndpointUnsupported(
   response: Response,
 ): Promise<boolean> {
-  if (response.status === 405) return true;
-  if (response.status !== 404) return false;
+  if (response.status !== 404 && response.status !== 405) return false;
   const text = (
     (await readBoundedErrorText(response.clone())) ?? ""
   ).toLowerCase();
-  return (
-    text.includes("/responses/compact") || text.includes("compact endpoint")
-  );
+  if (
+    text.includes("/responses/compact") ||
+    text.includes("compact endpoint")
+  ) {
+    return true;
+  }
+  if (response.status === 405) {
+    return (
+      text.includes("method not allowed") ||
+      text.includes("not allowed on this url") ||
+      text.includes("post method is not allowed")
+    );
+  }
+  return false;
 }
 
 function syntheticCompactTurnError(json: {

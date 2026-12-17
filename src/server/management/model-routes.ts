@@ -221,7 +221,7 @@ export async function handleModelRoutes(
     const supportedNative = new Set(
       nativeModelRows(config).map((row) => row.slug),
     );
-    const targets: Array<{ id: string; native: boolean }> = [];
+    const targets: { id: string; native: boolean }[] = [];
     const seen = new Set<string>();
     for (const value of body.targets) {
       if (

@@ -22,7 +22,7 @@ describe("check-unused-imports AST guard", () => {
     ].join("\n");
 
     const findings = findUnusedImportsInSource("src/example.ts", src);
-    expect(findings.map((f) => [f.symbol, f.statementDead])).toEqual([
+    expect(findings.map((f) => [f.symbol, f.isStatementDead])).toEqual([
       ["DefaultUnused", true],
       ["NsUnused", true],
       ["deadOne", true],
@@ -40,7 +40,7 @@ describe("check-unused-imports AST guard", () => {
     ].join("\n");
 
     const findings = findUnusedImportsInSource("src/partial.ts", src);
-    expect(findings.map((f) => [f.symbol, f.statementDead])).toEqual([
+    expect(findings.map((f) => [f.symbol, f.isStatementDead])).toEqual([
       ["unusedFn", false],
       ["UnusedType", false],
     ]);

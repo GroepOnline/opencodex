@@ -86,7 +86,7 @@ export function nativeInputModalities(slug: string): string[] {
 export function nativeReasoningEfforts(slug: string): string[] {
   const upstream = UPSTREAM_NATIVE_ENTRIES.get(slug);
   const levels = Array.isArray(upstream?.supported_reasoning_levels)
-    ? (upstream!.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (upstream!.supported_reasoning_levels as { effort?: string }[])
     : [];
   const baseEfforts =
     levels.length > 0
@@ -137,7 +137,7 @@ export function visibleNativeSlugs(
 
 export function nativeModelRows(
   config: Pick<OcxConfig, "disabledModels">,
-): Array<{ slug: string; disabled: boolean; contextWindow?: number }> {
+): { slug: string; disabled: boolean; contextWindow?: number }[] {
   const disabled = disabledNativeSlugs(config);
   return NATIVE_OPENAI_MODELS.map((slug) => {
     const contextWindow = nativeOpenAiContextWindow(slug);

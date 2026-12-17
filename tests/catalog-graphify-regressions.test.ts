@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveSlugAliasCollisions } from "../src/codex/catalog/aggregation";
 import {
+  clampedDefaultEffort,
+  clampEntryToCodexSupportedEfforts,
+} from "../src/codex/catalog/effort";
+import {
   nativeReasoningEfforts,
   UPSTREAM_NATIVE_ENTRIES,
 } from "../src/codex/catalog/metadata";
@@ -12,9 +16,14 @@ import {
   legacyCatalogBackupPath,
   readCatalogBackup,
 } from "../src/codex/catalog/parsing";
-import { fetchProviderModels } from "../src/codex/catalog/provider-fetch";
+import {
+  fetchProviderModels,
+  gatherRoutedModels,
+} from "../src/codex/catalog/provider-fetch";
 import { clearModelCache, setCached } from "../src/codex/model-cache";
-import type { OcxProviderConfig } from "../src/types";
+import { handleResponsesCompact } from "../src/server/responses";
+import type { OcxConfig, OcxProviderConfig } from "../src/types";
+import { withStubbedProviderFetch } from "./helpers/catalog-provider-fetch";
 
 describe("codex catalog PR #514 regressions", () => {
   const prevCodexHome = process.env.CODEX_HOME;
@@ -120,5 +129,175 @@ describe("codex catalog PR #514 regressions", () => {
     expect(warnings[0]).toContain('keeping "org/model-a"');
     expect(warnings[0]).toContain('skipping "other/model-b"');
     expect(warnings[0]).not.toContain("plain-hyphen");
+  });
+
+  test("clampedDefaultEffort returns undefined when no levels survive and clampEntry omits unsupported default", () => {
+    expect(clampedDefaultEffort("ultra", [])).toBeUndefined();
+
+    const entry: Record<string, unknown> = {
+      slug: "demo/model",
+      supported_reasoning_levels: [],
+      default_reasoning_level: "ultra",
+    };
+    clampEntryToCodexSupportedEfforts(entry, new Set(["high"]));
+    expect(entry.default_reasoning_level).toBeUndefined();
+  });
+
+  test("fetchProviderModels picks the newest dated variant deterministically for a configured alias", async () => {
+    const providerName = "dated-order-regression";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: "claude-haiku-4-5-20250101", context_window: 100_000 },
+            { id: "claude-haiku-4-5-20251001", context_window: 200_000 },
+            { id: "claude-haiku-4-5-20250615", context_window: 150_000 },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+    try {
+      const models = await gatherRoutedModels(
+        withStubbedProviderFetch({
+          providers: {
+            [providerName]: {
+              adapter: "openai-chat",
+              baseUrl: "https://example.invalid",
+              authMode: "key",
+              apiKey: "test-key",
+              models: ["claude-haiku-4-5"],
+            },
+          },
+        }),
+      );
+      const alias = models.find((m) => m.id === "claude-haiku-4-5");
+      expect(alias).toBeDefined();
+      expect(alias?.contextWindow).toBe(200_000);
+    } finally {
+      globalThis.fetch = originalFetch;
+      clearModelCache(providerName);
+    }
+  });
+
+  test("handleResponsesCompact preserves an unrelated 405 without synthetic fallback", async () => {
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return Response.json(
+        { error: { message: "account quota policy rejected request" } },
+        { status: 405 },
+      );
+    }) as typeof fetch;
+    try {
+      const config = {
+        defaultProvider: "openai-apikey",
+        providers: {
+          "openai-apikey": {
+            adapter: "openai-responses",
+            baseUrl: "https://api.openai.com/v1",
+            authMode: "key",
+            apiKey: "sk-provider-key",
+            models: ["gpt-5.6-sol"],
+          },
+        },
+      } as unknown as OcxConfig;
+      const req = new Request("http://localhost/v1/responses/compact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "openai-apikey/gpt-5.6-sol",
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "earlier turn" }],
+            },
+          ],
+        }),
+      });
+      const res = await handleResponsesCompact(req, config, {
+        model: "",
+        provider: "",
+      });
+      expect(res.status).toBe(405);
+      expect(await res.json()).toMatchObject({
+        error: { message: "account quota policy rejected request" },
+      });
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("handleResponsesCompact falls back to synthetic compaction on 405 Method Not Allowed", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      calls.push(url);
+      if (url.endsWith("/responses/compact")) {
+        return new Response("405 Method Not Allowed", { status: 405 });
+      }
+      return Response.json({
+        id: "resp_1",
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [
+              { type: "output_text", text: "method-not-allowed fallback" },
+            ],
+          },
+        ],
+        usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+      });
+    }) as typeof fetch;
+    try {
+      const config = {
+        defaultProvider: "openai-apikey",
+        providers: {
+          "openai-apikey": {
+            adapter: "openai-responses",
+            baseUrl: "https://api.openai.com/v1",
+            authMode: "key",
+            apiKey: "sk-provider-key",
+            models: ["gpt-5.6-sol"],
+          },
+        },
+      } as unknown as OcxConfig;
+      const req = new Request("http://localhost/v1/responses/compact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "openai-apikey/gpt-5.6-sol",
+          input: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "earlier turn" }],
+            },
+          ],
+        }),
+      });
+      const res = await handleResponsesCompact(req, config, {
+        model: "",
+        provider: "",
+      });
+      expect(res.status).toBe(200);
+      expect(calls).toEqual([
+        "https://api.openai.com/v1/responses/compact",
+        "https://api.openai.com/v1/responses",
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
