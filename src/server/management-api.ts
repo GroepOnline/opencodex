@@ -21,6 +21,7 @@ import {
   requiresManagementConfigWriteSerialization,
 } from "./management/write-lock";
 import type { ManagementContext } from "./management/context";
+import type { ManagementPrincipal } from "./management-auth";
 import type { OidcIdentity } from "./oidc-auth";
 
 export interface ManagementRouteOptions {
@@ -28,6 +29,7 @@ export interface ManagementRouteOptions {
   managementAuthAvailable?: boolean;
   provenanceAuthenticated?: boolean;
   oidcIdentity?: OidcIdentity | null;
+  principal?: ManagementPrincipal;
 }
 export type { ManagementApiDeps } from "./management/context";
 import { fetchAllModels } from "./management/shared";
@@ -128,6 +130,7 @@ async function handleManagementAPIRouted(
       config,
       deps,
       oidcIdentity: routeOpts.oidcIdentity,
+      principal: routeOpts.principal,
       refreshCodexCatalogBestEffort,
       syncClaudeAgentDefsBestEffort,
     };

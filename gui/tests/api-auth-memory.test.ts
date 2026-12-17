@@ -293,7 +293,7 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
 
 test("canceling the token dialog suppresses the current 401 burst and allows reopening without page reload", async () => {
   let promptCalls = 0;
-  let dialogAnswer: string | null = null;
+  const dialogAnswer: string | null = null;
   const release401: Array<() => void> = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);

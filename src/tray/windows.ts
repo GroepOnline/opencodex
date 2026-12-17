@@ -1,6 +1,14 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { expandUserPath, getConfigDir } from "../config";
@@ -54,17 +62,23 @@ function installedTrayScriptPath(): string {
 }
 
 function installedTrayIconPaths(): string[] {
-  return TRAY_ICON_FILES.map(name => join(getConfigDir(), name));
+  return TRAY_ICON_FILES.map((name) => join(getConfigDir(), name));
 }
 
 export function windowsTrayStatePathsOwned(
-  state: Pick<WindowsTrayEntry, "script" | "opencodexHome"> & { launcherPath?: string },
+  state: Pick<WindowsTrayEntry, "script" | "opencodexHome"> & {
+    launcherPath?: string;
+  },
   configDir = getConfigDir(),
 ): boolean {
   if (resolve(state.opencodexHome) !== resolve(configDir)) return false;
-  if (resolve(state.script) !== resolve(join(configDir, "opencodex-tray.ps1"))) return false;
-  return state.launcherPath === undefined
-    || resolve(state.launcherPath) === resolve(join(configDir, "opencodex-tray.vbs"));
+  if (resolve(state.script) !== resolve(join(configDir, "opencodex-tray.ps1")))
+    return false;
+  return (
+    state.launcherPath === undefined ||
+    resolve(state.launcherPath) ===
+      resolve(join(configDir, "opencodex-tray.vbs"))
+  );
 }
 
 function sourceTrayScriptPath(): string {
@@ -72,7 +86,7 @@ function sourceTrayScriptPath(): string {
 }
 
 function sourceTrayIconPaths(): string[] {
-  return TRAY_ICON_FILES.map(name => join(import.meta.dir, "assets", name));
+  return TRAY_ICON_FILES.map((name) => join(import.meta.dir, "assets", name));
 }
 
 function currentCodexHome(): string {
@@ -91,11 +105,15 @@ function currentEntry(): WindowsTrayEntry {
 }
 
 export function windowsTrayRunValue(opencodexHome: string): string {
-  const normalized = resolve(opencodexHome).replace(/[\\/](?:\.)?[\\/]*$/, "").toLowerCase();
+  const normalized = resolve(opencodexHome)
+    .replace(/[\\/](?:\.)?[\\/]*$/, "")
+    .toLowerCase();
   return `OpenCodexTray-${createHash("sha256").update(normalized).digest("hex").slice(0, 12)}`;
 }
 
-export function windowsPowerShellPath(systemRoot = process.env.SystemRoot): string {
+export function windowsPowerShellPath(
+  systemRoot = process.env.SystemRoot,
+): string {
   const candidate = join(
     systemRoot ?? "C:\\Windows",
     "System32",
@@ -107,7 +125,11 @@ export function windowsPowerShellPath(systemRoot = process.env.SystemRoot): stri
 }
 
 function registryExe(): string {
-  const candidate = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
+  const candidate = join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "reg.exe",
+  );
   return existsSync(candidate) ? candidate : "reg.exe";
 }
 
@@ -120,69 +142,118 @@ function runRegistry(args: string[]): string {
 }
 
 function safePath(value: string): string {
-  if (/[\u0000-\u001f\"]/.test(value)) {
-    throw new Error("Windows tray paths cannot contain quotes or control characters.");
+  if (/[\u0000-\u001f"]/.test(value)) {
+    throw new Error(
+      "Windows tray paths cannot contain quotes or control characters.",
+    );
   }
   return value;
 }
 
-export function windowsTrayProcessArgs(entry: WindowsTrayEntry, mode: "Run" | "Stop" = "Run", hostPid?: number): string[] {
+export function windowsTrayProcessArgs(
+  entry: WindowsTrayEntry,
+  mode: "Run" | "Stop" = "Run",
+  hostPid?: number,
+): string[] {
   const args = [
     "-NoLogo",
     "-NoProfile",
     "-NonInteractive",
     "-STA",
-    "-ExecutionPolicy", "Bypass",
-    "-WindowStyle", "Hidden",
-    "-File", safePath(entry.script),
-    "-BunPath", safePath(entry.bun),
-    "-CliPath", safePath(entry.cli),
-    "-CodexHome", safePath(entry.codexHome),
-    "-OpenCodexHome", safePath(entry.opencodexHome),
-    "-Mode", mode,
+    "-ExecutionPolicy",
+    "Bypass",
+    "-WindowStyle",
+    "Hidden",
+    "-File",
+    safePath(entry.script),
+    "-BunPath",
+    safePath(entry.bun),
+    "-CliPath",
+    safePath(entry.cli),
+    "-CodexHome",
+    safePath(entry.codexHome),
+    "-OpenCodexHome",
+    safePath(entry.opencodexHome),
+    "-Mode",
+    mode,
   ];
-  if (Number.isSafeInteger(hostPid) && (hostPid ?? 0) > 0) args.push("-HostPid", String(hostPid));
+  if (Number.isSafeInteger(hostPid) && (hostPid ?? 0) > 0)
+    args.push("-HostPid", String(hostPid));
   return args;
 }
 
 function quoteRunValue(value: string): string {
   safePath(value);
-  return `\"${value}\"`;
+  return `"${value}"`;
 }
 
 /** Command persisted under HKCU Run. Every value is an owned absolute package/home path. */
-export function buildWindowsTrayRunCommand(entry: WindowsTrayEntry, powershell = windowsPowerShellPath()): string {
+export function buildWindowsTrayRunCommand(
+  entry: WindowsTrayEntry,
+  powershell = windowsPowerShellPath(),
+): string {
   return [
     quoteRunValue(powershell),
     "-NoLogo",
     "-NoProfile",
     "-NonInteractive",
     "-STA",
-    "-ExecutionPolicy", "Bypass",
-    "-WindowStyle", "Hidden",
-    "-File", quoteRunValue(entry.script),
-    "-BunPath", quoteRunValue(entry.bun),
-    "-CliPath", quoteRunValue(entry.cli),
-    "-CodexHome", quoteRunValue(entry.codexHome),
-    "-OpenCodexHome", quoteRunValue(entry.opencodexHome),
-    "-Mode", "Run",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-WindowStyle",
+    "Hidden",
+    "-File",
+    quoteRunValue(entry.script),
+    "-BunPath",
+    quoteRunValue(entry.bun),
+    "-CliPath",
+    quoteRunValue(entry.cli),
+    "-CodexHome",
+    quoteRunValue(entry.codexHome),
+    "-OpenCodexHome",
+    quoteRunValue(entry.opencodexHome),
+    "-Mode",
+    "Run",
   ].join(" ");
 }
 
 function readState(): WindowsTrayState | null {
   try {
-    const state = JSON.parse(readFileSync(trayStatePath(), "utf8")) as Partial<WindowsTrayState>;
+    const state = JSON.parse(
+      readFileSync(trayStatePath(), "utf8"),
+    ) as Partial<WindowsTrayState>;
     if (state.version !== TRAY_STATE_VERSION) return null;
-    for (const key of ["bun", "cli", "script", "codexHome", "opencodexHome", "runValue", "runCommand"] as const) {
-      if (typeof state[key] !== "string" || state[key].length === 0) return null;
+    for (const key of [
+      "bun",
+      "cli",
+      "script",
+      "codexHome",
+      "opencodexHome",
+      "runValue",
+      "runCommand",
+    ] as const) {
+      if (typeof state[key] !== "string" || state[key].length === 0)
+        return null;
     }
-    if (state.launcherPath !== undefined && typeof state.launcherPath !== "string") return null;
+    if (
+      state.launcherPath !== undefined &&
+      typeof state.launcherPath !== "string"
+    )
+      return null;
     const valid = state as WindowsTrayState;
-    for (const value of [valid.bun, valid.cli, valid.script, valid.codexHome, valid.opencodexHome]) safePath(value);
+    for (const value of [
+      valid.bun,
+      valid.cli,
+      valid.script,
+      valid.codexHome,
+      valid.opencodexHome,
+    ])
+      safePath(value);
     // State is advisory, not an authority for executable or deletion paths. In
     // particular, never let a forged state file redirect PowerShell -File.
     if (!windowsTrayStatePathsOwned(valid)) return null;
-    if (valid.runValue !== windowsTrayRunValue(valid.opencodexHome)) return null;
+    if (valid.runValue !== windowsTrayRunValue(valid.opencodexHome))
+      return null;
     return valid;
   } catch {
     return null;
@@ -193,33 +264,66 @@ function replaceOwnedFile(path: string, contents: string | Buffer): void {
   const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
   writeFileSync(temporary, contents, { mode: 0o600 });
   try {
-    try { chmodSync(temporary, 0o600); } catch { /* best-effort */ }
+    try {
+      chmodSync(temporary, 0o600);
+    } catch {
+      /* best-effort */
+    }
     if (process.platform === "win32") {
       const hardened = hardenSecretPath(temporary, { required: true });
-      if (!hardened.ok) throw new Error("Windows tray ACL hardening did not complete; refusing to persist executable state.");
+      if (!hardened.ok)
+        throw new Error(
+          "Windows tray ACL hardening did not complete; refusing to persist executable state.",
+        );
     }
     renameSync(temporary, path);
   } finally {
-    try { if (existsSync(temporary)) unlinkSync(temporary); } catch { /* best-effort */ }
+    try {
+      if (existsSync(temporary)) unlinkSync(temporary);
+    } catch {
+      /* best-effort */
+    }
   }
 }
 
-function writeState(entry: WindowsTrayEntry, runValue: string, runCommand: string): void {
+function writeState(
+  entry: WindowsTrayEntry,
+  runValue: string,
+  runCommand: string,
+): void {
   const path = trayStatePath();
-  replaceOwnedFile(path, JSON.stringify({ version: TRAY_STATE_VERSION, ...entry, runValue, runCommand }, null, 2) + "\n");
+  replaceOwnedFile(
+    path,
+    JSON.stringify(
+      { version: TRAY_STATE_VERSION, ...entry, runValue, runCommand },
+      null,
+      2,
+    ) + "\n",
+  );
 }
 
-export function parseWindowsTrayRunValue(output: string, runValue: string): string | null {
+export function parseWindowsTrayRunValue(
+  output: string,
+  runValue: string,
+): string | null {
   const escaped = runValue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`^\\s*${escaped}\\s+(\\S+)\\s*(.*)$`, "mi").exec(output);
-  if (!match || match[1] !== "REG_SZ" || !match[2]?.trim()) return FOREIGN_RUN_VALUE;
+  const match = new RegExp(`^\\s*${escaped}\\s+(\\S+)\\s*(.*)$`, "mi").exec(
+    output,
+  );
+  if (!match || match[1] !== "REG_SZ" || !match[2]?.trim())
+    return FOREIGN_RUN_VALUE;
   return match[2].trim();
 }
 
 export function windowsRegistryParentShowsRunKey(output: string): boolean {
   const expected = RUN_KEY.toLowerCase();
-  return output.split(/\r?\n/).some(line => line.trim().toLowerCase()
-    .replace(/^hkey_current_user\\/, "hkcu\\") === expected);
+  return output.split(/\r?\n/).some(
+    (line) =>
+      line
+        .trim()
+        .toLowerCase()
+        .replace(/^hkey_current_user\\/, "hkcu\\") === expected,
+  );
 }
 
 export type WindowsRegistryRunner = (args: string[]) => string;
@@ -246,7 +350,10 @@ function syncRegistryAbsenceIsProven(run: WindowsRegistryRunner): boolean {
   }
 }
 
-export function readWindowsTrayRunValueWithRunner(runValue: string, run: WindowsRegistryRunner): string | null {
+export function readWindowsTrayRunValueWithRunner(
+  runValue: string,
+  run: WindowsRegistryRunner,
+): string | null {
   try {
     const output = run(["query", RUN_KEY, "/v", runValue, "/reg:64"]);
     return parseWindowsTrayRunValue(output, runValue);
@@ -257,29 +364,40 @@ export function readWindowsTrayRunValueWithRunner(runValue: string, run: Windows
       // a readable CurrentVersion parent.
       if (syncRegistryAbsenceIsProven(run)) return null;
     }
-    throw new Error("Unable to verify the owned Windows tray registry value; refusing to change persistence.");
+    throw new Error(
+      "Unable to verify the owned Windows tray registry value; refusing to change persistence.",
+    );
   }
 }
 
-function readOwnedRunValue(runValue = windowsTrayRunValue(getConfigDir())): string | null {
+function readOwnedRunValue(
+  runValue = windowsTrayRunValue(getConfigDir()),
+): string | null {
   return readWindowsTrayRunValueWithRunner(runValue, runRegistry);
 }
 
 function runRegistryAsync(args: string[]): Promise<string> {
   return new Promise((resolvePromise, rejectPromise) => {
-    execFile(registryExe(), args, {
-      encoding: "utf8",
-      timeout: 2_000,
-      windowsHide: true,
-      maxBuffer: 64 * 1024,
-    }, (error, stdout) => {
-      if (error) rejectPromise(error);
-      else resolvePromise(stdout.trim());
-    });
+    execFile(
+      registryExe(),
+      args,
+      {
+        encoding: "utf8",
+        timeout: 2_000,
+        windowsHide: true,
+        maxBuffer: 64 * 1024,
+      },
+      (error, stdout) => {
+        if (error) rejectPromise(error);
+        else resolvePromise(stdout.trim());
+      },
+    );
   });
 }
 
-async function asyncRegistryAbsenceIsProven(run: WindowsRegistryAsyncRunner): Promise<boolean> {
+async function asyncRegistryAbsenceIsProven(
+  run: WindowsRegistryAsyncRunner,
+): Promise<boolean> {
   try {
     await run(["query", RUN_KEY, "/reg:64"]);
     return true;
@@ -302,30 +420,59 @@ export async function readWindowsTrayRunValueWithAsyncRunner(
     const output = await run(["query", RUN_KEY, "/v", runValue, "/reg:64"]);
     return parseWindowsTrayRunValue(output, runValue);
   } catch (error) {
-    if (registryExitCode(error) === 1 && await asyncRegistryAbsenceIsProven(run)) {
+    if (
+      registryExitCode(error) === 1 &&
+      (await asyncRegistryAbsenceIsProven(run))
+    ) {
       return null;
     }
     throw new Error("Unable to verify Windows tray registry status.");
   }
 }
 
-async function readOwnedRunValueAsync(runValue = windowsTrayRunValue(getConfigDir())): Promise<string | null> {
+async function readOwnedRunValueAsync(
+  runValue = windowsTrayRunValue(getConfigDir()),
+): Promise<string | null> {
   return readWindowsTrayRunValueWithAsyncRunner(runValue, runRegistryAsync);
 }
 
-function readHeartbeat(): { pid: number; hostPid?: number; timestamp: number } | null {
+function readHeartbeat(): {
+  pid: number;
+  hostPid?: number;
+  timestamp: number;
+} | null {
   try {
-    const heartbeat = JSON.parse(readFileSync(trayHeartbeatPath(), "utf8").replace(/^\uFEFF/, "")) as { pid?: unknown; hostPid?: unknown; timestamp?: unknown };
-    if (!Number.isSafeInteger(heartbeat.pid) || (heartbeat.pid as number) <= 0 || typeof heartbeat.timestamp !== "number") return null;
-    const hostPid = Number.isSafeInteger(heartbeat.hostPid) && (heartbeat.hostPid as number) > 0 ? heartbeat.hostPid as number : undefined;
-    return { pid: heartbeat.pid as number, hostPid, timestamp: heartbeat.timestamp };
+    const heartbeat = JSON.parse(
+      readFileSync(trayHeartbeatPath(), "utf8").replace(/^\uFEFF/, ""),
+    ) as { pid?: unknown; hostPid?: unknown; timestamp?: unknown };
+    if (
+      !Number.isSafeInteger(heartbeat.pid) ||
+      (heartbeat.pid as number) <= 0 ||
+      typeof heartbeat.timestamp !== "number"
+    )
+      return null;
+    const hostPid =
+      Number.isSafeInteger(heartbeat.hostPid) &&
+      (heartbeat.hostPid as number) > 0
+        ? (heartbeat.hostPid as number)
+        : undefined;
+    return {
+      pid: heartbeat.pid as number,
+      hostPid,
+      timestamp: heartbeat.timestamp,
+    };
   } catch {
     return null;
   }
 }
 
 function processAlive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function heartbeatProcessAlive(heartbeat = readHeartbeat()): boolean {
@@ -334,7 +481,11 @@ function heartbeatProcessAlive(heartbeat = readHeartbeat()): boolean {
 
 function heartbeatRunning(): boolean {
   const heartbeat = readHeartbeat();
-  return Boolean(heartbeat && Date.now() - heartbeat.timestamp <= 15_000 && heartbeatProcessAlive(heartbeat));
+  return Boolean(
+    heartbeat &&
+    Date.now() - heartbeat.timestamp <= 15_000 &&
+    heartbeatProcessAlive(heartbeat),
+  );
 }
 
 function waitForHeartbeat(expected: boolean, timeoutMs = 8_000): boolean {
@@ -346,7 +497,10 @@ function waitForHeartbeat(expected: boolean, timeoutMs = 8_000): boolean {
   return heartbeatRunning() === expected;
 }
 
-function waitForTrayExit(previous: ReturnType<typeof readHeartbeat>, timeoutMs = 15_000): boolean {
+function waitForTrayExit(
+  previous: ReturnType<typeof readHeartbeat>,
+  timeoutMs = 15_000,
+): boolean {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const powershellExited = !previous || !processAlive(previous.pid);
@@ -374,36 +528,60 @@ function trayStatusFrom(registered: string | null): WindowsTrayStatus {
   const state = readState();
   const heartbeat = readHeartbeat();
   const running = heartbeatProcessAlive(heartbeat);
-  const registrationOwned = state !== null
-    && registered === state.runCommand
-    && [state.bun, state.cli, state.script, ...installedTrayIconPaths()].every(path => existsSync(path));
+  const registrationOwned =
+    state !== null &&
+    registered === state.runCommand &&
+    [state.bun, state.cli, state.script, ...installedTrayIconPaths()].every(
+      (path) => existsSync(path),
+    );
   const stale = windowsTrayRegistrationIsStale({
     registered: registered !== null,
     registrationOwned,
     running,
-    heartbeatFresh: Boolean(heartbeat && Date.now() - heartbeat.timestamp <= 15_000),
+    heartbeatFresh: Boolean(
+      heartbeat && Date.now() - heartbeat.timestamp <= 15_000,
+    ),
   });
-  const installed = registered !== null && state !== null && registered === state.runCommand && !stale;
-  const summary = registered === null
-    ? running ? "unregistered tray process is still running" : "not installed"
-    : stale
-      ? "startup registration is foreign, stale, or points to missing package files"
-      : running
-        ? "installed and running"
-        : "installed, not currently running";
+  const installed =
+    registered !== null &&
+    state !== null &&
+    registered === state.runCommand &&
+    !stale;
+  const summary =
+    registered === null
+      ? running
+        ? "unregistered tray process is still running"
+        : "not installed"
+      : stale
+        ? "startup registration is foreign, stale, or points to missing package files"
+        : running
+          ? "installed and running"
+          : "installed, not currently running";
   return { supported: true, installed, running, stale, summary };
 }
 
 export function getWindowsTrayStatus(): WindowsTrayStatus {
   if (process.platform !== "win32") {
-    return { supported: false, installed: false, running: false, stale: false, summary: `unsupported on ${process.platform}` };
+    return {
+      supported: false,
+      installed: false,
+      running: false,
+      stale: false,
+      summary: `unsupported on ${process.platform}`,
+    };
   }
   return trayStatusFrom(readOwnedRunValue());
 }
 
 export async function getWindowsTrayStatusAsync(): Promise<WindowsTrayStatus> {
   if (process.platform !== "win32") {
-    return { supported: false, installed: false, running: false, stale: false, summary: `unsupported on ${process.platform}` };
+    return {
+      supported: false,
+      installed: false,
+      running: false,
+      stale: false,
+      summary: `unsupported on ${process.platform}`,
+    };
   }
   const runValue = windowsTrayRunValue(getConfigDir());
   const registered = await readOwnedRunValueAsync(runValue);
@@ -411,7 +589,10 @@ export async function getWindowsTrayStatusAsync(): Promise<WindowsTrayStatus> {
 }
 
 function assertWindows(): void {
-  if (process.platform !== "win32") throw new Error(`The opencodex tray is Windows-only (current platform: ${process.platform}).`);
+  if (process.platform !== "win32")
+    throw new Error(
+      `The opencodex tray is Windows-only (current platform: ${process.platform}).`,
+    );
 }
 
 function spawnTray(state: WindowsTrayEntry): void {
@@ -421,7 +602,9 @@ function spawnTray(state: WindowsTrayEntry): void {
     windowsHide: true,
     env: {
       ...process.env,
-      OCX_TRAY_ENTRY_B64: Buffer.from(JSON.stringify(state), "utf8").toString("base64"),
+      OCX_TRAY_ENTRY_B64: Buffer.from(JSON.stringify(state), "utf8").toString(
+        "base64",
+      ),
     },
   });
   child.unref();
@@ -430,9 +613,18 @@ function spawnTray(state: WindowsTrayEntry): void {
 function parseTrayHostEntry(): WindowsTrayEntry {
   const encoded = process.env.OCX_TRAY_ENTRY_B64;
   if (!encoded) throw new Error("Missing tray host entry.");
-  const value = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as Partial<WindowsTrayEntry>;
-  for (const key of ["bun", "cli", "script", "codexHome", "opencodexHome"] as const) {
-    if (typeof value[key] !== "string") throw new Error(`Invalid tray host field: ${key}`);
+  const value = JSON.parse(
+    Buffer.from(encoded, "base64").toString("utf8"),
+  ) as Partial<WindowsTrayEntry>;
+  for (const key of [
+    "bun",
+    "cli",
+    "script",
+    "codexHome",
+    "opencodexHome",
+  ] as const) {
+    if (typeof value[key] !== "string")
+      throw new Error(`Invalid tray host field: ${key}`);
     safePath(value[key]);
   }
   return value as WindowsTrayEntry;
@@ -443,15 +635,20 @@ export async function runWindowsTrayHost(): Promise<void> {
   assertWindows();
   const entry = parseTrayHostEntry();
   delete process.env.OCX_TRAY_ENTRY_B64;
-  const child = spawn(windowsPowerShellPath(), windowsTrayProcessArgs(entry, "Run", process.pid), {
-    stdio: "ignore",
-    windowsHide: true,
-    env: process.env,
-  });
+  const child = spawn(
+    windowsPowerShellPath(),
+    windowsTrayProcessArgs(entry, "Run", process.pid),
+    {
+      stdio: "ignore",
+      windowsHide: true,
+      env: process.env,
+    },
+  );
   await new Promise<void>((resolvePromise, rejectPromise) => {
     child.once("error", rejectPromise);
-    child.once("exit", code => {
-      if (code && code !== 0) rejectPromise(new Error(`Windows tray host exited with code ${code}.`));
+    child.once("exit", (code) => {
+      if (code && code !== 0)
+        rejectPromise(new Error(`Windows tray host exited with code ${code}.`));
       else resolvePromise();
     });
   });
@@ -461,11 +658,15 @@ function signalTrayStop(): ReturnType<typeof readHeartbeat> {
   const previous = readHeartbeat();
   // The stop event name depends only on the current home. Never execute paths
   // recovered from tray-state.json while attempting cleanup or repair.
-  execFileSync(windowsPowerShellPath(), windowsTrayProcessArgs(currentEntry(), "Stop"), {
-    stdio: "ignore",
-    windowsHide: true,
-    timeout: 15_000,
-  });
+  execFileSync(
+    windowsPowerShellPath(),
+    windowsTrayProcessArgs(currentEntry(), "Stop"),
+    {
+      stdio: "ignore",
+      windowsHide: true,
+      timeout: 15_000,
+    },
+  );
   return previous;
 }
 
@@ -473,73 +674,142 @@ export function installWindowsTray(startNow = true): WindowsTrayStatus {
   assertWindows();
   const entry = currentEntry();
   const sourceScript = sourceTrayScriptPath();
-  const iconPairs = sourceTrayIconPaths().map((source, index) => ({ source, installed: installedTrayIconPaths()[index] }));
-  for (const path of [entry.bun, entry.cli, sourceScript, ...iconPairs.map(pair => pair.source)]) {
-    if (!existsSync(path)) throw new Error(`Cannot install the tray because a required file is missing: ${path}`);
+  const iconPairs = sourceTrayIconPaths().map((source, index) => ({
+    source,
+    installed: installedTrayIconPaths()[index],
+  }));
+  for (const path of [
+    entry.bun,
+    entry.cli,
+    sourceScript,
+    ...iconPairs.map((pair) => pair.source),
+  ]) {
+    if (!existsSync(path))
+      throw new Error(
+        `Cannot install the tray because a required file is missing: ${path}`,
+      );
   }
   recordOwnedConfigPath(getConfigDir(), trayStatePath());
-  if (!existsSync(getConfigDir())) mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
+  if (!existsSync(getConfigDir()))
+    mkdirSync(getConfigDir(), { recursive: true, mode: 0o700 });
   const runCommand = buildWindowsTrayRunCommand(entry);
   const runValue = windowsTrayRunValue(entry.opencodexHome);
   const existing = readOwnedRunValue(runValue);
   const state = readState();
   if (existing && (!state || existing !== state.runCommand)) {
-    throw new Error(`Refusing to replace a foreign or unowned HKCU Run value named ${runValue}.`);
+    throw new Error(
+      `Refusing to replace a foreign or unowned HKCU Run value named ${runValue}.`,
+    );
   }
-  if (existsSync(entry.script) && (!state || resolve(state.script) !== resolve(entry.script))) {
-    throw new Error(`Refusing to overwrite an unowned tray script at ${entry.script}.`);
+  if (
+    existsSync(entry.script) &&
+    (!state || resolve(state.script) !== resolve(entry.script))
+  ) {
+    throw new Error(
+      `Refusing to overwrite an unowned tray script at ${entry.script}.`,
+    );
   }
-  if (!state && iconPairs.some(pair => existsSync(pair.installed))) {
+  if (!state && iconPairs.some((pair) => existsSync(pair.installed))) {
     throw new Error("Refusing to overwrite unowned Windows tray icon assets.");
   }
   const wasRunning = heartbeatProcessAlive();
   if (wasRunning && !state) {
-    throw new Error("Refusing to replace an unowned running tray process. Exit it before installing.");
+    throw new Error(
+      "Refusing to replace an unowned running tray process. Exit it before installing.",
+    );
   }
   if (wasRunning && state) {
     const previous = signalTrayStop();
-    if (!waitForTrayExit(previous)) throw new Error("The old tray did not exit; refusing to replace its persistent script.");
+    if (!waitForTrayExit(previous))
+      throw new Error(
+        "The old tray did not exit; refusing to replace its persistent script.",
+      );
   }
 
-  const previousStateBytes = existsSync(trayStatePath()) ? readFileSync(trayStatePath()) : null;
-  const previousScriptBytes = existsSync(entry.script) ? readFileSync(entry.script) : null;
-  const previousIconBytes = new Map(iconPairs.map(pair => [
-    pair.installed,
-    existsSync(pair.installed) ? readFileSync(pair.installed) : null,
-  ]));
+  const previousStateBytes = existsSync(trayStatePath())
+    ? readFileSync(trayStatePath())
+    : null;
+  const previousScriptBytes = existsSync(entry.script)
+    ? readFileSync(entry.script)
+    : null;
+  const previousIconBytes = new Map(
+    iconPairs.map((pair) => [
+      pair.installed,
+      existsSync(pair.installed) ? readFileSync(pair.installed) : null,
+    ]),
+  );
   const restorePreviousInstall = () => {
     try {
-      if (previousScriptBytes) replaceOwnedFile(entry.script, previousScriptBytes);
+      if (previousScriptBytes)
+        replaceOwnedFile(entry.script, previousScriptBytes);
       else if (existsSync(entry.script)) unlinkSync(entry.script);
-    } catch { /* rollback best-effort */ }
+    } catch {
+      /* rollback best-effort */
+    }
     for (const [path, contents] of previousIconBytes) {
       try {
         if (contents) replaceOwnedFile(path, contents);
         else if (existsSync(path)) unlinkSync(path);
-      } catch { /* rollback best-effort */ }
+      } catch {
+        /* rollback best-effort */
+      }
     }
     try {
-      if (previousStateBytes) replaceOwnedFile(trayStatePath(), previousStateBytes);
+      if (previousStateBytes)
+        replaceOwnedFile(trayStatePath(), previousStateBytes);
       else if (existsSync(trayStatePath())) unlinkSync(trayStatePath());
-    } catch { /* rollback best-effort */ }
+    } catch {
+      /* rollback best-effort */
+    }
     try {
-      if (existing !== null) runRegistry(["add", RUN_KEY, "/v", runValue, "/t", "REG_SZ", "/d", existing, "/f", "/reg:64"]);
+      if (existing !== null)
+        runRegistry([
+          "add",
+          RUN_KEY,
+          "/v",
+          runValue,
+          "/t",
+          "REG_SZ",
+          "/d",
+          existing,
+          "/f",
+          "/reg:64",
+        ]);
       else runRegistry(["delete", RUN_KEY, "/v", runValue, "/f", "/reg:64"]);
-    } catch { /* rollback best-effort */ }
+    } catch {
+      /* rollback best-effort */
+    }
     if (wasRunning && state && !heartbeatRunning()) {
       try {
         spawnTray(currentEntry());
         waitForHeartbeat(true);
-      } catch { /* retain the primary installation failure */ }
+      } catch {
+        /* retain the primary installation failure */
+      }
     }
   };
 
   try {
     const hardenedDir = hardenSecretDir(getConfigDir(), { required: true });
-    if (!hardenedDir.ok) throw new Error("Windows tray directory ACL hardening did not complete; refusing to install persistence.");
+    if (!hardenedDir.ok)
+      throw new Error(
+        "Windows tray directory ACL hardening did not complete; refusing to install persistence.",
+      );
     replaceOwnedFile(entry.script, readFileSync(sourceScript));
-    for (const pair of iconPairs) replaceOwnedFile(pair.installed, readFileSync(pair.source));
-    runRegistry(["add", RUN_KEY, "/v", runValue, "/t", "REG_SZ", "/d", runCommand, "/f", "/reg:64"]);
+    for (const pair of iconPairs)
+      replaceOwnedFile(pair.installed, readFileSync(pair.source));
+    runRegistry([
+      "add",
+      RUN_KEY,
+      "/v",
+      runValue,
+      "/t",
+      "REG_SZ",
+      "/d",
+      runCommand,
+      "/f",
+      "/reg:64",
+    ]);
     writeState(entry, runValue, runCommand);
   } catch (error) {
     restorePreviousInstall();
@@ -548,10 +818,16 @@ export function installWindowsTray(startNow = true): WindowsTrayStatus {
   if (startNow && !heartbeatRunning()) spawnTray(entry);
   if (startNow && !waitForHeartbeat(true)) {
     restorePreviousInstall();
-    throw new Error("The tray startup registration was installed, but the tray process did not become healthy.");
+    throw new Error(
+      "The tray startup registration was installed, but the tray process did not become healthy.",
+    );
   }
   if (state?.launcherPath && existsSync(state.launcherPath)) {
-    try { unlinkSync(state.launcherPath); } catch { /* old owned VBS is inert after a committed Run replacement */ }
+    try {
+      unlinkSync(state.launcherPath);
+    } catch {
+      /* old owned VBS is inert after a committed Run replacement */
+    }
   }
   return getWindowsTrayStatus();
 }
@@ -559,11 +835,13 @@ export function installWindowsTray(startNow = true): WindowsTrayStatus {
 export function startWindowsTray(): WindowsTrayStatus {
   assertWindows();
   const state = readState();
-  if (!state || readOwnedRunValue(state.runValue) !== state.runCommand) throw new Error("The tray is not installed. Install it first.");
+  if (!state || readOwnedRunValue(state.runValue) !== state.runCommand)
+    throw new Error("The tray is not installed. Install it first.");
   // Persisted state proves registration ownership but never selects an
   // executable. Resolve every launch path from the running installation.
   if (!heartbeatRunning()) spawnTray(currentEntry());
-  if (!waitForHeartbeat(true)) throw new Error("The tray process did not become healthy after launch.");
+  if (!waitForHeartbeat(true))
+    throw new Error("The tray process did not become healthy after launch.");
   return getWindowsTrayStatus();
 }
 
@@ -573,34 +851,66 @@ export function stopWindowsTray(): WindowsTrayStatus {
   if (previous) {
     previous = signalTrayStop();
   }
-  if (!waitForTrayExit(previous)) throw new Error("The tray did not exit after the stop signal. Its login registration was preserved.");
+  if (!waitForTrayExit(previous))
+    throw new Error(
+      "The tray did not exit after the stop signal. Its login registration was preserved.",
+    );
   return getWindowsTrayStatus();
 }
 
 export function uninstallWindowsTray(): WindowsTrayStatus {
   assertWindows();
   const state = readState();
-  const existing = state ? readOwnedRunValue(state.runValue) : readOwnedRunValue();
+  const existing = state
+    ? readOwnedRunValue(state.runValue)
+    : readOwnedRunValue();
   if (existing && (!state || existing !== state.runCommand)) {
-    throw new Error(`Refusing to remove a foreign or unowned HKCU Run value named ${state?.runValue ?? windowsTrayRunValue(getConfigDir())}.`);
+    throw new Error(
+      `Refusing to remove a foreign or unowned HKCU Run value named ${state?.runValue ?? windowsTrayRunValue(getConfigDir())}.`,
+    );
   }
   let previous = readHeartbeat();
   if (previous) {
     previous = signalTrayStop();
   }
-  if (!waitForTrayExit(previous)) throw new Error("The tray did not exit; refusing to remove its owned registration or state.");
-  if (existing) runRegistry(["delete", RUN_KEY, "/v", state?.runValue ?? windowsTrayRunValue(getConfigDir()), "/f", "/reg:64"]);
-  const ownedPaths = [trayStatePath(), trayHeartbeatPath(), ...(state?.launcherPath ? [state.launcherPath] : [])];
-  if (state?.script && resolve(state.script) === resolve(installedTrayScriptPath())) ownedPaths.push(state.script);
+  if (!waitForTrayExit(previous))
+    throw new Error(
+      "The tray did not exit; refusing to remove its owned registration or state.",
+    );
+  if (existing)
+    runRegistry([
+      "delete",
+      RUN_KEY,
+      "/v",
+      state?.runValue ?? windowsTrayRunValue(getConfigDir()),
+      "/f",
+      "/reg:64",
+    ]);
+  const ownedPaths = [
+    trayStatePath(),
+    trayHeartbeatPath(),
+    ...(state?.launcherPath ? [state.launcherPath] : []),
+  ];
+  if (
+    state?.script &&
+    resolve(state.script) === resolve(installedTrayScriptPath())
+  )
+    ownedPaths.push(state.script);
   if (state) ownedPaths.push(...installedTrayIconPaths());
   for (const path of ownedPaths) {
-    try { if (existsSync(path)) unlinkSync(path); } catch { /* best-effort */ }
+    try {
+      if (existsSync(path)) unlinkSync(path);
+    } catch {
+      /* best-effort */
+    }
   }
   return getWindowsTrayStatus();
 }
 
 /** Update hook: refresh trusted paths and relaunch only when the tray was already installed. */
-export function repairWindowsTrayIfInstalled(startNow = true): WindowsTrayStatus | null {
+export function repairWindowsTrayIfInstalled(
+  startNow = true,
+): WindowsTrayStatus | null {
   if (process.platform !== "win32" || !readState()) return null;
   return installWindowsTray(startNow);
 }
@@ -608,23 +918,47 @@ export function repairWindowsTrayIfInstalled(startNow = true): WindowsTrayStatus
 export async function windowsTrayCommand(args: string[]): Promise<void> {
   const wantsJson = args.includes("--json");
   const startNow = !args.includes("--no-start");
-  const values = args.filter(value => value !== "--json" && value !== "--no-start");
+  const values = args.filter(
+    (value) => value !== "--json" && value !== "--no-start",
+  );
   const sub = values[0] ?? "status";
-  if (args.includes("--no-start") && sub !== "install" || values.length > 1 || !["install", "start", "stop", "status", "uninstall", "remove"].includes(sub)) {
-    console.error("Usage: ocx tray <install|start|stop|status|uninstall|remove> [--json] [--no-start]");
+  if (
+    (args.includes("--no-start") && sub !== "install") ||
+    values.length > 1 ||
+    !["install", "start", "stop", "status", "uninstall", "remove"].includes(sub)
+  ) {
+    process.stderr.write(
+      "Usage: ocx tray <install|start|stop|status|uninstall|remove> [--json] [--no-start]\n",
+    );
     process.exitCode = 1;
     return;
   }
   try {
-    const status = sub === "install" ? installWindowsTray(startNow)
-      : sub === "start" ? startWindowsTray()
-        : sub === "stop" ? stopWindowsTray()
-          : sub === "uninstall" || sub === "remove" ? uninstallWindowsTray()
-            : getWindowsTrayStatus();
-    console.log(wantsJson ? JSON.stringify(status) : `Windows tray: ${status.summary}`);
+    const status =
+      sub === "install"
+        ? installWindowsTray(startNow)
+        : sub === "start"
+          ? startWindowsTray()
+          : sub === "stop"
+            ? stopWindowsTray()
+            : sub === "uninstall" || sub === "remove"
+              ? uninstallWindowsTray()
+              : getWindowsTrayStatus();
+    process.stdout.write(
+      `${wantsJson ? JSON.stringify(status) : `Windows tray: ${status.summary}`}\n`,
+    );
   } catch (error) {
-    if (wantsJson) console.log(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }));
-    else console.error(`Windows tray error: ${error instanceof Error ? error.message : String(error)}`);
+    if (wantsJson)
+      process.stdout.write(
+        `${JSON.stringify({
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        })}\n`,
+      );
+    else
+      process.stderr.write(
+        `Windows tray error: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
     process.exitCode = 1;
   }
 }

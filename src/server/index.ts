@@ -74,7 +74,6 @@ export {
   formatCodexProviderForLog,
   resolveCodexAccountForThread,
 } from "../codex/routing";
-import { formatCodexProviderForLog } from "../codex/routing";
 import {
   registerCodexWebSocket,
   unregisterCodexWebSocket,
@@ -85,12 +84,9 @@ export { resolveGuiFilePath, rootFallbackPayload } from "./gui-static";
 export { resolveAdapter } from "./adapter-resolve";
 import { formatErrorResponse, type ResponsesTerminalStatus } from "../bridge";
 import {
-  drainAndShutdown,
-  getActiveTurnCount,
   isDraining,
   registerTurn,
   setServerRef,
-  trackStreamLifetime,
   unregisterTurn,
 } from "./lifecycle";
 export {
@@ -128,13 +124,7 @@ export {
   type RequestLogContext,
   type RequestLogEntry,
 } from "./request-log";
-import {
-  consumeForInspection,
-  relaySseWithHeartbeat,
-  relayWithAbort,
-  responseWithDeferredRequestLog,
-  sanitizePassthroughHeaders,
-} from "./relay";
+import { responseWithDeferredRequestLog } from "./relay";
 export {
   consumeForInspection,
   relaySseWithFailedTail,
@@ -151,13 +141,10 @@ import {
   effectiveBindHostname,
   isAllowedRequestOrigin,
   isAllowedManagementOrigin,
-  isApiAuthRequired,
-  isLoopbackHostname,
   jsonResponse,
   requireApiAuth,
   requireDataPlaneAdmissionAuth,
   requireResponsesApiAuth,
-  safeConfigDTO,
   setCorsOrigin,
   withCors,
   withManagementCors,
@@ -219,6 +206,7 @@ import {
   oidcDashboardChallengeResponse,
   oidcShouldChallengeDashboard,
 } from "./oidc-auth";
+import { oidcGroupPolicyConfigured } from "./management-rbac";
 import { runtimeMetrics } from "../observability/metrics";
 import { ensureUsageLogMetricsObserver } from "../observability/usage-log-metrics";
 import { ensureBudgetUsageObserver, getBudgetTracker } from "../usage/budgets";
@@ -770,7 +758,9 @@ export function startServer(port?: number) {
         );
         if (apiAuthError)
           return withManagementCors(
-            metricsGate.authFailed(apiAuthError) ?? apiAuthError,
+            apiAuthError.status === 403
+              ? apiAuthError
+              : (metricsGate.authFailed(apiAuthError) ?? apiAuthError),
             req,
             config,
           );
@@ -841,7 +831,9 @@ export function startServer(port?: number) {
         );
         if (apiAuthError)
           return wrapManagement(
-            mgmtGate.authFailed(apiAuthError) ?? apiAuthError,
+            apiAuthError.status === 403
+              ? apiAuthError
+              : (mgmtGate.authFailed(apiAuthError) ?? apiAuthError),
           );
         // Origin precedence: handleManagementAPI enforces the same guard, but only after this
         // block would have charged the limiter. Reject cross-origin here (same payload shape as
@@ -868,6 +860,7 @@ export function startServer(port?: number) {
             managementAuthAvailable: managementAuth.available,
             provenanceAuthenticated: true,
             oidcIdentity: authContext.oidcIdentity,
+            principal: authContext.principal,
           },
         );
         if (mgmtResponse) return wrapManagement(mgmtResponse);
@@ -2114,6 +2107,11 @@ export function startServer(port?: number) {
   console.log(`   GET  /             → GUI dashboard`);
   if (oidcConfigured()) {
     console.log(`   GET  /oauth/login  → Authentik OIDC authorize`);
+    if (!oidcGroupPolicyConfigured()) {
+      process.stderr.write(
+        "WARNING: OIDC is configured without a group or role policy (set OIDC_OWNER_GROUPS, OIDC_OPERATOR_GROUPS, OIDC_VIEWER_GROUPS, or OIDC_REQUIRED_GROUPS). OIDC logins and management requests will fail closed until at least one allowed group is configured.\n",
+      );
+    }
   }
 
   // Prime pool-account quota in the background so the rotation engine has real

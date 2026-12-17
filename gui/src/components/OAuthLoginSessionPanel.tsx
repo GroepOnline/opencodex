@@ -9,6 +9,7 @@ export interface OAuthLoginSessionPanelProps {
   url?: string;
   instructions?: string;
   deviceCode?: string;
+  flowId?: string;
   manualCode: string;
   manualCodeBusy?: boolean;
   manualCodeFeedback?: ManualCodeFeedback | null;
@@ -27,6 +28,7 @@ export function OAuthLoginSessionPanel({
   url = "",
   instructions = "",
   deviceCode = "",
+  flowId,
   manualCode,
   manualCodeBusy = false,
   manualCodeFeedback = null,
@@ -48,6 +50,7 @@ export function OAuthLoginSessionPanel({
         : t("prov.copyCode");
 
   const hasFooter = Boolean(footerLeading || onCancel || footerTrailing);
+  const isFlowMissing = flowId !== undefined && !flowId.trim();
 
   return (
     <div className="oauth-session-panel">
@@ -99,7 +102,9 @@ export function OAuthLoginSessionPanel({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  onSubmitManualCode();
+                  if (!manualCodeBusy && manualCode.trim() && !isFlowMissing) {
+                    onSubmitManualCode();
+                  }
                 }
               }}
               placeholder={t("prov.pasteRedirect")}
@@ -110,7 +115,7 @@ export function OAuthLoginSessionPanel({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              disabled={manualCodeBusy || !manualCode.trim()}
+              disabled={manualCodeBusy || !manualCode.trim() || isFlowMissing}
               onClick={onSubmitManualCode}
             >
               {manualCodeBusy
@@ -121,6 +126,7 @@ export function OAuthLoginSessionPanel({
           {manualCodeFeedback?.msg && (
             <div
               role={manualCodeFeedback.ok ? "status" : "alert"}
+              aria-live={manualCodeFeedback.ok ? "polite" : "assertive"}
               className={`oauth-session-manual-feedback ${
                 manualCodeFeedback.ok
                   ? "oauth-session-manual-feedback--ok"

@@ -1171,7 +1171,7 @@ switch (command) {
   case "init":
   case "setup": {
     const { runInit } = await import("./init");
-    await runInit();
+    await runInit(args.slice(1));
     break;
   }
   case "start":
@@ -1599,6 +1599,7 @@ switch (command) {
       );
     }
     process.exit(live ? 0 : 1);
+    break;
   }
   case "provider": {
     const { handleProviderCommand } = await import("./provider");
@@ -1717,14 +1718,17 @@ switch (command) {
       break;
     }
     process.exit(await cmdClaude(args.slice(1)));
+    break;
   }
   case "opencode": {
     const { cmdOpencode } = await import("./opencode");
     process.exit(await cmdOpencode(args.slice(1)));
+    break;
   }
   case "droid": {
     const { cmdDroid } = await import("./droid");
     process.exit(await cmdDroid(args.slice(1)));
+    break;
   }
   case "preflight": {
     const { handlePreflightCommand } = await import("./preflight");

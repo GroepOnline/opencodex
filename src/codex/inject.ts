@@ -24,7 +24,6 @@ import {
   providerTableStart,
   providerTableString,
   rootTomlString,
-  tomlStringPattern,
 } from "./injected-marker";
 import {
   CODEX_CONFIG_PATH,

@@ -2,31 +2,49 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act, useEffect, useState } from "react";
 import type { Root } from "react-dom/client";
-import { useClientResource, useKeyedClientResource } from "../src/client-resource";
+import {
+  useClientResource,
+  useKeyedClientResource,
+} from "../src/client-resource";
 
-const globals = ["document", "window", "navigator", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map((key) => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
-async function waitFor(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 1000,
+): Promise<void> {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
@@ -44,13 +62,7 @@ test("after the latest subscriber unmounts, polling continues with the surviving
   const calls: string[] = [];
   const KEY = `poll-survivors-${Date.now()}`;
 
-  function Subscriber({
-    label,
-    pollMs,
-  }: {
-    label: string;
-    pollMs: number;
-  }) {
+  function Subscriber({ label, pollMs }: { label: string; pollMs: number }) {
     useClientResource(
       KEY,
       async () => {
@@ -65,7 +77,8 @@ test("after the latest subscriber unmounts, polling continues with the surviving
   function Harness() {
     const [showLatest, setShowLatest] = useState(true);
     useEffect(() => {
-      (window as unknown as { __dropLatest?: () => void }).__dropLatest = () => setShowLatest(false);
+      (window as unknown as { __dropLatest?: () => void }).__dropLatest = () =>
+        setShowLatest(false);
     }, []);
     return (
       <>
@@ -208,7 +221,12 @@ test("when the in-flight owner unmounts with no cache, a remaining subscriber re
     useEffect(() => {
       api.read = () => ({ data: resource.data, loading: resource.loading });
     }, [resource.data, resource.loading]);
-    return <span data-a={resource.data ?? ""} data-loading={String(resource.loading)} />;
+    return (
+      <span
+        data-a={resource.data ?? ""}
+        data-loading={String(resource.loading)}
+      />
+    );
   }
 
   function SubscriberB() {
@@ -250,7 +268,9 @@ test("when the in-flight owner unmounts with no cache, a remaining subscriber re
     api.dropB();
   });
 
-  await waitFor(() => api.read().data === "from-A" && api.read().loading === false);
+  await waitFor(
+    () => api.read().data === "from-A" && api.read().loading === false,
+  );
 
   expect(api.read()).toEqual({ data: "from-A", loading: false });
 
@@ -267,7 +287,7 @@ test("keyed deps changes force loading while retaining previous data until refet
 
   const KEY = `keyed-deps-${Date.now()}`;
   let resolveNext!: (value: string) => void;
-  let nextValue = new Promise<string>((resolve) => {
+  const nextValue = new Promise<string>((resolve) => {
     resolveNext = resolve;
   });
 
@@ -278,14 +298,10 @@ test("keyed deps changes force loading while retaining previous data until refet
   function Page() {
     const [filter, setFilterState] = useState("one");
     setFilter = setFilterState;
-    const resource = useKeyedClientResource(
-      KEY,
-      [filter],
-      async () => {
-        if (filter === "one") return "data-one";
-        return nextValue;
-      },
-    );
+    const resource = useKeyedClientResource(KEY, [filter], async () => {
+      if (filter === "one") return "data-one";
+      return nextValue;
+    });
     useEffect(() => {
       snap = { data: resource.data, loading: resource.loading };
     }, [resource.data, resource.loading]);

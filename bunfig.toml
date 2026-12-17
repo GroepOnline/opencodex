@@ -9,3 +9,12 @@
 [test]
 root = "tests"
 preload = ["./tests/preload-opencodex-home.ts"]
+coverageDir = "coverage"
+coverageSkipTestFiles = true
+
+# Aggregate ratcheted coverage floor enforced by scripts/test.ts when OCX_TEST_COVERAGE=1.
+# (Bun's built-in coverageThreshold is evaluated per-file and fails on type/barrel modules.)
+# Measured baseline: 87.26% lines, 88.94% functions.
+[test.coverageRatchet]
+lines = 85
+functions = 85

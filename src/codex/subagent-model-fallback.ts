@@ -28,7 +28,10 @@ import { isCanonicalOpenAiForwardProvider } from "../providers/openai-tiers";
 import { routeModel, type RouteResult } from "../router";
 export const DEFAULT_SUBAGENT_MODEL_FALLBACK_POLL_MS = 60_000;
 
-type SubagentQuotaPrimeFn = (config: OcxConfig, reason: string) => Promise<void>;
+type SubagentQuotaPrimeFn = (
+  config: OcxConfig,
+  reason: string,
+) => Promise<void>;
 let subagentQuotaPrimeForTests: SubagentQuotaPrimeFn | null = null;
 let quotaPrimeInFlight: Promise<void> | null = null;
 
@@ -39,9 +42,14 @@ type ModelHealth = {
 
 const modelHealth = new Map<string, ModelHealth>();
 const quotaPrimedAt = new Map<string, number>();
-const knownProviderIdSet = new Set(PROVIDER_REGISTRY.map(entry => entry.id.toLowerCase()));
+const knownProviderIdSet = new Set(
+  PROVIDER_REGISTRY.map((entry) => entry.id.toLowerCase()),
+);
 
-function tryRouteFallbackModel(config: OcxConfig, model: string): RouteResult | null {
+function tryRouteFallbackModel(
+  config: OcxConfig,
+  model: string,
+): RouteResult | null {
   try {
     return routeModel(config, model);
   } catch {
@@ -53,7 +61,11 @@ function isPoolCodexRoute(route: RouteResult): boolean {
   return route.codexAccountMode === "pool";
 }
 
-function healthKey(model: string, accountId: string | null, poolScoped: boolean): string {
+function healthKey(
+  model: string,
+  accountId: string | null,
+  poolScoped: boolean,
+): string {
   const scopedAccountId = poolScoped ? accountId : null;
   return `${scopedAccountId ?? "none"}::${model.toLowerCase()}`;
 }
@@ -62,23 +74,35 @@ function isDisabledFallbackModel(model: string, config: OcxConfig): boolean {
   const disabled = config.disabledModels ?? [];
   if (disabled.length === 0) return false;
   if (!model.includes("/")) {
-    return disabled.some(stored => stored === model || slugEquals(stored, "openai", model));
+    return disabled.some(
+      (stored) => stored === model || slugEquals(stored, "openai", model),
+    );
   }
   const slash = model.indexOf("/");
   const provider = model.slice(0, slash);
   const modelId = model.slice(slash + 1);
-  return disabled.some(stored => stored === model || slugEquals(stored, provider, modelId));
+  return disabled.some(
+    (stored) => stored === model || slugEquals(stored, provider, modelId),
+  );
 }
 
 function pollIntervalMs(config: OcxConfig): number {
   const configured = config.subagentModelFallbackPollMs;
-  if (typeof configured !== "number" || !Number.isFinite(configured) || configured < 1_000) {
+  if (
+    typeof configured !== "number" ||
+    !Number.isFinite(configured) ||
+    configured < 1_000
+  ) {
     return DEFAULT_SUBAGENT_MODEL_FALLBACK_POLL_MS;
   }
   return configured;
 }
 
-function normalizedChain(primary: string, config: OcxConfig, extra: readonly string[] = []): string[] {
+function normalizedChain(
+  primary: string,
+  config: OcxConfig,
+  extra: readonly string[] = [],
+): string[] {
   const chain: string[] = [];
   const seen = new Set<string>();
   const push = (model: string | undefined) => {
@@ -145,14 +169,17 @@ export function isNativeModelQuotaExhausted(
   model: string,
   config: OcxConfig,
   accountId?: string | null,
-  now = Date.now(),
+  _now = Date.now(),
 ): boolean {
   const route = tryRouteFallbackModel(config, model);
   if (!route || !isPoolCodexRoute(route)) return false;
   const resolvedAccountId = resolvePoolFallbackAccountId(config, accountId);
   if (!resolvedAccountId) return false;
   const quota = getAccountQuota(resolvedAccountId);
-  const usage = computeCodexUsageScore(quota, getPoolAccountPlan(config, resolvedAccountId));
+  const usage = computeCodexUsageScore(
+    quota,
+    getPoolAccountPlan(config, resolvedAccountId),
+  );
   if (usage >= CODEX_UNKNOWN_USAGE_SCORE) return false;
   return usage >= quotaThreshold(config);
 }
@@ -166,7 +193,11 @@ export function isModelHealthBlocked(
   const route = tryRouteFallbackModel(config, model);
   const poolScoped = !!route && isPoolCodexRoute(route);
   const health = modelHealth.get(
-    healthKey(model, resolvePoolFallbackAccountId(config, accountId), poolScoped),
+    healthKey(
+      model,
+      resolvePoolFallbackAccountId(config, accountId),
+      poolScoped,
+    ),
   );
   return !!health && health.unavailableUntil > now;
 }
@@ -191,8 +222,8 @@ export function isSubagentModelUnavailable(
   if (isCodexAccountPaused(config, resolvedAccountId)) return true;
   if (!isCodexAccountUsable(config, resolvedAccountId)) return true;
   if (
-    isCodexAccountInCooldown(resolvedAccountId, now)
-    && !canAcquireCodexQuotaProbeLease(resolvedAccountId, now)
+    isCodexAccountInCooldown(resolvedAccountId, now) &&
+    !canAcquireCodexQuotaProbeLease(resolvedAccountId, now)
   ) {
     return true;
   }
@@ -221,7 +252,11 @@ export function selectAvailableSubagentModel(
       skipped.push(candidate);
       continue;
     }
-    return { model: candidate, rewritten: !slugsEquivalent(candidate, primary), skipped };
+    return {
+      model: candidate,
+      rewritten: !slugsEquivalent(candidate, primary),
+      skipped,
+    };
   }
   return { model: primary, rewritten: false, skipped };
 }
@@ -239,7 +274,11 @@ export function noteSubagentModelFailure(
   const route = tryRouteFallbackModel(config, model);
   const poolScoped = !!route && isPoolCodexRoute(route);
   modelHealth.set(
-    healthKey(model, resolvePoolFallbackAccountId(config, accountId), poolScoped),
+    healthKey(
+      model,
+      resolvePoolFallbackAccountId(config, accountId),
+      poolScoped,
+    ),
     {
       unavailableUntil: now + interval,
       reason: "quota_exhausted",
@@ -255,7 +294,9 @@ export function resetSubagentModelFallbackStateForTests(): void {
 }
 
 /** Test-only: inject the quota prime implementation used by {@link maybePrimeSubagentQuota}. */
-export function setSubagentQuotaPrimeForTests(fn: SubagentQuotaPrimeFn | null): void {
+export function setSubagentQuotaPrimeForTests(
+  fn: SubagentQuotaPrimeFn | null,
+): void {
   subagentQuotaPrimeForTests = fn;
 }
 
@@ -281,9 +322,11 @@ const TOML_MODEL = /^(model)\s*=\s*("(?:\\.|[^"\\])*")\s*$/;
 
 function parseTomlQuotedString(raw: string): string {
   const trimmed = raw.trim();
-  if ((trimmed.startsWith("\"") && trimmed.endsWith("\""))
-    || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-    return trimmed.slice(1, -1).replace(/\\"/g, "\"");
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).replace(/\\"/g, '"');
   }
   return trimmed;
 }
@@ -303,7 +346,10 @@ function readAgentModel(filePath: string): string | null {
   return null;
 }
 
-export function readCodexAgentModel(role: string, codexHome = CODEX_HOME): string | null {
+export function readCodexAgentModel(
+  role: string,
+  codexHome = CODEX_HOME,
+): string | null {
   const file = join(codexHome, "agents", `${role}.toml`);
   if (!existsSync(file)) return null;
   return readAgentModel(file);
@@ -326,7 +372,8 @@ export function resolveAgentModelFallbackForPrimary(
   for (const role of listCodexAgentRoles(codexHome)) {
     const model = readCodexAgentModel(role, codexHome);
     if (!model || !slugsEquivalent(model, primary)) continue;
-    for (const fallback of readCodexAgentModelFallback(role, codexHome)) push(fallback);
+    for (const fallback of readCodexAgentModelFallback(role, codexHome))
+      push(fallback);
   }
   return merged;
 }
@@ -337,7 +384,10 @@ export function resolveAgentModelFallbackForPrimary(
  * after a successful refresh so failures remain retryable. Errors are swallowed so
  * spawn routing can continue.
  */
-export function maybePrimeSubagentQuota(config: OcxConfig, now = Date.now()): Promise<void> {
+export function maybePrimeSubagentQuota(
+  config: OcxConfig,
+  now = Date.now(),
+): Promise<void> {
   if (quotaPrimeInFlight) return quotaPrimeInFlight;
   if (!shouldPrimeSubagentQuota(config, now)) return Promise.resolve();
 
@@ -369,7 +419,14 @@ export function recordSubagentQuotaFailureForThreadSpawn(
   now = Date.now(),
 ): void {
   if (!isThreadSpawnRequest(headers)) return;
-  noteSubagentModelFailure(model, String(message), config, accountId, now, pollIntervalMs(config));
+  noteSubagentModelFailure(
+    model,
+    String(message),
+    config,
+    accountId,
+    now,
+    pollIntervalMs(config),
+  );
 }
 
 export function applySubagentModelFallback(
@@ -381,7 +438,10 @@ export function applySubagentModelFallback(
   nativeFallbackOnly = false,
 ): { from?: string; to?: string; skipped?: string[] } | null {
   if (!isThreadSpawnRequest(headers)) return null;
-  const roleFallback = resolveAgentModelFallbackForPrimary(parsed.modelId, getCodexHome());
+  const roleFallback = resolveAgentModelFallbackForPrimary(
+    parsed.modelId,
+    getCodexHome(),
+  );
   const globalFallback = config.subagentModelFallback ?? [];
   if (globalFallback.length === 0 && roleFallback.length === 0) return null;
   const selection = selectAvailableSubagentModel(
@@ -392,9 +452,10 @@ export function applySubagentModelFallback(
     now,
     nativeFallbackOnly,
   );
-  if (!selection.rewritten) return selection.skipped.length > 0
-    ? { from: parsed.modelId, to: parsed.modelId, skipped: selection.skipped }
-    : null;
+  if (!selection.rewritten)
+    return selection.skipped.length > 0
+      ? { from: parsed.modelId, to: parsed.modelId, skipped: selection.skipped }
+      : null;
   const from = parsed.modelId;
   rewriteParsedModel(parsed, selection.model);
   return { from, to: selection.model, skipped: selection.skipped };
@@ -403,7 +464,7 @@ export function applySubagentModelFallback(
 export function subagentFallbackGuidanceText(config: OcxConfig): string {
   const chain = config.subagentModelFallback ?? [];
   if (chain.length === 0) return "";
-  const quoted = chain.map(model => `"${model}"`).join(", ");
+  const quoted = chain.map((model) => `"${model}"`).join(", ");
   return ` Subagent model fallback chain (priority order): ${quoted}. When the primary model is quota-exhausted, opencodex rewrites thread_spawn requests to the next available model automatically.`;
 }
 
@@ -411,7 +472,7 @@ const TOML_STRING_ARRAY = /^(model_fallback)\s*=\s*\[(.*)\]\s*$/s;
 
 function parseTomlStringArray(raw: string): string[] {
   const matches = [...raw.matchAll(/"((?:\\.|[^"\\])*)"/g)];
-  return matches.map(match => match[1]!.replace(/\\"/g, "\""));
+  return matches.map((match) => match[1]!.replace(/\\"/g, '"'));
 }
 
 function parseTomlModelFallback(content: string): string[] | null {
@@ -436,7 +497,10 @@ export function readAgentModelFallback(filePath: string): string[] | null {
   return null;
 }
 
-export function readCodexAgentModelFallback(role: string, codexHome = CODEX_HOME): string[] {
+export function readCodexAgentModelFallback(
+  role: string,
+  codexHome = CODEX_HOME,
+): string[] {
   const file = join(codexHome, "agents", `${role}.toml`);
   if (!existsSync(file)) return [];
   return readAgentModelFallback(file) ?? [];
@@ -446,12 +510,15 @@ export function listCodexAgentRoles(codexHome = CODEX_HOME): string[] {
   const dir = join(codexHome, "agents");
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .filter(name => name.endsWith(".toml"))
-    .map(name => name.slice(0, -".toml".length));
+    .filter((name) => name.endsWith(".toml"))
+    .map((name) => name.slice(0, -".toml".length));
 }
 
 /** True when a new quota prime should start (no success within the poll interval). */
-export function shouldPrimeSubagentQuota(config: OcxConfig, now = Date.now()): boolean {
+export function shouldPrimeSubagentQuota(
+  config: OcxConfig,
+  now = Date.now(),
+): boolean {
   const last = quotaPrimedAt.get("global") ?? 0;
   return now - last >= pollIntervalMs(config);
 }

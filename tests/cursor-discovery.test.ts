@@ -49,13 +49,27 @@ describe("Cursor discovery metadata", () => {
     for (const id of CURSOR_ROUTER_MODEL_IDS) {
       expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)[id]).toBe(200_000);
     }
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["composer-2.5-fast"]).toBe(200_000);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.4"]).toBe(1_000_000);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-sol"]).toBe(372_000);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-terra"]).toBe(372_000);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-luna"]).toBe(372_000);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gemini-3.5-flash"]).toBe(1_048_576);
-    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["glm-5.2"]).toBe(1_000_000);
+    expect(
+      cursorModelContextWindows(CURSOR_STATIC_MODELS)["composer-2.5-fast"],
+    ).toBe(200_000);
+    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.4"]).toBe(
+      1_000_000,
+    );
+    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-sol"]).toBe(
+      372_000,
+    );
+    expect(
+      cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-terra"],
+    ).toBe(372_000);
+    expect(
+      cursorModelContextWindows(CURSOR_STATIC_MODELS)["gpt-5.6-luna"],
+    ).toBe(372_000);
+    expect(
+      cursorModelContextWindows(CURSOR_STATIC_MODELS)["gemini-3.5-flash"],
+    ).toBe(1_048_576);
+    expect(cursorModelContextWindows(CURSOR_STATIC_MODELS)["glm-5.2"]).toBe(
+      1_000_000,
+    );
   });
 
   test("thinking ids and gemini-3.6-flash carry exact windows and no effort tiers", () => {
@@ -83,46 +97,85 @@ describe("Cursor discovery metadata", () => {
   });
 
   test("auto is not activated by live GetUsableModels wire ids alone", () => {
-    expect(isCursorModelAvailableForAccount("gpt-5.4", ["gpt-5.4-high"])).toBe(true);
-    expect(isCursorModelAvailableForAccount("claude-fable-5", ["gpt-5.4-high"])).toBe(false);
+    expect(isCursorModelAvailableForAccount("gpt-5.4", ["gpt-5.4-high"])).toBe(
+      true,
+    );
+    expect(
+      isCursorModelAvailableForAccount("claude-fable-5", ["gpt-5.4-high"]),
+    ).toBe(false);
     expect(isCursorModelAvailableForAccount("auto", ["default"])).toBe(false);
     // Sibling model ids must not activate a different base: only effort suffixes count.
-    expect(isCursorModelAvailableForAccount("claude-4-sonnet", ["claude-4-sonnet-1m"])).toBe(false);
-    expect(isCursorModelAvailableForAccount("gpt-5.5", ["gpt-5.5-extra-high"])).toBe(false);
-    expect(isCursorModelAvailableForAccount("gpt-5.5-extra", ["gpt-5.5-extra-high"])).toBe(true);
+    expect(
+      isCursorModelAvailableForAccount("claude-4-sonnet", [
+        "claude-4-sonnet-1m",
+      ]),
+    ).toBe(false);
+    expect(
+      isCursorModelAvailableForAccount("gpt-5.5", ["gpt-5.5-extra-high"]),
+    ).toBe(false);
+    expect(
+      isCursorModelAvailableForAccount("gpt-5.5-extra", ["gpt-5.5-extra-high"]),
+    ).toBe(true);
 
     // Issue #117: Cursor GetUsableModels may return ids with a `cursor-` wire prefix.
-    expect(isCursorModelAvailableForAccount("grok-4.5", ["cursor-grok-4.5-high"])).toBe(true);
-    expect(isCursorModelAvailableForAccount("grok-4.5-fast", ["cursor-grok-4.5-fast-medium"])).toBe(true);
-    expect(isCursorModelAvailableForAccount("gpt-5.4", ["cursor-gpt-5.4-high"])).toBe(true);
+    expect(
+      isCursorModelAvailableForAccount("grok-4.5", ["cursor-grok-4.5-high"]),
+    ).toBe(true);
+    expect(
+      isCursorModelAvailableForAccount("grok-4.5-fast", [
+        "cursor-grok-4.5-fast-medium",
+      ]),
+    ).toBe(true);
+    expect(
+      isCursorModelAvailableForAccount("gpt-5.4", ["cursor-gpt-5.4-high"]),
+    ).toBe(true);
     // Prefixed sibling rejection: cursor- prefix must not bypass sibling-model checks.
-    expect(isCursorModelAvailableForAccount("gpt-5.5", ["cursor-gpt-5.5-extra-high"])).toBe(false);
-    expect(isCursorModelAvailableForAccount("claude-4-sonnet", ["cursor-claude-4-sonnet-1m"])).toBe(false);
+    expect(
+      isCursorModelAvailableForAccount("gpt-5.5", [
+        "cursor-gpt-5.5-extra-high",
+      ]),
+    ).toBe(false);
+    expect(
+      isCursorModelAvailableForAccount("claude-4-sonnet", [
+        "cursor-claude-4-sonnet-1m",
+      ]),
+    ).toBe(false);
 
     const filtered = filterCursorConfiguredModelsByLiveDiscovery(
       [{ id: "gpt-5.4" }, { id: "claude-fable-5" }],
       ["gpt-5.4-high"],
     );
-    expect(filtered.map(model => model.id)).toEqual(["gpt-5.4"]);
+    expect(filtered.map((model) => model.id)).toEqual(["gpt-5.4"]);
   });
 
   test("live discovery filter always keeps all router levels when GetUsableModels omits them", () => {
     const filtered = filterCursorConfiguredModelsByLiveDiscovery(
-      [...CURSOR_ROUTER_MODEL_IDS.map(id => ({ id })), { id: "gpt-5.4" }, { id: "claude-fable-5" }],
+      [
+        ...CURSOR_ROUTER_MODEL_IDS.map((id) => ({ id })),
+        { id: "gpt-5.4" },
+        { id: "claude-fable-5" },
+      ],
       ["gpt-5.4-high"],
     );
-    expect(filtered.map(model => model.id)).toEqual([...CURSOR_ROUTER_MODEL_IDS, "gpt-5.4"]);
+    expect(filtered.map((model) => model.id)).toEqual([
+      ...CURSOR_ROUTER_MODEL_IDS,
+      "gpt-5.4",
+    ]);
   });
 
   test("auto and every explicit routing level map to default on the Cursor wire", () => {
     expect(cursorCodexToWireModelId("auto")).toBe(CURSOR_AUTO_WIRE_MODEL_ID);
-    expect(cursorCodexToWireModelId("cursor/auto")).toBe(CURSOR_AUTO_WIRE_MODEL_ID);
+    expect(cursorCodexToWireModelId("cursor/auto")).toBe(
+      CURSOR_AUTO_WIRE_MODEL_ID,
+    );
     for (const level of CURSOR_ROUTING_LEVELS) {
       expect(cursorWireModelSelection(`auto-${level}`)).toEqual({
         modelId: CURSOR_AUTO_WIRE_MODEL_ID,
         routingLevel: level,
       });
-      expect(cursorCodexToWireModelId(`cursor/auto-${level}`)).toBe(CURSOR_AUTO_WIRE_MODEL_ID);
+      expect(cursorCodexToWireModelId(`cursor/auto-${level}`)).toBe(
+        CURSOR_AUTO_WIRE_MODEL_ID,
+      );
     }
     expect(cursorCodexToWireModelId("gpt-5.4")).toBe("gpt-5.4");
   });
@@ -136,13 +189,23 @@ describe("Cursor discovery metadata", () => {
       { id: "claude-4.5-sonnet" },
     ]);
 
-    expect(models.map(model => model.id)).toEqual(["auto", "claude-4.5-sonnet", "gpt-5.5"]);
-    expect(models.find(model => model.id === "gpt-5.5")?.contextWindow).toBe(272_000);
-    expect(models.find(model => model.id === "claude-4.5-sonnet")?.contextWindow).toBe(200_000);
+    expect(models.map((model) => model.id)).toEqual([
+      "auto",
+      "claude-4.5-sonnet",
+      "gpt-5.5",
+    ]);
+    expect(models.find((model) => model.id === "gpt-5.5")?.contextWindow).toBe(
+      272_000,
+    );
+    expect(
+      models.find((model) => model.id === "claude-4.5-sonnet")?.contextWindow,
+    ).toBe(200_000);
   });
 
   test("context-window inference uses conservative defaults", () => {
-    expect(inferCursorContextWindow("unknown-model")).toBe(CURSOR_DEFAULT_CONTEXT_WINDOW);
+    expect(inferCursorContextWindow("unknown-model")).toBe(
+      CURSOR_DEFAULT_CONTEXT_WINDOW,
+    );
     expect(inferCursorContextWindow("claude-4.5-sonnet")).toBe(200_000);
     expect(inferCursorContextWindow("claude-opus-4.8")).toBe(200_000);
     expect(inferCursorContextWindow("gemini-3.5-flash")).toBe(1_048_576);
@@ -150,7 +213,45 @@ describe("Cursor discovery metadata", () => {
     expect(inferCursorContextWindow("grok-4.3")).toBe(256_000);
     expect(inferCursorContextWindow("gpt-5.5")).toBe(272_000);
     expect(inferCursorContextWindow("gpt-5.4")).toBe(1_000_000);
+    expect(inferCursorContextWindow("gpt-5.4-high")).toBe(1_000_000);
+    expect(inferCursorContextWindow("gpt-5.4-mini")).toBe(272_000);
+    expect(inferCursorContextWindow("gpt-5.4-mini-high")).toBe(272_000);
+    expect(inferCursorContextWindow("gpt-5.4-nano")).toBe(272_000);
+    expect(inferCursorContextWindow("gpt-5.4-nano-low")).toBe(272_000);
     expect(inferCursorContextWindow("gpt-5.6-sol")).toBe(372_000);
+  });
+
+  test("normalizeCursorModels infers 272K for live-discovered gpt-5.4-mini and gpt-5.4-nano without reported contextWindow", () => {
+    const models = normalizeCursorModels([
+      { id: "gpt-5.4" },
+      { id: "gpt-5.4-mini" },
+      { id: "gpt-5.4-nano" },
+      { id: "gpt-5.4-mini-high" },
+      { id: "gpt-5.4-nano-low" },
+    ]);
+
+    const staticWindows = cursorModelContextWindows(CURSOR_STATIC_MODELS);
+    expect(models.find((m) => m.id === "gpt-5.4")?.contextWindow).toBe(
+      staticWindows["gpt-5.4"],
+    );
+    expect(models.find((m) => m.id === "gpt-5.4-mini")?.contextWindow).toBe(
+      staticWindows["gpt-5.4-mini"],
+    );
+    expect(models.find((m) => m.id === "gpt-5.4-nano")?.contextWindow).toBe(
+      staticWindows["gpt-5.4-nano"],
+    );
+    expect(models.find((m) => m.id === "gpt-5.4-mini")?.contextWindow).toBe(
+      272_000,
+    );
+    expect(models.find((m) => m.id === "gpt-5.4-nano")?.contextWindow).toBe(
+      272_000,
+    );
+    expect(
+      models.find((m) => m.id === "gpt-5.4-mini-high")?.contextWindow,
+    ).toBe(272_000);
+    expect(models.find((m) => m.id === "gpt-5.4-nano-low")?.contextWindow).toBe(
+      272_000,
+    );
   });
 
   test("input modalities are cloned per model", () => {
@@ -158,7 +259,10 @@ describe("Cursor discovery metadata", () => {
 
     expect(modalities.auto).toEqual(["text", "image"]);
     modalities.auto.push("mutated");
-    expect(cursorModelInputModalities([{ id: "auto" }]).auto).toEqual(["text", "image"]);
+    expect(cursorModelInputModalities([{ id: "auto" }]).auto).toEqual([
+      "text",
+      "image",
+    ]);
   });
 
   test("reasoning efforts are explicit per model", () => {
@@ -174,7 +278,13 @@ describe("Cursor discovery metadata", () => {
 
     expect(efforts.auto).toEqual([]);
     expect(efforts["gpt-5.5"]).toEqual(["low", "medium", "high"]);
-    expect(efforts["claude-opus-4-8"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(efforts["claude-opus-4-8"]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
     expect(efforts["glm-5.2"]).toEqual(["high", "max"]);
     expect(efforts["grok-4.3"]).toEqual([]);
     expect(efforts["unknown-reasoning-model"]).toEqual([]);

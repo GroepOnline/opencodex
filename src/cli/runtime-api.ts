@@ -9,10 +9,27 @@
  * - 다른 대안 대신 이 방식을 선택한 이유: GUI/CLI의 검증 규칙이 갈라지지 않고 fallback port도 안전하게 찾는다.
  * - 장점, 단점 및 영향: 동작 일관성이 높아지는 대신 live 관리 명령은 실행 중인 proxy가 필요하다.
  */
+import { StringDecoder } from "node:string_decoder";
 import { findLiveProxy, probeHostname } from "../server/proxy-liveness";
 import { runningProxyUpdateHeaders } from "../oauth/login-cli";
 
-export type CliStdin = NodeJS.ReadableStream & { isTTY?: boolean; readableEnded?: boolean };
+export type CliStdin = NodeJS.ReadableStream & {
+  isTTY?: boolean;
+  readableEnded?: boolean;
+  isRaw?: boolean;
+  setRawMode?: (mode: boolean) => unknown;
+  resume?: () => unknown;
+  pause?: () => unknown;
+};
+
+export type CliStdout = NodeJS.WritableStream & { isTTY?: boolean };
+
+export class PromptCancelledError extends Error {
+  constructor(message = "Prompt cancelled") {
+    super(message);
+    this.name = "PromptCancelledError";
+  }
+}
 
 export interface RuntimeApiDeps {
   baseUrl?: string;
@@ -23,7 +40,10 @@ export interface RuntimeApiDeps {
 }
 
 export class CliUsageError extends Error {
-  constructor(message: string, readonly usage?: string) {
+  constructor(
+    message: string,
+    readonly usage?: string,
+  ) {
     super(message);
     this.name = "CliUsageError";
   }
@@ -40,10 +60,17 @@ export class RuntimeApiError extends Error {
   }
 }
 
-export async function runtimeBaseUrl(deps: RuntimeApiDeps = {}): Promise<string> {
+export async function runtimeBaseUrl(
+  deps: RuntimeApiDeps = {},
+): Promise<string> {
   if (deps.baseUrl) return deps.baseUrl.replace(/\/$/, "");
   const live = await findLiveProxy();
-  if (!live) throw new RuntimeApiError("Proxy is not running. Start it with: ocx start", 503, null);
+  if (!live)
+    throw new RuntimeApiError(
+      "Proxy is not running. Start it with: ocx start",
+      503,
+      null,
+    );
   return `http://${probeHostname(live.hostname)}:${live.port}`;
 }
 
@@ -65,11 +92,15 @@ export async function runtimeRequest<T = unknown>(
 ): Promise<T> {
   const baseUrl = await runtimeBaseUrl(deps);
   const headers = runningProxyUpdateHeaders();
-  for (const [key, value] of new Headers(init.headers).entries()) headers.set(key, value);
+  for (const [key, value] of new Headers(init.headers).entries())
+    headers.set(key, value);
   const fetchImpl = deps.fetchImpl ?? fetch;
   let response: Response;
   try {
-    response = await fetchImpl(`${baseUrl}${path.startsWith("/") ? path : `/${path}`}`, { ...init, headers });
+    response = await fetchImpl(
+      `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`,
+      { ...init, headers },
+    );
   } catch (error) {
     throw new RuntimeApiError(
       `Management API is unreachable: ${error instanceof Error ? error.message : String(error)}`,
@@ -80,10 +111,18 @@ export async function runtimeRequest<T = unknown>(
   const text = await response.text();
   let body: unknown = null;
   if (text) {
-    try { body = JSON.parse(text); }
-    catch { body = text; }
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = text;
+    }
   }
-  if (!response.ok) throw new RuntimeApiError(responseMessage(body, response.status), response.status, body);
+  if (!response.ok)
+    throw new RuntimeApiError(
+      responseMessage(body, response.status),
+      response.status,
+      body,
+    );
   return body as T;
 }
 
@@ -98,32 +137,55 @@ export function takeOption(args: string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
   if (index === -1) return undefined;
   const value = args[index + 1];
-  if (value === undefined || value.startsWith("--")) throw new CliUsageError(`${flag} requires a value`);
+  if (value === undefined || value.startsWith("--"))
+    throw new CliUsageError(`${flag} requires a value`);
   args.splice(index, 2);
   return value;
 }
 
-export function takeBooleanOption(args: string[], flag: string): boolean | undefined {
+export function takeBooleanOption(
+  args: string[],
+  flag: string,
+): boolean | undefined {
   const raw = takeOption(args, flag);
   if (raw === undefined) return undefined;
-  if (["on", "true", "yes", "1", "enabled"].includes(raw.toLowerCase())) return true;
-  if (["off", "false", "no", "0", "disabled"].includes(raw.toLowerCase())) return false;
+  if (["on", "true", "yes", "1", "enabled"].includes(raw.toLowerCase()))
+    return true;
+  if (["off", "false", "no", "0", "disabled"].includes(raw.toLowerCase()))
+    return false;
   throw new CliUsageError(`${flag} must be on or off`);
 }
 
-export function takeIntegerOption(args: string[], flag: string, options: { min?: number } = {}): number | undefined {
+export function takeIntegerOption(
+  args: string[],
+  flag: string,
+  options: { min?: number } = {},
+): number | undefined {
   const raw = takeOption(args, flag);
   if (raw === undefined) return undefined;
-  const value = Number(raw.replace(/[_,]/g, ""));
-  if (!Number.isInteger(value) || value < (options.min ?? Number.MIN_SAFE_INTEGER)) {
-    throw new CliUsageError(`${flag} must be an integer${options.min !== undefined ? ` >= ${options.min}` : ""}`);
+  const normalized = raw.trim().replace(/[_,]/g, "");
+  const value = normalized.length === 0 ? Number.NaN : Number(normalized);
+  if (
+    !Number.isInteger(value) ||
+    value < (options.min ?? Number.MIN_SAFE_INTEGER)
+  ) {
+    throw new CliUsageError(
+      `${flag} must be an integer${options.min !== undefined ? ` >= ${options.min}` : ""}`,
+    );
   }
   return value;
 }
 
 export function csv(value: string | undefined): string[] | undefined {
   if (value === undefined) return undefined;
-  return [...new Set(value.split(",").map(item => item.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /**
@@ -162,7 +224,9 @@ function redactSecretArgs(args: string[], redactValues = false): string[] {
   const out: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const arg = args[index] as string;
-    const inline = SECRET_OPTIONS.find(option => arg.startsWith(`${option}=`));
+    const inline = SECRET_OPTIONS.find((option) =>
+      arg.startsWith(`${option}=`),
+    );
     if (inline) {
       out.push(`${inline}=<redacted>`);
       continue;
@@ -198,10 +262,17 @@ export interface RejectArgsOptions {
   redactValues?: boolean;
 }
 
-export function rejectArgs(args: string[], usage: string, options?: RejectArgsOptions): void {
+export function rejectArgs(
+  args: string[],
+  usage: string,
+  options?: RejectArgsOptions,
+): void {
   if (args.length > 0) {
     const shown = redactSecretArgs(args, options?.redactValues === true);
-    throw new CliUsageError(`Unexpected argument(s): ${shown.join(" ")}`, usage);
+    throw new CliUsageError(
+      `Unexpected argument(s): ${shown.join(" ")}`,
+      usage,
+    );
   }
 }
 
@@ -217,13 +288,16 @@ export function takeOptionWithSyntax(
   args: string[],
   flag: string,
 ): { value: string; inline: boolean } | undefined {
-  const occurrences = args.filter(arg => arg === flag || arg.startsWith(`${flag}=`)).length;
+  const occurrences = args.filter(
+    (arg) => arg === flag || arg.startsWith(`${flag}=`),
+  ).length;
   // Taking only the first occurrence would leave the second value in the
   // leftovers for rejectArgs to report. Say what is wrong without repeating
   // either value.
-  if (occurrences > 1) throw new CliUsageError(`${flag} was given more than once`);
+  if (occurrences > 1)
+    throw new CliUsageError(`${flag} was given more than once`);
 
-  const inlineIndex = args.findIndex(arg => arg.startsWith(`${flag}=`));
+  const inlineIndex = args.findIndex((arg) => arg.startsWith(`${flag}=`));
   if (inlineIndex !== -1) {
     const [raw] = args.splice(inlineIndex, 1) as [string];
     const value = raw.slice(flag.length + 1);
@@ -241,13 +315,17 @@ export function takeOptionWithSyntax(
  * newline, on end-of-stream, or reject on timeout, and always drop the
  * listeners so a caller that continues running does not leak them.
  */
-export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promise<string> {
+export async function readSecretLine(
+  deps: RuntimeApiDeps,
+  label: string,
+): Promise<string> {
   const input: CliStdin = deps.stdinImpl ?? process.stdin;
   const timeoutMs = deps.stdinTimeoutMs ?? 120_000;
   // A stream that already ended emits nothing more, so attaching listeners
   // would wait out the full timeout and then blame a slow paste. `echo … |
   // something-else | ocx account code <p>` reaches here that way.
-  if (input.readableEnded === true) throw new CliUsageError(`${label} input was empty`);
+  if (input.readableEnded === true)
+    throw new CliUsageError(`${label} input was empty`);
   const line = await new Promise<string>((resolve, reject) => {
     let buffer = "";
     let settled = false;
@@ -271,7 +349,10 @@ export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promi
     const onEnd = () => finish(() => resolve(buffer.trim()));
     const onError = (error: Error) => finish(() => reject(error));
     const timer = setTimeout(
-      () => finish(() => reject(new CliUsageError(`timed out waiting for ${label} on stdin`))),
+      () =>
+        finish(() =>
+          reject(new CliUsageError(`timed out waiting for ${label} on stdin`)),
+        ),
       timeoutMs,
     );
     input.on("data", onData);
@@ -282,44 +363,321 @@ export async function readSecretLine(deps: RuntimeApiDeps, label: string): Promi
   return line;
 }
 
-export function printData(value: unknown, wantsJson: boolean, lines?: string[]): void {
-  if (wantsJson || !lines) console.log(JSON.stringify(value, null, 2));
-  else for (const line of lines) console.log(line);
+export interface PromptSecretOptions {
+  stdin?: CliStdin;
+  stdout?: CliStdout;
+  /** Optional replacement character echoed per keystroke on a TTY; defaults to "" (no echo). */
+  mask?: string;
+}
+
+async function promptSecretTty(
+  input: CliStdin,
+  output: CliStdout,
+  mask: string,
+): Promise<string> {
+  const wasRaw = Boolean(input.isRaw);
+  input.setRawMode!(true);
+  input.resume?.();
+
+  let value = "";
+  let pendingEscape = "";
+  const decoder = new StringDecoder("utf8");
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        input.removeListener("data", onData);
+        input.removeListener("end", onEnd);
+        input.removeListener("error", onError);
+        process.removeListener("SIGINT", onSigint);
+      };
+      const finish = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn();
+      };
+      const processText = (
+        incoming: string,
+        flushIncomplete: boolean,
+      ): boolean => {
+        const raw = pendingEscape + incoming;
+        pendingEscape = "";
+
+        let processable = raw;
+        if (!flushIncomplete) {
+          // Hold back an incomplete ESC / CSI / SS3 sequence at the end of this chunk so
+          // bracketed-paste markers (\x1b[200~ / \x1b[201~) or SS3 sequences (\x1bO...)
+          // split across chunks are stripped cleanly once completed instead of leaking.
+          const incompleteEsc = raw.match(/\x1b(?:O|\[[0-9;?]*[ -/]*)?$/);
+          if (incompleteEsc && incompleteEsc.index !== undefined) {
+            pendingEscape = incompleteEsc[0];
+            processable = raw.slice(0, incompleteEsc.index);
+          }
+        }
+
+        // Strip complete CSI (\x1b[...[@-~]) and SS3 (\x1bO[@-~]) sequences, plus any
+        // aborted CSI/SS3 prefix followed by a control char (e.g. \r, \n, Ctrl+C, Ctrl+D)
+        // or end-of-stream so '[' or 'O' never leaks into the secret.
+        const text = processable.replace(
+          /\x1b(?:\[[0-9;?]*[ -/]*[@-~]|O[@-~])|\x1b(?:\[[0-9;?]*[ -/]*|O)(?=[\x00-\x1f\x7f]|$)/g,
+          "",
+        );
+
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i]!;
+          const code = ch.charCodeAt(0);
+          if (ch === "\u0003") {
+            output.write("\n");
+            finish(() => reject(new PromptCancelledError()));
+            return true;
+          }
+          if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+            output.write("\n");
+            finish(() => resolve(value));
+            return true;
+          }
+          if (ch === "\u007f" || ch === "\b") {
+            if (value.length > 0) {
+              value = value.slice(0, -1);
+              if (mask) output.write("\b \b");
+            }
+            continue;
+          }
+          if (code < 0x20) continue;
+          value += ch;
+          if (mask) output.write(mask);
+        }
+        return false;
+      };
+      const onSigint = () => {
+        output.write("\n");
+        finish(() => reject(new PromptCancelledError()));
+      };
+      const onEnd = () => {
+        if (processText(decoder.end(), true)) return;
+        output.write("\n");
+        finish(() => resolve(value));
+      };
+      const onError = (error: Error) => {
+        finish(() => reject(error));
+      };
+      const onData = (chunk: unknown) => {
+        const decoded = Buffer.isBuffer(chunk)
+          ? decoder.write(chunk)
+          : decoder.end() + String(chunk);
+        processText(decoded, false);
+      };
+
+      input.on("data", onData);
+      input.on("end", onEnd);
+      input.on("error", onError);
+      process.on("SIGINT", onSigint);
+    });
+  } finally {
+    try {
+      input.setRawMode!(wasRaw);
+    } catch {
+      // Best-effort restore if stdin already closed.
+    }
+    if (!wasRaw) {
+      try {
+        input.pause?.();
+      } catch {
+        // Best-effort pause.
+      }
+    }
+  }
+}
+
+async function promptSecretPiped(input: CliStdin): Promise<string> {
+  // Piped / non-TTY stdin fallback: never echo and never hang on an ended stream.
+  if (input.readableEnded === true) {
+    throw new CliUsageError("input was empty");
+  }
+  input.resume?.();
+  const decoder = new StringDecoder("utf8");
+  return await new Promise<string>((resolve, reject) => {
+    let buffer = "";
+    let settled = false;
+    const cleanup = () => {
+      input.removeListener("data", onData);
+      input.removeListener("end", onEnd);
+      input.removeListener("error", onError);
+      try {
+        input.pause?.();
+      } catch {
+        // Best-effort pause.
+      }
+    };
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+    const onData = (chunk: unknown) => {
+      buffer += Buffer.isBuffer(chunk)
+        ? decoder.write(chunk)
+        : decoder.end() + String(chunk);
+      const newline = buffer.search(/[\r\n]/);
+      if (newline >= 0) finish(() => resolve(buffer.slice(0, newline)));
+    };
+    const onEnd = () => {
+      buffer += decoder.end();
+      const newline = buffer.search(/[\r\n]/);
+      finish(() => resolve(newline >= 0 ? buffer.slice(0, newline) : buffer));
+    };
+    const onError = (error: Error) => finish(() => reject(error));
+
+    input.on("data", onData);
+    input.on("end", onEnd);
+    input.on("error", onError);
+  });
+}
+
+/**
+ * Prompt for a secret value interactively without echoing typed or pasted characters.
+ * Switches TTY stdin into raw mode and always restores terminal state in a `finally` block
+ * (including on Ctrl+C / SIGINT). Falls back cleanly to single-line non-echoing reads on piped stdin.
+ */
+export async function promptSecret(
+  question: string,
+  options: PromptSecretOptions = {},
+): Promise<string> {
+  const input: CliStdin = options.stdin ?? process.stdin;
+  const output: CliStdout = options.stdout ?? process.stdout;
+  const mask = options.mask ?? "";
+
+  if (question) {
+    output.write(question);
+  }
+
+  if (input.isTTY === true && typeof input.setRawMode === "function") {
+    return await promptSecretTty(input, output, mask);
+  }
+  return await promptSecretPiped(input);
+}
+
+export function printData(
+  value: unknown,
+  wantsJson: boolean,
+  lines?: string[],
+): void {
+  if (wantsJson || !lines) {
+    process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+  } else {
+    for (const line of lines) {
+      process.stdout.write(`${line}\n`);
+    }
+  }
+}
+
+const MAX_SUMMARY_DEPTH = 6;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function formatCompactObject(value: object, ancestors: Set<object>): string {
+  if (ancestors.has(value)) return "[Circular]";
+  const visited = new WeakSet<object>();
+  try {
+    const json = JSON.stringify(value, (_key, nested: unknown) => {
+      if (nested && typeof nested === "object") {
+        if (visited.has(nested)) return "[Circular]";
+        visited.add(nested);
+      }
+      return nested;
+    });
+    if (json !== undefined) return json;
+  } catch {
+    // Fall through to safe stringification.
+  }
+  return Object.prototype.toString.call(value);
+}
+
+function formatSummaryLeaf(value: unknown, ancestors: Set<object>): string {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "object") {
+    return isPlainRecord(value) || Array.isArray(value)
+      ? formatCompactObject(value, ancestors)
+      : String(value);
+  }
+  return String(value);
 }
 
 /** Compact human view for safe management DTOs; JSON remains available for complete fidelity. */
-export function summaryLines(value: unknown, prefix = "", depth = 0): string[] {
-  if (!value || typeof value !== "object" || depth > 1) return [`${prefix || "value"}: ${String(value)}`];
+export function summaryLines(
+  value: unknown,
+  prefix = "",
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): string[] {
+  if (
+    !isPlainRecord(value) ||
+    depth > MAX_SUMMARY_DEPTH ||
+    ancestors.has(value)
+  ) {
+    const formatted =
+      value && typeof value === "object"
+        ? formatSummaryLeaf(value, ancestors)
+        : String(value);
+    return [`${prefix || "value"}: ${formatted}`];
+  }
+  ancestors.add(value);
   const lines: string[] = [];
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    const label = prefix ? `${prefix}.${key}` : key;
-    if (Array.isArray(child)) {
-      const scalar = child.every(item => item === null || ["string", "number", "boolean"].includes(typeof item));
-      lines.push(`${label}: ${scalar ? child.join(", ") || "none" : `${child.length} item(s)`}`);
-    } else if (child && typeof child === "object" && depth < 1) {
-      lines.push(...summaryLines(child, label, depth + 1));
-    } else {
-      lines.push(`${label}: ${child === null || child === undefined || child === "" ? "-" : String(child)}`);
+  try {
+    for (const [key, child] of Object.entries(value)) {
+      const label = prefix ? `${prefix}.${key}` : key;
+      if (Array.isArray(child)) {
+        const scalar = child.every(
+          (item) =>
+            item === null ||
+            ["string", "number", "boolean"].includes(typeof item),
+        );
+        lines.push(
+          `${label}: ${scalar ? child.join(", ") || "none" : `${child.length} item(s)`}`,
+        );
+      } else if (isPlainRecord(child)) {
+        if (ancestors.has(child)) {
+          lines.push(`${label}: [Circular]`);
+        } else if (depth < MAX_SUMMARY_DEPTH) {
+          lines.push(...summaryLines(child, label, depth + 1, ancestors));
+        } else {
+          lines.push(`${label}: ${formatCompactObject(child, ancestors)}`);
+        }
+      } else {
+        lines.push(`${label}: ${formatSummaryLeaf(child, ancestors)}`);
+      }
     }
+  } finally {
+    ancestors.delete(value);
   }
   return lines;
 }
 
-export async function runCliAction(action: () => Promise<void>): Promise<number> {
+export async function runCliAction(
+  action: () => Promise<void>,
+): Promise<number> {
   try {
     await action();
     return 0;
   } catch (error) {
     if (error instanceof CliUsageError) {
-      console.error(`Error: ${error.message}`);
-      if (error.usage) console.error(error.usage);
+      process.stderr.write(`Error: ${error.message}\n`);
+      if (error.usage) process.stderr.write(`${error.usage}\n`);
       return 2;
     }
     if (error instanceof RuntimeApiError) {
-      console.error(`Error: ${error.message}`);
+      process.stderr.write(`Error: ${error.message}\n`);
       return error.status === 404 ? 4 : error.status === 409 ? 5 : 1;
     }
-    console.error(`Error: ${error instanceof Error ? error.message : String(error)}`);
+    process.stderr.write(
+      `Error: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     return 1;
   }
 }

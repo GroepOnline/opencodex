@@ -156,10 +156,12 @@ describe("codex catalog PR #514 regressions", () => {
           ],
         }),
         { status: 200, headers: { "content-type": "application/json" } },
-      )) as typeof fetch;
+      )) as unknown as typeof fetch;
     try {
       const models = await gatherRoutedModels(
         withStubbedProviderFetch({
+          port: 0,
+          defaultProvider: providerName,
           providers: {
             [providerName]: {
               adapter: "openai-chat",
@@ -189,7 +191,7 @@ describe("codex catalog PR #514 regressions", () => {
         { error: { message: "account quota policy rejected request" } },
         { status: 405 },
       );
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
     try {
       const config = {
         defaultProvider: "openai-apikey",
@@ -358,7 +360,7 @@ describe("codex catalog PR #514 regressions", () => {
         error: { message: "internal upstream stack trace token=sk-secret123" },
         output: [],
       });
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
     try {
       const config = {
         defaultProvider: "gw",

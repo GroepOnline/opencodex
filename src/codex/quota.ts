@@ -58,114 +58,167 @@ export const CODEX_UNKNOWN_USAGE_SCORE = 100;
 export const CODEX_EXHAUSTED_USAGE_PERCENT = 100;
 
 export function isCodexQuotaExhausted(
-  quota: Pick<StoredAccountQuota, "fiveHourPercent" | "weeklyPercent" | "monthlyPercent"> | null,
+  quota: Pick<
+    StoredAccountQuota,
+    "fiveHourPercent" | "weeklyPercent" | "monthlyPercent"
+  > | null,
   plan?: string | null,
 ): boolean {
   if (!quota) return false;
   const normalizedPlan = plan?.trim().toLowerCase();
-  const values = normalizedPlan === "go" || normalizedPlan === "free"
-    ? [quota.monthlyPercent]
-    : [quota.fiveHourPercent, quota.weeklyPercent, quota.monthlyPercent];
-  return values.some(value => typeof value === "number"
-    && Number.isFinite(value)
-    && value >= CODEX_EXHAUSTED_USAGE_PERCENT);
+  const values =
+    normalizedPlan === "go" || normalizedPlan === "free"
+      ? [quota.monthlyPercent]
+      : [quota.fiveHourPercent, quota.weeklyPercent, quota.monthlyPercent];
+  return values.some(
+    (value) =>
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      value >= CODEX_EXHAUSTED_USAGE_PERCENT,
+  );
 }
 
 export function normalizeUsagePercent(value: unknown): number | undefined {
-  const numeric = typeof value === "number"
-    ? value
-    : typeof value === "string" && value.trim() !== ""
-      ? Number(value)
-      : undefined;
-  if (typeof numeric !== "number" || !Number.isFinite(numeric)) return undefined;
+  const numeric =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : undefined;
+  if (typeof numeric !== "number" || !Number.isFinite(numeric))
+    return undefined;
   return Math.max(0, Math.min(100, numeric));
 }
 
 function normalizeResetAt(value: unknown): number | undefined {
-  const numeric = typeof value === "number"
-    ? value
-    : typeof value === "string" && value.trim() !== ""
-      ? Number(value)
-      : undefined;
-  if (typeof numeric !== "number" || !Number.isFinite(numeric) || numeric < 0) return undefined;
+  const numeric =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : undefined;
+  if (typeof numeric !== "number" || !Number.isFinite(numeric) || numeric < 0)
+    return undefined;
   return numeric;
 }
 
-function hasKnownQuotaValue(quota: Omit<StoredAccountQuota, "updatedAt">): boolean {
-  return [quota.fiveHourPercent, quota.weeklyPercent, quota.monthlyPercent]
-    .some(value => typeof value === "number" && Number.isFinite(value));
+function hasKnownQuotaValue(
+  quota: Omit<StoredAccountQuota, "updatedAt">,
+): boolean {
+  return [
+    quota.fiveHourPercent,
+    quota.weeklyPercent,
+    quota.monthlyPercent,
+  ].some((value) => typeof value === "number" && Number.isFinite(value));
 }
 
-function isExplicitFiveHourWindow(window: WhamUsageWindow | null | undefined): boolean {
+function isExplicitFiveHourWindow(
+  window: WhamUsageWindow | null | undefined,
+): boolean {
   const seconds = window?.limit_window_seconds;
-  return typeof seconds === "number"
-    && Number.isFinite(seconds)
-    && seconds > 0
-    && seconds <= FIVE_HOUR_WINDOW_MAX_SECONDS;
+  return (
+    typeof seconds === "number" &&
+    Number.isFinite(seconds) &&
+    seconds > 0 &&
+    seconds <= FIVE_HOUR_WINDOW_MAX_SECONDS
+  );
 }
 
-function isExplicitMonthlyWindow(window: WhamUsageWindow | null | undefined): boolean {
+function isExplicitMonthlyWindow(
+  window: WhamUsageWindow | null | undefined,
+): boolean {
   const seconds = window?.limit_window_seconds;
-  return typeof seconds === "number"
-    && Number.isFinite(seconds)
-    && seconds >= MONTHLY_WINDOW_MIN_SECONDS;
+  return (
+    typeof seconds === "number" &&
+    Number.isFinite(seconds) &&
+    seconds >= MONTHLY_WINDOW_MIN_SECONDS
+  );
 }
 
 function isExplicitFiveHourWindowMinutes(windowMinutes: unknown): boolean {
-  const minutes = typeof windowMinutes === "number"
-    ? windowMinutes
-    : typeof windowMinutes === "string" && windowMinutes.trim() !== ""
-      ? Number(windowMinutes)
-      : undefined;
-  return typeof minutes === "number"
-    && Number.isFinite(minutes)
-    && minutes > 0
-    && minutes <= FIVE_HOUR_WINDOW_MAX_MINUTES;
+  const minutes =
+    typeof windowMinutes === "number"
+      ? windowMinutes
+      : typeof windowMinutes === "string" && windowMinutes.trim() !== ""
+        ? Number(windowMinutes)
+        : undefined;
+  return (
+    typeof minutes === "number" &&
+    Number.isFinite(minutes) &&
+    minutes > 0 &&
+    minutes <= FIVE_HOUR_WINDOW_MAX_MINUTES
+  );
 }
 
 function isExplicitMonthlyWindowMinutes(windowMinutes: unknown): boolean {
-  const minutes = typeof windowMinutes === "number"
-    ? windowMinutes
-    : typeof windowMinutes === "string" && windowMinutes.trim() !== ""
-      ? Number(windowMinutes)
-      : undefined;
-  return typeof minutes === "number"
-    && Number.isFinite(minutes)
-    && minutes >= MONTHLY_WINDOW_MIN_MINUTES;
+  const minutes =
+    typeof windowMinutes === "number"
+      ? windowMinutes
+      : typeof windowMinutes === "string" && windowMinutes.trim() !== ""
+        ? Number(windowMinutes)
+        : undefined;
+  return (
+    typeof minutes === "number" &&
+    Number.isFinite(minutes) &&
+    minutes >= MONTHLY_WINDOW_MIN_MINUTES
+  );
 }
 
-
-function snapshotHasFiveHour(quota: Omit<StoredAccountQuota, "updatedAt">): boolean {
-  return quota.fiveHourPercent !== undefined || quota.fiveHourResetAt !== undefined;
+function snapshotHasFiveHour(
+  quota: Omit<StoredAccountQuota, "updatedAt">,
+): boolean {
+  return (
+    quota.fiveHourPercent !== undefined || quota.fiveHourResetAt !== undefined
+  );
 }
 
-function snapshotHasWeekly(quota: Omit<StoredAccountQuota, "updatedAt">): boolean {
+function snapshotHasWeekly(
+  quota: Omit<StoredAccountQuota, "updatedAt">,
+): boolean {
   return quota.weeklyPercent !== undefined || quota.weeklyResetAt !== undefined;
 }
 
-function snapshotHasMonthly(quota: Omit<StoredAccountQuota, "updatedAt">): boolean {
-  return quota.monthlyPercent !== undefined || quota.monthlyResetAt !== undefined;
+function snapshotHasMonthly(
+  quota: Omit<StoredAccountQuota, "updatedAt">,
+): boolean {
+  return (
+    quota.monthlyPercent !== undefined || quota.monthlyResetAt !== undefined
+  );
 }
 
-function snapshotHasUsage(quota: Omit<StoredAccountQuota, "updatedAt">): boolean {
-  return snapshotHasFiveHour(quota) || snapshotHasWeekly(quota) || snapshotHasMonthly(quota);
+function snapshotHasUsage(
+  quota: Omit<StoredAccountQuota, "updatedAt">,
+): boolean {
+  return (
+    snapshotHasFiveHour(quota) ||
+    snapshotHasWeekly(quota) ||
+    snapshotHasMonthly(quota)
+  );
 }
 export function setAccountQuotaFromParsed(
   accountId: string,
   quota: Omit<StoredAccountQuota, "updatedAt"> | null,
 ): void {
   if (!quota) return;
+  hydrateAccountQuotasFromDisk();
   const existing = accountQuota.get(accountId);
   const next: StoredAccountQuota = { updatedAt: Date.now() };
-  const creditsOnly = quota.resetCredits !== undefined && !snapshotHasUsage(quota);
+  const creditsOnly =
+    quota.resetCredits !== undefined && !snapshotHasUsage(quota);
 
   if (creditsOnly) {
-    if (existing?.fiveHourPercent !== undefined) next.fiveHourPercent = existing.fiveHourPercent;
-    if (existing?.fiveHourResetAt !== undefined) next.fiveHourResetAt = existing.fiveHourResetAt;
-    if (existing?.weeklyPercent !== undefined) next.weeklyPercent = existing.weeklyPercent;
-    if (existing?.weeklyResetAt !== undefined) next.weeklyResetAt = existing.weeklyResetAt;
-    if (existing?.monthlyPercent !== undefined) next.monthlyPercent = existing.monthlyPercent;
-    if (existing?.monthlyResetAt !== undefined) next.monthlyResetAt = existing.monthlyResetAt;
+    if (existing?.fiveHourPercent !== undefined)
+      next.fiveHourPercent = existing.fiveHourPercent;
+    if (existing?.fiveHourResetAt !== undefined)
+      next.fiveHourResetAt = existing.fiveHourResetAt;
+    if (existing?.weeklyPercent !== undefined)
+      next.weeklyPercent = existing.weeklyPercent;
+    if (existing?.weeklyResetAt !== undefined)
+      next.weeklyResetAt = existing.weeklyResetAt;
+    if (existing?.monthlyPercent !== undefined)
+      next.monthlyPercent = existing.monthlyPercent;
+    if (existing?.monthlyResetAt !== undefined)
+      next.monthlyResetAt = existing.monthlyResetAt;
     next.resetCredits = quota.resetCredits;
     accountQuota.set(accountId, next);
     schedulePersistAccountQuotas();
@@ -173,39 +226,54 @@ export function setAccountQuotaFromParsed(
   }
 
   if (snapshotHasFiveHour(quota)) {
-    if (quota.fiveHourPercent !== undefined) next.fiveHourPercent = quota.fiveHourPercent;
-    if (quota.fiveHourResetAt !== undefined) next.fiveHourResetAt = quota.fiveHourResetAt;
+    if (quota.fiveHourPercent !== undefined)
+      next.fiveHourPercent = quota.fiveHourPercent;
+    if (quota.fiveHourResetAt !== undefined)
+      next.fiveHourResetAt = quota.fiveHourResetAt;
   } else if (existing?.fiveHourPercent !== undefined) {
     next.fiveHourPercent = existing.fiveHourPercent;
-    if (existing.fiveHourResetAt !== undefined) next.fiveHourResetAt = existing.fiveHourResetAt;
+    if (existing.fiveHourResetAt !== undefined)
+      next.fiveHourResetAt = existing.fiveHourResetAt;
   }
 
   if (snapshotHasWeekly(quota)) {
-    if (quota.weeklyPercent !== undefined) next.weeklyPercent = quota.weeklyPercent;
-    if (quota.weeklyResetAt !== undefined) next.weeklyResetAt = quota.weeklyResetAt;
+    if (quota.weeklyPercent !== undefined)
+      next.weeklyPercent = quota.weeklyPercent;
+    if (quota.weeklyResetAt !== undefined)
+      next.weeklyResetAt = quota.weeklyResetAt;
   } else if (snapshotHasMonthly(quota) && !snapshotHasWeekly(quota)) {
     // Monthly-only snapshots intentionally clear stale weekly values (issue #382).
   } else if (existing?.weeklyPercent !== undefined) {
     next.weeklyPercent = existing.weeklyPercent;
-    if (existing.weeklyResetAt !== undefined) next.weeklyResetAt = existing.weeklyResetAt;
+    if (existing.weeklyResetAt !== undefined)
+      next.weeklyResetAt = existing.weeklyResetAt;
   }
 
   if (snapshotHasMonthly(quota)) {
-    if (quota.monthlyPercent !== undefined) next.monthlyPercent = quota.monthlyPercent;
-    if (quota.monthlyResetAt !== undefined) next.monthlyResetAt = quota.monthlyResetAt;
-  } else if (snapshotHasWeekly(quota) && existing?.monthlyPercent !== undefined) {
+    if (quota.monthlyPercent !== undefined)
+      next.monthlyPercent = quota.monthlyPercent;
+    if (quota.monthlyResetAt !== undefined)
+      next.monthlyResetAt = quota.monthlyResetAt;
+  } else if (
+    (snapshotHasWeekly(quota) || snapshotHasFiveHour(quota)) &&
+    existing?.monthlyPercent !== undefined
+  ) {
     next.monthlyPercent = existing.monthlyPercent;
-    if (existing.monthlyResetAt !== undefined) next.monthlyResetAt = existing.monthlyResetAt;
+    if (existing.monthlyResetAt !== undefined)
+      next.monthlyResetAt = existing.monthlyResetAt;
   }
 
   if (quota.resetCredits !== undefined) next.resetCredits = quota.resetCredits;
-  else if (existing?.resetCredits !== undefined) next.resetCredits = existing.resetCredits;
+  else if (existing?.resetCredits !== undefined)
+    next.resetCredits = existing.resetCredits;
 
   accountQuota.set(accountId, next);
   schedulePersistAccountQuotas();
 }
 
-export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQuota, "updatedAt"> | null {
+export function parseUpstreamQuotaHeaders(
+  headers: Headers,
+): Omit<StoredAccountQuota, "updatedAt"> | null {
   const primaryRaw = headers.get("x-codex-primary-used-percent");
   const secondaryRaw = headers.get("x-codex-secondary-used-percent");
   const tertiaryRaw = headers.get("x-codex-tertiary-used-percent");
@@ -213,7 +281,6 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
   const secondaryResetRaw = headers.get("x-codex-secondary-reset-at");
   const tertiaryResetRaw = headers.get("x-codex-tertiary-reset-at");
   const primaryWindowMinutes = headers.get("x-codex-primary-window-minutes");
-  const secondaryWindowMinutes = headers.get("x-codex-secondary-window-minutes");
 
   const quota: Omit<StoredAccountQuota, "updatedAt"> = {};
   const primaryPercent = normalizeUsagePercent(primaryRaw);
@@ -222,8 +289,11 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
   const primaryResetAt = normalizeResetAt(primaryResetRaw);
   const secondaryResetAt = normalizeResetAt(secondaryResetRaw);
   const tertiaryResetAt = normalizeResetAt(tertiaryResetRaw);
-  const primaryIsFiveHour = primaryRaw !== null && isExplicitFiveHourWindowMinutes(primaryWindowMinutes);
-  const primaryIsMonthly = primaryRaw !== null && isExplicitMonthlyWindowMinutes(primaryWindowMinutes);
+  const primaryIsFiveHour =
+    primaryRaw !== null &&
+    isExplicitFiveHourWindowMinutes(primaryWindowMinutes);
+  const primaryIsMonthly =
+    primaryRaw !== null && isExplicitMonthlyWindowMinutes(primaryWindowMinutes);
 
   if (primaryIsFiveHour) {
     if (primaryPercent !== undefined) {
@@ -232,7 +302,8 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
     }
     if (secondaryPercent !== undefined) {
       quota.weeklyPercent = secondaryPercent;
-      if (secondaryResetAt !== undefined) quota.weeklyResetAt = secondaryResetAt;
+      if (secondaryResetAt !== undefined)
+        quota.weeklyResetAt = secondaryResetAt;
     }
   } else if (primaryIsMonthly) {
     if (primaryPercent !== undefined) {
@@ -241,13 +312,13 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
     }
     if (secondaryPercent !== undefined) {
       quota.weeklyPercent = secondaryPercent;
-      if (secondaryResetAt !== undefined) quota.weeklyResetAt = secondaryResetAt;
+      if (secondaryResetAt !== undefined)
+        quota.weeklyResetAt = secondaryResetAt;
     }
   } else {
     const weeklyPercent = primaryPercent ?? secondaryPercent;
-    const weeklyResetAt = primaryPercent !== undefined
-      ? primaryResetAt
-      : secondaryResetAt;
+    const weeklyResetAt =
+      primaryPercent !== undefined ? primaryResetAt : secondaryResetAt;
     if (weeklyPercent !== undefined) {
       quota.weeklyPercent = weeklyPercent;
       if (weeklyResetAt !== undefined) quota.weeklyResetAt = weeklyResetAt;
@@ -262,7 +333,10 @@ export function parseUpstreamQuotaHeaders(headers: Headers): Omit<StoredAccountQ
   return hasKnownQuotaValue(quota) ? quota : null;
 }
 
-export function applyAccountQuotaFromUpstreamHeaders(accountId: string, headers: Headers): void {
+export function applyAccountQuotaFromUpstreamHeaders(
+  accountId: string,
+  headers: Headers,
+): void {
   const quota = parseUpstreamQuotaHeaders(headers);
   if (!quota) return;
   setAccountQuotaFromParsed(accountId, quota);
@@ -276,19 +350,39 @@ export function updateAccountQuota(
   monthlyResetAt?: unknown,
   resetCredits?: number,
 ): void {
-  const existing = accountQuota.get(accountId);
   const nextWeekly = normalizeUsagePercent(weekly);
   const nextMonthly = normalizeUsagePercent(monthly);
-  if (nextWeekly === undefined && nextMonthly === undefined && resetCredits === undefined) return;
+  if (
+    nextWeekly === undefined &&
+    nextMonthly === undefined &&
+    resetCredits === undefined
+  )
+    return;
 
+  hydrateAccountQuotasFromDisk();
+  const existing = accountQuota.get(accountId);
   const quota: StoredAccountQuota = {
-    ...(existing?.fiveHourPercent !== undefined ? { fiveHourPercent: existing.fiveHourPercent } : {}),
-    ...(existing?.weeklyPercent !== undefined ? { weeklyPercent: existing.weeklyPercent } : {}),
-    ...(existing?.monthlyPercent !== undefined ? { monthlyPercent: existing.monthlyPercent } : {}),
-    ...(existing?.fiveHourResetAt !== undefined ? { fiveHourResetAt: existing.fiveHourResetAt } : {}),
-    ...(existing?.weeklyResetAt !== undefined ? { weeklyResetAt: existing.weeklyResetAt } : {}),
-    ...(existing?.monthlyResetAt !== undefined ? { monthlyResetAt: existing.monthlyResetAt } : {}),
-    ...(existing?.resetCredits !== undefined ? { resetCredits: existing.resetCredits } : {}),
+    ...(existing?.fiveHourPercent !== undefined
+      ? { fiveHourPercent: existing.fiveHourPercent }
+      : {}),
+    ...(existing?.weeklyPercent !== undefined
+      ? { weeklyPercent: existing.weeklyPercent }
+      : {}),
+    ...(existing?.monthlyPercent !== undefined
+      ? { monthlyPercent: existing.monthlyPercent }
+      : {}),
+    ...(existing?.fiveHourResetAt !== undefined
+      ? { fiveHourResetAt: existing.fiveHourResetAt }
+      : {}),
+    ...(existing?.weeklyResetAt !== undefined
+      ? { weeklyResetAt: existing.weeklyResetAt }
+      : {}),
+    ...(existing?.monthlyResetAt !== undefined
+      ? { monthlyResetAt: existing.monthlyResetAt }
+      : {}),
+    ...(existing?.resetCredits !== undefined
+      ? { resetCredits: existing.resetCredits }
+      : {}),
     updatedAt: Date.now(),
   };
 
@@ -296,11 +390,13 @@ export function updateAccountQuota(
   const nextMonthlyResetAt = normalizeResetAt(monthlyResetAt);
   if (nextWeekly !== undefined) {
     quota.weeklyPercent = nextWeekly;
-    if (nextWeeklyResetAt !== undefined) quota.weeklyResetAt = nextWeeklyResetAt;
+    if (nextWeeklyResetAt !== undefined)
+      quota.weeklyResetAt = nextWeeklyResetAt;
   }
   if (nextMonthly !== undefined) {
     quota.monthlyPercent = nextMonthly;
-    if (nextMonthlyResetAt !== undefined) quota.monthlyResetAt = nextMonthlyResetAt;
+    if (nextMonthlyResetAt !== undefined)
+      quota.monthlyResetAt = nextMonthlyResetAt;
   }
   if (resetCredits !== undefined) quota.resetCredits = resetCredits;
 
@@ -316,10 +412,21 @@ function hydrateAccountQuotasFromDisk(): void {
     if (!existsSync(path)) return;
     const raw = readFileSync(path, "utf8");
     const parsed = JSON.parse(raw) as QuotaDiskFile;
-    if (!parsed || parsed.version !== 1 || !parsed.quotas || typeof parsed.quotas !== "object") return;
+    if (
+      !parsed ||
+      parsed.version !== 1 ||
+      !parsed.quotas ||
+      typeof parsed.quotas !== "object"
+    )
+      return;
     const now = Date.now();
     for (const [accountId, quota] of Object.entries(parsed.quotas)) {
-      if (!quota || typeof quota !== "object" || typeof quota.updatedAt !== "number") continue;
+      if (
+        !quota ||
+        typeof quota !== "object" ||
+        typeof quota.updatedAt !== "number"
+      )
+        continue;
       if (now - quota.updatedAt > QUOTA_DISK_MAX_AGE_MS) continue;
       if (!accountQuota.has(accountId)) accountQuota.set(accountId, quota);
     }
@@ -338,7 +445,10 @@ function schedulePersistAccountQuotas(): void {
         quotas[accountId] = quota;
       }
       const body: QuotaDiskFile = { version: 1, quotas };
-      atomicWriteFile(join(getConfigDir(), QUOTA_CACHE_FILENAME), `${JSON.stringify(body)}\n`);
+      atomicWriteFile(
+        join(getConfigDir(), QUOTA_CACHE_FILENAME),
+        `${JSON.stringify(body)}\n`,
+      );
     } catch {
       // Best-effort persistence only.
     }
@@ -350,13 +460,16 @@ export function getAccountQuota(accountId: string): StoredAccountQuota | null {
   return accountQuota.get(accountId) ?? null;
 }
 
-export function listAccountQuotas(): IterableIterator<[string, StoredAccountQuota]> {
+export function listAccountQuotas(): IterableIterator<
+  [string, StoredAccountQuota]
+> {
   hydrateAccountQuotasFromDisk();
   return accountQuota.entries();
 }
 
 export function clearAccountQuota(accountId?: string): void {
   if (accountId) {
+    hydrateAccountQuotasFromDisk();
     accountQuota.delete(accountId);
     schedulePersistAccountQuotas();
     return;
@@ -375,17 +488,22 @@ export function clearAccountQuota(accountId?: string): void {
   }
 }
 
-export function parseUsageQuota(data: WhamUsageResponse): Omit<StoredAccountQuota, "updatedAt"> | null {
-  const resetCredits = typeof data.rate_limit_reset_credits?.available_count === "number"
-    ? data.rate_limit_reset_credits.available_count
-    : undefined;
+export function parseUsageQuota(
+  data: WhamUsageResponse,
+): Omit<StoredAccountQuota, "updatedAt"> | null {
+  const resetCredits =
+    typeof data.rate_limit_reset_credits?.available_count === "number"
+      ? data.rate_limit_reset_credits.available_count
+      : undefined;
 
   if (!data.rate_limit) {
     return resetCredits !== undefined ? { resetCredits } : null;
   }
 
   const quota: Omit<StoredAccountQuota, "updatedAt"> = {};
-  const thirtyDayOnly = data.plan_type?.trim().toLowerCase() === "go" || data.plan_type?.trim().toLowerCase() === "free";
+  const thirtyDayOnly =
+    data.plan_type?.trim().toLowerCase() === "go" ||
+    data.plan_type?.trim().toLowerCase() === "free";
   const primaryWindow = data.rate_limit.primary_window;
   const secondaryWindow = data.rate_limit.secondary_window;
   const tertiaryWindow = data.rate_limit.tertiary_window;
@@ -407,12 +525,23 @@ export function parseUsageQuota(data: WhamUsageResponse): Omit<StoredAccountQuot
   // - 장점, 단점 및 영향: Team monthly quotas classify correctly; unknown durations remain weekly by design.
   const fiveHourPercent = primaryIsFiveHour ? primaryPercent : undefined;
   const fiveHourResetAt = primaryIsFiveHour ? primaryResetAt : undefined;
-  const weeklyPercent = primaryIsMonthly || primaryIsFiveHour ? secondaryPercent : primaryPercent ?? secondaryPercent;
-  const weeklyResetAt = primaryIsMonthly || primaryIsFiveHour
-    ? secondaryResetAt
-    : primaryPercent !== undefined ? primaryResetAt : secondaryResetAt;
-  const monthlyPercent = primaryIsMonthly ? primaryPercent ?? tertiaryPercent : tertiaryPercent;
-  const monthlyResetAt = primaryIsMonthly && primaryPercent !== undefined ? primaryResetAt : tertiaryResetAt;
+  const weeklyPercent =
+    primaryIsMonthly || primaryIsFiveHour
+      ? secondaryPercent
+      : (primaryPercent ?? secondaryPercent);
+  const weeklyResetAt =
+    primaryIsMonthly || primaryIsFiveHour
+      ? secondaryResetAt
+      : primaryPercent !== undefined
+        ? primaryResetAt
+        : secondaryResetAt;
+  const monthlyPercent = primaryIsMonthly
+    ? (primaryPercent ?? tertiaryPercent)
+    : tertiaryPercent;
+  const monthlyResetAt =
+    primaryIsMonthly && primaryPercent !== undefined
+      ? primaryResetAt
+      : tertiaryResetAt;
   if (!thirtyDayOnly && fiveHourPercent !== undefined) {
     quota.fiveHourPercent = fiveHourPercent;
     if (fiveHourResetAt !== undefined) quota.fiveHourResetAt = fiveHourResetAt;

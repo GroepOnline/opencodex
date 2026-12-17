@@ -2,18 +2,33 @@ import { describe, expect, test } from "bun:test";
 import { localizedCopy } from "./helpers/shipped-locales";
 
 describe("Codex auth modal status feedback", () => {
-  test("keeps a distinct submitted/waiting state for manual code login", async () => {
-    const [reducer, oauth, waiting] = await Promise.all([
-      Bun.file("gui/src/components/add-codex-account-reducer.ts").text(),
-      Bun.file("gui/src/components/use-add-codex-account-oauth.ts").text(),
-      Bun.file("gui/src/components/add-codex-account-waiting-step.tsx").text(),
+  test("wires shared OAuth session primitives for manual code feedback and re-auth recovery", async () => {
+    const [modal, sessionHook, codexTransport, panel] = await Promise.all([
+      Bun.file("gui/src/components/AddCodexAccountModal.tsx").text(),
+      Bun.file("gui/src/hooks/useOAuthLoginSession.ts").text(),
+      Bun.file("gui/src/hooks/codexOAuthTransport.ts").text(),
+      Bun.file("gui/src/components/OAuthLoginSessionPanel.tsx").text(),
     ]);
-    expect(reducer).toContain('export type ManualCodeState = "idle" | "submitting" | "waiting"');
-    expect(reducer).toContain('manualCodeState: "idle"');
-    expect(oauth).toContain('statusNotice: t("codexAuth.oauthCodeSubmitted")');
-    expect(oauth).toContain('statusNotice: t("codexAuth.oauthStatusRetrying")');
-    expect(waiting).toMatch(/disabled=\{\s*manualCodeBusy\s*\|\|\s*manualCodeWaiting\s*\|\|\s*!manualCode\.trim\(\)\s*\|\|\s*!flowId\s*\}/);
-    expect(waiting).toContain('aria-live="polite"');
+    expect(modal).toContain("useOAuthLoginSession");
+    expect(modal).toContain("createCodexOAuthTransport");
+    expect(modal).toContain("<OAuthLoginSessionPanel");
+    expect(modal).toContain("flowId={activeSession.flowId}");
+    expect(modal).toContain('t("common.retry")');
+    expect(sessionHook).toContain('t("prov.pasteOk")');
+    expect(sessionHook).toContain('t("modal.networkError")');
+    expect(codexTransport).toContain("/api/codex-auth/login/code");
+    expect(panel).toContain(
+      "const isFlowMissing = flowId !== undefined && !flowId.trim();",
+    );
+    expect(panel).toContain(
+      "disabled={manualCodeBusy || !manualCode.trim() || isFlowMissing}",
+    );
+    expect(panel).toContain(
+      'role={manualCodeFeedback.ok ? "status" : "alert"}',
+    );
+    expect(panel).toContain(
+      'aria-live={manualCodeFeedback.ok ? "polite" : "assertive"}',
+    );
   });
 
   test("defines the new status copy in every shipped GUI locale", () => {
