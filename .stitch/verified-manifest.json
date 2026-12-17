@@ -2,22 +2,142 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a5e3d0ebef222c419136cbb353ec04e343a8a58e",
-  "headSha": "a5e3d0ebef222c419136cbb353ec04e343a8a58e",
-  "treeSha": "3581008e91deddd12c9f89a6fed7fb3f72c79264",
+  "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
+  "headSha": "d4cc2a6348ba960ab5aea66fa68ec34c8414a3a6",
+  "treeSha": "3532e1a77c2bda2ed9f4cd7bdc5bfd3e4e144950",
   "changedFiles": [
     {
-      "path": "gui/scripts/design-token-contrast.mjs",
+      "path": "gui/bun.lock",
       "status": "modified",
-      "sha256": "b663d8ee58d9f91b5be587a6952fe07ae579c61fdef47d8830cb8afe1d056771",
-      "sizeBytes": 12154
+      "sha256": "d4b878b578e7206da5cf56e53a7b1dc78138500774f4e8ceef31218171ec247c",
+      "sizeBytes": 68333
+    },
+    {
+      "path": "gui/package.json",
+      "status": "modified",
+      "sha256": "b9b8512011922939cd3efbd711f91a7d4f50bf7ac605616608e83bb899659b7c",
+      "sizeBytes": 1969
+    },
+    {
+      "path": "gui/src/components/add-codex-account-reducer.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/components/add-codex-account-waiting-step.tsx",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/components/AddCodexAccountModal.tsx",
+      "status": "modified",
+      "sha256": "967bf35da2524a8cfc0ba0bfdc4e7a9401f17f0a223c178849cb5c0b167a988e",
+      "sizeBytes": 6914
+    },
+    {
+      "path": "gui/src/components/use-add-codex-account-oauth.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/hooks/codexOAuthTransport.ts",
+      "status": "added",
+      "sha256": "a4f281cc2a645b3763615c80822720fe5fbf1f915b29292f81d0b77c4232cc7b",
+      "sizeBytes": 5559
+    },
+    {
+      "path": "gui/src/hooks/useOAuthLoginSession.ts",
+      "status": "modified",
+      "sha256": "088bfc354b1840da5b197f842a4e0ac63f8d643a5262c8c2cb1094d118109993",
+      "sizeBytes": 20174
+    },
+    {
+      "path": "gui/src/styles/pages-providers.css",
+      "status": "modified",
+      "sha256": "ae4de919a02e4f770be47e371c652b1f9e26aa6aa9e2266256dcfb0341dc25cc",
+      "sizeBytes": 6465
+    },
+    {
+      "path": "gui/tests/add-codex-account-oauth.test.tsx",
+      "status": "modified",
+      "sha256": "14034752d7dacef1220e4b00dc5c8294f9eb0d3c7faa5caffde3d909c6a1d52e",
+      "sizeBytes": 22463
+    },
+    {
+      "path": "gui/tests/workspace-dialogs-layout.test.ts",
+      "status": "modified",
+      "sha256": "93e8542458432158a24a2f08d93d0439456384e03678f195829e7345388aa124",
+      "sizeBytes": 3587
+    },
+    {
+      "path": "tests/codex-auth-modal-status.test.ts",
+      "status": "modified",
+      "sha256": "726cc209b25900527e335a5ff0967eb5aa4b8854ea09140eecc1ada9b8d0ea12",
+      "sizeBytes": 1603
+    },
+    {
+      "path": "tests/dependency-security-floor.test.ts",
+      "status": "modified",
+      "sha256": "3285ea10260421922f9c6517fe6c77e81d6ea749893ce5212bd34d7c08b99575",
+      "sizeBytes": 1611
+    },
+    {
+      "path": "tests/provider-workspace-auth.test.ts",
+      "status": "modified",
+      "sha256": "6c10ed6699c15c0bf247010dea188b7394b48d107d6f2dba50af9032d4e82522",
+      "sizeBytes": 12699
     }
   ],
   "proofArtifacts": [],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "backend-targeted-tests",
+      "command": "bun test tests/codex-auth-modal-status.test.ts tests/provider-workspace-auth.test.ts tests/dependency-security-floor.test.ts --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
       "exitCode": 0,
       "skipped": 0
     }
