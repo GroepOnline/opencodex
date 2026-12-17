@@ -325,7 +325,7 @@ function modulesMatchedByImportMetaGlob(glob) {
       caseSensitiveMatch: true,
       ignore: ["**/node_modules/**"],
       extglob: false,
-    }),
+    }).map((filePath) => resolve(filePath)),
   );
 }
 
