@@ -28,6 +28,9 @@ export function inferCursorContextWindow(modelId: string): number {
   if (id.startsWith("gemini-")) return CONTEXT_GEMINI;
   if (id === "glm-5.2") return CONTEXT_1M;
   if (id.startsWith("gpt-5.6-")) return CONTEXT_GPT56;
+  if (id.startsWith("gpt-5.4-mini") || id.startsWith("gpt-5.4-nano")) {
+    return CONTEXT_272K;
+  }
   if (id.startsWith("gpt-5.4")) return CONTEXT_1M;
   if (id.startsWith("gpt-5") || id === "gpt-5-codex") return CONTEXT_272K;
   if (id.startsWith("grok-4.5")) return 500_000;

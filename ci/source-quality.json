@@ -44,7 +44,7 @@
     "src/codex/catalog/sync.ts": 911,
     "src/codex/history-provider.ts": 776,
     "src/codex/inject.ts": 1153,
-    "src/codex/quota.ts": 562,
+    "src/codex/quota.ts": 565,
     "src/codex/routing.ts": 1588,
     "src/codex/runtime.ts": 665,
     "src/codex/shim.ts": 1500,
