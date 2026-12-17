@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "fc128618ee63d4947ca28abd25d770f86bcd520b",
-  "headSha": "66f30b67849a967865eefb6ee09c1349c2cc3564",
-  "treeSha": "45d0863f8fcbf57d1852ffb6a37c9b5f93fb5be7",
+  "headSha": "962f223889d0d507065c2ba559cda24dd45c87ee",
+  "treeSha": "935019cc05b31d606495e47fc091f1bf5a195fde",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
       "status": "modified",
-      "sha256": "cc9a02f2bbdbec9fa97eadecd0bcb802024a58c97b4fd66e802075e484059736",
-      "sizeBytes": 19971
+      "sha256": "b86c324296290a1cf1be3e7af44fc4a4af8e7471e154f9e1fbaf1626d209b496",
+      "sizeBytes": 20167
     },
     {
       "path": "bun.lock",
@@ -135,8 +135,8 @@
     {
       "path": "scripts/openai-provider-option-runtime-smoke.ts",
       "status": "modified",
-      "sha256": "59432a8849029315685700d67118338f141fc20e87663684898fd2832d6f73c0",
-      "sizeBytes": 22756
+      "sha256": "c867d1765cae8feab1579422bb2d5643be8d07d7b2de667e22bb48dba671c22a",
+      "sizeBytes": 22751
     },
     {
       "path": "scripts/pre-commit.ts",
@@ -177,8 +177,8 @@
     {
       "path": "src/adapters/anthropic.ts",
       "status": "modified",
-      "sha256": "2edd388492390a467b574e7796bfca8f08cbbed91dc7fc1dc9d0a15146d60da5",
-      "sizeBytes": 43390
+      "sha256": "785cf3fa4f273634ada4e8e275a898511df85890235cb7dd3548e658ec2a7853",
+      "sizeBytes": 43375
     },
     {
       "path": "src/adapters/cursor.ts",
@@ -195,8 +195,8 @@
     {
       "path": "src/adapters/cursor/live-transport.ts",
       "status": "modified",
-      "sha256": "85f2c8818195e18205ffd729bc2687525db73a91a68d3ff8c67f4e99e57554ed",
-      "sizeBytes": 49958
+      "sha256": "649e88a573264824d71518a92f6489dd9e72196fe076f676fc0bd9dae43b24a5",
+      "sizeBytes": 49973
     },
     {
       "path": "src/adapters/cursor/protobuf-events.ts",
@@ -231,14 +231,14 @@
     {
       "path": "src/chat/outbound.ts",
       "status": "modified",
-      "sha256": "e7856707ebfa0e2a1f5f9695820c8722b959ebdcd0c70a3868148919bde1807f",
-      "sizeBytes": 27165
+      "sha256": "c541a5532bb6db383f9ef0d814eb8a20718bf22df9b57f240881a8c5d68351f8",
+      "sizeBytes": 28321
     },
     {
       "path": "src/claude/desktop-3p.ts",
       "status": "modified",
-      "sha256": "d4eaf9a3b1a0f09985ea54ff450519af9b6d828f7d67d805c7001e3d0e3441c0",
-      "sizeBytes": 32122
+      "sha256": "9a5e8a331e4420484ccd9154bb4654fa10e1a15c9da18a3afae01b3e95a08011",
+      "sizeBytes": 32142
     },
     {
       "path": "src/claude/desktop-protocol.ts",
@@ -303,8 +303,8 @@
     {
       "path": "src/codex/catalog/effort.ts",
       "status": "modified",
-      "sha256": "52dbfbec1152692159d9a21f3e3789fd0c13a843feef4be3876796a2617bda18",
-      "sizeBytes": 15582
+      "sha256": "05ce164eaa0483a2e3e3179086995c927d0ba4290753b12062eb6fa41cc24757",
+      "sizeBytes": 15602
     },
     {
       "path": "src/codex/catalog/metadata.ts",
@@ -321,8 +321,8 @@
     {
       "path": "src/codex/catalog/provider-fetch.ts",
       "status": "modified",
-      "sha256": "77f76f0f7289fe45687bd9a57707730b90933b1adb9302134dead1e4f9e79132",
-      "sizeBytes": 50243
+      "sha256": "bdf9b57192b883fb56523046c53fd1c5984ed8274ee851e03e498a0b63802eaf",
+      "sizeBytes": 50253
     },
     {
       "path": "src/codex/catalog/sync.ts",
@@ -369,8 +369,8 @@
     {
       "path": "src/images/fulfill-video.ts",
       "status": "modified",
-      "sha256": "407a181c6c8d837727587af7ea100a70f39d779451ce8d666b9f628a3f86ab04",
-      "sizeBytes": 6116
+      "sha256": "6dd10453f9a4a5d86e16c6b6524ffc704367db2ebbe6fc78ae4448a009ae2b54",
+      "sizeBytes": 6126
     },
     {
       "path": "src/lib/client-user-agent.ts",
@@ -393,8 +393,8 @@
     {
       "path": "src/oauth/token-guardian.ts",
       "status": "modified",
-      "sha256": "cd47d7d10bf449a94e05c1ea27ea48029c3fb2b18ae92e83766c4f92fca84e4e",
-      "sizeBytes": 11827
+      "sha256": "059ced7333ca015a4ebf8b679ae58f9d2cb42c9c29d6084591c8b554af19f821",
+      "sizeBytes": 11849
     },
     {
       "path": "src/oauth/xai.ts",
@@ -411,8 +411,8 @@
     {
       "path": "src/providers/key-failover.ts",
       "status": "modified",
-      "sha256": "55ac9272732608d6ab3877c2c9695a383f2180ec2c57c5a8675b22e5128540da",
-      "sizeBytes": 17746
+      "sha256": "04fed438223495412e094a42e144e6bda8014938224aa667b0dbb4f0170f5405",
+      "sizeBytes": 17756
     },
     {
       "path": "src/providers/registry.ts",
@@ -489,8 +489,8 @@
     {
       "path": "src/storage/cleanup.ts",
       "status": "modified",
-      "sha256": "d04725f2e94186945a9f176347be2aa78ada300020e8c73479148dc6515a6667",
-      "sizeBytes": 108701
+      "sha256": "c8e6c7eaf4b80c6f46ad94b1ef112963b5b3aa20761bd40e8b9727ff93cd5825",
+      "sizeBytes": 108696
     },
     {
       "path": "src/telemetry/sentry-server.ts",
@@ -501,8 +501,8 @@
     {
       "path": "src/tray/windows.ts",
       "status": "modified",
-      "sha256": "864983d35eebeda156c1b081fd727d370ed8f73d9193e72567e6290afefab47e",
-      "sizeBytes": 27128
+      "sha256": "6e62aab7706037c1f966755838a68eba4facdc2ebe6843e467d434a9d523f884",
+      "sizeBytes": 27178
     },
     {
       "path": "src/vision/index.ts",
@@ -513,8 +513,14 @@
     {
       "path": "src/web-search/parse.ts",
       "status": "modified",
-      "sha256": "11b833d1ed33504285e95075f40b5155e8f07f37b284d4e6fe549929587abe2b",
-      "sizeBytes": 10641
+      "sha256": "87add2d57fdf0b5c581118db2fb2117bf1460dddb9c9e9c552057de6520c49f7",
+      "sizeBytes": 10651
+    },
+    {
+      "path": "tests/chat-completions-endpoint.test.ts",
+      "status": "modified",
+      "sha256": "f9a473d5f0abd908d1c84ccac41dde377544b014327c37a8ebda7fcdf03ac4f7",
+      "sizeBytes": 63551
     },
     {
       "path": "tests/ci-workflows.test.ts",
@@ -529,10 +535,22 @@
       "sizeBytes": 7204
     },
     {
+      "path": "tests/codex-catalog.test.ts",
+      "status": "modified",
+      "sha256": "57f088f78704da964e393695e0a296099bda56f43302e99977b70e39a858b367",
+      "sizeBytes": 114050
+    },
+    {
       "path": "tests/cursor-protobuf-events.test.ts",
       "status": "modified",
       "sha256": "1d8636df03cf7403ed812a35c076c7e5b16957b761fa10df886123bb7460d022",
       "sizeBytes": 42305
+    },
+    {
+      "path": "tests/desktop-3p.test.ts",
+      "status": "modified",
+      "sha256": "45e08abdef5b97745f6f004b47e8d33285b66476eeba35920796231c5024f49f",
+      "sizeBytes": 33305
     },
     {
       "path": "tests/gcp-adc.test.ts",
