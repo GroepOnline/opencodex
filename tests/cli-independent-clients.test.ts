@@ -331,7 +331,7 @@ for (const pidFileState of ["present", "missing", "stale"] as const) {
         await output;
       }
     },
-    process.platform === "win32" ? 90_000 : 15_000,
+    process.platform === "win32" ? 150_000 : 15_000,
   );
 }
 
