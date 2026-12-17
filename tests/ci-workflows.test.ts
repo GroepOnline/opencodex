@@ -1001,11 +1001,11 @@ describe("GitHub Actions hardening", () => {
       scripts?: Record<string, string>;
     };
     const prepublishOnly = rootPkg.scripts?.prepublishOnly ?? "";
-    expect(prepublishOnly).toContain("bun install --frozen-lockfile");
+    expect(prepublishOnly).toContain("bun install --cwd gui --frozen-lockfile");
     expect(prepublishOnly).toContain("bun run typecheck");
     expect(prepublishOnly).toContain("bun run build:gui");
     expect(
-      prepublishOnly.indexOf("bun install --frozen-lockfile"),
+      prepublishOnly.indexOf("bun install --cwd gui --frozen-lockfile"),
     ).toBeLessThan(prepublishOnly.indexOf("bun run typecheck"));
 
     const buildPackage = buildSteps[buildPackageIndex];

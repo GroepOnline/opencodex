@@ -2,27 +2,45 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "850183ec0cbfa8f3c1aab9f17ac12e2c50e008d3",
-  "headSha": "9d75ab59c8f5abc669513565e05f602ee3d02513",
-  "treeSha": "d598dfb1e8c3f1cb7fcc4a238b99f2a7b9f5bc97",
+  "baseSha": "11867099f3e26b471dc5423f437c946093db9b84",
+  "headSha": "de6f576cc77064b6eb801499a39405f17c3c9ef3",
+  "treeSha": "b23f32ce275ca30636c96646d0695299b631b178",
   "changedFiles": [
-    {
-      "path": ".github/workflows/release.yml",
-      "status": "modified",
-      "sha256": "01460b4e9df581d2b74e91f9b19337d692fc8f45ce50646ed3d316bae26b2b80",
-      "sizeBytes": 47104
-    },
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "cd2ef942820aa38fee0b8dc7083c9e69d20cc0cb0a1bf4a09c51bf8764e831f9",
-      "sizeBytes": 4083
+      "sha256": "e58c54eff421f0f7809bd038ee3fc6a7813b47953cb2dbedf5bd9475b0963022",
+      "sizeBytes": 4074
+    },
+    {
+      "path": "src/cli/index.ts",
+      "status": "modified",
+      "sha256": "8a1e048d0e14e11c5c9cf86a7a5a72000a2ea1cf258babf17264a235b4901eea",
+      "sizeBytes": 61976
+    },
+    {
+      "path": "src/lib/file-lock.ts",
+      "status": "modified",
+      "sha256": "6021ac33f6ff38ee5896677cf660ae3c96a1fc448e34b6f974e9e6b269ac2879",
+      "sizeBytes": 7060
     },
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "ed0d7f0ba1e1ec898004302b2bc5fc995a27ad5883ce111f22686e4a952c2185",
-      "sizeBytes": 188738
+      "sha256": "7cf70bd2c7b2a78608884df8e00b304bfa0be8d64ddbe2cdd7934e80a13b3a9d",
+      "sizeBytes": 188758
+    },
+    {
+      "path": "tests/cli-independent-clients.test.ts",
+      "status": "modified",
+      "sha256": "304e1c5a8cabbccad452ed2fdefabd7196e3e10fde37ace97e2b99324e1c28f4",
+      "sizeBytes": 21738
+    },
+    {
+      "path": "tests/file-lock.test.ts",
+      "status": "added",
+      "sha256": "80e3af8720dd090742146832eb1271310a16305168ce41ab70ffea981d3bea82",
+      "sizeBytes": 5310
     }
   ],
   "proofArtifacts": [

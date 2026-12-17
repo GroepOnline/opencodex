@@ -1,4 +1,13 @@
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { recordOwnedConfigPath } from "./config-ownership";
@@ -46,7 +55,8 @@ function pidAlive(pid: number): boolean {
 function readHolder(path: string): string | null {
   try {
     const stat = lstatSync(path);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024) return null;
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024)
+      return null;
     return readFileSync(path, "utf8");
   } catch {
     return null;
@@ -63,39 +73,105 @@ function staleHolder(path: string, staleMs: number): string | null {
       const value = JSON.parse(text) as { at?: unknown; pid?: unknown };
       at = typeof value.at === "number" ? value.at : 0;
       pid = typeof value.pid === "number" ? value.pid : 0;
-    } catch { /* fall through to the mtime check */ }
+    } catch {
+      /* fall through to the mtime check */
+    }
   }
   if (!at) {
-    try { at = lstatSync(path).mtimeMs; } catch { return null; }
+    try {
+      at = lstatSync(path).mtimeMs;
+    } catch {
+      return null;
+    }
   }
-  if (Date.now() - at > staleMs || (pid > 0 && pid !== process.pid && !pidAlive(pid))) return text ?? "";
+  if (
+    Date.now() - at > staleMs ||
+    (pid > 0 && pid !== process.pid && !pidAlive(pid))
+  )
+    return text ?? "";
   return null;
+}
+
+export interface FileLockIo {
+  platform?: NodeJS.Platform;
+  openSyncFn?: typeof openSync;
+  writeSyncFn?: typeof writeSync;
+  closeSyncFn?: typeof closeSync;
+}
+
+/**
+ * Classify `openSync` errors during lock acquisition:
+ * - `"exists"`: another holder's lock file is present (`EEXIST`).
+ * - `"transient"`: Windows delete-pending / sharing violation (`EPERM`, `EACCES`, `EBUSY`)
+ *   while another process is releasing/unlinking the lock file — retry until lock timeout.
+ * - `false`: unrecoverable error that must propagate immediately.
+ */
+export function isContendedLockError(
+  error: unknown,
+  platform: NodeJS.Platform = process.platform,
+): "exists" | "transient" | false {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (code === "EEXIST") return "exists";
+  if (
+    platform === "win32" &&
+    (code === "EPERM" || code === "EACCES" || code === "EBUSY")
+  ) {
+    return "transient";
+  }
+  return false;
 }
 
 /**
  * One acquisition attempt. Returns true when this caller now holds the lock; false when it is busy.
  * A stale holder is removed and the attempt retried immediately.
  */
-function tryAcquire(options: FileLockOptions, token: string): boolean {
+function tryAcquire(
+  options: FileLockOptions,
+  token: string,
+  io: FileLockIo = {},
+): boolean {
+  const open = io.openSyncFn ?? openSync;
+  const write = io.writeSyncFn ?? writeSync;
+  const close = io.closeSyncFn ?? closeSync;
+  const platform = io.platform ?? process.platform;
   for (;;) {
+    let fd: number;
     try {
-      const fd = openSync(options.path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-      try { writeSync(fd, JSON.stringify({ pid: process.pid, token, at: Date.now() })); } finally { closeSync(fd); }
-      if (options.recordOwned) {
-        // Ownership bookkeeping only matters for crash residue; it must never fail a held lock.
-        try { recordOwnedConfigPath(dirname(options.path), options.path); } catch { /* best effort */ }
-      }
-      return true;
+      fd = open(
+        options.path,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+        0o600,
+      );
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const contended = isContendedLockError(error, platform);
+      if (contended === "transient") return false;
+      if (contended !== "exists") throw error;
+      const stale = staleHolder(options.path, options.staleMs);
+      // Re-read before stealing so a holder that just replaced the stale lock is never removed.
+      if (stale !== null && readHolder(options.path) === stale) {
+        try {
+          unlinkSync(options.path);
+        } catch {
+          /* another process stole it first */
+        }
+        continue;
+      }
+      return false;
     }
-    const stale = staleHolder(options.path, options.staleMs);
-    // Re-read before stealing so a holder that just replaced the stale lock is never removed.
-    if (stale !== null && readHolder(options.path) === stale) {
-      try { unlinkSync(options.path); } catch { /* another process stole it first */ }
-      continue;
+    try {
+      write(fd, JSON.stringify({ pid: process.pid, token, at: Date.now() }));
+    } finally {
+      close(fd);
     }
-    return false;
+    if (options.recordOwned) {
+      // Ownership bookkeeping only matters for crash residue; it must never fail a held lock.
+      try {
+        recordOwnedConfigPath(dirname(options.path), options.path);
+      } catch {
+        /* best effort */
+      }
+    }
+    return true;
   }
 }
 
@@ -103,16 +179,26 @@ function tryAcquire(options: FileLockOptions, token: string): boolean {
 function release(path: string, token: string): void {
   const holder = readHolder(path);
   try {
-    if (holder !== null && (JSON.parse(holder) as { token?: unknown }).token === token) unlinkSync(path);
-  } catch { /* a lock we no longer own must not be removed */ }
+    if (
+      holder !== null &&
+      (JSON.parse(holder) as { token?: unknown }).token === token
+    )
+      unlinkSync(path);
+  } catch {
+    /* a lock we no longer own must not be removed */
+  }
 }
 
 /** Run `fn` while holding the lock, blocking the thread while the lock is busy. */
-export function withFileLock<T>(fn: () => T, options: FileLockOptions): T {
+export function withFileLock<T>(
+  fn: () => T,
+  options: FileLockOptions,
+  io: FileLockIo = {},
+): T {
   const token = randomUUID();
   const deadline = Date.now() + options.waitMs;
   mkdirSync(dirname(options.path), { recursive: true, mode: 0o700 });
-  while (!tryAcquire(options, token)) {
+  while (!tryAcquire(options, token, io)) {
     if (Date.now() >= deadline) throw options.timeoutError();
     pause(POLL_MS);
   }
@@ -124,13 +210,17 @@ export function withFileLock<T>(fn: () => T, options: FileLockOptions): T {
 }
 
 /** Run `fn` while holding the lock, waiting for a busy lock without blocking the event loop. */
-export async function withFileLockAsync<T>(fn: () => T | Promise<T>, options: FileLockOptions): Promise<T> {
+export async function withFileLockAsync<T>(
+  fn: () => T | Promise<T>,
+  options: FileLockOptions,
+  io: FileLockIo = {},
+): Promise<T> {
   const token = randomUUID();
   const deadline = Date.now() + options.waitMs;
   mkdirSync(dirname(options.path), { recursive: true, mode: 0o700 });
-  while (!tryAcquire(options, token)) {
+  while (!tryAcquire(options, token, io)) {
     if (Date.now() >= deadline) throw options.timeoutError();
-    await new Promise<void>(resolve => setTimeout(resolve, POLL_MS));
+    await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
   }
   try {
     return await fn();
