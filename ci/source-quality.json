@@ -45,7 +45,7 @@
     "src/codex/subagent-defaults.ts": 550,
     "src/grok/inject.ts": 519,
     "src/images/artifacts.ts": 516,
-    "src/images/loop.ts": 818,
+    "src/images/loop.ts": 926,
     "src/lib/windows-elevation.ts": 705,
     "src/lib/windows-secret-acl.ts": 589,
     "src/oauth/index.ts": 1647,
@@ -80,7 +80,7 @@
     "src/usage/budgets.ts": 539,
     "src/usage/log.ts": 1078,
     "src/usage/summary.ts": 572,
-    "src/web-search/loop.ts": 662
+    "src/web-search/loop.ts": 555
   },
   "complexityCeilings": {
     "gui/src/components/storage-workspace/auto-cleanup-policy-panel.tsx:runNow": 41,
@@ -117,7 +117,7 @@
     "src/codex/subagent-defaults.ts:transformManagedSubagentDefaults": 33,
     "src/codex/sync.ts:syncModelsToCodex": 26,
     "src/images/artifacts.ts:downloadVideoToArtifact": 27,
-    "src/images/loop.ts:produce": 47,
+    "src/images/loop.ts:produce": 46,
     "src/oauth/index.ts:runLogin": 31,
     "src/providers/derive.ts:deriveKeyLoginMap": 33,
     "src/providers/derive.ts:enrichProviderFromRegistry": 35,
