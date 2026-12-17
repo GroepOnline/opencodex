@@ -25,6 +25,7 @@ describe("session identity", () => {
     await expect(resolveSessionIdentity(req)).resolves.toEqual({
       email: null,
       source: "none",
+      role: null,
     });
   });
 
@@ -35,9 +36,12 @@ describe("session identity", () => {
     expect(res!.status).toBe(200);
     expect(res!.headers.get("Cache-Control")).toBe("no-store");
     const body = (await res!.json()) as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["email", "source"]);
+    expect(Object.keys(body).sort()).toEqual(["email", "role", "source"]);
     expect(body.email).toBeNull();
     expect(body.source).toBe("none");
-    expect(JSON.stringify(body)).not.toMatch(/token|secret|authorization|jwt/i);
+    expect(body.role).toBeNull();
+    expect(JSON.stringify(body)).not.toMatch(
+      /token|secret|authorization|jwt|groups/i,
+    );
   });
 });
