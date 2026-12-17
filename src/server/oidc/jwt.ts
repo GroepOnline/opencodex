@@ -63,20 +63,26 @@ function audMatches(claim: unknown, expected: string): boolean {
   return false;
 }
 
-function identityFromPayload(payload: {
-  email?: unknown;
-  preferred_username?: unknown;
-  sub?: unknown;
-  groups?: unknown;
-  cg_groups?: unknown;
-}): OidcIdentity | null {
+function identityFromPayload(
+  payload: {
+    email?: unknown;
+    preferred_username?: unknown;
+    sub?: unknown;
+    groups?: unknown;
+    cg_groups?: unknown;
+  },
+  options?: { fallbackEmail?: string },
+): OidcIdentity | null {
   const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!sub) return null;
-  const emailRaw =
-    (typeof payload.email === "string" && payload.email.trim()) ||
-    (typeof payload.preferred_username === "string" &&
-      payload.preferred_username.trim()) ||
-    "";
+  const payloadEmail =
+    typeof payload.email === "string" ? payload.email.trim() : "";
+  const preferredUsername =
+    typeof payload.preferred_username === "string"
+      ? payload.preferred_username.trim()
+      : "";
+  const fallbackEmail = options?.fallbackEmail?.trim() ?? "";
+  const emailRaw = payloadEmail || fallbackEmail || preferredUsername;
   if (!emailRaw) return null;
   const groups = parseGroupsFromPayload(payload);
   if (groups === null) return null;
@@ -216,10 +222,15 @@ async function verifyOidcSignature(
   );
 }
 
+type OidcIdTokenVerificationOptions = {
+  isGroupCheckSkipped?: boolean;
+  fallbackEmail?: string;
+};
+
 export async function verifyOidcIdTokenDetailed(
   token: string,
   expectedNonce?: string,
-  options?: { isGroupCheckSkipped?: boolean },
+  options?: OidcIdTokenVerificationOptions,
 ): Promise<OidcVerificationResult> {
   const issuer = oidcIssuer();
   const clientId = oidcClientId();
@@ -233,7 +244,9 @@ export async function verifyOidcIdTokenDetailed(
   if (!oidcClaimsMatch(parsed.payload, issuer, clientId, expectedNonce)) {
     return { status: "unauthenticated" };
   }
-  const identity = identityFromPayload(parsed.payload);
+  const identity = identityFromPayload(parsed.payload, {
+    fallbackEmail: options?.fallbackEmail,
+  });
   if (!identity) return { status: "unauthenticated" };
 
   try {

@@ -201,7 +201,10 @@ async function performSessionRefresh(
     const verified = await verifyOidcIdTokenDetailed(
       refreshed.idToken,
       undefined,
-      { isGroupCheckSkipped: true },
+      {
+        isGroupCheckSkipped: true,
+        fallbackEmail: current.identity.email,
+      },
     );
     if (verified.status === "upstream_unavailable") {
       const preserved = updateOidcSessionTokens(
