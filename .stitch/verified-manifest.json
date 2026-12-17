@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "2963a5a538574136d3188135edc2f857b0ea82c9",
-  "treeSha": "1b33ff40bbe567f9feaec70387f336136c63f6de",
+  "headSha": "3f7a7746434690ee61bdff867a980c2e7ccb5d9d",
+  "treeSha": "531e3e3573c68173736c5eaf827a19d708256d45",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -21,8 +21,8 @@
     {
       "path": "scripts/check-unused-imports.ts",
       "status": "added",
-      "sha256": "960ffad84c204ff8eaddae90ffedf407fddf84ac7f4fe4f9780ac15461e550de",
-      "sizeBytes": 11217
+      "sha256": "ace1e63cf94a2c5cc7cea462c947df0d6c5f8ccccab868a3e45f7e014d983edf",
+      "sizeBytes": 14628
     },
     {
       "path": "scripts/verify-gate.sh",
@@ -33,14 +33,14 @@
     {
       "path": "src/codex/catalog/aggregation.ts",
       "status": "modified",
-      "sha256": "5ac21ef9909c946e57ad5762668d1c3017191953646a7a96ea7a226c348edc5c",
-      "sizeBytes": 12781
+      "sha256": "83034ef3895b26e955510b7cf4fb7e3ce1b8d07af30037d116f379818d08ddf0",
+      "sizeBytes": 12931
     },
     {
       "path": "src/codex/catalog/bundled.ts",
       "status": "modified",
-      "sha256": "1c82b082bd247089e54169745f808edc9a7a49547ddb78689530fb2e7e890646",
-      "sizeBytes": 11252
+      "sha256": "fa09eb192bbbd867543ad80a5e3d2d942e63bcef253441727c341e42181acb95",
+      "sizeBytes": 11288
     },
     {
       "path": "src/codex/catalog/effort.ts",
@@ -51,20 +51,20 @@
     {
       "path": "src/codex/catalog/metadata.ts",
       "status": "modified",
-      "sha256": "91430f7eeaaa059bedcc21abb42ef72fa8fad17f56375d1466d74990f8c13538",
-      "sizeBytes": 7143
+      "sha256": "6728e354dc2d48d69f81836eeb40a972698d5a9c6ecbbcadff46628a5bb0f450",
+      "sizeBytes": 7057
     },
     {
       "path": "src/codex/catalog/parsing.ts",
       "status": "modified",
-      "sha256": "bcb5f9a6532adefca84559d8fc056a53f04b44ebbdd2b3f7d0cdf293728c2491",
-      "sizeBytes": 18147
+      "sha256": "090358af9ecd964abc0cca748e2616006ff3ef6774b0a5bf71c402fb54876713",
+      "sizeBytes": 18277
     },
     {
       "path": "src/codex/catalog/provider-fetch.ts",
       "status": "modified",
-      "sha256": "77f76f0f7289fe45687bd9a57707730b90933b1adb9302134dead1e4f9e79132",
-      "sizeBytes": 50243
+      "sha256": "10ce1dd1e711a1558e611ee5acecf1bae30bbad80435ba49f376f46cc26283a2",
+      "sizeBytes": 50320
     },
     {
       "path": "src/codex/catalog/sync.ts",
@@ -109,10 +109,16 @@
       "sizeBytes": 17891
     },
     {
+      "path": "tests/catalog-graphify-regressions.test.ts",
+      "status": "added",
+      "sha256": "4d1f4507f40d03ee549e815673f3ef20c3c1711acae140515df2139f6b6b6688",
+      "sizeBytes": 4428
+    },
+    {
       "path": "tests/check-unused-imports.test.ts",
       "status": "added",
-      "sha256": "a529e5270f371d1ce747334813ae74c81dd0e9fb47e062fd2540e59b68f48f12",
-      "sizeBytes": 3564
+      "sha256": "c177f379b315ae14b134df298a2a69654a4f23d504e1097f7efd1a0190f57699",
+      "sizeBytes": 4926
     }
   ],
   "proofArtifacts": [
