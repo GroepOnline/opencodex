@@ -816,6 +816,47 @@ describe("GitHub Actions hardening", () => {
     expect(workflow).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
   });
 
+  const FORBIDDEN_PUBLISH_INSTALL_RE =
+    /(?:^|[;&|(`]\s*)(?:(?:if|then|elif|else|do|while|until|!)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:bun\s+install|npm\s+(?:install|ci)|pnpm\s+install|yarn\s+install)\b/;
+
+  const findForbiddenPublishInstallLines = (script: string): string[] =>
+    script
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+      .filter((line) => FORBIDDEN_PUBLISH_INSTALL_RE.test(line));
+
+  test("publish install-command guard catches all package managers and shell keyword prefixes", () => {
+    const forbiddenCases = [
+      "bun install",
+      "bun install --frozen-lockfile",
+      "npm install",
+      "npm ci",
+      "pnpm install",
+      "yarn install",
+      "if bun install; then echo ok; fi",
+      "if ! npm ci; then exit 1; fi",
+      "if [ -f package.json ]; then npm install; fi",
+      "FOO=1 BAR=2 pnpm install --frozen-lockfile",
+      "echo ready && yarn install",
+      "(! bun install)",
+      "result=$(npm ci)",
+    ];
+    for (const cmd of forbiddenCases) {
+      expect(findForbiddenPublishInstallLines(cmd)).toEqual([cmd]);
+    }
+
+    const allowedCases = [
+      "# bun install --frozen-lockfile",
+      'npm_bin="${NPM_PUBLISH_BIN:?npm binary was not pinned before bun install}"',
+      '"$npm_bin" publish --ignore-scripts --access public',
+      'echo "published without running lifecycle scripts"',
+    ];
+    for (const cmd of allowedCases) {
+      expect(findForbiddenPublishInstallLines(cmd)).toEqual([]);
+    }
+  });
+
   test("release workflow publishes the GHCR image and refuses the retired live deploy", async () => {
     // Tags pushed with GITHUB_TOKEN never start `push` runs, so container.yml
     // must be dispatched explicitly on the tag after publish. The retired
@@ -831,6 +872,7 @@ describe("GitHub Actions hardening", () => {
       jobs?: Record<
         string,
         {
+          name?: string;
           needs?: string | string[];
           if?: string;
           permissions?: Record<string, string>;
@@ -856,28 +898,41 @@ describe("GitHub Actions hardening", () => {
     expect(deployInput?.default).toBe(false);
 
     expect(Object.keys(workflow.jobs ?? {})).toEqual([
+      "build",
       "publish",
       "rollout",
       "production-dispatch",
       "linear-sync-dispatch",
     ]);
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      expect(job.name?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+    const build = workflow.jobs?.build;
     const publish = workflow.jobs?.publish;
     const rollout = workflow.jobs?.rollout;
     const production = workflow.jobs?.["production-dispatch"];
     const linear = workflow.jobs?.["linear-sync-dispatch"];
-    // npm OIDC and GHCR dispatch must work on ephemeral, GitHub-hosted runners.
+    // Build, npm OIDC, and GHCR dispatch must work on ephemeral, GitHub-hosted runners.
+    expect(build?.["runs-on"]).toBe("ubuntu-latest");
     expect(publish?.["runs-on"]).toBe("ubuntu-latest");
     expect(rollout?.["runs-on"]).toBe("ubuntu-latest");
-    // Top-level and publish stay actions:read; only dedicated downstream jobs may dispatch.
-    expect(workflow.permissions?.actions).toBe("read");
-    expect(workflow.permissions).toMatchObject({
+    // Top-level workflow permissions stay read-only; only publish gets write + id-token.
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(build?.permissions).toEqual({
+      contents: "read",
+      actions: "read",
+    });
+    expect(build?.permissions).not.toHaveProperty("id-token");
+    expect(build?.["timeout-minutes"]).toBeGreaterThan(0);
+    expect(build?.["timeout-minutes"]).toBeLessThanOrEqual(30);
+    expect(publish?.needs).toBe("build");
+    expect(publish?.if).toBe("${{ inputs.dry-run != true }}");
+    expect(publish?.permissions).toEqual({
       contents: "write",
       actions: "read",
       "pull-requests": "read",
       "id-token": "write",
     });
-    // publish must inherit id-token. A job permissions block would replace it.
-    expect(publish?.permissions).toBeUndefined();
     expect(rollout?.permissions).not.toHaveProperty("id-token");
     expect(production?.permissions).not.toHaveProperty("id-token");
     expect(rollout?.needs).toBe("publish");
@@ -914,11 +969,79 @@ describe("GitHub Actions hardening", () => {
       "inputs: { target: 'production', 'expected-sha': expectedSha }",
     );
 
+    const buildSteps = build?.steps ?? [];
+    expect(buildSteps[0]?.name).toBe("Reject retired runtime deploy request");
+    expect(buildSteps[0]?.env?.DEPLOY).toBe("${{ inputs.deploy }}");
+    expect(buildSteps[0]?.run).toContain('if [ "$DEPLOY" = "true" ]');
+    expect(buildSteps[0]?.run).toContain("exit 1");
+
+    const buildCheckout = buildSteps.find((step) => step.name === "Checkout");
+    expect(buildCheckout?.with?.["persist-credentials"]).toBe(false);
+    expect(buildCheckout?.with?.["fetch-depth"]).toBe(0);
+
+    const buildPackage = buildSteps.find(
+      (step) => step.name === "Build package",
+    );
+    expect(buildPackage?.run).toContain("npm run prepublishOnly");
+    expect(buildPackage?.run).toContain("npm pack --dry-run");
+
+    const uploadBuild = buildSteps.find(
+      (step) => step.name === "Upload release build artifacts",
+    );
+    expect(uploadBuild?.uses).toBe(
+      "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    );
+    expect(uploadBuild?.with?.["retention-days"]).toBe(1);
+    expect(String(uploadBuild?.with?.path ?? "")).toContain("gui/dist");
+    expect(String(uploadBuild?.with?.path ?? "")).toContain(
+      "src/build-info.json",
+    );
+
     const publishSteps = publish?.steps ?? [];
-    expect(publishSteps[0]?.name).toBe("Reject retired runtime deploy request");
-    expect(publishSteps[0]?.env?.DEPLOY).toBe("${{ inputs.deploy }}");
-    expect(publishSteps[0]?.run).toContain('if [ "$DEPLOY" = "true" ]');
-    expect(publishSteps[0]?.run).toContain("exit 1");
+    const publishCheckout = publishSteps.find(
+      (step) => step.name === "Checkout",
+    );
+    expect(publishCheckout?.with?.["fetch-depth"]).toBe(0);
+    expect(publishCheckout?.with?.["persist-credentials"]).toBe(false);
+
+    const downloadBuild = publishSteps.find(
+      (step) => step.name === "Download release build artifacts",
+    );
+    expect(downloadBuild?.uses).toBe(
+      "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+    );
+    expect(downloadBuild?.with?.name).toBe(uploadBuild?.with?.name);
+
+    // Dependency installation and build lifecycle scripts must never run in publish.
+    for (const step of publishSteps) {
+      expect(findForbiddenPublishInstallLines(step.run ?? "")).toEqual([]);
+      const cmdLines = (step.run ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith("#"));
+      for (const line of cmdLines) {
+        expect(line).not.toContain("npm run prepublishOnly");
+      }
+    }
+
+    // Homebrew tap bump must not embed HOMEBREW_TAP_TOKEN in any git clone URL.
+    const homebrewStep = publishSteps.find(
+      (step) => step.name === "Bump Homebrew tap (stable only)",
+    );
+    expect(homebrewStep).toBeDefined();
+    expect(homebrewStep?.if).not.toContain("secrets.");
+    expect(homebrewStep?.run).toContain('if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]');
+    expect(homebrewStep?.run).toContain(
+      "https://github.com/GroepOnline/homebrew-tap.git",
+    );
+    expect(homebrewStep?.run).not.toMatch(
+      /git\s+clone[^\n]*HOMEBREW_TAP_TOKEN/,
+    );
+    expect(homebrewStep?.run).not.toContain(
+      "x-access-token:${HOMEBREW_TAP_TOKEN}",
+    );
+    expect(homebrewStep?.run).toContain("GIT_ASKPASS=");
+    expect(homebrewStep?.run).toContain("trap cleanup EXIT");
 
     const steps = rollout?.steps ?? [];
     expect(steps.map((step) => step.name)).toEqual([
@@ -1077,15 +1200,17 @@ describe("GitHub Actions hardening", () => {
     const workflow = Bun.YAML.parse(
       await readText(".github/workflows/release.yml"),
     ) as {
-      jobs: { publish: { steps: Array<{ name?: string; run?: string }> } };
+      jobs: {
+        build: { steps: { name?: string; run?: string }[] };
+        publish: { steps: { name?: string; run?: string }[] };
+      };
     };
-    for (const name of [
-      "Preflight release metadata",
-      "Post-publish registry smoke",
-    ]) {
-      const script = workflow.jobs.publish.steps.find(
-        (step) => step.name === name,
-      )?.run;
+    const probes: [string, { name?: string; run?: string }[]][] = [
+      ["Preflight release metadata", workflow.jobs.build.steps],
+      ["Post-publish registry smoke", workflow.jobs.publish.steps],
+    ];
+    for (const [name, steps] of probes) {
+      const script = steps.find((step) => step.name === name)?.run;
       expect(script).toBeDefined();
       expect(script).toContain(
         'npm_bin="${NPM_PUBLISH_BIN:?npm binary was not pinned before bun install}"',
@@ -1142,7 +1267,7 @@ describe("GitHub Actions hardening", () => {
     expect(workflow).toContain("--ignore-scripts");
     expect(workflow).toContain("need_token_fallback");
     const oidcStep = workflow.slice(
-      workflow.indexOf("- name: Publish (or dry-run)"),
+      workflow.indexOf("- name: Publish\n"),
       workflow.indexOf("- name: Publish token fallback"),
     );
     expect(oidcStep).not.toContain("NPM_TOKEN:");
@@ -1425,7 +1550,7 @@ describe("GitHub Actions hardening", () => {
     }
 
     expect(publishSteps).toEqual([
-      "release.yml:publish:Publish (or dry-run)",
+      "release.yml:publish:Publish",
       "release.yml:publish:Publish token fallback",
     ]);
     // Trusted Publishing (OIDC) is always attempted first. Until npm accepts it
