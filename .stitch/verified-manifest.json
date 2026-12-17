@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "3f7a7746434690ee61bdff867a980c2e7ccb5d9d",
-  "treeSha": "531e3e3573c68173736c5eaf827a19d708256d45",
+  "headSha": "a4df2ebe78b15ad17023f15456c6f5b32ea8d90a",
+  "treeSha": "7423fbe9c5850b5f98394d1109282bd77eb27275",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -21,8 +21,8 @@
     {
       "path": "scripts/check-unused-imports.ts",
       "status": "added",
-      "sha256": "ace1e63cf94a2c5cc7cea462c947df0d6c5f8ccccab868a3e45f7e014d983edf",
-      "sizeBytes": 14628
+      "sha256": "db3067340c1361d284cf1a921e370862042405fff2136337d61c930a82d72d39",
+      "sizeBytes": 14655
     },
     {
       "path": "scripts/verify-gate.sh",
@@ -39,20 +39,20 @@
     {
       "path": "src/codex/catalog/bundled.ts",
       "status": "modified",
-      "sha256": "fa09eb192bbbd867543ad80a5e3d2d942e63bcef253441727c341e42181acb95",
-      "sizeBytes": 11288
+      "sha256": "b3e20464652318d51c7ae466d955f292f492f12ff702c87f2c6ce04b46acd814",
+      "sizeBytes": 11283
     },
     {
       "path": "src/codex/catalog/effort.ts",
       "status": "modified",
-      "sha256": "289e3e6f9516e4fee7e3e508c50220df282359dd56f2dd11e77412140f340136",
-      "sizeBytes": 15612
+      "sha256": "0daae1586442830af9dc17a18a55fcbf04485e18fc9407812f837f6c7d813771",
+      "sizeBytes": 15805
     },
     {
       "path": "src/codex/catalog/metadata.ts",
       "status": "modified",
-      "sha256": "6728e354dc2d48d69f81836eeb40a972698d5a9c6ecbbcadff46628a5bb0f450",
-      "sizeBytes": 7057
+      "sha256": "be335b7cdbb9339e350febbdb10ae9d674d24145e829c51ec57b257500ba695f",
+      "sizeBytes": 7047
     },
     {
       "path": "src/codex/catalog/parsing.ts",
@@ -63,14 +63,14 @@
     {
       "path": "src/codex/catalog/provider-fetch.ts",
       "status": "modified",
-      "sha256": "10ce1dd1e711a1558e611ee5acecf1bae30bbad80435ba49f376f46cc26283a2",
-      "sizeBytes": 50320
+      "sha256": "3341e8baf0d2785a3f39e6cb4c839872bf7cd8e9fb3cee9a246a7ae66e0f63bd",
+      "sizeBytes": 50764
     },
     {
       "path": "src/codex/catalog/sync.ts",
       "status": "modified",
-      "sha256": "e35d8acd019da05791b435c12cc05899a91becf7f2645e9835e64f88e86f5313",
-      "sizeBytes": 34244
+      "sha256": "405f11e2c2156e1ca602ce503b09648e16b55326b7e079b00c126db047c6b6c9",
+      "sizeBytes": 34239
     },
     {
       "path": "src/server/management-api.ts",
@@ -87,14 +87,14 @@
     {
       "path": "src/server/management/model-routes.ts",
       "status": "modified",
-      "sha256": "1b5e6566dae22c796fa6c00af23ac45367650294c08940260307731b4217cae0",
-      "sizeBytes": 21724
+      "sha256": "1d3e9616c5b5d86009bdb5c3f5e758051a18922c03fe2860730950ad1ef013eb",
+      "sizeBytes": 21719
     },
     {
       "path": "src/server/management/provider-routes.ts",
       "status": "modified",
-      "sha256": "a943cff3207c7860962a088084e00337adfbd595077e01a2674f25511699f27b",
-      "sizeBytes": 34771
+      "sha256": "30e48cb063558d7e3c7cccc92ed410c97d7b26b8eca4b8e57b67421bb48cc859",
+      "sizeBytes": 34766
     },
     {
       "path": "src/server/management/shared.ts",
@@ -105,20 +105,26 @@
     {
       "path": "src/server/responses/compact.ts",
       "status": "modified",
-      "sha256": "1f0d216a83decd27169d49efa2e6c68742ed7975499b57280abd6aeafa47cc6b",
-      "sizeBytes": 17891
+      "sha256": "1043cb11c6844553185cc85fba7e8cd4b131c73d6bba9428e675a508bcea2860",
+      "sizeBytes": 18114
     },
     {
       "path": "tests/catalog-graphify-regressions.test.ts",
       "status": "added",
-      "sha256": "4d1f4507f40d03ee549e815673f3ef20c3c1711acae140515df2139f6b6b6688",
-      "sizeBytes": 4428
+      "sha256": "f378a2e569f35ff81528d2506ec2fc9f06ba23dcedec34b83f7d3ce24effc575",
+      "sizeBytes": 10227
     },
     {
       "path": "tests/check-unused-imports.test.ts",
       "status": "added",
-      "sha256": "c177f379b315ae14b134df298a2a69654a4f23d504e1097f7efd1a0190f57699",
-      "sizeBytes": 4926
+      "sha256": "1c9c86201017cda519d0a45171361fdf9a7c08c4edd9662b463e887e15df2788",
+      "sizeBytes": 4930
+    },
+    {
+      "path": "tests/codex-catalog.test.ts",
+      "status": "modified",
+      "sha256": "25ca4e7bffd26cec6f3f4aa051a2843424c3f8a7c48ac3272e96eec44bfd4051",
+      "sizeBytes": 122102
     }
   ],
   "proofArtifacts": [
