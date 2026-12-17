@@ -1,32 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { atomicWriteFile, getConfigDir } from "../../config";
-import { buildModelsRequest, resolveModelsAuthToken } from "../../oauth";
-import type { OcxConfig, OcxProviderConfig } from "../../types";
-import { modelInList } from "../../types";
-import { getProviderRegistryEntry } from "../../providers/registry";
-import { CODEX_GPT5_IDENTITY_LINE } from "../../adapters/identity";
-import { filterCursorConfiguredModelsByLiveDiscovery } from "../../adapters/cursor/discovery";
-import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
-import {
-  COMBO_NAMESPACE,
-  comboModelId,
-  getCombo,
-  listComboIds,
-  targetKey,
-} from "../../combos";
-import type { NormalizedComboConfig } from "../../combos/types";
-import { providerDestinationResolvedError } from "../../lib/destination-policy";
-import { redactSecretString } from "../../lib/redact";
-import upstreamModelsSnapshot from "../data/upstream-models.json";
 
 import {
   activeCodexModelsCachePath,
   catalogBackupPathFor,
   findNativeTemplate,
   isDefaultCatalogPath,
+  isGlobalDefaultCatalogPath,
   legacyCatalogBackupPath,
   parseCatalogJson,
   readCatalog,
@@ -148,11 +130,11 @@ export function codexShimCommandCandidates(): string[] {
       wrapperPath?: unknown;
       originalPath?: unknown;
       backupPath?: unknown;
-      wrappers?: Array<{
+      wrappers?: {
         wrapperPath?: unknown;
         originalPath?: unknown;
         backupPath?: unknown;
-      }>;
+      }[];
     };
     const files =
       Array.isArray(state.wrappers) && state.wrappers.length > 0
@@ -347,7 +329,7 @@ export function loadCatalogForSync(path: string): RawCatalog | null {
   if (catalog && findNativeTemplate(catalog)) return catalog;
   return (
     readCatalog(catalogBackupPathFor(path)) ??
-    (isDefaultCatalogPath(path)
+    (isGlobalDefaultCatalogPath(path)
       ? readCatalog(legacyCatalogBackupPath())
       : null) ??
     readCatalog(activeCodexModelsCachePath()) ??
