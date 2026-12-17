@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "877f54197404b973e400eaa7935b285b7dd47e7e",
-  "treeSha": "b99371f4fc02bc946d8ae92710ebbf3cb73bb134",
+  "headSha": "af46f6b1bd68e2364c63496b2be008cc08b81de9",
+  "treeSha": "6a9dbce55b7ce5cf0638cf067075da7da0a45b3c",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -195,14 +195,14 @@
     {
       "path": "src/adapters/cursor/live-transport.ts",
       "status": "modified",
-      "sha256": "c805aa892be6214917b63b860b1025a76b2c9c2773769cbd39b4e4c208e3de59",
-      "sizeBytes": 49956
+      "sha256": "85f2c8818195e18205ffd729bc2687525db73a91a68d3ff8c67f4e99e57554ed",
+      "sizeBytes": 49958
     },
     {
       "path": "src/adapters/cursor/protobuf-events.ts",
       "status": "modified",
-      "sha256": "8eac5b81a9a1607344aa124769c422b4ea616e1df33a2cdde5741fd9580d7f9a",
-      "sizeBytes": 25930
+      "sha256": "290c88cede08eb91bbce4fffcd0b655819275baf049c65344d5395d1ef1742b7",
+      "sizeBytes": 25940
     },
     {
       "path": "src/adapters/cursor/request-builder.ts",
@@ -303,8 +303,8 @@
     {
       "path": "src/codex/catalog/effort.ts",
       "status": "modified",
-      "sha256": "289e3e6f9516e4fee7e3e508c50220df282359dd56f2dd11e77412140f340136",
-      "sizeBytes": 15612
+      "sha256": "52dbfbec1152692159d9a21f3e3789fd0c13a843feef4be3876796a2617bda18",
+      "sizeBytes": 15582
     },
     {
       "path": "src/codex/catalog/metadata.ts",
@@ -357,8 +357,8 @@
     {
       "path": "src/codex/shim.ts",
       "status": "modified",
-      "sha256": "d957ae3e4609cbe6c8c79a1ce3f84edc3490ae70d7037f6a8bc2e762115497db",
-      "sizeBytes": 45923
+      "sha256": "72fce806498cf8ebcaf288738e70413b67379434034df6095d63a01e35789087",
+      "sizeBytes": 46024
     },
     {
       "path": "src/codex/subagent-model-fallback.ts",
@@ -527,6 +527,12 @@
       "status": "modified",
       "sha256": "5c0ca9718c94b57c79f6923968b083348e36840db854f754d060976ae0ecb2a7",
       "sizeBytes": 7204
+    },
+    {
+      "path": "tests/cursor-protobuf-events.test.ts",
+      "status": "modified",
+      "sha256": "1d8636df03cf7403ed812a35c076c7e5b16957b761fa10df886123bb7460d022",
+      "sizeBytes": 42305
     },
     {
       "path": "tests/gcp-adc.test.ts",
