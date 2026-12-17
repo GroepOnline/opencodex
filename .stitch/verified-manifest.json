@@ -2,561 +2,63 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
-  "headSha": "eeda827229df77b10025cd1991938d2e9dc26395",
-  "treeSha": "b3e91310ae9490c90e6fa46b0f4f5056c323552b",
+  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
+  "headSha": "f2b2a8a039b66050a606a00491a75ee6082274c6",
+  "treeSha": "8fa7cb99c6acc4e5dbb934197b2782a1fb71efbe",
   "changedFiles": [
     {
-      "path": "bin/ocx.mjs",
+      "path": "src/server/management/logs-usage-routes.ts",
       "status": "modified",
-      "sha256": "b86c324296290a1cf1be3e7af44fc4a4af8e7471e154f9e1fbaf1626d209b496",
-      "sizeBytes": 20167
+      "sha256": "e1ccb1ab49ae34ea5c9945372a0f1b24ceedc4115f59984219a2521c69d2c6c6",
+      "sizeBytes": 22539
     },
     {
-      "path": "bun.lock",
-      "status": "modified",
-      "sha256": "1b8aac3227cb76999f80388e90baf885111ffffeab5bb6c77059772ffacdcdc8",
-      "sizeBytes": 53844
-    },
-    {
-      "path": "bunfig.toml",
-      "status": "modified",
-      "sha256": "9b2151e8e9618748a76d7b75a887423ec087776e6e00d73655512a9bceb3120f",
-      "sizeBytes": 1016
-    },
-    {
-      "path": "eslint.config.mjs",
+      "path": "src/usage/latency-histogram.ts",
       "status": "added",
-      "sha256": "5b207267c76eeadb077468597d6bcf6554e5d4afe6132c6ee72e56fdcf878551",
-      "sizeBytes": 2599
+      "sha256": "835d2f197f2768c57fe7322c5e5937426e82ee418130be448433ad9d125ecf01",
+      "sizeBytes": 6399
     },
     {
-      "path": "gui/bunfig.toml",
+      "path": "src/usage/log.ts",
+      "status": "modified",
+      "sha256": "d8da371a314178ea29e3173683dd9be28a56886ae7fa9df0888cfd0e893374f8",
+      "sizeBytes": 50164
+    },
+    {
+      "path": "src/usage/rollup.ts",
       "status": "added",
-      "sha256": "9fe38898fb97d60647e894b220bd9c6efd340c6e9cc6104dd9039d20151c0395",
-      "sizeBytes": 245
+      "sha256": "6cf475e1114537bbfdd76af5d9facb572176cb4926b02679c596b48685aa9406",
+      "sizeBytes": 21792
     },
     {
-      "path": "gui/eslint.config.js",
+      "path": "src/usage/summary.ts",
       "status": "modified",
-      "sha256": "3ddea55bbcf508888566a356fbddcc1aa33bbf3cd2cdeed11e75803b9de2bf9b",
-      "sizeBytes": 1429
+      "sha256": "3000a75a7b782c60202388d31a3b891d4c7a585f132026d4fad25df19d83e850",
+      "sizeBytes": 24014
     },
     {
-      "path": "gui/package.json",
+      "path": "tests/api-usage.test.ts",
       "status": "modified",
-      "sha256": "e58b6bfb80feb87d8d69ff203e74adcb825395f3cafdf72a87ca91d3e977b257",
-      "sizeBytes": 2166
+      "sha256": "1587bf7bd62ca012f4e746cea10ce90fee7177e57cec0bc74599514d23c59dbb",
+      "sizeBytes": 17883
     },
     {
-      "path": "gui/src/api.ts",
+      "path": "tests/usage-log.test.ts",
       "status": "modified",
-      "sha256": "20e31a3d39565a5006ec125399db0015743035f1e92ed9eae7092fb5035f4348",
-      "sizeBytes": 15157
+      "sha256": "b50c078bbb609a6b96fee469387f9eb2684dcb0f2d1e3f5505444094dc42b2c3",
+      "sizeBytes": 37833
     },
     {
-      "path": "gui/tests/api-auth-memory.test.ts",
-      "status": "modified",
-      "sha256": "e76a39cce3dd7904568b8a975b561451a90861be8bca5e0709fc226408a8912e",
-      "sizeBytes": 24371
-    },
-    {
-      "path": "gui/tests/claude-code-background-helper.test.tsx",
-      "status": "modified",
-      "sha256": "427feec49db13013eaab7a6a6ac0924fd2bf740031e8ac29102c96c44961a8e1",
-      "sizeBytes": 4449
-    },
-    {
-      "path": "gui/tests/client-resource-poll.test.tsx",
-      "status": "modified",
-      "sha256": "600e0a511b562882e5c69a06c67a9b12dced6ec01ad925785264a8aaa2eb3c94",
-      "sizeBytes": 11717
-    },
-    {
-      "path": "gui/tests/codex-account-pool-behaviour.test.tsx",
-      "status": "modified",
-      "sha256": "2939a3dbb2b4aaca80199d6f8d833ce55b0928096a50b0acc39fce7be24a9700",
-      "sizeBytes": 14613
-    },
-    {
-      "path": "gui/tests/grok-switch.test.tsx",
-      "status": "modified",
-      "sha256": "dd6763c924d750e0b4c0c4714c93ae0396de7b73590ee34296b03aad3e3ca7f4",
-      "sizeBytes": 7551
-    },
-    {
-      "path": "gui/tests/models-empty-provider.test.tsx",
-      "status": "modified",
-      "sha256": "07c8a62093d5d8863003b291dde9feadcf47925f528e1a59598dee73b7f4dc37",
-      "sizeBytes": 26672
-    },
-    {
-      "path": "gui/tests/subagents-classic.test.tsx",
-      "status": "modified",
-      "sha256": "f6b8da6fd2b0089b00c7d38e42b431eda8fc4ea25a54ba601c865206301e000a",
-      "sizeBytes": 6039
-    },
-    {
-      "path": "gui/tsconfig.app.json",
-      "status": "modified",
-      "sha256": "d547cb3eefd2f424491c1cc43ec377ba45f2f94f44fc01f594c17df1fa9bbabb",
-      "sizeBytes": 674
-    },
-    {
-      "path": "gui/tsconfig.node.json",
-      "status": "modified",
-      "sha256": "5fb50e34dac98f3177217f4bbd1f75a724e4358905fb6f9d30cdbd22e147fe48",
-      "sizeBytes": 611
-    },
-    {
-      "path": "package.json",
-      "status": "modified",
-      "sha256": "352ff314f9bf5de51997f3aa0338c9c902e207032ad9159e33c56a991ea37514",
-      "sizeBytes": 3889
-    },
-    {
-      "path": "scripts/container-health.ts",
-      "status": "modified",
-      "sha256": "2d1dd3ff5494cedcc2cad318077d94e81dce28424dc8111a6d51e53847b8200d",
-      "sizeBytes": 1259
-    },
-    {
-      "path": "scripts/coverage-threshold.ts",
+      "path": "tests/usage-rollup.test.ts",
       "status": "added",
-      "sha256": "e3f64a7e0c18fdeaac4d9dacacd6486854acda23fb223925fbf7a7e8288749a9",
-      "sizeBytes": 6071
+      "sha256": "6086d361a06edfe4a61c6c400f3603aa9126d3b6ec0ab537821b3a012e8a927e",
+      "sizeBytes": 14278
     },
     {
-      "path": "scripts/generate-build-info.ts",
+      "path": "tests/usage-summary.test.ts",
       "status": "modified",
-      "sha256": "d7fe5a8e0e4bfa491a0259ee9fb1e02588212b70a0bb0fd414ecdd479980a853",
-      "sizeBytes": 1453
-    },
-    {
-      "path": "scripts/openai-provider-option-runtime-smoke.ts",
-      "status": "modified",
-      "sha256": "8e33043bf5b9c0d7bc3ad3978463145d3aa0d2cd9a254b79bfffe48976c62353",
-      "sizeBytes": 22763
-    },
-    {
-      "path": "scripts/pre-commit.ts",
-      "status": "modified",
-      "sha256": "0a7de6ee573a4476e864ecfbb6a1dc4ae28fbe9f13fda734aae27c8db4c94924",
-      "sizeBytes": 4231
-    },
-    {
-      "path": "scripts/release-notes.ts",
-      "status": "modified",
-      "sha256": "e59b2a4a24593de5fe43cca0b71fb23c05f031a15a50ff177cd2da09c98ace87",
-      "sizeBytes": 21568
-    },
-    {
-      "path": "scripts/research/measure/cold-start.ts",
-      "status": "modified",
-      "sha256": "f1a2da00f2da36ffed0441dcc96b5286afa17e57a2a8a532fb587e210f8f5620",
-      "sizeBytes": 5525
-    },
-    {
-      "path": "scripts/state-reconcile.ts",
-      "status": "modified",
-      "sha256": "39d75df098842ba112332bf5b20ab33ade8cf1b99def353a58423ae1e02d5ae8",
-      "sizeBytes": 39637
-    },
-    {
-      "path": "scripts/test.ts",
-      "status": "modified",
-      "sha256": "702e752c5d19d4e45421bc40cbbd8c8d6d768810449779b23dd44fc80e5f4dc5",
-      "sizeBytes": 9718
-    },
-    {
-      "path": "scripts/verify-gate.sh",
-      "status": "modified",
-      "sha256": "c531383cd4d6231b64c304f020beb60d5d62f7d5395bd89775035de2877c6eca",
-      "sizeBytes": 5299
-    },
-    {
-      "path": "src/adapters/anthropic.ts",
-      "status": "modified",
-      "sha256": "54c76cf8895328fda92bb7f965d2598f5478a0e32b87d7e75b387e2dc2a8f874",
-      "sizeBytes": 43275
-    },
-    {
-      "path": "src/adapters/cursor.ts",
-      "status": "modified",
-      "sha256": "729ed6a4402ad60cc2cb84de458cd84a7efd06a762ba92298c96f6511fa49c78",
-      "sizeBytes": 8347
-    },
-    {
-      "path": "src/adapters/cursor/discovery.ts",
-      "status": "modified",
-      "sha256": "52e479c2110f42588116d9dc185cac6f513e38d3e7245efbd1a3ab858a119af1",
-      "sizeBytes": 14641
-    },
-    {
-      "path": "src/adapters/cursor/live-transport.ts",
-      "status": "modified",
-      "sha256": "44f02536f3a96dfcc4da02ae4d86767060938b083fa1e68db76ee5e62e1e9abd",
-      "sizeBytes": 49982
-    },
-    {
-      "path": "src/adapters/cursor/protobuf-events.ts",
-      "status": "modified",
-      "sha256": "6b70faf79dd7540458858f522cc1133024b159ad5c22493b81dddd9398fcd9e1",
-      "sizeBytes": 25967
-    },
-    {
-      "path": "src/adapters/cursor/request-builder.ts",
-      "status": "modified",
-      "sha256": "db5c22b71659a9d827cfa1e2e18e4609b203a406b35f4c48c7c23e245898d360",
-      "sizeBytes": 11709
-    },
-    {
-      "path": "src/adapters/cursor/transport.ts",
-      "status": "modified",
-      "sha256": "1be36c0781820156254d2e8d979bb83e72c1da3fcca044de67e0b7c0c3865e0b",
-      "sizeBytes": 2568
-    },
-    {
-      "path": "src/adapters/kiro.ts",
-      "status": "modified",
-      "sha256": "042b48c30e8a1878fee1c4c8849da87701b2a17a34abdf14101a9d2f4e3228fc",
-      "sizeBytes": 70484
-    },
-    {
-      "path": "src/availability/chain.ts",
-      "status": "modified",
-      "sha256": "5da55230edcdae54f4008d60159707d771f5c7fc65d6e032afb8a7df884b0318",
-      "sizeBytes": 3810
-    },
-    {
-      "path": "src/chat/outbound.ts",
-      "status": "modified",
-      "sha256": "8ca8e7323403f82650ad79d8053cd7a84c9ce6f0b3c839e8157de8fbe2132466",
-      "sizeBytes": 29645
-    },
-    {
-      "path": "src/claude/desktop-3p.ts",
-      "status": "modified",
-      "sha256": "29dd37c5b6e00e02e013ffd1a9e42be468e4c9110ed16ec83338d5f4201aa63b",
-      "sizeBytes": 32062
-    },
-    {
-      "path": "src/claude/desktop-protocol.ts",
-      "status": "modified",
-      "sha256": "1644f9cacb775b1d94932d73e4ac04fcba27788bc05e60e6bc4b13f453d31eb7",
-      "sizeBytes": 27134
-    },
-    {
-      "path": "src/cli/claude-desktop.ts",
-      "status": "modified",
-      "sha256": "11f64edb2b0e1bce48fb9e92da2cccf38cb6c32a7a6a715538a1b43eb85e3755",
-      "sizeBytes": 19478
-    },
-    {
-      "path": "src/cli/index.ts",
-      "status": "modified",
-      "sha256": "f445d2bb0856c232138fc3fb16fd9a2c316c7c90d836ff984fce26339757f517",
-      "sizeBytes": 61991
-    },
-    {
-      "path": "src/cli/integrations.ts",
-      "status": "modified",
-      "sha256": "c7a06cc17b70aa29b6f1919a37f0e803a443e00fe11feaa2f193f57d3111fe13",
-      "sizeBytes": 7266
-    },
-    {
-      "path": "src/cli/models-runtime.ts",
-      "status": "modified",
-      "sha256": "8177ca7d341175471453bc1994a6fdfb4ea18581f45f251a66730741c85640b3",
-      "sizeBytes": 10708
-    },
-    {
-      "path": "src/cli/observe.ts",
-      "status": "modified",
-      "sha256": "1844bff4bb1aca9c0b7a1fb0d39da353895414a0df301b1c25869e3358c15f76",
-      "sizeBytes": 10824
-    },
-    {
-      "path": "src/codex/account-store.ts",
-      "status": "modified",
-      "sha256": "fbfc71be5ed7e39020dbe5c91a1ba251b955a69d82fef7a744ff5ae4c1c8fac0",
-      "sizeBytes": 18230
-    },
-    {
-      "path": "src/codex/auth-api.ts",
-      "status": "modified",
-      "sha256": "cc899bb956509e60a0dc887d44acb621bcc2641270b7ed703b578bbbfb0c1cbe",
-      "sizeBytes": 68052
-    },
-    {
-      "path": "src/codex/auth-context.ts",
-      "status": "modified",
-      "sha256": "cc3b08a183d549178623ade4ce72c2bc5afa9f521b3e02bd3d43fb1c0ea429e5",
-      "sizeBytes": 14646
-    },
-    {
-      "path": "src/codex/inject.ts",
-      "status": "modified",
-      "sha256": "7119d817887daaffaa1500cca2f815c24a3802daaa6f3de546967a9e89733d3f",
-      "sizeBytes": 44371
-    },
-    {
-      "path": "src/codex/main-account.ts",
-      "status": "modified",
-      "sha256": "e3e98b87588e1aa23232993bb3a37a9ef1cd3dc0000d6e54794f1c6836bac98c",
-      "sizeBytes": 1593
-    },
-    {
-      "path": "src/codex/paths.ts",
-      "status": "modified",
-      "sha256": "284ec6d8f9c24c55c82c2473b5257cffdea1634183c1fb8b2d3fc3e3ac180060",
-      "sizeBytes": 2420
-    },
-    {
-      "path": "src/codex/quota.ts",
-      "status": "modified",
-      "sha256": "bece46d8a790a175feb7f052b2c1a00336f7a1475f0ff31090a1e9e01bb0f03a",
-      "sizeBytes": 19101
-    },
-    {
-      "path": "src/codex/shim.ts",
-      "status": "modified",
-      "sha256": "72fce806498cf8ebcaf288738e70413b67379434034df6095d63a01e35789087",
-      "sizeBytes": 46024
-    },
-    {
-      "path": "src/codex/subagent-model-fallback.ts",
-      "status": "modified",
-      "sha256": "20c75a743ffede1cdd3a6ef55be26ad8914201d68148e78ee24e1c111b52762b",
-      "sizeBytes": 16489
-    },
-    {
-      "path": "src/images/fulfill-video.ts",
-      "status": "modified",
-      "sha256": "6dd10453f9a4a5d86e16c6b6524ffc704367db2ebbe6fc78ae4448a009ae2b54",
-      "sizeBytes": 6126
-    },
-    {
-      "path": "src/lib/client-user-agent.ts",
-      "status": "modified",
-      "sha256": "a9d4de4c250790b36c30035730110ca5be5fb461c17dd73f751a8c4eaea989b8",
-      "sizeBytes": 1207
-    },
-    {
-      "path": "src/lib/upstream-retry.ts",
-      "status": "modified",
-      "sha256": "f57e2b47d630510410eac5ca294ffe2cbbfeaa33fc830e5d9cd7fdfdb2199c56",
-      "sizeBytes": 10904
-    },
-    {
-      "path": "src/oauth/key-providers.ts",
-      "status": "modified",
-      "sha256": "3629b0295df71c15a1b710da8e6494fa29500420cc940fb07b13f13fc2beef91",
-      "sizeBytes": 4289
-    },
-    {
-      "path": "src/oauth/token-guardian.ts",
-      "status": "modified",
-      "sha256": "01a9cb4a89c942e8827d200aada86826b5257fb61ecd8128958ed4e75a0ba4c3",
-      "sizeBytes": 12032
-    },
-    {
-      "path": "src/oauth/xai.ts",
-      "status": "modified",
-      "sha256": "94d3b8a0430e4d832a98dd0066ec74d594f593e1f0b6ea5d7753a9599de58669",
-      "sizeBytes": 11552
-    },
-    {
-      "path": "src/providers/antigravity-models.ts",
-      "status": "modified",
-      "sha256": "3a9a938610c97f1decf31c181161ef494123a7565b8e0adefe5c887f6f61ee60",
-      "sizeBytes": 8031
-    },
-    {
-      "path": "src/providers/key-failover.ts",
-      "status": "modified",
-      "sha256": "e4814711301db72096973401c8567c5f321406e01156584837f1d3b98b8a8487",
-      "sizeBytes": 17764
-    },
-    {
-      "path": "src/providers/registry.ts",
-      "status": "modified",
-      "sha256": "ef773fa8f81363ecfb198e61f9a07c8e2e418460134ff6ddb1a699775cf1d1d1",
-      "sizeBytes": 94781
-    },
-    {
-      "path": "src/server/index.ts",
-      "status": "modified",
-      "sha256": "615c05651caed7710b4742e3891eda25fa00c5d8868e9cd9c59c182b38ca5480",
-      "sizeBytes": 80284
-    },
-    {
-      "path": "src/server/management/agent-settings-routes.ts",
-      "status": "modified",
-      "sha256": "53f07d809271fe6f549ce1b42810bc07d7e913d8f3c70d57342f1d270e1d3f92",
-      "sizeBytes": 21001
-    },
-    {
-      "path": "src/server/management/claude-desktop-routes.ts",
-      "status": "modified",
-      "sha256": "90c9ff4788f670853b1e3aa063e25608876a044296bf147739d634d207122e6f",
-      "sizeBytes": 8914
-    },
-    {
-      "path": "src/server/management/model-routes.ts",
-      "status": "modified",
-      "sha256": "bba7c0d736e8c3ac7e2033e6faafcee7f16a5e9cc0f14d766e274781aa2d24e7",
-      "sizeBytes": 21677
-    },
-    {
-      "path": "src/server/management/oauth-account-routes.ts",
-      "status": "modified",
-      "sha256": "2ca2b1c4e8904845c1c14aa4a7df37137d8c38aa6ba3c9a4a79ed12324a54814",
-      "sizeBytes": 34334
-    },
-    {
-      "path": "src/server/management/provider-routes.ts",
-      "status": "modified",
-      "sha256": "cc2692f48c5f529ec0b61c12e0f40193a339cbfbe4918a0c5e284fd96143fb08",
-      "sizeBytes": 34708
-    },
-    {
-      "path": "src/server/relay-eager.ts",
-      "status": "modified",
-      "sha256": "5f82e4371266b7d5f58e88104f9c036fe85239071c7eb343c4b7247c4029426e",
-      "sizeBytes": 8417
-    },
-    {
-      "path": "src/server/responses/core.ts",
-      "status": "modified",
-      "sha256": "433a949a81515ce0bb528a9861c3318aff076fb62600877c0f9f63187b7fffa9",
-      "sizeBytes": 147731
-    },
-    {
-      "path": "src/service.ts",
-      "status": "modified",
-      "sha256": "445207b0583ad7722d15f052b2577ccc3731198bc360887ef8f6890510642f24",
-      "sizeBytes": 97919
-    },
-    {
-      "path": "src/storage/cleanup.ts",
-      "status": "modified",
-      "sha256": "9a4780545ab55550bb49c876edbd7ea3b9b987ab572d6db57771d7727b266aae",
-      "sizeBytes": 108667
-    },
-    {
-      "path": "src/telemetry/sentry-server.ts",
-      "status": "modified",
-      "sha256": "0d141c1e22192a055c9cf601f358a20da4af76c6526ed4b404c0806e102df10b",
-      "sizeBytes": 4895
-    },
-    {
-      "path": "src/tray/windows.ts",
-      "status": "modified",
-      "sha256": "6e62aab7706037c1f966755838a68eba4facdc2ebe6843e467d434a9d523f884",
-      "sizeBytes": 27178
-    },
-    {
-      "path": "src/vision/index.ts",
-      "status": "modified",
-      "sha256": "cced2e1d6e568e9320eea2477c16fb52c5d93b55e44a7dbe30e7c8e6c109099d",
-      "sizeBytes": 14738
-    },
-    {
-      "path": "src/web-search/parse.ts",
-      "status": "modified",
-      "sha256": "0724fc07d16226a7a2f0c7765fccd3d2b2e078333fceaca3adc099941e7df0f6",
-      "sizeBytes": 11172
-    },
-    {
-      "path": "tests/catalog-graphify-regressions.test.ts",
-      "status": "modified",
-      "sha256": "821ac5af50cfd9dde6e6c530313888b1632e9ed3e5dcc363064c8ea4d90a9e8f",
-      "sizeBytes": 14034
-    },
-    {
-      "path": "tests/chat-completions-endpoint.test.ts",
-      "status": "modified",
-      "sha256": "1676e918a3020c7ea108f3bd9d580a9c29ac1d0307fdfbea7fcd0cf83db8842f",
-      "sizeBytes": 64226
-    },
-    {
-      "path": "tests/ci-workflows.test.ts",
-      "status": "modified",
-      "sha256": "9dfa05d8ff8fa9d8ee37efb31de050d03075116c0bf26bc11195e4f9d4ea0681",
-      "sizeBytes": 187596
-    },
-    {
-      "path": "tests/cli/linear-release-wiring.test.mjs",
-      "status": "modified",
-      "sha256": "5c0ca9718c94b57c79f6923968b083348e36840db854f754d060976ae0ecb2a7",
-      "sizeBytes": 7204
-    },
-    {
-      "path": "tests/cursor-protobuf-events.test.ts",
-      "status": "modified",
-      "sha256": "8741d5212ebf14c9e2b5bddd61cb1a136e8bbddfef1ec23432292a18b3018e17",
-      "sizeBytes": 42314
-    },
-    {
-      "path": "tests/cursor-tool-arg-decoding.test.ts",
-      "status": "modified",
-      "sha256": "13324dafe0f59e83cc8ce320ae4ce99540d1d832a38c1255a716e585832c42da",
-      "sizeBytes": 18132
-    },
-    {
-      "path": "tests/desktop-3p-guard.test.ts",
-      "status": "modified",
-      "sha256": "cf6c5f9ed9aec95f2ec93850b701a3315addc18c6c098ccc490d35970e2d9bb9",
-      "sizeBytes": 3778
-    },
-    {
-      "path": "tests/desktop-3p-write.test.ts",
-      "status": "modified",
-      "sha256": "29cb71820915fef0bc0d6008db468880696f8e8a4148b88ab06283491a11f201",
-      "sizeBytes": 4621
-    },
-    {
-      "path": "tests/desktop-3p.test.ts",
-      "status": "modified",
-      "sha256": "45e08abdef5b97745f6f004b47e8d33285b66476eeba35920796231c5024f49f",
-      "sizeBytes": 33305
-    },
-    {
-      "path": "tests/gcp-adc.test.ts",
-      "status": "modified",
-      "sha256": "72455f0c0afaa9e31476680b4f32e5b28bf4e3fd24098824fd96da579d9491c6",
-      "sizeBytes": 13279
-    },
-    {
-      "path": "tests/oidc-auth.test.ts",
-      "status": "modified",
-      "sha256": "78b4066980df7e68cce38a644d64fb69e38fca9ac088da8f6beea948a9272728",
-      "sizeBytes": 134907
-    },
-    {
-      "path": "tests/root-quality-gates.test.ts",
-      "status": "added",
-      "sha256": "d59876f43e7d21103d170cffe21f7e376fe46385e2b41304cc4d6b40bac362d2",
-      "sizeBytes": 6968
-    },
-    {
-      "path": "tests/test-runner.test.ts",
-      "status": "modified",
-      "sha256": "f2a297e6c1c721a5a9fe109f7d772ace560dfd1d9fea452eafa0d71ec49c4d28",
-      "sizeBytes": 9790
-    },
-    {
-      "path": "tests/web-search-parse.test.ts",
-      "status": "modified",
-      "sha256": "9e853e93a1f075c7208bf89f44822b89428e6b2c42041d59fecd5720054692d2",
-      "sizeBytes": 7758
-    },
-    {
-      "path": "tsconfig.check.json",
-      "status": "added",
-      "sha256": "10d627fcba8b06d685377b5ec10012592ddd28a257a7c3ccb15fb2fd031e618e",
-      "sizeBytes": 8383
+      "sha256": "913e4a699f5c49da45db4c347bcb1e7fad5b60309d6c00529d65c47bfe0687a9",
+      "sizeBytes": 32684
     }
   ],
   "proofArtifacts": [
@@ -569,14 +71,74 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-root",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-gui",
+      "command": "bun run lint:gui",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "format-check",
+      "command": "bun x prettier --ignore-unknown --check changed files",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "release-helper-build",
+      "command": "bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "cli-help-smoke",
+      "command": "bun run src/cli/index.ts help",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "doctor-gui-if-changed",
+      "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "targeted-tests",
+      "command": "bun test --isolate tests/src-module-reachability.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts tests/root-quality-gates.test.ts",
       "exitCode": 0,
       "skipped": 0
     }
