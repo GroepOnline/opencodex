@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "1f2f4ee46ac89cb7b8d9d94f71dd92eb535a1b90",
-  "treeSha": "0a31d4ddc6402bb714a806025bb27c0a67a61249",
+  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
+  "headSha": "753c7b6b885efe6ead5a2573fb2f175dc40ebb78",
+  "treeSha": "c06a70e46ab1e11bd91286d9cfecaded50fc720c",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
@@ -174,7 +174,7 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test --isolate (usage, health, backup, reconcile, management — 344 pass, 0 fail)",
+      "command": "bun test --isolate (usage, health, backup, reconcile, management — 280 pass, 0 fail)",
       "exitCode": 0,
       "skipped": 0
     },
