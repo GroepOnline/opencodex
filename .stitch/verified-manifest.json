@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
-  "headSha": "346ae558932620368d008a216ed92871b8a5a741",
-  "treeSha": "62cfe78a15ccd6141c419289bee2d220dbfcd087",
+  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
+  "headSha": "fc94b24062bad8b1b3f80050f12bc2c8b5101583",
+  "treeSha": "f4d0ef7d31fbac65913e38a1c9dcacfc104c8a6e",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -21,20 +21,20 @@
     {
       "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "7016d799a7966222de80662cbb94ca721c146d8f0e3dd8b38e0c0531c6dbe8ea",
-      "sizeBytes": 47098
+      "sha256": "af2fb8ffba45d125d5932b5db3a7bdb110d5b387c3e00b6962650ec70909debd",
+      "sizeBytes": 50070
     },
     {
       "path": "src/usage/rollup.ts",
       "status": "added",
-      "sha256": "df9b6d08d4d401bcc137b3adc8ad761496d16ed84c77c3feecbd6a01059289ae",
-      "sizeBytes": 21726
+      "sha256": "3f3e9e36beabb2774709927a41d45ee05b6ec3c9d7f609a4e264e5d8cd8bbb0f",
+      "sizeBytes": 21772
     },
     {
       "path": "src/usage/summary.ts",
       "status": "modified",
-      "sha256": "fb0813ab038c5c8d862b56549f53cc13045e3f0d3b14d63dacfe363faa9a2b54",
-      "sizeBytes": 23255
+      "sha256": "b339ab04f9afb9b8d1b5e1a3e874c5732cfc8c4ca8a6965d2a69e34b415c0ed2",
+      "sizeBytes": 23420
     },
     {
       "path": "tests/api-usage.test.ts",
@@ -45,14 +45,20 @@
     {
       "path": "tests/usage-log.test.ts",
       "status": "modified",
-      "sha256": "ae4f5c03d36adf0e128eb84cf131dc54957cecb49c3b40652628db3c3f74fd7f",
-      "sizeBytes": 28596
+      "sha256": "fadf7632472fa7090653d214db965e9c0b23c15503632171311f70780c6b42e8",
+      "sizeBytes": 36657
     },
     {
       "path": "tests/usage-rollup.test.ts",
       "status": "added",
-      "sha256": "3ab7014eff2f0c6be0d7bf0b5e3b555a1c2100454193682ec94e3f302d74f17e",
-      "sizeBytes": 12344
+      "sha256": "0a88628cf3e82081ca8934b336b4675fc625d53f464e9858d560304f0b497552",
+      "sizeBytes": 12710
+    },
+    {
+      "path": "tests/usage-summary.test.ts",
+      "status": "modified",
+      "sha256": "913e4a699f5c49da45db4c347bcb1e7fad5b60309d6c00529d65c47bfe0687a9",
+      "sizeBytes": 32684
     }
   ],
   "proofArtifacts": [
@@ -65,8 +71,8 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
       "skipped": 0
     },
@@ -90,7 +96,7 @@
     },
     {
       "name": "format-check",
-      "command": "prettier --check changed files",
+      "command": "bun x prettier --ignore-unknown --check changed files",
       "exitCode": 0,
       "skipped": 0
     },
@@ -109,6 +115,30 @@
     {
       "name": "doctor-gui-if-changed",
       "command": "bun run doctor:gui:if-changed",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint-design-tokens",
+      "command": "cd gui && bun run lint:design-tokens",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-build",
+      "command": "cd gui && bun run build",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-test",
+      "command": "cd gui && bun test tests --isolate",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "bun-audit",
+      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
       "exitCode": 0,
       "skipped": 0
     },

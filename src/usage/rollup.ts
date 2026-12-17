@@ -18,6 +18,7 @@ import {
   rangeWindow,
   summarizeUsage,
   usageAttributions,
+  usageModelIdentity,
   usageModelKey,
   type UsageAttribution,
   type UsageDay,
@@ -296,7 +297,7 @@ function foldEntryCost(bucket: DayBucket, entry: PersistedUsageEntry): void {
   const providerKey = baseProviderLabel(entry.provider);
   const mKey = usageModelKey(
     providerKey,
-    antigravityUsageModel(entry.provider, entry.model),
+    usageModelIdentity(entry.provider, entry.model, entry.resolvedModel).model,
   );
   const m = bucket.models.get(mKey);
   if (m) m.estimatedCostUsd = (m.estimatedCostUsd ?? 0) + estimate.cost.total;

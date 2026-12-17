@@ -203,7 +203,7 @@ export interface UsageAttribution {
  * Google Antigravity collapses wire/compat/suffix ids to picker/call base models so
  * historical effort-variant logs merge with current base-model invocations.
  */
-function usageModelIdentity(
+export function usageModelIdentity(
   provider: string,
   model: string,
   resolvedModel?: string,
@@ -586,11 +586,13 @@ function buildModels(
             (m.estimatedCostUsd ?? 0) + attemptEst.cost.total;
       }
     } else {
-      // Single-target: attribute to the entry's model
+      // Single-target: attribute to the entry's model using the same resolvedModel-aware
+      // identity as model rows so Antigravity resolvedModel fallbacks never drop cost.
       const providerKey = baseProviderLabel(entry.provider);
       const key = usageModelKey(
         providerKey,
-        antigravityUsageModel(entry.provider, entry.model),
+        usageModelIdentity(entry.provider, entry.model, entry.resolvedModel)
+          .model,
       );
       const m = byKey.get(key);
       if (m)

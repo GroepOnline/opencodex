@@ -163,6 +163,17 @@ describe("UsageRollup parity with summarizeUsage", () => {
         totalTokens: 1_100,
       }),
       makeEntry({
+        requestId: "ag-resolved-only-cost",
+        timestamp: FIXED_NOW - 5 * DAY_MS,
+        provider: "google-antigravity",
+        model: "gemini-3.6-flash",
+        resolvedModel: "gemini-pro-agent",
+        durationMs: 180,
+        firstOutputMs: 30,
+        usage: { inputTokens: 800, outputTokens: 80 },
+        totalTokens: 880,
+      }),
+      makeEntry({
         requestId: "ag-base-wire",
         timestamp: FIXED_NOW - 12 * DAY_MS,
         provider: "google-antigravity",
