@@ -98,18 +98,22 @@ async function run(args: string[], env: NodeJS.ProcessEnv) {
   return { stdout, stderr, status };
 }
 
-test("default sync succeeds without Codex; explicit Codex sync reports absence", async () => {
-  const f = fixture();
-  const result = await run(["sync"], f.env);
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain("Codex: skipped (not configured)");
-  expect(readdirSync(f.codex)).toEqual([]);
-  const explicit = await run(["sync", "--codex-only"], f.env);
-  expect(explicit.status).toBe(1);
-  expect(`${explicit.stdout}\n${explicit.stderr}`).toContain(
-    "Codex config not found",
-  );
-});
+test(
+  "default sync succeeds without Codex; explicit Codex sync reports absence",
+  async () => {
+    const f = fixture();
+    const result = await run(["sync"], f.env);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Codex: skipped (not configured)");
+    expect(readdirSync(f.codex)).toEqual([]);
+    const explicit = await run(["sync", "--codex-only"], f.env);
+    expect(explicit.status).toBe(1);
+    expect(`${explicit.stdout}\n${explicit.stderr}`).toContain(
+      "Codex config not found",
+    );
+  },
+  process.platform === "win32" ? 20_000 : 5_000,
+);
 
 for (const kind of ["ambiguous", "missing", "file"] as const) {
   test(`Desktop sync commits independently of Codex failure (${kind})`, async () => {

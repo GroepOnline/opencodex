@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "99db80464b464dee73f7408da15dbeddb4ccb308",
-  "treeSha": "ec68ffd90e1681afc08c2d08a5a396f2d92afd94",
+  "headSha": "5a2a880c900c940d9a4b47a5fbaf4df343f39ea1",
+  "treeSha": "57392a204baf9e241acc7d0bcce79ba69d7df817",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/providers.md",
@@ -33,8 +33,8 @@
     {
       "path": "tests/cli-independent-clients.test.ts",
       "status": "modified",
-      "sha256": "979c48788fecb8198f970670ce42d589683ce98d5c409922a1236b25e6fef87d",
-      "sizeBytes": 19168
+      "sha256": "8dd83de15491afa5d3dd31512d7270b33b7dc1f1e2768170bd80f478bf633554",
+      "sizeBytes": 19246
     },
     {
       "path": "tests/client-artifact.test.ts",
