@@ -65,10 +65,10 @@ export function linkAbortSignal(
   upstream: AbortController,
   signal?: AbortSignal,
 ): () => void {
-  if (!signal) return () => {};
+  if (!signal) return () => undefined;
   if (signal.aborted) {
     upstream.abort(signal.reason);
-    return () => {};
+    return () => undefined;
   }
   const onAbort = () => upstream.abort(signal.reason);
   signal.addEventListener("abort", onAbort, { once: true });

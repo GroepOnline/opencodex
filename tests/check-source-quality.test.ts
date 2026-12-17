@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -181,6 +187,26 @@ describe("check-source-quality", () => {
       );
       expect(newRun.status).toBe(1);
       expect(newRun.stderr).toContain("src/new-file.ts");
+
+      // Scoped --write-baseline with --files must preserve unlisted file ceilings.
+      const scopedWrite = spawnSync(
+        process.execPath,
+        [
+          scriptPath,
+          "--repo",
+          tmpRoot,
+          "--write-baseline",
+          "--files",
+          "src/new-file.ts",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(scopedWrite.status).toBe(0);
+      const updatedPolicy = JSON.parse(
+        readFileSync(join(tmpRoot, "ci/source-quality.json"), "utf8"),
+      ) as { fileLineCeilings: Record<string, number> };
+      expect(updatedPolicy.fileLineCeilings["src/legacy.ts"]).toBe(520);
+      expect(updatedPolicy.fileLineCeilings["src/new-file.ts"]).toBe(501);
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });
     }

@@ -230,8 +230,8 @@ export function parseAndInitializeResponsesRequest(args: {
     (body as { input?: unknown } | undefined)?.input,
   );
   if (rewritten > 0) {
-    console.warn(
-      `[opencodex] rewrote ${rewritten} plaintext encrypted_content part(s) to input_text (spawn-message compatibility)`,
+    process.stderr.write(
+      `[opencodex] rewrote ${rewritten} plaintext encrypted_content part(s) to input_text (spawn-message compatibility)\n`,
     );
   }
 

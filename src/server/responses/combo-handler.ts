@@ -305,10 +305,11 @@ async function runComboAttempt(args: {
       bindingAdopted = true;
       return { kind: "done", response: lastFailure };
     }
-    console.warn(
-      `[combo] ${comboIdLabel(comboId)}: ${targetKey(pick.target)} failed with ${response.status} after ${Date.now() - started}ms`,
+    process.stderr.write(
+      `[combo] ${comboIdLabel(comboId)}: ${targetKey(pick.target)} failed with ${response.status} after ${Date.now() - started}ms\n`,
     );
     const failureNow = Date.now();
+    settleProviderFamilyRecovery(attemptRecoveryLease, false);
     if (response.status === 429) {
       coolProviderFamilyAfter429(
         config,
@@ -316,8 +317,6 @@ async function runComboAttempt(args: {
         failure.retryAfter,
         failureNow,
       );
-    } else {
-      settleProviderFamilyRecovery(attemptRecoveryLease, false);
     }
     attemptRecoveryLease = undefined;
     const nextCandidate = advanceComboAfterFailure(config, pick, {

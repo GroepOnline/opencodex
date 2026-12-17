@@ -71,6 +71,20 @@ export async function tryIssueGuiSession(
     };
   } catch (error) {
     if (!(error instanceof GuiSessionUpstreamUnavailableError)) throw error;
+    if (error.reason === "client_auth_error") {
+      return {
+        session: null,
+        upstreamResponse: jsonResponse(
+          {
+            error: "OIDC client credentials rejected by identity provider",
+            code: "oidc_client_misconfigured",
+          },
+          502,
+          req,
+          config,
+        ),
+      };
+    }
     const retryAfterSeconds = Math.max(1, Math.floor(error.retryAfterSeconds));
     const response = jsonResponse(
       {

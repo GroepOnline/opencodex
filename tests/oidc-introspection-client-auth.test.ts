@@ -111,10 +111,15 @@ describe("OIDC introspection client auth error handling", () => {
       });
 
       const loggedErrors: string[] = [];
-      const origError = console.error;
-      console.error = (...args: unknown[]) => {
-        loggedErrors.push(args.map(String).join(" "));
-      };
+      const origWrite = process.stderr.write.bind(process.stderr);
+      process.stderr.write = ((chunk: string | Uint8Array) => {
+        loggedErrors.push(
+          typeof chunk === "string"
+            ? chunk
+            : Buffer.from(chunk).toString("utf8"),
+        );
+        return true;
+      }) as typeof process.stderr.write;
       try {
         const detailed = await verifyOidcRequestDetailed(
           new Request("https://ocx.chefgroep.online/api/usage", {
@@ -149,7 +154,7 @@ describe("OIDC introspection client auth error handling", () => {
         const body = (await mgmtRes?.json()) as { code?: string };
         expect(body.code).toBe("oidc_client_misconfigured");
       } finally {
-        console.error = origError;
+        process.stderr.write = origWrite;
       }
 
       expect(

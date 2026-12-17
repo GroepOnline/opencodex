@@ -181,7 +181,7 @@ export function executableAtomicWriteIO(mode = 0o755): AtomicWriteIO {
     },
     rename: renameAtomicFile,
     // Launcher bytes are not secret: nothing to scrub before the temp sibling is unlinked.
-    truncate: () => {},
+    truncate: () => undefined,
     unlink: unlinkSync,
   };
 }

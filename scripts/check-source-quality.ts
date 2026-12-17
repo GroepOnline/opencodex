@@ -377,6 +377,49 @@ export function buildBaseline(
   };
 }
 
+export function mergeBaseline(
+  existing: Partial<SourceQualityPolicy>,
+  metrics: readonly FileMetric[],
+  scopedFiles?: ReadonlySet<string>,
+): SourceQualityPolicy {
+  const maxFileLines = existing.maxFileLines ?? 500;
+  const maxFunctionComplexity = existing.maxFunctionComplexity ?? 25;
+  const next = buildBaseline(metrics, maxFileLines, maxFunctionComplexity);
+  if (!scopedFiles) return next;
+
+  const fileEntries = new Map<string, number>();
+  for (const [file, ceiling] of Object.entries(
+    existing.fileLineCeilings ?? {},
+  )) {
+    if (!scopedFiles.has(file)) fileEntries.set(file, ceiling);
+  }
+  for (const [file, ceiling] of Object.entries(next.fileLineCeilings)) {
+    fileEntries.set(file, ceiling);
+  }
+
+  const complexityEntries = new Map<string, number>();
+  for (const [key, ceiling] of Object.entries(
+    existing.complexityCeilings ?? {},
+  )) {
+    const file = key.slice(0, key.indexOf(":"));
+    if (!scopedFiles.has(file)) complexityEntries.set(key, ceiling);
+  }
+  for (const [key, ceiling] of Object.entries(next.complexityCeilings)) {
+    complexityEntries.set(key, ceiling);
+  }
+
+  return {
+    maxFileLines,
+    maxFunctionComplexity,
+    fileLineCeilings: Object.fromEntries(
+      [...fileEntries.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    ),
+    complexityCeilings: Object.fromEntries(
+      [...complexityEntries.entries()].sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  };
+}
+
 function parseCliArgs(argv: readonly string[]): {
   repoRoot: string;
   writeBaseline: boolean;
@@ -431,11 +474,8 @@ function runCli(): void {
           readFileSync(policyPath, "utf8"),
         ) as Partial<SourceQualityPolicy>)
       : {};
-    const baseline = buildBaseline(
-      metrics,
-      existing.maxFileLines ?? 500,
-      existing.maxFunctionComplexity ?? 25,
-    );
+    const scopedFiles = files ? new Set(files) : undefined;
+    const baseline = mergeBaseline(existing, metrics, scopedFiles);
     writeFileSync(policyPath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
     const elapsedMs = Math.round(performance.now() - startedAt);
     console.log(

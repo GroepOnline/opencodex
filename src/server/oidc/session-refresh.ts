@@ -355,9 +355,9 @@ export function refreshSessionSingleFlight(
   now: number,
 ): Promise<RefreshResult> {
   const key = hashOidcSessionToken(token);
-  evictSessionValidation(key);
   const existing = oidcState.inFlightRefreshes.get(key);
   if (existing) return existing;
+  evictSessionValidation(key);
 
   const task = performSessionRefresh(token, now)
     .catch((error): RefreshResult => {

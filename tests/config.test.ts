@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -27,7 +35,12 @@ import {
 } from "../src/config";
 
 import * as windowsAcl from "../src/lib/windows-secret-acl";
-import { hardenConfigDir, hardenExistingSecret, renameAtomicFile, saveConfig } from "../src/config";
+import {
+  hardenConfigDir,
+  hardenExistingSecret,
+  renameAtomicFile,
+  saveConfig,
+} from "../src/config";
 let testDir = "";
 
 beforeEach(() => {
@@ -37,12 +50,15 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.OPENCODEX_HOME;
-  if (testDir && existsSync(testDir)) rmSync(testDir, { recursive: true, force: true });
+  if (testDir && existsSync(testDir))
+    rmSync(testDir, { recursive: true, force: true });
   testDir = "";
 });
 
 function backupNames(): string[] {
-  return readdirSync(testDir).filter(name => name.startsWith("config.json.invalid-"));
+  return readdirSync(testDir).filter((name) =>
+    name.startsWith("config.json.invalid-"),
+  );
 }
 
 function writeConfig(content: unknown): void {
@@ -94,9 +110,10 @@ describe("opencodex config defaults", () => {
       platform: "win32",
       rename: () => {
         attempts += 1;
-        if (attempts < 3) throw Object.assign(new Error("locked"), { code: "EPERM" });
+        if (attempts < 3)
+          throw Object.assign(new Error("locked"), { code: "EPERM" });
       },
-      sleep: ms => sleeps.push(ms),
+      sleep: (ms) => sleeps.push(ms),
     });
 
     expect(attempts).toBe(3);
@@ -105,14 +122,16 @@ describe("opencodex config defaults", () => {
 
   test("atomic rename does not retry non-transient errors", () => {
     let attempts = 0;
-    expect(() => renameAtomicFile("source.tmp", "config.json", {
-      platform: "win32",
-      rename: () => {
-        attempts += 1;
-        throw Object.assign(new Error("invalid"), { code: "EINVAL" });
-      },
-      sleep: () => {},
-    })).toThrow("invalid");
+    expect(() =>
+      renameAtomicFile("source.tmp", "config.json", {
+        platform: "win32",
+        rename: () => {
+          attempts += 1;
+          throw Object.assign(new Error("invalid"), { code: "EINVAL" });
+        },
+        sleep: () => {},
+      }),
+    ).toThrow("invalid");
     expect(attempts).toBe(1);
   });
   test("Codex autostart is enabled by default", () => {
@@ -132,11 +151,15 @@ describe("opencodex config defaults", () => {
       ok: false,
       error: expect.stringContaining("hostname"),
     });
-    expect(validateConfigCandidate({ ...base, hostname: "   " })).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("hostname"),
-    });
-    expect(validateConfigCandidate({ ...base, hostname: "127.0.0.1" })).toMatchObject({
+    expect(validateConfigCandidate({ ...base, hostname: "   " })).toMatchObject(
+      {
+        ok: false,
+        error: expect.stringContaining("hostname"),
+      },
+    );
+    expect(
+      validateConfigCandidate({ ...base, hostname: "127.0.0.1" }),
+    ).toMatchObject({
       ok: true,
       config: expect.objectContaining({ hostname: "127.0.0.1" }),
     });
@@ -145,18 +168,22 @@ describe("opencodex config defaults", () => {
   test("config candidates validate Claude Code subagent effort levels", () => {
     const base = getDefaultConfig();
     for (const subagentEffort of ["low", "medium", "high", "xhigh", "max"]) {
-      expect(validateConfigCandidate({
-        ...base,
-        claudeCode: { ...base.claudeCode, subagentEffort },
-      })).toMatchObject({
+      expect(
+        validateConfigCandidate({
+          ...base,
+          claudeCode: { ...base.claudeCode, subagentEffort },
+        }),
+      ).toMatchObject({
         ok: true,
         config: { claudeCode: { subagentEffort } },
       });
     }
-    expect(validateConfigCandidate({
-      ...base,
-      claudeCode: { ...base.claudeCode, subagentEffort: "ultra" },
-    })).toMatchObject({
+    expect(
+      validateConfigCandidate({
+        ...base,
+        claudeCode: { ...base.claudeCode, subagentEffort: "ultra" },
+      }),
+    ).toMatchObject({
       ok: false,
       error: expect.stringContaining("claudeCode.subagentEffort"),
     });
@@ -165,18 +192,22 @@ describe("opencodex config defaults", () => {
   test("config candidates validate Claude Code generated-agent routing", () => {
     const base = getDefaultConfig();
     for (const agentRouting of ["pinned", "dynamic"]) {
-      expect(validateConfigCandidate({
-        ...base,
-        claudeCode: { ...base.claudeCode, agentRouting },
-      })).toMatchObject({
+      expect(
+        validateConfigCandidate({
+          ...base,
+          claudeCode: { ...base.claudeCode, agentRouting },
+        }),
+      ).toMatchObject({
         ok: true,
         config: { claudeCode: { agentRouting } },
       });
     }
-    expect(validateConfigCandidate({
-      ...base,
-      claudeCode: { ...base.claudeCode, agentRouting: "random" },
-    })).toMatchObject({
+    expect(
+      validateConfigCandidate({
+        ...base,
+        claudeCode: { ...base.claudeCode, agentRouting: "random" },
+      }),
+    ).toMatchObject({
       ok: false,
       error: expect.stringContaining("claudeCode.agentRouting"),
     });
@@ -184,12 +215,27 @@ describe("opencodex config defaults", () => {
 
   test("an invalid persisted Claude Code subagent effort is ignored without wiping config or logging its value", () => {
     const invalidEffort = "credential-like-value";
-    const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
     writeConfig({
       port: 12345,
       defaultProvider: "custom",
-      providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", apiKey: "upstream-secret" } },
-      apiKeys: [{ id: "key-1", name: "default", key: "ocx_persisted", createdAt: "2026-07-28T00:00:00.000Z" }],
+      providers: {
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          apiKey: "upstream-secret",
+        },
+      },
+      apiKeys: [
+        {
+          id: "key-1",
+          name: "default",
+          key: "ocx_persisted",
+          createdAt: "2026-07-28T00:00:00.000Z",
+        },
+      ],
       claudeCode: { subagentEffort: invalidEffort },
     });
 
@@ -200,7 +246,12 @@ describe("opencodex config defaults", () => {
     expect(config).toMatchObject({
       port: 12345,
       defaultProvider: "custom",
-      providers: { custom: { baseUrl: "https://example.test/v1", apiKey: "upstream-secret" } },
+      providers: {
+        custom: {
+          baseUrl: "https://example.test/v1",
+          apiKey: "upstream-secret",
+        },
+      },
       apiKeys: [expect.objectContaining({ id: "key-1", key: "ocx_persisted" })],
     });
     expect(diagnostics).toMatchObject({
@@ -224,8 +275,21 @@ describe("opencodex config defaults", () => {
       port: 12345,
       hostname: "",
       defaultProvider: "custom",
-      providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", apiKey: "upstream-secret" } },
-      apiKeys: [{ id: "key-1", name: "default", key: "ocx_persisted", createdAt: "2026-07-28T00:00:00.000Z" }],
+      providers: {
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          apiKey: "upstream-secret",
+        },
+      },
+      apiKeys: [
+        {
+          id: "key-1",
+          name: "default",
+          key: "ocx_persisted",
+          createdAt: "2026-07-28T00:00:00.000Z",
+        },
+      ],
     });
 
     const config = loadConfig();
@@ -234,7 +298,12 @@ describe("opencodex config defaults", () => {
     expect(config).toMatchObject({
       port: 12345,
       defaultProvider: "custom",
-      providers: { custom: { baseUrl: "https://example.test/v1", apiKey: "upstream-secret" } },
+      providers: {
+        custom: {
+          baseUrl: "https://example.test/v1",
+          apiKey: "upstream-secret",
+        },
+      },
       apiKeys: [expect.objectContaining({ id: "key-1", key: "ocx_persisted" })],
     });
     expect(backupNames()).toEqual([]);
@@ -245,7 +314,9 @@ describe("opencodex config defaults", () => {
       port: 12345,
       hostname: "   ",
       defaultProvider: "custom",
-      providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" } },
+      providers: {
+        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" },
+      },
     });
 
     const config = loadConfig();
@@ -258,17 +329,27 @@ describe("opencodex config defaults", () => {
   test("Codex shim auto-restore defaults on with config and environment opt-out precedence", () => {
     expect(getDefaultConfig().codexShimAutoRestore).toBe(true);
     expect(codexShimAutoRestoreEnabled({}, {})).toBe(true);
-    expect(codexShimAutoRestoreEnabled({ codexShimAutoRestore: true }, {})).toBe(true);
-    expect(codexShimAutoRestoreEnabled({ codexShimAutoRestore: false }, {})).toBe(false);
-    expect(codexShimAutoRestoreEnabled(
-      { codexShimAutoRestore: false },
-      { [CODEX_SHIM_AUTO_RESTORE_ENV]: "1" },
-    )).toBe(false);
-    expect(codexShimAutoRestoreEnabled({}, { [CODEX_SHIM_AUTO_RESTORE_ENV]: "0" })).toBe(false);
-    expect(codexShimAutoRestoreEnabled(
-      { codexShimAutoRestore: true },
-      { [CODEX_SHIM_AUTO_RESTORE_ENV]: "0" },
-    )).toBe(false);
+    expect(
+      codexShimAutoRestoreEnabled({ codexShimAutoRestore: true }, {}),
+    ).toBe(true);
+    expect(
+      codexShimAutoRestoreEnabled({ codexShimAutoRestore: false }, {}),
+    ).toBe(false);
+    expect(
+      codexShimAutoRestoreEnabled(
+        { codexShimAutoRestore: false },
+        { [CODEX_SHIM_AUTO_RESTORE_ENV]: "1" },
+      ),
+    ).toBe(false);
+    expect(
+      codexShimAutoRestoreEnabled({}, { [CODEX_SHIM_AUTO_RESTORE_ENV]: "0" }),
+    ).toBe(false);
+    expect(
+      codexShimAutoRestoreEnabled(
+        { codexShimAutoRestore: true },
+        { [CODEX_SHIM_AUTO_RESTORE_ENV]: "0" },
+      ),
+    ).toBe(false);
   });
 
   test("codexShimAutoRestore loads false and rejects non-booleans", () => {
@@ -315,7 +396,7 @@ describe("opencodex config defaults", () => {
     expect(diagnostics.config.gatewayMode).toBeUndefined();
     expect(diagnostics.config.providers.openai).toBeDefined();
     expect(
-      diagnostics.warnings?.some(warning => warning.includes("gatewayMode")),
+      diagnostics.warnings?.some((warning) => warning.includes("gatewayMode")),
     ).toBe(true);
 
     writeConfig({ ...base, gatewayMode: "external" });
@@ -328,8 +409,12 @@ describe("opencodex config defaults", () => {
   test("multi-agent guidance is default-on and false is the only off state", () => {
     expect(getDefaultConfig().multiAgentGuidanceEnabled).toBe(true);
     expect(multiAgentGuidanceEnabled({})).toBe(true);
-    expect(multiAgentGuidanceEnabled({ multiAgentGuidanceEnabled: true })).toBe(true);
-    expect(multiAgentGuidanceEnabled({ multiAgentGuidanceEnabled: false })).toBe(false);
+    expect(multiAgentGuidanceEnabled({ multiAgentGuidanceEnabled: true })).toBe(
+      true,
+    );
+    expect(
+      multiAgentGuidanceEnabled({ multiAgentGuidanceEnabled: false }),
+    ).toBe(false);
   });
 
   test("multiAgentGuidanceEnabled loads false and rejects non-booleans", () => {
@@ -365,7 +450,9 @@ describe("opencodex config defaults", () => {
         },
       },
       defaultProvider: "custom",
-      codexAccounts: [{ id: "account-1", email: "owner@example.test", isMain: true }],
+      codexAccounts: [
+        { id: "account-1", email: "owner@example.test", isMain: true },
+      ],
       injectionModel: "gpt-5.6-terra",
     };
     expect(getDefaultConfig().syncCodexSubagentDefaults).toBeUndefined();
@@ -385,17 +472,23 @@ describe("opencodex config defaults", () => {
           port: 12345,
           defaultProvider: "custom",
           providers: { custom: { baseUrl: "https://example.test/v1" } },
-          codexAccounts: [{ id: "account-1", email: "owner@example.test", isMain: true }],
+          codexAccounts: [
+            { id: "account-1", email: "owner@example.test", isMain: true },
+          ],
           injectionModel: "gpt-5.6-terra",
         },
       });
       expect(diagnostics.config.syncCodexSubagentDefaults).toBeUndefined();
-      expect(diagnostics.warnings).toContain("syncCodexSubagentDefaults ignored: expected a boolean");
+      expect(diagnostics.warnings).toContain(
+        "syncCodexSubagentDefaults ignored: expected a boolean",
+      );
       expect(loadConfig()).toMatchObject({
         port: 12345,
         defaultProvider: "custom",
         providers: { custom: { baseUrl: "https://example.test/v1" } },
-        codexAccounts: [{ id: "account-1", email: "owner@example.test", isMain: true }],
+        codexAccounts: [
+          { id: "account-1", email: "owner@example.test", isMain: true },
+        ],
       });
       expect(backupNames()).toEqual([]);
     }
@@ -426,13 +519,19 @@ describe("opencodex config defaults", () => {
     });
 
     for (const invalid of ["", "   "]) {
-      writeConfig({ ...base, injectionModel: invalid, syncCodexSubagentDefaults: true });
+      writeConfig({
+        ...base,
+        injectionModel: invalid,
+        syncCodexSubagentDefaults: true,
+      });
       const diagnostics = readConfigDiagnostics();
       expect(diagnostics.source).toBe("file");
       expect(diagnostics.error).toBeNull();
       expect(diagnostics.config.injectionModel).toBe(invalid);
       expect(diagnostics.config.syncCodexSubagentDefaults).toBeUndefined();
-      expect(diagnostics.warnings).toContain("syncCodexSubagentDefaults ignored: a nonblank injectionModel is required");
+      expect(diagnostics.warnings).toContain(
+        "syncCodexSubagentDefaults ignored: a nonblank injectionModel is required",
+      );
     }
 
     for (const invalid of ["", "turbo"]) {
@@ -447,10 +546,15 @@ describe("opencodex config defaults", () => {
       expect(diagnostics.error).toBeNull();
       expect(diagnostics.config.injectionEffort).toBe(invalid);
       expect(diagnostics.config.syncCodexSubagentDefaults).toBeUndefined();
-      expect(diagnostics.warnings).toContain("syncCodexSubagentDefaults ignored: injectionEffort must be a supported Codex reasoning effort");
+      expect(diagnostics.warnings).toContain(
+        "syncCodexSubagentDefaults ignored: injectionEffort must be a supported Codex reasoning effort",
+      );
     }
 
-    for (const [field, invalid] of [["injectionModel", 1], ["injectionEffort", 1]] as const) {
+    for (const [field, invalid] of [
+      ["injectionModel", 1],
+      ["injectionEffort", 1],
+    ] as const) {
       writeConfig({
         ...base,
         injectionModel: "gpt-5.6-terra",
@@ -462,26 +566,43 @@ describe("opencodex config defaults", () => {
       expect(diagnostics.error).toBeNull();
       expect(diagnostics.config.port).toBe(10100);
       expect(diagnostics.config.defaultProvider).toBe("openai");
-      expect(diagnostics.config.providers.openai.baseUrl).toBe("https://chatgpt.com/backend-api/codex");
+      expect(diagnostics.config.providers.openai.baseUrl).toBe(
+        "https://chatgpt.com/backend-api/codex",
+      );
       expect(diagnostics.config[field]).toBeUndefined();
       expect(diagnostics.config.syncCodexSubagentDefaults).toBeUndefined();
-      expect(diagnostics.warnings).toContain(`${field} ignored: expected a string`);
-      expect(diagnostics.warnings?.some(warning => warning.startsWith("syncCodexSubagentDefaults ignored:"))).toBe(true);
+      expect(diagnostics.warnings).toContain(
+        `${field} ignored: expected a string`,
+      );
+      expect(
+        diagnostics.warnings?.some((warning) =>
+          warning.startsWith("syncCodexSubagentDefaults ignored:"),
+        ),
+      ).toBe(true);
       expect(loadConfig()).toMatchObject({
         port: 10100,
         defaultProvider: "openai",
-        providers: { openai: { baseUrl: "https://chatgpt.com/backend-api/codex" } },
+        providers: {
+          openai: { baseUrl: "https://chatgpt.com/backend-api/codex" },
+        },
       });
       expect(backupNames()).toEqual([]);
     }
 
     // Guidance-only values retain their pre-existing compatibility. They are
     // constrained only when the native Codex config mutation is opted into.
-    writeConfig({ ...base, injectionModel: "legacy/model", injectionEffort: "provider-specific" });
+    writeConfig({
+      ...base,
+      injectionModel: "legacy/model",
+      injectionEffort: "provider-specific",
+    });
     expect(readConfigDiagnostics()).toMatchObject({
       source: "file",
       error: null,
-      config: { injectionModel: "legacy/model", injectionEffort: "provider-specific" },
+      config: {
+        injectionModel: "legacy/model",
+        injectionEffort: "provider-specific",
+      },
     });
 
     writeConfig({ ...base, syncCodexSubagentDefaults: true });
@@ -550,18 +671,46 @@ describe("opencodex config defaults", () => {
         defaultProvider: "openai",
         openaiProviderTierVersion: 2,
       });
-      expect(readConfigDiagnostics().config.providers.openai.codexAccountMode).toBe(codexAccountMode);
+      expect(
+        readConfigDiagnostics().config.providers.openai.codexAccountMode,
+      ).toBe(codexAccountMode);
       expect(readConfigDiagnostics().error).toBeNull();
     }
   });
 
   test("rejects invalid or noncanonical codexAccountMode placements", () => {
     for (const [name, provider] of [
-      ["custom", { adapter: "openai-chat", baseUrl: "https://example.test/v1", codexAccountMode: "pool" }],
-      ["openai", { adapter: "openai-chat", baseUrl: "https://example.test/v1", codexAccountMode: "direct" }],
-      ["openai", { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward", codexAccountMode: "random" }],
+      [
+        "custom",
+        {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          codexAccountMode: "pool",
+        },
+      ],
+      [
+        "openai",
+        {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          codexAccountMode: "direct",
+        },
+      ],
+      [
+        "openai",
+        {
+          adapter: "openai-responses",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+          authMode: "forward",
+          codexAccountMode: "random",
+        },
+      ],
     ] as const) {
-      writeConfig({ port: 12345, providers: { [name]: provider }, defaultProvider: name });
+      writeConfig({
+        port: 12345,
+        providers: { [name]: provider },
+        defaultProvider: name,
+      });
       expect(readConfigDiagnostics().source).toBe("fallback");
       expect(readConfigDiagnostics().error).toContain("codexAccountMode");
     }
@@ -584,7 +733,9 @@ describe("opencodex config defaults", () => {
       defaultProvider: "custom",
     });
     expect(readConfigDiagnostics().error).toBeNull();
-    expect(readConfigDiagnostics().config.providers.custom.responsesItemIdRepair).toEqual({
+    expect(
+      readConfigDiagnostics().config.providers.custom.responsesItemIdRepair,
+    ).toEqual({
       reasoning: ["rs_0"],
       message: ["msg_0"],
       repairMissingTerminalIds: true,
@@ -613,7 +764,9 @@ describe("opencodex config defaults", () => {
     const diagnostics = readConfigDiagnostics();
     expect(diagnostics.source).toBe("file");
     expect(diagnostics.error).toBeNull();
-    expect(diagnostics.config.providers.custom.responsesPath).toBe("/responses");
+    expect(diagnostics.config.providers.custom.responsesPath).toBe(
+      "/responses",
+    );
   });
 
   test("rejects responsesPath without a leading slash", () => {
@@ -626,10 +779,22 @@ describe("opencodex config defaults", () => {
 
   test("rejects responsesPath containing a URL scheme, query, or fragment", () => {
     for (const [responsesPath, expectedError] of [
-      ["https://other-origin.example/responses", "responsesPath must be a relative path without a URL scheme"],
-      ["/https://other-origin.example/responses", "responsesPath must be a relative path without a URL scheme"],
-      ["/responses?api-version=v1", "responsesPath must not include query strings or fragments"],
-      ["/responses#section", "responsesPath must not include query strings or fragments"],
+      [
+        "https://other-origin.example/responses",
+        "responsesPath must be a relative path without a URL scheme",
+      ],
+      [
+        "/https://other-origin.example/responses",
+        "responsesPath must be a relative path without a URL scheme",
+      ],
+      [
+        "/responses?api-version=v1",
+        "responsesPath must not include query strings or fragments",
+      ],
+      [
+        "/responses#section",
+        "responsesPath must not include query strings or fragments",
+      ],
     ] as const) {
       writeResponsesPathConfig(responsesPath);
 
@@ -722,7 +887,10 @@ describe("opencodex config defaults", () => {
       `\uFEFF${JSON.stringify({
         port: 23456,
         providers: {
-          custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1" },
+          custom: {
+            adapter: "openai-chat",
+            baseUrl: "https://example.test/v1",
+          },
         },
         defaultProvider: "custom",
       })}`,
@@ -737,7 +905,9 @@ describe("opencodex config defaults", () => {
 
   test("backs up invalid JSON config before falling back to defaults", () => {
     writeConfig("{ invalid json");
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       const loaded = loadConfig();
@@ -745,8 +915,12 @@ describe("opencodex config defaults", () => {
       expect(loaded).toEqual(getDefaultConfig());
       const backups = backupNames();
       expect(backups).toHaveLength(1);
-      expect(readFileSync(join(testDir, backups[0]), "utf-8")).toBe("{ invalid json");
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Could not load opencodex config"));
+      expect(readFileSync(join(testDir, backups[0]), "utf-8")).toBe(
+        "{ invalid json",
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Could not load opencodex config"),
+      );
     } finally {
       errorSpy.mockRestore();
     }
@@ -754,7 +928,9 @@ describe("opencodex config defaults", () => {
 
   test("repairs structurally incomplete config by merging defaults instead of rejecting", () => {
     writeConfig({ port: 10100 });
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       const loaded = loadConfig();
@@ -766,7 +942,9 @@ describe("opencodex config defaults", () => {
       // No backup created — config was repaired, not rejected
       const backups = backupNames();
       expect(backups).toHaveLength(0);
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("repaired"));
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("repaired"),
+      );
     } finally {
       errorSpy.mockRestore();
     }
@@ -776,11 +954,16 @@ describe("opencodex config defaults", () => {
     writeConfig({
       port: 10100,
       providers: {
-        openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex" },
+        openai: {
+          adapter: "openai-responses",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+        },
       },
       defaultProvider: "missing",
     });
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       const loaded = loadConfig();
@@ -788,7 +971,9 @@ describe("opencodex config defaults", () => {
       expect(loaded).toEqual(getDefaultConfig());
       const backups = backupNames();
       expect(backups).toHaveLength(1);
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("defaultProvider must exist in providers"));
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("defaultProvider must exist in providers"),
+      );
     } finally {
       errorSpy.mockRestore();
     }
@@ -798,9 +983,20 @@ describe("opencodex config defaults", () => {
     for (const provider of [
       { adapter: "openai-chat", baseUrl: "file:///tmp/provider" },
       { adapter: "openai-chat", baseUrl: "https://user:pass@example.test/v1" },
-      { adapter: "openai-chat", baseUrl: "https://example.test/v1?token=secret" },
-      { adapter: "openai-chat", baseUrl: "https://example.test/v1", headers: { Authorization: "Bearer secret" } },
-      { adapter: "openai-chat", baseUrl: "https://example.test/v1", headers: { "X-Custom": "ok\r\nInjected: yes" } },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://example.test/v1?token=secret",
+      },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://example.test/v1",
+        headers: { Authorization: "Bearer secret" },
+      },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://example.test/v1",
+        headers: { "X-Custom": "ok\r\nInjected: yes" },
+      },
     ]) {
       rmSync(testDir, { recursive: true, force: true });
       mkdirSync(testDir, { recursive: true });
@@ -824,14 +1020,29 @@ describe("opencodex config defaults", () => {
     writeConfig({
       ...base,
       providers: {
-        gateway: { adapter: "anthropic", baseUrl: "https://gateway.example/v1", authMode: "key", apiKeyTransport: "bearer" },
+        gateway: {
+          adapter: "anthropic",
+          baseUrl: "https://gateway.example/v1",
+          authMode: "key",
+          apiKeyTransport: "bearer",
+        },
       },
     });
     expect(readConfigDiagnostics().error).toBeNull();
 
     for (const provider of [
-      { adapter: "openai-chat", baseUrl: "https://gateway.example/v1", authMode: "key", apiKeyTransport: "bearer" },
-      { adapter: "anthropic", baseUrl: "https://gateway.example/v1", authMode: "oauth", apiKeyTransport: "bearer" },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://gateway.example/v1",
+        authMode: "key",
+        apiKeyTransport: "bearer",
+      },
+      {
+        adapter: "anthropic",
+        baseUrl: "https://gateway.example/v1",
+        authMode: "oauth",
+        apiKeyTransport: "bearer",
+      },
     ]) {
       writeConfig({ ...base, providers: { gateway: provider } });
       expect(readConfigDiagnostics().source).toBe("fallback");
@@ -870,10 +1081,30 @@ describe("opencodex config defaults", () => {
   });
 
   test("modelMaxInputTokens accepts only plain positive finite integer records", () => {
-    expect(positiveIntegerRecordConfigError({ "gpt-5.6-sol": 922_000 }, "modelMaxInputTokens")).toBeNull();
-    expect(positiveIntegerRecordConfigError(Object.create({ inherited: 1 }), "modelMaxInputTokens")).toContain("own properties");
-    for (const invalid of [null, [], { model: 0 }, { model: -1 }, { model: 1.5 }, { model: "1" }, { model: Number.POSITIVE_INFINITY }]) {
-      expect(positiveIntegerRecordConfigError(invalid, "modelMaxInputTokens")).not.toBeNull();
+    expect(
+      positiveIntegerRecordConfigError(
+        { "gpt-5.6-sol": 922_000 },
+        "modelMaxInputTokens",
+      ),
+    ).toBeNull();
+    expect(
+      positiveIntegerRecordConfigError(
+        Object.create({ inherited: 1 }),
+        "modelMaxInputTokens",
+      ),
+    ).toContain("own properties");
+    for (const invalid of [
+      null,
+      [],
+      { model: 0 },
+      { model: -1 },
+      { model: 1.5 },
+      { model: "1" },
+      { model: Number.POSITIVE_INFINITY },
+    ]) {
+      expect(
+        positiveIntegerRecordConfigError(invalid, "modelMaxInputTokens"),
+      ).not.toBeNull();
     }
   });
 
@@ -904,7 +1135,9 @@ describe("opencodex config defaults", () => {
         defaultProvider: "custom",
       });
       expect(readConfigDiagnostics().source).toBe("fallback");
-      expect(readConfigDiagnostics().error).toContain("modelSupportsReasoningSummaries");
+      expect(readConfigDiagnostics().error).toContain(
+        "modelSupportsReasoningSummaries",
+      );
     }
   });
 
@@ -943,7 +1176,9 @@ describe("opencodex config defaults", () => {
         defaultProvider: "custom",
       });
       expect(readConfigDiagnostics().source).toBe("fallback");
-      expect(readConfigDiagnostics().error).toContain("modelReasoningSummaryDelivery");
+      expect(readConfigDiagnostics().error).toContain(
+        "modelReasoningSummaryDelivery",
+      );
     }
 
     writeConfig({
@@ -959,7 +1194,9 @@ describe("opencodex config defaults", () => {
       defaultProvider: "custom",
     });
     expect(readConfigDiagnostics().source).toBe("fallback");
-    expect(readConfigDiagnostics().error).toContain("conflicts with modelSupportsReasoningSummaries=false");
+    expect(readConfigDiagnostics().error).toContain(
+      "conflicts with modelSupportsReasoningSummaries=false",
+    );
   });
 
   test("modelAdapters accepts only allowed wires on eligible providers (#404)", () => {
@@ -1038,49 +1275,90 @@ describe("opencodex config defaults", () => {
   });
 
   test("output token defaults accept only positive finite integers", () => {
-    expect(positiveIntegerConfigError(128_000, "defaultMaxOutputTokens")).toBeNull();
-    for (const invalid of [null, [], {}, 0, -1, 1.5, "128000", Number.POSITIVE_INFINITY]) {
-      expect(positiveIntegerConfigError(invalid, "defaultMaxOutputTokens")).not.toBeNull();
+    expect(
+      positiveIntegerConfigError(128_000, "defaultMaxOutputTokens"),
+    ).toBeNull();
+    for (const invalid of [
+      null,
+      [],
+      {},
+      0,
+      -1,
+      1.5,
+      "128000",
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(
+        positiveIntegerConfigError(invalid, "defaultMaxOutputTokens"),
+      ).not.toBeNull();
     }
 
-    expect(positiveIntegerRecordConfigError({ "glm-5.2": 128_000 }, "modelMaxOutputTokens")).toBeNull();
-    expect(positiveIntegerRecordConfigError({ "glm-5.2": 0 }, "modelMaxOutputTokens")).not.toBeNull();
+    expect(
+      positiveIntegerRecordConfigError(
+        { "glm-5.2": 128_000 },
+        "modelMaxOutputTokens",
+      ),
+    ).toBeNull();
+    expect(
+      positiveIntegerRecordConfigError(
+        { "glm-5.2": 0 },
+        "modelMaxOutputTokens",
+      ),
+    ).not.toBeNull();
   });
 
   test("disk config rejects malformed output token defaults", () => {
     writeConfig({
       port: 10100,
       providers: {
-        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", defaultMaxOutputTokens: 1.5 },
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          defaultMaxOutputTokens: 1.5,
+        },
       },
       defaultProvider: "custom",
     });
     expect(readConfigDiagnostics().source).toBe("fallback");
-    expect(readConfigDiagnostics().error).toContain("providers.custom.defaultMaxOutputTokens");
+    expect(readConfigDiagnostics().error).toContain(
+      "providers.custom.defaultMaxOutputTokens",
+    );
 
     rmSync(testDir, { recursive: true, force: true });
     mkdirSync(testDir, { recursive: true });
     writeConfig({
       port: 10100,
       providers: {
-        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", modelMaxOutputTokens: { model: 0 } },
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          modelMaxOutputTokens: { model: 0 },
+        },
       },
       defaultProvider: "custom",
     });
     expect(readConfigDiagnostics().source).toBe("fallback");
-    expect(readConfigDiagnostics().error).toContain("providers.custom.modelMaxOutputTokens");
+    expect(readConfigDiagnostics().error).toContain(
+      "providers.custom.modelMaxOutputTokens",
+    );
   });
 
   test("disk config rejects malformed modelMaxInputTokens", () => {
     writeConfig({
       port: 10100,
       providers: {
-        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", modelMaxInputTokens: { model: 1.5 } },
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          modelMaxInputTokens: { model: 1.5 },
+        },
       },
       defaultProvider: "custom",
     });
     expect(readConfigDiagnostics().source).toBe("fallback");
-    expect(readConfigDiagnostics().error).toContain("providers.custom.modelMaxInputTokens");
+    expect(readConfigDiagnostics().error).toContain(
+      "providers.custom.modelMaxInputTokens",
+    );
   });
 
   test("disk config preserves valid OpenRouter routing and rejects invalid destinations", () => {
@@ -1091,14 +1369,18 @@ describe("opencodex config defaults", () => {
           adapter: "openai-chat",
           baseUrl: "https://openrouter.ai/api/v1",
           openRouterRouting: { order: ["deepseek"], allowFallbacks: false },
-          modelOpenRouterRouting: { "anthropic/claude-sonnet-5": { only: ["anthropic"] } },
+          modelOpenRouterRouting: {
+            "anthropic/claude-sonnet-5": { only: ["anthropic"] },
+          },
         },
       },
       defaultProvider: "openrouter",
     });
     expect(loadConfig().providers.openrouter).toMatchObject({
       openRouterRouting: { order: ["deepseek"], allowFallbacks: false },
-      modelOpenRouterRouting: { "anthropic/claude-sonnet-5": { only: ["anthropic"] } },
+      modelOpenRouterRouting: {
+        "anthropic/claude-sonnet-5": { only: ["anthropic"] },
+      },
     });
 
     rmSync(testDir, { recursive: true, force: true });
@@ -1127,12 +1409,17 @@ describe("opencodex config defaults", () => {
         "openai-apikey": {
           adapter: "openai-responses",
           baseUrl: "https://api.openai.com/v1",
-          virtualModels: { "gpt-evil-pro": { wireModelId: "gpt-evil", reasoningMode: "pro" } },
+          virtualModels: {
+            "gpt-evil-pro": { wireModelId: "gpt-evil", reasoningMode: "pro" },
+          },
         },
       },
       defaultProvider: "openai-apikey",
     });
-    expect(readConfigDiagnostics()).toMatchObject({ source: "fallback", error: expect.stringContaining("virtualModels") });
+    expect(readConfigDiagnostics()).toMatchObject({
+      source: "fallback",
+      error: expect.stringContaining("virtualModels"),
+    });
   });
 
   test("validates the global context cap value", () => {
@@ -1169,18 +1456,26 @@ describe("opencodex config defaults", () => {
     writeConfig({
       port: 10100,
       providers: {
-        custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", headers: { Authorization: "Bearer secret" } },
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          headers: { Authorization: "Bearer secret" },
+        },
       },
       defaultProvider: "custom",
     });
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       const loaded = loadConfig();
 
       expect(loaded).toEqual(getDefaultConfig());
       expect(backupNames()).toHaveLength(1);
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("providers.custom.headers"));
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("providers.custom.headers"),
+      );
     } finally {
       errorSpy.mockRestore();
     }
@@ -1206,7 +1501,9 @@ describe("opencodex config defaults", () => {
     const diagnostics = readConfigDiagnostics();
     expect(diagnostics.error).toBeNull();
     expect(diagnostics.config.codexAccountNamespaces).toEqual(selectors);
-    expect(Object.hasOwn(getDefaultConfig(), "codexAccountNamespaces")).toBe(false);
+    expect(Object.hasOwn(getDefaultConfig(), "codexAccountNamespaces")).toBe(
+      false,
+    );
   });
 
   test("validates Claude Desktop profiles and Codex account selectors independently", () => {
@@ -1215,32 +1512,53 @@ describe("opencodex config defaults", () => {
       assignments: {},
       defaults: { opus: null, fable: null, sonnet: null, haiku: null },
     };
-    writeAccountNamespaceConfig({ main: "@main" }, { claudeCode: { desktopProfile } });
+    writeAccountNamespaceConfig(
+      { main: "@main" },
+      { claudeCode: { desktopProfile } },
+    );
     expect(readConfigDiagnostics()).toMatchObject({
       error: null,
-      config: { claudeCode: { desktopProfile }, codexAccountNamespaces: { main: "@main" } },
+      config: {
+        claudeCode: { desktopProfile },
+        codexAccountNamespaces: { main: "@main" },
+      },
     });
 
-    writeAccountNamespaceConfig({ main: "@main" }, {
-      claudeCode: { desktopProfile: { ...desktopProfile, version: 2 } },
-    });
-    expect(readConfigDiagnostics().error).toContain("claudeCode.desktopProfile");
+    writeAccountNamespaceConfig(
+      { main: "@main" },
+      {
+        claudeCode: { desktopProfile: { ...desktopProfile, version: 2 } },
+      },
+    );
+    expect(readConfigDiagnostics().error).toContain(
+      "claudeCode.desktopProfile",
+    );
 
-    writeAccountNamespaceConfig({ "bad/selector": "account-id" }, { claudeCode: { desktopProfile } });
-    expect(readConfigDiagnostics().error).toContain("codexAccountNamespaces.bad/selector");
+    writeAccountNamespaceConfig(
+      { "bad/selector": "account-id" },
+      { claudeCode: { desktopProfile } },
+    );
+    expect(readConfigDiagnostics().error).toContain(
+      "codexAccountNamespaces.bad/selector",
+    );
   });
 
   test.each([
     ["null", null],
     ["an array", []],
     ["a string", "main"],
-  ] as const)("rejects Codex account selectors stored as %s", (_label, selectors) => {
-    writeAccountNamespaceConfig(selectors);
+  ] as const)(
+    "rejects Codex account selectors stored as %s",
+    (_label, selectors) => {
+      writeAccountNamespaceConfig(selectors);
 
-    const diagnostics = readConfigDiagnostics();
-    expect(diagnostics.source).toBe("fallback");
-    expect(diagnostics.error).toContain("codexAccountNamespaces must be a plain object");
-  });
+      const diagnostics = readConfigDiagnostics();
+      expect(diagnostics.source).toBe("fallback");
+      expect(diagnostics.error).toContain(
+        "codexAccountNamespaces must be a plain object",
+      );
+    },
+  );
 
   test.each([
     ["blank", "", "side-account"],
@@ -1257,13 +1575,16 @@ describe("opencodex config defaults", () => {
     ["a target with a slash", "side", "account/id"],
     ["an overlong target", "side", "a".repeat(65)],
     ["a non-string target", "side", 42],
-  ] as const)("rejects %s in the Codex account selector map", (_label, selector, target) => {
-    writeAccountNamespaceConfig(Object.fromEntries([[selector, target]]));
+  ] as const)(
+    "rejects %s in the Codex account selector map",
+    (_label, selector, target) => {
+      writeAccountNamespaceConfig(Object.fromEntries([[selector, target]]));
 
-    const diagnostics = readConfigDiagnostics();
-    expect(diagnostics.source).toBe("fallback");
-    expect(diagnostics.error).toContain(`codexAccountNamespaces.${selector}`);
-  });
+      const diagnostics = readConfigDiagnostics();
+      expect(diagnostics.source).toBe("fallback");
+      expect(diagnostics.error).toContain(`codexAccountNamespaces.${selector}`);
+    },
+  );
 
   test.each([
     [
@@ -1271,7 +1592,10 @@ describe("opencodex config defaults", () => {
       { side: "side-account" },
       {
         providers: {
-          side: { adapter: "openai-chat", baseUrl: "https://side.example.test/v1" },
+          side: {
+            adapter: "openai-chat",
+            baseUrl: "https://side.example.test/v1",
+          },
         },
         defaultProvider: "side",
       },
@@ -1282,15 +1606,28 @@ describe("opencodex config defaults", () => {
       { SIDE: "side-account" },
       {
         providers: {
-          side: { adapter: "openai-chat", baseUrl: "https://side.example.test/v1" },
+          side: {
+            adapter: "openai-chat",
+            baseUrl: "https://side.example.test/v1",
+          },
         },
         defaultProvider: "side",
       },
       "must not collide",
     ],
     ["the combo namespace", { combo: "side-account" }, {}, "must not collide"],
-    ["the combo namespace with different casing", { Combo: "side-account" }, {}, "must not collide"],
-    ["the canonical OpenAI namespace with different casing", { OpenAI: "side-account" }, {}, "must not collide"],
+    [
+      "the combo namespace with different casing",
+      { Combo: "side-account" },
+      {},
+      "must not collide",
+    ],
+    [
+      "the canonical OpenAI namespace with different casing",
+      { OpenAI: "side-account" },
+      {},
+      "must not collide",
+    ],
     [
       "the canonical OpenAI provider namespace before legacy migration",
       { openai: "side-account" },
@@ -1336,11 +1673,13 @@ describe("opencodex config defaults", () => {
       "a configured pool account id",
       { work: "pool-a" },
       {
-        codexAccounts: [{
-          id: "work",
-          email: "work@example.test",
-          isMain: false,
-        }],
+        codexAccounts: [
+          {
+            id: "work",
+            email: "work@example.test",
+            isMain: false,
+          },
+        ],
       },
       "must not collide with configured Codex pool-account ids or account selector targets",
     ],
@@ -1350,13 +1689,16 @@ describe("opencodex config defaults", () => {
       {},
       "must not collide with configured Codex pool-account ids or account selector targets",
     ],
-  ] as const)("rejects a Codex account selector colliding with %s", (_label, selectors, overrides, error) => {
-    writeAccountNamespaceConfig(selectors, overrides);
+  ] as const)(
+    "rejects a Codex account selector colliding with %s",
+    (_label, selectors, overrides, error) => {
+      writeAccountNamespaceConfig(selectors, overrides);
 
-    const diagnostics = readConfigDiagnostics();
-    expect(diagnostics.source).toBe("fallback");
-    expect(diagnostics.error).toContain(error);
-  });
+      const diagnostics = readConfigDiagnostics();
+      expect(diagnostics.source).toBe("fallback");
+      expect(diagnostics.error).toContain(error);
+    },
+  );
 
   test("backs up config when defaultProvider only exists on Object prototype", () => {
     writeConfig({
@@ -1364,14 +1706,18 @@ describe("opencodex config defaults", () => {
       providers: {},
       defaultProvider: "constructor",
     });
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       const loaded = loadConfig();
 
       expect(loaded).toEqual(getDefaultConfig());
       expect(backupNames()).toHaveLength(1);
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("defaultProvider must exist in providers"));
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("defaultProvider must exist in providers"),
+      );
     } finally {
       errorSpy.mockRestore();
     }
@@ -1379,7 +1725,9 @@ describe("opencodex config defaults", () => {
 
   test("warns and backs up once per invalid config path", () => {
     writeConfig("{ invalid json");
-    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true,
+    );
 
     try {
       expect(loadConfig()).toEqual(getDefaultConfig());
@@ -1400,15 +1748,29 @@ describe("opencodex config defaults", () => {
   });
 
   test("recognizes opencodex start command lines", () => {
-    expect(isOcxStartCommandLine('bun run src/cli.ts start')).toBe(true);
-    expect(isOcxStartCommandLine('"C:/tools/bun/bin/bun.exe" "run" "src/cli/index.ts" "start"')).toBe(true);
-    expect(isOcxStartCommandLine('bun C:/tools/bun/install/global/node_modules/@groeponline/opencodex/src/cli.ts start')).toBe(true);
+    expect(isOcxStartCommandLine("bun run src/cli.ts start")).toBe(true);
+    expect(
+      isOcxStartCommandLine(
+        '"C:/tools/bun/bin/bun.exe" "run" "src/cli/index.ts" "start"',
+      ),
+    ).toBe(true);
+    expect(
+      isOcxStartCommandLine(
+        "bun C:/tools/bun/install/global/node_modules/@groeponline/opencodex/src/cli.ts start",
+      ),
+    ).toBe(true);
     // Legacy scope: global installs from before the GroepOnline rename keep being detected.
-    expect(isOcxStartCommandLine('bun C:/tools/bun/install/global/node_modules/@groeponline/opencodex/src/cli.ts start')).toBe(true);
+    expect(
+      isOcxStartCommandLine(
+        "bun C:/tools/bun/install/global/node_modules/@groeponline/opencodex/src/cli.ts start",
+      ),
+    ).toBe(true);
     expect(isOcxStartCommandLine("opencodex start")).toBe(true);
 
     expect(isOcxStartCommandLine("bun run src/cli.ts status")).toBe(false);
-    expect(isOcxStartCommandLine("bun test C:/work/opencodex/tests/config.test.ts")).toBe(false);
+    expect(
+      isOcxStartCommandLine("bun test C:/work/opencodex/tests/config.test.ts"),
+    ).toBe(false);
     expect(isOcxStartCommandLine("notepad.exe")).toBe(false);
   });
 
@@ -1430,15 +1792,26 @@ describe("opencodex config defaults", () => {
   test("runtime port metadata round-trips and validates expected pid", () => {
     writeRuntimePort({ pid: 1234, port: 58195, hostname: "0.0.0.0" });
 
-    expect(readRuntimePort()).toEqual({ pid: 1234, port: 58195, hostname: "0.0.0.0" });
-    expect(readRuntimePort(1234)).toEqual({ pid: 1234, port: 58195, hostname: "0.0.0.0" });
+    expect(readRuntimePort()).toEqual({
+      pid: 1234,
+      port: 58195,
+      hostname: "0.0.0.0",
+    });
+    expect(readRuntimePort(1234)).toEqual({
+      pid: 1234,
+      port: 58195,
+      hostname: "0.0.0.0",
+    });
     expect(readRuntimePort(9999)).toBeNull();
   });
 
   test("runtime metadata retains proxy-only mode without accepting malformed flags", () => {
     writeRuntimePort({ pid: 1234, port: 58195, proxyOnly: true });
     expect(readRuntimePort(1234)?.proxyOnly).toBe(true);
-    writeFileSync(getRuntimePortPath(), JSON.stringify({ pid: 1234, port: 58195, proxyOnly: "true" }));
+    writeFileSync(
+      getRuntimePortPath(),
+      JSON.stringify({ pid: 1234, port: 58195, proxyOnly: "true" }),
+    );
     expect(readRuntimePort()).toBeNull();
   });
 
@@ -1453,7 +1826,11 @@ describe("opencodex config defaults", () => {
   });
 
   test("invalid runtime port metadata returns null", () => {
-    writeFileSync(getRuntimePortPath(), JSON.stringify({ pid: 1234, port: 99999 }), "utf-8");
+    writeFileSync(
+      getRuntimePortPath(),
+      JSON.stringify({ pid: 1234, port: 99999 }),
+      "utf-8",
+    );
 
     expect(readRuntimePort()).toBeNull();
   });
@@ -1462,21 +1839,32 @@ describe("opencodex config defaults", () => {
 describe("config.ts – Windows ACL hardening integration", () => {
   test("hardenConfigDir delegates to hardenSecretDir with required:false on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
-      const spy = spyOn(windowsAcl, "hardenSecretDir").mockReturnValue({ ok: true });
+      const spy = spyOn(windowsAcl, "hardenSecretDir").mockReturnValue({
+        ok: true,
+      });
       mkdirSync(testDir, { recursive: true });
       hardenConfigDir();
       expect(spy).toHaveBeenCalledWith(testDir, { required: false });
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("hardenConfigDir does not call hardenSecretDir on non-Windows", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "linux",
+      configurable: true,
+    });
     try {
       const spy = spyOn(windowsAcl, "hardenSecretDir");
       mkdirSync(testDir, { recursive: true });
@@ -1484,28 +1872,42 @@ describe("config.ts – Windows ACL hardening integration", () => {
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("hardenExistingSecret delegates to hardenSecretPath with required:false on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
-      const spy = spyOn(windowsAcl, "hardenSecretPath").mockReturnValue({ ok: true });
+      const spy = spyOn(windowsAcl, "hardenSecretPath").mockReturnValue({
+        ok: true,
+      });
       const filePath = join(testDir, "auth.json");
       writeFileSync(filePath, "{}", "utf-8");
       hardenExistingSecret(filePath);
       expect(spy).toHaveBeenCalledWith(filePath, { required: false });
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("hardenExistingSecret does not throw when ACL helper returns ok:false on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
       const spy = spyOn(windowsAcl, "hardenSecretPath").mockReturnValue({
         ok: false,
@@ -1516,54 +1918,84 @@ describe("config.ts – Windows ACL hardening integration", () => {
       expect(() => hardenExistingSecret(filePath)).not.toThrow();
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("saveConfig applies hardenSecretDir with required:true on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
-      const spy = spyOn(windowsAcl, "hardenSecretDir").mockReturnValue({ ok: true });
+      const spy = spyOn(windowsAcl, "hardenSecretDir").mockReturnValue({
+        ok: true,
+      });
       saveConfig(getDefaultConfig());
       expect(spy).toHaveBeenCalledWith(testDir, { required: true });
       expect(existsSync(getConfigPath())).toBe(true);
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("saveConfig throws when hardenSecretDir fails in required mode on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
-      const spy = spyOn(windowsAcl, "hardenSecretDir").mockImplementation((_path, opts) => {
-        if (opts?.required) throw new Error("ACL hardening failed: access denied");
-        return { ok: true };
-      });
+      const spy = spyOn(windowsAcl, "hardenSecretDir").mockImplementation(
+        (_path, opts) => {
+          if (opts?.required)
+            throw new Error("ACL hardening failed: access denied");
+          return { ok: true };
+        },
+      );
       expect(() => saveConfig(getDefaultConfig())).toThrow(/ACL/i);
       spy.mockRestore();
     } finally {
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 
   test("loadConfig does not throw when ACL helper fails non-fatally on win32", () => {
     const origPlatform = process.platform;
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     const spy1 = spyOn(windowsAcl, "hardenSecretDir").mockReturnValue({
       ok: false,
-      diagnostics: "ACL hardening failed — filesystem may not support per-user ACLs",
+      diagnostics:
+        "ACL hardening failed — filesystem may not support per-user ACLs",
     });
-    const spy2 = spyOn(windowsAcl, "hardenSecretPath").mockReturnValue({ ok: false, diagnostics: "ACL unavailable" });
+    const spy2 = spyOn(windowsAcl, "hardenSecretPath").mockReturnValue({
+      ok: false,
+      diagnostics: "ACL unavailable",
+    });
     try {
       const config = loadConfig();
       expect(config).toEqual(getDefaultConfig());
     } finally {
       spy1.mockRestore();
       spy2.mockRestore();
-      Object.defineProperty(process, "platform", { value: origPlatform, configurable: true });
+      Object.defineProperty(process, "platform", {
+        value: origPlatform,
+        configurable: true,
+      });
     }
   });
 

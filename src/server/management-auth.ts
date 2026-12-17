@@ -54,11 +54,20 @@ export interface GuiSessionBootstrap extends GuiSessionRecord {
 
 export class GuiSessionUpstreamUnavailableError extends Error {
   readonly retryAfterSeconds: number;
+  readonly reason?: "client_auth_error" | "transient";
 
-  constructor(retryAfterSeconds: number) {
-    super("OIDC identity verification is temporarily unavailable");
+  constructor(
+    retryAfterSeconds: number,
+    reason?: "client_auth_error" | "transient",
+  ) {
+    super(
+      reason === "client_auth_error"
+        ? "OIDC client credentials rejected by identity provider"
+        : "OIDC identity verification is temporarily unavailable",
+    );
     this.name = "GuiSessionUpstreamUnavailableError";
     this.retryAfterSeconds = retryAfterSeconds;
+    this.reason = reason;
   }
 }
 
@@ -221,6 +230,7 @@ async function resolvePublicDashboardAccess(
   oidcSubject?: string;
   isUpstreamUnavailable?: boolean;
   retryAfterSeconds?: number;
+  upstreamReason?: "client_auth_error" | "transient";
 }> {
   // Public trusted host (ChefGroep Auth OIDC PKCE): mint only when a valid
   // human OIDC identity is present. Cloudflare Access is retired as the public
@@ -232,6 +242,7 @@ async function resolvePublicDashboardAccess(
         accessSession: false,
         isUpstreamUnavailable: true,
         retryAfterSeconds: verification.retryAfterSeconds,
+        upstreamReason: verification.reason,
       };
     }
     if (verification.status !== "authenticated") {
@@ -274,6 +285,7 @@ export async function issueGuiSession(
   if (!loopbackSession && publicAccess.isUpstreamUnavailable) {
     throw new GuiSessionUpstreamUnavailableError(
       publicAccess.retryAfterSeconds ?? 5,
+      publicAccess.upstreamReason,
     );
   }
   if (!loopbackSession && !publicAccess.accessSession) return null;

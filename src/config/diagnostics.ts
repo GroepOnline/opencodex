@@ -23,8 +23,8 @@ export function warnDegradedStreamMode(
   if (!rawParsed || typeof rawParsed !== "object") return;
   const raw = (rawParsed as Record<string, unknown>).streamMode;
   if (raw !== undefined && validated.streamMode === undefined) {
-    console.warn(
-      `⚠️  config.json streamMode ${JSON.stringify(raw)} is invalid (expected "auto", "legacy-tee", or "eager-relay") — falling back to "auto"`,
+    process.stderr.write(
+      `⚠️  config.json streamMode ${JSON.stringify(raw)} is invalid (expected "auto", "legacy-tee", or "eager-relay") — falling back to "auto"\n`,
     );
   }
 }
@@ -51,7 +51,7 @@ export function warnDegradedGatewayMode(
   validated: OcxConfig,
 ): void {
   const warning = degradedGatewayModeWarning(rawParsed, validated);
-  if (warning) console.warn(`⚠️  config.json ${warning}`);
+  if (warning) process.stderr.write(`⚠️  config.json ${warning}\n`);
 }
 
 /**
@@ -66,8 +66,8 @@ export function warnDegradedHostname(
   if (!rawParsed || typeof rawParsed !== "object") return;
   const raw = (rawParsed as Record<string, unknown>).hostname;
   if (raw !== undefined && validated.hostname === undefined) {
-    console.warn(
-      `⚠️  config.json hostname ${JSON.stringify(raw)} is not a usable bind address — falling back to 127.0.0.1`,
+    process.stderr.write(
+      `⚠️  config.json hostname ${JSON.stringify(raw)} is not a usable bind address — falling back to 127.0.0.1\n`,
     );
   }
 }
@@ -147,8 +147,8 @@ export function normalizeClaudeSubagentEffort(
 export function warnDegradedClaudeSubagentEffort(rawParsed: unknown): void {
   const rawEffort = rawClaudeSubagentEffort(rawParsed);
   if (rawEffort !== undefined && !isClaudeSubagentEffort(rawEffort)) {
-    console.warn(
-      `⚠️  config.json claudeCode.subagentEffort is invalid (expected ${CLAUDE_SUBAGENT_EFFORTS.join(", ")}) — ignoring it. Other settings were preserved.`,
+    process.stderr.write(
+      `⚠️  config.json claudeCode.subagentEffort is invalid (expected ${CLAUDE_SUBAGENT_EFFORTS.join(", ")}) — ignoring it. Other settings were preserved.\n`,
     );
   }
 }
@@ -227,14 +227,14 @@ export function warnDegradedNativeSubagentConfig(
   config: OcxConfig,
 ): void {
   for (const field of malformedNativeSubagentFields(rawParsed)) {
-    console.warn(
-      `⚠️  config.json ${malformedNativeSubagentFieldWarning(field)}. Other settings were preserved.`,
+    process.stderr.write(
+      `⚠️  config.json ${malformedNativeSubagentFieldWarning(field)}. Other settings were preserved.\n`,
     );
   }
   const reason = nativeSubagentSyncDisabledReason(config, rawParsed);
   if (reason) {
-    console.warn(
-      `⚠️  config.json syncCodexSubagentDefaults was disabled: ${reason}. Other settings were preserved.`,
+    process.stderr.write(
+      `⚠️  config.json syncCodexSubagentDefaults was disabled: ${reason}. Other settings were preserved.\n`,
     );
   }
 }
@@ -404,13 +404,14 @@ export function warnConfigRepaired(
   configPath: string,
   error: z.ZodError,
 ): void {
-  if (warnedConfigFallbacks.has(configPath)) return;
-  warnedConfigFallbacks.add(configPath);
+  const dedupKey = `repaired:${configPath}`;
+  if (warnedConfigFallbacks.has(dedupKey)) return;
+  warnedConfigFallbacks.add(dedupKey);
   const fields = error.issues
     .map((i) => i.path.join(".") || "config")
     .join(", ");
-  console.error(
-    `opencodex config at ${configPath}: repaired missing field(s) [${fields}] with defaults. Your providers and accounts are preserved.`,
+  process.stderr.write(
+    `opencodex config at ${configPath}: repaired missing field(s) [${fields}] with defaults. Your providers and accounts are preserved.\n`,
   );
 }
 
@@ -418,8 +419,9 @@ export function warnAndBackupInvalidConfig(
   configPath: string,
   error: unknown,
 ): void {
-  if (warnedConfigFallbacks.has(configPath)) return;
-  warnedConfigFallbacks.add(configPath);
+  const dedupKey = `invalid:${configPath}`;
+  if (warnedConfigFallbacks.has(dedupKey)) return;
+  warnedConfigFallbacks.add(dedupKey);
 
   const backupPath = backupInvalidConfig(configPath);
   const reason =
@@ -435,8 +437,8 @@ export function warnAndBackupInvalidConfig(
   const backupNote = backupPath
     ? ` A backup was written to ${backupPath}.`
     : "";
-  console.error(
-    `Could not load opencodex config at ${configPath}: ${reason}. Using default config.${backupNote}`,
+  process.stderr.write(
+    `Could not load opencodex config at ${configPath}: ${reason}. Using default config.${backupNote}\n`,
   );
 }
 

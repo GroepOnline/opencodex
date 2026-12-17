@@ -256,8 +256,8 @@ async function runResponsesWsTurn(
     headers: { "content-type": "application/json" },
     body: rawText,
   });
-  await beginTrace(logCtx, traceReq);
   try {
+    await beginTrace(logCtx, traceReq);
     let terminalRecorder:
       | ((status: ResponsesTerminalStatus, httpStatusOverride?: number) => void)
       | undefined;
@@ -287,7 +287,10 @@ async function runResponsesWsTurn(
     });
     if (!logged) finalizeLog(turnAbort.signal.aborted ? 499 : response.status);
   } catch (err) {
-    if (!isCurrent()) return;
+    if (!isCurrent()) {
+      finalizeLog(turnAbort.signal.aborted ? 499 : 502);
+      return;
+    }
     try {
       if (err instanceof CodexAccountCooldownError) {
         finalizeLog(429);

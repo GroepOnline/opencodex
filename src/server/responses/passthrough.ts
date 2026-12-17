@@ -272,9 +272,9 @@ export async function handlePassthroughResponse(
         })
     : undefined;
   if (parsed.previousResponseId && !parsed._previousResponseInputExpanded) {
-    console.warn(
+    process.stderr.write(
       `[responses] previous_response_id ${parsed.previousResponseId} not found in local replay state ` +
-        `(model ${parsed.modelId}); forwarding without it — earlier turns may be missing from this request`,
+        `(model ${parsed.modelId}); forwarding without it — earlier turns may be missing from this request\n`,
     );
   }
   let request: AdapterRequest;
@@ -412,7 +412,10 @@ export async function handlePassthroughResponse(
     upstreamResponse,
     terminalRecorder,
     terminalBodyWillRecord:
-      !!terminalRecorder && upstreamResponse.ok && isEventStream,
+      !!terminalRecorder &&
+      upstreamResponse.ok &&
+      isEventStream &&
+      !!upstreamResponse.body,
     subagentQuotaFailureModel,
     subagentFallbackAccountId,
   });

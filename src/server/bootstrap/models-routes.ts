@@ -194,6 +194,16 @@ export async function handleDesktop3pLibraryRoute(
     return noStoreCors(jsonResponse(library, 200, req, config));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return noStoreCors(jsonResponse({ error: message }, 400, req, config));
+    process.stderr.write(
+      `[desktop-3p] failed to read applied library: ${message}\n`,
+    );
+    return noStoreCors(
+      jsonResponse(
+        { error: "Failed to read applied desktop library" },
+        400,
+        req,
+        config,
+      ),
+    );
   }
 }

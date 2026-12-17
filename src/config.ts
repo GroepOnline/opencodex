@@ -159,6 +159,7 @@ export function loadConfig(): OcxConfig {
       const config = retryResult.data as OcxConfig;
       warnDegradedHostname(parsed, config);
       warnDegradedGatewayMode(parsed, config);
+      warnDegradedStreamMode(parsed, config);
       warnDegradedClaudeSubagentEffort(parsed);
       warnDegradedNativeSubagentConfig(parsed, config);
       return applySchemaVersionDefault(

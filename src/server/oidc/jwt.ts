@@ -249,9 +249,8 @@ export async function verifyOidcIdTokenDetailed(
       ? { status: "authenticated", identity }
       : { status: "unauthenticated" };
   } catch (error) {
-    console.warn(
-      "OIDC verification failed",
-      error instanceof Error ? error.message : "unknown error",
+    process.stderr.write(
+      `OIDC verification failed: ${error instanceof Error ? error.message : "unknown error"}\n`,
     );
     if (isTransientOidcError(error)) {
       return {

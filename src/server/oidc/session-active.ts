@@ -56,8 +56,8 @@ async function introspectAccessToken(
       // Introspection authenticates this client rather than the end-user token.
       // HTTP 401/403 indicates permanent client credential or policy misconfiguration
       // rather than a transient IdP outage or end-user session revocation.
-      console.error(
-        `[oidc] Introspection endpoint rejected client credentials (HTTP ${error.status}); verify OIDC_CLIENT_ID and OIDC_CLIENT_SECRET configuration`,
+      process.stderr.write(
+        `[oidc] Introspection endpoint rejected client credentials (HTTP ${error.status}); verify OIDC_CLIENT_ID and OIDC_CLIENT_SECRET configuration\n`,
       );
       return { status: "client_auth_error", httpStatus: error.status };
     }

@@ -112,9 +112,8 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
       ),
     );
   } catch (error) {
-    console.warn(
-      "OIDC authorize start failed",
-      error instanceof Error ? error.message : "unknown error",
+    process.stderr.write(
+      `OIDC authorize start failed: ${error instanceof Error ? error.message : "unknown error"}\n`,
     );
     return oidcErrorResponse(req, 502, "OIDC discovery failed");
   }
@@ -234,9 +233,8 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
     return callbackSessionRedirect(req, pending, identity, tokens);
   } catch (error) {
     consumePendingFlow(query.state);
-    console.warn(
-      "OIDC callback failed",
-      error instanceof Error ? error.message : "unknown error",
+    process.stderr.write(
+      `OIDC callback failed: ${error instanceof Error ? error.message : "unknown error"}\n`,
     );
     return clearFlowErrorResponse(req, 502, "OIDC token exchange failed");
   }

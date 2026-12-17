@@ -186,7 +186,8 @@ function prepareMediaBridgeTools(
     ...priorTools.filter((t) => {
       if (t.imageGeneration) return false;
       if (t.videoGeneration) return false;
-      if (imgPlan && imgPlan.toolNames.has(t.name)) return false;
+      if (imgPlan && !t.namespace && imgPlan.toolNames.has(t.name))
+        return false;
       if (
         imgPlan &&
         t.namespace &&
@@ -210,30 +211,45 @@ function prepareMediaBridgeTools(
   parsed.context.tools = bridgeTools;
 
   const tc = parsed.options.toolChoice;
+  const remapMediaToolName = (name: string): string => {
+    if (
+      imgPlan &&
+      (name === "image_generation" ||
+        name === "image_gen" ||
+        imgPlan.toolNames.has(name))
+    ) {
+      return IMAGE_GEN_TOOL_NAME;
+    }
+    if (
+      vidPlan &&
+      (name === "video_generation" ||
+        name === "video_gen" ||
+        vidPlan.toolNames.has(name))
+    ) {
+      return VIDEO_GEN_TOOL_NAME;
+    }
+    return name;
+  };
   if (
-    imgPlan &&
+    (imgPlan || vidPlan) &&
     tc &&
     typeof tc === "object" &&
     "allowedTools" in tc &&
     Array.isArray(tc.allowedTools)
   ) {
-    const mapped = tc.allowedTools.map((name) =>
-      name === "image_generation" ||
-      name === "image_gen" ||
-      imgPlan.toolNames.has(name)
-        ? IMAGE_GEN_TOOL_NAME
-        : name,
-    );
+    const mapped = tc.allowedTools.map(remapMediaToolName);
     parsed.options.toolChoice = { ...tc, allowedTools: [...new Set(mapped)] };
   } else if (
-    imgPlan &&
+    (imgPlan || vidPlan) &&
     tc &&
     typeof tc === "object" &&
     "name" in tc &&
-    typeof tc.name === "string" &&
-    (tc.name === "image_generation" || imgPlan.toolNames.has(tc.name))
+    typeof tc.name === "string"
   ) {
-    parsed.options.toolChoice = { ...tc, name: IMAGE_GEN_TOOL_NAME };
+    const remapped = remapMediaToolName(tc.name);
+    if (remapped !== tc.name) {
+      parsed.options.toolChoice = { ...tc, name: remapped };
+    }
   }
 }
 
@@ -287,13 +303,13 @@ export async function dispatchSidecarBridges(args: {
   const canRunWebSearch = !!wsPlan && !adapter.runTurn;
   if ((imgPlan || vidPlan) && canRunWebSearch) {
     if (vidPlan) {
-      console.warn(
-        "[videos] video bridge skipped: web search is active for this turn",
+      process.stderr.write(
+        "[videos] video bridge skipped: web search is active for this turn\n",
       );
     }
     if (imgPlan) {
-      console.warn(
-        "[images] image bridge skipped: web search is active for this turn",
+      process.stderr.write(
+        "[images] image bridge skipped: web search is active for this turn\n",
       );
     }
   }
@@ -307,13 +323,13 @@ export async function dispatchSidecarBridges(args: {
 
   if ((imgPlan || vidPlan) && (!wsPlan || adapter.runTurn)) {
     if (!parsed.stream) {
-      if (imgPlan) {
-        return formatErrorResponse(
-          400,
-          "invalid_request_error",
-          "image bridge requires stream=true",
-        );
-      }
+      return formatErrorResponse(
+        400,
+        "invalid_request_error",
+        imgPlan
+          ? "image bridge requires stream=true"
+          : "video bridge requires stream=true",
+      );
     } else {
       prepareMediaBridgeTools(parsed, imgPlan, vidPlan);
       const imgResponse = await runWithImageBridge({
@@ -398,7 +414,7 @@ export async function dispatchSidecarBridges(args: {
         wsPlan.forwardSidecar?.headers ?? selectedForwardHeaders,
       settings: wsPlan.settings,
       maxSearches: wsPlan.maxSearches,
-      forceEmptyResponseId: true,
+      ...(options.forceEmptyResponseId ? { forceEmptyResponseId: true } : {}),
       abortSignal: options.abortSignal,
       ...(options.onFirstOutput
         ? { onFirstOutput: options.onFirstOutput }

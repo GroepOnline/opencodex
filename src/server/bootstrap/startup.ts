@@ -170,15 +170,18 @@ export function runPostListenTasks(
   const actualPort = server.port ?? listenPort;
   setCorsOrigin(actualPort);
 
-  console.log(`🚀 opencodex proxy running on http://localhost:${actualPort}`);
-  console.log(`   POST /v1/responses → provider translation`);
-  console.log(`   POST /v1/chat/completions → OpenAI-compatible clients`);
-  console.log(`   GET  /healthz      → health check`);
-  console.log(`   GET  /api/*        → management API`);
-  console.log(`   GET  /             → GUI dashboard`);
-  if (oidcConfigured()) {
-    console.log(`   GET  /oauth/login  → Authentik OIDC authorize`);
-  }
+  const bannerLines = [
+    `🚀 opencodex proxy running on http://localhost:${actualPort}`,
+    `   POST /v1/responses → provider translation`,
+    `   POST /v1/chat/completions → OpenAI-compatible clients`,
+    `   GET  /healthz      → health check`,
+    `   GET  /api/*        → management API`,
+    `   GET  /             → GUI dashboard`,
+    ...(oidcConfigured()
+      ? [`   GET  /oauth/login  → Authentik OIDC authorize`]
+      : []),
+  ];
+  process.stdout.write(`${bannerLines.join("\n")}\n`);
 
   const openAiProvider = config.providers.openai;
   if (
@@ -191,7 +194,7 @@ export function runPostListenTasks(
       .then(({ primeCodexPoolQuotas }) =>
         primeCodexPoolQuotas(config, "startup"),
       )
-      .catch(() => {});
+      .catch(() => undefined);
   }
 
   scheduleStorageCleanupStartupRun();

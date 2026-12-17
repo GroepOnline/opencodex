@@ -136,8 +136,8 @@ export function backupConfigBeforeOpenAiTierMigration(
       if (classifyOpenAiTierBackup(backupBytes) === "rollback") {
         throw new OpenAiTierBackupCollisionError();
       }
-      console.warn(
-        "[openai-provider-migration] Replacing stale pre-migration backup (post-migration config was rewritten since last migration).",
+      process.stderr.write(
+        "[openai-provider-migration] Replacing stale pre-migration backup (post-migration config was rewritten since last migration).\n",
       );
       io.unlink(backup);
     } else {

@@ -104,6 +104,12 @@ function cloneConfigValue(value: ConfigMergeValue): ConfigMergeValue {
   return value === MISSING_CONFIG_VALUE ? value : structuredClone(value);
 }
 
+const FORBIDDEN_CONFIG_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 function reconcileConfigRecord(
   live: Record<string, unknown>,
   baseline: Record<string, unknown>,
@@ -116,7 +122,7 @@ function reconcileConfigRecord(
     ...Object.keys(persisted),
   ]);
   for (const key of keys) {
-    if (skippedKeys?.has(key)) continue;
+    if (FORBIDDEN_CONFIG_KEYS.has(key) || skippedKeys?.has(key)) continue;
     const merged = reconcileConfigValue(
       ownConfigValue(baseline, key),
       ownConfigValue(live, key),

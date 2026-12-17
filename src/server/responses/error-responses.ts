@@ -35,8 +35,8 @@ export function decodeRequestErrorResponse(
   ) {
     return formatErrorResponse(413, "invalid_request_error", err.message);
   }
-  console.warn(
-    `[${label}] request body decode/parse failed: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`,
+  process.stderr.write(
+    `[${label}] request body decode/parse failed: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}\n`,
   );
   return formatErrorResponse(400, "invalid_request_error", "Invalid JSON body");
 }

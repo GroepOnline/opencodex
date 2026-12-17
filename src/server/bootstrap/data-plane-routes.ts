@@ -114,7 +114,16 @@ async function handleImagesRoute(
   const endpoint = url.pathname.endsWith("/edits")
     ? ("edits" as const)
     : ("generations" as const);
-  const response = await handleImages(req, config, endpoint, logCtx);
+  let response: Response;
+  try {
+    response = await handleImages(req, config, endpoint, logCtx);
+  } catch {
+    response = formatErrorResponse(
+      500,
+      "server_error",
+      "Unexpected images request failure",
+    );
+  }
   addFinalRequestLog(
     requestId,
     start,
