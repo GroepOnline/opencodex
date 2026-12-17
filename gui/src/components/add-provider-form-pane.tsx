@@ -185,27 +185,25 @@ export function AddProviderFormPane({
               />
             </AddProviderField>
           )}
-          {!isReservedForward && (
-            <label
-              className="modal-field"
-              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-            >
-              <input
-                type="checkbox"
-                checked={form?.allowPrivateNetwork ?? false}
-                onChange={(e) =>
-                  onFormChange({
-                    ...form,
-                    allowPrivateNetwork: e.target.checked,
-                  })
-                }
-              />
-              <span className="muted text-control">
-                {t("modal.allowPrivateNetwork")}
-              </span>
-            </label>
-          )}
-          {!isReservedForward && (form?.allowPrivateNetwork ?? false) && (
+          <label
+            className="modal-field"
+            style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+          >
+            <input
+              type="checkbox"
+              checked={form?.allowPrivateNetwork ?? false}
+              onChange={(e) =>
+                onFormChange({
+                  ...form,
+                  allowPrivateNetwork: e.target.checked,
+                })
+              }
+            />
+            <span className="muted text-control">
+              {t("modal.allowPrivateNetwork")}
+            </span>
+          </label>
+          {(form?.allowPrivateNetwork ?? false) && (
             <p className="muted text-hint">
               {t("modal.allowPrivateNetworkHint")}
             </p>

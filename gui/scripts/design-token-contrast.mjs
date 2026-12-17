@@ -76,37 +76,53 @@ function findMatchingBrace(text, openIndex) {
   return -1;
 }
 
-export function extractSelectorTokens(css, targetSelector) {
-  const cleaned = stripCssComments(css);
-  const tokens = {};
-  let index = 0;
+function scanCssRules(cleaned, visit, start = 0, end = cleaned.length) {
+  let index = start;
 
-  while (index < cleaned.length) {
+  while (index < end) {
     const open = cleaned.indexOf("{", index);
-    if (open === -1) break;
+    if (open === -1 || open >= end) break;
     const close = findMatchingBrace(cleaned, open);
-    if (close === -1) break;
+    if (close === -1 || close > end) break;
 
     const headerStart = Math.max(
       cleaned.lastIndexOf("}", open - 1),
       cleaned.lastIndexOf(";", open - 1),
+      start - 1,
     );
-    const selector = cleaned.slice(headerStart + 1, open).trim();
-    if (selector === targetSelector) {
-      Object.assign(
-        tokens,
-        parseCustomProperties(cleaned.slice(open + 1, close)),
-      );
+    const selector = cleaned
+      .slice(headerStart + 1, open)
+      .replace(/\s+/g, " ")
+      .trim();
+    const bodyStart = open + 1;
+
+    if (selector.startsWith("@")) {
+      if (/^@(media|supports|layer|container)\b/i.test(selector)) {
+        scanCssRules(cleaned, visit, bodyStart, close);
+      }
+    } else if (selector !== "") {
+      visit(selector, cleaned.slice(bodyStart, close));
     }
     index = close + 1;
   }
+}
+
+export function extractSelectorTokens(css, targetSelector) {
+  const cleaned = stripCssComments(css);
+  const tokens = {};
+
+  scanCssRules(cleaned, (selector, body) => {
+    if (selector === targetSelector) {
+      Object.assign(tokens, parseCustomProperties(body));
+    }
+  });
 
   return tokens;
 }
 
 export function parseCustomProperties(block) {
   const props = {};
-  const declRe = /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi;
+  const declRe = /(--[a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)/gi;
   for (const match of block.matchAll(declRe)) {
     props[match[1].trim()] = match[2].replace(/\s+/g, " ").trim();
   }
@@ -127,6 +143,21 @@ function splitLightDark(expr) {
   throw new Error(`Malformed light-dark() expression: ${expr}`);
 }
 
+function assertValidColor(color, raw) {
+  const channels = [color.r, color.g, color.b];
+  if (
+    channels.some(
+      (channel) => !Number.isFinite(channel) || channel < 0 || channel > 255,
+    ) ||
+    !Number.isFinite(color.a) ||
+    color.a < 0 ||
+    color.a > 1
+  ) {
+    throw new Error(`Invalid CSS color: ${raw}`);
+  }
+  return color;
+}
+
 export function parseCssColor(raw) {
   const value = raw.trim().toLowerCase();
   if (value.startsWith("#")) {
@@ -137,18 +168,24 @@ export function parseCssColor(raw) {
       value,
     );
   if (rgbaMatch) {
-    return {
-      r: Number(rgbaMatch[1]),
-      g: Number(rgbaMatch[2]),
-      b: Number(rgbaMatch[3]),
-      a: rgbaMatch[4] === undefined ? 1 : Number(rgbaMatch[4]),
-    };
+    return assertValidColor(
+      {
+        r: Number(rgbaMatch[1]),
+        g: Number(rgbaMatch[2]),
+        b: Number(rgbaMatch[3]),
+        a: rgbaMatch[4] === undefined ? 1 : Number(rgbaMatch[4]),
+      },
+      raw,
+    );
   }
   throw new Error(`Unsupported CSS color format: ${raw}`);
 }
 
 function parseHexColor(hex) {
   const digits = hex.slice(1);
+  if (!/^[0-9a-f]+$/i.test(digits)) {
+    throw new Error(`Invalid hex color: ${hex}`);
+  }
   if (digits.length === 3 || digits.length === 4) {
     const r = parseInt(digits[0] + digits[0], 16);
     const g = parseInt(digits[1] + digits[1], 16);
@@ -199,6 +236,11 @@ export function contrastRatio(fg, bg) {
   const lighter = Math.max(l1, l2);
   const darker = Math.min(l1, l2);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function formatContrastRatio(ratio) {
+  const floored = Math.floor(ratio * 1000) / 1000;
+  return String(floored).replace(/\.0+$/, "");
 }
 
 export function resolveTokenColor(tokenName, tokenMap, scheme, depth = 0) {
@@ -252,33 +294,15 @@ function walkSourceFiles(dir, out = []) {
 function scanCssAccentBlueText(filePath, relPath) {
   const violations = [];
   const cleaned = stripCssComments(readFileSync(filePath, "utf8"));
-  let index = 0;
 
-  while (index < cleaned.length) {
-    const open = cleaned.indexOf("{", index);
-    if (open === -1) break;
-    const close = findMatchingBrace(cleaned, open);
-    if (close === -1) break;
-
-    const headerStart = Math.max(
-      cleaned.lastIndexOf("}", open - 1),
-      cleaned.lastIndexOf(";", open - 1),
-    );
-    const selector = cleaned
-      .slice(headerStart + 1, open)
-      .replace(/\s+/g, " ")
-      .trim();
-    const body = cleaned.slice(open + 1, close);
-
+  scanCssRules(cleaned, (selector, body) => {
     if (
-      !selector.startsWith("@") &&
       !ALLOWED_NON_TEXT_ACCENT_BLUE_SELECTORS.has(selector) &&
       /(?:^|[;\s])color\s*:\s*var\(\s*--accent-blue\b(?![-a-z0-9])/i.test(body)
     ) {
       violations.push(`${relPath}: ${selector} uses color: var(--accent-blue)`);
     }
-    index = close + 1;
-  }
+  });
 
   return violations;
 }
@@ -294,7 +318,9 @@ export function findAccentBlueTextViolations(srcRoot = DEFAULT_SRC_ROOT) {
     } else {
       const content = readFileSync(file, "utf8");
       if (
-        /\bcolor\s*:\s*["'`]var\(\s*--accent-blue\b(?![-a-z0-9])/.test(content)
+        /(?<![-\w])color\s*:\s*["'`]var\(\s*--accent-blue\b(?![-a-z0-9])/.test(
+          content,
+        )
       ) {
         violations.push(`${rel}: inline style uses color: var(--accent-blue)`);
       }

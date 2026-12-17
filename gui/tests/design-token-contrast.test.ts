@@ -1,13 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   contrastRatio,
   evaluateDesignTokenContrast,
+  extractSelectorTokens,
+  findAccentBlueTextViolations,
+  formatContrastRatio,
   loadThemeTokens,
   MIN_NORMAL_TEXT_CONTRAST,
   NEUTRAL_SURFACES,
   parseCssColor,
+  parseCustomProperties,
   resolveTokenColor,
   THEME_MATRICES,
 } from "../scripts/design-token-contrast.mjs";
@@ -90,15 +104,136 @@ describe("design token WCAG 2.2 contrast gate", () => {
     expect(stylesCss).toContain("--status-expired-fg: var(--red-ink);");
     expect(stylesCss).toContain("--status-auth-failed-fg: var(--red-ink);");
     expect(stylesCss).toMatch(
-      /\.badge-green\s*\{[^}]*color:\s*var\(--green-ink\);/,
+      /\.badge-green\s*\{[^}]*(?<![-\w])color:\s*var\(--green-ink\)\s*;/,
     );
     expect(stylesCss).toMatch(
-      /\.badge-amber\s*\{[^}]*color:\s*var\(--amber-ink\);/,
+      /\.badge-amber\s*\{[^}]*(?<![-\w])color:\s*var\(--amber-ink\)\s*;/,
     );
 
-    expect(formPane).toContain('color: "var(--green-ink)"');
-    expect(formPane).toContain('color: "var(--amber-ink)"');
-    expect(formPane).not.toContain('color: "var(--green)"');
-    expect(formPane).not.toContain('color: "var(--amber)"');
+    expect(formPane).toMatch(
+      /(?<![-\w])color\s*:\s*["']var\(\s*--green-ink\s*\)["']/,
+    );
+    expect(formPane).toMatch(
+      /(?<![-\w])color\s*:\s*["']var\(\s*--amber-ink\s*\)["']/,
+    );
+    expect(formPane).not.toMatch(
+      /(?<![-\w])color\s*:\s*["']var\(\s*--green\s*\)["']/,
+    );
+    expect(formPane).not.toMatch(
+      /(?<![-\w])color\s*:\s*["']var\(\s*--amber\s*\)["']/,
+    );
+  });
+
+  test("parses a final custom property without a trailing semicolon", () => {
+    expect(
+      parseCustomProperties(
+        "--first: #112233;\n--final: light-dark(#ffffff, #000000)",
+      ),
+    ).toEqual({
+      "--first": "#112233",
+      "--final": "light-dark(#ffffff, #000000)",
+    });
+  });
+
+  test("extracts selector tokens from rules nested in media and supports queries", () => {
+    const css = `
+      :root { --ink: #111111; }
+      @media (min-width: 40rem) {
+        :root[data-style="strak"] { --ink: #222222 }
+      }
+      @supports (color: var(--ink)) {
+        :root[data-style="strak"] { --ink: #333333 }
+      }
+    `;
+
+    expect(extractSelectorTokens(css, ':root[data-style="strak"]')).toEqual({
+      "--ink": "#333333",
+    });
+  });
+
+  test("rejects malformed hex colors instead of admitting NaN contrast", () => {
+    expect(() => parseCssColor("#ggg")).toThrow();
+    expect(() => parseCssColor("#ff00zz")).toThrow();
+    expect(() => parseCssColor("#12")).toThrow();
+  });
+
+  test("formats below-threshold contrast ratios without rounding up to the minimum", () => {
+    expect(formatContrastRatio(4.496)).toBe("4.496");
+    expect(formatContrastRatio(4.5)).toBe("4.5");
+  });
+
+  test("accent-blue scan inspects nested media rules without flagging non-text colors", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-contrast-fixture-"));
+    const root = join(parent, "src");
+    mkdirSync(root);
+    try {
+      writeFileSync(
+        join(root, "fixture.css"),
+        `@media (min-width: 40rem) {
+          .bad { color: var(--accent-blue); }
+        }
+        @supports (color: var(--accent-blue)) {
+          .bad-support { color: var(--accent-blue); }
+        }
+        .ok { background-color: var(--accent-blue); border-color: var(--accent-blue); }
+      `,
+      );
+      writeFileSync(
+        join(root, "fixture.tsx"),
+        `export const ok = { backgroundColor: "var(--accent-blue)", borderColor: "var(--accent-blue)" };
+         export const bad = { color: 'var(--accent-blue)' };
+        `,
+      );
+      writeFileSync(
+        join(root, "fixture-template.tsx"),
+        "export const badTemplate = { color: `var(--accent-blue)` };\n",
+      );
+
+      expect(findAccentBlueTextViolations(root).sort()).toEqual(
+        [
+          "src/fixture-template.tsx: inline style uses color: var(--accent-blue)",
+          "src/fixture.css: .bad uses color: var(--accent-blue)",
+          "src/fixture.css: .bad-support uses color: var(--accent-blue)",
+          "src/fixture.tsx: inline style uses color: var(--accent-blue)",
+        ].sort(),
+      );
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  test("design drift reports contrast evaluator failures without a stack trace", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ocx-drift-fixture-"));
+    const guiRoot = join(parent, "gui");
+    const scriptsDir = join(guiRoot, "scripts");
+    const srcDir = join(guiRoot, "src");
+    mkdirSync(scriptsDir, { recursive: true });
+    mkdirSync(srcDir);
+
+    try {
+      for (const name of [
+        "check-design-drift.mjs",
+        "design-token-contrast.mjs",
+      ]) {
+        copyFileSync(
+          fileURLToPath(new URL(`../scripts/${name}`, import.meta.url)),
+          join(scriptsDir, name),
+        );
+      }
+
+      const result = spawnSync(
+        process.execPath,
+        [join(scriptsDir, "check-design-drift.mjs")],
+        { encoding: "utf8" },
+      );
+
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain("Design drift check");
+      expect(result.stderr).toContain("contrast evaluation failed");
+      expect(result.stderr).not.toContain("at loadThemeTokens");
+      expect(result.stderr).not.toContain("at Object.<anonymous>");
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
   });
 });

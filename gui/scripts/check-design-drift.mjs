@@ -8,6 +8,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   evaluateDesignTokenContrast,
+  formatContrastRatio,
   MIN_NORMAL_TEXT_CONTRAST,
 } from "./design-token-contrast.mjs";
 
@@ -55,15 +56,27 @@ for (const file of files) {
   }
 }
 
-const contrast = evaluateDesignTokenContrast({
-  stylesCssPath: join(ROOT, "styles.css"),
-  srcRoot: ROOT,
-  minRatio: MIN_NORMAL_TEXT_CONTRAST,
-});
+let contrast;
+try {
+  contrast = evaluateDesignTokenContrast({
+    stylesCssPath: join(ROOT, "styles.css"),
+    srcRoot: ROOT,
+    minRatio: MIN_NORMAL_TEXT_CONTRAST,
+  });
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  contrast = {
+    pairs: [],
+    contrastFailures: [],
+    accentBlueTextViolations: [],
+    minObservedRatio: Number.NaN,
+  };
+  failures.push(`contrast evaluation failed: ${message}`);
+}
 
 for (const failure of contrast.contrastFailures) {
   failures.push(
-    `contrast (${failure.theme}): ${failure.fg} on ${failure.bg} = ${failure.ratio.toFixed(2)}:1 (< ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
+    `contrast (${failure.theme}): ${failure.fg} on ${failure.bg} = ${formatContrastRatio(failure.ratio)}:1 (< ${MIN_NORMAL_TEXT_CONTRAST}:1)`,
   );
 }
 for (const violation of contrast.accentBlueTextViolations) {
@@ -77,7 +90,7 @@ console.log(`  legacy token hits: ${legacyTokenHits}`);
 console.log(`  distinct hex in TSX: ${hexInTsx.size}`);
 console.log(`  contrast pairs checked: ${contrast.pairs.length}`);
 console.log(
-  `  min observed contrast: ${contrast.minObservedRatio.toFixed(2)}:1`,
+  `  min observed contrast: ${Number.isFinite(contrast.minObservedRatio) ? `${contrast.minObservedRatio.toFixed(2)}:1` : "n/a"}`,
 );
 
 if (failures.length > 0) {
