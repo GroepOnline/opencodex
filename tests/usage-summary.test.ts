@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { parseRange, parseUsageSurface, summarizeUsage } from "../src/usage/summary";
+import {
+  parseRange,
+  parseUsageSurface,
+  summarizeUsage,
+} from "../src/usage/summary";
 import { computeLatencyStats } from "../src/usage/percentiles";
 import type { PersistedUsageEntry } from "../src/usage/log";
 
 const FIXED_NOW = Date.UTC(2026, 5, 28, 12, 0, 0);
 
-function entry(overrides: Partial<PersistedUsageEntry> & { ts: number }): PersistedUsageEntry {
+function entry(
+  overrides: Partial<PersistedUsageEntry> & { ts: number },
+): PersistedUsageEntry {
   const { ts, ...rest } = overrides;
   return {
     requestId: rest.requestId ?? `req-${ts}`,
@@ -16,10 +22,16 @@ function entry(overrides: Partial<PersistedUsageEntry> & { ts: number }): Persis
     durationMs: rest.durationMs ?? 10,
     usageStatus: rest.usageStatus ?? "unreported",
     ...(rest.surface === "claude" ? { surface: rest.surface } : {}),
-    ...(rest.resolvedModel !== undefined ? { resolvedModel: rest.resolvedModel } : {}),
-    ...(rest.firstOutputMs !== undefined ? { firstOutputMs: rest.firstOutputMs } : {}),
+    ...(rest.resolvedModel !== undefined
+      ? { resolvedModel: rest.resolvedModel }
+      : {}),
+    ...(rest.firstOutputMs !== undefined
+      ? { firstOutputMs: rest.firstOutputMs }
+      : {}),
     ...(rest.usage ? { usage: rest.usage } : {}),
-    ...(rest.totalTokens !== undefined ? { totalTokens: rest.totalTokens } : {}),
+    ...(rest.totalTokens !== undefined
+      ? { totalTokens: rest.totalTokens }
+      : {}),
     ...(rest.attempts ? { attempts: rest.attempts } : {}),
   };
 }
@@ -117,28 +129,61 @@ describe("summarizeUsage", () => {
     const all = summarizeUsage(entries, "30d", FIXED_NOW);
     expect(all.surface).toBe("all");
     expect(all.summary).toMatchObject({ requests: 2, totalTokens: 36 });
-    expect(all.days.reduce((requests, day) => requests + day.requests, 0)).toBe(2);
-    expect(all.models.map(model => model.model).sort()).toEqual(["claude-fable-5", "gpt-5.5"]);
-    expect(all.providers.map(provider => provider.provider).sort()).toEqual(["anthropic", "openai"]);
+    expect(all.days.reduce((requests, day) => requests + day.requests, 0)).toBe(
+      2,
+    );
+    expect(all.models.map((model) => model.model).sort()).toEqual([
+      "claude-fable-5",
+      "gpt-5.5",
+    ]);
+    expect(all.providers.map((provider) => provider.provider).sort()).toEqual([
+      "anthropic",
+      "openai",
+    ]);
 
     const codex = summarizeUsage(entries, "30d", FIXED_NOW, "codex");
     expect(codex.surface).toBe("codex");
     expect(codex.summary).toMatchObject({ requests: 1, totalTokens: 12 });
-    expect(codex.days.reduce((requests, day) => requests + day.requests, 0)).toBe(1);
-    expect(codex.models).toEqual([expect.objectContaining({ provider: "openai", model: "gpt-5.5", requests: 1 })]);
-    expect(codex.providers).toEqual([expect.objectContaining({ provider: "openai", requests: 1 })]);
+    expect(
+      codex.days.reduce((requests, day) => requests + day.requests, 0),
+    ).toBe(1);
+    expect(codex.models).toEqual([
+      expect.objectContaining({
+        provider: "openai",
+        model: "gpt-5.5",
+        requests: 1,
+      }),
+    ]);
+    expect(codex.providers).toEqual([
+      expect.objectContaining({ provider: "openai", requests: 1 }),
+    ]);
 
     const claude = summarizeUsage(entries, "30d", FIXED_NOW, "claude");
     expect(claude.surface).toBe("claude");
     expect(claude.summary).toMatchObject({ requests: 1, totalTokens: 24 });
-    expect(claude.days.reduce((requests, day) => requests + day.requests, 0)).toBe(1);
-    expect(claude.models).toEqual([expect.objectContaining({ provider: "anthropic", model: "claude-fable-5", requests: 1 })]);
-    expect(claude.providers).toEqual([expect.objectContaining({ provider: "anthropic", requests: 1 })]);
+    expect(
+      claude.days.reduce((requests, day) => requests + day.requests, 0),
+    ).toBe(1);
+    expect(claude.models).toEqual([
+      expect.objectContaining({
+        provider: "anthropic",
+        model: "claude-fable-5",
+        requests: 1,
+      }),
+    ]);
+    expect(claude.providers).toEqual([
+      expect.objectContaining({ provider: "anthropic", requests: 1 }),
+    ]);
   });
 
   test("missing usage does not inflate token totals", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1000, usageStatus: "reported", usage: { inputTokens: 10, outputTokens: 5 }, totalTokens: 15 }),
+      entry({
+        ts: FIXED_NOW - 1000,
+        usageStatus: "reported",
+        usage: { inputTokens: 10, outputTokens: 5 },
+        totalTokens: 15,
+      }),
       entry({ ts: FIXED_NOW - 2000, usageStatus: "unreported" }),
       entry({ ts: FIXED_NOW - 3000, usageStatus: "unsupported" }),
     ];
@@ -154,25 +199,35 @@ describe("summarizeUsage", () => {
   });
 
   test("three OpenAI API Pro selections stay separate from their resolved base models", () => {
-    const entries = ["sol", "terra", "luna"].map((family, index) => entry({
-      ts: FIXED_NOW - index * 1000,
-      provider: "openai-apikey",
-      model: `gpt-5.6-${family}-pro`,
-      resolvedModel: `gpt-5.6-${family}`,
-      usageStatus: "reported",
-      usage: { inputTokens: 1, outputTokens: 1 },
-      totalTokens: 2,
-    }));
+    const entries = ["sol", "terra", "luna"].map((family, index) =>
+      entry({
+        ts: FIXED_NOW - index * 1000,
+        provider: "openai-apikey",
+        model: `gpt-5.6-${family}-pro`,
+        resolvedModel: `gpt-5.6-${family}`,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
+    );
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
-    expect(sum.models.map(row => row.model).sort()).toEqual([
-      "gpt-5.6-luna-pro", "gpt-5.6-sol-pro", "gpt-5.6-terra-pro",
+    expect(sum.models.map((row) => row.model).sort()).toEqual([
+      "gpt-5.6-luna-pro",
+      "gpt-5.6-sol-pro",
+      "gpt-5.6-terra-pro",
     ]);
     expect(sum.models).toHaveLength(3);
   });
 
   test("estimated usage is counted separately while still contributing tokens", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1000, provider: "kiro", usageStatus: "estimated", usage: { inputTokens: 9, outputTokens: 4, estimated: true }, totalTokens: 13 }),
+      entry({
+        ts: FIXED_NOW - 1000,
+        provider: "kiro",
+        usageStatus: "estimated",
+        usage: { inputTokens: 9, outputTokens: 4, estimated: true },
+        totalTokens: 13,
+      }),
     ];
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
     expect(sum.summary.requests).toBe(1);
@@ -212,7 +267,12 @@ describe("summarizeUsage", () => {
         ts: FIXED_NOW - 2000,
         provider: "kiro",
         usageStatus: "estimated",
-        usage: { inputTokens: 30, outputTokens: 5, cachedInputTokens: 10, estimated: true },
+        usage: {
+          inputTokens: 30,
+          outputTokens: 5,
+          cachedInputTokens: 10,
+          estimated: true,
+        },
         totalTokens: 35,
       }),
     ];
@@ -249,7 +309,7 @@ describe("summarizeUsage", () => {
     expect(sum.summary.cacheReadInputTokens).toBe(50);
     expect(sum.summary.cacheCreationInputTokens).toBe(20);
     expect(sum.summary.totalTokens).toBe(120);
-    expect(sum.days.find(day => day.requests === 1)?.totalTokens).toBe(120);
+    expect(sum.days.find((day) => day.requests === 1)?.totalTokens).toBe(120);
     expect(sum.models[0].totalTokens).toBe(120);
     expect(sum.providers[0].totalTokens).toBe(120);
   });
@@ -314,20 +374,39 @@ describe("summarizeUsage", () => {
 
   test("days grid covers the full range with zero-fill", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1000, usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
+      entry({
+        ts: FIXED_NOW - 1000,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
     ];
     const sum = summarizeUsage(entries, "7d", FIXED_NOW);
     expect(sum.days).toHaveLength(7);
-    const nonZero = sum.days.filter(d => d.requests > 0);
+    const nonZero = sum.days.filter((d) => d.requests > 0);
     expect(nonZero).toHaveLength(1);
     expect(nonZero[0].totalTokens).toBe(2);
-    expect(sum.days.every(d => typeof d.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date))).toBe(true);
+    expect(
+      sum.days.every(
+        (d) => typeof d.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date),
+      ),
+    ).toBe(true);
   });
 
   test("range filter drops entries outside the window", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1 * 86400000, usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
-      entry({ ts: FIXED_NOW - 10 * 86400000, usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
+      entry({
+        ts: FIXED_NOW - 1 * 86400000,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
+      entry({
+        ts: FIXED_NOW - 10 * 86400000,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
     ];
     const week = summarizeUsage(entries, "7d", FIXED_NOW);
     expect(week.summary.requests).toBe(1);
@@ -339,20 +418,52 @@ describe("summarizeUsage", () => {
 
   test("coverageRatio stays in [0,1] and handles empty input", () => {
     expect(summarizeUsage([], "30d", FIXED_NOW).summary.coverageRatio).toBe(0);
-    const onlyMissing = summarizeUsage([entry({ ts: FIXED_NOW - 1, usageStatus: "unreported" })], "30d", FIXED_NOW);
+    const onlyMissing = summarizeUsage(
+      [entry({ ts: FIXED_NOW - 1, usageStatus: "unreported" })],
+      "30d",
+      FIXED_NOW,
+    );
     expect(onlyMissing.summary.coverageRatio).toBe(0);
-    const half = summarizeUsage([
-      entry({ ts: FIXED_NOW - 1, usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
-      entry({ ts: FIXED_NOW - 2, usageStatus: "unreported" }),
-    ], "30d", FIXED_NOW);
+    const half = summarizeUsage(
+      [
+        entry({
+          ts: FIXED_NOW - 1,
+          usageStatus: "reported",
+          usage: { inputTokens: 1, outputTokens: 1 },
+          totalTokens: 2,
+        }),
+        entry({ ts: FIXED_NOW - 2, usageStatus: "unreported" }),
+      ],
+      "30d",
+      FIXED_NOW,
+    );
     expect(half.summary.coverageRatio).toBe(0.5);
   });
 
   test("models and providers are aggregated and share-sorted", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1, provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 4, outputTokens: 2 }, totalTokens: 6 }),
-      entry({ ts: FIXED_NOW - 2, provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 2, outputTokens: 1 }, totalTokens: 3 }),
-      entry({ ts: FIXED_NOW - 3, provider: "anthropic", model: "claude-x", usageStatus: "unreported" }),
+      entry({
+        ts: FIXED_NOW - 1,
+        provider: "openai",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 4, outputTokens: 2 },
+        totalTokens: 6,
+      }),
+      entry({
+        ts: FIXED_NOW - 2,
+        provider: "openai",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 2, outputTokens: 1 },
+        totalTokens: 3,
+      }),
+      entry({
+        ts: FIXED_NOW - 3,
+        provider: "anthropic",
+        model: "claude-x",
+        usageStatus: "unreported",
+      }),
     ];
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
     expect(sum.models[0].model).toBe("gpt-5.5");
@@ -364,18 +475,61 @@ describe("summarizeUsage", () => {
 
   test("merges OpenAI passthrough and ChatGPT main/pool usage into one provider/model row", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1, provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 4, outputTokens: 1 }, totalTokens: 5 }),
-      entry({ ts: FIXED_NOW - 2, provider: "chatgpt", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 3, outputTokens: 1 }, totalTokens: 4 }),
-      entry({ ts: FIXED_NOW - 3, provider: "chatgpt-main", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
-      entry({ ts: FIXED_NOW - 4, provider: "chatgpt-p104398", model: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 2, outputTokens: 1 }, totalTokens: 3 }),
+      entry({
+        ts: FIXED_NOW - 1,
+        provider: "openai",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 4, outputTokens: 1 },
+        totalTokens: 5,
+      }),
+      entry({
+        ts: FIXED_NOW - 2,
+        provider: "chatgpt",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 3, outputTokens: 1 },
+        totalTokens: 4,
+      }),
+      entry({
+        ts: FIXED_NOW - 3,
+        provider: "chatgpt-main",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
+      entry({
+        ts: FIXED_NOW - 4,
+        provider: "chatgpt-p104398",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 2, outputTokens: 1 },
+        totalTokens: 3,
+      }),
     ];
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
     expect(sum.providers).toHaveLength(1);
-    expect(sum.providers[0]).toMatchObject({ provider: "openai", requests: 4, totalTokens: 14 });
+    expect(sum.providers[0]).toMatchObject({
+      provider: "openai",
+      requests: 4,
+      totalTokens: 14,
+    });
     expect(sum.models).toHaveLength(1);
-    expect(sum.models[0]).toMatchObject({ provider: "openai", model: "gpt-5.5", requests: 4, totalTokens: 14 });
-    expect(sum.days.find(day => day.requests === 4)?.models).toEqual([
-      { provider: "openai", model: "gpt-5.5", requests: 4, attemptCount: 4, totalTokens: 14 },
+    expect(sum.models[0]).toMatchObject({
+      provider: "openai",
+      model: "gpt-5.5",
+      requests: 4,
+      totalTokens: 14,
+    });
+    expect(sum.days.find((day) => day.requests === 4)?.models).toEqual([
+      {
+        provider: "openai",
+        model: "gpt-5.5",
+        requests: 4,
+        attemptCount: 4,
+        totalTokens: 14,
+      },
     ]);
   });
 
@@ -386,7 +540,12 @@ describe("summarizeUsage", () => {
       provider: "combo",
       model: "combo/free",
       usageStatus: "estimated",
-      usage: { inputTokens: 110, outputTokens: 2, totalTokens: 112, estimated: true },
+      usage: {
+        inputTokens: 110,
+        outputTokens: 2,
+        totalTokens: 112,
+        estimated: true,
+      },
       totalTokens: 112,
       attempts: [
         {
@@ -427,56 +586,93 @@ describe("summarizeUsage", () => {
       totalTokens: 112,
     });
     expect(sum.providers).toEqual([
-      expect.objectContaining({ provider: "a", requests: 1, attemptCount: 1, totalTokens: 100 }),
-      expect.objectContaining({ provider: "b", requests: 1, attemptCount: 1, totalTokens: 12 }),
+      expect.objectContaining({
+        provider: "a",
+        requests: 1,
+        attemptCount: 1,
+        totalTokens: 100,
+      }),
+      expect.objectContaining({
+        provider: "b",
+        requests: 1,
+        attemptCount: 1,
+        totalTokens: 12,
+      }),
     ]);
-    expect(sum.providers.some(provider => provider.provider === "combo")).toBe(false);
-    expect(sum.days.find(day => day.requests === 1)?.models).toEqual([
-      { provider: "a", model: "model-a", requests: 1, attemptCount: 1, totalTokens: 100 },
-      { provider: "b", model: "model-b", requests: 1, attemptCount: 1, totalTokens: 12 },
+    expect(
+      sum.providers.some((provider) => provider.provider === "combo"),
+    ).toBe(false);
+    expect(sum.days.find((day) => day.requests === 1)?.models).toEqual([
+      {
+        provider: "a",
+        model: "model-a",
+        requests: 1,
+        attemptCount: 1,
+        totalTokens: 100,
+      },
+      {
+        provider: "b",
+        model: "model-b",
+        requests: 1,
+        attemptCount: 1,
+        totalTokens: 12,
+      },
     ]);
   });
 
   test("counts same-provider attempts once per parent request", () => {
-    const pair = (requestId: string, allReported: boolean): PersistedUsageEntry => entry({
-      ts: FIXED_NOW - (allReported ? 2 : 1),
-      requestId,
-      provider: "combo",
-      model: "combo/free",
-      usageStatus: allReported ? "reported" : "estimated",
-      usage: { inputTokens: 12, outputTokens: 2, ...(allReported ? {} : { estimated: true }) },
-      totalTokens: 14,
-      attempts: [
-        {
-          ordinal: 1,
-          provider: "a",
-          model: "m1",
-          adapter: "openai-chat",
-          status: 503,
-          durationMs: 1,
-          sendCount: 1,
-          recoveryKinds: [],
-          usageStatus: allReported ? "reported" : "estimated",
-          usage: { inputTokens: 5, outputTokens: 0, ...(allReported ? {} : { estimated: true }) },
-          totalTokens: 5,
+    const pair = (
+      requestId: string,
+      allReported: boolean,
+    ): PersistedUsageEntry =>
+      entry({
+        ts: FIXED_NOW - (allReported ? 2 : 1),
+        requestId,
+        provider: "combo",
+        model: "combo/free",
+        usageStatus: allReported ? "reported" : "estimated",
+        usage: {
+          inputTokens: 12,
+          outputTokens: 2,
+          ...(allReported ? {} : { estimated: true }),
         },
-        {
-          ordinal: 2,
-          provider: "a",
-          model: "m2",
-          adapter: "openai-chat",
-          status: 200,
-          durationMs: 1,
-          sendCount: 1,
-          recoveryKinds: [],
-          usageStatus: "reported",
-          usage: { inputTokens: 7, outputTokens: 2 },
-          totalTokens: 9,
-        },
-      ],
-    });
+        totalTokens: 14,
+        attempts: [
+          {
+            ordinal: 1,
+            provider: "a",
+            model: "m1",
+            adapter: "openai-chat",
+            status: 503,
+            durationMs: 1,
+            sendCount: 1,
+            recoveryKinds: [],
+            usageStatus: allReported ? "reported" : "estimated",
+            usage: {
+              inputTokens: 5,
+              outputTokens: 0,
+              ...(allReported ? {} : { estimated: true }),
+            },
+            totalTokens: 5,
+          },
+          {
+            ordinal: 2,
+            provider: "a",
+            model: "m2",
+            adapter: "openai-chat",
+            status: 200,
+            durationMs: 1,
+            sendCount: 1,
+            recoveryKinds: [],
+            usageStatus: "reported",
+            usage: { inputTokens: 7, outputTokens: 2 },
+            totalTokens: 9,
+          },
+        ],
+      });
 
-    const mixed = summarizeUsage([pair("mixed", false)], "30d", FIXED_NOW).providers[0]!;
+    const mixed = summarizeUsage([pair("mixed", false)], "30d", FIXED_NOW)
+      .providers[0]!;
     expect(mixed).toMatchObject({
       provider: "a",
       requests: 1,
@@ -485,7 +681,8 @@ describe("summarizeUsage", () => {
       reportedRequests: 0,
       estimatedRequests: 1,
     });
-    const reported = summarizeUsage([pair("reported", true)], "30d", FIXED_NOW).providers[0]!;
+    const reported = summarizeUsage([pair("reported", true)], "30d", FIXED_NOW)
+      .providers[0]!;
     expect(reported).toMatchObject({
       provider: "a",
       requests: 1,
@@ -504,26 +701,62 @@ describe("summarizeUsage", () => {
       totalTokens: 3,
     });
     const sum = summarizeUsage([legacy], "30d", FIXED_NOW);
-    expect(sum.summary).toMatchObject({ requests: 1, attemptCount: 1, totalTokens: 3 });
-    expect(sum.models[0]).toMatchObject({ requests: 1, attemptCount: 1, totalTokens: 3 });
-    expect(sum.providers[0]).toMatchObject({ requests: 1, attemptCount: 1, totalTokens: 3 });
+    expect(sum.summary).toMatchObject({
+      requests: 1,
+      attemptCount: 1,
+      totalTokens: 3,
+    });
+    expect(sum.models[0]).toMatchObject({
+      requests: 1,
+      attemptCount: 1,
+      totalTokens: 3,
+    });
+    expect(sum.providers[0]).toMatchObject({
+      requests: 1,
+      attemptCount: 1,
+      totalTokens: 3,
+    });
   });
 
   test("merges reported and unreported rows of the same model into one row", () => {
     // Reported upstream rows carry resolvedModel; unreported rows (no usage) often do not. They
     // must still collapse into a single model row whose reportedRequests < requests.
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 1, provider: "openai", model: "gpt-5.5", resolvedModel: "gpt-5.5", usageStatus: "reported", usage: { inputTokens: 4, outputTokens: 2 }, totalTokens: 6 }),
-      entry({ ts: FIXED_NOW - 2, provider: "openai", model: "gpt-5.5", usageStatus: "unreported" }),
+      entry({
+        ts: FIXED_NOW - 1,
+        provider: "openai",
+        model: "gpt-5.5",
+        resolvedModel: "gpt-5.5",
+        usageStatus: "reported",
+        usage: { inputTokens: 4, outputTokens: 2 },
+        totalTokens: 6,
+      }),
+      entry({
+        ts: FIXED_NOW - 2,
+        provider: "openai",
+        model: "gpt-5.5",
+        usageStatus: "unreported",
+      }),
     ];
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
     expect(sum.models).toHaveLength(1);
-    expect(sum.models[0]).toMatchObject({ provider: "openai", model: "gpt-5.5", requests: 2, reportedRequests: 1, totalTokens: 6 });
+    expect(sum.models[0]).toMatchObject({
+      provider: "openai",
+      model: "gpt-5.5",
+      requests: 2,
+      reportedRequests: 1,
+      totalTokens: 6,
+    });
   });
 
   test("all range keeps everything and reports since=null", () => {
     const entries: PersistedUsageEntry[] = [
-      entry({ ts: FIXED_NOW - 365 * 86400000, usageStatus: "reported", usage: { inputTokens: 1, outputTokens: 1 }, totalTokens: 2 }),
+      entry({
+        ts: FIXED_NOW - 365 * 86400000,
+        usageStatus: "reported",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        totalTokens: 2,
+      }),
     ];
     const sum = summarizeUsage(entries, "all", FIXED_NOW);
     expect(sum.since).toBeNull();
@@ -603,7 +836,9 @@ describe("summarizeUsage", () => {
       }),
     ];
     const sum = summarizeUsage(entries, "30d", FIXED_NOW);
-    const byModel = Object.fromEntries(sum.models.map(m => [`${m.provider}/${m.model}`, m]));
+    const byModel = Object.fromEntries(
+      sum.models.map((m) => [`${m.provider}/${m.model}`, m]),
+    );
 
     expect(byModel["google-antigravity/gemini-3.6-flash"]).toMatchObject({
       provider: "google-antigravity",
@@ -611,7 +846,9 @@ describe("summarizeUsage", () => {
       requests: 3,
       totalTokens: 1760,
     });
-    expect(byModel["google-antigravity/gemini-3.6-flash"]?.resolvedModel).toBeUndefined();
+    expect(
+      byModel["google-antigravity/gemini-3.6-flash"]?.resolvedModel,
+    ).toBeUndefined();
 
     expect(byModel["google-antigravity/gemini-3.1-pro"]).toMatchObject({
       provider: "google-antigravity",
@@ -619,8 +856,12 @@ describe("summarizeUsage", () => {
       requests: 2,
       totalTokens: 2530,
     });
-    expect(byModel["google-antigravity/gemini-3.1-pro"]?.resolvedModel).toBeUndefined();
-    expect(byModel["google-antigravity/gemini-3.1-pro"]?.estimatedCostUsd).toBeGreaterThan(0);
+    expect(
+      byModel["google-antigravity/gemini-3.1-pro"]?.resolvedModel,
+    ).toBeUndefined();
+    expect(
+      byModel["google-antigravity/gemini-3.1-pro"]?.estimatedCostUsd,
+    ).toBeGreaterThan(0);
 
     expect(byModel["google-antigravity/future-cca-model"]).toMatchObject({
       model: "future-cca-model",
@@ -634,8 +875,10 @@ describe("summarizeUsage", () => {
       totalTokens: 44,
     });
 
-    const day = sum.days.find(d => d.requests > 0)!;
-    const dayModels = Object.fromEntries(day.models.map(m => [`${m.provider}/${m.model}`, m]));
+    const day = sum.days.find((d) => d.requests > 0)!;
+    const dayModels = Object.fromEntries(
+      day.models.map((m) => [`${m.provider}/${m.model}`, m]),
+    );
     expect(dayModels["google-antigravity/gemini-3.6-flash"]?.requests).toBe(3);
     expect(dayModels["google-antigravity/gemini-3.1-pro"]?.requests).toBe(2);
   });
@@ -671,6 +914,38 @@ describe("summarizeUsage", () => {
       totalTokens: 165,
     });
     expect(sum.models[0]?.resolvedModel).toBeUndefined();
+  });
+
+  test("attributes single-target antigravity cost when model identity canonicalizes only via resolvedModel", () => {
+    // Raw model "gemini-3.6-flash" is unchanged by canonicalAntigravityUsageModel,
+    // while resolvedModel "gemini-pro-agent" canonicalizes to "gemini-3.1-pro".
+    // usageModelIdentity keys the model row under "gemini-3.1-pro", so the cost pass
+    // must use the same resolvedModel-aware identity instead of dropping the cost.
+    const entries: PersistedUsageEntry[] = [
+      entry({
+        ts: FIXED_NOW - 1,
+        requestId: "ag-resolved-cost",
+        provider: "google-antigravity",
+        model: "gemini-3.6-flash",
+        resolvedModel: "gemini-pro-agent",
+        usageStatus: "reported",
+        usage: { inputTokens: 1_000, outputTokens: 200 },
+        totalTokens: 1_200,
+      }),
+    ];
+    const sum = summarizeUsage(entries, "30d", FIXED_NOW);
+    expect(sum.summary.estimatedCostUsd).toBeGreaterThan(0);
+    expect(sum.models).toHaveLength(1);
+    expect(sum.models[0]).toMatchObject({
+      provider: "google-antigravity",
+      model: "gemini-3.1-pro",
+      requests: 1,
+      totalTokens: 1_200,
+    });
+    expect(sum.models[0]?.estimatedCostUsd).toBeCloseTo(
+      sum.summary.estimatedCostUsd,
+      12,
+    );
   });
 
   test("aggregates p95 latency, TTFT, cache-read ratio, and 429/502 ratios", () => {
@@ -722,7 +997,9 @@ describe("summarizeUsage", () => {
     // durations 50,100,200,300,400 → p95 via shared helper
     expect(sum.summary.latencySampleCount).toBe(5);
     expect(sum.summary.ttftSampleCount).toBe(3);
-    expect(sum.summary.p95LatencyMs).toBe(computeLatencyStats([50, 100, 200, 300, 400]).p95);
+    expect(sum.summary.p95LatencyMs).toBe(
+      computeLatencyStats([50, 100, 200, 300, 400]).p95,
+    );
     expect(sum.summary.p95TtftMs).toBe(computeLatencyStats([10, 20, 40]).p95);
     // cache reads 40+60+0 over inputs 100+100+100
     expect(sum.summary.cacheReadRatio).toBeCloseTo(100 / 300, 9);
@@ -731,9 +1008,18 @@ describe("summarizeUsage", () => {
   });
 
   test("duration and TTFT sample evidence remain independent of requests", () => {
-    const sum = summarizeUsage([
-      entry({ ts: FIXED_NOW - 1000, requestId: "duration-only", durationMs: 0, usageStatus: "unreported" }),
-    ], "30d", FIXED_NOW);
+    const sum = summarizeUsage(
+      [
+        entry({
+          ts: FIXED_NOW - 1000,
+          requestId: "duration-only",
+          durationMs: 0,
+          usageStatus: "unreported",
+        }),
+      ],
+      "30d",
+      FIXED_NOW,
+    );
     expect(sum.summary.requests).toBe(1);
     expect(sum.summary.latencySampleCount).toBe(1);
     expect(sum.summary.ttftSampleCount).toBe(0);
@@ -752,6 +1038,4 @@ describe("summarizeUsage", () => {
       ratio502: 0,
     });
   });
-
 });
-
