@@ -116,10 +116,10 @@ function parsePortInput(raw: string, fallback: number): number {
 
 function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   const queue: string[] = [];
-  const waiters: Array<{
+  const waiters: {
     resolve: (line: string) => void;
     reject: (error: Error) => void;
-  }> = [];
+  }[] = [];
   const decoder = new StringDecoder("utf8");
   let buffer = "";
   let pendingCr = false;

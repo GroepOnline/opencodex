@@ -526,7 +526,7 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("2: list --json parses and preserves the raw __main__ id", async () => {
     const result = await run(["list", "--json"]);
     const parsed = JSON.parse(result.stdout) as {
-      accounts: Array<{ id: string; type: string }>;
+      accounts: { id: string; type: string }[];
     };
 
     expect(result.code).toBe(0);
@@ -624,7 +624,7 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     const human = await run(["list"]);
     const machine = await run(["list", "--json"]);
     const parsed = JSON.parse(machine.stdout) as {
-      accounts: Array<Record<string, unknown>>;
+      accounts: Record<string, unknown>[];
     };
     const keyRow = parsed.accounts.find((row) => row.type === "api-key");
 
@@ -782,7 +782,7 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     const human = await run(["refresh", "openai"]);
     const machine = await run(["refresh", "openai", "--json"]);
     const parsed = JSON.parse(machine.stdout) as {
-      accounts: Array<Record<string, unknown>>;
+      accounts: Record<string, unknown>[];
     };
 
     expect(human.code).toBe(0);
@@ -1167,14 +1167,14 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(refresh.code).toBe(0);
     expect(Object.keys(refreshed)).toEqual(["accounts"]);
-    expect(
-      (refreshed.accounts as Array<Record<string, unknown>>)[0]?.quota,
-    ).toEqual({
-      weeklyPercent: 42,
-      monthlyPercent: 17,
-      weeklyResetAt: 1_800_000_000,
-      monthlyResetAt: 1_900_000_000,
-    });
+    expect((refreshed.accounts as Record<string, unknown>[])[0]?.quota).toEqual(
+      {
+        weeklyPercent: 42,
+        monthlyPercent: 17,
+        weeklyResetAt: 1_800_000_000,
+        monthlyResetAt: 1_900_000_000,
+      },
+    );
 
     const removed = await run([
       "remove",
