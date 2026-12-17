@@ -764,13 +764,14 @@ async function handleTrayProxyRestart(): Promise<void> {
   if (!ok) process.exitCode = 1;
 }
 
+let lastStopProxyOnly = false;
 async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
   const runtime = readRuntimePort();
-  // restart already verified the live proxy's identity. Keep that snapshot even
-  // if Windows shutdown removes the PID/runtime files before this second lookup.
+  const pid = readPid();
+  // Keep restart's verified snapshot even if Windows shutdown removes PID/runtime files.
   let proxyOnly =
     options.verifiedProxyOnly === true ||
-    (runtime?.proxyOnly === true && runtime.pid === readPid());
+    (runtime?.proxyOnly === true && runtime.pid === pid);
   let stopFailed = false;
   let stoppedService = false;
   // An ownership mismatch means the service manager was never even contacted: the installed
@@ -797,8 +798,6 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
       );
     }
   }
-
-  const pid = readPid();
   if (pid) {
     try {
       // Graceful-first (management-API drain) — on Windows this is the only path where
@@ -896,6 +895,7 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
   // Set the code rather than exiting inline: `restart` and the tray coordinator call this
   // function and need it to RETURN so they can decide what to do next.
   if (stopFailed) process.exitCode = 1;
+  lastStopProxyOnly = proxyOnly;
   return !stopFailed;
 }
 
@@ -1524,12 +1524,12 @@ switch (command) {
     const runtime = readRuntimePort();
     const live = runtime?.proxyOnly === true ? await findLiveProxy() : null;
     const previousPid = runtime?.pid ?? live?.pid ?? readPid() ?? null;
-    // A healthy proxy OR its live PID record establishes the proxy-only mode.
-    // Do not re-derive this mode after stop starts tearing down runtime files.
-    const proxyOnly =
+    // A healthy proxy OR its live PID record establishes proxy-only mode; also honor handleStop's discovery.
+    let proxyOnly =
       runtime?.proxyOnly === true &&
       (live?.pid === runtime.pid || readPid() === runtime.pid);
     if (await handleStop({ verifiedProxyOnly: proxyOnly })) {
+      proxyOnly ||= lastStopProxyOnly;
       if (proxyOnly) {
         const child = spawn(process.execPath, startArgv(runtime?.port, true), {
           detached: true,

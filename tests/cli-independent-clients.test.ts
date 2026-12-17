@@ -483,6 +483,68 @@ if (process.platform !== "win32") {
       await output;
     }
   }, 30_000);
+
+  test("proxy-only restart preserves mode when the pre-stop PID probe misses but handleStop verifies it", async () => {
+    const f = fixture();
+    f.env.CODEX_HOME = join(f.home, "missing-codex");
+    const reserved = Bun.serve({ port: 0, fetch: () => new Response() });
+    const port = reserved.port!;
+    reserved.stop(true);
+    const child = Bun.spawn(
+      [process.execPath, cli, "start", "--proxy-only", "--port", String(port)],
+      {
+        env: f.env,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const output = Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    try {
+      const first = await waitForFixtureProxy(port);
+      unlinkSync(join(f.home, "ocx.pid"));
+      const realPs = Bun.which("ps");
+      expect(realPs).toBeTruthy();
+      const fakeBin = join(f.home, "flaky-bin");
+      const marker = join(f.home, "ps-first-failed");
+      mkdirSync(fakeBin);
+      // Fail the first ps invocation (simulating a cold Windows process-identity
+      // probe timeout during restart's pre-stop check) and succeed on the retry
+      // inside handleStop so handleStop discovers proxyOnly=true.
+      writeFileSync(
+        join(fakeBin, "ps"),
+        `#!/bin/sh\nif [ ! -f ${JSON.stringify(marker)} ]; then\n  : > ${JSON.stringify(marker)}\n  exit 1\nfi\nexec ${JSON.stringify(realPs)} "$@"\n`,
+      );
+      chmodSync(join(fakeBin, "ps"), 0o755);
+      const flakyEnv = {
+        ...f.env,
+        PATH: `${fakeBin}${delimiter}${f.env.PATH ?? ""}`,
+      };
+      const restarted = await run(["restart"], flakyEnv);
+      if (restarted.status !== 0)
+        throw new Error(
+          `Fixture restart failed (${restarted.status}): ${restarted.stdout}\n${restarted.stderr}`,
+        );
+      const next = await waitForFixtureProxy(port, first.pid);
+      const runtime = JSON.parse(
+        readFileSync(join(f.home, "runtime-port.json"), "utf8"),
+      );
+      expect(runtime).toMatchObject({ pid: next.pid, port, proxyOnly: true });
+      expect(existsSync(join(f.home, "missing-codex"))).toBe(false);
+      expect(existsSync(marker)).toBe(true);
+      expect((await run(["stop"], f.env)).status).toBe(0);
+    } finally {
+      await fetch(`http://127.0.0.1:${port}/api/stop`, {
+        method: "POST",
+        headers: { "x-opencodex-api-key": "fixture-admin" },
+      }).catch(() => {});
+      child.kill("SIGTERM");
+      await child.exited;
+      await output;
+    }
+  }, 30_000);
 }
 
 for (const kind of ["valid", "missing", "file"] as const) {

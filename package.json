@@ -45,7 +45,7 @@
     "build:client": "bun scripts/build-client-artifact.ts",
     "prepack": "bun run prepare:package",
     "prepare": "husky || true",
-    "prepublishOnly": "cd gui && bun install --frozen-lockfile && cd .. && bun run typecheck && bun run build:gui",
+    "prepublishOnly": "bun install --cwd gui --frozen-lockfile && bun run typecheck && bun run build:gui",
     "release": "bun scripts/release.ts",
     "release:watch": "bun scripts/release.ts watch",
     "prepush": "bun run lint:src && bun run typecheck && bun run lint:root && bun run lint:gui && bun run test && bun run lint:imports && bun run privacy:scan && bun run doctor:gui:if-changed",
