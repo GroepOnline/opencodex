@@ -201,4 +201,42 @@ describe("root quality gates contract", () => {
     const verifyGate = readText("scripts/verify-gate.sh");
     expect(verifyGate).toContain('run_step "root-lint" bun run lint:root');
   });
+
+  test("root and GUI ESLint configs enforce Datadog-parity static rules", () => {
+    const rootEslint = readText("eslint.config.mjs");
+    expect(rootEslint).toContain('"no-unneeded-ternary": "error"');
+    expect(rootEslint).toContain(
+      '"@typescript-eslint/array-type": ["error", { default: "array" }]',
+    );
+
+    const guiEslint = readText("gui/eslint.config.js");
+    expect(guiEslint).toContain('"no-unneeded-ternary": "error"');
+    expect(guiEslint).toContain(
+      '"@typescript-eslint/array-type": ["error", { default: "array" }]',
+    );
+    expect(guiEslint).toContain(
+      '"local-boolean-prop/boolean-prop-naming": "error"',
+    );
+  });
+
+  test("REVIEW.md, PR template, and pre-push guidance codify PR hygiene and regression-test guardrails", () => {
+    const reviewDoc = readText("REVIEW.md");
+    expect(reviewDoc).toContain(
+      "merge conflicts or unresolved review findings",
+    );
+    expect(reviewDoc).toContain("URL parsing edge cases");
+    expect(reviewDoc).toContain("UI state resets");
+
+    const prTemplate = readText(".github/PULL_REQUEST_TEMPLATE.md");
+    expect(prTemplate).toContain(
+      "merge conflicts or unresolved review findings",
+    );
+    expect(prTemplate).toContain("security/URL parsing edge cases");
+    expect(prTemplate).toContain("UI state resets");
+
+    const prePush = readText("scripts/pre-push.ts");
+    expect(prePush).toContain("merge conflicts or unresolved review findings");
+    expect(prePush).toContain("security/URL parsing edge cases");
+    expect(prePush).toContain("UI state resets");
+  });
 });

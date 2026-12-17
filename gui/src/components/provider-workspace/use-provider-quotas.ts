@@ -14,10 +14,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readJsonIfOk } from "../../fetch-json";
-import { readSessionListCache, writeSessionListCache } from "../../session-list-cache";
+import {
+  readSessionListCache,
+  writeSessionListCache,
+} from "../../session-list-cache";
 import type { ProviderQuotaReportView } from "../../provider-workspace/report";
 
-export type QuotaCardStatus = "loading" | "ready" | "stale" | "error" | "unsupported";
+export type QuotaCardStatus =
+  "loading" | "ready" | "stale" | "error" | "unsupported";
 
 export interface QuotaCardState {
   status: QuotaCardStatus;
@@ -38,7 +42,7 @@ export const QUOTA_REQUEST_TIMEOUT_MS = 20_000;
 
 interface SliceResponse {
   generatedAt?: number;
-  reports?: Array<ProviderQuotaReportView & { provider?: string }>;
+  reports?: (ProviderQuotaReportView & { provider?: string })[];
   unsupported?: boolean;
   error?: string;
 }
@@ -48,16 +52,30 @@ function seedCards(
   names: string[],
   staleAfterMs: number,
 ): Record<string, QuotaCardState> {
-  const cached = readSessionListCache<Record<string, ProviderQuotaReportView & { freshAt?: number }>>(cacheKey) ?? {};
+  const cached =
+    readSessionListCache<
+      Record<string, ProviderQuotaReportView & { freshAt?: number }>
+    >(cacheKey) ?? {};
   const now = Date.now();
-  return Object.fromEntries(names.map(name => {
-    const row = cached[name];
-    if (row?.updatedAt) {
-      const freshAt = typeof row.freshAt === "number" ? row.freshAt : row.updatedAt;
-      return [name, { status: now - freshAt > staleAfterMs ? "stale" : "ready", report: row, freshAt, attempt: 0 } satisfies QuotaCardState];
-    }
-    return [name, { status: "loading", attempt: 0 } satisfies QuotaCardState];
-  }));
+  return Object.fromEntries(
+    names.map((name) => {
+      const row = cached[name];
+      if (row?.updatedAt) {
+        const freshAt =
+          typeof row.freshAt === "number" ? row.freshAt : row.updatedAt;
+        return [
+          name,
+          {
+            status: now - freshAt > staleAfterMs ? "stale" : "ready",
+            report: row,
+            freshAt,
+            attempt: 0,
+          } satisfies QuotaCardState,
+        ];
+      }
+      return [name, { status: "loading", attempt: 0 } satisfies QuotaCardState];
+    }),
+  );
 }
 
 export function useProviderQuotas({
@@ -81,26 +99,50 @@ export function useProviderQuotas({
   // Timer profile is mount-stable (defaults or test-injected); captured once via
   // useRef's initializer (no ref mutation during render), read from callbacks/effects.
   const timerProfileRef = useRef({ staleAfterMs, backoffMs });
-  const [cards, setCards] = useState<Record<string, QuotaCardState>>(() => seedCards(cacheKey, providers, staleAfterMs));
+  const [cards, setCards] = useState<Record<string, QuotaCardState>>(() =>
+    seedCards(cacheKey, providers, staleAfterMs),
+  );
   const inflightRef = useRef(new Map<string, number>());
-  const retryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const retryTimersRef = useRef(
+    new Map<string, ReturnType<typeof setTimeout>>(),
+  );
   const nextIdRef = useRef(1);
   const mountedRef = useRef(true);
 
-  const setCard = useCallback((name: string, next: QuotaCardState | ((prev: QuotaCardState) => QuotaCardState)) => {
-    if (!mountedRef.current) return;
-    setCards(prev => ({
-      ...prev,
-      [name]: typeof next === "function" ? next(prev[name] ?? { status: "loading", attempt: 0 }) : next,
-    }));
-  }, []);
+  const setCard = useCallback(
+    (
+      name: string,
+      next: QuotaCardState | ((prev: QuotaCardState) => QuotaCardState),
+    ) => {
+      if (!mountedRef.current) return;
+      setCards((prev) => ({
+        ...prev,
+        [name]:
+          typeof next === "function"
+            ? next(prev[name] ?? { status: "loading", attempt: 0 })
+            : next,
+      }));
+    },
+    [],
+  );
 
-  const persistReport = useCallback((name: string, report: ProviderQuotaReportView, freshAt: number) => {
-    try {
-      const cached = readSessionListCache<Record<string, ProviderQuotaReportView & { freshAt?: number }>>(cacheKey) ?? {};
-      writeSessionListCache(cacheKey, { ...cached, [name]: { ...report, freshAt } });
-    } catch { /* storage full / private mode — cache is a nicety */ }
-  }, [cacheKey]);
+  const persistReport = useCallback(
+    (name: string, report: ProviderQuotaReportView, freshAt: number) => {
+      try {
+        const cached =
+          readSessionListCache<
+            Record<string, ProviderQuotaReportView & { freshAt?: number }>
+          >(cacheKey) ?? {};
+        writeSessionListCache(cacheKey, {
+          ...cached,
+          [name]: { ...report, freshAt },
+        });
+      } catch {
+        /* storage full / private mode — cache is a nicety */
+      }
+    },
+    [cacheKey],
+  );
 
   // Retry queue: timers only record intent (no recursive fetchOne self-reference).
   // The retryTick effect below fires the queued attempts through fetchOne.
@@ -114,92 +156,110 @@ export function useProviderQuotas({
     retryQueueRef.current.delete(name);
   }, []);
 
-  const scheduleRetry = useCallback((name: string, nextAttempt: number, delayMs: number) => {
-    const prev = retryTimersRef.current.get(name);
-    if (prev) clearTimeout(prev);
-    const timer = setTimeout(() => {
-      // A forced refresh or a successful probe may have invalidated this timer.
-      if (retryTimersRef.current.get(name) !== timer) return;
-      retryTimersRef.current.delete(name);
-      retryQueueRef.current.set(name, nextAttempt);
-      setRetryTick(t => t + 1);
-    }, delayMs);
-    retryTimersRef.current.set(name, timer);
-  }, []);
+  const scheduleRetry = useCallback(
+    (name: string, nextAttempt: number, delayMs: number) => {
+      const prev = retryTimersRef.current.get(name);
+      if (prev) clearTimeout(prev);
+      const timer = setTimeout(() => {
+        // A forced refresh or a successful probe may have invalidated this timer.
+        if (retryTimersRef.current.get(name) !== timer) return;
+        retryTimersRef.current.delete(name);
+        retryQueueRef.current.set(name, nextAttempt);
+        setRetryTick((t) => t + 1);
+      }, delayMs);
+      retryTimersRef.current.set(name, timer);
+    },
+    [],
+  );
 
-  const fetchOne = useCallback(async (name: string, opts: { force?: boolean; attempt?: number } = {}) => {
-    const attempt = opts.attempt ?? 0;
-    // Dedupe: an in-flight non-force request for this provider already covers this one
-    // (StrictMode double-effects, timer/refresh overlap). Force always supersedes —
-    // that is the only way out of a hung request.
-    if (!opts.force && inflightRef.current.has(name)) return;
-    // Race protection: this request id supersedes any older in-flight request for the
-    // same provider; stale responses are dropped on arrival.
-    const id = nextIdRef.current++;
-    inflightRef.current.set(name, id);
-    const isCurrent = () => inflightRef.current.get(name) === id;
+  const fetchOne = useCallback(
+    async (name: string, opts: { force?: boolean; attempt?: number } = {}) => {
+      const attempt = opts.attempt ?? 0;
+      // Dedupe: an in-flight non-force request for this provider already covers this one
+      // (StrictMode double-effects, timer/refresh overlap). Force always supersedes —
+      // that is the only way out of a hung request.
+      if (!opts.force && inflightRef.current.has(name)) return;
+      // Race protection: this request id supersedes any older in-flight request for the
+      // same provider; stale responses are dropped on arrival.
+      const id = nextIdRef.current++;
+      inflightRef.current.set(name, id);
+      const isCurrent = () => inflightRef.current.get(name) === id;
 
-    const fail = (cause: string) => {
-      if (!isCurrent()) return;
-      inflightRef.current.delete(name); // the retry timer starts a fresh request
-      const { backoffMs: ladder } = timerProfileRef.current;
-      const willRetry = attempt < ladder.length;
-      const nextRetryAt = willRetry ? Date.now() + ladder[attempt] : undefined;
-      setCard(name, prev => ({
-        status: "error",
-        error: cause,
-        report: prev.report,
-        freshAt: prev.freshAt,
-        attempt: attempt + 1,
-        nextRetryAt,
-      }));
-      if (willRetry) scheduleRetry(name, attempt + 1, ladder[attempt]);
-    };
+      const fail = (cause: string) => {
+        if (!isCurrent()) return;
+        inflightRef.current.delete(name); // the retry timer starts a fresh request
+        const { backoffMs: ladder } = timerProfileRef.current;
+        const willRetry = attempt < ladder.length;
+        const nextRetryAt = willRetry
+          ? Date.now() + ladder[attempt]
+          : undefined;
+        setCard(name, (prev) => ({
+          status: "error",
+          error: cause,
+          report: prev.report,
+          freshAt: prev.freshAt,
+          attempt: attempt + 1,
+          nextRetryAt,
+        }));
+        if (willRetry) scheduleRetry(name, attempt + 1, ladder[attempt]);
+      };
 
-    setCard(name, prev => (prev.report ? prev : { status: "loading", attempt }));
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), QUOTA_REQUEST_TIMEOUT_MS);
-    try {
-      const res = await fetch(
-        `${apiBase}/api/provider-quotas?provider=${encodeURIComponent(name)}${opts.force ? "&refresh=1" : ""}`,
-        { signal: controller.signal },
+      setCard(name, (prev) =>
+        prev.report ? prev : { status: "loading", attempt },
       );
-      if (!res.ok) {
-        void res.body?.cancel().catch(() => undefined);
-        if (isCurrent()) fail("http");
-        return;
+      const controller = new AbortController();
+      const timeout = setTimeout(
+        () => controller.abort(),
+        QUOTA_REQUEST_TIMEOUT_MS,
+      );
+      try {
+        const res = await fetch(
+          `${apiBase}/api/provider-quotas?provider=${encodeURIComponent(name)}${opts.force ? "&refresh=1" : ""}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) {
+          void res.body?.cancel().catch(() => undefined);
+          if (isCurrent()) fail("http");
+          return;
+        }
+        const data = await readJsonIfOk<SliceResponse>(res);
+        if (!isCurrent()) return;
+        if (!data) return fail("parse");
+        if (data.unsupported) {
+          inflightRef.current.delete(name);
+          cancelRetry(name);
+          setCard(name, { status: "unsupported", attempt: 0 });
+          return;
+        }
+        const report = data.reports?.[0];
+        if (report) {
+          inflightRef.current.delete(name);
+          cancelRetry(name);
+          const now = Date.now();
+          const view: ProviderQuotaReportView = {
+            label: report.label ?? name,
+            ...(report.source !== undefined ? { source: report.source } : {}),
+            quota: report.quota,
+            updatedAt: report.updatedAt ?? now,
+          };
+          setCard(name, {
+            status: "ready",
+            report: view,
+            freshAt: now,
+            attempt: 0,
+          });
+          persistReport(name, view, now);
+          return;
+        }
+        fail(data.error ?? "quota-probe-failed");
+      } catch {
+        if (isCurrent()) fail("network");
+      } finally {
+        clearTimeout(timeout);
       }
-      const data = await readJsonIfOk<SliceResponse>(res);
-      if (!isCurrent()) return;
-      if (!data) return fail("parse");
-      if (data.unsupported) {
-        inflightRef.current.delete(name);
-        cancelRetry(name);
-        setCard(name, { status: "unsupported", attempt: 0 });
-        return;
-      }
-      const report = data.reports?.[0];
-      if (report) {
-        inflightRef.current.delete(name);
-        cancelRetry(name);
-        const now = Date.now();
-        const view: ProviderQuotaReportView = {
-          label: report.label ?? name,
-          ...(report.source !== undefined ? { source: report.source } : {}),
-          quota: report.quota,
-          updatedAt: report.updatedAt ?? now,
-        };
-        setCard(name, { status: "ready", report: view, freshAt: now, attempt: 0 });
-        persistReport(name, view, now);
-        return;
-      }
-      fail(data.error ?? "quota-probe-failed");
-    } catch {
-      if (isCurrent()) fail("network");
-    } finally {
-      clearTimeout(timeout);
-    }
-  }, [apiBase, cancelRetry, persistReport, scheduleRetry, setCard]);
+    },
+    [apiBase, cancelRetry, persistReport, scheduleRetry, setCard],
+  );
 
   // Fire queued retry attempts (scheduled by backoff timers).
   useEffect(() => {
@@ -211,18 +271,21 @@ export function useProviderQuotas({
   }, [retryTick, fetchOne]);
 
   /** Refresh one provider (force = bypass server cache) or every provider in parallel. */
-  const refresh = useCallback((name?: string, opts?: { force?: boolean }) => {
-    const force = opts?.force ?? (name ? true : false);
-    if (name) {
-      if (force) cancelRetry(name);
-      return void fetchOne(name, { force, attempt: 0 });
-    }
-    for (const p of providers) {
-      if (force) cancelRetry(p);
-      void fetchOne(p, { force, attempt: 0 });
-    }
+  const refresh = useCallback(
+    (name?: string, opts?: { force?: boolean }) => {
+      const force = opts?.force ?? Boolean(name);
+      if (name) {
+        if (force) cancelRetry(name);
+        return void fetchOne(name, { force, attempt: 0 });
+      }
+      for (const p of providers) {
+        if (force) cancelRetry(p);
+        void fetchOne(p, { force, attempt: 0 });
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- providersKey is the identity
-  }, [cancelRetry, fetchOne, providersKey]);
+    [cancelRetry, fetchOne, providersKey],
+  );
 
   // Fan out whenever provider configuration changes, including same-name changes.
   // This replaces unsupported/error cards after a provider is enabled or reconfigured.
@@ -235,21 +298,28 @@ export function useProviderQuotas({
   // Ticks at min(15s, staleAfterMs/2) so an injected short bound still flips promptly.
   useEffect(() => {
     const staleAfterMs = timerProfileRef.current.staleAfterMs;
-    const timer = setInterval(() => {
-      if (!mountedRef.current) return;
-      const now = Date.now();
-      setCards(prev => {
-        let changed = false;
-        const next = { ...prev };
-        for (const [name, card] of Object.entries(next)) {
-          if (card.status === "ready" && card.freshAt && now - card.freshAt > staleAfterMs) {
-            next[name] = { ...card, status: "stale" };
-            changed = true;
+    const timer = setInterval(
+      () => {
+        if (!mountedRef.current) return;
+        const now = Date.now();
+        setCards((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [name, card] of Object.entries(next)) {
+            if (
+              card.status === "ready" &&
+              card.freshAt &&
+              now - card.freshAt > staleAfterMs
+            ) {
+              next[name] = { ...card, status: "stale" };
+              changed = true;
+            }
           }
-        }
-        return changed ? next : prev;
-      });
-    }, Math.min(15_000, staleAfterMs / 2));
+          return changed ? next : prev;
+        });
+      },
+      Math.min(15_000, staleAfterMs / 2),
+    );
     return () => clearInterval(timer);
   }, []);
 

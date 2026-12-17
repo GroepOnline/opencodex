@@ -2,33 +2,87 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "aeaca57d1980276c91198ccb1431103ca2f229d0",
-  "headSha": "94fb0985f1875108e2b948ad503e5bcf1b9112c4",
-  "treeSha": "36d3f595e66c5351e1994f9b265a357a19c78317",
+  "baseSha": "56f553bbf8eb7f4b1b9f445ad76418bf397e87de",
+  "headSha": "2cab4bb49505052fefa067ed04524d5c9dfa82f5",
+  "treeSha": "db6ce507a306febf30e7311a216efb1873484e29",
   "changedFiles": [
     {
-      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
-      "status": "modified",
-      "sha256": "dadd8f7d57cf77a5d68cc3e5109c0bc3a13b6483d731595af669ffbf3e6b0712",
-      "sizeBytes": 38477
+      "path": ".eslint/array-type-legacy-allowlist.mjs",
+      "status": "added",
+      "sha256": "fa5e2569349765b42cf512d4e948f73e9155812698bb53d5633550d6235976a5",
+      "sizeBytes": 6901
     },
     {
-      "path": "src/server/oidc/jwt.ts",
+      "path": ".github/PULL_REQUEST_TEMPLATE.md",
       "status": "modified",
-      "sha256": "7013ee197757d4ed6250ae20076e3950c7a9762f016b71169833d9135c115fdd",
-      "sizeBytes": 8814
+      "sha256": "e0b5e975969279d8e6f12f1c21d9e372d576ec5ab97f645ca11f0e1e81660417",
+      "sizeBytes": 887
     },
     {
-      "path": "src/server/oidc/session-refresh.ts",
+      "path": "eslint.config.mjs",
       "status": "modified",
-      "sha256": "92f405514411e25851237f0887e8d95cebfea43fb844a816af3ce1eb550cabb7",
-      "sizeBytes": 12985
+      "sha256": "aad1b72a95c184a76b4487189a40bd31a00d8fddae310d5bc47582d129822a04",
+      "sizeBytes": 3313
     },
     {
-      "path": "tests/oidc-auth.test.ts",
+      "path": "gui/.eslint/array-type-legacy-allowlist.mjs",
+      "status": "added",
+      "sha256": "29beaaedf4f52499a2bef626b81c98ac5c4ca1a21631235e35985affc82e38a2",
+      "sizeBytes": 1829
+    },
+    {
+      "path": "gui/.eslint/boolean-prop-legacy-allowlist.mjs",
+      "status": "added",
+      "sha256": "a261fbe2f721c35ea641d2590d5627ab22fa93c1e1df1b6a075a056d584544d9",
+      "sizeBytes": 5234
+    },
+    {
+      "path": "gui/.eslint/local-boolean-prop-plugin.mjs",
+      "status": "added",
+      "sha256": "1df0a99884528f1194a4a84063c6df6d2e1a9aab849b7e5e2844a2531a23f342",
+      "sizeBytes": 5804
+    },
+    {
+      "path": "gui/eslint.config.js",
       "status": "modified",
-      "sha256": "dd30202524d5c59ae1a9f284cfd1c17c5edc9c40931f3260903c9d41847b5a04",
-      "sizeBytes": 161524
+      "sha256": "8e70c6f7e30ee32bf5e5fc30df59e133c08c3ca14a9b5c861fcd8eb138c3cf41",
+      "sizeBytes": 2401
+    },
+    {
+      "path": "gui/scripts/check-page-reachability.mjs",
+      "status": "modified",
+      "sha256": "70185f266427a3a26bfa1a615f9efddf23a8e65349c729120c75033a3eb0b018",
+      "sizeBytes": 11866
+    },
+    {
+      "path": "gui/src/components/provider-workspace/use-provider-quotas.ts",
+      "status": "modified",
+      "sha256": "c11fc38db66c7b3423e2dc6e788a582628c0c6fbe455ba45f84f20b8d28e105a",
+      "sizeBytes": 11992
+    },
+    {
+      "path": "gui/tests/boolean-prop-naming-rule.test.ts",
+      "status": "added",
+      "sha256": "28b2c37baea3c5d9f1e33466ecdfe133d8c15fd4c9e2ddbbe755b85368e70fb2",
+      "sizeBytes": 3865
+    },
+    {
+      "path": "REVIEW.md",
+      "status": "added",
+      "sha256": "0152538f68a67c966e0534c16abfe8050f0f26c2654ec4e6c97f9a929b51bde6",
+      "sizeBytes": 2552
+    },
+    {
+      "path": "scripts/pre-push.ts",
+      "status": "modified",
+      "sha256": "27bb0a04b148952c59f74e489e316cbb69403b6051d112a1dc7465ecc07a82ca",
+      "sizeBytes": 16273
+    },
+    {
+      "path": "tests/root-quality-gates.test.ts",
+      "status": "modified",
+      "sha256": "ff3b1fa691a41794e3f7d3dcf9c507bd5e8e4460d13bff64feb1c4a02d85b3ef",
+      "sizeBytes": 8540
     }
   ],
   "proofArtifacts": [
