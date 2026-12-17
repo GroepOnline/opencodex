@@ -46,25 +46,20 @@ on:
         default: false
 
 permissions:
-  contents: write # create the matching GitHub Release + version tag after npm publish
-  actions: read # verify the release commit already passed Cross-platform CI
-  pull-requests: read # credit-takeovers looks up landing/source PR authors via gh api
-  # The publish job inherits this block, including id-token. rollout and
-  # production-dispatch set their own permissions and therefore do not receive
-  # id-token. Do not add a permissions block on publish: it replaces this set.
-  # npm Trusted Publishing matches workflow filename release.yml and repository
-  # GroepOnline/opencodex, not the display name "Release".
-  id-token: write # OIDC auth for Trusted Publishing + automatic provenance attestation
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  publish:
-    # Inherits the workflow permissions above, including id-token: write.
+  build:
+    name: Build release package
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read # verify the release commit already passed Cross-platform CI
     steps:
       - name: Reject retired runtime deploy request
         env:
@@ -80,6 +75,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Verify dispatched SHA
         env:
@@ -305,26 +301,96 @@ jobs:
             fi
           fi
 
-      # Lifecycle scripts (prepublishOnly) run here with no publish secret in env.
-      - name: Publish (or dry-run)
-        id: publish
+      # Lifecycle scripts (prepublishOnly) run in this read-only build job with
+      # no write permissions, OIDC token minting, or publish secrets.
+      - name: Build package
         env:
           DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          npm run prepublishOnly
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::DRY RUN — packing without publishing"
+            npm pack --dry-run
+          fi
+
+      - name: Upload release build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build
+          path: |
+            gui/dist
+            src/build-info.json
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: build
+    if: ${{ inputs.dry-run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the matching GitHub Release + version tag after npm publish
+      actions: read # keep release workflow read-only for workflow dispatch
+      pull-requests: read # credit-takeovers looks up landing/source PR authors via gh api
+      # npm Trusted Publishing matches workflow filename release.yml and repository
+      # GroepOnline/opencodex, not the display name "Release".
+      id-token: write # OIDC auth for Trusted Publishing + automatic provenance attestation
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download release build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-build
+          path: .
+
+      # scripts/release-notes.ts uses only Bun built-ins; do not run bun install here.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      # node + npm perform the actual publish. registry-url points npm at the public registry.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted Publishing (OIDC) needs npm >= 11.5.1. Node 24 runners already
+      # provide a compatible npm; avoid replacing the bundled npm because global
+      # npm self-updates can lose publish-time dependencies such as sigstore.
+      - name: Verify npm version
+        run: |
+          npm_version="$(npm --version)"
+          echo "npm=${npm_version}"
+          echo "NPM_PUBLISH_BIN=$(command -v npm)" >> "$GITHUB_ENV"
+          # shellcheck disable=SC2016 # the node script deliberately avoids shell expansion
+          node -e '
+            const [major, minor] = process.argv[1].split(".").map(Number);
+            if (major < 11 || (major === 11 && minor < 5)) {
+              console.error(`npm ${process.argv[1]} is too old for trusted publishing; need >= 11.5.1`);
+              process.exit(1);
+            }
+          ' "$npm_version"
+
+      # Publish pre-built artifacts with --ignore-scripts so lifecycle scripts
+      # never run in this privileged job.
+      - name: Publish
+        id: publish
+        env:
           NPM_DIST_TAG: ${{ inputs.tag }}
           FIRST_PUBLISH: ${{ inputs.first-publish }}
         run: |
           set -euo pipefail
           npm_bin="${NPM_PUBLISH_BIN:?npm binary was not pinned before bun install}"
           echo "need_token_fallback=false" >> "$GITHUB_OUTPUT"
-          if [ "$DRY_RUN" = "true" ]; then
-            echo "::notice::DRY RUN — building + packing, not publishing"
-            npm run prepublishOnly
-            npm pack --dry-run
-            exit 0
-          fi
-          # Build once without a token. Both OIDC and the token fallback publish
-          # with --ignore-scripts so package scripts never see NPM_TOKEN.
-          npm run prepublishOnly
           if [ "$FIRST_PUBLISH" = "true" ]; then
             echo "need_token_fallback=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -637,7 +703,24 @@ jobs:
           fi
           npm_tgz_url="https://registry.npmjs.org/@groeponline/opencodex/-/opencodex-${RELEASE_VERSION}.tgz"
           npm_tgz_sha256="$(curl -fsSL "$npm_tgz_url" | sha256sum | awk '{print $1}')"
-          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/GroepOnline/homebrew-tap.git" /tmp/homebrew-tap
+          askpass="$(mktemp)"
+          cleanup() {
+            rm -f "$askpass"
+            rm -rf /tmp/homebrew-tap
+          }
+          trap cleanup EXIT
+          chmod 700 "$askpass"
+          cat > "$askpass" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "x-access-token" ;;
+            *Password*) printf '%s\n' "${HOMEBREW_TAP_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          export GIT_ASKPASS="$askpass"
+          export GIT_TERMINAL_PROMPT=0
+          git clone --depth 1 "https://github.com/GroepOnline/homebrew-tap.git" /tmp/homebrew-tap
           formula="/tmp/homebrew-tap/Formula/opencodex.rb"
           if [ ! -f "$formula" ]; then
             echo "::error::Formula/opencodex.rb missing in GroepOnline/homebrew-tap"
@@ -662,6 +745,7 @@ jobs:
   # dispatch the private production workflow in a separate environment-scoped job.
   # Job-scoped actions:write; the publish job keeps actions:read.
   rollout:
+    name: Rollout container image
     needs: publish
     if: github.event.inputs.dry-run != 'true'
     runs-on: ubuntu-latest
@@ -776,6 +860,7 @@ jobs:
           exit 1
 
   production-dispatch:
+    name: Dispatch production deployment
     needs: rollout
     if: github.event.inputs.dry-run != 'true' && inputs.tag == 'latest' && !contains(inputs.version, '-')
     runs-on: ubuntu-latest
@@ -838,6 +923,7 @@ jobs:
   # GITHUB_TOKEN release events do not start a downstream workflow. Explicitly
   # dispatch on the immutable tag so GitHub OIDC sha is the published commit.
   linear-sync-dispatch:
+    name: Dispatch Linear release sync
     needs: publish
     if: vars.LINEAR_RELEASE_SYNC_ENABLED == 'true' && github.repository == 'GroepOnline/opencodex' && inputs.dry-run != true && inputs.tag == 'latest' && !contains(inputs.version, '-') && !contains(inputs.version, '+')
     runs-on:
