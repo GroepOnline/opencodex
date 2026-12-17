@@ -37,6 +37,8 @@ import {
   type InternalCliCommand,
 } from "./internal-dispatch";
 import { runTrayProxyRestart, runTrayProxyStart } from "./tray-proxy";
+import { classifyRestartMode } from "./restart-mode";
+import { stopVerifiedProxy } from "./proxy-stop";
 import { installCrashGuards } from "../lib/crash-guard";
 import {
   captureServerFailure,
@@ -765,20 +767,19 @@ async function handleTrayProxyRestart(): Promise<void> {
 }
 
 let lastStopProxyOnly = false;
+
 async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
   const runtime = readRuntimePort();
-  const pid = readPid();
-  // Keep restart's verified snapshot even if Windows shutdown removes PID/runtime files.
+  const initialPid = readPid();
+  // Keep restart's verified mode even if shutdown removes state before this lookup.
   let proxyOnly =
     options.verifiedProxyOnly === true ||
-    (runtime?.proxyOnly === true && runtime.pid === pid);
+    (runtime?.proxyOnly === true && runtime.pid === initialPid);
   let stopFailed = false;
   let stoppedService = false;
-  // An ownership mismatch means the service manager was never even contacted: the installed
-  // service is still live and will respawn the proxy. Tearing down SHARED state in that
-  // situation (native Codex config, the Grok fence) removes config out from under a running
-  // service — the exact failure this flag prevents. A plain stop failure is different: we
-  // tried, so local teardown still proceeds.
+  // Ownership mismatch means the installed service was never contacted and may
+  // respawn the proxy; shared teardown must remain untouched. A plain stop failure
+  // was at least attempted, so local teardown still proceeds.
   let ownershipBlocked = false;
   try {
     stoppedService = stopServiceIfInstalled();
@@ -798,48 +799,41 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
       );
     }
   }
+  const recordedPid = readPid();
+  const pidStateMismatch =
+    runtime?.pid !== undefined &&
+    recordedPid !== null &&
+    recordedPid !== runtime.pid;
+  const pid = pidStateMismatch ? null : recordedPid;
   if (pid) {
-    try {
-      // Graceful-first (management-API drain) — on Windows this is the only path where
-      // the proxy's shutdown handlers actually run; taskkill /F is the fallback inside.
-      await stopProxy(pid);
-      console.log(`✅ Proxy (PID ${pid}) stopped.`);
+    if (await stopVerifiedProxy(pid)) {
       removePid(pid);
       removeRuntimePort(pid);
-    } catch (err) {
+    } else {
       stopFailed = true;
-      console.error(`❌ Failed to stop proxy (PID ${pid}).`);
-      // stopProxy throws with the reason — an ownership refusal (409) carries the
-      // remediation ("run the stop from that home"). Swallowing it leaves the operator
-      // with a bare failure and a manual `kill` as the obvious next move, which is the
-      // exact teardown the refusal exists to prevent.
-      const detail = err instanceof Error ? err.message : String(err);
-      if (detail) console.error(`   ${detail}`);
     }
   } else {
-    // Snapshot the stale on-disk state BEFORE the async probe: a concurrent `ocx start`
-    // can write fresh records mid-probe, and the purge below must never delete those.
+    // Snapshot stale state before probing so the purge cannot delete fresh records.
     const stalePidValue = readPidFileValue();
     const staleRuntimePid = readRuntimePort()?.pid ?? null;
-    // Orphan recovery: a live proxy can outlive its pid file (crash, manual delete,
-    // corrupt file). Identity-checked liveness still finds it via the runtime record.
+    // Orphan recovery still finds a live proxy through identity-checked runtime state.
     const live = await findLiveProxy();
-    if (live?.pid) {
+    if (live?.pid && (!pidStateMismatch || live.pid === runtime?.pid)) {
       proxyOnly = runtime?.proxyOnly === true && runtime.pid === live.pid;
-      try {
-        await stopProxy(live.pid);
-        console.log(`✅ Proxy (PID ${live.pid}) stopped.`);
-      } catch (err) {
-        stopFailed = true;
-        console.error(`❌ Failed to stop proxy (PID ${live.pid}).`);
-        const detail = err instanceof Error ? err.message : String(err);
-        if (detail) console.error(`   ${detail}`);
-      }
+      if (!(await stopVerifiedProxy(live.pid))) stopFailed = true;
+    } else if (pidStateMismatch) {
+      stopFailed = true;
+      ownershipBlocked = true;
+      console.error(
+        "❌ PID/runtime state disagree; refusing to stop the wrong process.",
+      );
+      console.error(
+        "   Skipping shared teardown: runtime ownership is ambiguous.",
+      );
     } else if (live) {
       stopFailed = true;
       ownershipBlocked = true;
-      // A runtime-sourced endpoint is still enough evidence to preserve proxy-only
-      // client state; it is not enough evidence to kill the process.
+      // Runtime endpoint evidence preserves mode but never proves kill ownership.
       if (live.source === "runtime" && runtime?.proxyOnly === true)
         proxyOnly = true;
       console.error(
@@ -852,10 +846,8 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
       console.log("No running proxy found.");
     }
     if (!stopFailed) {
-      // `readPid() === null` means the snapshotted pid file was absent, invalid, dead, or
-      // not ours — stale by definition. Purge (guarded by the snapshot) so `ocx update`'s
-      // stop gate can't wedge on it.
-      removePidIfValueIs(stalePidValue);
+      // A mismatched pid file may belong to another live verified process.
+      if (!pidStateMismatch) removePidIfValueIs(stalePidValue);
       removeRuntimePortIfPidIs(staleRuntimePid);
     }
   }
@@ -866,18 +858,12 @@ async function handleStop(options: { verifiedProxyOnly?: boolean } = {}) {
       stopFailed = true;
       console.error(`⚠️  ${r.message}`);
     }
-  }
-  // Client-integrated safety net when daemon cleanup did not run (SIGKILL).
-  // Ownership uncertainty must leave the client environment intact because the endpoint
-  // may still be serving it; proxy-only mode likewise owns that client state.
-  if (!ownershipBlocked && !proxyOnly) {
+    // Ownership uncertainty or proxy-only mode must leave client integration intact.
     try {
       revertSystemEnv();
     } catch {
       /* best-effort */
     }
-  }
-  if (!ownershipBlocked && !proxyOnly) {
     // Same safety net for the Grok Build managed block (marker-owned, idempotent).
     try {
       const g = stripGrokConfig();
@@ -1521,13 +1507,14 @@ switch (command) {
     if (await externalGatewayHandled()) break;
     // A failed stop must not be followed by a re-inject: with a foreign service still running
     // (ownership mismatch) we would rewrite shared config we just declined to touch.
-    const runtime = readRuntimePort();
-    const live = runtime?.proxyOnly === true ? await findLiveProxy() : null;
-    const previousPid = runtime?.pid ?? live?.pid ?? readPid() ?? null;
-    // A healthy proxy OR its live PID record establishes proxy-only mode; also honor handleStop's discovery.
-    let proxyOnly =
-      runtime?.proxyOnly === true &&
-      (live?.pid === runtime.pid || readPid() === runtime.pid);
+    const restartMode = await classifyRestartMode();
+    if (!restartMode.stable) {
+      console.error("❌ Runtime state changed; retry when stable.");
+      process.exitCode = 1;
+      break;
+    }
+    const { runtime, previousPid } = restartMode;
+    let proxyOnly = restartMode.proxyOnly;
     if (await handleStop({ verifiedProxyOnly: proxyOnly })) {
       proxyOnly ||= lastStopProxyOnly;
       if (proxyOnly) {

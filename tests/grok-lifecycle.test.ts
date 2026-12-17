@@ -19,6 +19,10 @@ const PROCESS_CONTROL_SOURCE = readFileSync(
   join(import.meta.dir, "..", "src", "lib", "process-control.ts"),
   "utf8",
 );
+const PROXY_STOP_SOURCE = readFileSync(
+  join(import.meta.dir, "..", "src", "cli", "proxy-stop.ts"),
+  "utf8",
+);
 
 function sliceFn(source: string, start: string, end: string): string {
   const from = source.indexOf(start);
@@ -82,19 +86,12 @@ describe("Grok fence lifecycle wiring", () => {
     const revertAt = stopFn.search(/try\s*\{\s*revertSystemEnv\(\);/);
 
     expect(gateAt).toBeGreaterThan(-1);
-    expect(stripAt).toBeGreaterThan(gateAt);
+    expect(
+      stopFn.match(/if \(!ownershipBlocked && !proxyOnly\)/g),
+    ).toHaveLength(1);
     expect(restoreAt).toBeGreaterThan(gateAt);
-    expect(revertAt).toBeGreaterThan(-1);
-    // Ownership uncertainty and proxy-only both retain the client environment: the endpoint
-    // may still be serving it, or proxy-only mode owns it by design.
-    expect(stopFn.slice(revertAt - 240, revertAt)).toContain(
-      "if (!ownershipBlocked && !proxyOnly)",
-    );
-    const grokGateAt = stopFn.lastIndexOf(
-      "if (!ownershipBlocked && !proxyOnly)",
-      stripAt,
-    );
-    expect(grokGateAt).toBeGreaterThan(revertAt);
+    expect(revertAt).toBeGreaterThan(restoreAt);
+    expect(stripAt).toBeGreaterThan(revertAt);
   });
 
   test("a refused Grok strip makes ocx stop fail instead of reporting success", () => {
@@ -119,15 +116,18 @@ describe("Grok fence lifecycle wiring", () => {
       /await stopProxy\([^)]*\);[\s\S]{0,400}?\}\s*catch\s*\{/;
     expect(stopFn).not.toMatch(bareCatchAfterStopProxy);
 
-    // Both proxy-stop call sites (tracked pid, and the orphan-recovery pid) bind the error
-    // and echo its message.
-    const detailEchoes = stopFn.match(
-      /const detail = err instanceof Error \? err\.message : String\(err\);/g,
+    const proxyStopFn = sliceFn(
+      PROXY_STOP_SOURCE,
+      "export async function stopVerifiedProxy(",
+      "\n}\n",
     );
-    expect(detailEchoes).toHaveLength(2);
-    expect(
-      stopFn.match(/if \(detail\) console\.error\(` {3}\$\{detail\}`\);/g),
-    ).toHaveLength(2);
+    expect(proxyStopFn).not.toMatch(bareCatchAfterStopProxy);
+    expect(proxyStopFn).toContain(
+      "const detail = err instanceof Error ? err.message : String(err);",
+    );
+    expect(proxyStopFn).toContain("if (detail) console.error(`   ${detail}`);");
+    expect(stopFn).not.toContain("await stopProxy(");
+    expect(stopFn.match(/await stopVerifiedProxy\(/g)).toHaveLength(2);
   });
 
   test("handleStop returns its outcome so restart and the tray can react", () => {

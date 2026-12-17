@@ -34,6 +34,7 @@ import {
   writePid,
 } from "../src/config";
 
+import { probeProcessCommandLineWithRetry } from "../src/config/pid";
 import * as windowsAcl from "../src/lib/windows-secret-acl";
 import {
   hardenConfigDir,
@@ -1772,6 +1773,45 @@ describe("opencodex config defaults", () => {
       isOcxStartCommandLine("bun test C:/work/opencodex/tests/config.test.ts"),
     ).toBe(false);
     expect(isOcxStartCommandLine("notepad.exe")).toBe(false);
+  });
+
+  test("process command-line retry covers Windows cold-miss outcomes and foreign identity", () => {
+    const sequence = (values: (string | undefined)[]) => {
+      let calls = 0;
+      return {
+        calls: () => calls,
+        read: () => {
+          const index = Math.min(calls, values.length - 1);
+          calls += 1;
+          return values[index];
+        },
+      };
+    };
+
+    const recovered = sequence([undefined, "bun src/cli/index.ts start"]);
+    expect(probeProcessCommandLineWithRetry(recovered.read, "win32")).toBe(
+      "bun src/cli/index.ts start",
+    );
+    expect(recovered.calls()).toBe(2);
+
+    const unavailable = sequence([undefined, undefined]);
+    expect(
+      probeProcessCommandLineWithRetry(unavailable.read, "win32"),
+    ).toBeUndefined();
+    expect(unavailable.calls()).toBe(2);
+
+    const foreign = sequence(["notepad.exe", "bun src/cli/index.ts start"]);
+    expect(probeProcessCommandLineWithRetry(foreign.read, "win32")).toBe(
+      "notepad.exe",
+    );
+    expect(foreign.calls()).toBe(1);
+    expect(isOcxStartCommandLine("notepad.exe")).toBe(false);
+
+    const nonWindows = sequence([undefined, "bun src/cli/index.ts start"]);
+    expect(
+      probeProcessCommandLineWithRetry(nonWindows.read, "linux"),
+    ).toBeUndefined();
+    expect(nonWindows.calls()).toBe(1);
   });
 
   test("writes pid file as a numeric pid", () => {
