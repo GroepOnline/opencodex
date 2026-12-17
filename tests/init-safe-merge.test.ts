@@ -25,6 +25,8 @@ import {
   CliUsageError,
   PromptCancelledError,
   promptSecret,
+  summaryLines,
+  takeIntegerOption,
   type CliStdin,
   type CliStdout,
 } from "../src/cli/runtime-api";
@@ -51,7 +53,9 @@ function makeScriptedPrompt(answers: string[]): {
       asked.push({ kind: "secret", question });
       return queue.shift() ?? "";
     },
-    close() {},
+    close() {
+      return;
+    },
   };
   return { prompt, asked };
 }
@@ -418,8 +422,14 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     expect(stdinSigint.isRaw).toBe(false);
   });
 
-  test("promptSecret falls back cleanly for piped stdin without echoing or hanging on EOF", async () => {
+  test("promptSecret falls back cleanly for piped stdin without echoing, pauses on resolve, and errors on ended stream", async () => {
     const piped = new PassThrough();
+    let pauseCalls = 0;
+    const origPause = piped.pause.bind(piped);
+    piped.pause = () => {
+      pauseCalls += 1;
+      return origPause();
+    };
     const outChunks: string[] = [];
     const stdout = new PassThrough();
     stdout.on("data", (chunk) => outChunks.push(chunk.toString("utf8")));
@@ -427,16 +437,19 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     const p = promptSecret("API key: ", { stdin: piped, stdout });
     piped.end("sk-piped-secret\n");
     expect(await p).toBe("sk-piped-secret");
+    expect(pauseCalls).toBeGreaterThanOrEqual(1);
     expect(outChunks.join("")).toBe("API key: ");
     expect(outChunks.join("")).not.toContain("sk-piped-secret");
 
-    // Already-ended stream resolves immediately without hanging
+    // Already-ended stream rejects with CliUsageError matching readSecretLine
     const ended = new PassThrough();
     ended.resume();
     const endedDone = new Promise((resolve) => ended.once("end", resolve));
     ended.end();
     await endedDone;
-    expect(await promptSecret("API key: ", { stdin: ended, stdout })).toBe("");
+    await expect(
+      promptSecret("API key: ", { stdin: ended, stdout }),
+    ).rejects.toThrow("input was empty");
   });
 
   test("runInit over piped stdin never echoes the API key to stdout", async () => {
@@ -721,5 +734,184 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
         },
       }),
     ).rejects.toThrow("exit(1)");
+  });
+
+  test("promptSecret decodes multi-byte UTF-8 characters split across chunks in TTY and piped modes", async () => {
+    const ttyStdin = makeMockTtyStdin(false);
+    const stdout = new PassThrough();
+    const ttyPromise = promptSecret("Key: ", { stdin: ttyStdin, stdout });
+    const bytes = Buffer.from("sk-één-🔑");
+    ttyStdin.emit("data", bytes.subarray(0, 4));
+    ttyStdin.emit("data", bytes.subarray(4, 10));
+    ttyStdin.emit("data", bytes.subarray(10));
+    ttyStdin.emit("data", Buffer.from("\r"));
+    expect(await ttyPromise).toBe("sk-één-🔑");
+
+    const piped = new PassThrough();
+    const pipedPromise = promptSecret("Key: ", { stdin: piped, stdout });
+    piped.write(bytes.subarray(0, 4));
+    piped.write(bytes.subarray(4, 10));
+    piped.end(bytes.subarray(10));
+    expect(await pipedPromise).toBe("sk-één-🔑");
+  });
+
+  test("promptSecret strips SS3 (ESC O) sequences and handles CR/LF after incomplete ESC[ without leaking", async () => {
+    const stdout = new PassThrough();
+
+    // SS3 arrow/function key sequences (including split across chunks)
+    const ss3Stdin = makeMockTtyStdin(false);
+    const ss3Promise = promptSecret("Key: ", { stdin: ss3Stdin, stdout });
+    ss3Stdin.emit("data", Buffer.from("sk-\x1bOAabc\x1bO"));
+    ss3Stdin.emit("data", Buffer.from("Pdef\r"));
+    expect(await ss3Promise).toBe("sk-abcdef");
+
+    // Incomplete ESC[ followed immediately by \r or \n must not leak '['
+    const crStdin = makeMockTtyStdin(false);
+    const crPromise = promptSecret("Key: ", { stdin: crStdin, stdout });
+    crStdin.emit("data", Buffer.from("sk-secret\x1b["));
+    crStdin.emit("data", Buffer.from("\r"));
+    expect(await crPromise).toBe("sk-secret");
+
+    const lfStdin = makeMockTtyStdin(false);
+    const lfPromise = promptSecret("Key: ", { stdin: lfStdin, stdout });
+    lfStdin.emit("data", Buffer.from("sk-secret2\x1b[20"));
+    lfStdin.emit("data", Buffer.from("\n"));
+    expect(await lfPromise).toBe("sk-secret2");
+  });
+
+  test("takeIntegerOption rejects empty and whitespace-only values instead of coercing to 0", () => {
+    expect(() => takeIntegerOption(["--limit", ""], "--limit")).toThrow(
+      CliUsageError,
+    );
+    expect(() => takeIntegerOption(["--limit", "   "], "--limit")).toThrow(
+      CliUsageError,
+    );
+    expect(() => takeIntegerOption(["--limit", "_"], "--limit")).toThrow(
+      CliUsageError,
+    );
+    expect(takeIntegerOption(["--limit", "1_000"], "--limit", { min: 1 })).toBe(
+      1000,
+    );
+  });
+
+  test("summaryLines recurses beyond depth 1, guards cycles, and never prints [object Object]", () => {
+    const nested = {
+      level1: {
+        level2: {
+          level3: "deep-value",
+        },
+      },
+    };
+    const lines = summaryLines(nested);
+    expect(lines).toEqual(["level1.level2.level3: deep-value"]);
+
+    // Shared non-cyclic reference should expand cleanly in both branches
+    const shared = { ok: true };
+    expect(summaryLines({ a: shared, b: shared })).toEqual([
+      "a.ok: true",
+      "b.ok: true",
+    ]);
+
+    // Circular reference should be guarded cleanly
+    const cyclic: Record<string, unknown> = { name: "root" };
+    cyclic.self = cyclic;
+    const cyclicLines = summaryLines(cyclic);
+    expect(cyclicLines).toContain("name: root");
+    expect(cyclicLines).toContain("self: [Circular]");
+    expect(cyclicLines.join("\n")).not.toContain("[object Object]");
+
+    // Deeply nested object beyond max depth falls back to compact JSON
+    const veryDeep = {
+      a: { b: { c: { d: { e: { f: { g: { h: "leaf" } } } } } } },
+    };
+    const deepLines = summaryLines(veryDeep);
+    expect(deepLines.join("\n")).toContain('"leaf"');
+    expect(deepLines.join("\n")).not.toContain("[object Object]");
+  });
+
+  test("runInit custom provider falls back to openai-chat when adapter input is whitespace-only", async () => {
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "ws-adapter-prov",
+      "https://ws.example.test/v1",
+      "   ", // whitespace-only adapter -> fallback to openai-chat
+      "sk-ws-key",
+      "ws-model",
+      "10100",
+      "n",
+      "n",
+      "n",
+    ]);
+    await runInit(["--skip-test"], { prompt });
+    expect(loadConfig().providers["ws-adapter-prov"]?.adapter).toBe(
+      "openai-chat",
+    );
+  });
+
+  test("createPrompt propagates piped stdin read errors instead of returning empty answers", async () => {
+    const stdin = new EventEmitter() as unknown as CliStdin & EventEmitter;
+    stdin.isTTY = false;
+    stdin.readableEnded = false;
+    const stdout = { write: () => true } as unknown as CliStdout;
+
+    const prompt = createPrompt(stdin, stdout);
+    try {
+      const pending = prompt.ask("Question: ");
+      stdin.emit("data", Buffer.from("partial-unfinished"));
+      stdin.emit("error", new Error("EIO: pipe read failed"));
+      await expect(pending).rejects.toThrow("EIO: pipe read failed");
+      await expect(prompt.ask("Next: ")).rejects.toThrow(
+        "EIO: pipe read failed",
+      );
+    } finally {
+      prompt.close();
+    }
+  });
+
+  test("runInit reloads latest on-disk config before saving so concurrent provider additions are preserved", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "first-concurrent",
+      "https://first.example.test/v1",
+      "openai-chat",
+      "sk-first",
+      "first-model",
+      "",
+      "n",
+      "n",
+      "n",
+      "n",
+    ];
+    let injectedConcurrentWrite = false;
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (!injectedConcurrentWrite && question.includes("Proxy port")) {
+          injectedConcurrentWrite = true;
+          const onDisk = loadConfig();
+          onDisk.providers["second-concurrent"] = {
+            adapter: "openai-chat",
+            baseUrl: "https://second.example.test/v1",
+            apiKey: "sk-second",
+          };
+          saveConfig(onDisk);
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    await runInit(["--skip-test"], { prompt });
+    const saved = loadConfig();
+    expect(saved.providers["existing-prov"]).toBeDefined();
+    expect(saved.providers["first-concurrent"]?.apiKey).toBe("sk-first");
+    expect(saved.providers["second-concurrent"]?.apiKey).toBe("sk-second");
   });
 });

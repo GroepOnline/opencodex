@@ -116,16 +116,27 @@ function parsePortInput(raw: string, fallback: number): number {
 
 function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   const queue: string[] = [];
-  const waiters: Array<(line: string) => void> = [];
+  const waiters: Array<{
+    resolve: (line: string) => void;
+    reject: (error: Error) => void;
+  }> = [];
   const decoder = new StringDecoder("utf8");
   let buffer = "";
   let pendingCr = false;
   let ended = stdin.readableEnded === true;
+  let streamError: Error | null = null;
 
   const flush = () => {
-    while (waiters.length > 0 && (queue.length > 0 || ended)) {
-      const waiter = waiters.shift()!;
-      waiter(queue.length > 0 ? queue.shift()! : "");
+    while (waiters.length > 0) {
+      if (queue.length > 0) {
+        waiters.shift()!.resolve(queue.shift()!);
+      } else if (streamError) {
+        waiters.shift()!.reject(streamError);
+      } else if (ended) {
+        waiters.shift()!.resolve("");
+      } else {
+        break;
+      }
     }
   };
 
@@ -174,7 +185,8 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
     flush();
   };
 
-  const onError = () => {
+  const onError = (error: unknown) => {
+    streamError = error instanceof Error ? error : new Error(String(error));
     ended = true;
     flush();
   };
@@ -189,9 +201,10 @@ function createPipedPrompt(stdin: CliStdin, stdout: CliStdout): InitPrompt {
   const nextLine = (question: string): Promise<string> => {
     if (question) stdout.write(question);
     if (queue.length > 0) return Promise.resolve(queue.shift()!);
+    if (streamError) return Promise.reject(streamError);
     if (ended) return Promise.resolve("");
-    return new Promise<string>((resolve) => {
-      waiters.push(resolve);
+    return new Promise<string>((resolve, reject) => {
+      waiters.push({ resolve, reject });
     });
   };
 
@@ -507,11 +520,11 @@ export async function runInit(
         "Base URL (e.g. http://localhost:11434/v1): ",
       );
       const adapter =
-        (await prompt.ask("Adapter [openai-chat]: ")) || "openai-chat";
+        (await prompt.ask("Adapter [openai-chat]: ")).trim() || "openai-chat";
       const apiKey = await prompt.askSecret("API key (optional): ");
       const defaultModel = await prompt.ask("Default model: ");
       providerConfig = {
-        adapter: adapter.trim(),
+        adapter,
         baseUrl: baseUrl.trim(),
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         ...(defaultModel.trim() ? { defaultModel: defaultModel.trim() } : {}),
@@ -585,12 +598,18 @@ export async function runInit(
       }
     }
 
-    const config: OcxConfig = existingConfig
+    // Reload latest on-disk config right before saving in merge mode so concurrent
+    // `ocx init` runs do not clobber each other's provider additions.
+    const latestConfig =
+      !options.reset && existsSync(configPath) ? loadConfig() : existingConfig;
+    const mergedPort =
+      latestConfig && !portStr.trim() ? latestConfig.port : port;
+    const config: OcxConfig = latestConfig
       ? {
-          ...existingConfig,
-          port,
+          ...latestConfig,
+          port: mergedPort,
           providers: {
-            ...existingConfig.providers,
+            ...latestConfig.providers,
             [providerName]: providerConfig,
           },
           defaultProvider,
@@ -602,7 +621,7 @@ export async function runInit(
           defaultProvider,
         };
 
-    if (hasExistingConfig && options.reset) {
+    if (options.reset && existsSync(configPath)) {
       const backupPath = createConfigBackup(configPath);
       writeLine(`📦 Backed up previous config to ${backupPath}`);
     }

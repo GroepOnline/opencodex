@@ -1,6 +1,20 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+} from "bun:test";
 import { PassThrough, Readable } from "node:stream";
-import { cmdAccount, classifyAccount, formatAccountTable, type AccountDeps } from "../src/cli/account";
+import {
+  cmdAccount,
+  classifyAccount,
+  formatAccountTable,
+  type AccountDeps,
+} from "../src/cli/account";
 import type { AccountStdin } from "../src/cli/account-api";
 import { printSubcommandUsage } from "../src/cli/help";
 import type { OcxConfig } from "../src/types";
@@ -32,8 +46,13 @@ let baseUrl = "";
 let activeCodexAccountId: string | null = "chatgpt_1";
 let autoSwitchThreshold = 80;
 let activeReadFailure: { status: number; error: string } | null = null;
-let oauthListFailure: { provider: string; status: number; error: string } | null = null;
-let keyListFailure: { provider: string; status: number; error: string } | null = null;
+let oauthListFailure: {
+  provider: string;
+  status: number;
+  error: string;
+} | null = null;
+let keyListFailure: { provider: string; status: number; error: string } | null =
+  null;
 let codexRefreshFailure: MockFailure | null = null;
 let autoSwitchUpdateFailure: MockFailure | null = null;
 let deleteFailure: MockFailure | null = null;
@@ -50,6 +69,8 @@ let logs: string[] = [];
 let errors: string[] = [];
 let originalLog: typeof console.log;
 let originalError: typeof console.error;
+let originalStdoutWrite: typeof process.stdout.write;
+let originalStderrWrite: typeof process.stderr.write;
 const requests: RecordedRequest[] = [];
 
 function fixtureConfig(): OcxConfig {
@@ -108,31 +129,49 @@ function json(body: unknown, status = 200): Response {
 
 async function mockManagementApi(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  const body = req.method === "PUT" || req.method === "POST" ? await req.json() : undefined;
-  requests.push({ method: req.method, path: url.pathname, search: url.search, body });
+  const body =
+    req.method === "PUT" || req.method === "POST"
+      ? await req.json()
+      : undefined;
+  requests.push({
+    method: req.method,
+    path: url.pathname,
+    search: url.search,
+    body,
+  });
 
   if (req.method === "GET" && url.pathname === "/api/codex-auth/accounts") {
     if (url.searchParams.get("refresh") === "1" && codexRefreshFailure) {
-      return json({ error: codexRefreshFailure.error }, codexRefreshFailure.status);
+      return json(
+        { error: codexRefreshFailure.error },
+        codexRefreshFailure.status,
+      );
     }
     if (lastDeletedType === "codex" && postDeleteReadFailure) {
-      return json({ error: postDeleteReadFailure.error }, postDeleteReadFailure.status);
+      return json(
+        { error: postDeleteReadFailure.error },
+        postDeleteReadFailure.status,
+      );
     }
     return json({ accounts: codexAccounts });
   }
 
   if (req.method === "DELETE" && url.pathname === "/api/codex-auth/accounts") {
-    if (deleteFailure) return json({ error: deleteFailure.error }, deleteFailure.status);
+    if (deleteFailure)
+      return json({ error: deleteFailure.error }, deleteFailure.status);
     const id = url.searchParams.get("id");
-    codexAccounts = codexAccounts.filter(account => account.id !== id);
+    codexAccounts = codexAccounts.filter((account) => account.id !== id);
     if (activeCodexAccountId === id) activeCodexAccountId = null;
     lastDeletedType = "codex";
     return json({ ok: true });
   }
 
-  if (req.method === "PUT" && url.pathname === "/api/codex-auth/accounts/alias") {
+  if (
+    req.method === "PUT" &&
+    url.pathname === "/api/codex-auth/accounts/alias"
+  ) {
     const payload = body as { id: string; alias: string };
-    const account = codexAccounts.find(entry => entry.id === payload.id);
+    const account = codexAccounts.find((entry) => entry.id === payload.id);
     if (!account) return json({ error: "account not found" }, 404);
     account.alias = payload.alias;
     return json({ ok: true, id: payload.id, alias: payload.alias || null });
@@ -145,14 +184,21 @@ async function mockManagementApi(req: Request): Promise<Response> {
       return json({ ok: true, activeCodexAccountId });
     }
     if (req.method === "GET") {
-      if (activeReadFailure) return json({ error: activeReadFailure.error }, activeReadFailure.status);
+      if (activeReadFailure)
+        return json(
+          { error: activeReadFailure.error },
+          activeReadFailure.status,
+        );
       return json({ activeCodexAccountId, autoSwitchThreshold });
     }
   }
 
   if (req.method === "PUT" && url.pathname === "/api/codex-auth/auto-switch") {
     if (autoSwitchUpdateFailure) {
-      return json({ error: autoSwitchUpdateFailure.error }, autoSwitchUpdateFailure.status);
+      return json(
+        { error: autoSwitchUpdateFailure.error },
+        autoSwitchUpdateFailure.status,
+      );
     }
     autoSwitchThreshold = (body as { threshold: number }).threshold;
     return json({ ok: true });
@@ -165,13 +211,19 @@ async function mockManagementApi(req: Request): Promise<Response> {
   if (req.method === "GET" && url.pathname === "/api/provider-quotas") {
     return json({
       generatedAt: Date.now(),
-      reports: [{
-        provider: "anthropic",
-        label: "Anthropic",
-        source: "anthropic:usage",
-        quota: { fiveHourPercent: 31, fiveHourResetAt: 1_800_000_000, updatedAt: 1_700_000_000 },
-        updatedAt: 1_700_000_000,
-      }],
+      reports: [
+        {
+          provider: "anthropic",
+          label: "Anthropic",
+          source: "anthropic:usage",
+          quota: {
+            fiveHourPercent: 31,
+            fiveHourResetAt: 1_800_000_000,
+            updatedAt: 1_700_000_000,
+          },
+          updatedAt: 1_700_000_000,
+        },
+      ],
     });
   }
 
@@ -180,14 +232,24 @@ async function mockManagementApi(req: Request): Promise<Response> {
     if (oauthListFailure?.provider === provider) {
       return json({ error: oauthListFailure.error }, oauthListFailure.status);
     }
-    if (provider === "anthropic" && lastDeletedType === "oauth" && postDeleteReadFailure) {
-      return json({ error: postDeleteReadFailure.error }, postDeleteReadFailure.status);
+    if (
+      provider === "anthropic" &&
+      lastDeletedType === "oauth" &&
+      postDeleteReadFailure
+    ) {
+      return json(
+        { error: postDeleteReadFailure.error },
+        postDeleteReadFailure.status,
+      );
     }
     if (provider === "anthropic") {
-      return json({ activeAccountId: oauthActiveId, accounts: oauthAccounts.map(account => ({
-        ...account,
-        active: account.id === oauthActiveId,
-      })) });
+      return json({
+        activeAccountId: oauthActiveId,
+        accounts: oauthAccounts.map((account) => ({
+          ...account,
+          active: account.id === oauthActiveId,
+        })),
+      });
     }
     if (provider === "kiro") {
       return json({
@@ -208,17 +270,21 @@ async function mockManagementApi(req: Request): Promise<Response> {
 
   if (req.method === "PUT" && url.pathname === "/api/oauth/accounts/alias") {
     const payload = body as { accountId: string; alias: string };
-    const account = oauthAccounts.find(entry => entry.id === payload.accountId);
+    const account = oauthAccounts.find(
+      (entry) => entry.id === payload.accountId,
+    );
     if (!account) return json({ error: "account not found" }, 404);
     account.alias = payload.alias;
     return json({ ok: true });
   }
 
   if (req.method === "DELETE" && url.pathname === "/api/oauth/accounts") {
-    if (deleteFailure) return json({ error: deleteFailure.error }, deleteFailure.status);
+    if (deleteFailure)
+      return json({ error: deleteFailure.error }, deleteFailure.status);
     const id = url.searchParams.get("id");
-    oauthAccounts = oauthAccounts.filter(account => account.id !== id);
-    if (oauthActiveId === id) oauthActiveId = (oauthAccounts[0]?.id as string | undefined) ?? null;
+    oauthAccounts = oauthAccounts.filter((account) => account.id !== id);
+    if (oauthActiveId === id)
+      oauthActiveId = (oauthAccounts[0]?.id as string | undefined) ?? null;
     lastDeletedType = "oauth";
     return json({ ok: true });
   }
@@ -228,14 +294,24 @@ async function mockManagementApi(req: Request): Promise<Response> {
     if (keyListFailure?.provider === provider) {
       return json({ error: keyListFailure.error }, keyListFailure.status);
     }
-    if (provider === "openrouter" && lastDeletedType === "api-key" && postDeleteReadFailure) {
-      return json({ error: postDeleteReadFailure.error }, postDeleteReadFailure.status);
+    if (
+      provider === "openrouter" &&
+      lastDeletedType === "api-key" &&
+      postDeleteReadFailure
+    ) {
+      return json(
+        { error: postDeleteReadFailure.error },
+        postDeleteReadFailure.status,
+      );
     }
     if (provider === "openrouter") {
-      return json({ activeId: keyActiveId, keys: keyEntries.map(entry => ({
-        ...entry,
-        active: entry.id === keyActiveId,
-      })) });
+      return json({
+        activeId: keyActiveId,
+        keys: keyEntries.map((entry) => ({
+          ...entry,
+          active: entry.id === keyActiveId,
+        })),
+      });
     }
     return json({ error: "provider key pool not found" }, 404);
   }
@@ -246,14 +322,15 @@ async function mockManagementApi(req: Request): Promise<Response> {
 
   if (req.method === "PUT" && url.pathname === "/api/providers/keys/alias") {
     const payload = body as { id: string; alias: string };
-    const entry = keyEntries.find(key => key.id === payload.id);
+    const entry = keyEntries.find((key) => key.id === payload.id);
     if (!entry) return json({ error: "key not found" }, 404);
     entry.label = payload.alias;
     return json({ ok: true });
   }
 
   if (req.method === "POST" && url.pathname === "/api/providers/keys") {
-    if (addKeyFailure) return json({ error: addKeyFailure.error }, addKeyFailure.status);
+    if (addKeyFailure)
+      return json({ error: addKeyFailure.error }, addKeyFailure.status);
     const payload = body as { key: string; label?: string };
     const id = "key_added";
     keyEntries.push({ id, label: payload.label, masked: "sk-te****cdef" });
@@ -262,16 +339,21 @@ async function mockManagementApi(req: Request): Promise<Response> {
   }
 
   if (req.method === "DELETE" && url.pathname === "/api/providers/keys") {
-    if (deleteFailure) return json({ error: deleteFailure.error }, deleteFailure.status);
+    if (deleteFailure)
+      return json({ error: deleteFailure.error }, deleteFailure.status);
     const id = url.searchParams.get("id");
-    keyEntries = keyEntries.filter(entry => entry.id !== id);
-    if (keyActiveId === id) keyActiveId = (keyEntries[0]?.id as string | undefined) ?? null;
+    keyEntries = keyEntries.filter((entry) => entry.id !== id);
+    if (keyActiveId === id)
+      keyActiveId = (keyEntries[0]?.id as string | undefined) ?? null;
     lastDeletedType = "api-key";
     return json({ ok: true });
   }
 
   if (req.method === "POST" && url.pathname === "/api/oauth/login") {
-    return json({ url: "https://auth.example/authorize", instructions: "Sign in, then paste the redirect URL." });
+    return json({
+      url: "https://auth.example/authorize",
+      instructions: "Sign in, then paste the redirect URL.",
+    });
   }
 
   if (req.method === "POST" && url.pathname === "/api/codex-auth/login") {
@@ -290,7 +372,10 @@ async function mockManagementApi(req: Request): Promise<Response> {
     return json(oauthLoginStatus);
   }
 
-  return json({ error: `unhandled mock endpoint: ${req.method} ${url.pathname}` }, 404);
+  return json(
+    { error: `unhandled mock endpoint: ${req.method} ${url.pathname}` },
+    404,
+  );
 }
 
 function defaultDeps(): AccountDeps {
@@ -303,17 +388,29 @@ function stdinFrom(value: string, isTTY = false): AccountStdin {
   return input;
 }
 
-async function run(args: string[], deps: AccountDeps = defaultDeps()): Promise<CommandResult> {
+async function run(
+  args: string[],
+  deps: AccountDeps = defaultDeps(),
+): Promise<CommandResult> {
   logs.length = 0;
   errors.length = 0;
   const code = await cmdAccount(args, deps);
   const stdout = logs.join("\n");
   const stderr = errors.join("\n");
-  return { code, stdout, stderr, output: [stdout, stderr].filter(Boolean).join("\n") };
+  return {
+    code,
+    stdout,
+    stderr,
+    output: [stdout, stderr].filter(Boolean).join("\n"),
+  };
 }
 
 beforeAll(() => {
-  server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: mockManagementApi });
+  server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: mockManagementApi,
+  });
   baseUrl = `http://127.0.0.1:${server.port}`;
 });
 
@@ -346,7 +443,13 @@ beforeEach(() => {
         monthlyResetAt: 1_900_000_000,
       },
     },
-    { id: "chatgpt_1", email: "j***@example.com", plan: "pro", needsReauth: true, quota: null },
+    {
+      id: "chatgpt_1",
+      email: "j***@example.com",
+      plan: "pro",
+      needsReauth: true,
+      quota: null,
+    },
   ];
   oauthAccounts = [
     { id: "acct_1", email: "a***@example.com" },
@@ -354,25 +457,40 @@ beforeEach(() => {
   ];
   oauthActiveId = "acct_1";
   oauthLoginStatus = { loggedIn: false };
-  keyEntries = [{
-    id: "key_1",
-    label: "personal",
-    masked: MASKED_SENTINEL,
-    apiKey: RAW_SENTINEL,
-  }];
+  keyEntries = [
+    {
+      id: "key_1",
+      label: "personal",
+      masked: MASKED_SENTINEL,
+      apiKey: RAW_SENTINEL,
+    },
+  ];
   keyActiveId = "key_1";
   requests.length = 0;
   logs = [];
   errors = [];
   originalLog = console.log;
   originalError = console.error;
+  originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  originalStderrWrite = process.stderr.write.bind(process.stderr);
   console.log = (...args: unknown[]) => logs.push(args.map(String).join(" "));
-  console.error = (...args: unknown[]) => errors.push(args.map(String).join(" "));
+  console.error = (...args: unknown[]) =>
+    errors.push(args.map(String).join(" "));
+  process.stdout.write = ((chunk: unknown) => {
+    logs.push(String(chunk).replace(/\r?\n$/, ""));
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: unknown) => {
+    errors.push(String(chunk).replace(/\r?\n$/, ""));
+    return true;
+  }) as typeof process.stderr.write;
 });
 
 afterEach(() => {
   console.log = originalLog;
   console.error = originalError;
+  process.stdout.write = originalStdoutWrite;
+  process.stderr.write = originalStderrWrite;
 });
 
 describe("ocx account CLI (issue #180 matrix)", () => {
@@ -380,26 +498,42 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     const result = await run(["list"]);
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toMatch(/^PROVIDER\s{2,}TYPE\s{2,}ID\s{2,}PLAN\/LABEL\s{2,}STATUS/m);
+    expect(result.stdout).toMatch(
+      /^PROVIDER\s{2,}TYPE\s{2,}ID\s{2,}PLAN\/LABEL\s{2,}STATUS/m,
+    );
     expect(result.stdout).toMatch(/^openai\s+codex\s+main\s+plus/m);
-    expect(result.stdout).toMatch(/^anthropic\s+oauth\s+acct_1\s+a\*\*\*@example\.com\s+active/m);
-    expect(result.stdout).toMatch(/^openrouter\s+api-key\s+key_1\s+test\*\*\*\*7890 \(personal\)\s+active/m);
+    expect(result.stdout).toMatch(
+      /^anthropic\s+oauth\s+acct_1\s+a\*\*\*@example\.com\s+active/m,
+    );
+    expect(result.stdout).toMatch(
+      /^openrouter\s+api-key\s+key_1\s+test\*\*\*\*7890 \(personal\)\s+active/m,
+    );
     expect(result.stdout).not.toContain("__main__");
 
     const lines = result.stdout.split("\n");
     const typeColumn = lines[0]!.indexOf("TYPE");
-    expect(lines.find(line => line.startsWith("openai"))!.indexOf("codex")).toBe(typeColumn);
-    expect(lines.find(line => line.startsWith("anthropic"))!.indexOf("oauth")).toBe(typeColumn);
-    expect(lines.find(line => line.startsWith("openrouter"))!.indexOf("api-key")).toBe(typeColumn);
+    expect(
+      lines.find((line) => line.startsWith("openai"))!.indexOf("codex"),
+    ).toBe(typeColumn);
+    expect(
+      lines.find((line) => line.startsWith("anthropic"))!.indexOf("oauth"),
+    ).toBe(typeColumn);
+    expect(
+      lines.find((line) => line.startsWith("openrouter"))!.indexOf("api-key"),
+    ).toBe(typeColumn);
   });
 
   test("2: list --json parses and preserves the raw __main__ id", async () => {
     const result = await run(["list", "--json"]);
-    const parsed = JSON.parse(result.stdout) as { accounts: Array<{ id: string; type: string }> };
+    const parsed = JSON.parse(result.stdout) as {
+      accounts: Array<{ id: string; type: string }>;
+    };
 
     expect(result.code).toBe(0);
-    expect(parsed.accounts.some(row => row.id === "__main__")).toBe(true);
-    expect(new Set(parsed.accounts.map(row => row.type))).toEqual(new Set(["codex", "oauth", "api-key"]));
+    expect(parsed.accounts.some((row) => row.id === "__main__")).toBe(true);
+    expect(new Set(parsed.accounts.map((row) => row.type))).toEqual(
+      new Set(["codex", "oauth", "api-key"]),
+    );
   });
 
   test("3: empty providers are skipped by default and shown with --all", async () => {
@@ -427,13 +561,17 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("auto (no pin");
-    expect(result.stdout).toContain("lowest-usage account is selected per request");
+    expect(result.stdout).toContain(
+      "lowest-usage account is selected per request",
+    );
   });
 
   test("6: use anthropic acct_1 sends the OAuth PUT body and exits zero", async () => {
     const result = await run(["use", "anthropic", "acct_1"]);
-    const put = requests.find(request =>
-      request.method === "PUT" && request.path === "/api/oauth/accounts/active"
+    const put = requests.find(
+      (request) =>
+        request.method === "PUT" &&
+        request.path === "/api/oauth/accounts/active",
     );
 
     expect(result.code).toBe(0);
@@ -442,8 +580,9 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
   test("7: use openai main maps the alias to __main__", async () => {
     const result = await run(["use", "openai", "main"]);
-    const put = requests.find(request =>
-      request.method === "PUT" && request.path === "/api/codex-auth/active"
+    const put = requests.find(
+      (request) =>
+        request.method === "PUT" && request.path === "/api/codex-auth/active",
     );
 
     expect(result.code).toBe(0);
@@ -468,14 +607,13 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   });
 
   test("10: proxy-down exits one with ocx start and ensure guidance", async () => {
-    const result = await run(
-      ["list"],
-      {
-        baseUrl: "http://127.0.0.1:1",
-        loadConfigImpl: fixtureConfig,
-        fetchImpl: async () => { throw new TypeError("connection refused"); },
+    const result = await run(["list"], {
+      baseUrl: "http://127.0.0.1:1",
+      loadConfigImpl: fixtureConfig,
+      fetchImpl: async () => {
+        throw new TypeError("connection refused");
       },
-    );
+    });
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("ocx start");
@@ -485,8 +623,10 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("11: list projects only masked API-key DTO fields", async () => {
     const human = await run(["list"]);
     const machine = await run(["list", "--json"]);
-    const parsed = JSON.parse(machine.stdout) as { accounts: Array<Record<string, unknown>> };
-    const keyRow = parsed.accounts.find(row => row.type === "api-key");
+    const parsed = JSON.parse(machine.stdout) as {
+      accounts: Array<Record<string, unknown>>;
+    };
+    const keyRow = parsed.accounts.find((row) => row.type === "api-key");
 
     expect(human.stdout).toContain(MASKED_SENTINEL);
     expect(machine.stdout).toContain(MASKED_SENTINEL);
@@ -527,27 +667,43 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   });
 
   test("15: fan-out applies family- and provenance-specific error propagation", async () => {
-    oauthListFailure = { provider: "anthropic", status: 401, error: "proxy authentication required" };
+    oauthListFailure = {
+      provider: "anthropic",
+      status: 401,
+      error: "proxy authentication required",
+    };
     const authFailure = await run(["list"]);
 
     expect(authFailure.code).toBe(1);
     expect(authFailure.stderr).toContain("proxy authentication required");
     expect(authFailure.stdout).toBe("");
 
-    oauthListFailure = { provider: "anthropic", status: 400, error: "unknown oauth provider" };
+    oauthListFailure = {
+      provider: "anthropic",
+      status: 400,
+      error: "unknown oauth provider",
+    };
     const inconsistentLiveProvider = await run(["list"]);
 
     expect(inconsistentLiveProvider.code).toBe(1);
     expect(inconsistentLiveProvider.stderr).toContain("unknown oauth provider");
 
-    oauthListFailure = { provider: "github-copilot", status: 400, error: "unknown oauth provider" };
+    oauthListFailure = {
+      provider: "github-copilot",
+      status: 400,
+      error: "unknown oauth provider",
+    };
     const staleConfigOAuth = await run(["list"]);
 
     expect(staleConfigOAuth.code).toBe(0);
     expect(staleConfigOAuth.stderr).toBe("");
 
     oauthListFailure = null;
-    keyListFailure = { provider: "openrouter", status: 404, error: "unknown provider" };
+    keyListFailure = {
+      provider: "openrouter",
+      status: 404,
+      error: "unknown provider",
+    };
     const staleKeyProvider = await run(["list"]);
 
     expect(staleKeyProvider.code).toBe(0);
@@ -585,13 +741,19 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(result.code).toBe(0);
     expect(result.stderr).toContain("new Codex sessions");
-    expect(result.stderr).toContain("running threads keep their current account");
-    expect(result.stderr).toContain("auto-switch (threshold 80%) may override this pin");
+    expect(result.stderr).toContain(
+      "running threads keep their current account",
+    );
+    expect(result.stderr).toContain(
+      "auto-switch (threshold 80%) may override this pin",
+    );
   });
 
   test("WP2 regression: classifyAccount routes a key-overridden OAuth provider to api-key", () => {
     const config = fixtureConfig();
-    (config.providers as Record<string, { authMode?: string }>).xai = { authMode: "key" };
+    (config.providers as Record<string, { authMode?: string }>).xai = {
+      authMode: "key",
+    };
 
     expect(classifyAccount(config, "xai")).toEqual({ type: "api-key" });
     expect(classifyAccount(config, "anthropic")).toEqual({ type: "oauth" });
@@ -602,7 +764,13 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
   test("WP2 regression: formatAccountTable renders __main__ as main with next-session status", () => {
     const table = formatAccountTable([
-      { provider: "openai", type: "codex", id: "__main__", label: "plus", active: true },
+      {
+        provider: "openai",
+        type: "codex",
+        id: "__main__",
+        label: "plus",
+        active: true,
+      },
     ]);
 
     expect(table).toContain("main");
@@ -613,23 +781,35 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("18: refresh openai forces quota refresh and distinguishes unknown quota", async () => {
     const human = await run(["refresh", "openai"]);
     const machine = await run(["refresh", "openai", "--json"]);
-    const parsed = JSON.parse(machine.stdout) as { accounts: Array<Record<string, unknown>> };
+    const parsed = JSON.parse(machine.stdout) as {
+      accounts: Array<Record<string, unknown>>;
+    };
 
     expect(human.code).toBe(0);
-    expect(requests.some(request =>
-      request.path === "/api/codex-auth/accounts" && request.search === "?refresh=1"
-    )).toBe(true);
+    expect(
+      requests.some(
+        (request) =>
+          request.path === "/api/codex-auth/accounts" &&
+          request.search === "?refresh=1",
+      ),
+    ).toBe(true);
     expect(human.stdout).toContain("weekly 42%");
     expect(human.stdout).toContain("monthly 17%");
     expect(human.stdout).toContain("resets 2027-");
-    expect(human.stdout).toContain("chatgpt_1 j***@example.com pro quota: unknown needs-reauth");
-    expect(parsed.accounts.find(row => row.id === "__main__")?.quota).toEqual({
-      weeklyPercent: 42,
-      monthlyPercent: 17,
-      weeklyResetAt: 1_800_000_000,
-      monthlyResetAt: 1_900_000_000,
-    });
-    expect(parsed.accounts.find(row => row.id === "chatgpt_1")?.quota).toBeNull();
+    expect(human.stdout).toContain(
+      "chatgpt_1 j***@example.com pro quota: unknown needs-reauth",
+    );
+    expect(parsed.accounts.find((row) => row.id === "__main__")?.quota).toEqual(
+      {
+        weeklyPercent: 42,
+        monthlyPercent: 17,
+        weeklyResetAt: 1_800_000_000,
+        monthlyResetAt: 1_900_000_000,
+      },
+    );
+    expect(
+      parsed.accounts.find((row) => row.id === "chatgpt_1")?.quota,
+    ).toBeNull();
   });
 
   test("19: refresh OAuth and key providers use the provider quota endpoint", async () => {
@@ -647,17 +827,30 @@ describe("ocx account CLI (issue #180 matrix)", () => {
         provider: "anthropic",
         label: "Anthropic",
         source: "anthropic:usage",
-        quota: { fiveHourPercent: 31, fiveHourResetAt: 1_800_000_000, updatedAt: 1_700_000_000 },
+        quota: {
+          fiveHourPercent: 31,
+          fiveHourResetAt: 1_800_000_000,
+          updatedAt: 1_700_000_000,
+        },
         updatedAt: 1_700_000_000,
       },
     });
     expect(keyPool.code).toBe(0);
-    expect(keyPool.stdout).toContain("no quota report available for openrouter");
+    expect(keyPool.stdout).toContain(
+      "no quota report available for openrouter",
+    );
     expect(keyPoolJson.code).toBe(0);
-    expect(JSON.parse(keyPoolJson.stdout)).toEqual({ provider: "openrouter", report: null });
-    expect(requests.filter(request =>
-      request.path === "/api/provider-quotas" && request.search === "?refresh=1"
-    )).toHaveLength(4);
+    expect(JSON.parse(keyPoolJson.stdout)).toEqual({
+      provider: "openrouter",
+      report: null,
+    });
+    expect(
+      requests.filter(
+        (request) =>
+          request.path === "/api/provider-quotas" &&
+          request.search === "?refresh=1",
+      ),
+    ).toHaveLength(4);
   });
 
   test("20: auto-switch on, off, threshold and status use the exact contracts", async () => {
@@ -665,12 +858,14 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     const off = await run(["auto-switch", "openai", "off"]);
     const threshold = await run(["auto-switch", "openai", "threshold", "55"]);
     const status = await run(["auto-switch", "openai", "status", "--json"]);
-    const puts = requests.filter(request => request.path === "/api/codex-auth/auto-switch");
+    const puts = requests.filter(
+      (request) => request.path === "/api/codex-auth/auto-switch",
+    );
 
     expect(on.code).toBe(0);
     expect(off.code).toBe(0);
     expect(threshold.code).toBe(0);
-    expect(puts.map(request => request.body)).toEqual([
+    expect(puts.map((request) => request.body)).toEqual([
       { threshold: 80 },
       { threshold: 0 },
       { threshold: 55 },
@@ -684,11 +879,18 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
   test("21: auto-switch rejects wrong providers, invalid thresholds and missing providers", async () => {
     const wrongProvider = await run(["auto-switch", "anthropic", "on"]);
-    const invalidThreshold = await run(["auto-switch", "openai", "threshold", "101"]);
+    const invalidThreshold = await run([
+      "auto-switch",
+      "openai",
+      "threshold",
+      "101",
+    ]);
     const missingProvider = await run(["auto-switch"]);
 
     expect(wrongProvider.code).toBe(1);
-    expect(wrongProvider.stderr).toContain("auto-switch only applies to the openai Codex account pool");
+    expect(wrongProvider.stderr).toContain(
+      "auto-switch only applies to the openai Codex account pool",
+    );
     expect(invalidThreshold.code).toBe(1);
     expect(invalidThreshold.stderr).toContain("integer 0-100");
     expect(missingProvider.code).toBe(1);
@@ -703,13 +905,15 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       calls.push(String(input));
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
-    const result = await run(
-      ["remove", "openai", "chatgpt_1"],
-      { ...defaultDeps(), fetchImpl: recordingFetch },
-    );
+    const result = await run(["remove", "openai", "chatgpt_1"], {
+      ...defaultDeps(),
+      fetchImpl: recordingFetch,
+    });
 
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("ocx account remove openai chatgpt_1 --yes");
+    expect(result.stderr).toContain(
+      "ocx account remove openai chatgpt_1 --yes",
+    );
     expect(calls).toHaveLength(0);
   });
 
@@ -718,7 +922,7 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('"nope" was not found');
-    expect(requests.some(request => request.method === "DELETE")).toBe(false);
+    expect(requests.some((request) => request.method === "DELETE")).toBe(false);
   });
 
   test("24: removing the pinned Codex account reports automatic selection", async () => {
@@ -726,9 +930,13 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("auto (no pin");
-    expect(requests.some(request =>
-      request.method === "DELETE" && request.path === "/api/codex-auth/accounts"
-    )).toBe(true);
+    expect(
+      requests.some(
+        (request) =>
+          request.method === "DELETE" &&
+          request.path === "/api/codex-auth/accounts",
+      ),
+    ).toBe(true);
   });
 
   test("25: removing the active OAuth account reports the promoted account", async () => {
@@ -759,29 +967,40 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       ["add-key", "openrouter", "--label", "production", "--json"],
       { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
     );
-    const post = requests.find(request => request.method === "POST");
+    const post = requests.find((request) => request.method === "POST");
 
     expect(result.code).toBe(0);
-    expect(post?.body).toEqual({ name: "openrouter", key, label: "production" });
-    expect(JSON.parse(result.stdout)).toEqual({ ok: true, id: "key_added", label: "production" });
+    expect(post?.body).toEqual({
+      name: "openrouter",
+      key,
+      label: "production",
+    });
+    expect(JSON.parse(result.stdout)).toEqual({
+      ok: true,
+      id: "key_added",
+      label: "production",
+    });
     expect(result.output).not.toContain(key);
   });
 
   test("29: add-key rejects TTY and empty stdin without POST", async () => {
     const tty = new PassThrough() as AccountStdin;
     tty.isTTY = true;
-    const ttyResult = await run(["add-key", "openrouter"], { ...defaultDeps(), stdinImpl: tty });
-    const emptyResult = await run(
-      ["add-key", "openrouter"],
-      { ...defaultDeps(), stdinImpl: stdinFrom("  \n") },
-    );
+    const ttyResult = await run(["add-key", "openrouter"], {
+      ...defaultDeps(),
+      stdinImpl: tty,
+    });
+    const emptyResult = await run(["add-key", "openrouter"], {
+      ...defaultDeps(),
+      stdinImpl: stdinFrom("  \n"),
+    });
 
     expect(ttyResult.code).toBe(1);
-    expect(ttyResult.stderr).toContain("<<< \"$MY_KEY\"");
+    expect(ttyResult.stderr).toContain('<<< "$MY_KEY"');
     expect(ttyResult.stderr).not.toContain("echo <key>");
     expect(emptyResult.code).toBe(1);
     expect(emptyResult.stderr).toContain("input was empty");
-    expect(requests.some(request => request.method === "POST")).toBe(false);
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
   });
 
   test("30: delete and post-delete verification failures remain distinct", async () => {
@@ -803,10 +1022,10 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("31: add-key surfaces POST failure and cleans stdin timeout listeners", async () => {
     const key = "test-key-1234567890abcdef";
     addKeyFailure = { status: 400, error: "key rejected" };
-    const postFailed = await run(
-      ["add-key", "openrouter"],
-      { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
-    );
+    const postFailed = await run(["add-key", "openrouter"], {
+      ...defaultDeps(),
+      stdinImpl: stdinFrom(`${key}\n`),
+    });
 
     expect(postFailed.code).toBe(1);
     expect(postFailed.stderr).toContain("key rejected");
@@ -815,10 +1034,11 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     addKeyFailure = null;
     const silent = new PassThrough() as AccountStdin;
     silent.isTTY = false;
-    const timedOut = await run(
-      ["add-key", "openrouter"],
-      { ...defaultDeps(), stdinImpl: silent, stdinTimeoutMs: 5 },
-    );
+    const timedOut = await run(["add-key", "openrouter"], {
+      ...defaultDeps(),
+      stdinImpl: silent,
+      stdinTimeoutMs: 5,
+    });
 
     expect(timedOut.code).toBe(1);
     expect(timedOut.stderr).toContain("timed out waiting for API key");
@@ -850,10 +1070,10 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("33: add-key redacts label containment and help lists the full family", async () => {
     const key = "test-key-1234567890abcdef";
     const label = `prod-${key}-${key}`;
-    const human = await run(
-      ["add-key", "openrouter", "--label", label],
-      { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
-    );
+    const human = await run(["add-key", "openrouter", "--label", label], {
+      ...defaultDeps(),
+      stdinImpl: stdinFrom(`${key}\n`),
+    });
     const machine = await run(
       ["add-key", "openrouter", "--label", label, "--json"],
       { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
@@ -874,10 +1094,10 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
   test("C-gate fold: add-key redacts a key containing JSON-escaped characters", async () => {
     const key = 'sk-"x\\test';
-    const human = await run(
-      ["add-key", "openrouter", "--label", key],
-      { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
-    );
+    const human = await run(["add-key", "openrouter", "--label", key], {
+      ...defaultDeps(),
+      stdinImpl: stdinFrom(`${key}\n`),
+    });
     const machine = await run(
       ["add-key", "openrouter", "--label", key, "--json"],
       { ...defaultDeps(), stdinImpl: stdinFrom(`${key}\n`) },
@@ -904,7 +1124,11 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     oauthActiveId = "acct_1";
     const oauth = await run(["remove", "anthropic", "acct_1", "--yes"]);
 
-    codexAccounts.push({ id: "chatgpt_2", email: "n***@example.com", plan: "plus" });
+    codexAccounts.push({
+      id: "chatgpt_2",
+      email: "n***@example.com",
+      plan: "plus",
+    });
     activeCodexAccountId = "chatgpt_1";
     const codex = await run(["remove", "openai", "chatgpt_2", "--yes"]);
 
@@ -921,14 +1145,19 @@ describe("ocx account CLI (issue #180 matrix)", () => {
   test("35: add-key rejects OAuth and Codex families without sending a POST", async () => {
     const anthropic = await run(["add-key", "anthropic"]);
     const openai = await run(["add-key", "openai"]);
-    const posts = requests.filter(request =>
-      request.method === "POST" && request.path === "/api/providers/keys"
+    const posts = requests.filter(
+      (request) =>
+        request.method === "POST" && request.path === "/api/providers/keys",
     );
 
     expect(anthropic.code).toBe(1);
-    expect(anthropic.stderr).toContain("add-key only applies to API-key providers");
+    expect(anthropic.stderr).toContain(
+      "add-key only applies to API-key providers",
+    );
     expect(openai.code).toBe(1);
-    expect(openai.stderr).toContain("add-key only applies to API-key providers");
+    expect(openai.stderr).toContain(
+      "add-key only applies to API-key providers",
+    );
     expect(posts).toHaveLength(0);
   });
 
@@ -938,14 +1167,22 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
     expect(refresh.code).toBe(0);
     expect(Object.keys(refreshed)).toEqual(["accounts"]);
-    expect((refreshed.accounts as Array<Record<string, unknown>>)[0]?.quota).toEqual({
+    expect(
+      (refreshed.accounts as Array<Record<string, unknown>>)[0]?.quota,
+    ).toEqual({
       weeklyPercent: 42,
       monthlyPercent: 17,
       weeklyResetAt: 1_800_000_000,
       monthlyResetAt: 1_900_000_000,
     });
 
-    const removed = await run(["remove", "openai", "chatgpt_1", "--yes", "--json"]);
+    const removed = await run([
+      "remove",
+      "openai",
+      "chatgpt_1",
+      "--yes",
+      "--json",
+    ]);
     expect(removed.code).toBe(0);
     expect(JSON.parse(removed.stdout)).toEqual({
       ok: true,
@@ -956,23 +1193,55 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     });
 
     deleteFailure = { status: 500, error: "json delete failed" };
-    const failed = await run(["remove", "anthropic", "acct_1", "--yes", "--json"]);
+    const failed = await run([
+      "remove",
+      "anthropic",
+      "acct_1",
+      "--yes",
+      "--json",
+    ]);
     expect(failed.code).toBe(1);
     expect(failed.stdout).toBe("");
     expect(JSON.parse(failed.stderr)).toEqual({ error: "json delete failed" });
   });
 
   test("37: alias updates Codex, OAuth, and API-key display names without changing ids", async () => {
-    const codex = await run(["alias", "openai", "chatgpt_1", "Work Plus", "--json"]);
+    const codex = await run([
+      "alias",
+      "openai",
+      "chatgpt_1",
+      "Work Plus",
+      "--json",
+    ]);
     const oauth = await run(["alias", "anthropic", "acct_1", "Work Claude"]);
     const key = await run(["rename", "openrouter", "key_1", "Production"]);
     expect(codex.code).toBe(0);
-    expect(JSON.parse(codex.stdout)).toEqual({ ok: true, provider: "openai", id: "chatgpt_1", alias: "Work Plus" });
+    expect(JSON.parse(codex.stdout)).toEqual({
+      ok: true,
+      provider: "openai",
+      id: "chatgpt_1",
+      alias: "Work Plus",
+    });
     expect(oauth.code).toBe(0);
     expect(key.code).toBe(0);
-    expect(requests).toContainEqual(expect.objectContaining({ method: "PUT", path: "/api/codex-auth/accounts/alias" }));
-    expect(requests).toContainEqual(expect.objectContaining({ method: "PUT", path: "/api/oauth/accounts/alias" }));
-    expect(requests).toContainEqual(expect.objectContaining({ method: "PUT", path: "/api/providers/keys/alias" }));
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        method: "PUT",
+        path: "/api/codex-auth/accounts/alias",
+      }),
+    );
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        method: "PUT",
+        path: "/api/oauth/accounts/alias",
+      }),
+    );
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        method: "PUT",
+        path: "/api/providers/keys/alias",
+      }),
+    );
   });
 
   describe("38: the authorization code never has to travel through argv", () => {
@@ -983,10 +1252,10 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     const SECRET = "https://cb.example/callback?code=SUPERSECRET123&state=abc";
 
     test("a piped code produces the same request body as an argument would", async () => {
-      const piped = await run(
-        ["code", "anthropic", "--json"],
-        { ...defaultDeps(), stdinImpl: stdinFrom(`${SECRET}\n`) },
-      );
+      const piped = await run(["code", "anthropic", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: stdinFrom(`${SECRET}\n`),
+      });
       const pipedPost = requests.at(-1);
 
       const passed = await run(["code", "anthropic", SECRET, "--json"]);
@@ -1005,13 +1274,16 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     });
 
     test("`-` is the documented way to say stdin, and it does not warn", async () => {
-      const positional = await run(
-        ["code", "anthropic", "-", "--json"],
-        { ...defaultDeps(), stdinImpl: stdinFrom(`${SECRET}\n`) },
-      );
+      const positional = await run(["code", "anthropic", "-", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: stdinFrom(`${SECRET}\n`),
+      });
 
       expect(positional.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
       expect(positional.stderr).toBe("");
     });
 
@@ -1020,10 +1292,18 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // fall through to rejectArgs, which reported the whole argument —
       // writing the authorization code to stderr. Refusing the syntax leaked
       // more than accepting it.
-      const result = await run(["code", "anthropic", `--code=${SECRET}`, "--json"]);
+      const result = await run([
+        "code",
+        "anthropic",
+        `--code=${SECRET}`,
+        "--json",
+      ]);
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
       expect(result.stderr).toContain("shell history");
       expect(result.output).not.toContain("SUPERSECRET123");
     });
@@ -1043,7 +1323,13 @@ describe("ocx account CLI (issue #180 matrix)", () => {
 
       // And the same protection where the option is understood but the rest of
       // the line is not.
-      const extra = await run(["code", "anthropic", "-", `--code=${SECRET}`, "extra"]);
+      const extra = await run([
+        "code",
+        "anthropic",
+        "-",
+        `--code=${SECRET}`,
+        "extra",
+      ]);
       expect(extra.code).toBe(2);
       expect(extra.output).not.toContain("SUPERSECRET123");
     });
@@ -1058,20 +1344,22 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       );
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)).toEqual(expect.objectContaining({
-        method: "POST",
-        path: "/api/codex-auth/login/code",
-        body: { flowId: "flow-123", input: SECRET },
-      }));
+      expect(requests.at(-1)).toEqual(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/codex-auth/login/code",
+          body: { flowId: "flow-123", input: SECRET },
+        }),
+      );
       expect(result.output).not.toContain("--flow");
     });
 
     test("an empty pipe is a usage error, not an empty credential POST", async () => {
       const before = requests.length;
-      const result = await run(
-        ["code", "anthropic"],
-        { ...defaultDeps(), stdinImpl: stdinFrom("   \n") },
-      );
+      const result = await run(["code", "anthropic"], {
+        ...defaultDeps(),
+        stdinImpl: stdinFrom("   \n"),
+      });
 
       expect(result.code).toBe(2);
       expect(result.stderr).toContain("input was empty");
@@ -1081,10 +1369,11 @@ describe("ocx account CLI (issue #180 matrix)", () => {
     test("a silent pipe times out and cleans up its listeners", async () => {
       const silent = new PassThrough() as AccountStdin;
       silent.isTTY = false;
-      const result = await run(
-        ["code", "anthropic"],
-        { ...defaultDeps(), stdinImpl: silent, stdinTimeoutMs: 5 },
-      );
+      const result = await run(["code", "anthropic"], {
+        ...defaultDeps(),
+        stdinImpl: silent,
+        stdinTimeoutMs: 5,
+      });
 
       expect(result.code).toBe(2);
       expect(result.stderr).toContain("timed out");
@@ -1126,20 +1415,35 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // `splice(index)` instead of `splice(index, 1)` removes everything after
       // the option too: --json stops working and a genuinely wrong argument is
       // silently accepted, both without any visible failure.
-      const withJson = await run(["code", "anthropic", `--code=${SECRET}`, "--json"]);
+      const withJson = await run([
+        "code",
+        "anthropic",
+        `--code=${SECRET}`,
+        "--json",
+      ]);
       expect(withJson.code).toBe(0);
       expect(() => JSON.parse(withJson.stdout)).not.toThrow();
 
       // A stray token after the inline option is still seen. Here it is read
       // as the positional code, which collides with --code and is refused; the
       // point is that it is not silently swallowed.
-      const withGarbage = await run(["code", "anthropic", `--code=${SECRET}`, "nonsense"]);
+      const withGarbage = await run([
+        "code",
+        "anthropic",
+        `--code=${SECRET}`,
+        "nonsense",
+      ]);
       expect(withGarbage.code).toBe(2);
       expect(withGarbage.stderr).toContain("not both");
 
       // And with the collision removed, an unknown flag still reaches the
       // rejection instead of disappearing.
-      const withUnknownFlag = await run(["code", "anthropic", `--code=${SECRET}`, "--nope"]);
+      const withUnknownFlag = await run([
+        "code",
+        "anthropic",
+        `--code=${SECRET}`,
+        "--nope",
+      ]);
       expect(withUnknownFlag.code).toBe(2);
       expect(withUnknownFlag.stderr).toContain("--nope");
     });
@@ -1155,13 +1459,16 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // Resolving the whole buffer would fold a trailing line into the value,
       // so a pasted block with a stray newline would POST something the user
       // never typed.
-      const result = await run(
-        ["code", "anthropic", "--json"],
-        { ...defaultDeps(), stdinImpl: stdinFrom(`${SECRET}\ntrailing junk\n`) },
-      );
+      const result = await run(["code", "anthropic", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: stdinFrom(`${SECRET}\ntrailing junk\n`),
+      });
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
     });
 
     test("giving the code twice is refused rather than silently preferring one", async () => {
@@ -1177,12 +1484,23 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // flag rather than a value. The shell hands over whatever was typed, so
       // a credential that happens to start with `--`, or one placed after the
       // end-of-options separator, went straight into the usage error.
-      const dashed = await run(["cancel", "anthropic", "--code", "--SUPERSECRET123"]);
+      const dashed = await run([
+        "cancel",
+        "anthropic",
+        "--code",
+        "--SUPERSECRET123",
+      ]);
       expect(dashed.code).toBe(2);
       expect(dashed.output).not.toContain("SUPERSECRET123");
       expect(dashed.stderr).toContain("<redacted>");
 
-      const separated = await run(["cancel", "anthropic", "--code", "--", "SUPERSECRET123"]);
+      const separated = await run([
+        "cancel",
+        "anthropic",
+        "--code",
+        "--",
+        "SUPERSECRET123",
+      ]);
       expect(separated.code).toBe(2);
       expect(separated.output).not.toContain("SUPERSECRET123");
       expect(separated.stderr).toContain("<redacted>");
@@ -1212,13 +1530,14 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       drained.isTTY = false;
       drained.resume();
       drained.end("");
-      await new Promise(resolve => drained.once("end", resolve));
+      await new Promise((resolve) => drained.once("end", resolve));
 
       const started = Date.now();
-      const result = await run(
-        ["code", "anthropic"],
-        { ...defaultDeps(), stdinImpl: drained, stdinTimeoutMs: 30_000 },
-      );
+      const result = await run(["code", "anthropic"], {
+        ...defaultDeps(),
+        stdinImpl: drained,
+        stdinTimeoutMs: 30_000,
+      });
 
       expect(result.code).toBe(2);
       expect(result.stderr).toContain("input was empty");
@@ -1230,13 +1549,19 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // string at end-of-stream, both truncate the code silently.
       const chunked = new PassThrough() as AccountStdin;
       chunked.isTTY = false;
-      const pending = run(["code", "anthropic", "--json"], { ...defaultDeps(), stdinImpl: chunked });
+      const pending = run(["code", "anthropic", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: chunked,
+      });
       chunked.write(SECRET.slice(0, 20));
       chunked.write(`${SECRET.slice(20)}\r\n`);
       const result = await pending;
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
     });
 
     test("a bare carriage return ends the line too", async () => {
@@ -1245,23 +1570,35 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // value, and the request would carry something the user never typed.
       const cr = new PassThrough() as AccountStdin;
       cr.isTTY = false;
-      const pending = run(["code", "anthropic", "--json"], { ...defaultDeps(), stdinImpl: cr });
+      const pending = run(["code", "anthropic", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: cr,
+      });
       cr.write(`${SECRET}\rtrailing junk`);
       const result = await pending;
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
     });
 
     test("a code that arrives without a trailing newline is still read", async () => {
       const noNewline = new PassThrough() as AccountStdin;
       noNewline.isTTY = false;
-      const pending = run(["code", "anthropic", "--json"], { ...defaultDeps(), stdinImpl: noNewline });
+      const pending = run(["code", "anthropic", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: noNewline,
+      });
       noNewline.end(SECRET);
       const result = await pending;
 
       expect(result.code).toBe(0);
-      expect(requests.at(-1)?.body).toEqual({ provider: "anthropic", input: SECRET });
+      expect(requests.at(-1)?.body).toEqual({
+        provider: "anthropic",
+        input: SECRET,
+      });
     });
 
     test("a plain login still opens the browser flow instead of waiting on stdin", async () => {
@@ -1269,22 +1606,25 @@ describe("ocx account CLI (issue #180 matrix)", () => {
       // every ordinary `ocx account login <provider>` would block on a prompt.
       const silent = new PassThrough() as AccountStdin;
       silent.isTTY = false;
-      const result = await run(
-        ["login", "anthropic", "--no-wait", "--json"],
-        { ...defaultDeps(), stdinImpl: silent, stdinTimeoutMs: 5 },
-      );
+      const result = await run(["login", "anthropic", "--no-wait", "--json"], {
+        ...defaultDeps(),
+        stdinImpl: silent,
+        stdinTimeoutMs: 5,
+      });
 
       expect(result.code).toBe(0);
-      expect(requests.some(request => request.path === "/api/oauth/login/code")).toBe(false);
+      expect(
+        requests.some((request) => request.path === "/api/oauth/login/code"),
+      ).toBe(false);
     });
-
   });
 
   test("39: a login error wins over a retained OAuth credential", async () => {
     oauthLoginStatus = {
       loggedIn: true,
       done: true,
-      error: "The credential was saved, but the provider entry was not written.",
+      error:
+        "The credential was saved, but the provider entry was not written.",
     };
     const sleepSpy = spyOn(Bun, "sleep").mockImplementation(async () => {});
     try {
