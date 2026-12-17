@@ -545,7 +545,7 @@ class LiveCursorTransport implements CursorTransport {
     const servers = resolveMcpServers(input.provider);
     if (servers.length > 0) {
       this.mcpManager = new CursorMcpManager(servers, {
-        log: (message) => console.warn(message),
+        log: (message) => process.stderr.write(`${message}\n`),
       });
     }
   }
@@ -675,7 +675,7 @@ class LiveCursorTransport implements CursorTransport {
       request.conversationId,
       {
         clearPrior: request.contextUsageReset === true,
-        storeCheckpoints: request.contextUsageStoreCheckpoints !== false,
+        isStoreCheckpoints: request.contextUsageStoreCheckpoints !== false,
       },
     );
     // Build the payload once. The estimate is only worth deriving when there is no
@@ -685,7 +685,7 @@ class LiveCursorTransport implements CursorTransport {
     });
     state = createCursorProtobufEventState({
       clientToolNames: clientToolDefs.map((tool) => tool.toolName || tool.name),
-      parallelToolCalls: request.parallelToolCalls,
+      isParallelToolCallsEnabled: request.parallelToolCalls,
       toolSchemas,
       cursorToolNameMap,
       contextUsage,

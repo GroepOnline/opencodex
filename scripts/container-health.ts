@@ -1,3 +1,5 @@
+import process from "node:process";
+
 const host = process.env.OPENCODEX_HEALTH_HOST?.trim() || "127.0.0.1";
 const port = Number(process.env.OPENCODEX_HEALTH_PORT || "10100");
 const controller = new AbortController();

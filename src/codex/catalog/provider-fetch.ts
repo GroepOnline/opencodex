@@ -253,7 +253,7 @@ function configuredMaxOutputTokens(
 }
 
 function firstPositiveTokenLimit(
-  ...values: Array<number | undefined>
+  ...values: (number | undefined)[]
 ): number | undefined {
   return values.find(
     (value) =>
@@ -408,6 +408,23 @@ export function isDatedVariantId(
 ): boolean {
   if (!liveId.startsWith(`${configuredId}-`)) return false;
   return /^\d{8}$/.test(liveId.slice(configuredId.length + 1));
+}
+
+function newestDatedVariant(
+  live: readonly CatalogModel[],
+  configuredId: string,
+): CatalogModel | undefined {
+  let best: CatalogModel | undefined;
+  let bestDate = "";
+  for (const candidate of live) {
+    if (!isDatedVariantId(candidate.id, configuredId)) continue;
+    const suffix = candidate.id.slice(configuredId.length + 1);
+    if (!best || suffix > bestDate) {
+      best = candidate;
+      bestDate = suffix;
+    }
+  }
+  return best;
 }
 
 export const lastDropWarnSignature = new Map<string, string>();
@@ -763,11 +780,16 @@ export async function fetchProviderModels(
     // plan (e.g. claude-fable-5) drop out instead of failing ERROR_BAD_MODEL_NAME. Fall back to the seed.
     const cachedCursor = getFreshCached(name, ttlMs);
     if (cachedCursor)
-      return applyConfigHintsToCachedModels(name, prov, cachedCursor);
+      return applyConfigHintsToCachedModels(
+        name,
+        prov,
+        cachedCursor,
+        contextCap,
+      );
     if (isModelsFetchCoolingDown(name)) {
       const cooling = getStaleCached(name);
       return cooling
-        ? applyConfigHintsToCachedModels(name, prov, cooling)
+        ? applyConfigHintsToCachedModels(name, prov, cooling, contextCap)
         : configured;
     }
     const liveResult = await fetchCursorUsableModels({
@@ -792,7 +814,7 @@ export async function fetchProviderModels(
     );
     const staleCursor = getStaleCached(name);
     return staleCursor
-      ? applyConfigHintsToCachedModels(name, prov, staleCursor)
+      ? applyConfigHintsToCachedModels(name, prov, staleCursor, contextCap)
       : configured;
   }
   if (prov.authMode === "oauth" && !apiKey) {
@@ -958,7 +980,7 @@ export async function fetchProviderModels(
     const droppedConfiguredIds: string[] = [];
     for (const m of configured) {
       if (liveIds.has(m.id)) continue;
-      const dated = live.find((l) => isDatedVariantId(l.id, m.id));
+      const dated = newestDatedVariant(live, m.id);
       if (dated) {
         // Reapply config hints so alias-keyed overrides (modelContextWindows etc.) win.
         live.push(
@@ -1300,8 +1322,8 @@ export function augmentRoutedModelsWithRegistryOpenAiApiRows(
     const warningKey = `${trusted.provider}/${trusted.id}\n${liveSignature}\n${trustedSignature}`;
     if (openAiApiCollisionWarnings.has(warningKey)) continue;
     openAiApiCollisionWarnings.add(warningKey);
-    console.warn(
-      `[opencodex] replacing conflicting live OpenAI API metadata for ${trusted.provider}/${trusted.id} with trusted registry metadata`,
+    process.stderr.write(
+      `[opencodex] replacing conflicting live OpenAI API metadata for ${trusted.provider}/${trusted.id} with trusted registry metadata\n`,
     );
   }
 

@@ -97,9 +97,9 @@ async function edit(argv: string[], deps: RuntimeApiDeps): Promise<void> {
 function parseSelector(
   selector: string,
   forceNative: boolean,
-): { provider: string; id: string; native: boolean } {
+): { provider: string; id: string; isNative: boolean } {
   if (forceNative || !selector.includes("/"))
-    return { provider: "openai", id: selector, native: true };
+    return { provider: "openai", id: selector, isNative: true };
   const slash = selector.indexOf("/");
   const provider = selector.slice(0, slash);
   const id = selector.slice(slash + 1);
@@ -108,7 +108,7 @@ function parseSelector(
       "model selector must be provider/model or a native model id",
       USAGE,
     );
-  return { provider, id, native: false };
+  return { provider, id, isNative: false };
 }
 
 async function visibility(
@@ -131,7 +131,7 @@ async function visibility(
         scope: "models",
         provider: target.provider,
         enabled,
-        targets: [{ id: target.id, native: target.native }],
+        targets: [{ id: target.id, native: target.isNative }],
       }),
     },
     deps,

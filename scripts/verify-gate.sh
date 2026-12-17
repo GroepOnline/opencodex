@@ -142,6 +142,8 @@ run_step "domain-proof" bun scripts/domain-proof.ts
 run_step "verify-receipt" run_verify_receipt_if_present
 run_step "typecheck" bun run typecheck
 run_step "lint-src" bun run lint:src
+run_step "root-lint" bun run lint:root
+run_step "unused-imports" bun run lint:imports
 run_step "format-check" check_changed_format
 run_step "test" bun run test
 run_step "gui-test" run_gui_tests

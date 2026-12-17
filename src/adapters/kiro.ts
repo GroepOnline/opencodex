@@ -103,7 +103,7 @@ interface KiroToolUse {
   toolUseId: string;
 }
 interface KiroToolResult {
-  content: Array<{ text: string }>;
+  content: { text: string }[];
   status: string;
   toolUseId: string;
 }
@@ -973,7 +973,7 @@ async function* parseKiroAttemptEvents(
     id: string;
     name: string;
     chunks: string[];
-    completion: boolean;
+    isCompletion: boolean;
   } | null = null;
   let outputChars = "";
   let contextUsagePercentage: number | undefined;
@@ -1083,10 +1083,10 @@ async function* parseKiroAttemptEvents(
     id: string;
     name: string;
     chunks: string[];
-    completion: boolean;
+    isCompletion: boolean;
   }): AdapterEvent | undefined => {
     if (tool.name !== KIRO_COMPLETION_TOOL_NAME) {
-      tool.completion = false;
+      tool.isCompletion = false;
       return completionAnswer !== undefined || completionCalls > 0
         ? protocolTerminal(
             "Kiro returned a real tool call alongside a private final answer",
@@ -1098,7 +1098,7 @@ async function* parseKiroAttemptEvents(
         "Kiro returned the reserved private final-answer tool while explicit completion was disabled",
       );
     }
-    tool.completion = true;
+    tool.isCompletion = true;
     if (completionAnswer !== undefined || completionCalls > 0) {
       return protocolTerminal(
         "Kiro returned more than one private final-answer tool call",
@@ -1117,10 +1117,15 @@ async function* parseKiroAttemptEvents(
     id: string,
     name: string,
   ): {
-    tool?: { id: string; name: string; chunks: string[]; completion: boolean };
+    tool?: {
+      id: string;
+      name: string;
+      chunks: string[];
+      isCompletion: boolean;
+    };
     terminal?: AdapterEvent;
   } => {
-    const next = { id, name, chunks: [], completion: false };
+    const next = { id, name, chunks: [], isCompletion: false };
     const terminal = classifyTool(next);
     return terminal ? { terminal } : { tool: next };
   };
@@ -1199,11 +1204,11 @@ async function* parseKiroAttemptEvents(
         events: [],
         terminal: protocolTerminal(
           kiroTruncationErrorMessage("incomplete tool input JSON"),
-          tool.completion,
+          tool.isCompletion,
         ),
       };
     }
-    if (tool.completion) {
+    if (tool.isCompletion) {
       completionCalls++;
       if (completionCalls > 1) {
         return {
@@ -1451,7 +1456,7 @@ async function* parseKiroAttemptEvents(
     if (open) {
       const input = open.chunks.join("");
       if (!isCompleteKiroToolInput(input)) {
-        const privateTool = open.completion;
+        const privateTool = open.isCompletion;
         open = null;
         return {
           assistantText,

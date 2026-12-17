@@ -28,7 +28,10 @@ test("the first account mutation after startup preserves other accounts on disk"
         path,
         JSON.stringify({
           version: 1,
-          quotas: { first: { weeklyPercent: 10, updatedAt: Date.now() }, second },
+          quotas: {
+            first: { weeklyPercent: 10, updatedAt: Date.now() },
+            second,
+          },
         }),
       );
       mutate();

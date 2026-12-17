@@ -30,7 +30,7 @@ export interface CursorContextUsageControls {
 export interface CursorContextUsageTracker {
   controlsForConversation(
     conversationId: string,
-    options?: { clearPrior?: boolean; storeCheckpoints?: boolean },
+    options?: { clearPrior?: boolean; isStoreCheckpoints?: boolean },
   ): CursorContextUsageControls;
   get(conversationId: string): number | undefined;
   record(conversationId: string, tokens: number): void;
@@ -101,13 +101,13 @@ export function createCursorContextUsageTracker(
   return {
     controlsForConversation(conversationId, requestOptions = {}) {
       if (requestOptions.clearPrior === true) entries.delete(conversationId);
-      const storeCheckpoints = requestOptions.storeCheckpoints !== false;
-      const carryForwardTokens = storeCheckpoints
+      const isStoreCheckpoints = requestOptions.isStoreCheckpoints !== false;
+      const carryForwardTokens = isStoreCheckpoints
         ? get(conversationId)
         : undefined;
       return {
         ...(carryForwardTokens !== undefined ? { carryForwardTokens } : {}),
-        ...(storeCheckpoints
+        ...(isStoreCheckpoints
           ? { recordContextTokens: (tokens) => record(conversationId, tokens) }
           : {}),
       };
@@ -182,7 +182,7 @@ export interface CursorProtobufEventState {
 export function createCursorProtobufEventState(
   options: {
     clientToolNames?: Iterable<string>;
-    parallelToolCalls?: boolean;
+    isParallelToolCallsEnabled?: boolean;
     toolSchemas?: Map<string, unknown>;
     cursorToolNameMap?: Map<string, string>;
     contextUsage?: CursorContextUsageControls;
@@ -203,8 +203,8 @@ export function createCursorProtobufEventState(
     ...(options.clientToolNames
       ? { clientToolNames: new Set(options.clientToolNames) }
       : {}),
-    ...(options.parallelToolCalls !== undefined
-      ? { parallelToolCalls: options.parallelToolCalls }
+    ...(options.isParallelToolCallsEnabled !== undefined
+      ? { parallelToolCalls: options.isParallelToolCallsEnabled }
       : {}),
     startedClientToolCalls: 0,
     ...(options.toolSchemas ? { toolSchemas: options.toolSchemas } : {}),

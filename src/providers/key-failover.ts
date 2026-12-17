@@ -166,11 +166,11 @@ function applyFailedKeyCooldown(
 ): {
   currentEntry:
     NonNullable<OcxProviderConfig["apiKeyPool"]>[number] | undefined;
-  persistedHardCap: boolean;
+  isPersistedHardCap: boolean;
 } {
   const currentEntry = poolEntryForKey(pool, failedKey);
   if (!currentEntry)
-    return { currentEntry: undefined, persistedHardCap: false };
+    return { currentEntry: undefined, isPersistedHardCap: false };
   const cooldownMs = cooldownMsForFailure(
     status,
     retryAfterHeader,
@@ -182,12 +182,12 @@ function applyFailedKeyCooldown(
   keyCooldowns.set(cooldownKey(providerName, currentEntry.id), {
     cooldownUntil: until,
   });
-  const persistedHardCap = cooldownMs > MAX_COOLDOWN_MS;
+  const isPersistedHardCap = cooldownMs > MAX_COOLDOWN_MS;
   // Persist EVERY cooldown (not just hard-cap ones) so a proxy restart mid-rate-limit
   // respects the in-flight cooldowns instead of re-hitting an already-exhausted key.
   // The config save is already triggered by the caller's `needsSave` path.
   persistHardCapKeyCooldown(config, providerName, currentEntry.id, until);
-  return { currentEntry, persistedHardCap };
+  return { currentEntry, isPersistedHardCap };
 }
 
 function poolAllKeysCooling(
@@ -285,8 +285,8 @@ export function rotateKeyOn429(
   }
 
   if (needsSave) saveConfigRoot(config, persistConfig);
-  console.warn(
-    `[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client`,
+  process.stderr.write(
+    `[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client\n`,
   );
   return null;
 }

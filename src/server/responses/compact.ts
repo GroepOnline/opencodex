@@ -45,6 +45,7 @@ import {
   readCappedResponseJson,
   UpstreamBodyTooLargeError,
 } from "../../lib/bounded-body";
+import { redactSecretString } from "../../lib/redact";
 import {
   bindLogFromSelectCandidate,
   type RequestLogContext,
@@ -158,14 +159,24 @@ function supportsSyntheticCompactFallback(
 async function nativeCompactEndpointUnsupported(
   response: Response,
 ): Promise<boolean> {
-  if (response.status === 405) return true;
-  if (response.status !== 404) return false;
+  if (response.status !== 404 && response.status !== 405) return false;
   const text = (
     (await readBoundedErrorText(response.clone())) ?? ""
   ).toLowerCase();
-  return (
-    text.includes("/responses/compact") || text.includes("compact endpoint")
-  );
+  if (
+    text.includes("/responses/compact") ||
+    text.includes("compact endpoint")
+  ) {
+    return true;
+  }
+  if (response.status === 405) {
+    return (
+      text.includes("method not allowed") ||
+      text.includes("not allowed on this url") ||
+      text.includes("post method is not allowed")
+    );
+  }
+  return false;
 }
 
 function syntheticCompactTurnError(json: {
@@ -177,14 +188,18 @@ function syntheticCompactTurnError(json: {
   // has to be inspected. Reporting a failure beats installing "(no summary
   // available)" as replacement history and silently losing the conversation (#422).
   if (json.error) {
-    const message =
+    const rawDetail =
       typeof json.error === "string"
         ? json.error
         : (json.error as { message?: unknown })?.message;
+    const detail = typeof rawDetail === "string" ? rawDetail : "unknown error";
+    process.stderr.write(
+      `[opencodex] synthetic compaction turn failed: ${redactSecretString(detail).slice(0, 200)}\n`,
+    );
     return formatErrorResponse(
       502,
       "upstream_error",
-      typeof message === "string" ? message : "compaction turn failed",
+      "Upstream compaction request failed",
     );
   }
   if (json.status !== "completed") {
@@ -312,10 +327,14 @@ export async function handleResponsesCompact(
   try {
     route = routeModel(config, raw.model);
   } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `[opencodex] responses/compact model routing failed: ${redactSecretString(detail).slice(0, 200)}\n`,
+    );
     return formatErrorResponse(
       404,
       "invalid_request_error",
-      err instanceof Error ? err.message : String(err),
+      "Requested model is not available",
     );
   }
   const selectedModelId = route.modelId;

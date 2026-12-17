@@ -129,4 +129,35 @@ describe("parseSidecarSSE trailing Sources block", () => {
     expect(out.text).not.toContain("Sources");
     expect(out.text).not.toContain("x.test");
   });
+
+  test("strips ANSI escape sequences and control characters from malformed SSE diagnostics written to stderr", async () => {
+    const stderrChunks: string[] = [];
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderrChunks.push(
+        typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+      );
+      return true;
+    }) as typeof process.stderr.write;
+
+    try {
+      const malformedPayload =
+        "\x1b[31mRED\x1b[0m \x1b]0;pwned-title\x07 \x1b]52;c;ZGF0YQ==\x1b\\bad\x00json\x07";
+      const res = new Response(`data: ${malformedPayload}\n\n`, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+      const out = await parseSidecarSSE(res);
+      expect(out.text).toBe("");
+      const logged = stderrChunks.join("");
+      expect(logged).toContain("[web-search-parse] malformed SSE JSON");
+      expect(logged).toContain("RED");
+      expect(logged).not.toContain("\x1b");
+      expect(logged).not.toContain("\x07");
+      expect(logged).not.toContain("\x00");
+      expect(logged).not.toContain("pwned-title");
+      expect(logged).not.toContain("ZGF0YQ==");
+    } finally {
+      process.stderr.write = origWrite;
+    }
+  });
 });

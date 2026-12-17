@@ -54,7 +54,7 @@ test("metadata failure removes a config this call created instead of restoring a
     originalRename(source, destination);
   });
   try {
-    expect(write().written).toBe(false);
+    expect(write().isWritten).toBe(false);
   } finally { failure.mockRestore(); }
   expect(existsSync(join(library(), "existing-id.json"))).toBe(false);
   expect(readFileSync(join(library(), "existing-id.json.bak"), "utf8")).toBe("stale\n");
@@ -66,7 +66,7 @@ test("an opencodex entry with an unsafe id is refused before any write", () => {
     const meta = JSON.stringify({ entries: [{ id, name: "opencodex" }], appliedId: id });
     writeFileSync(join(library(), "_meta.json"), meta);
     const result = write();
-    expect(result.written).toBe(false);
+    expect(result.isWritten).toBe(false);
     expect(result.reason).toContain("unsafe id");
     expect(readFileSync(join(library(), "_meta.json"), "utf8")).toBe(meta);
     expect(existsSync(join(dir, "escape.json"))).toBe(false);
@@ -79,7 +79,7 @@ test("duplicate opencodex metadata entries are refused without a write", () => {
   ], appliedId: "first" });
   writeFileSync(join(library(), "_meta.json"), meta);
   const result = write();
-  expect(result.written).toBe(false);
+  expect(result.isWritten).toBe(false);
   expect(result.reason).toContain("duplicate");
   expect(readFileSync(join(library(), "_meta.json"), "utf8")).toBe(meta);
   expect(existsSync(join(library(), "first.json"))).toBe(false);
@@ -87,8 +87,8 @@ test("duplicate opencodex metadata entries are refused without a write", () => {
 });
 
 test("an invalid gateway port is refused", () => {
-  for (const port of [0, -1, 65536, 1.5, Number.NaN]) expect(write(port).written).toBe(false);
-  expect(write(10100).written).toBe(true);
+  for (const port of [0, -1, 65536, 1.5, Number.NaN]) expect(write(port).isWritten).toBe(false);
+  expect(write(10100).isWritten).toBe(true);
 });
 
 test("library ids can never alias _meta or escape the library", () => {
