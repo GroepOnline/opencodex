@@ -75,12 +75,14 @@ function userMsg(blocks: unknown[]): Record<string, unknown> {
   return { role: "user", content: blocks };
 }
 
-function contentOf(messages: unknown[]): {
+function contentOf(
+  messages: unknown[],
+): Array<{
   type: string;
   text?: string;
   source?: { type?: string; media_type?: string; data?: string };
-}[] {
-  return (messages[0] as { content: { type: string }[] }).content as never;
+}> {
+  return (messages[0] as { content: Array<{ type: string }> }).content as never;
 }
 
 /**
@@ -447,7 +449,7 @@ describe("bounded parallel first pass (WP170)", () => {
     // though three other continuations are queued to resume.
     const events: string[] = [];
     let fatalThrown = false;
-    const parked: (() => void)[] = [];
+    const parked: Array<() => void> = [];
     const encode: EncodeFn = async (input, spec) => {
       if (fatalThrown) events.push("encode-after-fatal");
       events.push("encode");
@@ -487,7 +489,7 @@ describe("bounded parallel first pass (WP170)", () => {
 
   test("output order is deterministic regardless of completion order", async () => {
     // Later images complete FIRST (reverse-release), yet entries stay index-addressed.
-    const parked: { key: string; resolve: () => void }[] = [];
+    const parked: Array<{ key: string; resolve: () => void }> = [];
     const encode: EncodeFn = async (input, spec) => {
       const key = Bun.hash(input).toString(36);
       await new Promise<void>((resolve) => {
@@ -542,7 +544,7 @@ describe("bounded parallel first pass (WP170)", () => {
     // Same reverse-release scramble, but with a budget small enough that the
     // terminal-overflow path must drop the OLDEST target (index 0). A mutant storing
     // entries[] in completion order would drop the first-COMPLETED target (index 3).
-    const parked: (() => void)[] = [];
+    const parked: Array<() => void> = [];
     let firstPassCalls = 0;
     const encode: EncodeFn = async (input, spec) => {
       // Only the first-pass calls park (to scramble completion order); the sequential

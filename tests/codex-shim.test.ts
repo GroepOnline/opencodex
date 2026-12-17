@@ -69,7 +69,7 @@ function withInstalledShim(
     expect(installCodexShim().installed).toBe(true);
     const statePath = join(home, "codex-shim.json");
     const state = JSON.parse(readFileSync(statePath, "utf8")) as {
-      wrappers: { wrapperPath: string; backupPath: string }[];
+      wrappers: Array<{ wrapperPath: string; backupPath: string }>;
     };
     run({
       binDir,
@@ -829,11 +829,11 @@ describe("Codex autostart shim", () => {
         chmodSync(sibling, 0o755);
         writeFileSync(siblingBackup, "prior sibling launcher\n", "utf8");
         const state = JSON.parse(readFileSync(statePath, "utf8")) as {
-          wrappers: {
+          wrappers: Array<{
             wrapperPath: string;
             originalPath: string;
             backupPath: string;
-          }[];
+          }>;
         };
         state.wrappers.push({
           wrapperPath: sibling,
@@ -1013,7 +1013,7 @@ describe("Codex autostart shim", () => {
       );
       writeFileSync(updatedLauncher, "updated launcher\n", "utf8");
       const state = JSON.parse(readFileSync(statePath, "utf8")) as {
-        wrappers: { originalPath: string }[];
+        wrappers: Array<{ originalPath: string }>;
       };
       state.wrappers[0].originalPath = updatedLauncher;
       writeFileSync(statePath, JSON.stringify(state), "utf8");

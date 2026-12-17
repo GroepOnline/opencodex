@@ -146,7 +146,7 @@ async function providerDto(
       },
     },
   );
-  const providers = (await response!.json()) as Record<string, unknown>[];
+  const providers = (await response!.json()) as Array<Record<string, unknown>>;
   return providers[0] ?? {};
 }
 
@@ -179,11 +179,11 @@ test("Models page combines final visibility, atomic actions, discovery status, a
   ];
   let selected = ["gemini-pro", "gemini-flash"];
   const disabled = new Set(["gpt-oss"]);
-  const visibilityBodies: {
+  const visibilityBodies: Array<{
     scope: string;
-    targets: { id: string }[];
+    targets: Array<{ id: string }>;
     enabled: boolean;
-  }[] = [];
+  }> = [];
   let failNext = false;
   let modelFetches = 0;
   let resolveModels!: (response: Response) => void;
@@ -428,7 +428,7 @@ test("failed HTTP discovery renders an amber status badge and reason", () => {
 });
 
 test("failed discovery renders each server-owned reason without provider detail", () => {
-  const cases: [ProviderDiscoverySummary, string][] = [
+  const cases: Array<[ProviderDiscoverySummary, string]> = [
     [
       { status: "failed", reason: "blocked" },
       "blocked by the destination policy",
@@ -604,10 +604,9 @@ test("Cursor discovery failure exposes provider status and badge", async () => {
 
 test("successful discovery clears every prior failure reason", async () => {
   const provider = "activation-reset";
-  const failures: Extract<
-    ProviderModelDiscoveryStatus,
-    { status: "failed" }
-  >[] = [
+  const failures: Array<
+    Extract<ProviderModelDiscoveryStatus, { status: "failed" }>
+  > = [
     { status: "failed", reason: "blocked" },
     { status: "failed", reason: "http", httpStatus: 401 },
     { status: "failed", reason: "invalid_response" },

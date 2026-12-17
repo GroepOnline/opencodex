@@ -52,33 +52,23 @@ function makeThreeAccountConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
   return makeConfig({
     activeCodexAccountId: "a",
     autoSwitchThreshold: 80,
-    codexAccounts: ids.map((id) => ({
-      id,
-      email: `${id}@example.test`,
-      isMain: false,
-    })),
+    codexAccounts: ids.map(id => ({ id, email: `${id}@example.test`, isMain: false })),
     ...overrides,
   });
 }
 
 const THREE_ACCOUNT_IDS = ["a", "b", "c"] as const;
 
-function countPicks(
-  picks: (string | null)[],
-  ids: readonly string[],
-): Record<string, number> {
-  const counts = Object.fromEntries(ids.map((id) => [id, 0]));
+function countPicks(picks: Array<string | null>, ids: readonly string[]): Record<string, number> {
+  const counts = Object.fromEntries(ids.map(id => [id, 0]));
   for (const pick of picks) {
     if (pick && pick in counts) counts[pick]! += 1;
   }
   return counts;
 }
 
-function shareSpreadPercent(
-  counts: Record<string, number>,
-  total: number,
-): number {
-  const shares = Object.values(counts).map((n) => (n / total) * 100);
+function shareSpreadPercent(counts: Record<string, number>, total: number): number {
+  const shares = Object.values(counts).map(n => (n / total) * 100);
   return Math.max(...shares) - Math.min(...shares);
 }
 
@@ -153,9 +143,7 @@ describe("accountPoolStrategy new-session routing", () => {
   });
 
   test("round-robin strategy rotates unbound new sessions", () => {
-    const config = makeThreeAccountConfig({
-      accountPoolStrategy: "round-robin",
-    });
+    const config = makeThreeAccountConfig({ accountPoolStrategy: "round-robin" });
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
@@ -187,19 +175,13 @@ describe("accountPoolStrategy new-session routing", () => {
 
     // Spark skips A in its own ring. The next shared request still takes B,
     // as if the Spark selection had never advanced the shared ring.
-    expect(resolveCodexAccountForThread(null, config, now + 2, "spark")).toBe(
-      "b",
-    );
+    expect(resolveCodexAccountForThread(null, config, now + 2, "spark")).toBe("b");
     expect(getEffectiveActiveCodexAccountId(config)).toBe("a");
-    expect(resolveCodexAccountForThread(null, config, now + 3, "shared")).toBe(
-      "b",
-    );
+    expect(resolveCodexAccountForThread(null, config, now + 3, "shared")).toBe("b");
   });
 
   test("affinity still wins over round-robin", () => {
-    const config = makeThreeAccountConfig({
-      accountPoolStrategy: "round-robin",
-    });
+    const config = makeThreeAccountConfig({ accountPoolStrategy: "round-robin" });
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
@@ -220,22 +202,24 @@ describe("accountPoolStrategy new-session routing", () => {
     expect(resolveCodexAccountForThread("new-thread", config)).toBe("a");
   });
 
-  test("round-robin histogram: 99 unbound picks at stickyLimit 1 split 33/33/33", () => {
-    const config = makeThreeAccountConfig({
-      accountPoolStrategy: "round-robin",
-      accountPoolStickyLimit: 1,
-    });
-    updateAccountQuota("a", 10);
-    updateAccountQuota("b", 10);
-    updateAccountQuota("c", 10);
+  test(
+    "round-robin histogram: 99 unbound picks at stickyLimit 1 split 33/33/33",
+    () => {
+      const config = makeThreeAccountConfig({
+        accountPoolStrategy: "round-robin",
+        accountPoolStickyLimit: 1,
+      });
+      updateAccountQuota("a", 10);
+      updateAccountQuota("b", 10);
+      updateAccountQuota("c", 10);
 
-    const picks = Array.from({ length: 99 }, () =>
-      resolveCodexAccountForThread(null, config),
-    );
-    const counts = countPicks(picks, THREE_ACCOUNT_IDS);
-    expect(counts).toEqual({ a: 33, b: 33, c: 33 });
-    expect(shareSpreadPercent(counts, 99)).toBe(0);
-  }, 20_000);
+      const picks = Array.from({ length: 99 }, () => resolveCodexAccountForThread(null, config));
+      const counts = countPicks(picks, THREE_ACCOUNT_IDS);
+      expect(counts).toEqual({ a: 33, b: 33, c: 33 });
+      expect(shareSpreadPercent(counts, 99)).toBe(0);
+    },
+    20_000,
+  );
 
   test("quota baseline histogram: 100 unbound picks stay on active account", () => {
     const config = makeThreeAccountConfig();
@@ -243,18 +227,14 @@ describe("accountPoolStrategy new-session routing", () => {
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
 
-    const picks = Array.from({ length: 100 }, () =>
-      resolveCodexAccountForThread(null, config),
-    );
+    const picks = Array.from({ length: 100 }, () => resolveCodexAccountForThread(null, config));
     const counts = countPicks(picks, THREE_ACCOUNT_IDS);
     expect(counts).toEqual({ a: 100, b: 0, c: 0 });
     expect(shareSpreadPercent(counts, 100)).toBe(100);
   });
 
   test("round-robin affinity zero-flip on bound thread reuse", () => {
-    const config = makeThreeAccountConfig({
-      accountPoolStrategy: "round-robin",
-    });
+    const config = makeThreeAccountConfig({ accountPoolStrategy: "round-robin" });
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
@@ -283,10 +263,8 @@ describe("accountPoolStrategy new-session routing", () => {
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
 
-    const picks = Array.from({ length: 10 }, () =>
-      resolveCodexAccountForThread(null, config),
-    );
-    expect(picks.every((pick) => pick === "a")).toBe(true);
+    const picks = Array.from({ length: 10 }, () => resolveCodexAccountForThread(null, config));
+    expect(picks.every(pick => pick === "a")).toBe(true);
   });
 
   test("fill-first advances when active crosses threshold", () => {
@@ -318,9 +296,7 @@ describe("accountPoolStrategy new-session routing", () => {
   });
 
   test("RR preview(null) matches next resolve(null) without advancing until resolve", () => {
-    const config = makeThreeAccountConfig({
-      accountPoolStrategy: "round-robin",
-    });
+    const config = makeThreeAccountConfig({ accountPoolStrategy: "round-robin" });
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
@@ -346,10 +322,8 @@ describe("accountPoolStrategy new-session routing", () => {
     updateAccountQuota("b", 10);
     updateAccountQuota("c", 10);
 
-    const picks = Array.from({ length: 5 }, () =>
-      resolveCodexAccountForThread(null, config),
-    );
-    expect(picks.every((pick) => pick === "a")).toBe(true);
+    const picks = Array.from({ length: 5 }, () => resolveCodexAccountForThread(null, config));
+    expect(picks.every(pick => pick === "a")).toBe(true);
   });
 
   test("manual selection seeds RR so the next unbound session uses that account", () => {
@@ -388,12 +362,8 @@ describe("accountPoolStrategy new-session routing", () => {
       if (id !== pinned) updateAccountQuota(id, 5);
     }
 
-    expect(resolveCodexAccountForThread("rr-affinity-pin", config)).toBe(
-      pinned,
-    );
-    expect(previewCodexAccountForRequest("rr-affinity-pin", config)).toBe(
-      pinned,
-    );
+    expect(resolveCodexAccountForThread("rr-affinity-pin", config)).toBe(pinned);
+    expect(previewCodexAccountForRequest("rr-affinity-pin", config)).toBe(pinned);
   });
 
   test("bound thread under fill-first does not re-eval on quota threshold", () => {
@@ -503,12 +473,11 @@ describe("accountPoolStrategy new-session routing", () => {
   });
 
   test("429 retry reuse promoteAccountId avoids a second RR ring advance", () => {
-    const makeRr = () =>
-      makeThreeAccountConfig({
-        accountPoolStrategy: "round-robin",
-        accountPoolStickyLimit: 1,
-        activeCodexAccountId: "a",
-      });
+    const makeRr = () => makeThreeAccountConfig({
+      accountPoolStrategy: "round-robin",
+      accountPoolStickyLimit: 1,
+      activeCodexAccountId: "a",
+    });
     for (const id of ["a", "b", "c"]) {
       updateAccountQuota(id, 10);
     }
@@ -518,9 +487,7 @@ describe("accountPoolStrategy new-session routing", () => {
     const retry = pickAlternateCodexAccount(withReuse, "a");
     expect(retry).toBeTruthy();
     expect(retry).not.toBe("a");
-    recordCodexUpstreamOutcome(withReuse, "a", 429, {
-      promoteAccountId: retry!,
-    });
+    recordCodexUpstreamOutcome(withReuse, "a", 429, { promoteAccountId: retry! });
     expect(getEffectiveActiveCodexAccountId(withReuse)).toBe(retry);
     expect(withReuse.activeCodexAccountId).toBe("a");
 

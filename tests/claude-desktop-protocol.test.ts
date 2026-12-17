@@ -61,7 +61,7 @@ function decodeExec(text: string): string[] {
 
 let root: string;
 let options: DesktopProtocolOptions;
-let commands: [string, string[]][];
+let commands: Array<[string, string[]]>;
 let desktopPath: string;
 let statePath: string;
 
@@ -902,7 +902,7 @@ describeUnless(
           protocolOptions: options,
         });
         const report = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as {
-          checks: { name: string; status: string; detail: string }[];
+          checks: Array<{ name: string; status: string; detail: string }>;
         };
         const link = report.checks.find((check) => check.name === "sync link");
         expect(link?.status).toBe("warn");

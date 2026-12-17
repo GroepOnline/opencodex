@@ -21,12 +21,10 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
   return new Response(stream).text();
 }
 
-const aliases = imageGenToolCallAliases(
-  new Map([
-    ["image_gen__imagegen", { namespace: "image_gen", name: "imagegen" }],
-    ["mcp__files__read", { namespace: "mcp__files", name: "read" }],
-  ]),
-);
+const aliases = imageGenToolCallAliases(new Map([
+  ["image_gen__imagegen", { namespace: "image_gen", name: "imagegen" }],
+  ["mcp__files__read", { namespace: "mcp__files", name: "read" }],
+]));
 
 describe("Responses image-gen call restoration", () => {
   test("keeps only image-gen aliases and accepts the legacy dotted name", () => {
@@ -113,20 +111,14 @@ describe("Responses image-gen call restoration", () => {
     })}\n\n`;
     const completed = `event: response.completed\ndata: ${JSON.stringify({
       type: "response.completed",
-      response: {
-        id: "resp_1",
-        status: "completed",
-        output: [{ ...item, status: "completed" }],
-      },
+      response: { id: "resp_1", status: "completed", output: [{ ...item, status: "completed" }] },
     })}\n\ndata: [DONE]\n\n`;
     const upstream = added + done + completed;
     const splitAt = Math.floor(upstream.length / 2);
-    const restored = await readAll(
-      relaySseWithImageGenCallRestore(
-        streamFromChunks([upstream.slice(0, splitAt), upstream.slice(splitAt)]),
-        aliases,
-      ),
-    );
+    const restored = await readAll(relaySseWithImageGenCallRestore(
+      streamFromChunks([upstream.slice(0, splitAt), upstream.slice(splitAt)]),
+      aliases,
+    ));
 
     expect(restored).not.toContain("image_gen__imagegen");
     expect(restored.match(/\"namespace\":\"image_gen\"/g)).toHaveLength(3);
@@ -141,9 +133,7 @@ describe("Responses image-gen call restoration", () => {
       call_id: "call_legacy",
       arguments: "{}",
     });
-    expect(
-      JSON.parse(restoreImageGenCallsInJson(legacy, aliases)),
-    ).toMatchObject({
+    expect(JSON.parse(restoreImageGenCallsInJson(legacy, aliases))).toMatchObject({
       namespace: "image_gen",
       name: "imagegen",
       call_id: "call_legacy",
@@ -158,15 +148,13 @@ describe("Responses image-gen call restoration", () => {
       outboundBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return Response.json({
         status: "completed",
-        output: [
-          {
-            type: "function_call",
-            id: "fc_1",
-            call_id: "call_1",
-            name: "image_gen__imagegen",
-            arguments: "{}",
-          },
-        ],
+        output: [{
+          type: "function_call",
+          id: "fc_1",
+          call_id: "call_1",
+          name: "image_gen__imagegen",
+          arguments: "{}",
+        }],
       });
     }) as typeof fetch;
 
@@ -184,36 +172,24 @@ describe("Responses image-gen call restoration", () => {
     } as OcxConfig;
 
     try {
-      const response = await handleResponses(
-        new Request("http://localhost/v1/responses", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            model: "fixture/gpt-5.6-sol",
-            stream: false,
-            input: [
-              {
-                role: "user",
-                content: [{ type: "input_text", text: "generate an image" }],
-              },
-            ],
-            tools: [
-              {
-                type: "namespace",
-                name: "image_gen",
-                tools: [{ type: "function", name: "imagegen", parameters: {} }],
-              },
-            ],
-          }),
+      const response = await handleResponses(new Request("http://localhost/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "fixture/gpt-5.6-sol",
+          stream: false,
+          input: [{ role: "user", content: [{ type: "input_text", text: "generate an image" }] }],
+          tools: [{
+            type: "namespace",
+            name: "image_gen",
+            tools: [{ type: "function", name: "imagegen", parameters: {} }],
+          }],
         }),
-        config,
-        { model: "", provider: "" },
-      );
-      const clientBody = (await response.json()) as {
-        output: { namespace?: string; name?: string; call_id?: string }[];
+      }), config, { model: "", provider: "" });
+      const clientBody = await response.json() as {
+        output: Array<{ namespace?: string; name?: string; call_id?: string }>;
       };
-      const outboundTools = outboundBody?.tools as
-        { name?: string }[] | undefined;
+      const outboundTools = outboundBody?.tools as Array<{ name?: string }> | undefined;
 
       expect(outboundTools?.[0]?.name).toBe("image_gen__imagegen");
       expect(clientBody.output[0]).toMatchObject({
@@ -233,15 +209,13 @@ describe("Responses image-gen call restoration", () => {
       outboundBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return Response.json({
         status: "completed",
-        output: [
-          {
-            type: "function_call",
-            id: "fc_legacy",
-            call_id: "call_legacy",
-            name: "image_gen__imagegen",
-            arguments: "{}",
-          },
-        ],
+        output: [{
+          type: "function_call",
+          id: "fc_legacy",
+          call_id: "call_legacy",
+          name: "image_gen__imagegen",
+          arguments: "{}",
+        }],
       });
     }) as typeof fetch;
     const config = {
@@ -258,32 +232,20 @@ describe("Responses image-gen call restoration", () => {
     } as OcxConfig;
 
     try {
-      const response = await handleResponses(
-        new Request("http://localhost/v1/responses", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            model: "fixture/gpt-5.6-sol",
-            stream: false,
-            input: [
-              {
-                role: "user",
-                content: [{ type: "input_text", text: "generate an image" }],
-              },
-            ],
-            tools: [
-              { type: "function", name: "image_gen.imagegen", parameters: {} },
-            ],
-          }),
+      const response = await handleResponses(new Request("http://localhost/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "fixture/gpt-5.6-sol",
+          stream: false,
+          input: [{ role: "user", content: [{ type: "input_text", text: "generate an image" }] }],
+          tools: [{ type: "function", name: "image_gen.imagegen", parameters: {} }],
         }),
-        config,
-        { model: "", provider: "" },
-      );
-      const clientBody = (await response.json()) as {
-        output: { namespace?: string; name?: string; call_id?: string }[];
+      }), config, { model: "", provider: "" });
+      const clientBody = await response.json() as {
+        output: Array<{ namespace?: string; name?: string; call_id?: string }>;
       };
-      const outboundTools = outboundBody?.tools as
-        { name?: string }[] | undefined;
+      const outboundTools = outboundBody?.tools as Array<{ name?: string }> | undefined;
 
       expect(outboundTools?.[0]?.name).toBe("image_gen__imagegen");
       expect(clientBody.output[0]).toMatchObject({
@@ -326,9 +288,7 @@ describe("Responses image-gen call restoration", () => {
     ].join("");
     globalThis.fetch = (async (_input, init) => {
       outboundBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return new Response(upstream, {
-        headers: { "content-type": "text/event-stream" },
-      });
+      return new Response(upstream, { headers: { "content-type": "text/event-stream" } });
     }) as typeof fetch;
     const config = {
       port: 0,
@@ -344,34 +304,22 @@ describe("Responses image-gen call restoration", () => {
     } as OcxConfig;
 
     try {
-      const response = await handleResponses(
-        new Request("http://localhost/v1/responses", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            model: "fixture/gpt-5.6-sol",
-            stream: true,
-            input: [
-              {
-                role: "user",
-                content: [{ type: "input_text", text: "generate an image" }],
-              },
-            ],
-            tools: [
-              {
-                type: "namespace",
-                name: "image_gen",
-                tools: [{ type: "function", name: "imagegen", parameters: {} }],
-              },
-            ],
-          }),
+      const response = await handleResponses(new Request("http://localhost/v1/responses", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "fixture/gpt-5.6-sol",
+          stream: true,
+          input: [{ role: "user", content: [{ type: "input_text", text: "generate an image" }] }],
+          tools: [{
+            type: "namespace",
+            name: "image_gen",
+            tools: [{ type: "function", name: "imagegen", parameters: {} }],
+          }],
         }),
-        config,
-        { model: "", provider: "" },
-      );
+      }), config, { model: "", provider: "" });
       const clientBody = await response.text();
-      const outboundTools = outboundBody?.tools as
-        { name?: string }[] | undefined;
+      const outboundTools = outboundBody?.tools as Array<{ name?: string }> | undefined;
 
       expect(outboundTools?.[0]?.name).toBe("image_gen__imagegen");
       expect(clientBody).not.toContain("image_gen__imagegen");

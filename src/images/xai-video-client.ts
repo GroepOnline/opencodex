@@ -48,17 +48,12 @@ async function readBoundedText(resp: Response): Promise<string> {
       const { value, done } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
-      if (totalBytes > MAX_RESPONSE_BYTES)
-        throw new Error("xAI video API response exceeds size cap");
+      if (totalBytes > MAX_RESPONSE_BYTES) throw new Error("xAI video API response exceeds size cap");
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
   } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      /* ignore */
-    }
+    try { await reader.cancel(); } catch { /* ignore */ }
     reader.releaseLock();
   }
   return text;
@@ -86,7 +81,7 @@ export async function submitVideoJob(
   const resp = await fetch(`${auth.baseUrl}/videos/generations`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${auth.token}`,
+      "Authorization": `Bearer ${auth.token}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -94,14 +89,8 @@ export async function submitVideoJob(
   });
 
   if (!resp.ok) {
-    try {
-      await resp.body?.cancel();
-    } catch {
-      /* ignore */
-    }
-    const err = new Error("xAI videos API returned " + resp.status) as Error & {
-      status: number;
-    };
+    try { await resp.body?.cancel(); } catch { /* ignore */ }
+    const err = new Error("xAI videos API returned " + resp.status) as Error & { status: number };
     err.status = resp.status;
     throw err;
   }
@@ -127,26 +116,17 @@ export async function pollVideoJob(
   const timeout = AbortSignal.timeout(POLL_TIMEOUT_MS);
   const linkedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
-  const resp = await fetch(
-    `${auth.baseUrl}/videos/${encodeURIComponent(requestId)}`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${auth.token}`,
-      },
-      signal: linkedSignal,
+  const resp = await fetch(`${auth.baseUrl}/videos/${encodeURIComponent(requestId)}`, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${auth.token}`,
     },
-  );
+    signal: linkedSignal,
+  });
 
   if (!resp.ok) {
-    try {
-      await resp.body?.cancel();
-    } catch {
-      /* ignore */
-    }
-    const err = new Error(
-      "xAI videos poll API returned " + resp.status,
-    ) as Error & { status: number };
+    try { await resp.body?.cancel(); } catch { /* ignore */ }
+    const err = new Error("xAI videos poll API returned " + resp.status) as Error & { status: number };
     err.status = resp.status;
     throw err;
   }
@@ -156,18 +136,14 @@ export async function pollVideoJob(
     status?: string;
     state?: string;
     video?: { url?: string };
-    videos?: { url?: string }[];
+    videos?: Array<{ url?: string }>;
     progress?: number;
   };
 
   // Normalize status — xAI uses "done"/"processing"/"failed"/"expired" but be lenient.
   const rawStatus = (json.status ?? json.state ?? "").toLowerCase();
   let status: XaiVideoPollResult["status"];
-  if (
-    rawStatus === "done" ||
-    rawStatus === "completed" ||
-    rawStatus === "succeeded"
-  ) {
+  if (rawStatus === "done" || rawStatus === "completed" || rawStatus === "succeeded") {
     status = "done";
   } else if (rawStatus === "failed" || rawStatus === "error") {
     status = "failed";

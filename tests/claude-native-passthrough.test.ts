@@ -175,7 +175,7 @@ test("unmapped claude model + sk-ant credential passes through verbatim", async 
     ).then((response) => response.json())) as {
       surface: string;
       summary: { requests: number; totalTokens: number };
-      models: { provider: string; model: string }[];
+      models: Array<{ provider: string; model: string }>;
     };
     expect(claudeUsage.surface).toBe("claude");
     expect(claudeUsage.summary).toMatchObject({
@@ -227,10 +227,10 @@ test("native passthrough persists conversationId from metadata.user_id", async (
 
     const logs = (await (
       await fetch(new URL("/api/logs?tail=1", server.url))
-    ).json()) as {
+    ).json()) as Array<{
       provider?: string;
       conversationId?: string;
-    }[];
+    }>;
     expect(logs).toHaveLength(1);
     expect(logs[0]?.provider).toBe("anthropic-native");
     expect(logs[0]?.conversationId).toBe(
@@ -467,7 +467,7 @@ type WireBlock = {
 };
 
 function capturedBlocks(captured: Captured[]): WireBlock[] {
-  const msgs = (captured[0].body as { messages: { content: unknown }[] })
+  const msgs = (captured[0].body as { messages: Array<{ content: unknown }> })
     .messages;
   const content = msgs[0].content;
   return (Array.isArray(content) ? content : []) as WireBlock[];

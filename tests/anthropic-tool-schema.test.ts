@@ -1,57 +1,32 @@
 import { describe, expect, test } from "bun:test";
 import { createAnthropicAdapter } from "../src/adapters/anthropic";
-import type {
-  OcxParsedRequest,
-  OcxProviderConfig,
-  OcxTool,
-} from "../src/types";
+import type { OcxParsedRequest, OcxProviderConfig, OcxTool } from "../src/types";
 
-const provider = {
-  adapter: "anthropic",
-  baseUrl: "https://api.anthropic.com",
-  apiKey: "sk-x",
-  authMode: "apiKey",
-} as unknown as OcxProviderConfig;
+const provider = { adapter: "anthropic", baseUrl: "https://api.anthropic.com", apiKey: "sk-x", authMode: "apiKey" } as unknown as OcxProviderConfig;
 
-async function toolsOf(
-  tools: OcxTool[],
-): Promise<{ name: string; input_schema: Record<string, unknown> }[]> {
+async function toolsOf(tools: OcxTool[]): Promise<Array<{ name: string; input_schema: Record<string, unknown> }>> {
   const parsed: OcxParsedRequest = {
     modelId: "anthropic/claude-sonnet-4.5",
     stream: false,
     options: {},
-    context: {
-      messages: [{ role: "user", content: "hi", timestamp: 0 }],
-      tools,
-    },
+    context: { messages: [{ role: "user", content: "hi", timestamp: 0 }], tools },
   };
   const { body } = await createAnthropicAdapter(provider).buildRequest(parsed);
-  const parsedBody = JSON.parse(
-    typeof body === "string" ? body : JSON.stringify(body),
-  ) as {
-    tools: { name: string; input_schema: Record<string, unknown> }[];
+  const parsedBody = JSON.parse(typeof body === "string" ? body : JSON.stringify(body)) as {
+    tools: Array<{ name: string; input_schema: Record<string, unknown> }>;
   };
   return parsedBody.tools;
 }
 
-async function toolSchema(
-  parameters: unknown,
-): Promise<Record<string, unknown>> {
-  const [tool] = await toolsOf([
-    { name: "sample_tool", description: "Sample", parameters } as OcxTool,
-  ]);
+async function toolSchema(parameters: unknown): Promise<Record<string, unknown>> {
+  const [tool] = await toolsOf([{ name: "sample_tool", description: "Sample", parameters } as OcxTool]);
   return tool.input_schema;
 }
 
 describe("anthropic tool input_schema normalization", () => {
   test("parameterless and type-less tools become valid object schemas", async () => {
     expect(await toolSchema({})).toEqual({ type: "object", properties: {} });
-    expect(
-      await toolSchema({
-        properties: { query: { type: "string" } },
-        required: ["query"],
-      }),
-    ).toEqual({
+    expect(await toolSchema({ properties: { query: { type: "string" } }, required: ["query"] })).toEqual({
       type: "object",
       properties: { query: { type: "string" } },
       required: ["query"],
@@ -59,34 +34,19 @@ describe("anthropic tool input_schema normalization", () => {
   });
 
   test("an already-valid object schema passes through untouched", async () => {
-    const schema = {
-      type: "object",
-      properties: { path: { type: "string" } },
-      required: ["path"],
-    };
+    const schema = { type: "object", properties: { path: { type: "string" } }, required: ["path"] };
     expect(await toolSchema({ ...schema })).toEqual(schema);
   });
 
   test("object schema with type but no properties gains an empty properties map", async () => {
-    expect(await toolSchema({ type: "object" })).toEqual({
-      type: "object",
-      properties: {},
-    });
+    expect(await toolSchema({ type: "object" })).toEqual({ type: "object", properties: {} });
   });
 
   test("root oneOf and anyOf are flattened without promoting branch required fields", async () => {
     const anyOf = await toolSchema({
       anyOf: [
-        {
-          type: "object",
-          properties: { a: { type: "string" } },
-          required: ["a"],
-        },
-        {
-          type: "object",
-          properties: { b: { type: "number" } },
-          required: ["b"],
-        },
+        { type: "object", properties: { a: { type: "string" } }, required: ["a"] },
+        { type: "object", properties: { b: { type: "number" } }, required: ["b"] },
       ],
     });
     expect(anyOf.anyOf).toBeUndefined();
@@ -97,39 +57,27 @@ describe("anthropic tool input_schema normalization", () => {
       properties: { a: { type: "string" }, b: { type: "number" } },
     });
 
-    expect(
-      await toolSchema({
-        oneOf: [
-          {
-            type: "object",
-            properties: { path: { type: "string" } },
-            required: ["path"],
-          },
-        ],
-      }),
-    ).toEqual({
+    expect(await toolSchema({
+      oneOf: [
+        { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      ],
+    })).toEqual({
       type: "object",
       properties: { path: { type: "string" } },
     });
   });
 
   test("root allOf merges required fields and preserves sibling schema metadata", async () => {
-    expect(
-      await toolSchema({
-        title: "Search options",
-        additionalProperties: false,
-        properties: { existing: { type: "string" } },
-        required: ["existing"],
-        allOf: [
-          {
-            type: "object",
-            properties: { limit: { type: "number" } },
-            required: ["limit"],
-          },
-          { type: "object", properties: { sort: { type: "string" } } },
-        ],
-      }),
-    ).toEqual({
+    expect(await toolSchema({
+      title: "Search options",
+      additionalProperties: false,
+      properties: { existing: { type: "string" } },
+      required: ["existing"],
+      allOf: [
+        { type: "object", properties: { limit: { type: "number" } }, required: ["limit"] },
+        { type: "object", properties: { sort: { type: "string" } } },
+      ],
+    })).toEqual({
       title: "Search options",
       additionalProperties: false,
       type: "object",
@@ -143,15 +91,13 @@ describe("anthropic tool input_schema normalization", () => {
   });
 
   test("nested composition under properties is preserved", async () => {
-    expect(
-      await toolSchema({
-        properties: {
-          value: {
-            anyOf: [{ type: "string" }, { type: "number" }],
-          },
+    expect(await toolSchema({
+      properties: {
+        value: {
+          anyOf: [{ type: "string" }, { type: "number" }],
         },
-      }),
-    ).toEqual({
+      },
+    })).toEqual({
       type: "object",
       properties: {
         value: {
@@ -176,14 +122,10 @@ describe("anthropic tool input_schema normalization", () => {
   });
 
   test("preserves a property literally named encrypted", async () => {
-    expect(
-      (
-        await toolSchema({
-          type: "object",
-          properties: { encrypted: { type: "boolean" } },
-        })
-      ).properties,
-    ).toEqual({ encrypted: { type: "boolean" } });
+    expect((await toolSchema({
+      type: "object",
+      properties: { encrypted: { type: "boolean" } },
+    })).properties).toEqual({ encrypted: { type: "boolean" } });
   });
 
   test("strips the marker under items, nested properties, and flattened root anyOf branches", async () => {
@@ -197,24 +139,13 @@ describe("anthropic tool input_schema normalization", () => {
         },
       },
       anyOf: [
-        {
-          type: "object",
-          properties: { fromBranch: { type: "boolean", encrypted: true } },
-        },
+        { type: "object", properties: { fromBranch: { type: "boolean", encrypted: true } } },
       ],
     });
 
-    const properties = inputSchema.properties as Record<
-      string,
-      Record<string, unknown>
-    >;
-    expect(
-      (properties.list.items as Record<string, unknown>).encrypted,
-    ).toBeUndefined();
-    expect(
-      (properties.outer.properties as Record<string, Record<string, unknown>>)
-        .nested.encrypted,
-    ).toBeUndefined();
+    const properties = inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect((properties.list.items as Record<string, unknown>).encrypted).toBeUndefined();
+    expect(((properties.outer.properties as Record<string, Record<string, unknown>>).nested).encrypted).toBeUndefined();
     expect(properties.fromBranch.encrypted).toBeUndefined();
   });
 

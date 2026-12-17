@@ -6,11 +6,7 @@
  * predicates), search filtering, and deterministic sorting. No React, no fetch.
  */
 
-import {
-  providerTier,
-  type ProviderTier,
-  type WorkspaceProvider,
-} from "../../provider-workspace/catalog";
+import { providerTier, type ProviderTier, type WorkspaceProvider } from "../../provider-workspace/catalog";
 import type { ProviderPayload } from "../../provider-payload";
 
 /** Row shape returned by GET /api/provider-presets (mirrors DerivedProviderPreset). */
@@ -34,7 +30,7 @@ export interface CatalogPreset {
   /**
    * Endpoint picker (e.g. Qwen Cloud). Choice without `baseUrl` = Custom (show text field).
    */
-  baseUrlChoices?: { id: string; label: string; baseUrl?: string }[];
+  baseUrlChoices?: Array<{ id: string; label: string; baseUrl?: string }>;
   codexAccountMode?: "direct" | "pool";
   provider?: ProviderPayload;
 }
@@ -59,26 +55,16 @@ export function presetTier(preset: CatalogPreset): ProviderTier {
 }
 
 /** Tab buckets for the catalog: accounts / free / paid, preserving input order per bucket. */
-export function bucketPresets(
-  presets: CatalogPreset[],
-): Record<ProviderTier, CatalogPreset[]> {
-  const buckets: Record<ProviderTier, CatalogPreset[]> = {
-    accounts: [],
-    free: [],
-    paid: [],
-  };
+export function bucketPresets(presets: CatalogPreset[]): Record<ProviderTier, CatalogPreset[]> {
+  const buckets: Record<ProviderTier, CatalogPreset[]> = { accounts: [], free: [], paid: [] };
   for (const preset of presets) buckets[presetTier(preset)].push(preset);
   return buckets;
 }
 
 /** Case-insensitive search across label and id only (never adapter/baseUrl). */
-export function filterPresets(
-  presets: CatalogPreset[],
-  query: string,
-): CatalogPreset[] {
+export function filterPresets(presets: CatalogPreset[], query: string): CatalogPreset[] {
   const q = query.trim().toLowerCase();
   if (!q) return presets;
-  return presets.filter(
-    (p) => p.label.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
-  );
+  return presets.filter(p => p.label.toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
 }
+

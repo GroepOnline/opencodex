@@ -34,11 +34,11 @@ export async function handleRouterRoutes(
   if (url.pathname === "/api/router" && req.method === "GET") {
     const enabled = autoRouterEnabled(config);
     const weights = autoRouterWeights(config);
-    const chains: {
+    const chains: Array<{
       provider: string;
       model: string;
-      scored: Record<string, unknown>[];
-    }[] = [];
+      scored: Array<Record<string, unknown>>;
+    }> = [];
     if (enabled) {
       const now = Date.now();
       for (const [providerName, prov] of Object.entries(config.providers)) {

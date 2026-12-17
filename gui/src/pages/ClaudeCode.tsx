@@ -207,7 +207,7 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
   if (!state)
     return <Notice tone="err">{status || t("claude.loadFail")}</Notice>;
 
-  const sections: { id: string; label: string; body: ReactNode }[] = [
+  const sections: Array<{ id: string; label: string; body: ReactNode }> = [
     {
       id: "settings",
       label: t("claude.workspace.settings"),

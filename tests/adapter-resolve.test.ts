@@ -169,7 +169,7 @@ describe("Azure Responses endpoint compatibility", () => {
       },
     });
     const body = JSON.parse(request.body) as {
-      tools: { tools: { parameters: Record<string, unknown> }[] }[];
+      tools: Array<{ tools: Array<{ parameters: Record<string, unknown> }> }>;
     };
     const parameters = body.tools[0]?.tools[0]?.parameters;
 
@@ -221,13 +221,13 @@ describe("Azure Responses endpoint compatibility", () => {
       },
     });
     const body = JSON.parse(request.body) as {
-      tools: {
+      tools: Array<{
         parameters: {
           type?: string;
           allOf?: unknown;
           properties: Record<string, unknown>;
         };
-      }[];
+      }>;
     };
 
     expect(body.tools[0]?.parameters.type).toBe("object");
@@ -276,7 +276,7 @@ describe("Azure Responses endpoint compatibility", () => {
       },
     });
     const body = JSON.parse(request.body) as {
-      additional_tools: { parameters: Record<string, unknown> }[];
+      additional_tools: Array<{ parameters: Record<string, unknown> }>;
     };
     const parameters = body.additional_tools[0]?.parameters;
 

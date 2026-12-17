@@ -235,7 +235,7 @@ export async function fetchDroidModels(
     if (!Array.isArray(parsed)) {
       throw new DroidModelDiscoveryError("invalid model catalog response");
     }
-    const rows = parsed as {
+    const rows = parsed as Array<{
       provider?: string;
       id?: string;
       namespaced?: string;
@@ -243,7 +243,7 @@ export async function fetchDroidModels(
       displayName?: string;
       native?: boolean;
       inputModalities?: string[];
-    }[];
+    }>;
     return rows
       .filter(
         (row) =>

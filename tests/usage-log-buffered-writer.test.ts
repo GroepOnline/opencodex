@@ -22,7 +22,7 @@ import {
 
 let testDir = "";
 let previousHome: string | undefined;
-const cleanups: (() => void)[] = [];
+const cleanups: Array<() => void> = [];
 
 function entry(requestId: string): PersistedUsageEntry {
   return {

@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildClaudeEnv } from "../src/cli/claude";
-import {
-  PROXY_MARKER,
-  type AuthDetectDeps,
-  type AuthPresence,
-} from "../src/claude/auth-detect";
+import { PROXY_MARKER, type AuthDetectDeps, type AuthPresence } from "../src/claude/auth-detect";
 import { authModeIntent, resolveClaudeAuthMode } from "../src/claude/auth-mode";
 import { detectClaudeAuth } from "../src/claude/auth-detect";
 import type { OcxConfig } from "../src/types";
@@ -14,10 +10,7 @@ import type { OcxConfig } from "../src/types";
  * launch with no migration. A manual choice bypasses detection forever.
  */
 
-function cfg(
-  claudeCode?: OcxConfig["claudeCode"],
-  apiKeys?: { key: string }[],
-): OcxConfig {
+function cfg(claudeCode?: OcxConfig["claudeCode"], apiKeys?: { key: string }[]): OcxConfig {
   return {
     port: 10100,
     defaultProvider: "openai",
@@ -29,10 +22,7 @@ function cfg(
 
 function detection(presence: AuthPresence, staleProxyMarker = false) {
   const deps: AuthDetectDeps = {
-    readClaudeJson: () =>
-      presence === "present"
-        ? { oauthAccount: { emailAddress: "user@example.com" } }
-        : undefined,
+    readClaudeJson: () => (presence === "present" ? { oauthAccount: { emailAddress: "user@example.com" } } : undefined),
     credentialsFileExists: () => false,
     keychainProbe: () => (presence === "unknown" ? "unknown" : "absent"),
     env: () => (staleProxyMarker ? { ANTHROPIC_AUTH_TOKEN: PROXY_MARKER } : {}),
@@ -42,32 +32,19 @@ function detection(presence: AuthPresence, staleProxyMarker = false) {
 
 // Detector stubs for buildClaudeEnv: file/keychain sources only, so the env source
 // still reads the real launch base (which is the point of the binding).
-function fileAuth(
-  presence: AuthPresence,
-): Omit<Partial<AuthDetectDeps>, "env"> {
+function fileAuth(presence: AuthPresence): Omit<Partial<AuthDetectDeps>, "env"> {
   return {
-    readClaudeJson: () =>
-      presence === "present"
-        ? { oauthAccount: { emailAddress: "user@example.com" } }
-        : undefined,
+    readClaudeJson: () => (presence === "present" ? { oauthAccount: { emailAddress: "user@example.com" } } : undefined),
     credentialsFileExists: () => false,
     keychainProbe: () => (presence === "unknown" ? "unknown" : "absent"),
   };
 }
 
 test("auto resolves subscription when auth is present and proxy when absent", () => {
-  expect(resolveClaudeAuthMode(cfg(), detection("present")).markerMode).toBe(
-    "subscription",
-  );
-  expect(resolveClaudeAuthMode(cfg(), detection("present")).origin).toBe(
-    "auto-present",
-  );
-  expect(resolveClaudeAuthMode(cfg(), detection("absent")).markerMode).toBe(
-    "proxy",
-  );
-  expect(resolveClaudeAuthMode(cfg(), detection("absent")).origin).toBe(
-    "auto-absent",
-  );
+  expect(resolveClaudeAuthMode(cfg(), detection("present")).markerMode).toBe("subscription");
+  expect(resolveClaudeAuthMode(cfg(), detection("present")).origin).toBe("auto-present");
+  expect(resolveClaudeAuthMode(cfg(), detection("absent")).markerMode).toBe("proxy");
+  expect(resolveClaudeAuthMode(cfg(), detection("absent")).origin).toBe("auto-absent");
 });
 
 // The safety rule: a failed read must not move a subscriber onto proxy.
@@ -79,48 +56,23 @@ test("auto with unknown detection keeps subscription behaviour", () => {
 
 test("a manual choice survives every auth flip unchanged", () => {
   for (const presence of ["present", "absent", "unknown"] as AuthPresence[]) {
-    expect(
-      resolveClaudeAuthMode(cfg({ authMode: "proxy" }), detection(presence))
-        .markerMode,
-    ).toBe("proxy");
-    expect(
-      resolveClaudeAuthMode(cfg({ authMode: "proxy" }), detection(presence))
-        .origin,
-    ).toBe("manual");
-    expect(
-      resolveClaudeAuthMode(
-        cfg({ authMode: "subscription" }),
-        detection(presence),
-      ).markerMode,
-    ).toBe("subscription");
+    expect(resolveClaudeAuthMode(cfg({ authMode: "proxy" }), detection(presence)).markerMode).toBe("proxy");
+    expect(resolveClaudeAuthMode(cfg({ authMode: "proxy" }), detection(presence)).origin).toBe("manual");
+    expect(resolveClaudeAuthMode(cfg({ authMode: "subscription" }), detection(presence)).markerMode).toBe("subscription");
   }
 });
 
 test("intent reports auto for an unset key", () => {
   expect(authModeIntent(cfg())).toBe("auto");
   expect(authModeIntent(cfg({ authMode: "proxy" }))).toBe("proxy");
-  expect(authModeIntent(cfg({ authMode: "subscription" }))).toBe(
-    "subscription",
-  );
+  expect(authModeIntent(cfg({ authMode: "subscription" }))).toBe("subscription");
 });
 
 test("auto-absent injects the marker; auto-present does not", () => {
-  const absent = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("absent") },
-  );
+  const absent = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") });
   expect(absent.ANTHROPIC_AUTH_TOKEN).toBe(PROXY_MARKER);
 
-  const present = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("present") },
-  );
+  const present = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("present") });
   expect(present.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
 });
 
@@ -128,8 +80,7 @@ test("auto-absent injects the marker; auto-present does not", () => {
 // must not survive into a subscription launch.
 test("a stale marker is stripped when the mode resolves subscription", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_AUTH_TOKEN: PROXY_MARKER },
     {},
     { authDetect: fileAuth("present") },
@@ -141,8 +92,7 @@ test("a stale marker is stripped when the mode resolves subscription", () => {
 
 test("a stale marker is re-established when the mode still resolves proxy", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_AUTH_TOKEN: PROXY_MARKER },
     {},
     { authDetect: fileAuth("absent") },
@@ -153,8 +103,7 @@ test("a stale marker is re-established when the mode still resolves proxy", () =
 // The ordering blocker: a stale marker must not suppress the configured admission key.
 test("a stale marker never suppresses the admission key", () => {
   const env = buildClaudeEnv(
-    cfg(undefined, [{ key: "admission-key" }]),
-    10100,
+    cfg(undefined, [{ key: "admission-key" }]), 10100,
     { ANTHROPIC_AUTH_TOKEN: PROXY_MARKER },
     {},
     { authDetect: fileAuth("present") },
@@ -165,24 +114,12 @@ test("a stale marker never suppresses the admission key", () => {
 });
 
 test("auto-subscription emits no host-managed assertion (#253 class)", () => {
-  const env = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("present") },
-  );
+  const env = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("present") });
   expect(env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST).toBeUndefined();
 });
 
 test("auto-absent emits both the marker and the host assertion", () => {
-  const env = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("absent") },
-  );
+  const env = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") });
   expect(env.ANTHROPIC_AUTH_TOKEN).toBe(PROXY_MARKER);
   expect(env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST).toBe("1");
 });
@@ -191,8 +128,7 @@ test("auto-absent emits both the marker and the host assertion", () => {
 // binding, so no proxy token is injected and no auth-conflict warning is provoked.
 test("an exported ANTHROPIC_API_KEY keeps the token slot untouched", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-user" },
     {},
     { authDetect: fileAuth("absent") },
@@ -202,24 +138,12 @@ test("an exported ANTHROPIC_API_KEY keeps the token slot untouched", () => {
 });
 
 test("manual proxy injects the marker even when auth is present", () => {
-  const env = buildClaudeEnv(
-    cfg({ authMode: "proxy" }),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("present") },
-  );
+  const env = buildClaudeEnv(cfg({ authMode: "proxy" }), 10100, {}, {}, { authDetect: fileAuth("present") });
   expect(env.ANTHROPIC_AUTH_TOKEN).toBe(PROXY_MARKER);
 });
 
 test("manual subscription withholds the marker even when auth is absent", () => {
-  const env = buildClaudeEnv(
-    cfg({ authMode: "subscription" }),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("absent") },
-  );
+  const env = buildClaudeEnv(cfg({ authMode: "subscription" }), 10100, {}, {}, { authDetect: fileAuth("absent") });
   expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
 });
 
@@ -235,8 +159,7 @@ const PRE_BUN = "OCX_PRE_BUN_ANTHROPIC_ENV";
 // The reported failure: auto mode, healthy claude.ai login, key only from the dotenv.
 test("auto mode drops an Anthropic key that only Bun's dotenv introduced", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-dotenv", [PRE_BUN]: "" },
     {},
     { authDetect: fileAuth("present") },
@@ -248,8 +171,7 @@ test("auto mode drops an Anthropic key that only Bun's dotenv introduced", () =>
 // A real shell export must still win — that is auto-mode API-key auth, which is supported.
 test("a shell-exported Anthropic key survives the dotenv strip", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-user", [PRE_BUN]: "ANTHROPIC_API_KEY" },
     {},
     { authDetect: fileAuth("present") },
@@ -260,13 +182,8 @@ test("a shell-exported Anthropic key survives the dotenv strip", () => {
 
 test("explicit subscription mode also drops a dotenv-only credential", () => {
   const env = buildClaudeEnv(
-    cfg({ authMode: "subscription" }),
-    10100,
-    {
-      ANTHROPIC_API_KEY: "sk-ant-dotenv",
-      ANTHROPIC_AUTH_TOKEN: "token-from-dotenv",
-      [PRE_BUN]: "",
-    },
+    cfg({ authMode: "subscription" }), 10100,
+    { ANTHROPIC_API_KEY: "sk-ant-dotenv", ANTHROPIC_AUTH_TOKEN: "token-from-dotenv", [PRE_BUN]: "" },
     {},
     { authDetect: fileAuth("present") },
   );
@@ -277,8 +194,7 @@ test("explicit subscription mode also drops a dotenv-only credential", () => {
 // The admission key is opencodex's own gate, not user auth: it is injected after the strip.
 test("the configured admission key survives the dotenv strip", () => {
   const env = buildClaudeEnv(
-    cfg(undefined, [{ key: "admission-key" }]),
-    10100,
+    cfg(undefined, [{ key: "admission-key" }]), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-dotenv", [PRE_BUN]: "" },
     {},
     { authDetect: fileAuth("present") },
@@ -292,8 +208,7 @@ test("the configured admission key survives the dotenv strip", () => {
 // provenance is unknowable, so an inherited key keeps its current meaning.
 test("without the launcher marker an inherited key is left alone", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-user" },
     {},
     { authDetect: fileAuth("present") },
@@ -305,8 +220,7 @@ test("without the launcher marker an inherited key is left alone", () => {
 // Binding detection to the pre-strip base left this user with no credential and no marker.
 test("a stripped dotenv key lets detection fall through to the proxy marker", () => {
   const env = buildClaudeEnv(
-    cfg(),
-    10100,
+    cfg(), 10100,
     { ANTHROPIC_API_KEY: "sk-ant-dotenv", [PRE_BUN]: "" },
     {},
     { authDetect: fileAuth("absent") },
@@ -329,13 +243,7 @@ test("a stripped dotenv key lets detection fall through to the proxy marker", ()
 // ---------------------------------------------------------------------------
 
 test("auto-resolved proxy emits the host-managed assertion with its token", () => {
-  const env = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("absent") },
-  );
+  const env = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") });
   // Auto found no Claude auth, so opencodex owns authentication here.
   expect(env.ANTHROPIC_AUTH_TOKEN).toBe(PROXY_MARKER);
   expect(env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST).toBe("1");
@@ -343,54 +251,16 @@ test("auto-resolved proxy emits the host-managed assertion with its token", () =
 
 // The invariant that ties both halves together: the flag NEVER travels without a token.
 test("the host-managed assertion never travels without a host token", () => {
-  const cases: [string, ReturnType<typeof buildClaudeEnv>][] = [
-    [
-      "auto-absent",
-      buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") }),
-    ],
-    [
-      "auto-present",
-      buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("present") }),
-    ],
-    [
-      "auto-unknown",
-      buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("unknown") }),
-    ],
-    [
-      "manual-proxy",
-      buildClaudeEnv(
-        cfg({ authMode: "proxy" }),
-        10100,
-        {},
-        {},
-        { authDetect: fileAuth("present") },
-      ),
-    ],
-    [
-      "manual-subscription",
-      buildClaudeEnv(
-        cfg({ authMode: "subscription" }),
-        10100,
-        {},
-        {},
-        { authDetect: fileAuth("absent") },
-      ),
-    ],
-    [
-      "admission-key",
-      buildClaudeEnv(
-        cfg(undefined, [{ key: "k" }]),
-        10100,
-        {},
-        {},
-        { authDetect: fileAuth("present") },
-      ),
-    ],
+  const cases: Array<[string, ReturnType<typeof buildClaudeEnv>]> = [
+    ["auto-absent", buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") })],
+    ["auto-present", buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("present") })],
+    ["auto-unknown", buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("unknown") })],
+    ["manual-proxy", buildClaudeEnv(cfg({ authMode: "proxy" }), 10100, {}, {}, { authDetect: fileAuth("present") })],
+    ["manual-subscription", buildClaudeEnv(cfg({ authMode: "subscription" }), 10100, {}, {}, { authDetect: fileAuth("absent") })],
+    ["admission-key", buildClaudeEnv(cfg(undefined, [{ key: "k" }]), 10100, {}, {}, { authDetect: fileAuth("present") })],
   ];
   for (const [label, env] of cases) {
-    const hasToken =
-      typeof env.ANTHROPIC_AUTH_TOKEN === "string" &&
-      env.ANTHROPIC_AUTH_TOKEN.length > 0;
+    const hasToken = typeof env.ANTHROPIC_AUTH_TOKEN === "string" && env.ANTHROPIC_AUTH_TOKEN.length > 0;
     const hasFlag = env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST === "1";
     expect(`${label}:${hasFlag}`).toBe(`${label}:${hasToken}`);
   }
@@ -427,13 +297,7 @@ const CC_SWITCH_LEFTOVER = {
 };
 
 test("a leftover settings.json env block cannot hijack an auto-resolved proxy launch", () => {
-  const launch = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("absent") },
-  );
+  const launch = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("absent") });
   const merged = simulateClaudeCodeSettingsMerge(launch, CC_SWITCH_LEFTOVER);
   expect(merged.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:10100");
   expect(merged.ANTHROPIC_AUTH_TOKEN).toBe(PROXY_MARKER);
@@ -441,13 +305,7 @@ test("a leftover settings.json env block cannot hijack an auto-resolved proxy la
 });
 
 test("an admission-key launch is defended the same way", () => {
-  const launch = buildClaudeEnv(
-    cfg(undefined, [{ key: "admission-key" }]),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("present") },
-  );
+  const launch = buildClaudeEnv(cfg(undefined, [{ key: "admission-key" }]), 10100, {}, {}, { authDetect: fileAuth("present") });
   const merged = simulateClaudeCodeSettingsMerge(launch, CC_SWITCH_LEFTOVER);
   expect(merged.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:10100");
   expect(merged.ANTHROPIC_AUTH_TOKEN).toBe("admission-key");
@@ -458,13 +316,7 @@ test("an admission-key launch is defended the same way", () => {
 // strip would assert host auth we do not have and log the subscriber out (#253). A
 // subscriber with a cc-switch leftover is genuinely still hijackable.
 test("subscription mode has no hijack defence, by design", () => {
-  const launch = buildClaudeEnv(
-    cfg(),
-    10100,
-    {},
-    {},
-    { authDetect: fileAuth("present") },
-  );
+  const launch = buildClaudeEnv(cfg(), 10100, {}, {}, { authDetect: fileAuth("present") });
   expect(launch.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST).toBeUndefined();
   const merged = simulateClaudeCodeSettingsMerge(launch, CC_SWITCH_LEFTOVER);
   // The leftover DOES win here. Choosing proxy mode explicitly is the escape hatch.

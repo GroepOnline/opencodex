@@ -108,11 +108,11 @@ afterEach(() => {
 describe("server Google Antigravity account pool", () => {
   test("an explicit 429 rotates token and project while preserving session id", async () => {
     const originalFetch = globalThis.fetch;
-    const attempts: {
+    const attempts: Array<{
       authorization: string | null;
       project: unknown;
       sessionId: unknown;
-    }[] = [];
+    }> = [];
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url.startsWith("https://daily-cloudcode-pa.googleapis.com/")) {

@@ -5,10 +5,7 @@ import type { OcxConfig, OcxProviderConfig } from "../types";
 import { ProviderSecurityClient } from "./client";
 import { globalCredentialSlotStore } from "./slots";
 import { ProviderCredentialResolver } from "./resolve";
-import {
-  redactProviderSecurityDetail,
-  type RedactedProviderSecurityStatus,
-} from "./types";
+import { redactProviderSecurityDetail, type RedactedProviderSecurityStatus } from "./types";
 
 export interface ProviderSecurityDoctorCheck {
   level: "OK" | "WARN";
@@ -26,11 +23,11 @@ export interface ProviderSecurityStatusReport {
     livenessOk?: boolean;
     authenticatedOk?: boolean;
   };
-  providers: {
+  providers: Array<{
     provider: string;
     credentialRef: string;
     status: RedactedProviderSecurityStatus;
-  }[];
+  }>;
 }
 
 /**
@@ -38,9 +35,7 @@ export interface ProviderSecurityStatusReport {
  * purpose: a typo'd ref fails every request closed, so hiding it from doctor/status is the worst
  * possible place for it to be invisible.
  */
-export function listChefVaultProviders(
-  config: OcxConfig,
-): { name: string; ref: string; provider: OcxProviderConfig }[] {
+export function listChefVaultProviders(config: OcxConfig): Array<{ name: string; ref: string; provider: OcxProviderConfig }> {
   return Object.entries(config.providers).flatMap(([name, provider]) => {
     const ref = provider.credentialRef?.trim();
     if (!ref) return [];
@@ -56,7 +51,7 @@ export function collectProviderSecurityStatus(
   const authority = client.baseUrl;
   return {
     authority: { ok: false, url: authority, message: "not probed" },
-    providers: listChefVaultProviders(config).map((entry) => ({
+    providers: listChefVaultProviders(config).map(entry => ({
       provider: entry.name,
       credentialRef: entry.ref,
       status: slotStore.redactedStatus(entry.ref),
@@ -74,14 +69,9 @@ export async function collectProviderSecurityStatusAsync(
   config: OcxConfig,
   resolver: ProviderCredentialResolver = new ProviderCredentialResolver(),
 ): Promise<ProviderSecurityStatusReport> {
-  const base = collectProviderSecurityStatus(
-    config,
-    resolver.client,
-    resolver.slotStore,
-  );
+  const base = collectProviderSecurityStatus(config, resolver.client, resolver.slotStore);
   if (base.providers.length === 0) {
-    base.authority.message =
-      "not probed (no provider uses a credential reference)";
+    base.authority.message = "not probed (no provider uses a credential reference)";
     return base;
   }
 
@@ -92,9 +82,7 @@ export async function collectProviderSecurityStatusAsync(
   base.authority = {
     ok: liveness.ok && authenticated.ok,
     url: resolver.client.baseUrl,
-    message: redactProviderSecurityDetail(
-      liveness.ok ? authenticated.message : liveness.message,
-    ),
+    message: redactProviderSecurityDetail(liveness.ok ? authenticated.message : liveness.message),
     livenessOk: liveness.ok,
     authenticatedOk: authenticated.ok,
   };
@@ -144,8 +132,7 @@ export async function collectProviderSecurityDoctorChecks(
         level: "OK",
         provider: "*",
         layer: "authenticated",
-        message:
-          "Authenticated readiness OK: Bearer accepted on protected status route.",
+        message: "Authenticated readiness OK: Bearer accepted on protected status route.",
       });
     } else {
       checks.push({
@@ -169,9 +156,7 @@ export async function collectProviderSecurityDoctorChecks(
             message: `Credential resolve OK for "${name}" (${ref}).`,
           });
         } catch (error) {
-          const detail = redactProviderSecurityDetail(
-            error instanceof Error ? error.message : String(error),
-          );
+          const detail = redactProviderSecurityDetail(error instanceof Error ? error.message : String(error));
           checks.push({
             level: "WARN",
             provider: name,
@@ -222,8 +207,6 @@ export async function collectProviderSecurityDoctorChecks(
   return checks;
 }
 
-export function serializeProviderSecurityStatus(
-  report: ProviderSecurityStatusReport,
-): string {
+export function serializeProviderSecurityStatus(report: ProviderSecurityStatusReport): string {
   return JSON.stringify(report);
 }

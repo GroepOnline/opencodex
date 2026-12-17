@@ -212,7 +212,7 @@ export function joinCarriedPreviewNotes(parts: string[]): string {
  * preview.1→preview.2 gap from both carried notes and the generated delta.
  */
 export function selectNewestCarriedPreviewTag(
-  entries: { tag: string; releaseBody: string | null }[],
+  entries: Array<{ tag: string; releaseBody: string | null }>,
 ): string | null {
   let newest: string | null = null;
   for (const entry of entries) {

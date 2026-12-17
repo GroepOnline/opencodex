@@ -3,15 +3,8 @@ import { FORWARD_HEADERS } from "../adapters/openai-responses";
 import type { CodexAuthContext } from "../codex/auth-context";
 import { headersForCodexAuthContext } from "../codex/auth-context";
 import type { ResponsesTerminalStatus } from "../bridge";
-import {
-  createServerSentEventParser,
-  MAX_SSE_FRAME_LENGTH,
-  SseFrameTooLargeError,
-} from "../lib/sse-decoder";
-import {
-  readBoundedErrorText,
-  readCappedResponseText,
-} from "../lib/bounded-body";
+import { createServerSentEventParser, MAX_SSE_FRAME_LENGTH, SseFrameTooLargeError } from "../lib/sse-decoder";
+import { readBoundedErrorText, readCappedResponseText } from "../lib/bounded-body";
 
 const OPEN = 1;
 type ResponsesTerminalReporter = (status: ResponsesTerminalStatus) => void;
@@ -40,7 +33,7 @@ export interface WsData {
   liveUpstream?: WebSocket;
   liveUpstreamUrl?: string;
   liveUpstreamHeaders?: Record<string, string>;
-  livePending?: (string | Buffer)[];
+  livePending?: Array<string | Buffer>;
   liveOpened?: boolean;
 }
 
@@ -66,10 +59,7 @@ export function selectForwardHeaders(
   return selected;
 }
 
-export function selectForwardHeadersForAuthContext(
-  headers: Headers,
-  ctx: CodexAuthContext,
-): Headers {
+export function selectForwardHeadersForAuthContext(headers: Headers, ctx: CodexAuthContext): Headers {
   return headersForCodexAuthContext(headers, ctx);
 }
 
@@ -80,9 +70,7 @@ export function safeResponseHeaders(headers: Headers): Record<string, string> {
     if (
       SAFE_RESPONSE_HEADER_EXACT.has(lower) ||
       lower.startsWith("x-ratelimit-") ||
-      /^x-codex(?:-[a-z0-9-]+)?-(primary|secondary|tertiary)-(used-percent|window-minutes|reset-at)$/.test(
-        lower,
-      ) ||
+      /^x-codex(?:-[a-z0-9-]+)?-(primary|secondary|tertiary)-(used-percent|window-minutes|reset-at)$/.test(lower) ||
       /^x-codex(?:-[a-z0-9-]+)?-limit-name$/.test(lower)
     ) {
       out[lower] = value;
@@ -91,9 +79,7 @@ export function safeResponseHeaders(headers: Headers): Record<string, string> {
   return out;
 }
 
-export function buildWarmupCompletionFrames(
-  frame: Record<string, unknown>,
-): string[] {
+export function buildWarmupCompletionFrames(frame: Record<string, unknown>): string[] {
   const createdAt = Math.floor(Date.now() / 1000);
   const baseResponse: Record<string, unknown> = {
     id: "",
@@ -116,20 +102,14 @@ export function buildWarmupCompletionFrames(
   ];
 }
 
-export function sendTextFrame(
-  ws: ServerWebSocket<WsData>,
-  payload: string,
-): void {
+export function sendTextFrame(ws: ServerWebSocket<WsData>, payload: string): void {
   if (ws.readyState !== OPEN) throw new WsSendDroppedError();
   const result = ws.send(payload);
   if (result === 0) throw new WsSendDroppedError();
   // Bun returns -1 when queued with backpressure. That is accepted; a later 0 is the hard failure.
 }
 
-export function sendJsonFrame(
-  ws: ServerWebSocket<WsData>,
-  payload: Record<string, unknown>,
-): void {
+export function sendJsonFrame(ws: ServerWebSocket<WsData>, payload: Record<string, unknown>): void {
   sendTextFrame(ws, JSON.stringify(payload));
 }
 
@@ -176,11 +156,7 @@ function protocolError(message: string): Record<string, unknown> {
   };
 }
 
-function sendProtocolError(
-  ws: ServerWebSocket<WsData>,
-  status: number,
-  message: string,
-): void {
+function sendProtocolError(ws: ServerWebSocket<WsData>, status: number, message: string): void {
   sendJsonFrame(ws, buildWsErrorFrame(status, protocolError(message)));
 }
 
@@ -208,9 +184,7 @@ export async function pumpResponsesSseToWebSocket(
   };
   ws.data.cancel = cancel;
 
-  const parser = createServerSentEventParser({
-    maxFrameLength: MAX_SSE_FRAME_LENGTH,
-  });
+  const parser = createServerSentEventParser({ maxFrameLength: MAX_SSE_FRAME_LENGTH });
   let terminalSeen = false;
 
   const handlePayload = (payload: string): boolean => {
@@ -256,22 +230,13 @@ export async function pumpResponsesSseToWebSocket(
     }
     if (!terminalSeen && isCurrent() && !clientCancelled) {
       reportTerminal("incomplete");
-      sendProtocolError(
-        ws,
-        502,
-        "Upstream stream ended before response terminal event",
-      );
+      sendProtocolError(ws, 502, "Upstream stream ended before response terminal event");
     }
   } catch (err) {
-    if (err instanceof SseFrameTooLargeError)
-      void reader.cancel().catch(() => {});
+    if (err instanceof SseFrameTooLargeError) void reader.cancel().catch(() => {});
     if (!terminalSeen && isCurrent() && ws.readyState === OPEN) {
       if (!(err instanceof WsSendDroppedError)) reportTerminal("incomplete");
-      sendProtocolError(
-        ws,
-        502,
-        err instanceof Error ? err.message : String(err),
-      );
+      sendProtocolError(ws, 502, err instanceof Error ? err.message : String(err));
     }
   } finally {
     if (ws.data.cancel === cancel) ws.data.cancel = undefined;
@@ -305,13 +270,11 @@ export function sendResponsesJsonAsEvents(
       item,
     });
   });
-  const finalStatus =
-    response.status === "failed" || response.status === "incomplete"
-      ? response.status
-      : "completed";
+  const finalStatus = response.status === "failed" || response.status === "incomplete"
+    ? response.status
+    : "completed";
   sendObservedFrame({
-    type: `response.${finalStatus}` as
-      "response.completed" | "response.failed" | "response.incomplete",
+    type: `response.${finalStatus}` as "response.completed" | "response.failed" | "response.incomplete",
     response: { ...response, status: finalStatus },
   });
   onTerminal?.(finalStatus);
@@ -320,11 +283,7 @@ export function sendResponsesJsonAsEvents(
 function errorPayloadFromText(text: string): Record<string, unknown> {
   try {
     const json = JSON.parse(text) as { error?: unknown };
-    if (
-      json.error &&
-      typeof json.error === "object" &&
-      !Array.isArray(json.error)
-    ) {
+    if (json.error && typeof json.error === "object" && !Array.isArray(json.error)) {
       return json.error as Record<string, unknown>;
     }
   } catch {
@@ -351,34 +310,20 @@ export async function sendResponseToWebSocket(
   }
 
   if (!response.ok) {
-    const text = (await readBoundedErrorText(response)) ?? "";
+    const text = await readBoundedErrorText(response) ?? "";
     if (!isCurrent()) return;
-    sendJsonFrame(
-      ws,
-      buildWsErrorFrame(
-        response.status,
-        errorPayloadFromText(text),
-        response.headers,
-      ),
-    );
+    sendJsonFrame(ws, buildWsErrorFrame(response.status, errorPayloadFromText(text), response.headers));
     return;
   }
 
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!response.body) {
     options.onTerminal?.("incomplete");
-    sendJsonFrame(
-      ws,
-      buildWsErrorFrame(
-        502,
-        {
-          type: "protocol_error",
-          code: "websocket_protocol_error",
-          message: `Unexpected successful upstream response without a body (${response.status})`,
-        },
-        response.headers,
-      ),
-    );
+    sendJsonFrame(ws, buildWsErrorFrame(502, {
+      type: "protocol_error",
+      code: "websocket_protocol_error",
+      message: `Unexpected successful upstream response without a body (${response.status})`,
+    }, response.headers));
     return;
   }
 
@@ -395,12 +340,7 @@ export async function sendResponseToWebSocket(
     const text = await readCappedResponseText(response);
     if (!isCurrent()) return;
     const json = JSON.parse(text) as Record<string, unknown>;
-    sendResponsesJsonAsEvents(
-      ws,
-      json,
-      options.onTerminal,
-      options.onSsePayload,
-    );
+    sendResponsesJsonAsEvents(ws, json, options.onTerminal, options.onSsePayload);
     return;
   }
 
@@ -423,28 +363,16 @@ export async function sendResponseToWebSocket(
   const trimmed = text.trim();
   if (trimmed.startsWith("{")) {
     const json = JSON.parse(trimmed) as Record<string, unknown>;
-    sendResponsesJsonAsEvents(
-      ws,
-      json,
-      options.onTerminal,
-      options.onSsePayload,
-    );
+    sendResponsesJsonAsEvents(ws, json, options.onTerminal, options.onSsePayload);
     return;
   }
 
   options.onTerminal?.("incomplete");
-  sendJsonFrame(
-    ws,
-    buildWsErrorFrame(
-      502,
-      {
-        type: "protocol_error",
-        code: "websocket_protocol_error",
-        message: `Unexpected successful non-SSE upstream response (${contentType || "missing content-type"})`,
-      },
-      response.headers,
-    ),
-  );
+  sendJsonFrame(ws, buildWsErrorFrame(502, {
+    type: "protocol_error",
+    code: "websocket_protocol_error",
+    message: `Unexpected successful non-SSE upstream response (${contentType || "missing content-type"})`,
+  }, response.headers));
 }
 
 export async function readBoundedPrefix(

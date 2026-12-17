@@ -67,7 +67,7 @@ function HeroTitle() {
   const prefix = t("landing.hero.titlePrefix");
   const accent = t("landing.hero.titleAccent");
   const suffix = t("landing.hero.titleSuffix");
-  const words: { t: string; accent?: boolean; breakAfter?: boolean }[] = [
+  const words: Array<{ t: string; accent?: boolean; breakAfter?: boolean }> = [
     ...prefix.split(" ").map((word) => ({ t: word })),
     { t: accent, accent: true, breakAfter: true },
     ...suffix.split(" ").map((word) => ({ t: word })),

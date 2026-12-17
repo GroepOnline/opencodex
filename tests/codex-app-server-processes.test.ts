@@ -235,7 +235,7 @@ describe("Codex app-server process matching (#476)", () => {
   });
 
   test("restartCodexAppServers signals all first, shared wait deadline, no SIGKILL", () => {
-    const signals: { pid: number; signal: NodeJS.Signals }[] = [];
+    const signals: Array<{ pid: number; signal: NodeJS.Signals }> = [];
     const waits: number[] = [];
     const alive = new Set([100, 200]);
     const snapshots = [
@@ -286,7 +286,7 @@ describe("Codex app-server process matching (#476)", () => {
   });
 
   test("restartCodexAppServers skips PIDs whose identity changed before signal", () => {
-    const signals: { pid: number; signal: NodeJS.Signals }[] = [];
+    const signals: Array<{ pid: number; signal: NodeJS.Signals }> = [];
     const result = restartCodexAppServers(
       [{ pid: 42, commandLine: "codex app-server" }],
       {
@@ -305,7 +305,7 @@ describe("Codex app-server process matching (#476)", () => {
   });
 
   test("restartCodexAppServers skips recycled PID that matches a different Codex process", () => {
-    const signals: { pid: number; signal: NodeJS.Signals }[] = [];
+    const signals: Array<{ pid: number; signal: NodeJS.Signals }> = [];
     const result = restartCodexAppServers(
       [{ pid: 42, commandLine: "codex app-server --listen unix://old" }],
       {

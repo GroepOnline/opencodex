@@ -404,7 +404,7 @@ function saveRuntimeConfig(
 ): void {
   saveConfigPreservingClaudeCode(nextConfig);
   if (sourceConfig === nextConfig || !isRuntimeConfig(sourceConfig)) return;
-  for (const key of Object.keys(sourceConfig) as (keyof OcxConfig)[]) {
+  for (const key of Object.keys(sourceConfig) as Array<keyof OcxConfig>) {
     delete sourceConfig[key];
   }
   Object.assign(sourceConfig, nextConfig);

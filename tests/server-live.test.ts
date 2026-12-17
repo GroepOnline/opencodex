@@ -16,10 +16,7 @@ import {
 } from "../src/codex/routing";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
-import {
-  clearRequestLogsForTests,
-  getRequestLogEntries,
-} from "../src/server/request-log";
+import { clearRequestLogsForTests, getRequestLogEntries } from "../src/server/request-log";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
 import {
@@ -935,7 +932,7 @@ test("sideband relay preserves multibyte UTF-8 frames byte-identically in both d
     } as unknown as string[]);
     client.binaryType = "arraybuffer";
 
-    const inbound: { kind: string; data: unknown }[] = [];
+    const inbound: Array<{ kind: string; data: unknown }> = [];
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error("sideband timeout")),

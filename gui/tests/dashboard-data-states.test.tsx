@@ -31,7 +31,7 @@ let descriptors: Map<string, PropertyDescriptor | undefined>;
 let testWindow: Window;
 let root: Root | undefined;
 let host: HTMLDivElement;
-let polls: (() => void)[];
+let polls: Array<() => void>;
 let healthPoll: (() => void) | undefined;
 let usageReply: () => Promise<Response>;
 let logsReply: () => Promise<Response>;

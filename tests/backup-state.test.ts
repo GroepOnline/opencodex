@@ -90,7 +90,7 @@ describe("backup-state", () => {
       readFileSync(join(dest, BACKUP_MANIFEST_NAME), "utf8"),
     ) as {
       version: number;
-      files: { name: string; present: boolean; sha256: string | null }[];
+      files: Array<{ name: string; present: boolean; sha256: string | null }>;
     };
     expect(manifest.version).toBe(1);
     expect(manifest.files).toHaveLength(BACKUP_STATE_FILES.length);
@@ -144,7 +144,7 @@ describe("backup-state", () => {
     const manifest = JSON.parse(
       readFileSync(join(dest, BACKUP_MANIFEST_NAME), "utf8"),
     ) as {
-      files: { name: string; present: boolean; sha256: string | null }[];
+      files: Array<{ name: string; present: boolean; sha256: string | null }>;
     };
     expect(manifest.files.find((file) => file.name === "auth.json")).toEqual({
       name: "auth.json",

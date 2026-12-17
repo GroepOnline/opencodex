@@ -32,7 +32,7 @@ export interface BudgetConfig {
   tokenDaily?: number;
   tokenWeekly?: number;
   costDailyEur?: number;
-  alertActions?: ("log" | "posthog" | "webhook")[];
+  alertActions?: Array<"log" | "posthog" | "webhook">;
   webhookUrl?: string;
   webhookSecret?: string;
   enforcementMode?: BudgetEnforcementMode;
@@ -42,7 +42,7 @@ export interface SanitizedBudgetConfig {
   tokenDaily?: number;
   tokenWeekly?: number;
   costDailyEur?: number;
-  alertActions: ("log" | "posthog" | "webhook")[];
+  alertActions: Array<"log" | "posthog" | "webhook">;
   webhookUrl?: string;
   hasWebhookSecret: boolean;
   enforcementMode: BudgetEnforcementMode;

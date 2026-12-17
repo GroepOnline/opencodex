@@ -58,21 +58,16 @@ const DOCS_URL = "https://opencodex.me/troubleshooting/windows-memory/";
 
 let active: MemoryWatchdog | null = null;
 
-export function observedMemoryCounter(
-  sample: Pick<MemorySampleBase, "rss" | "external" | "arrayBuffers">,
-): {
+export function observedMemoryCounter(sample: Pick<MemorySampleBase, "rss" | "external" | "arrayBuffers">): {
   observedBytes: number;
   observedMetric: MemoryMetric;
 } {
-  const values: { metric: MemoryMetric; bytes: number }[] = [
+  const values: Array<{ metric: MemoryMetric; bytes: number }> = [
     { metric: "rss", bytes: sample.rss },
     { metric: "external", bytes: sample.external },
     { metric: "arrayBuffers", bytes: sample.arrayBuffers },
   ];
-  const best = values.reduce(
-    (current, next) => (next.bytes > current.bytes ? next : current),
-    values[0],
-  );
+  const best = values.reduce((current, next) => next.bytes > current.bytes ? next : current, values[0]);
   return { observedBytes: best.bytes, observedMetric: best.metric };
 }
 
@@ -114,8 +109,7 @@ export function startMemoryWatchdog(opts?: {
 }): MemoryWatchdog {
   active?.stop();
   const intervalMs = opts?.intervalMs ?? DEFAULT_INTERVAL_MS;
-  const warnThresholdBytes =
-    opts?.warnThresholdBytes ?? DEFAULT_WARN_THRESHOLD_BYTES;
+  const warnThresholdBytes = opts?.warnThresholdBytes ?? DEFAULT_WARN_THRESHOLD_BYTES;
   const ringSize = opts?.ringSize ?? DEFAULT_RING_SIZE;
   const now = opts?.now ?? Date.now;
   const sample = opts?.sample ?? (() => defaultSample(now));
@@ -137,16 +131,11 @@ export function startMemoryWatchdog(opts?: {
     if (samples.length > ringSize) samples.splice(0, samples.length - ringSize);
     observedBytes = s.observedBytes;
     observedMetric = s.observedMetric;
-    if (
-      s.observedBytes >= warnThresholdBytes &&
-      (lastWarnAt === null || now() - lastWarnAt >= WARN_INTERVAL_MS)
-    ) {
+    if (s.observedBytes >= warnThresholdBytes && (lastWarnAt === null || now() - lastWarnAt >= WARN_INTERVAL_MS)) {
       lastWarnAt = now();
       const observedMb = Math.round(s.observedBytes / (1024 * 1024));
       const thresholdMb = Math.round(warnThresholdBytes / (1024 * 1024));
-      warn(
-        `⚠️  opencodex observed memory ${observedMb}MB (${s.observedMetric}) exceeds the ${thresholdMb}MB watch threshold. On Windows this is usually the upstream Bun runtime memory issue — see ${DOCS_URL}`,
-      );
+      warn(`⚠️  opencodex observed memory ${observedMb}MB (${s.observedMetric}) exceeds the ${thresholdMb}MB watch threshold. On Windows this is usually the upstream Bun runtime memory issue — see ${DOCS_URL}`);
     }
   };
 
@@ -159,13 +148,7 @@ export function startMemoryWatchdog(opts?: {
       if (active === instance) active = null;
     },
     snapshot() {
-      return {
-        samples: [...samples],
-        warnThresholdBytes,
-        lastWarnAt,
-        observedBytes,
-        observedMetric,
-      };
+      return { samples: [...samples], warnThresholdBytes, lastWarnAt, observedBytes, observedMetric };
     },
   };
   active = instance;

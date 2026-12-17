@@ -10,45 +10,29 @@ import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
 
-const globals = [
-  "document",
-  "window",
-  "navigator",
-  "localStorage",
-  "IS_REACT_ACT_ENVIRONMENT",
-] as const;
+const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
 const originalFetch = globalThis.fetch;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(
-    globals.map((key) => [key, Reflect.get(globalThis, key)]),
-  ) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(globals.map(key => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/#providers/workspace" });
-  Object.defineProperty(testWindow.navigator, "language", {
-    configurable: true,
-    value: "en-US",
-  });
+  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (
-    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: previousGlobals[key],
-    });
+    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
   }
 });
 
@@ -65,12 +49,7 @@ async function mountProviderModels(
   onRetryModels?: () => void,
   providerItem = item,
   hasLiveModels = true,
-): Promise<{
-  root: Root;
-  container: HTMLElement;
-  input: HTMLInputElement;
-  addButton: HTMLButtonElement;
-}> {
+): Promise<{ root: Root; container: HTMLElement; input: HTMLInputElement; addButton: HTMLButtonElement }> {
   const container = document.createElement("div");
   document.body.append(container);
   const { createRoot } = await import("react-dom/client");
@@ -90,30 +69,22 @@ async function mountProviderModels(
       </LanguageProvider>,
     );
   });
-  const input = container.querySelector<HTMLInputElement>(
-    'input[aria-label="Add custom model"]',
-  )!;
-  const addButton = [...container.querySelectorAll("button")].find(
-    (button) => button.textContent?.trim() === "Add",
-  ) as HTMLButtonElement;
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="Add custom model"]')!;
+  const addButton = [...container.querySelectorAll("button")]
+    .find(button => button.textContent?.trim() === "Add") as HTMLButtonElement;
   return { root, container, input, addButton };
 }
 
-async function enterModelId(
-  input: HTMLInputElement,
-  value: string,
-): Promise<void> {
+async function enterModelId(input: HTMLInputElement, value: string): Promise<void> {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      testWindow.HTMLInputElement.prototype,
-      "value",
-    )!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(testWindow.HTMLInputElement.prototype, "value")!
+      .set!.call(input, value);
     input.dispatchEvent(new testWindow.Event("input", { bubbles: true }));
   });
 }
 
 test("quick-add submits the trimmed model id for the current provider", async () => {
-  const requests: { url: string; method: string; body: unknown }[] = [];
+  const requests: Array<{ url: string; method: string; body: unknown }> = [];
   globalThis.fetch = (async (input, init) => {
     if (!init?.method || init.method === "GET") return Response.json([]);
     requests.push({
@@ -127,9 +98,7 @@ test("quick-add submits the trimmed model id for the current provider", async ()
   let refreshes = 0;
   const { root, container, input, addButton } = await mountProviderModels(
     ["claude-opus-5"],
-    () => {
-      refreshes += 1;
-    },
+    () => { refreshes += 1; },
   );
   await enterModelId(input, "  claude-opus-5.1  ");
   await act(async () => {
@@ -137,22 +106,16 @@ test("quick-add submits the trimmed model id for the current provider", async ()
     await Promise.resolve();
   });
 
-  expect(requests).toEqual([
-    {
-      url: "http://localhost:10100/api/custom-models",
-      method: "POST",
-      body: { provider: "AiCodeWith", modelId: "claude-opus-5.1" },
-    },
-  ]);
+  expect(requests).toEqual([{
+    url: "http://localhost:10100/api/custom-models",
+    method: "POST",
+    body: { provider: "AiCodeWith", modelId: "claude-opus-5.1" },
+  }]);
   expect(refreshes).toBe(1);
   expect(input.value).toBe("");
-  expect(container.querySelector('[role="status"]')?.textContent).toContain(
-    "Custom model added",
-  );
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("Custom model added");
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("quick-add blocks existing and namespaced model ids", async () => {
@@ -170,19 +133,15 @@ test("quick-add blocks existing and namespaced model ids", async () => {
   expect(addButton.disabled).toBe(true);
   expect(requests).toBe(0);
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("quick-add keeps the model id when the server rejects it", async () => {
-  globalThis.fetch = (async (_input, init) =>
+  globalThis.fetch = (async (_input, init) => (
     !init?.method || init.method === "GET"
       ? Response.json([])
-      : Response.json(
-          { error: "duplicate model" },
-          { status: 409 },
-        )) as typeof fetch;
+      : Response.json({ error: "duplicate model" }, { status: 409 })
+  )) as typeof fetch;
   const { root, container, input, addButton } = await mountProviderModels();
   await enterModelId(input, "claude-opus-5.1");
 
@@ -192,13 +151,9 @@ test("quick-add keeps the model id when the server rejects it", async () => {
   });
 
   expect(input.value).toBe("claude-opus-5.1");
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-    "Failed to save custom model",
-  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Failed to save custom model");
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("quick-add recovers from a network failure", async () => {
@@ -216,45 +171,25 @@ test("quick-add recovers from a network failure", async () => {
   });
 
   expect(input.disabled).toBe(false);
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-    "Network error",
-  );
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Network error");
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("custom-only catalog keeps configured fallback models visible", async () => {
   // Discovery returned nothing for this provider, so the configured fallback must stay visible.
-  globalThis.fetch = (async () =>
-    Response.json([
-      {
-        id: "custom-1",
-        provider: "AiCodeWith",
-        modelId: "claude-opus-5.1-custom",
-      },
-    ])) as typeof fetch;
+  globalThis.fetch = (async () => Response.json([
+    { id: "custom-1", provider: "AiCodeWith", modelId: "claude-opus-5.1-custom" },
+  ])) as typeof fetch;
 
   // Discovery returned nothing for this provider, so the configured fallback must stay visible.
-  const { root, container } = await mountProviderModels(
-    ["claude-opus-5.1-custom"],
-    undefined,
-    item,
-    false,
-  );
-  await act(async () => {
-    await Promise.resolve();
-  });
+  const { root, container } = await mountProviderModels(["claude-opus-5.1-custom"], undefined, item, false);
+  await act(async () => { await Promise.resolve(); });
 
-  const modelIds = [...container.querySelectorAll(".pws-model-id")].map(
-    (node) => node.textContent,
-  );
+  const modelIds = [...container.querySelectorAll(".pws-model-id")].map(node => node.textContent);
   expect(modelIds).toEqual(["claude-opus-5", "claude-opus-5.1-custom"]);
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 // A single transient GET used to leave `customModelsReady` false forever: the effect had no
@@ -273,17 +208,11 @@ test("a failed custom-model lookup recovers through retry without a remount", as
       return Response.json([]);
     }
     posts.push(url);
-    return Response.json({
-      id: "custom-9",
-      provider: "AiCodeWith",
-      modelId: "claude-opus-5.1",
-    });
+    return Response.json({ id: "custom-9", provider: "AiCodeWith", modelId: "claude-opus-5.1" });
   }) as typeof fetch;
 
   const { root, container, input, addButton } = await mountProviderModels();
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await act(async () => { await Promise.resolve(); });
 
   // The first custom-models load failed, so Add must be blocked and a retry affordance offered.
   expect(customGets).toBe(1);
@@ -291,48 +220,30 @@ test("a failed custom-model lookup recovers through retry without a remount", as
   expect(addButton.disabled).toBe(true);
   const alert = container.querySelector('[role="alert"]')!;
   expect(alert.textContent).toContain("Network error");
-  const retryButton = [...alert.querySelectorAll("button")].find(
-    (button) => button.textContent?.trim() === "Retry",
-  ) as HTMLButtonElement;
+  const retryButton = [...alert.querySelectorAll("button")]
+    .find(button => button.textContent?.trim() === "Retry") as HTMLButtonElement;
   expect(retryButton).toBeDefined();
 
-  await act(async () => {
-    retryButton.click();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await act(async () => { retryButton.click(); await Promise.resolve(); await Promise.resolve(); });
 
   // The retry refetched in the same mount and Add is usable again.
   expect(customGets).toBe(2);
   expect(addButton.disabled).toBe(false);
 
-  await act(async () => {
-    addButton.click();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
+  await act(async () => { addButton.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(posts).toHaveLength(1);
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("successful quick-add appears immediately when catalog refresh is unavailable", async () => {
-  globalThis.fetch = (async (_input, init) =>
+  globalThis.fetch = (async (_input, init) => (
     !init?.method || init.method === "GET"
       ? Response.json([])
-      : Response.json({ id: "custom-1" }, { status: 201 })) as typeof fetch;
-  const emptyItem = {
-    ...item,
-    models: [],
-    defaultModel: undefined,
-  } as WorkspaceItem;
-  const { root, container, input, addButton } = await mountProviderModels(
-    [],
-    undefined,
-    emptyItem,
-  );
+      : Response.json({ id: "custom-1" }, { status: 201 })
+  )) as typeof fetch;
+  const emptyItem = { ...item, models: [], defaultModel: undefined } as WorkspaceItem;
+  const { root, container, input, addButton } = await mountProviderModels([], undefined, emptyItem);
   await enterModelId(input, "claude-opus-5.1-custom");
 
   await act(async () => {
@@ -340,51 +251,33 @@ test("successful quick-add appears immediately when catalog refresh is unavailab
     await Promise.resolve();
   });
 
-  expect(container.querySelector(".pws-model-id")?.textContent).toBe(
-    "claude-opus-5.1-custom",
-  );
-  await act(async () => {
-    root.unmount();
-  });
+  expect(container.querySelector(".pws-model-id")?.textContent).toBe("claude-opus-5.1-custom");
+  await act(async () => { root.unmount(); });
 });
 
 test("quick-add waits for custom-model duplicate knowledge", async () => {
   let resolveLookup!: (response: Response) => void;
-  const lookup = new Promise<Response>((resolve) => {
-    resolveLookup = resolve;
-  });
+  const lookup = new Promise<Response>(resolve => { resolveLookup = resolve; });
   let posts = 0;
   globalThis.fetch = (async (_input, init) => {
     if (!init?.method || init.method === "GET") return lookup;
     posts += 1;
     return Response.json({ id: "unexpected" }, { status: 201 });
   }) as typeof fetch;
-  const emptyItem = {
-    ...item,
-    models: [],
-    defaultModel: undefined,
-  } as WorkspaceItem;
-  const { root, input, addButton } = await mountProviderModels(
-    [],
-    undefined,
-    emptyItem,
-  );
+  const emptyItem = { ...item, models: [], defaultModel: undefined } as WorkspaceItem;
+  const { root, input, addButton } = await mountProviderModels([], undefined, emptyItem);
   await enterModelId(input, "already-custom");
 
   expect(addButton.disabled).toBe(true);
   await act(async () => {
-    resolveLookup(
-      Response.json([{ provider: "AiCodeWith", modelId: "already-custom" }]),
-    );
+    resolveLookup(Response.json([{ provider: "AiCodeWith", modelId: "already-custom" }]));
     await lookup;
     await Promise.resolve();
   });
   expect(addButton.disabled).toBe(true);
   expect(posts).toBe(0);
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });
 
 test("quick-add stays blocked when custom-model lookup fails", async () => {
@@ -394,25 +287,13 @@ test("quick-add stays blocked when custom-model lookup fails", async () => {
     posts += 1;
     return Response.json({ id: "unexpected" }, { status: 201 });
   }) as typeof fetch;
-  const emptyItem = {
-    ...item,
-    models: [],
-    defaultModel: undefined,
-  } as WorkspaceItem;
-  const { root, input, addButton } = await mountProviderModels(
-    [],
-    undefined,
-    emptyItem,
-  );
+  const emptyItem = { ...item, models: [], defaultModel: undefined } as WorkspaceItem;
+  const { root, input, addButton } = await mountProviderModels([], undefined, emptyItem);
   await enterModelId(input, "unknown-custom");
-  await act(async () => {
-    await Promise.resolve();
-  });
+  await act(async () => { await Promise.resolve(); });
 
   expect(addButton.disabled).toBe(true);
   expect(posts).toBe(0);
 
-  await act(async () => {
-    root.unmount();
-  });
+  await act(async () => { root.unmount(); });
 });

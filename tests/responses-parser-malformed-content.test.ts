@@ -16,8 +16,7 @@ function inputOf(role: string, content: unknown) {
 
 function userContent(content: unknown): unknown {
   const parsed = parseRequest(inputOf("user", content));
-  return (parsed.context.messages[0] as { content?: unknown } | undefined)
-    ?.content;
+  return (parsed.context.messages[0] as { content?: unknown } | undefined)?.content;
 }
 
 describe("responses parser — malformed content blocks", () => {
@@ -38,9 +37,7 @@ describe("responses parser — malformed content blocks", () => {
 
   test("a system message with a malformed block does not crash the parser", () => {
     // parseRequest flattens system content inline, so an undefined return threw here.
-    expect(() =>
-      parseRequest(inputOf("system", [{ type: "input_text" }])),
-    ).not.toThrow();
+    expect(() => parseRequest(inputOf("system", [{ type: "input_text" }]))).not.toThrow();
     const parsed = parseRequest(inputOf("system", [{ type: "input_text" }]));
     expect(parsed.context.systemPrompt ?? []).toEqual([]);
   });
@@ -65,157 +62,81 @@ describe("responses parser — malformed content blocks", () => {
   });
 
   test("valid blocks alongside malformed ones survive", () => {
-    expect(
-      userContent([
-        { type: "input_text" },
-        { type: "input_text", text: "real" },
-      ]),
-    ).toBe("real");
-    expect(
-      userContent([
-        { type: "input_text", text: "a" },
-        { type: "input_text", text: "b" },
-      ]),
-    ).toEqual([
-      { type: "text", text: "a" },
-      { type: "text", text: "b" },
-    ]);
+    expect(userContent([{ type: "input_text" }, { type: "input_text", text: "real" }])).toBe("real");
+    expect(userContent([{ type: "input_text", text: "a" }, { type: "input_text", text: "b" }]))
+      .toEqual([{ type: "text", text: "a" }, { type: "text", text: "b" }]);
   });
 
   test("an assistant output_text with no text key does not become a bare text part", () => {
-    const parsed = parseRequest(
-      inputOf("assistant", [
-        { type: "output_text" },
-        { type: "output_text", text: "kept" },
-      ]),
-    );
-    const msg = parsed.context.messages[0] as {
-      content: { type: string; text?: string }[];
-    };
+    const parsed = parseRequest(inputOf("assistant", [{ type: "output_text" }, { type: "output_text", text: "kept" }]));
+    const msg = parsed.context.messages[0] as { content: Array<{ type: string; text?: string }> };
     expect(msg.content).toEqual([{ type: "text", text: "kept" }]);
   });
 
   test("a refusal block with a non-string refusal is dropped", () => {
-    const parsed = parseRequest(
-      inputOf("assistant", [{ type: "refusal", refusal: { nope: true } }]),
-    );
+    const parsed = parseRequest(inputOf("assistant", [{ type: "refusal", refusal: { nope: true } }]));
     const msg = parsed.context.messages[0] as { content: unknown[] };
     expect(msg.content).toEqual([]);
   });
 
   test("an input_image with a non-string image_url degrades to a file marker instead of crashing", () => {
-    expect(
-      userContent([
-        { type: "input_image", image_url: { bad: true }, file_id: "file_1" },
-      ]),
-    ).toBe("[image: file_1]");
+    expect(userContent([{ type: "input_image", image_url: { bad: true }, file_id: "file_1" }]))
+      .toBe("[image: file_1]");
   });
 
   test("a valid image block is still preserved structurally", () => {
-    expect(
-      userContent([
-        {
-          type: "input_image",
-          image_url: "data:image/png;base64,aGVsbG8=",
-          detail: "high",
-        },
-      ]),
-    ).toEqual([
-      {
-        type: "image",
-        imageUrl: "data:image/png;base64,aGVsbG8=",
-        detail: "high",
-      },
-    ]);
+    expect(userContent([{ type: "input_image", image_url: "data:image/png;base64,aGVsbG8=", detail: "high" }]))
+      .toEqual([{ type: "image", imageUrl: "data:image/png;base64,aGVsbG8=", detail: "high" }]);
   });
 
   test("an assistant content array containing null is dropped without throwing", () => {
     expect(() => parseRequest(inputOf("assistant", [null]))).not.toThrow();
     const parsed = parseRequest(inputOf("assistant", [null]));
-    expect(
-      (parsed.context.messages[0] as { content?: unknown }).content,
-    ).toEqual([]);
+    expect((parsed.context.messages[0] as { content?: unknown }).content).toEqual([]);
   });
 
   test("an input_image with no usable reference is omitted, never a '[image: ?]' marker", () => {
     expect(userContent([{ type: "input_image" }])).toEqual([]);
-    expect(
-      userContent([{ type: "input_image", image_url: "", file_id: "" }]),
-    ).toEqual([]);
-    expect(
-      userContent([{ type: "input_image", image_url: { bad: true } }]),
-    ).toEqual([]);
+    expect(userContent([{ type: "input_image", image_url: "", file_id: "" }])).toEqual([]);
+    expect(userContent([{ type: "input_image", image_url: { bad: true } }])).toEqual([]);
   });
 
   test("input_file marker follows file_id > file_data(+filename) > omit precedence", () => {
-    expect(userContent([{ type: "input_file", file_id: "file_1" }])).toBe(
-      "[file: file_1]",
-    );
+    expect(userContent([{ type: "input_file", file_id: "file_1" }])).toBe("[file: file_1]");
     // A bare filename is not a file resource in the Responses schema, so it is omitted.
-    expect(
-      userContent([{ type: "input_file", filename: "report.pdf" }]),
-    ).toEqual([]);
-    expect(userContent([{ type: "input_file", file_data: "ZmlsZQ==" }])).toBe(
-      "[file: inline data]",
-    );
+    expect(userContent([{ type: "input_file", filename: "report.pdf" }])).toEqual([]);
+    expect(userContent([{ type: "input_file", file_data: "ZmlsZQ==" }])).toBe("[file: inline data]");
     // filename + file_data is the documented Base64 form: name the file, never inline the bytes.
-    expect(
-      userContent([
-        { type: "input_file", filename: "report.pdf", file_data: "ZmlsZQ==" },
-      ]),
-    ).toBe("[file: report.pdf]");
-    expect(
-      userContent([
-        {
-          type: "input_file",
-          file_id: "file_1",
-          filename: "report.pdf",
-          file_data: "ZmlsZQ==",
-        },
-      ]),
-    ).toBe("[file: file_1]");
+    expect(userContent([{ type: "input_file", filename: "report.pdf", file_data: "ZmlsZQ==" }]))
+      .toBe("[file: report.pdf]");
+    expect(userContent([{
+      type: "input_file",
+      file_id: "file_1",
+      filename: "report.pdf",
+      file_data: "ZmlsZQ==",
+    }])).toBe("[file: file_1]");
     // Raw file_data bytes must never reach user content on any path.
-    expect(
-      JSON.stringify(
-        userContent([
-          { type: "input_file", filename: "report.pdf", file_data: "ZmlsZQ==" },
-        ]),
-      ),
-    ).not.toContain("ZmlsZQ==");
+    expect(JSON.stringify(userContent([{ type: "input_file", filename: "report.pdf", file_data: "ZmlsZQ==" }])))
+      .not.toContain("ZmlsZQ==");
   });
 
   test("an input_file with no usable reference is omitted, never a '[file: ?]' marker", () => {
     expect(userContent([{ type: "input_file" }])).toEqual([]);
-    expect(
-      userContent([
-        { type: "input_file", file_id: "", filename: "", file_data: "" },
-      ]),
-    ).toEqual([]);
+    expect(userContent([{ type: "input_file", file_id: "", filename: "", file_data: "" }])).toEqual([]);
   });
 
   test("adapters build a request from malformed input instead of throwing", async () => {
     // Feed reference-less malformed image/file blocks so both repair branches actually run;
     // a missing input_text alone never exercises the image/file paths.
-    const parsed = parseRequest(
-      inputOf("user", [
-        { type: "input_text" },
-        { type: "input_image" },
-        { type: "input_file" },
-      ]),
-    );
-    const google = {
-      adapter: "google",
-      baseUrl: "https://generativelanguage.googleapis.com",
-      apiKey: "k",
-    } as unknown as OcxProviderConfig;
-    const anthropic = {
-      adapter: "anthropic",
-      baseUrl: "https://api.anthropic.com",
-      apiKey: "sk-x",
-    } as unknown as OcxProviderConfig;
+    const parsed = parseRequest(inputOf("user", [
+      { type: "input_text" },
+      { type: "input_image" },
+      { type: "input_file" },
+    ]));
+    const google = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com", apiKey: "k" } as unknown as OcxProviderConfig;
+    const anthropic = { adapter: "anthropic", baseUrl: "https://api.anthropic.com", apiKey: "sk-x" } as unknown as OcxProviderConfig;
 
-    const googleRequest =
-      await createGoogleAdapter(google).buildRequest(parsed);
+    const googleRequest = await createGoogleAdapter(google).buildRequest(parsed);
     // Every malformed block is omitted, so the Google empty-parts guard supplies the placeholder.
     expect(JSON.parse(googleRequest.body as string).contents).toEqual([
       { role: "user", parts: [{ text: "(empty)" }] },
@@ -224,8 +145,6 @@ describe("responses parser — malformed content blocks", () => {
     expect(googleRequest.body as string).not.toContain("[image: ?]");
     expect(googleRequest.body as string).not.toContain("[file: ?]");
     expect(googleRequest.body as string).not.toContain("undefined");
-    await expect(
-      createAnthropicAdapter(anthropic).buildRequest(parsed),
-    ).resolves.toBeDefined();
+    await expect(createAnthropicAdapter(anthropic).buildRequest(parsed)).resolves.toBeDefined();
   });
 });

@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 import { defineConfig, globalIgnores } from "eslint/config";
+import { LEGACY_ARRAY_TYPE_FILES } from "./.eslint/array-type-legacy-allowlist.mjs";
 
 const unusedVarsRule = [
   "error",
@@ -95,21 +96,9 @@ export default defineConfig([
     },
   },
   {
-    // Pre-existing oversized files whose Prettier reformatting would exceed
-    // ci/source-quality.json line ceilings; keep as warn until refactored.
-    files: [
-      "src/adapters/openai-responses.ts",
-      "src/codex/app-server-processes.ts",
-      "src/codex/subagent-defaults.ts",
-      "src/grok/inject.ts",
-      "src/images/artifacts.ts",
-      "src/lib/windows-elevation.ts",
-      "src/oauth/kiro-credentials.ts",
-      "src/observability/metrics.ts",
-      "src/providers/derive.ts",
-      "src/responses/parser.ts",
-      "src/router.ts",
-    ],
+    // Pre-existing legacy files with Array<T> / ReadonlyArray<T> annotations;
+    // keep as warn until touched while enforcing error on all new and clean files.
+    files: LEGACY_ARRAY_TYPE_FILES,
     rules: {
       "@typescript-eslint/array-type": ["warn", { default: "array" }],
     },

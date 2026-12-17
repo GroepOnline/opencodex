@@ -3,16 +3,11 @@ import { startHistoryMigrationGuardian } from "../src/codex/history-migration-gu
 
 /** Manual scheduler: collects scheduled callbacks so tests drive ticks deterministically. */
 function manualScheduler() {
-  const queue: (() => void)[] = [];
+  const queue: Array<() => void> = [];
   return {
     scheduleFn: (fn: () => void) => {
       queue.push(fn);
-      return {
-        cancel: () => {
-          const i = queue.indexOf(fn);
-          if (i !== -1) queue.splice(i, 1);
-        },
-      };
+      return { cancel: () => { const i = queue.indexOf(fn); if (i !== -1) queue.splice(i, 1); } };
     },
     runNext(): boolean {
       const fn = queue.shift();
@@ -20,9 +15,7 @@ function manualScheduler() {
       fn();
       return true;
     },
-    get size() {
-      return queue.length;
-    },
+    get size() { return queue.length; },
   };
 }
 
@@ -34,10 +27,7 @@ describe("history migration guardian", () => {
     let migrations = 0;
     startHistoryMigrationGuardian({
       countFn: () => ({ pendingRows: 0, backupEntries: 0 }),
-      migrateFn: () => {
-        migrations++;
-        return { rows: 0, files: 0 };
-      },
+      migrateFn: () => { migrations++; return { rows: 0, files: 0 }; },
       log: silent,
       scheduleFn: sched.scheduleFn,
     });
@@ -67,9 +57,7 @@ describe("history migration guardian", () => {
     expect(sched.runNext()).toBe(true); // tick 2: locked
     expect(sched.runNext()).toBe(true); // tick 3: success
     expect(attempts).toBe(3);
-    expect(
-      logs.some((l) => l.includes("3 legacy opencodex thread(s) migrated")),
-    ).toBe(true);
+    expect(logs.some(l => l.includes("3 legacy opencodex thread(s) migrated"))).toBe(true);
     expect(sched.size).toBe(0); // stopped after success
   });
 
@@ -87,7 +75,7 @@ describe("history migration guardian", () => {
     expect(sched.runNext()).toBe(true);
     expect(sched.runNext()).toBe(true);
     expect(sched.size).toBe(0); // budget exhausted — no reschedule
-    expect(logs.some((l) => l.includes("stayed locked"))).toBe(true);
+    expect(logs.some(l => l.includes("stayed locked"))).toBe(true);
   });
 
   test("stop() cancels the pending tick", () => {
@@ -95,10 +83,7 @@ describe("history migration guardian", () => {
     let migrations = 0;
     const handle = startHistoryMigrationGuardian({
       countFn: () => ({ pendingRows: 1, backupEntries: 0 }),
-      migrateFn: () => {
-        migrations++;
-        return { rows: 0, files: 0, failed: true as const };
-      },
+      migrateFn: () => { migrations++; return { rows: 0, files: 0, failed: true as const }; },
       log: silent,
       scheduleFn: sched.scheduleFn,
     });
@@ -120,10 +105,7 @@ describe("history migration guardian", () => {
           ? { pendingRows: 0, backupEntries: 0, failed: true as const }
           : { pendingRows: 0, backupEntries: 0 };
       },
-      migrateFn: () => {
-        migrations++;
-        return { rows: 0, files: 0 };
-      },
+      migrateFn: () => { migrations++; return { rows: 0, files: 0 }; },
       log: silent,
       scheduleFn: sched.scheduleFn,
     });
@@ -139,10 +121,7 @@ describe("history migration guardian", () => {
     // DB missing: count sees only the backup manifest; migrate 'succeeds' with 0 rows.
     startHistoryMigrationGuardian({
       countFn: () => ({ pendingRows: 0, backupEntries: 2 }),
-      migrateFn: () => {
-        migrations++;
-        return { rows: 0, files: 0 };
-      },
+      migrateFn: () => { migrations++; return { rows: 0, files: 0 }; },
       log: silent,
       scheduleFn: sched.scheduleFn,
       maxTicks: 3,

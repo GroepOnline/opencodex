@@ -35,7 +35,7 @@ const COMBO_ALIAS_PATTERN =
 const NATIVE_OPENAI_FAMILY_PATTERN = /^(?:gpt-|o1-|o3-|o4-|codex-)/;
 
 export interface ComboValidationIssue {
-  path: (string | number)[];
+  path: Array<string | number>;
   message: string;
 }
 
@@ -45,7 +45,7 @@ export interface NormalizedComboConfig {
   defaultEffort: OcxComboDefaultEffort | null;
   /** Trimmed public alias, or null when the combo keeps the default `combo/<id>` slug. */
   alias: string | null;
-  targets: Required<OcxComboTarget>[];
+  targets: Array<Required<OcxComboTarget>>;
 }
 
 export function targetKey(

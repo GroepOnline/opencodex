@@ -31,7 +31,7 @@ interface UsageSummary {
     p95LatencyMs: number;
     p95TtftMs: number;
   };
-  days: { date: string; requests: number; totalTokens?: number }[];
+  days: Array<{ date: string; requests: number; totalTokens?: number }>;
   providers: UsageProviderRow[];
 }
 

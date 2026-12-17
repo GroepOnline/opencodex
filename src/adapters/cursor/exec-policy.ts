@@ -4,8 +4,7 @@ import type { CursorClientMessage } from "./types";
 export type CursorNativeExecMode = "off" | "codex-sandbox" | "on";
 
 /** Codex permissions template marker, e.g. "`sandbox_mode` is `danger-full-access`". */
-export const CURSOR_SANDBOX_FULL_ACCESS_RE =
-  /sandbox_mode[^\n]{0,80}danger-full-access/i;
+export const CURSOR_SANDBOX_FULL_ACCESS_RE = /sandbox_mode[^\n]{0,80}danger-full-access/i;
 
 /**
  * Config-owner-selected policy; explicit mode wins, legacy boolean maps to "on".
@@ -15,9 +14,7 @@ export const CURSOR_SANDBOX_FULL_ACCESS_RE =
  * fail-closed: opencodex has no trustworthy per-request attestation that caller-supplied
  * Responses instructions/system/developer prose reflects a real Codex sandbox state.
  */
-export function resolveCursorNativeExecMode(
-  provider: OcxProviderConfig,
-): CursorNativeExecMode {
+export function resolveCursorNativeExecMode(provider: OcxProviderConfig): CursorNativeExecMode {
   const mode = provider.nativeLocalExec;
   if (mode === "off" || mode === "codex-sandbox" || mode === "on") return mode;
   return provider.unsafeAllowNativeLocalExec === true ? "on" : "off";
@@ -28,28 +25,20 @@ export function resolveCursorNativeExecMode(
  * system/instructions entries and developer-role messages ONLY. This is diagnostic/context
  * metadata; request text is caller-controlled and never authorizes native local exec.
  */
-export function cursorRequestDeclaresFullAccess(request: {
-  system: string[];
-  messages: { role: string; content: string }[];
-}): boolean {
+export function cursorRequestDeclaresFullAccess(
+  request: { system: string[]; messages: Array<{ role: string; content: string }> },
+): boolean {
   for (const entry of request.system) {
     if (CURSOR_SANDBOX_FULL_ACCESS_RE.test(entry)) return true;
   }
   for (const message of request.messages) {
-    if (
-      message.role === "developer" &&
-      CURSOR_SANDBOX_FULL_ACCESS_RE.test(message.content)
-    )
-      return true;
+    if (message.role === "developer" && CURSOR_SANDBOX_FULL_ACCESS_RE.test(message.content)) return true;
   }
   return false;
 }
 
 /** Effective per-request allowance: only server-local config opt-in enables native exec. */
-export function effectiveCursorNativeExecAllow(
-  provider: OcxProviderConfig,
-  requestDeclaresFullAccess: boolean,
-): boolean {
+export function effectiveCursorNativeExecAllow(provider: OcxProviderConfig, requestDeclaresFullAccess: boolean): boolean {
   const mode = resolveCursorNativeExecMode(provider);
   void requestDeclaresFullAccess;
   return mode === "on";
@@ -81,10 +70,7 @@ export function cursorExecDeniedMessage(execCase: string): string {
   ].join(" ");
 }
 
-export function cursorExecResult(
-  requestId: string,
-  execCase: string,
-): CursorClientMessage {
+export function cursorExecResult(requestId: string, execCase: string): CursorClientMessage {
   if (execCase === "requestContextArgs") {
     return {
       type: "exec_result",

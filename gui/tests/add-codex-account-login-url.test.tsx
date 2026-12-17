@@ -16,57 +16,39 @@ await seedDicts();
  * surfaced in the login error channel.
  */
 
-const AUTH_URL =
-  "https://auth.openai.test/oauth/authorize?client_id=codex&state=zzz";
+const AUTH_URL = "https://auth.openai.test/oauth/authorize?client_id=codex&state=zzz";
 
-const globals = [
-  "document",
-  "window",
-  "navigator",
-  "localStorage",
-  "IS_REACT_ACT_ENVIRONMENT",
-] as const;
+const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
 let root: Root | null = null;
 let originalFetch: typeof globalThis.fetch;
 let clipboardWrites: string[] = [];
-let statusHolders: { resolve: (value: Response) => void }[] = [];
-let loginHolders: { resolve: () => void }[] = [];
+let statusHolders: Array<{ resolve: (value: Response) => void }> = [];
+let loginHolders: Array<{ resolve: () => void }> = [];
 
 function installClipboard(available: boolean) {
   clipboardWrites = [];
   Object.defineProperty(win.navigator, "clipboard", {
     configurable: true,
     value: available
-      ? {
-          writeText: async (text: string) => {
-            clipboardWrites.push(text);
-          },
-        }
+      ? { writeText: async (text: string) => { clipboardWrites.push(text); } }
       : undefined,
   });
 }
 
 beforeEach(() => {
-  previous = Object.fromEntries(
-    globals.map((k) => [k, Reflect.get(globalThis, k)]),
-  ) as typeof previous;
+  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", {
-    configurable: true,
-    value: "en-US",
-  });
+  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (
-    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   installClipboard(true);
 
   originalFetch = globalThis.fetch;
@@ -79,16 +61,11 @@ beforeEach(() => {
       if (url.pathname === "/api/codex-auth/login") {
         // Held so the test decides when the URL lands, instead of racing a timer.
         return await new Promise<Response>((resolve) => {
-          loginHolders.push({
-            resolve: () =>
-              resolve(Response.json({ url: AUTH_URL, flowId: "flow-1" })),
-          });
+          loginHolders.push({ resolve: () => resolve(Response.json({ url: AUTH_URL, flowId: "flow-1" })) });
         });
       }
       if (url.pathname === "/api/codex-auth/login-status") {
-        return await new Promise<Response>((resolve) => {
-          statusHolders.push({ resolve });
-        });
+        return await new Promise<Response>((resolve) => { statusHolders.push({ resolve }); });
       }
       return Response.json({});
     },
@@ -105,24 +82,14 @@ afterEach(async () => {
   }
   if (root) {
     const current = root;
-    await act(async () => {
-      current.unmount();
-    });
+    await act(async () => { current.unmount(); });
     root = null;
   }
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, 0));
-  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: previous[key],
-    });
+    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
   }
-  Object.defineProperty(globalThis, "fetch", {
-    configurable: true,
-    value: originalFetch,
-  });
+  Object.defineProperty(globalThis, "fetch", { configurable: true, value: originalFetch });
   await win.happyDOM?.close?.();
 });
 
@@ -137,18 +104,12 @@ async function mountReauthModal() {
     root = createRoot(host);
     root.render(
       <LanguageProvider>
-        <AddCodexAccountModal
-          apiBase=""
-          onClose={() => {}}
-          onAdded={() => {}}
-          reauthAccountId="acct-1"
-        />
+        <AddCodexAccountModal apiBase="" onClose={() => {}} onAdded={() => {}} reauthAccountId="acct-1" />
       </LanguageProvider>,
     );
   });
   await act(async () => {
-    while (loginHolders.length === 0)
-      await new Promise((r) => setTimeout(r, 0));
+    while (loginHolders.length === 0) await new Promise((r) => setTimeout(r, 0));
     for (const holder of loginHolders.splice(0)) holder.resolve();
     await new Promise((r) => setTimeout(r, 0));
   });

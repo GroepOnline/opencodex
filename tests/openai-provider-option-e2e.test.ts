@@ -157,7 +157,7 @@ describe("OpenAI provider-option integration spine", () => {
     };
     const savedFetch = globalThis.fetch;
     const captures: Capture[] = [];
-    const resets: (() => void)[] = [];
+    const resets: Array<() => void> = [];
     let loopbackOrigin: string | null = null;
     let server: {
       url: URL;
@@ -393,7 +393,7 @@ describe("OpenAI provider-option integration spine", () => {
       expect((await local("/healthz")).status).toBe(200);
       const providerRows = (await local("/api/providers").then((response) =>
         response.json(),
-      )) as { name: string; codexAccountMode?: string }[];
+      )) as Array<{ name: string; codexAccountMode?: string }>;
       expect(providerRows.map((row) => row.name).sort()).toEqual([
         "openai",
         "openai-apikey",
@@ -699,13 +699,13 @@ describe("OpenAI provider-option integration spine", () => {
       ).toBe(200);
       const modelRows = (await local("/api/models").then((response) =>
         response.json(),
-      )) as {
+      )) as Array<{
         provider: string;
         id: string;
         namespaced: string;
         disabled: boolean;
         native?: boolean;
-      }[];
+      }>;
       expect(
         modelRows.find((row) => row.namespaced === selected)?.disabled,
       ).toBe(true);
@@ -739,7 +739,7 @@ describe("OpenAI provider-option integration spine", () => {
 
       const logs = (await local("/api/logs").then((response) =>
         response.json(),
-      )) as Record<string, unknown>[];
+      )) as Array<Record<string, unknown>>;
       expect(
         logs.some(
           (row) =>

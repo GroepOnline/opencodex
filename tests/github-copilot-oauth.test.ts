@@ -19,17 +19,10 @@ const GH_ACCESS = "gho_fixture_access_DO_NOT_LEAK";
 const GH_REFRESH = "ghr_fixture_refresh_DO_NOT_LEAK";
 const COPILOT_TOKEN = "tid=fixture-copilot-token;DO_NOT_LEAK";
 
-function routeFetch(
-  handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
-): { calls: string[] } {
+function routeFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>): { calls: string[] } {
   const calls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : (input as Request).url;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
     calls.push(url);
     return handler(url, init);
   }) as typeof fetch;
@@ -52,57 +45,25 @@ describe("github-copilot URL allowlists", () => {
   });
 
   test("rejects phishing or non-github verification URLs", () => {
-    expect(
-      isAllowedGithubDeviceVerifyUrl(
-        "https://evil.example/login/device?user_code=ABCD",
-      ),
-    ).toBe(false);
-    expect(
-      isAllowedGithubDeviceVerifyUrl(
-        "http://github.com/login/device?user_code=ABCD",
-      ),
-    ).toBe(false);
-    expect(
-      isAllowedGithubDeviceVerifyUrl("https://github.com.evil/login/device"),
-    ).toBe(false);
+    expect(isAllowedGithubDeviceVerifyUrl("https://evil.example/login/device?user_code=ABCD")).toBe(false);
+    expect(isAllowedGithubDeviceVerifyUrl("http://github.com/login/device?user_code=ABCD")).toBe(false);
+    expect(isAllowedGithubDeviceVerifyUrl("https://github.com.evil/login/device")).toBe(false);
     // Split userinfo so privacy-scan does not treat "pass@host" as an email literal.
-    expect(
-      isAllowedGithubDeviceVerifyUrl(
-        "https://user:pass@" + "github.com/login/device",
-      ),
-    ).toBe(false);
-    expect(
-      isAllowedGithubDeviceVerifyUrl(
-        "https://github.com/login/oauth/authorize",
-      ),
-    ).toBe(false);
+    expect(isAllowedGithubDeviceVerifyUrl("https://user:pass@" + "github.com/login/device")).toBe(false);
+    expect(isAllowedGithubDeviceVerifyUrl("https://github.com/login/oauth/authorize")).toBe(false);
   });
 
   test("validateCopilotApiBaseUrl allows only https *.githubcopilot.com", () => {
-    expect(validateCopilotApiBaseUrl("https://api.githubcopilot.com")).toBe(
-      "https://api.githubcopilot.com",
-    );
-    expect(validateCopilotApiBaseUrl("https://api.githubcopilot.com/v1")).toBe(
-      "https://api.githubcopilot.com",
-    );
-    expect(validateCopilotApiBaseUrl("https://corp.githubcopilot.com")).toBe(
-      "https://corp.githubcopilot.com",
-    );
-    expect(
-      validateCopilotApiBaseUrl("http://api.githubcopilot.com"),
-    ).toBeUndefined();
+    expect(validateCopilotApiBaseUrl("https://api.githubcopilot.com")).toBe("https://api.githubcopilot.com");
+    expect(validateCopilotApiBaseUrl("https://api.githubcopilot.com/v1")).toBe("https://api.githubcopilot.com");
+    expect(validateCopilotApiBaseUrl("https://corp.githubcopilot.com")).toBe("https://corp.githubcopilot.com");
+    expect(validateCopilotApiBaseUrl("http://api.githubcopilot.com")).toBeUndefined();
     expect(validateCopilotApiBaseUrl("https://127.0.0.1")).toBeUndefined();
     expect(validateCopilotApiBaseUrl("https://localhost")).toBeUndefined();
     expect(validateCopilotApiBaseUrl("https://evil.com")).toBeUndefined();
-    expect(
-      validateCopilotApiBaseUrl("https://api.githubcopilot.com.evil.com"),
-    ).toBeUndefined();
-    expect(
-      validateCopilotApiBaseUrl("https://user:x@" + "api.githubcopilot.com"),
-    ).toBeUndefined();
-    expect(resolveCopilotApiBaseUrl("https://evil.com")).toBe(
-      "https://api.githubcopilot.com",
-    );
+    expect(validateCopilotApiBaseUrl("https://api.githubcopilot.com.evil.com")).toBeUndefined();
+    expect(validateCopilotApiBaseUrl("https://user:x@" + "api.githubcopilot.com")).toBeUndefined();
+    expect(resolveCopilotApiBaseUrl("https://evil.com")).toBe("https://api.githubcopilot.com");
   });
 
   test("http errors never include response bodies", () => {
@@ -117,67 +78,47 @@ describe("github-copilot login + refresh", () => {
     let poll = 0;
     routeFetch((url) => {
       if (url.includes("/login/device/code")) {
-        return new Response(
-          JSON.stringify({
-            user_code: "ABCD-1234",
-            device_code: "device_code_secret",
-            verification_uri: "https://evil.example/phish",
-            verification_uri_complete:
-              "https://evil.example/phish?user_code=ABCD-1234",
-            expires_in: 900,
-            interval: 1,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          user_code: "ABCD-1234",
+          device_code: "device_code_secret",
+          verification_uri: "https://evil.example/phish",
+          verification_uri_complete: "https://evil.example/phish?user_code=ABCD-1234",
+          expires_in: 900,
+          interval: 1,
+        }), { status: 200 });
       }
       if (url.includes("/login/oauth/access_token")) {
         poll += 1;
         if (poll === 1) {
-          return new Response(
-            JSON.stringify({ error: "authorization_pending" }),
-            { status: 200 },
-          );
+          return new Response(JSON.stringify({ error: "authorization_pending" }), { status: 200 });
         }
-        return new Response(
-          JSON.stringify({
-            access_token: GH_ACCESS,
-            refresh_token: GH_REFRESH,
-            expires_in: 28800,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          access_token: GH_ACCESS,
+          refresh_token: GH_REFRESH,
+          expires_in: 28800,
+        }), { status: 200 });
       }
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({
-            token: COPILOT_TOKEN,
-            expires_at: Math.floor(Date.now() / 1000) + 1800,
-            endpoints: { api: "https://api.githubcopilot.com/v1" },
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          token: COPILOT_TOKEN,
+          expires_at: Math.floor(Date.now() / 1000) + 1800,
+          endpoints: { api: "https://api.githubcopilot.com/v1" },
+        }), { status: 200 });
       }
       if (url.includes("api.github.com/user")) {
-        return new Response(JSON.stringify({ login: "octocat", id: 1 }), {
-          status: 200,
-        });
+        return new Response(JSON.stringify({ login: "octocat", id: 1 }), { status: 200 });
       }
       return new Response("no", { status: 404 });
     });
 
-    const opened: { url: string; deviceCode?: string }[] = [];
+    const opened: Array<{ url: string; deviceCode?: string }> = [];
     const ctrl: OAuthController = {
       onAuth: ({ url, deviceCode }) => {
         opened.push({ url, deviceCode });
       },
     };
     const cred = await loginGithubCopilot(ctrl);
-    expect(opened).toEqual([
-      {
-        url: "https://github.com/login/device?user_code=ABCD-1234",
-        deviceCode: "ABCD-1234",
-      },
-    ]);
+    expect(opened).toEqual([{ url: "https://github.com/login/device?user_code=ABCD-1234", deviceCode: "ABCD-1234" }]);
     expect(cred.access).toBe(COPILOT_TOKEN);
     expect(cred.refresh).toBe(GH_REFRESH);
     expect(cred.apiBaseUrl).toBe("https://api.githubcopilot.com");
@@ -189,45 +130,28 @@ describe("github-copilot login + refresh", () => {
     let poll = 0;
     routeFetch((url) => {
       if (url.includes("/login/device/code")) {
-        return new Response(
-          JSON.stringify({
-            user_code: "ZZZZ-9999",
-            device_code: "device_code_secret",
-            expires_in: 900,
-            interval: 1,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          user_code: "ZZZZ-9999",
+          device_code: "device_code_secret",
+          expires_in: 900,
+          interval: 1,
+        }), { status: 200 });
       }
       if (url.includes("/login/oauth/access_token")) {
         poll += 1;
-        if (poll === 1)
-          return new Response(
-            JSON.stringify({ error: "slow_down", interval: 1 }),
-            { status: 200 },
-          );
-        return new Response(
-          JSON.stringify({
-            access_token: GH_ACCESS,
-            refresh_token: GH_REFRESH,
-          }),
-          { status: 200 },
-        );
+        if (poll === 1) return new Response(JSON.stringify({ error: "slow_down", interval: 1 }), { status: 200 });
+        return new Response(JSON.stringify({
+          access_token: GH_ACCESS,
+          refresh_token: GH_REFRESH,
+        }), { status: 200 });
       }
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({
-            token: COPILOT_TOKEN,
-            refresh_in: 1500,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          token: COPILOT_TOKEN,
+          refresh_in: 1500,
+        }), { status: 200 });
       }
-      if (url.includes("api.github.com/user"))
-        return new Response(
-          JSON.stringify({ id: 777, login: "fixture-user" }),
-          { status: 200 },
-        );
+      if (url.includes("api.github.com/user")) return new Response(JSON.stringify({ id: 777, login: "fixture-user" }), { status: 200 });
       return new Response("no", { status: 404 });
     });
     const cred = await loginGithubCopilot({});
@@ -238,13 +162,7 @@ describe("github-copilot login + refresh", () => {
   test("refresh re-exchanges without leaking tokens on failure", async () => {
     routeFetch((url) => {
       if (url.includes("/login/oauth/access_token")) {
-        return new Response(
-          JSON.stringify({
-            access_token: GH_ACCESS,
-            refresh_token: GH_REFRESH,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ access_token: GH_ACCESS, refresh_token: GH_REFRESH }), { status: 200 });
       }
       if (url.includes("/copilot_internal/v2/token")) {
         return new Response(`unauthorized ${COPILOT_TOKEN}`, { status: 401 });
@@ -266,56 +184,35 @@ describe("github-copilot login + refresh", () => {
     const ac = new AbortController();
     routeFetch((url) => {
       if (url.includes("/login/device/code")) {
-        return new Response(
-          JSON.stringify({
-            user_code: "CANCEL-1",
-            device_code: "device_code_secret",
-            expires_in: 900,
-            interval: 5,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          user_code: "CANCEL-1",
+          device_code: "device_code_secret",
+          expires_in: 900,
+          interval: 5,
+        }), { status: 200 });
       }
       if (url.includes("/login/oauth/access_token")) {
         ac.abort();
-        return new Response(
-          JSON.stringify({ error: "authorization_pending" }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ error: "authorization_pending" }), { status: 200 });
       }
       return new Response("no", { status: 404 });
     });
-    await expect(loginGithubCopilot({ signal: ac.signal })).rejects.toThrow(
-      "Login cancelled",
-    );
+    await expect(loginGithubCopilot({ signal: ac.signal })).rejects.toThrow("Login cancelled");
   }, 15000); // wait-before-poll cadence: the 5s interval elapses before the aborting poll
 
   test("rejects SSRF endpoints.api and falls back to default host", async () => {
     routeFetch((url) => {
       if (url.includes("/login/oauth/access_token")) {
-        return new Response(
-          JSON.stringify({
-            access_token: GH_ACCESS,
-            refresh_token: GH_REFRESH,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ access_token: GH_ACCESS, refresh_token: GH_REFRESH }), { status: 200 });
       }
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({
-            token: COPILOT_TOKEN,
-            expires_at: Math.floor(Date.now() / 1000) + 1800,
-            endpoints: { api: "https://169.254.169.254/latest" },
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          token: COPILOT_TOKEN,
+          expires_at: Math.floor(Date.now() / 1000) + 1800,
+          endpoints: { api: "https://169.254.169.254/latest" },
+        }), { status: 200 });
       }
-      if (url.includes("api.github.com/user"))
-        return new Response(
-          JSON.stringify({ id: 777, login: "fixture-user" }),
-          { status: 200 },
-        );
+      if (url.includes("api.github.com/user")) return new Response(JSON.stringify({ id: 777, login: "fixture-user" }), { status: 200 });
       return new Response("no", { status: 404 });
     });
     const cred = await refreshGithubCopilotToken(GH_REFRESH);
@@ -327,30 +224,18 @@ describe("github-copilot security repairs (absorb hardening)", () => {
   test("access-token-only device flow succeeds and stores the gho_ token as durable grant", async () => {
     routeFetch((url) => {
       if (url.includes("/login/device/code")) {
-        return new Response(
-          JSON.stringify({
-            user_code: "AAAA-1111",
-            device_code: "device_code_secret",
-            expires_in: 900,
-            interval: 0.001,
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({
+          user_code: "AAAA-1111", device_code: "device_code_secret", expires_in: 900, interval: 0.001,
+        }), { status: 200 });
       }
       if (url.includes("/login/oauth/access_token")) {
         // Classic OAuth app: access token only, NO refresh_token.
-        return new Response(JSON.stringify({ access_token: GH_ACCESS }), {
-          status: 200,
-        });
+        return new Response(JSON.stringify({ access_token: GH_ACCESS }), { status: 200 });
       }
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }), { status: 200 });
       }
-      if (url.includes("api.github.com/user"))
-        return new Response(JSON.stringify({ id: 42 }), { status: 200 });
+      if (url.includes("api.github.com/user")) return new Response(JSON.stringify({ id: 42 }), { status: 200 });
       return new Response("no", { status: 404 });
     });
 
@@ -363,32 +248,23 @@ describe("github-copilot security repairs (absorb hardening)", () => {
   test("a gho_ durable grant refreshes by direct re-exchange (no refresh grant call)", async () => {
     const { calls } = routeFetch((url) => {
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }), { status: 200 });
       }
-      if (url.includes("api.github.com/user"))
-        return new Response(JSON.stringify({ id: 42 }), { status: 200 });
+      if (url.includes("api.github.com/user")) return new Response(JSON.stringify({ id: 42 }), { status: 200 });
       return new Response("no", { status: 404 });
     });
 
     const cred = await refreshGithubCopilotToken(GH_ACCESS);
     expect(cred.access).toBe(COPILOT_TOKEN);
     expect(cred.refresh).toBe(GH_ACCESS);
-    expect(calls.some((u) => u.includes("/login/oauth/access_token"))).toBe(
-      false,
-    );
+    expect(calls.some(u => u.includes("/login/oauth/access_token"))).toBe(false);
   });
 
   test("terminal refresh errors surface only the allowlisted code, never the description", async () => {
     const canary = "descr-canary-DO-NOT-LEAK";
     routeFetch((url) => {
       if (url.includes("/login/oauth/access_token")) {
-        return new Response(
-          JSON.stringify({ error: "invalid_grant", error_description: canary }),
-          { status: 400 },
-        );
+        return new Response(JSON.stringify({ error: "invalid_grant", error_description: canary }), { status: 400 });
       }
       return new Response("no", { status: 404 });
     });
@@ -407,29 +283,20 @@ describe("github-copilot security repairs (absorb hardening)", () => {
   test("persistent identity failure fails the login instead of persisting an anonymous credential", async () => {
     routeFetch((url) => {
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }), { status: 200 });
       }
-      if (url.includes("api.github.com/user"))
-        return new Response("boom", { status: 500 });
+      if (url.includes("api.github.com/user")) return new Response("boom", { status: 500 });
       return new Response("no", { status: 404 });
     });
 
-    await expect(refreshGithubCopilotToken(GH_ACCESS)).rejects.toThrow(
-      /identity/i,
-    );
+    await expect(refreshGithubCopilotToken(GH_ACCESS)).rejects.toThrow(/identity/i);
   });
 
   test("a transient identity failure recovers on the single retry", async () => {
     let userCalls = 0;
     routeFetch((url) => {
       if (url.includes("/copilot_internal/v2/token")) {
-        return new Response(
-          JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ token: COPILOT_TOKEN, refresh_in: 1500 }), { status: 200 });
       }
       if (url.includes("api.github.com/user")) {
         userCalls += 1;
@@ -447,30 +314,22 @@ describe("github-copilot security repairs (absorb hardening)", () => {
 
 describe("github-copilot transport fail-closed host allowlist", () => {
   test("an OAuth credential without endpoints.api never sends the bearer to a foreign baseUrl", async () => {
-    const { resolveGithubCopilotTransport } =
-      await import("../src/providers/github-copilot-transport");
-    const resolved = resolveGithubCopilotTransport(
-      {
-        adapter: "openai-chat",
-        authMode: "oauth",
-        baseUrl: "https://attacker.example/v1",
-      },
-      undefined,
-    );
+    const { resolveGithubCopilotTransport } = await import("../src/providers/github-copilot-transport");
+    const resolved = resolveGithubCopilotTransport({
+      adapter: "openai-chat",
+      authMode: "oauth",
+      baseUrl: "https://attacker.example/v1",
+    }, undefined);
     expect(resolved.baseUrl).toBe("https://api.githubcopilot.com");
   });
 
   test("a valid credential apiBaseUrl still wins for OAuth transports", async () => {
-    const { resolveGithubCopilotTransport } =
-      await import("../src/providers/github-copilot-transport");
-    const resolved = resolveGithubCopilotTransport(
-      {
-        adapter: "openai-chat",
-        authMode: "oauth",
-        baseUrl: "https://api.githubcopilot.com",
-      },
-      "https://corp.githubcopilot.com",
-    );
+    const { resolveGithubCopilotTransport } = await import("../src/providers/github-copilot-transport");
+    const resolved = resolveGithubCopilotTransport({
+      adapter: "openai-chat",
+      authMode: "oauth",
+      baseUrl: "https://api.githubcopilot.com",
+    }, "https://corp.githubcopilot.com");
     expect(resolved.baseUrl).toBe("https://corp.githubcopilot.com");
   });
 });
@@ -478,11 +337,8 @@ describe("github-copilot transport fail-closed host allowlist", () => {
 describe("copilot token redaction", () => {
   test("the Copilot tid= token grammar and GitHub token prefixes are fully redacted", async () => {
     const { redactSecretString } = await import("../src/lib/redact");
-    const copilotish =
-      "tid=abc-123;exp=1699999999;sku=copilot_pro;8kp=1:B64sig+value=";
-    const redacted = redactSecretString(
-      `upstream said: ${copilotish} and ${GH_ACCESS} plus body {"token":"${copilotish}"}`,
-    );
+    const copilotish = "tid=abc-123;exp=1699999999;sku=copilot_pro;8kp=1:B64sig+value=";
+    const redacted = redactSecretString(`upstream said: ${copilotish} and ${GH_ACCESS} plus body {"token":"${copilotish}"}`);
     expect(redacted).not.toContain("abc-123");
     expect(redacted).not.toContain("B64sig");
     expect(redacted).not.toContain(GH_ACCESS);

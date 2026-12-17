@@ -17,9 +17,7 @@ export function Timestamp({
   const date = value instanceof Date ? value : new Date(value);
   // Log data can contain invalid dates. Preserve the non-throwing localized
   // fallback rather than letting ISO serialization crash the entire page.
-  const dateTime = Number.isFinite(date.getTime())
-    ? date.toISOString()
-    : undefined;
+  const dateTime = Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
   // toLocaleTimeString rejects date fields (dateStyle, year, …), so date+time
   // readings such as "last scan" fall through to the combined formatter.
   const label = hasDateFields(options)
@@ -33,7 +31,7 @@ export function Timestamp({
   );
 }
 
-const DATE_FIELDS: readonly (keyof Intl.DateTimeFormatOptions)[] = [
+const DATE_FIELDS: ReadonlyArray<keyof Intl.DateTimeFormatOptions> = [
   "dateStyle",
   "weekday",
   "era",
@@ -43,5 +41,5 @@ const DATE_FIELDS: readonly (keyof Intl.DateTimeFormatOptions)[] = [
 ];
 
 function hasDateFields(options: Intl.DateTimeFormatOptions): boolean {
-  return DATE_FIELDS.some((field) => options[field] !== undefined);
+  return DATE_FIELDS.some(field => options[field] !== undefined);
 }

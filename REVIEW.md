@@ -7,7 +7,7 @@ This document complements [`AGENTS.md`](./AGENTS.md) and [`MAINTAINERS.md`](./MA
 Both root (`eslint.config.mjs`) and dashboard (`gui/eslint.config.js`) enforce:
 
 - **`no-unneeded-ternary` (`error`)**: Never write redundant boolean ternaries such as `cond ? true : false` or `x ? x : y`.
-- **`@typescript-eslint/array-type` (`["error", { default: "array" }]`)**: Always use `T[]` / `readonly T[]` instead of `Array<T>` / `ReadonlyArray<T>`.
+- **`@typescript-eslint/array-type` (`["error", { default: "array" }]`)**: Always use `T[]` / `readonly T[]` instead of `Array<T>` / `ReadonlyArray<T>`. Never add new entries to `.eslint/array-type-legacy-allowlist.mjs` or `gui/.eslint/array-type-legacy-allowlist.mjs`.
 - **`local-boolean-prop/boolean-prop-naming` (`error` in `gui/`)**: New boolean React component props must use clear boolean prefixes (`is`/`has`/`should`/`can`/`did`/`will`/`show`/`hide`/`allow`/`enable`/`disable`/`auto`, matching Datadog's `boolean-prop-naming` convention). Never add new entries to `gui/.eslint/boolean-prop-legacy-allowlist.mjs`.
 
 Run `bun run lint` (or `bun run verify:gate`) locally before committing and pushing.

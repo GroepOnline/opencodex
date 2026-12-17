@@ -729,7 +729,7 @@ export interface OcxConfig {
     tokenDaily?: number;
     tokenWeekly?: number;
     costDailyEur?: number;
-    alertActions?: ("log" | "posthog" | "webhook")[];
+    alertActions?: Array<"log" | "posthog" | "webhook">;
     webhookUrl?: string;
     webhookSecret?: string;
     enforcementMode?: "alert" | "block";
@@ -760,7 +760,7 @@ export interface OcxConfig {
    */
   storageCleanupPolicy?: StorageCleanupPolicy;
   /** Generated API keys for external access to the proxy's /v1/responses endpoint. */
-  apiKeys?: { id: string; name: string; key: string; createdAt: string }[];
+  apiKeys?: Array<{ id: string; name: string; key: string; createdAt: string }>;
   /** Auto-start/sync the proxy from the Codex shim before launching Codex. Default true. */
   codexAutoStart?: boolean;
   /**
@@ -1152,12 +1152,12 @@ export interface OcxProviderConfig {
    * entry so routing stays single-key; managed via /api/providers/keys. A legacy bare
    * `apiKey` seeds a one-entry pool on first management touch.
    */
-  apiKeyPool?: {
+  apiKeyPool?: Array<{
     id: string;
     key: string;
     label?: string;
     addedAt?: number;
-  }[];
+  }>;
   defaultModel?: string;
   models?: string[];
   /**

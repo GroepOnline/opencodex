@@ -65,10 +65,7 @@ export interface StorageWorkspaceProps {
   locale: Locale;
 }
 
-export default function StorageWorkspace({
-  report,
-  locale,
-}: StorageWorkspaceProps) {
+export default function StorageWorkspace({ report, locale }: StorageWorkspaceProps) {
   const t = useT();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -76,65 +73,46 @@ export default function StorageWorkspace({
     () => report.buckets.toSorted((a, b) => b.bytes - a.bytes),
     [report.buckets],
   );
-  const selected = sortedBuckets.find((b) => b.key === selectedKey) ?? null;
+  const selected = sortedBuckets.find(b => b.key === selectedKey) ?? null;
 
   const largestAcross = useMemo(() => {
-    const rows: (StorageLargestEntry & { bucketKey: string })[] = [];
+    const rows: Array<StorageLargestEntry & { bucketKey: string }> = [];
     for (const bucket of report.buckets) {
-      for (const entry of bucket.largest ?? [])
-        rows.push({ ...entry, bucketKey: bucket.key });
+      for (const entry of bucket.largest ?? []) rows.push({ ...entry, bucketKey: bucket.key });
     }
     return rows.sort((a, b) => b.bytes - a.bytes).slice(0, 10);
   }, [report.buckets]);
 
   const bucketByKey = useMemo(
-    () => new Map(report.buckets.map((b) => [b.key, b])),
+    () => new Map(report.buckets.map(b => [b.key, b])),
     [report.buckets],
   );
 
   return (
     <div className="storage-workspace-root">
-      <aside
-        className="storage-workspace-rail"
-        aria-label={t("storage.section.buckets")}
-      >
+      <aside className="storage-workspace-rail" aria-label={t("storage.section.buckets")}>
         <div className="storage-workspace-rail-header">
-          <span className="storage-workspace-rail-title">
-            {t("storage.section.buckets")}
-          </span>
-          <span className="storage-workspace-rail-count">
-            {sortedBuckets.length}
-          </span>
+          <span className="storage-workspace-rail-title">{t("storage.section.buckets")}</span>
+          <span className="storage-workspace-rail-count">{sortedBuckets.length}</span>
         </div>
         <div className="storage-workspace-rail-list">
           {sortedBuckets.length === 0 ? (
-            <span className="storage-workspace-rail-empty">
-              {t("storage.empty")}
-            </span>
+            <span className="storage-workspace-rail-empty">{t("storage.empty")}</span>
           ) : (
-            sortedBuckets.map((bucket) => (
+            sortedBuckets.map(bucket => (
               <button
                 key={bucket.key}
                 type="button"
                 className={`storage-workspace-rail-row${selectedKey === bucket.key ? " storage-workspace-rail-row--selected" : ""}`}
-                onClick={() =>
-                  setSelectedKey((prev) =>
-                    prev === bucket.key ? null : bucket.key,
-                  )
-                }
+                onClick={() => setSelectedKey(prev => (prev === bucket.key ? null : bucket.key))}
                 aria-current={selectedKey === bucket.key ? "true" : undefined}
               >
                 <span className="storage-workspace-rail-primary">
-                  <span className="storage-workspace-rail-name">
-                    {bucketLabel(bucket, t)}
-                  </span>
-                  <span className="storage-workspace-rail-size">
-                    {formatBytes(bucket.bytes, locale)}
-                  </span>
+                  <span className="storage-workspace-rail-name">{bucketLabel(bucket, t)}</span>
+                  <span className="storage-workspace-rail-size">{formatBytes(bucket.bytes, locale)}</span>
                 </span>
                 <span className="storage-workspace-rail-meta">
-                  {bucket.fileCount.toLocaleString(locale)}{" "}
-                  {t("storage.col.files").toLowerCase()}
+                  {bucket.fileCount.toLocaleString(locale)} {t("storage.col.files").toLowerCase()}
                 </span>
               </button>
             ))
@@ -142,24 +120,12 @@ export default function StorageWorkspace({
         </div>
       </aside>
 
-      <section
-        className="storage-workspace-main"
-        aria-label={
-          selected ? bucketLabel(selected, t) : t("storage.section.largest")
-        }
-      >
+      <section className="storage-workspace-main" aria-label={selected ? bucketLabel(selected, t) : t("storage.section.largest")}>
         {selected ? (
           <div className="stw-detail">
             <div className="stw-detail-toolbar">
-              <button
-                type="button"
-                className="stw-detail-back"
-                onClick={() => setSelectedKey(null)}
-              >
-                <IconChevron
-                  className="stw-detail-back-chevron"
-                  aria-hidden="true"
-                />
+              <button type="button" className="stw-detail-back" onClick={() => setSelectedKey(null)}>
+                <IconChevron className="stw-detail-back-chevron" aria-hidden="true" />
                 {t("modal.back")}
               </button>
             </div>
@@ -168,15 +134,11 @@ export default function StorageWorkspace({
               <dl className="stw-kv">
                 <div className="stw-kv-row">
                   <dt>{t("storage.col.size")}</dt>
-                  <dd className="stw-kv-mono">
-                    {formatBytes(selected.bytes, locale)}
-                  </dd>
+                  <dd className="stw-kv-mono">{formatBytes(selected.bytes, locale)}</dd>
                 </div>
                 <div className="stw-kv-row">
                   <dt>{t("storage.col.files")}</dt>
-                  <dd className="stw-kv-mono">
-                    {selected.fileCount.toLocaleString(locale)}
-                  </dd>
+                  <dd className="stw-kv-mono">{selected.fileCount.toLocaleString(locale)}</dd>
                 </div>
                 <div className="stw-kv-row">
                   <dt>{t("storage.col.oldest")}</dt>
@@ -188,25 +150,17 @@ export default function StorageWorkspace({
                 </div>
                 <div className="stw-kv-row">
                   <dt>{t("storage.col.rows")}</dt>
-                  <dd className="stw-kv-mono">
-                    {rowsDisplay(selected, locale, t)}
-                  </dd>
+                  <dd className="stw-kv-mono">{rowsDisplay(selected, locale, t)}</dd>
                 </div>
               </dl>
 
               {(selected.largest?.length ?? 0) > 0 && (
                 <div className="stw-section">
-                  <h3 className="stw-section-title">
-                    {t("storage.section.largest")}
-                  </h3>
-                  {selected.largest!.map((entry) => (
+                  <h3 className="stw-section-title">{t("storage.section.largest")}</h3>
+                  {selected.largest!.map(entry => (
                     <div key={entry.path} className="stw-file-row">
-                      <span className="stw-file-path" title={entry.path}>
-                        {entry.path}
-                      </span>
-                      <span className="stw-file-size">
-                        {formatBytes(entry.bytes, locale)}
-                      </span>
+                      <span className="stw-file-path" title={entry.path}>{entry.path}</span>
+                      <span className="stw-file-size">{formatBytes(entry.bytes, locale)}</span>
                     </div>
                   ))}
                 </div>
@@ -218,65 +172,35 @@ export default function StorageWorkspace({
             <div className="usage-cards">
               <div className="stat">
                 <div className="muted">{t("storage.card.total")}</div>
-                <div className="stat-value">
-                  {formatBytes(report.total.bytes, locale)}
-                </div>
+                <div className="stat-value">{formatBytes(report.total.bytes, locale)}</div>
               </div>
               <div className="stat">
                 <div className="muted">{t("storage.card.files")}</div>
-                <div className="stat-value">
-                  {report.total.fileCount.toLocaleString(locale)}
-                </div>
+                <div className="stat-value">{report.total.fileCount.toLocaleString(locale)}</div>
               </div>
               <div className="stat">
                 <div className="muted">{t("storage.card.home")}</div>
-                <div
-                  className="stat-value mono stw-home-path"
-                  title={report.codexHome}
-                >
-                  {report.codexHome}
-                </div>
+                <div className="stat-value mono stw-home-path" title={report.codexHome}>{report.codexHome}</div>
               </div>
             </div>
 
             {largestAcross.length > 0 ? (
               <div className="stw-section">
-                <h3 className="stw-section-title">
-                  {t("storage.section.largest")}
-                </h3>
-                {largestAcross.map((entry) => {
+                <h3 className="stw-section-title">{t("storage.section.largest")}</h3>
+                {largestAcross.map(entry => {
                   const owner = bucketByKey.get(entry.bucketKey);
                   return (
-                    <div
-                      key={`${entry.bucketKey}:${entry.path}`}
-                      className="stw-file-row"
-                    >
-                      <span className="stw-file-path" title={entry.path}>
-                        {entry.path}
-                      </span>
-                      {owner && (
-                        <span className="stw-file-bucket">
-                          {bucketLabel(owner, t)}
-                        </span>
-                      )}
-                      <span className="stw-file-size">
-                        {formatBytes(entry.bytes, locale)}
-                      </span>
+                    <div key={`${entry.bucketKey}:${entry.path}`} className="stw-file-row">
+                      <span className="stw-file-path" title={entry.path}>{entry.path}</span>
+                      {owner && <span className="stw-file-bucket">{bucketLabel(owner, t)}</span>}
+                      <span className="stw-file-size">{formatBytes(entry.bytes, locale)}</span>
                     </div>
                   );
                 })}
               </div>
             ) : (
               <p className="stw-hint">
-                <IconHardDrive
-                  style={{
-                    width: 14,
-                    height: 14,
-                    verticalAlign: "text-bottom",
-                    marginRight: 6,
-                  }}
-                  aria-hidden="true"
-                />
+                <IconHardDrive style={{ width: 14, height: 14, verticalAlign: "text-bottom", marginRight: 6 }} aria-hidden="true" />
                 {t("storage.workspace.selectBucket")}
               </p>
             )}

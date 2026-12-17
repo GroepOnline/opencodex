@@ -218,7 +218,7 @@ function resolveSettings(config: OcxConfig): ResolvedRateLimitSettings | null {
   const policies = {} as Record<RateLimitSurface, RateLimitPolicy>;
   for (const [surface, fallback] of Object.entries(
     DEFAULT_RATE_LIMIT_SURFACE_POLICIES,
-  ) as [RateLimitSurface, RateLimitPolicy][]) {
+  ) as Array<[RateLimitSurface, RateLimitPolicy]>) {
     const override = rateLimit.surfaces?.[surface];
     policies[surface] = override
       ? { requestsPerMinute: override.requestsPerMinute, burst: override.burst }

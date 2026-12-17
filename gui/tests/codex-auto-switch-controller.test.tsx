@@ -58,17 +58,13 @@ async function flush(): Promise<void> {
 }
 
 function setInputValue(input: HTMLInputElement, value: string): void {
-  Object.getOwnPropertyDescriptor(
-    testWindow.HTMLInputElement.prototype,
-    "value",
-  )!.set!.call(input, value);
+  Object.getOwnPropertyDescriptor(testWindow.HTMLInputElement.prototype, "value")!
+    .set!.call(input, value);
   input.dispatchEvent(new testWindow.Event("input", { bubbles: true }));
 }
 
 function keyDown(input: HTMLInputElement, key: string): void {
-  input.dispatchEvent(
-    new testWindow.KeyboardEvent("keydown", { key, bubbles: true }),
-  );
+  input.dispatchEvent(new testWindow.KeyboardEvent("keydown", { key, bubbles: true }));
 }
 
 function pointerToggleAfterNullTargetBlur(
@@ -76,12 +72,10 @@ function pointerToggleAfterNullTargetBlur(
   toggle: HTMLButtonElement,
 ): void {
   toggle.dispatchEvent(new testWindow.Event("pointerdown", { bubbles: true }));
-  input.dispatchEvent(
-    new testWindow.FocusEvent("focusout", {
-      bubbles: true,
-      relatedTarget: null,
-    }),
-  );
+  input.dispatchEvent(new testWindow.FocusEvent("focusout", {
+    bubbles: true,
+    relatedTarget: null,
+  }));
   toggle.dispatchEvent(new testWindow.Event("pointerup", { bubbles: true }));
   toggle.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }));
 }
@@ -91,19 +85,15 @@ beforeEach(() => {
     globals.map((key) => [key, Reflect.get(globalThis, key)]),
   ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
-  Object.defineProperty(testWindow.navigator, "language", {
-    configurable: true,
-    value: "en-US",
-  });
+  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  (
-    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-  ).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
+    .IS_REACT_ACT_ENVIRONMENT = true;
   mountedRoot = null;
 });
 
@@ -115,18 +105,15 @@ afterEach(async () => {
   }
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, {
-      configurable: true,
-      value: previousGlobals[key],
-    });
+    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
   }
 });
 
 async function mountHarness(): Promise<Harness> {
-  const activeResponses: (Promise<Response> | Response)[] = [
+  const activeResponses: Array<Promise<Response> | Response> = [
     Response.json({ activeCodexAccountId: null, autoSwitchThreshold: 80 }),
   ];
-  const putResponses: (Promise<Response> | Response)[] = [];
+  const putResponses: Array<Promise<Response> | Response> = [];
   const writes: number[] = [];
   let refreshCallback: (() => void) | null = null;
 
@@ -148,18 +135,9 @@ async function mountHarness(): Promise<Harness> {
     accountPoolStrategy: "quota",
     accountPoolStickyLimit: 1,
   };
-  const fetchRouter = async (
-    input: string | URL | Request,
-    init?: RequestInit,
-  ): Promise<Response> => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    const method =
-      init?.method ?? (input instanceof Request ? input.method : "GET");
+  const fetchRouter = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
     if (url.endsWith("/api/codex-auth/accounts") && method === "GET") {
       return Response.json({ accounts: [] });
     }
@@ -170,10 +148,7 @@ async function mountHarness(): Promise<Harness> {
       if (response) return await response;
       return Response.json(defaultActivePayload);
     }
-    if (
-      url.endsWith("/api/codex-auth/pool-strategy") &&
-      (method === "PUT" || method === "PATCH")
-    ) {
+    if (url.endsWith("/api/codex-auth/pool-strategy") && (method === "PUT" || method === "PATCH")) {
       return Response.json({
         ok: true,
         accountPoolStrategy: "quota",
@@ -189,10 +164,7 @@ async function mountHarness(): Promise<Harness> {
     }
     throw new Error(`unexpected fetch: ${method} ${url}`);
   };
-  Object.defineProperty(globalThis, "fetch", {
-    configurable: true,
-    value: fetchRouter,
-  });
+  Object.defineProperty(globalThis, "fetch", { configurable: true, value: fetchRouter });
 
   const container = document.createElement("div");
   const outsideButton = document.createElement("button");
@@ -211,22 +183,17 @@ async function mountHarness(): Promise<Harness> {
   });
   await act(flush);
 
-  const input = container.querySelector<HTMLInputElement>(
-    'input[aria-label="Switch threshold, percent"]',
-  );
+  const input = container.querySelector<HTMLInputElement>('input[aria-label="Switch threshold, percent"]');
   expect(input).not.toBeNull();
   expect(input?.value).toBe("80");
   expect(input?.readOnly).toBe(false);
   expect(refreshCallback).not.toBeNull();
 
-  const currentInput = (): HTMLInputElement | null =>
-    container.querySelector<HTMLInputElement>(
-      'input[aria-label="Switch threshold, percent"]',
-    );
+  const currentInput = (): HTMLInputElement | null => (
+    container.querySelector<HTMLInputElement>('input[aria-label="Switch threshold, percent"]')
+  );
   const currentToggle = (): HTMLButtonElement => {
-    const toggle = container.querySelector<HTMLButtonElement>(
-      "button.toggle[aria-pressed]",
-    );
+    const toggle = container.querySelector<HTMLButtonElement>("button.toggle[aria-pressed]");
     if (!toggle) throw new Error("auto-switch toggle was not rendered");
     return toggle;
   };
@@ -246,8 +213,7 @@ async function mountHarness(): Promise<Harness> {
       putResponses.push(response);
     },
     refresh() {
-      if (!refreshCallback)
-        throw new Error("refresh interval was not registered");
+      if (!refreshCallback) throw new Error("refresh interval was not registered");
       refreshCallback();
     },
   };
@@ -256,8 +222,8 @@ async function mountHarness(): Promise<Harness> {
 describe("Codex auto-switch controller interactions", () => {
   test("blocks writes while /active is still pending", async () => {
     const active = deferred<Response>();
-    const activeResponses: (Promise<Response> | Response)[] = [active.promise];
-    const putResponses: (Promise<Response> | Response)[] = [];
+    const activeResponses: Array<Promise<Response> | Response> = [active.promise];
+    const putResponses: Array<Promise<Response> | Response> = [];
     const writes: number[] = [];
     let refreshCallback: (() => void) | null = null;
 
@@ -273,18 +239,9 @@ describe("Codex auto-switch controller interactions", () => {
       value: () => {},
     });
 
-    const fetchRouter = async (
-      input: string | URL | Request,
-      init?: RequestInit,
-    ): Promise<Response> => {
-      const url =
-        typeof input === "string"
-          ? input
-          : input instanceof URL
-            ? input.href
-            : input.url;
-      const method =
-        init?.method ?? (input instanceof Request ? input.method : "GET");
+    const fetchRouter = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
       if (url.endsWith("/api/codex-auth/accounts") && method === "GET") {
         return Response.json({ accounts: [] });
       }
@@ -298,10 +255,7 @@ describe("Codex auto-switch controller interactions", () => {
           accountPoolStickyLimit: 1,
         });
       }
-      if (
-        url.endsWith("/api/codex-auth/pool-strategy") &&
-        (method === "PUT" || method === "PATCH")
-      ) {
+      if (url.endsWith("/api/codex-auth/pool-strategy") && (method === "PUT" || method === "PATCH")) {
         return Response.json({
           ok: true,
           accountPoolStrategy: "quota",
@@ -317,10 +271,7 @@ describe("Codex auto-switch controller interactions", () => {
       }
       throw new Error(`unexpected fetch: ${method} ${url}`);
     };
-    Object.defineProperty(globalThis, "fetch", {
-      configurable: true,
-      value: fetchRouter,
-    });
+    Object.defineProperty(globalThis, "fetch", { configurable: true, value: fetchRouter });
 
     const container = document.createElement("div");
     document.body.append(container);
@@ -336,9 +287,7 @@ describe("Codex auto-switch controller interactions", () => {
       await flush();
     });
 
-    const toggle = container.querySelector<HTMLButtonElement>(
-      "button.toggle[aria-pressed]",
-    );
+    const toggle = container.querySelector<HTMLButtonElement>("button.toggle[aria-pressed]");
     expect(toggle).not.toBeNull();
     expect(toggle?.disabled).toBe(true);
 
@@ -349,26 +298,18 @@ describe("Codex auto-switch controller interactions", () => {
     expect(writes).toEqual([]);
 
     await act(async () => {
-      active.resolve(
-        Response.json({
-          activeCodexAccountId: null,
-          autoSwitchThreshold: 55,
-          accountPoolStrategy: "quota",
-          accountPoolStickyLimit: 1,
-        }),
-      );
+      active.resolve(Response.json({
+        activeCodexAccountId: null,
+        autoSwitchThreshold: 55,
+        accountPoolStrategy: "quota",
+        accountPoolStickyLimit: 1,
+      }));
       await flush();
     });
 
-    const readyToggle = container.querySelector<HTMLButtonElement>(
-      "button.toggle[aria-pressed]",
-    );
+    const readyToggle = container.querySelector<HTMLButtonElement>("button.toggle[aria-pressed]");
     expect(readyToggle?.disabled).toBe(false);
-    expect(
-      container.querySelector<HTMLInputElement>(
-        'input[aria-label="Switch threshold, percent"]',
-      )?.value,
-    ).toBe("55");
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="Switch threshold, percent"]')?.value).toBe("55");
     expect(writes).toEqual([]);
     expect(refreshCallback).not.toBeNull();
   });
@@ -392,10 +333,7 @@ describe("Codex auto-switch controller interactions", () => {
       await flush();
     });
     expect(harness.input.value).toBe("95");
-    expect(
-      harness.container.querySelector("#codex-auto-switch-feedback")
-        ?.textContent,
-    ).toContain("updated");
+    expect(harness.container.querySelector("#codex-auto-switch-feedback")?.textContent).toContain("updated");
     expect(harness.writes).toEqual([95]);
   });
 
@@ -419,9 +357,7 @@ describe("Codex auto-switch controller interactions", () => {
     await act(async () => {
       write.resolve(new Response(null, { status: 204 }));
       await flush();
-      staleRead.resolve(
-        Response.json({ activeCodexAccountId: null, autoSwitchThreshold: 80 }),
-      );
+      staleRead.resolve(Response.json({ activeCodexAccountId: null, autoSwitchThreshold: 80 }));
       await flush();
     });
 
@@ -443,9 +379,7 @@ describe("Codex auto-switch controller interactions", () => {
 
     expect(harness.input.value).toBe("80");
     expect(harness.container.textContent).toContain("80% usage or above");
-    expect(
-      harness.container.querySelector('[role="alert"]')?.textContent,
-    ).toContain("could not be confirmed");
+    expect(harness.container.querySelector('[role="alert"]')?.textContent).toContain("could not be confirmed");
     expect(harness.writes).toEqual([95]);
   });
 
@@ -462,9 +396,7 @@ describe("Codex auto-switch controller interactions", () => {
 
     expect(harness.input.value).toBe("80");
     expect(harness.writes).toEqual([]);
-    expect(
-      harness.container.querySelector("#codex-auto-switch-feedback"),
-    ).toBeNull();
+    expect(harness.container.querySelector("#codex-auto-switch-feedback")).toBeNull();
   });
 
   test("pointer toggle disables a dirty valid draft before blur can commit it", async () => {
@@ -490,9 +422,7 @@ describe("Codex auto-switch controller interactions", () => {
     expect(harness.writes).toEqual([0]);
     expect(harness.currentInput()).toBeNull();
     expect(harness.currentToggle().getAttribute("aria-pressed")).toBe("false");
-    expect(harness.container.textContent).toContain(
-      "Automatic account switching is off",
-    );
+    expect(harness.container.textContent).toContain("Automatic account switching is off");
     expect(harness.container.querySelector('[role="alert"]')).toBeNull();
 
     await act(async () => {
@@ -529,9 +459,7 @@ describe("Codex auto-switch controller interactions", () => {
     expect(harness.writes).toEqual([0]);
     expect(harness.currentInput()).toBeNull();
     expect(harness.currentToggle().getAttribute("aria-pressed")).toBe("false");
-    expect(harness.container.textContent).toContain(
-      "Automatic account switching is off",
-    );
+    expect(harness.container.textContent).toContain("Automatic account switching is off");
     expect(harness.container.querySelector('[role="alert"]')).toBeNull();
 
     await act(async () => {

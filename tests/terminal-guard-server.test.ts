@@ -15,10 +15,7 @@ const config = {
 } as unknown as OcxConfig;
 
 function anthropicSse(body: string): Response {
-  return new Response(body, {
-    status: 200,
-    headers: { "content-type": "text/event-stream" },
-  });
+  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
 const firstTurn = [
@@ -50,9 +47,7 @@ describe("server terminal guard integration", () => {
     requestBodies = [];
     globalThis.fetch = (async (_input, init) => {
       calls += 1;
-      requestBodies.push(
-        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
-      );
+      requestBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
       return anthropicSse(calls === 1 ? firstTurn : continuationTurn);
     }) as typeof fetch;
   });
@@ -62,37 +57,23 @@ describe("server terminal guard integration", () => {
   });
 
   test("re-asks Claude once inside the same Responses turn and forwards the tool call", async () => {
-    const response = await handleResponses(
-      new Request("http://localhost/v1/responses", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "se-claude-opus-4.8",
-          input: "请检查这个问题并修复代码",
-          stream: true,
-          tools: [
-            {
-              type: "function",
-              name: "exec_command",
-              description: "run a command",
-              parameters: { type: "object" },
-            },
-          ],
-        }),
+    const response = await handleResponses(new Request("http://localhost/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "se-claude-opus-4.8",
+        input: "请检查这个问题并修复代码",
+        stream: true,
+        tools: [{ type: "function", name: "exec_command", description: "run a command", parameters: { type: "object" } }],
       }),
-      config,
-      { model: "", provider: "" },
-    );
+    }), config, { model: "", provider: "" });
 
     const text = await response.text();
     expect(response.status).toBe(200);
     expect(calls).toBe(2);
     expect(text).toContain("response.completed");
     expect(text).toContain("exec_command");
-    const messages = requestBodies[1]?.messages as {
-      role?: string;
-      content?: { text?: string }[];
-    }[];
+    const messages = requestBodies[1]?.messages as Array<{ role?: string; content?: Array<{ text?: string }> }>;
     expect(messages.at(-1)?.role).toBe("user");
     expect(messages.at(-1)?.content?.[0]?.text).toContain("你刚才只描述了计划");
   });
@@ -109,9 +90,7 @@ describe("server terminal guard integration", () => {
           adapter: "anthropic",
           baseUrl: "https://example.test",
           apiKey: "sk-test",
-          fallback: [
-            { provider: "claude-backup", model: "se-claude-opus-4.8" },
-          ],
+          fallback: [{ provider: "claude-backup", model: "se-claude-opus-4.8" }],
         },
         "claude-backup": {
           adapter: "anthropic",
@@ -121,35 +100,22 @@ describe("server terminal guard integration", () => {
       },
     } as unknown as OcxConfig;
 
-    const response = await handleResponses(
-      new Request("http://localhost/v1/responses", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-se/se-claude-opus-4.8",
-          input: "请检查这个问题并修复代码",
-          stream: true,
-          tools: [
-            {
-              type: "function",
-              name: "exec_command",
-              description: "run a command",
-              parameters: { type: "object" },
-            },
-          ],
-        }),
+    const response = await handleResponses(new Request("http://localhost/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-se/se-claude-opus-4.8",
+        input: "请检查这个问题并修复代码",
+        stream: true,
+        tools: [{ type: "function", name: "exec_command", description: "run a command", parameters: { type: "object" } }],
       }),
-      fallbackConfig,
-      { model: "", provider: "" },
-    );
+    }), fallbackConfig, { model: "", provider: "" });
 
     const text = await response.text();
     expect(response.status).toBe(200);
     expect(calls).toBe(2);
     expect(text).toContain("exec_command");
     // The continuation stayed on the primary provider; the fallback target was never needed.
-    expect(
-      requestBodies.every((body) => body.model === "se-claude-opus-4.8"),
-    ).toBe(true);
+    expect(requestBodies.every(body => body.model === "se-claude-opus-4.8")).toBe(true);
   });
 });

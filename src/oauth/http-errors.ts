@@ -17,14 +17,12 @@ const TOKEN_LIKE = /[A-Za-z0-9_\-.~+/]{32,}={0,2}/g;
 function cleanField(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const cleaned = value
-
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]+/g, " ")
     .replace(TOKEN_LIKE, "[redacted]")
     .trim();
   if (!cleaned) return undefined;
-  return cleaned.length > MAX_FIELD_LENGTH
-    ? `${cleaned.slice(0, MAX_FIELD_LENGTH)}…`
-    : cleaned;
+  return cleaned.length > MAX_FIELD_LENGTH ? `${cleaned.slice(0, MAX_FIELD_LENGTH)}…` : cleaned;
 }
 
 /**
@@ -35,32 +33,23 @@ function cleanField(value: unknown): string | undefined {
 export function oauthErrorDetail(body: string): string {
   try {
     const parsed = JSON.parse(body.slice(0, MAX_BODY_CHARS)) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      return "";
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
     const record = parsed as Record<string, unknown>;
     const nested =
-      record.error &&
-      typeof record.error === "object" &&
-      !Array.isArray(record.error)
+      record.error && typeof record.error === "object" && !Array.isArray(record.error)
         ? (record.error as Record<string, unknown>)
         : undefined;
     const type = cleanField(nested ? nested.type : record.error);
     const code = cleanField(nested ? nested.code : record.code);
-    const description = cleanField(
-      nested ? nested.message : (record.error_description ?? record.message),
-    );
-    return [type, code, description]
-      .filter((part): part is string => !!part)
-      .join(": ");
+    const description = cleanField(nested ? nested.message : (record.error_description ?? record.message));
+    return [type, code, description].filter((part): part is string => !!part).join(": ");
   } catch {
     return "";
   }
 }
 
 /** Consume at most 8 KiB, rather than buffering an untrusted upstream error. */
-export async function readBoundedOAuthErrorBody(
-  response: Response,
-): Promise<string> {
+export async function readBoundedOAuthErrorBody(response: Response): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const decoder = new TextDecoder();
@@ -85,8 +74,6 @@ export async function readBoundedOAuthErrorBody(
 }
 
 /** Read an upstream error response and return its safe detail (empty when unavailable). */
-export async function readOAuthErrorDetail(
-  response: Response,
-): Promise<string> {
+export async function readOAuthErrorDetail(response: Response): Promise<string> {
   return oauthErrorDetail(await readBoundedOAuthErrorBody(response));
 }

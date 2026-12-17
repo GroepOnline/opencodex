@@ -18,10 +18,10 @@ import { spawnSync } from "node:child_process";
 export type AuthPresence = "present" | "absent" | "unknown";
 
 export type AuthSourceId =
-  | "claude-json-oauth" // S1: <config-dir>/../.claude.json oauthAccount
-  | "claude-credentials-file" // S2: <config-dir>/.credentials.json
-  | "macos-keychain" // S3: security find-generic-password (metadata only)
-  | "exported-env"; // S5: ANTHROPIC_API_KEY / a USER's ANTHROPIC_AUTH_TOKEN
+  | "claude-json-oauth"        // S1: <config-dir>/../.claude.json oauthAccount
+  | "claude-credentials-file"  // S2: <config-dir>/.credentials.json
+  | "macos-keychain"           // S3: security find-generic-password (metadata only)
+  | "exported-env";            // S5: ANTHROPIC_API_KEY / a USER's ANTHROPIC_AUTH_TOKEN
 
 // NOTE: there is deliberately no "opencodex anthropic OAuth" source. That is a
 // PROVIDER credential in opencodex's own store which the Claude CLI never consumes,
@@ -51,9 +51,7 @@ export const OWNED_TOKEN_MARKERS: ReadonlySet<string> = new Set([
  * as a credential masks the configured key or service-file token behind it and the
  * request reaches a tunnelled proxy with a value no gateway will admit.
  */
-export function realAdmissionToken(
-  value: string | undefined | null,
-): string | null {
+export function realAdmissionToken(value: string | undefined | null): string | null {
   const trimmed = value?.trim();
   return trimmed && !OWNED_TOKEN_MARKERS.has(trimmed) ? trimmed : null;
 }
@@ -125,28 +123,19 @@ function homeDir(env: NodeJS.ProcessEnv): string {
 function detectClaudeJson(deps: AuthDetectDeps): AuthSourceResult {
   try {
     const parsed = deps.readClaudeJson();
-    if (parsed === undefined)
-      return { source: "claude-json-oauth", presence: "absent" };
+    if (parsed === undefined) return { source: "claude-json-oauth", presence: "absent" };
     const account = parsed.oauthAccount;
     if (account && typeof account === "object" && !Array.isArray(account)) {
       const email = (account as Record<string, unknown>).emailAddress;
       if (typeof email === "string" && email.trim().length > 0) {
         // Never echo the address itself — the detail line is UI copy, not a credential.
-        return {
-          source: "claude-json-oauth",
-          presence: "present",
-          detail: "oauthAccount",
-        };
+        return { source: "claude-json-oauth", presence: "present", detail: "oauthAccount" };
       }
     }
     return { source: "claude-json-oauth", presence: "absent" };
   } catch {
     // Corrupt or unreadable is NOT absent (F1).
-    return {
-      source: "claude-json-oauth",
-      presence: "unknown",
-      detail: "unreadable",
-    };
+    return { source: "claude-json-oauth", presence: "unknown", detail: "unreadable" };
   }
 }
 
@@ -157,11 +146,7 @@ function detectCredentialsFile(deps: AuthDetectDeps): AuthSourceResult {
       presence: deps.credentialsFileExists() ? "present" : "absent",
     };
   } catch {
-    return {
-      source: "claude-credentials-file",
-      presence: "unknown",
-      detail: "unreadable",
-    };
+    return { source: "claude-credentials-file", presence: "unknown", detail: "unreadable" };
   }
 }
 
@@ -169,31 +154,18 @@ function detectKeychain(deps: AuthDetectDeps): AuthSourceResult {
   try {
     return { source: "macos-keychain", presence: deps.keychainProbe() };
   } catch {
-    return {
-      source: "macos-keychain",
-      presence: "unknown",
-      detail: "probe failed",
-    };
+    return { source: "macos-keychain", presence: "unknown", detail: "probe failed" };
   }
 }
 
 function detectExportedEnv(deps: AuthDetectDeps): AuthSourceResult {
   try {
     const env = deps.env();
-    const ownTokens = new Set(
-      (deps.ownTokens ?? [])
-        .map((token) => token.trim())
-        .filter((token) => token.length > 0),
-    );
     const isOwn = (value: string): boolean =>
-      OWNED_TOKEN_MARKERS.has(value) || ownTokens.has(value);
+      OWNED_TOKEN_MARKERS.has(value) || (deps.ownTokens ?? []).includes(value);
     const apiKey = env.ANTHROPIC_API_KEY?.trim();
     if (apiKey && !isOwn(apiKey)) {
-      return {
-        source: "exported-env",
-        presence: "present",
-        detail: "ANTHROPIC_API_KEY",
-      };
+      return { source: "exported-env", presence: "present", detail: "ANTHROPIC_API_KEY" };
     }
     const token = env.ANTHROPIC_AUTH_TOKEN?.trim();
     // Our own dummy is opencodex state, never user auth: counting it would make a
@@ -201,11 +173,7 @@ function detectExportedEnv(deps: AuthDetectDeps): AuthSourceResult {
     // admission key is opencodex state for exactly the same reason — the system-env
     // writer exports it into this very variable.
     if (token && !isOwn(token)) {
-      return {
-        source: "exported-env",
-        presence: "present",
-        detail: "ANTHROPIC_AUTH_TOKEN",
-      };
+      return { source: "exported-env", presence: "present", detail: "ANTHROPIC_AUTH_TOKEN" };
     }
     return { source: "exported-env", presence: "absent" };
   } catch {
@@ -228,15 +196,9 @@ export function detectClaudeAuth(deps: AuthDetectDeps): AuthDetectResult {
     staleProxyMarker = false;
   }
 
-  const present = sources.find((source) => source.presence === "present");
-  if (present)
-    return {
-      presence: "present",
-      foundBy: present.source,
-      sources,
-      staleProxyMarker,
-    };
-  if (sources.some((source) => source.presence === "unknown")) {
+  const present = sources.find(source => source.presence === "present");
+  if (present) return { presence: "present", foundBy: present.source, sources, staleProxyMarker };
+  if (sources.some(source => source.presence === "unknown")) {
     return { presence: "unknown", sources, staleProxyMarker };
   }
   return { presence: "absent", sources, staleProxyMarker };
@@ -266,14 +228,10 @@ export function defaultAuthDetectDeps(
     },
     keychainProbe() {
       if (process.platform !== "darwin") return "absent";
-      const result = spawnSync(
-        "security",
-        ["find-generic-password", "-s", KEYCHAIN_SERVICE],
-        {
-          timeout: KEYCHAIN_TIMEOUT_MS,
-          stdio: ["ignore", "ignore", "ignore"],
-        },
-      );
+      const result = spawnSync("security", ["find-generic-password", "-s", KEYCHAIN_SERVICE], {
+        timeout: KEYCHAIN_TIMEOUT_MS,
+        stdio: ["ignore", "ignore", "ignore"],
+      });
       if (result.error || result.signal !== null) return "unknown";
       if (result.status === 0) return "present";
       if (result.status === KEYCHAIN_ITEM_NOT_FOUND) return "absent";
@@ -289,10 +247,6 @@ export function defaultAuthDetectDeps(
  * `ANTHROPIC_AUTH_TOKEN` (see `system-env.ts`), so detection must not read them back
  * as user auth.
  */
-export function ownAdmissionTokens(config: {
-  apiKeys?: { key: string }[];
-}): string[] {
-  return (config.apiKeys ?? [])
-    .map((entry) => entry.key.trim())
-    .filter((key) => key.length > 0);
+export function ownAdmissionTokens(config: { apiKeys?: Array<{ key: string }> }): string[] {
+  return (config.apiKeys ?? []).map(entry => entry.key).filter(key => key.length > 0);
 }

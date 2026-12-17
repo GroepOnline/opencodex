@@ -8,15 +8,11 @@ import { saveConfig } from "../src/config";
 import { saveCredential } from "../src/oauth/store";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import {
-  installIsolatedCodexHome,
-  type IsolatedCodexHome,
-} from "./helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
 
 const enc = new TextEncoder();
 const CHAT_ENDPOINT = "https://runtime.us-east-1.kiro.dev/";
-const REFRESH_ENDPOINT =
-  "https://prod.us-east-1.auth.desktop.kiro.dev/refreshToken";
+const REFRESH_ENDPOINT = "https://prod.us-east-1.auth.desktop.kiro.dev/refreshToken";
 
 let testDir = "";
 let emptyHome = "";
@@ -69,10 +65,7 @@ function config(): OcxConfig {
   } as OcxConfig;
 }
 
-function eventFrame(
-  eventType: string,
-  payload: Record<string, unknown>,
-): Uint8Array {
+function eventFrame(eventType: string, payload: Record<string, unknown>): Uint8Array {
   return encodeMessage(
     { ":message-type": "event", ":event-type": eventType },
     enc.encode(JSON.stringify(payload)),
@@ -90,27 +83,13 @@ function reasoningStream(text: string): Uint8Array {
 function completionStream(answer: string): Uint8Array {
   const id = "completion-1";
   return Buffer.concat([
-    eventFrame("toolUseEvent", {
-      name: KIRO_COMPLETION_TOOL_NAME,
-      toolUseId: id,
-    }),
-    eventFrame("toolUseEvent", {
-      name: KIRO_COMPLETION_TOOL_NAME,
-      toolUseId: id,
-      input: JSON.stringify({ answer }),
-    }),
-    eventFrame("toolUseEvent", {
-      name: KIRO_COMPLETION_TOOL_NAME,
-      toolUseId: id,
-      stop: true,
-    }),
+    eventFrame("toolUseEvent", { name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id }),
+    eventFrame("toolUseEvent", { name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id, input: JSON.stringify({ answer }) }),
+    eventFrame("toolUseEvent", { name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id, stop: true }),
   ]);
 }
 
-async function post(
-  server: ReturnType<typeof startServer>,
-  toolEnabled = false,
-): Promise<Response> {
+async function post(server: ReturnType<typeof startServer>, toolEnabled = false): Promise<Response> {
   return originalFetch(new URL("/v1/responses", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -118,18 +97,9 @@ async function post(
       model: "kiro/claude-sonnet-4.5",
       input: "hello",
       stream: false,
-      ...(toolEnabled
-        ? {
-            tools: [
-              {
-                type: "function",
-                name: "bash",
-                description: "Run a command",
-                parameters: { type: "object" },
-              },
-            ],
-          }
-        : {}),
+      ...(toolEnabled ? {
+        tools: [{ type: "function", name: "bash", description: "Run a command", parameters: { type: "object" } }],
+      } : {}),
     }),
   });
 }
@@ -144,24 +114,18 @@ async function seedOAuth(): Promise<void> {
   });
 }
 
-function installFetch(chatStatuses: number[]): {
-  chatAuth: string[];
-  refreshCalls: () => number;
-} {
+function installFetch(chatStatuses: number[]): { chatAuth: string[]; refreshCalls: () => number } {
   const chatAuth: string[] = [];
   let refreshCalls = 0;
   globalThis.fetch = (async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === REFRESH_ENDPOINT) {
       refreshCalls += 1;
-      return new Response(
-        JSON.stringify({
-          accessToken: "fresh-access",
-          refreshToken: "fresh-refresh",
-          expiresIn: 3600,
-        }),
-        { headers: { "content-type": "application/json" } },
-      );
+      return new Response(JSON.stringify({
+        accessToken: "fresh-access",
+        refreshToken: "fresh-refresh",
+        expiresIn: 3600,
+      }), { headers: { "content-type": "application/json" } });
     }
     if (url === CHAT_ENDPOINT) {
       chatAuth.push(new Headers(init?.headers).get("authorization") ?? "");
@@ -178,8 +142,7 @@ function installFetch(chatStatuses: number[]): {
 
 describe("Kiro OAuth upstream 401 replay", () => {
   test("selected OAuth account supplies its own Kiro runtime region and profile", async () => {
-    const profileArn =
-      "arn:aws:codewhisperer:eu-west-1:123456789012:profile/account-b";
+    const profileArn = "arn:aws:codewhisperer:eu-west-1:123456789012:profile/account-b";
     await saveCredential("kiro", {
       access: "account-b-access",
       refresh: "account-b-refresh",
@@ -189,18 +152,14 @@ describe("Kiro OAuth upstream 401 replay", () => {
       kiro: { profileArn, apiRegion: "eu-west-1", ssoRegion: "us-east-1" },
     });
     saveConfig(config());
-    let observed:
-      | { url: string; profileHeader: string | null; profileBody?: string }
-      | undefined;
+    let observed: { url: string; profileHeader: string | null; profileBody?: string } | undefined;
     globalThis.fetch = (async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === "https://runtime.eu-west-1.kiro.dev/") {
         const body = JSON.parse(String(init?.body)) as { profileArn?: string };
         observed = {
           url,
-          profileHeader: new Headers(init?.headers).get(
-            "x-amzn-kiro-profile-arn",
-          ),
+          profileHeader: new Headers(init?.headers).get("x-amzn-kiro-profile-arn"),
           profileBody: body.profileArn,
         };
         return new Response(eventStream("account b"), {
@@ -217,11 +176,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
     try {
       const response = await post(server);
       expect(response.status).toBe(200);
-      expect(observed).toEqual({
-        url: "https://runtime.eu-west-1.kiro.dev/",
-        profileHeader: profileArn,
-        profileBody: profileArn,
-      });
+      expect(observed).toEqual({ url: "https://runtime.eu-west-1.kiro.dev/", profileHeader: profileArn, profileBody: profileArn });
     } finally {
       server.stop(true);
     }
@@ -235,43 +190,28 @@ describe("Kiro OAuth upstream 401 replay", () => {
     try {
       const response = await post(server);
       expect(response.status).toBe(200);
-      const json = (await response.json()) as {
-        output?: { type: string; content?: { text?: string }[] }[];
-      };
-      expect(
-        json.output?.find((item) => item.type === "message")?.content?.[0]
-          ?.text,
-      ).toBe("ok after refresh");
+      const json = await response.json() as { output?: Array<{ type: string; content?: Array<{ text?: string }> }> };
+      expect(json.output?.find(item => item.type === "message")?.content?.[0]?.text).toBe("ok after refresh");
       expect(observed.refreshCalls()).toBe(1);
-      expect(observed.chatAuth).toEqual([
-        "Bearer rejected-access",
-        "Bearer fresh-access",
-      ]);
+      expect(observed.chatAuth).toEqual(["Bearer rejected-access", "Bearer fresh-access"]);
     } finally {
       server.stop(true);
     }
   });
 
   test("401 replay uses metadata from a concurrently updated account generation", async () => {
-    const oldProfile =
-      "arn:aws:codewhisperer:us-east-1:123456789012:profile/concurrent";
-    const newProfile =
-      "arn:aws:codewhisperer:eu-west-1:123456789012:profile/concurrent";
+    const oldProfile = "arn:aws:codewhisperer:us-east-1:123456789012:profile/concurrent";
+    const newProfile = "arn:aws:codewhisperer:eu-west-1:123456789012:profile/concurrent";
     await saveCredential("kiro", {
       access: "rejected-access",
       refresh: "initial-refresh",
       expires: Date.now() + 3_600_000,
       accountId: "kiro-concurrent-account",
       source: "oauth",
-      kiro: {
-        profileArn: oldProfile,
-        apiRegion: "us-east-1",
-        ssoRegion: "us-east-1",
-      },
+      kiro: { profileArn: oldProfile, apiRegion: "us-east-1", ssoRegion: "us-east-1" },
     });
     saveConfig(config());
-    const observed: { url: string; auth: string; profile: string | null }[] =
-      [];
+    const observed: Array<{ url: string; auth: string; profile: string | null }> = [];
     globalThis.fetch = (async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === CHAT_ENDPOINT) {
@@ -286,11 +226,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
           expires: Date.now() + 3_600_000,
           accountId: "kiro-concurrent-account",
           source: "oauth",
-          kiro: {
-            profileArn: newProfile,
-            apiRegion: "eu-west-1",
-            ssoRegion: "eu-west-1",
-          },
+          kiro: { profileArn: newProfile, apiRegion: "eu-west-1", ssoRegion: "eu-west-1" },
         });
         return new Response("rejected", { status: 401 });
       }
@@ -315,16 +251,8 @@ describe("Kiro OAuth upstream 401 replay", () => {
       const response = await post(server);
       expect(response.status).toBe(200);
       expect(observed).toEqual([
-        {
-          url: CHAT_ENDPOINT,
-          auth: "Bearer rejected-access",
-          profile: oldProfile,
-        },
-        {
-          url: "https://runtime.eu-west-1.kiro.dev/",
-          auth: "Bearer concurrent-access",
-          profile: newProfile,
-        },
+        { url: CHAT_ENDPOINT, auth: "Bearer rejected-access", profile: oldProfile },
+        { url: "https://runtime.eu-west-1.kiro.dev/", auth: "Bearer concurrent-access", profile: newProfile },
       ]);
     } finally {
       server.stop(true);
@@ -340,10 +268,7 @@ describe("Kiro OAuth upstream 401 replay", () => {
       const response = await post(server);
       expect(response.status).toBe(401);
       expect(observed.refreshCalls()).toBe(1);
-      expect(observed.chatAuth).toEqual([
-        "Bearer rejected-access",
-        "Bearer fresh-access",
-      ]);
+      expect(observed.chatAuth).toEqual(["Bearer rejected-access", "Bearer fresh-access"]);
     } finally {
       server.stop(true);
     }
@@ -359,27 +284,20 @@ describe("Kiro OAuth upstream 401 replay", () => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === REFRESH_ENDPOINT) {
         refreshCalls += 1;
-        return new Response(
-          JSON.stringify({
-            accessToken: "fresh-access",
-            refreshToken: "fresh-refresh",
-            expiresIn: 3600,
-          }),
-          { headers: { "content-type": "application/json" } },
-        );
+        return new Response(JSON.stringify({
+          accessToken: "fresh-access",
+          refreshToken: "fresh-refresh",
+          expiresIn: 3600,
+        }), { headers: { "content-type": "application/json" } });
       }
       if (url === CHAT_ENDPOINT) {
-        const authorization =
-          new Headers(init?.headers).get("authorization") ?? "";
+        const authorization = new Headers(init?.headers).get("authorization") ?? "";
         chatAuth.push(authorization);
         chatCalls += 1;
         if (chatCalls === 1) return new Response("rejected", { status: 401 });
-        if (authorization !== "Bearer fresh-access")
-          return new Response("stale token", { status: 401 });
+        if (authorization !== "Bearer fresh-access") return new Response("stale token", { status: 401 });
         return new Response(
-          chatCalls === 2
-            ? reasoningStream("working")
-            : completionStream("done"),
+          chatCalls === 2 ? reasoningStream("working") : completionStream("done"),
           { headers: { "content-type": "application/vnd.amazon.eventstream" } },
         );
       }
@@ -390,24 +308,13 @@ describe("Kiro OAuth upstream 401 replay", () => {
     try {
       const response = await post(server, true);
       expect(response.status).toBe(200);
-      const json = (await response.json()) as {
-        output?: {
-          type: string;
-          phase?: string;
-          content?: { text?: string }[];
-        }[];
-      };
-      const messages =
-        json.output?.filter((item) => item.type === "message") ?? [];
-      expect(
-        messages.map((item) => [item.content?.[0]?.text, item.phase]),
-      ).toEqual([["done", "final_answer"]]);
-      expect(refreshCalls).toBe(1);
-      expect(chatAuth).toEqual([
-        "Bearer rejected-access",
-        "Bearer fresh-access",
-        "Bearer fresh-access",
+      const json = await response.json() as { output?: Array<{ type: string; phase?: string; content?: Array<{ text?: string }> }> };
+      const messages = json.output?.filter(item => item.type === "message") ?? [];
+      expect(messages.map(item => [item.content?.[0]?.text, item.phase])).toEqual([
+        ["done", "final_answer"],
       ]);
+      expect(refreshCalls).toBe(1);
+      expect(chatAuth).toEqual(["Bearer rejected-access", "Bearer fresh-access", "Bearer fresh-access"]);
     } finally {
       server.stop(true);
     }

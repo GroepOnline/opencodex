@@ -435,7 +435,7 @@ describe("opencodex-preflight-mcp MCP server & CLI integration", () => {
       });
       expect(preflightRes.isError).toBe(false);
       const firstBlock = (
-        preflightRes.content as { type: string; text?: string }[]
+        preflightRes.content as Array<{ type: string; text?: string }>
       )[0];
       const parsedPreflight = JSON.parse(firstBlock?.text ?? "{}") as {
         isOk: boolean;
@@ -453,7 +453,7 @@ describe("opencodex-preflight-mcp MCP server & CLI integration", () => {
       });
       expect(verifyRes.isError).toBe(false);
       const verifyBlock = (
-        verifyRes.content as { type: string; text?: string }[]
+        verifyRes.content as Array<{ type: string; text?: string }>
       )[0];
       const parsedVerify = JSON.parse(verifyBlock?.text ?? "{}") as {
         isValid: boolean;

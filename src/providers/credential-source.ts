@@ -135,7 +135,7 @@ export function warnInlineProviderSecrets(
 export function collectInlineSecretDoctorChecks(
   config: Pick<OcxConfig, "providers">,
   env: NodeJS.ProcessEnv = process.env,
-): { level: "OK" | "WARN"; message: string }[] {
+): Array<{ level: "OK" | "WARN"; message: string }> {
   const names = listInlinePlaintextProviders(config);
   if (names.length === 0) {
     return [

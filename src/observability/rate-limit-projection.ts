@@ -1,23 +1,22 @@
-import {
-  RATE_LIMIT_SURFACES,
-  type RateLimitStatsRow,
-  type RateLimitSurface,
-} from "../ratelimit";
+import { RATE_LIMIT_SURFACES, type RateLimitStatsRow, type RateLimitSurface } from "../ratelimit";
 import type { RateLimitAggregateSnapshot } from "../server/rate-limit";
 
 export type RateLimitMetricSource = "principal" | "overflow";
 export type RateLimitMetricResult = "allowed" | "denied";
 export type RateLimitWebSocketMetricReason =
-  "accepted" | "global_limit" | "principal_limit" | "principal_capacity";
+  | "accepted"
+  | "global_limit"
+  | "principal_limit"
+  | "principal_capacity";
 
 export interface RateLimitMetricsSnapshot {
   enabled: true;
-  requests: {
+  requests: Array<{
     surface: RateLimitSurface;
     source: RateLimitMetricSource;
     result: RateLimitMetricResult;
     count: number;
-  }[];
+  }>;
   buckets: {
     principals: number;
     overflowSurfaces: number;
@@ -25,18 +24,15 @@ export interface RateLimitMetricsSnapshot {
   websocket: {
     currentGlobal: number;
     trackedPrincipals: number;
-    reservations: {
+    reservations: Array<{
       reason: RateLimitWebSocketMetricReason;
       count: number;
-    }[];
+    }>;
   };
 }
 
 const SURFACE_ORDER: readonly RateLimitSurface[] = RATE_LIMIT_SURFACES;
-const SOURCE_ORDER: readonly RateLimitMetricSource[] = [
-  "principal",
-  "overflow",
-];
+const SOURCE_ORDER: readonly RateLimitMetricSource[] = ["principal", "overflow"];
 const RESULT_ORDER: readonly RateLimitMetricResult[] = ["allowed", "denied"];
 const WS_REASON_ORDER: readonly RateLimitWebSocketMetricReason[] = [
   "accepted",
@@ -51,10 +47,7 @@ function boundedCounter(value: number): number {
 }
 
 function isSurface(value: unknown): value is RateLimitSurface {
-  return (
-    typeof value === "string" &&
-    (SURFACE_ORDER as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && (SURFACE_ORDER as readonly string[]).includes(value);
 }
 
 function isSource(value: unknown): value is RateLimitMetricSource {
@@ -65,28 +58,18 @@ function isResult(value: unknown): value is RateLimitMetricResult {
   return value === "allowed" || value === "denied";
 }
 
-function normalizedRequests(
-  rows: readonly RateLimitStatsRow[],
-): RateLimitMetricsSnapshot["requests"] {
+function normalizedRequests(rows: readonly RateLimitStatsRow[]): RateLimitMetricsSnapshot["requests"] {
   return rows
-    .filter(
-      (row) =>
-        isSurface(row.surface) && isSource(row.source) && isResult(row.result),
-    )
-    .map((row) => ({
+    .filter(row => isSurface(row.surface) && isSource(row.source) && isResult(row.result))
+    .map(row => ({
       surface: row.surface,
       source: row.source,
       result: row.result,
       count: boundedCounter(row.count),
     }))
-    .sort(
-      (left, right) =>
-        SURFACE_ORDER.indexOf(left.surface) -
-          SURFACE_ORDER.indexOf(right.surface) ||
-        SOURCE_ORDER.indexOf(left.source) -
-          SOURCE_ORDER.indexOf(right.source) ||
-        RESULT_ORDER.indexOf(left.result) - RESULT_ORDER.indexOf(right.result),
-    );
+    .sort((left, right) => SURFACE_ORDER.indexOf(left.surface) - SURFACE_ORDER.indexOf(right.surface)
+      || SOURCE_ORDER.indexOf(left.source) - SOURCE_ORDER.indexOf(right.source)
+      || RESULT_ORDER.indexOf(left.result) - RESULT_ORDER.indexOf(right.result));
 }
 
 /**
@@ -105,16 +88,9 @@ export function projectRateLimitMetrics(
     { reason: "accepted", count: boundedCounter(stats.accepted) },
     { reason: "global_limit", count: boundedCounter(stats.deniedGlobal) },
     { reason: "principal_limit", count: boundedCounter(stats.deniedPrincipal) },
-    {
-      reason: "principal_capacity",
-      count: boundedCounter(stats.deniedPrincipalCapacity),
-    },
+    { reason: "principal_capacity", count: boundedCounter(stats.deniedPrincipalCapacity) },
   ];
-  reservations.sort(
-    (left, right) =>
-      WS_REASON_ORDER.indexOf(left.reason) -
-      WS_REASON_ORDER.indexOf(right.reason),
-  );
+  reservations.sort((left, right) => WS_REASON_ORDER.indexOf(left.reason) - WS_REASON_ORDER.indexOf(right.reason));
 
   return {
     enabled: true,
@@ -132,10 +108,7 @@ export function projectRateLimitMetrics(
 }
 
 function escapeLabel(value: string): string {
-  return value
-    .replaceAll("\\", "\\\\")
-    .replaceAll("\n", "\\n")
-    .replaceAll('"', '\\"');
+  return value.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll('"', '\\"');
 }
 
 function labels(values: Record<string, string>): string {
@@ -151,61 +124,35 @@ export function appendRateLimitPrometheus(
 ): void {
   if (!snapshot) return;
 
-  lines.push(
-    "# HELP opencodex_rate_limit_requests_total Admission decisions by bounded surface, bucket source and result.",
-  );
+  lines.push("# HELP opencodex_rate_limit_requests_total Admission decisions by bounded surface, bucket source and result.");
   lines.push("# TYPE opencodex_rate_limit_requests_total counter");
   for (const row of snapshot.requests) {
-    lines.push(
-      `opencodex_rate_limit_requests_total${labels({
-        surface: row.surface,
-        source: row.source,
-        result: row.result,
-      })} ${row.count}`,
-    );
+    lines.push(`opencodex_rate_limit_requests_total${labels({
+      surface: row.surface,
+      source: row.source,
+      result: row.result,
+    })} ${row.count}`);
   }
 
-  lines.push(
-    "# HELP opencodex_rate_limit_websocket_reservations_total WebSocket concurrency reservation outcomes by bounded reason.",
-  );
-  lines.push(
-    "# TYPE opencodex_rate_limit_websocket_reservations_total counter",
-  );
+  lines.push("# HELP opencodex_rate_limit_websocket_reservations_total WebSocket concurrency reservation outcomes by bounded reason.");
+  lines.push("# TYPE opencodex_rate_limit_websocket_reservations_total counter");
   for (const row of snapshot.websocket.reservations) {
-    lines.push(
-      `opencodex_rate_limit_websocket_reservations_total${labels({ reason: row.reason })} ${row.count}`,
-    );
+    lines.push(`opencodex_rate_limit_websocket_reservations_total${labels({ reason: row.reason })} ${row.count}`);
   }
 
-  lines.push(
-    "# HELP opencodex_rate_limit_websocket_connections Current admitted WebSocket concurrency.",
-  );
+  lines.push("# HELP opencodex_rate_limit_websocket_connections Current admitted WebSocket concurrency.");
   lines.push("# TYPE opencodex_rate_limit_websocket_connections gauge");
-  lines.push(
-    `opencodex_rate_limit_websocket_connections ${snapshot.websocket.currentGlobal}`,
-  );
+  lines.push(`opencodex_rate_limit_websocket_connections ${snapshot.websocket.currentGlobal}`);
 
-  lines.push(
-    "# HELP opencodex_rate_limit_websocket_tracked_principals Current number of principals with admitted WebSockets.",
-  );
+  lines.push("# HELP opencodex_rate_limit_websocket_tracked_principals Current number of principals with admitted WebSockets.");
   lines.push("# TYPE opencodex_rate_limit_websocket_tracked_principals gauge");
-  lines.push(
-    `opencodex_rate_limit_websocket_tracked_principals ${snapshot.websocket.trackedPrincipals}`,
-  );
+  lines.push(`opencodex_rate_limit_websocket_tracked_principals ${snapshot.websocket.trackedPrincipals}`);
 
-  lines.push(
-    "# HELP opencodex_rate_limit_principal_buckets Current allocated principal token buckets.",
-  );
+  lines.push("# HELP opencodex_rate_limit_principal_buckets Current allocated principal token buckets.");
   lines.push("# TYPE opencodex_rate_limit_principal_buckets gauge");
-  lines.push(
-    `opencodex_rate_limit_principal_buckets ${snapshot.buckets.principals}`,
-  );
+  lines.push(`opencodex_rate_limit_principal_buckets ${snapshot.buckets.principals}`);
 
-  lines.push(
-    "# HELP opencodex_rate_limit_overflow_surfaces Current surfaces using a bounded shared overflow bucket.",
-  );
+  lines.push("# HELP opencodex_rate_limit_overflow_surfaces Current surfaces using a bounded shared overflow bucket.");
   lines.push("# TYPE opencodex_rate_limit_overflow_surfaces gauge");
-  lines.push(
-    `opencodex_rate_limit_overflow_surfaces ${snapshot.buckets.overflowSurfaces}`,
-  );
+  lines.push(`opencodex_rate_limit_overflow_surfaces ${snapshot.buckets.overflowSurfaces}`);
 }

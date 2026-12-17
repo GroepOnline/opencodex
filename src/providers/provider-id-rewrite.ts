@@ -31,19 +31,14 @@ export interface ProviderRewriteResult {
  * caller that moves a provider row handles its own allowlist, where the
  * destination catalog is known.
  */
-export function rewriteProviderReferences(
-  config: OcxConfig,
-  from: string,
-  to: string,
-): ProviderRewriteResult {
+export function rewriteProviderReferences(config: OcxConfig, from: string, to: string): ProviderRewriteResult {
   const prefix = `${from}/`;
   const collisions: string[] = [];
   let changed = 0;
 
   /** Routed string: rewrite only an exact `<from>/…` prefix, never a longer id. */
   const route = (value: unknown): string | undefined => {
-    if (typeof value !== "string" || !value.startsWith(prefix))
-      return undefined;
+    if (typeof value !== "string" || !value.startsWith(prefix)) return undefined;
     changed += 1;
     return `${to}/${value.slice(prefix.length)}`;
   };
@@ -55,17 +50,14 @@ export function rewriteProviderReferences(
    * than `keyof OcxConfig`: the latter also admits `customModels` and friends, so
    * `map` would infer a union array that is not assignable back.
    */
-  type RoutedListKey =
-    "disabledModels" | "subagentModels" | "subagentModelFallback";
+  type RoutedListKey = "disabledModels" | "subagentModels" | "subagentModelFallback";
   const routeListAt = (key: RoutedListKey): void => {
     const list = config[key];
     if (!list) return;
-    config[key] = list.map((id) => route(id) ?? id);
+    config[key] = list.map(id => route(id) ?? id);
   };
 
-  const routeRecordValues = (
-    record: Record<string, string> | undefined,
-  ): void => {
+  const routeRecordValues = (record: Record<string, string> | undefined): void => {
     if (!record) return;
     for (const [key, value] of Object.entries(record)) {
       const next = route(value);
@@ -82,31 +74,15 @@ export function rewriteProviderReferences(
   routeListAt("subagentModels");
   routeListAt("subagentModelFallback");
 
-  const scalarOwners: [Record<string, unknown> | undefined, string][] = [
+  const scalarOwners: Array<[Record<string, unknown> | undefined, string]> = [
     [config as unknown as Record<string, unknown>, "injectionModel"],
-    [
-      config.shadowCallIntercept as Record<string, unknown> | undefined,
-      "model",
-    ],
+    [config.shadowCallIntercept as Record<string, unknown> | undefined, "model"],
     [config.webSearchSidecar as Record<string, unknown> | undefined, "model"],
     [config.visionSidecar as Record<string, unknown> | undefined, "model"],
-    [
-      config.claudeCode as unknown as Record<string, unknown> | undefined,
-      "model",
-    ],
-    [
-      config.claudeCode as unknown as Record<string, unknown> | undefined,
-      "smallFastModel",
-    ],
-    [
-      config.claudeCode?.webSearchSidecar as
-        Record<string, unknown> | undefined,
-      "model",
-    ],
-    [
-      config.claudeCode?.visionSidecar as Record<string, unknown> | undefined,
-      "model",
-    ],
+    [config.claudeCode as unknown as Record<string, unknown> | undefined, "model"],
+    [config.claudeCode as unknown as Record<string, unknown> | undefined, "smallFastModel"],
+    [config.claudeCode?.webSearchSidecar as Record<string, unknown> | undefined, "model"],
+    [config.claudeCode?.visionSidecar as Record<string, unknown> | undefined, "model"],
   ];
   for (const [owner, key] of scalarOwners) {
     if (!owner) continue;
@@ -114,12 +90,8 @@ export function rewriteProviderReferences(
     if (next) owner[key] = next;
   }
 
-  routeRecordValues(
-    config.claudeCode?.tierModels as Record<string, string> | undefined,
-  );
-  routeRecordValues(
-    config.claudeCode?.modelMap as Record<string, string> | undefined,
-  );
+  routeRecordValues(config.claudeCode?.tierModels as Record<string, string> | undefined);
+  routeRecordValues(config.claudeCode?.modelMap as Record<string, string> | undefined);
 
   // Bare provider ids.
   for (const model of config.customModels ?? []) {
@@ -165,8 +137,7 @@ export function rewriteProviderReferences(
       profile.assignments[next] = profile.assignments[key]!;
       delete profile.assignments[key];
     }
-    const defaults = profile.defaults as
-      Record<string, string | null> | undefined;
+    const defaults = profile.defaults as Record<string, string | null> | undefined;
     if (defaults) {
       for (const [family, value] of Object.entries(defaults)) {
         const next = route(value);

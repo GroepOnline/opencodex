@@ -740,10 +740,10 @@ describe("resolveCodexRuntime", () => {
   test("clamp diagnostics include unsupported default_reasoning_level changes", async () => {
     const { clampCatalogModelsToCodexSupport } =
       await import("../src/codex/catalog/effort");
-    const diagnostics: {
+    const diagnostics: Array<{
       removedEfforts: string[];
       affectedModels: string[];
-    }[] = [];
+    }> = [];
     const models = [
       {
         slug: "openrouter/example",

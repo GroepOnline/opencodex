@@ -8,10 +8,7 @@ import { classifyError } from "../src/lib/errors";
 import { startServer } from "../src/server";
 import { clearRequestLogsForTests } from "../src/server/request-log";
 import type { OcxConfig } from "../src/types";
-import {
-  installIsolatedCodexHome,
-  type IsolatedCodexHome,
-} from "./helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
 
 const SUBSCRIPTION_MESSAGE =
   "this model requires a subscription, upgrade for access: https://ollama.com/upgrade";
@@ -56,10 +53,7 @@ function config(baseUrl: string): OcxConfig {
   } as OcxConfig;
 }
 
-async function runUpstreamFailure(
-  status: 401 | 403,
-  body: unknown,
-): Promise<{
+async function runUpstreamFailure(status: 401 | 403, body: unknown): Promise<{
   path: string;
   responseStatus: number;
   error: { message?: string; type?: string; code?: string | null };
@@ -86,16 +80,14 @@ async function runUpstreamFailure(
         stream: false,
       }),
     });
-    const payload = (await response.json()) as {
+    const payload = await response.json() as {
       error: { message?: string; type?: string; code?: string | null };
     };
-    const logs = (await fetch(new URL("/api/logs?tail=1", proxy.url)).then(
-      (res) => res.json(),
-    )) as {
+    const logs = await fetch(new URL("/api/logs?tail=1", proxy.url)).then(res => res.json()) as Array<{
       status?: number;
       errorCode?: string;
       upstreamError?: string;
-    }[];
+    }>;
     return {
       path,
       responseStatus: response.status,
@@ -110,9 +102,7 @@ async function runUpstreamFailure(
 
 describe("upstream 401/403 classification (end-to-end)", () => {
   test("Ollama string error body becomes subscription_required through HTTP, adapter, classifier, and log", async () => {
-    const result = await runUpstreamFailure(403, {
-      error: SUBSCRIPTION_MESSAGE,
-    });
+    const result = await runUpstreamFailure(403, { error: SUBSCRIPTION_MESSAGE });
 
     expect(result.path).toBe("/v1/chat/completions");
     expect(result.responseStatus).toBe(403);
@@ -129,9 +119,7 @@ describe("upstream 401/403 classification (end-to-end)", () => {
   });
 
   test("the same subscription body under authoritative 401 stays invalid_api_key", async () => {
-    const result = await runUpstreamFailure(401, {
-      error: SUBSCRIPTION_MESSAGE,
-    });
+    const result = await runUpstreamFailure(401, { error: SUBSCRIPTION_MESSAGE });
 
     expect(result.path).toBe("/v1/chat/completions");
     expect(result.responseStatus).toBe(401);
@@ -146,9 +134,7 @@ describe("upstream 401/403 classification (end-to-end)", () => {
   });
 
   test("bare Provider error 403 remains permission_denied", () => {
-    expect(
-      classifyError(403, "upstream_error", "Provider error 403"),
-    ).toMatchObject({
+    expect(classifyError(403, "upstream_error", "Provider error 403")).toMatchObject({
       type: "permission_error",
       code: "permission_denied",
     });

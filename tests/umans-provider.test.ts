@@ -1,22 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createAnthropicAdapter } from "../src/adapters/anthropic";
 import { providerConfigFromKeyLoginProvider } from "../src/oauth/login-cli";
-import {
-  enrichProviderFromCatalog,
-  KEY_LOGIN_PROVIDERS,
-  validateApiKey,
-  type KeyLoginProvider,
-} from "../src/oauth/key-providers";
-import type {
-  AdapterEvent,
-  OcxParsedRequest,
-  OcxProviderConfig,
-} from "../src/types";
+import { enrichProviderFromCatalog, KEY_LOGIN_PROVIDERS, validateApiKey, type KeyLoginProvider } from "../src/oauth/key-providers";
+import type { AdapterEvent, OcxParsedRequest, OcxProviderConfig } from "../src/types";
 
-function umansProvider(
-  apiKey = "sk-umans",
-  apiKeyTransport?: OcxProviderConfig["apiKeyTransport"],
-): OcxProviderConfig {
+function umansProvider(apiKey = "sk-umans", apiKeyTransport?: OcxProviderConfig["apiKeyTransport"]): OcxProviderConfig {
   return {
     adapter: "anthropic",
     baseUrl: "https://api.code.umans.ai",
@@ -32,26 +20,18 @@ function parsedWithWebSearchTool(): OcxParsedRequest {
     modelId: "umans-coder",
     context: {
       messages: [{ role: "user", content: "search docs", timestamp: 0 }],
-      tools: [
-        {
-          name: "web_search",
-          description: "Search the web",
-          parameters: {
-            type: "object",
-            properties: { query: { type: "string" } },
-            required: ["query"],
-          },
-        },
-      ],
+      tools: [{
+        name: "web_search",
+        description: "Search the web",
+        parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      }],
     },
     stream: true,
     options: { toolChoice: { name: "web_search" } },
   };
 }
 
-async function collect(
-  events: AsyncGenerator<AdapterEvent>,
-): Promise<AdapterEvent[]> {
+async function collect(events: AsyncGenerator<AdapterEvent>): Promise<AdapterEvent[]> {
   const out: AdapterEvent[] = [];
   for await (const event of events) out.push(event);
   return out;
@@ -78,19 +58,13 @@ describe("Umans provider", () => {
     expect(provider.noVisionModels).toContain("umans-glm-5.2");
     expect(provider.modelContextWindows?.["umans-coder"]).toBe(262_144);
     expect(provider.modelContextWindows?.["umans-glm-5.2"]).toBe(405_504);
-    expect(provider.modelInputModalities?.["umans-coder"]).toEqual([
-      "text",
-      "image",
-    ]);
+    expect(provider.modelInputModalities?.["umans-coder"]).toEqual(["text", "image"]);
     expect(provider.modelInputModalities?.["umans-glm-5.2"]).toEqual(["text"]);
     expect(provider.escapeBuiltinToolNames).toBe(true);
   });
 
   test("CLI key-login save payload preserves Umans runtime metadata", async () => {
-    const provider = providerConfigFromKeyLoginProvider(
-      KEY_LOGIN_PROVIDERS.umans,
-      "sk-umans",
-    );
+    const provider = providerConfigFromKeyLoginProvider(KEY_LOGIN_PROVIDERS.umans, "sk-umans");
 
     expect(provider).toMatchObject({
       adapter: "anthropic",
@@ -100,19 +74,12 @@ describe("Umans provider", () => {
       escapeBuiltinToolNames: true,
     });
     expect(provider.models).toContain("umans-kimi-k2.7");
-    expect(provider.modelReasoningEfforts?.["umans-glm-5.2"]).toEqual([
-      "high",
-      "xhigh",
-      "max",
-    ]);
+    expect(provider.modelReasoningEfforts?.["umans-glm-5.2"]).toEqual(["high", "xhigh", "max"]);
     expect(provider.modelReasoningEffortMap).toBeUndefined();
     expect(provider.noVisionModels).toContain("umans-glm-5.1");
     expect(provider.modelContextWindows?.["umans-glm-5.1"]).toBe(202_752);
     expect(provider.modelInputModalities?.["umans-glm-5.1"]).toEqual(["text"]);
-    expect(provider.modelInputModalities?.["umans-kimi-k2.7"]).toEqual([
-      "text",
-      "image",
-    ]);
+    expect(provider.modelInputModalities?.["umans-kimi-k2.7"]).toEqual(["text", "image"]);
   });
 
   test("CLI key-login save payload preserves apiKeyTransport when configured", () => {
@@ -120,10 +87,7 @@ describe("Umans provider", () => {
       ...KEY_LOGIN_PROVIDERS.umans,
       apiKeyTransport: "bearer",
     } satisfies KeyLoginProvider;
-    const provider = providerConfigFromKeyLoginProvider(
-      bearerGateway,
-      "sk-umans",
-    );
+    const provider = providerConfigFromKeyLoginProvider(bearerGateway, "sk-umans");
 
     expect(provider.apiKeyTransport).toBe("bearer");
   });
@@ -133,22 +97,18 @@ describe("Umans provider", () => {
     const provider = providerConfigFromKeyLoginProvider(source, "sk-openai");
     expect(provider.modelMaxInputTokens?.["gpt-5.6-sol"]).toBe(922_000);
     expect(provider.modelMaxInputTokens).not.toBe(source.modelMaxInputTokens);
-    expect(
-      (provider as unknown as { virtualModels?: unknown }).virtualModels,
-    ).toBeUndefined();
+    expect((provider as unknown as { virtualModels?: unknown }).virtualModels).toBeUndefined();
     provider.modelMaxInputTokens!["gpt-5.6-sol"] = 1;
     expect(source.modelMaxInputTokens?.["gpt-5.6-sol"]).toBe(922_000);
   });
 
   test("Anthropic adapter posts Umans requests to /v1/messages with x-api-key", async () => {
-    const req = await createAnthropicAdapter(umansProvider()).buildRequest(
-      parsedWithWebSearchTool(),
-    );
+    const req = await createAnthropicAdapter(umansProvider()).buildRequest(parsedWithWebSearchTool());
     const body = JSON.parse(req.body as string) as {
-      tools: { name: string }[];
+      tools: Array<{ name: string }>;
       tool_choice: { type: string; name: string };
       cache_control?: unknown;
-      system?: { text: string }[];
+      system?: Array<{ text: string }>;
     };
 
     expect(req.url).toBe("https://api.code.umans.ai/v1/messages");
@@ -158,20 +118,14 @@ describe("Umans provider", () => {
     expect(req.headers["anthropic-version"]).toBe("2023-06-01");
     expect(req.headers["anthropic-beta"]).toBeUndefined();
     expect(body.cache_control).toBeUndefined();
-    expect(body.system?.[0]?.text).toContain(
-      "Tool contract: use the current tool catalog as ground truth.",
-    );
-    expect(body.system?.[0]?.text).toContain(
-      "Valid tool names for this turn are exactly `cx_web_search`.",
-    );
+    expect(body.system?.[0]?.text).toContain("Tool contract: use the current tool catalog as ground truth.");
+    expect(body.system?.[0]?.text).toContain("Valid tool names for this turn are exactly `cx_web_search`.");
     expect(body.tools[0].name).toBe("cx_web_search");
     expect(body.tool_choice).toEqual({ type: "tool", name: "cx_web_search" });
   });
 
   test("Anthropic adapter honors apiKeyTransport=bearer for key-auth gateways", async () => {
-    const req = await createAnthropicAdapter(
-      umansProvider("sk-umans", "bearer"),
-    ).buildRequest(parsedWithWebSearchTool());
+    const req = await createAnthropicAdapter(umansProvider("sk-umans", "bearer")).buildRequest(parsedWithWebSearchTool());
 
     expect(req.headers.Authorization).toBe("Bearer sk-umans");
     expect(req.headers["x-api-key"]).toBeUndefined();
@@ -187,11 +141,7 @@ describe("Umans provider", () => {
           {
             name: "web_search",
             description: "Search the web",
-            parameters: {
-              type: "object",
-              properties: { query: { type: "string" } },
-              required: ["query"],
-            },
+            parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
           },
           {
             name: "run_tests",
@@ -201,81 +151,56 @@ describe("Umans provider", () => {
         ],
       },
       stream: true,
-      options: {
-        toolChoice: { allowedTools: ["web_search"], mode: "required" },
-      },
+      options: { toolChoice: { allowedTools: ["web_search"], mode: "required" } },
     });
     const body = JSON.parse(req.body as string) as {
-      tools: { name: string }[];
+      tools: Array<{ name: string }>;
       tool_choice: { type: string };
     };
 
-    expect(body.tools.map((t) => t.name)).toEqual(["cx_web_search"]);
+    expect(body.tools.map(t => t.name)).toEqual(["cx_web_search"]);
     expect(body.tool_choice).toEqual({ type: "any" });
   });
 
   test("Anthropic adapter strips Umans compatibility prefix from streamed tool calls", async () => {
     const stream = new ReadableStream({
       start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            `event: content_block_start\n` +
-              `data: {"type":"content_block_start","content_block":{"type":"tool_use","id":"toolu_1","name":"cx_web_search"}}\n\n` +
-              `event: content_block_delta\n` +
-              `data: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"query\\":\\"umans\\"}"}}\n\n` +
-              `event: content_block_stop\n` +
-              `data: {"type":"content_block_stop"}\n\n` +
-              `event: message_stop\n` +
-              `data: {"type":"message_stop"}\n\n`,
-          ),
-        );
+        controller.enqueue(new TextEncoder().encode(
+          `event: content_block_start\n` +
+          `data: {"type":"content_block_start","content_block":{"type":"tool_use","id":"toolu_1","name":"cx_web_search"}}\n\n` +
+          `event: content_block_delta\n` +
+          `data: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"query\\":\\"umans\\"}"}}\n\n` +
+          `event: content_block_stop\n` +
+          `data: {"type":"content_block_stop"}\n\n` +
+          `event: message_stop\n` +
+          `data: {"type":"message_stop"}\n\n`,
+        ));
         controller.close();
       },
     });
 
-    const events = await collect(
-      createAnthropicAdapter(umansProvider()).parseStream(new Response(stream)),
-    );
+    const events = await collect(createAnthropicAdapter(umansProvider()).parseStream(new Response(stream)));
 
-    expect(events[0]).toEqual({
-      type: "tool_call_start",
-      id: "toolu_1",
-      name: "web_search",
-    });
-    expect(events[1]).toEqual({
-      type: "tool_call_delta",
-      arguments: '{"query":"umans"}',
-    });
+    expect(events[0]).toEqual({ type: "tool_call_start", id: "toolu_1", name: "web_search" });
+    expect(events[1]).toEqual({ type: "tool_call_delta", arguments: "{\"query\":\"umans\"}" });
     expect(events[2]).toEqual({ type: "tool_call_end" });
   });
 
   test("Anthropic adapter strips Umans compatibility prefix from non-streaming tool calls", async () => {
-    const response = new Response(
-      JSON.stringify({
-        content: [
-          {
-            type: "tool_use",
-            id: "toolu_1",
-            name: "cx_web_search",
-            input: { query: "umans" },
-          },
-        ],
-        usage: { input_tokens: 10, output_tokens: 3 },
-      }),
-    );
+    const response = new Response(JSON.stringify({
+      content: [{
+        type: "tool_use",
+        id: "toolu_1",
+        name: "cx_web_search",
+        input: { query: "umans" },
+      }],
+      usage: { input_tokens: 10, output_tokens: 3 },
+    }));
 
-    const events =
-      await createAnthropicAdapter(umansProvider()).parseResponse(response);
+    const events = await createAnthropicAdapter(umansProvider()).parseResponse(response);
 
-    expect(events[0]).toEqual({
-      type: "tool_call_start",
-      id: "toolu_1",
-      name: "web_search",
-    });
-    expect(events[1]).toEqual({
-      type: "tool_call_delta",
-      arguments: '{"query":"umans"}',
-    });
+    expect(events[0]).toEqual({ type: "tool_call_start", id: "toolu_1", name: "web_search" });
+    expect(events[1]).toEqual({ type: "tool_call_delta", arguments: "{\"query\":\"umans\"}" });
     expect(events[2]).toEqual({ type: "tool_call_end" });
     expect(events[3].type).toBe("done");
   });
@@ -289,11 +214,7 @@ describe("Umans provider", () => {
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
 
-    const valid = await validateApiKey(
-      "umans",
-      KEY_LOGIN_PROVIDERS.umans,
-      "sk-umans-valid",
-    );
+    const valid = await validateApiKey("umans", KEY_LOGIN_PROVIDERS.umans, "sk-umans-valid");
     const headers = new Headers(seenInit?.headers);
     const body = JSON.parse(String(seenInit?.body)) as Record<string, unknown>;
 
@@ -314,14 +235,10 @@ describe("Umans provider", () => {
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
 
-    const valid = await validateApiKey(
-      "umans",
-      {
-        ...KEY_LOGIN_PROVIDERS.umans,
-        apiKeyTransport: "bearer",
-      },
-      "sk-umans-valid",
-    );
+    const valid = await validateApiKey("umans", {
+      ...KEY_LOGIN_PROVIDERS.umans,
+      apiKeyTransport: "bearer",
+    }, "sk-umans-valid");
     const headers = new Headers(seenInit?.headers);
 
     expect(valid).toBe(true);

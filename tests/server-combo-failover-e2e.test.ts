@@ -151,7 +151,7 @@ let previousCursorToken: string | undefined;
 let isolatedCodexHome: IsolatedCodexHome | null = null;
 let originalFetch: typeof fetch;
 let originalNow: () => number;
-const servers: ReturnType<typeof Bun.serve>[] = [];
+const servers: Array<ReturnType<typeof Bun.serve>> = [];
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
@@ -371,7 +371,7 @@ async function postModelLogged(
 
 async function latestAttemptReceipts(config: OcxConfig) {
   const response = await management(config, "GET", "/api/logs?tail=1");
-  const logs = (await response!.json()) as Record<string, unknown>[];
+  const logs = (await response!.json()) as Array<Record<string, unknown>>;
   const usage = readUsageEntries();
   return { log: logs[0]!, usage: usage.at(-1)! };
 }
@@ -544,7 +544,7 @@ describe("server combo failover 030 activation matrix", () => {
   });
 
   test("preserves distinct failed and winning reasoning wires through restart hydration", async () => {
-    const bodies: { provider: string; effort?: unknown }[] = [];
+    const bodies: Array<{ provider: string; effort?: unknown }> = [];
     const a = serve(async (request) => {
       const body = (await request.json()) as Record<string, unknown>;
       bodies.push({ provider: "a", effort: body.reasoning_effort });
@@ -620,10 +620,9 @@ describe("server combo failover 030 activation matrix", () => {
       "GET",
       "/api/logs?tail=1",
     );
-    const hydrated = (await hydratedResponse!.json()) as Record<
-      string,
-      unknown
-    >[];
+    const hydrated = (await hydratedResponse!.json()) as Array<
+      Record<string, unknown>
+    >;
     expect(hydrated).toHaveLength(1);
     expectMappedReceipt(hydrated[0]!);
   });
@@ -681,7 +680,7 @@ describe("server combo failover 030 activation matrix", () => {
   });
 
   test("bare alias runs full failover and preserves structural combo log identity", async () => {
-    const targetBodies: { provider: string; model?: unknown }[] = [];
+    const targetBodies: Array<{ provider: string; model?: unknown }> = [];
     const a = serve(async (request) => {
       const body = (await request.json()) as { model?: unknown };
       targetBodies.push({ provider: "a", model: body.model });
@@ -754,7 +753,7 @@ describe("server combo failover 030 activation matrix", () => {
         const response = await fetch(new URL("/v1/models", server.url));
         expect(response.status).toBe(200);
         const payload = (await response.json()) as {
-          data: { id: string; owned_by: string }[];
+          data: Array<{ id: string; owned_by: string }>;
         };
         return payload.data;
       };
@@ -820,7 +819,7 @@ describe("server combo failover 030 activation matrix", () => {
       const response = await fetch(new URL("/v1/models", server.url));
       expect(response.status).toBe(200);
       const payload = (await response.json()) as {
-        data: { id: string; owned_by: string }[];
+        data: Array<{ id: string; owned_by: string }>;
       };
       expect(
         payload.data
@@ -864,7 +863,7 @@ describe("server combo failover 030 activation matrix", () => {
       const parentTtft = receipt.firstOutputMs as number;
       expect(typeof parentTtft).toBe("number");
       expect(parentTtft).toBeGreaterThanOrEqual(A_DELAY_MS);
-      const attempts = receipt.attempts as Record<string, unknown>[];
+      const attempts = receipt.attempts as Array<Record<string, unknown>>;
       expect(attempts).toHaveLength(2);
       // failed attempt A produced no output: unset
       expect(attempts[0]).not.toHaveProperty("firstOutputMs");
@@ -891,7 +890,7 @@ describe("server combo failover 030 activation matrix", () => {
     const { log, usage } = await latestAttemptReceipts(config);
     for (const receipt of [log, usage]) {
       expect(receipt).not.toHaveProperty("firstOutputMs");
-      const attempts = receipt.attempts as Record<string, unknown>[];
+      const attempts = receipt.attempts as Array<Record<string, unknown>>;
       for (const attempt of attempts)
         expect(attempt).not.toHaveProperty("firstOutputMs");
     }
@@ -1394,7 +1393,9 @@ describe("server combo failover 030 activation matrix", () => {
           { ordinal: 2, provider: "b", requestedEffort: "high" },
         ],
       });
-      for (const attempt of receipt.attempts as Record<string, unknown>[]) {
+      for (const attempt of receipt.attempts as Array<
+        Record<string, unknown>
+      >) {
         expect(attempt).not.toHaveProperty("effectiveEffort");
         expect(attempt).not.toHaveProperty("reasoningWireField");
         expect(attempt).not.toHaveProperty("reasoningWireValue");
@@ -1403,11 +1404,11 @@ describe("server combo failover 030 activation matrix", () => {
   });
 
   test("hosted web-search eager model failure hops through the loop path", async () => {
-    const modelHits: { model?: string; hasWebTool: boolean }[] = [];
+    const modelHits: Array<{ model?: string; hasWebTool: boolean }> = [];
     const routed = serve(async (request) => {
       const body = (await request.json()) as {
         model?: string;
-        tools?: { type?: string }[];
+        tools?: Array<{ type?: string }>;
       };
       modelHits.push({
         model: body.model,
@@ -1550,13 +1551,9 @@ describe("server combo failover 030 activation matrix", () => {
     Date.now = () => now;
     let azureHits = 0;
     let recoveryStarted!: () => void;
-    const started = new Promise<void>((resolve) => {
-      recoveryStarted = resolve;
-    });
+    const started = new Promise<void>(resolve => { recoveryStarted = resolve; });
     let releaseRecovery!: () => void;
-    const recoveryGate = new Promise<void>((resolve) => {
-      releaseRecovery = resolve;
-    });
+    const recoveryGate = new Promise<void>(resolve => { releaseRecovery = resolve; });
     const azure = serve(async () => {
       azureHits += 1;
       if (azureHits === 1) {
@@ -1574,16 +1571,13 @@ describe("server combo failover 030 activation matrix", () => {
       backupHits += 1;
       return chatSuccess("non-Azure backup", "m2");
     });
-    const config = comboConfig(
-      {
-        "azure-a": provider("openai-chat", baseUrl(azure), "key-a"),
-        backup: provider("openai-chat", baseUrl(backup), "key-b"),
-      },
-      [
-        { provider: "azure-a", model: "m1" },
-        { provider: "backup", model: "m2" },
-      ],
-    );
+    const config = comboConfig({
+      "azure-a": provider("openai-chat", baseUrl(azure), "key-a"),
+      backup: provider("openai-chat", baseUrl(backup), "key-b"),
+    }, [
+      { provider: "azure-a", model: "m1" },
+      { provider: "backup", model: "m2" },
+    ]);
 
     expect((await post(config)).status).toBe(200);
     expect(azureHits).toBe(1);
@@ -1596,23 +1590,20 @@ describe("server combo failover 030 activation matrix", () => {
     await started;
     const concurrent = await post(config);
     expect(concurrent.status).toBe(200);
-    expect(JSON.stringify(await concurrent.json())).toContain(
-      "non-Azure backup",
-    );
+    expect(JSON.stringify(await concurrent.json())).toContain("non-Azure backup");
     expect(azureHits).toBe(2);
     expect(backupHits).toBe(2);
 
     releaseRecovery();
     const recoveryResponse = await recovery;
     expect(recoveryResponse.status).toBe(200);
-    expect(JSON.stringify(await recoveryResponse.json())).toContain(
-      "azure recovered",
-    );
+    expect(JSON.stringify(await recoveryResponse.json())).toContain("azure recovered");
     expect(backupHits).toBe(2);
   });
 
   test("fresh child reparsing recomputes vision and effort per target", async () => {
-    const bodies: { provider: string; body: Record<string, unknown> }[] = [];
+    const bodies: Array<{ provider: string; body: Record<string, unknown> }> =
+      [];
     const a = serve(async (request) => {
       bodies.push({
         provider: "a",
@@ -1695,7 +1686,7 @@ describe("server combo failover 030 activation matrix", () => {
   });
 
   test("bare third-party defaultModel keeps max off the native clamp path", async () => {
-    const seen: Record<string, unknown>[] = [];
+    const seen: Array<Record<string, unknown>> = [];
     customFetchResponse = async (request) => {
       const body = JSON.parse(String(request.body)) as Record<string, unknown>;
       seen.push(body);
@@ -2109,7 +2100,7 @@ describe("server combo failover 030 activation matrix", () => {
     await response.text();
 
     const logsResponse = await management(config, "GET", "/api/logs?tail=1");
-    const logs = (await logsResponse!.json()) as Record<string, unknown>[];
+    const logs = (await logsResponse!.json()) as Array<Record<string, unknown>>;
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({
       provider: "combo",
@@ -2408,7 +2399,7 @@ describe("server combo failover 030 activation matrix", () => {
 describe("per-provider fallback for plain models", () => {
   function fallbackConfig(
     providers: OcxConfig["providers"],
-    fallback: { provider: string; model: string }[],
+    fallback: Array<{ provider: string; model: string }>,
   ): OcxConfig {
     const names = Object.keys(providers);
     return {
@@ -2534,7 +2525,7 @@ describe("per-provider fallback for plain models", () => {
     // The hop loop re-enters handleResponses for every target, and expandPreviousResponseInput
     // is not idempotent: replaying an already-expanded body would prepend the restored history
     // a second time in each child request.
-    const bodies: Record<string, unknown>[] = [];
+    const bodies: Array<Record<string, unknown>> = [];
     const a = serve(async (request) => {
       bodies.push((await request.json()) as Record<string, unknown>);
       return chatSuccess("primary ok", "m1");
@@ -2561,7 +2552,7 @@ describe("per-provider fallback for plain models", () => {
     expect(response.status).toBe(200);
 
     const messages = bodies[0]?.messages as
-      Record<string, unknown>[] | undefined;
+      Array<Record<string, unknown>> | undefined;
     const restored = (messages ?? []).filter((message) =>
       JSON.stringify(message).includes("restored turn"),
     );

@@ -1,10 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  expect,
-  setDefaultTimeout,
-  test,
-} from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { managementFetch as fetch } from "./helpers/management-auth";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,10 +6,7 @@ import { join } from "node:path";
 import { loadConfig, saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import {
-  installIsolatedCodexHome,
-  type IsolatedCodexHome,
-} from "./helpers/isolated-codex-home";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
 
 // Full-suite Windows load: startServer + management flows often exceed bun's default
 // 5s per-test budget (same flake class as claude-management-api.test.ts).
@@ -39,14 +30,7 @@ beforeEach(() => {
     port: 0,
     defaultProvider: "mock",
     providers: {
-      mock: {
-        adapter: "openai-chat",
-        baseUrl: "http://127.0.0.1:1/v1",
-        apiKey: "k",
-        allowPrivateNetwork: true,
-        liveModels: false,
-        models: ["test-model"],
-      },
+      mock: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:1/v1", apiKey: "k", allowPrivateNetwork: true, liveModels: false, models: ["test-model"] },
     },
   } as OcxConfig);
 });
@@ -85,7 +69,7 @@ test("PUT /api/grok/selection dedupes, sorts, and persists", async () => {
       body: JSON.stringify({ excluded: ["b", "a", "a"] }),
     });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; excluded: string[] };
+    const body = await res.json() as { ok: boolean; excluded: string[] };
     expect(body.excluded).toEqual(["a", "b"]);
     expect(loadConfig().grokExcludedModels).toEqual(["a", "b"]);
   } finally {
@@ -121,14 +105,14 @@ test("GET /api/grok includes candidates and the saved exclusion list", async () 
   try {
     const res = await fetch(new URL("/api/grok", server.url));
     expect(res.status).toBe(200);
-    const body = (await res.json()) as {
+    const body = await res.json() as {
       present: boolean;
-      candidates: { id: string; native: boolean }[];
+      candidates: Array<{ id: string; native: boolean }>;
       excluded: string[];
     };
     expect(body.excluded).toEqual(["cursor/grok-4.5"]);
     expect(Array.isArray(body.candidates)).toBe(true);
-    expect(body.candidates.some((c) => c.native)).toBe(true);
+    expect(body.candidates.some(c => c.native)).toBe(true);
   } finally {
     server.stop(true);
   }
@@ -140,11 +124,9 @@ test("POST /api/grok/apply reports no-grok-home as a policy skip, not an error",
     // resolveGrokHome reads GROK_HOME at CALL time, so point it at a path that does
     // not exist: the no-grok-home guard must fire and be observable, not a 500.
     process.env.GROK_HOME = join(grokRoot, "does-not-exist");
-    const res = await fetch(new URL("/api/grok/apply", server.url), {
-      method: "POST",
-    });
+    const res = await fetch(new URL("/api/grok/apply", server.url), { method: "POST" });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; skippedReason?: string };
+    const body = await res.json() as { ok: boolean; skippedReason?: string };
     expect(body.ok).toBe(true);
     expect(body.skippedReason).toBe("no-grok-home");
   } finally {
@@ -158,23 +140,12 @@ test("POST /api/grok/apply writes through the guarded writer and is idempotent",
     // Give Grok a real home so the writer engages; the second apply must report
     // changed:false — proving the HTTP path really reaches injectGrokConfig.
     mkdirSync(join(grokRoot, ".grok"));
-    const first = await fetch(new URL("/api/grok/apply", server.url), {
-      method: "POST",
-    });
-    const firstBody = (await first.json()) as {
-      ok: boolean;
-      changed: boolean;
-      skippedReason?: string;
-    };
+    const first = await fetch(new URL("/api/grok/apply", server.url), { method: "POST" });
+    const firstBody = await first.json() as { ok: boolean; changed: boolean; skippedReason?: string };
     expect(firstBody.ok).toBe(true);
 
-    const second = await fetch(new URL("/api/grok/apply", server.url), {
-      method: "POST",
-    });
-    const secondBody = (await second.json()) as {
-      ok: boolean;
-      changed: boolean;
-    };
+    const second = await fetch(new URL("/api/grok/apply", server.url), { method: "POST" });
+    const secondBody = await second.json() as { ok: boolean; changed: boolean };
     expect(secondBody.ok).toBe(true);
     expect(secondBody.changed).toBe(false);
   } finally {

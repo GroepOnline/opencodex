@@ -1,19 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAzureAdapter } from "../src/adapters/azure";
-import {
-  getConfigPath,
-  loadConfig,
-  readConfigDiagnostics,
-} from "../src/config";
+import { getConfigPath, loadConfig, readConfigDiagnostics } from "../src/config";
 import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
 
 const parsed: OcxParsedRequest = {
@@ -24,9 +14,7 @@ const parsed: OcxParsedRequest = {
   _rawBody: { model: "gpt-5.5", input: [], stream: true },
 };
 
-function provider(
-  overrides: Partial<OcxProviderConfig> = {},
-): OcxProviderConfig {
+function provider(overrides: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
   return {
     adapter: "azure-openai",
     baseUrl: "https://myres.openai.azure.com/openai",
@@ -39,9 +27,7 @@ describe("Azure OpenAI adapter hardening", () => {
   test("uses the Azure API-key header and v1 Responses URL without api-version", async () => {
     const request = await createAzureAdapter(provider()).buildRequest(parsed);
 
-    expect(request.url).toBe(
-      "https://myres.openai.azure.com/openai/v1/responses",
-    );
+    expect(request.url).toBe("https://myres.openai.azure.com/openai/v1/responses");
     expect(new URL(request.url).searchParams.has("api-version")).toBe(false);
     expect(request.headers["api-key"]).toBe("azure-key");
     expect(request.headers.Authorization).toBeUndefined();
@@ -52,22 +38,18 @@ describe("Azure OpenAI adapter hardening", () => {
       ...parsed,
       _rawBody: {
         model: "gpt-5.5",
-        input: [
-          {
-            type: "additional_tools",
-            tools: [
-              {
-                type: "namespace",
-                name: "image_gen",
-                tools: [{ type: "function", name: "imagegen", parameters: {} }],
-              },
-            ],
-          },
-        ],
+        input: [{
+          type: "additional_tools",
+          tools: [{
+            type: "namespace",
+            name: "image_gen",
+            tools: [{ type: "function", name: "imagegen", parameters: {} }],
+          }],
+        }],
       },
     });
     const body = JSON.parse(request.body) as {
-      input: { tools?: { type: string; name?: string }[] }[];
+      input: Array<{ tools?: Array<{ type: string; name?: string }> }>;
     };
 
     expect(body.input[0]?.tools).toEqual([
@@ -77,28 +59,20 @@ describe("Azure OpenAI adapter hardening", () => {
 
   test("rejects missing and blank API keys", async () => {
     for (const apiKey of [undefined, "", "   "]) {
-      await expect(
-        createAzureAdapter(provider({ apiKey })).buildRequest(parsed),
-      ).rejects.toThrow("azure-openai requires a non-empty apiKey");
+      await expect(createAzureAdapter(provider({ apiKey })).buildRequest(parsed))
+        .rejects.toThrow("azure-openai requires a non-empty apiKey");
     }
   });
 
   test("rejects forward auth mode", async () => {
-    await expect(
-      createAzureAdapter(provider({ authMode: "forward" })).buildRequest(
-        parsed,
-      ),
-    ).rejects.toThrow("azure-openai does not support forward auth mode");
+    await expect(createAzureAdapter(provider({ authMode: "forward" })).buildRequest(parsed))
+      .rejects.toThrow("azure-openai does not support forward auth mode");
   });
 
   test("rejects an unresolved registry resource placeholder", async () => {
-    await expect(
-      createAzureAdapter(
-        provider({
-          baseUrl: "https://{resource}.openai.azure.com/openai",
-        }),
-      ).buildRequest(parsed),
-    ).rejects.toThrow(
+    await expect(createAzureAdapter(provider({
+      baseUrl: "https://{resource}.openai.azure.com/openai",
+    })).buildRequest(parsed)).rejects.toThrow(
       "azure-openai baseUrl contains unresolved {resource} — set your real resource URL",
     );
   });
@@ -109,18 +83,13 @@ describe("Azure OpenAI adapter hardening", () => {
     process.env.OPENCODEX_HOME = testDir;
 
     try {
-      writeFileSync(
-        getConfigPath(),
-        JSON.stringify({
-          port: 10100,
-          providers: {
-            "azure-openai": provider({
-              baseUrl: "https://{resource}.openai.azure.com/openai",
-            }),
-          },
-          defaultProvider: "azure-openai",
-        }),
-      );
+      writeFileSync(getConfigPath(), JSON.stringify({
+        port: 10100,
+        providers: {
+          "azure-openai": provider({ baseUrl: "https://{resource}.openai.azure.com/openai" }),
+        },
+        defaultProvider: "azure-openai",
+      }));
 
       const diagnostics = readConfigDiagnostics();
 
@@ -129,19 +98,12 @@ describe("Azure OpenAI adapter hardening", () => {
       expect(diagnostics.warnings).toEqual([
         "providers.azure-openai.baseUrl contains unresolved {resource}; set the real provider URL",
       ]);
-      expect(loadConfig().providers["azure-openai"].baseUrl).toBe(
-        "https://{resource}.openai.azure.com/openai",
-      );
-      expect(
-        readdirSync(testDir).filter((name) =>
-          name.startsWith("config.json.invalid-"),
-        ),
-      ).toHaveLength(0);
+      expect(loadConfig().providers["azure-openai"].baseUrl).toBe("https://{resource}.openai.azure.com/openai");
+      expect(readdirSync(testDir).filter(name => name.startsWith("config.json.invalid-"))).toHaveLength(0);
     } finally {
       if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
       else process.env.OPENCODEX_HOME = previousHome;
-      if (existsSync(testDir))
-        rmSync(testDir, { recursive: true, force: true });
+      if (existsSync(testDir)) rmSync(testDir, { recursive: true, force: true });
     }
   });
 });

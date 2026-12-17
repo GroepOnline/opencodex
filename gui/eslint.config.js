@@ -8,6 +8,7 @@ import { I18N_DATA_FILES, I18N_UI_FILES } from "./.eslint/i18n-file-groups.ts";
 import localI18nPlugin from "./.eslint/local-i18n-plugin.ts";
 import localDesignTokenPlugin from "./.eslint/local-design-token-plugin.mjs";
 import localBooleanPropPlugin from "./.eslint/local-boolean-prop-plugin.mjs";
+import { LEGACY_ARRAY_TYPE_FILES } from "./.eslint/array-type-legacy-allowlist.mjs";
 
 export default defineConfig([
   globalIgnores(["dist", "src/i18n/**", ".eslint/**"]),
@@ -73,13 +74,9 @@ export default defineConfig([
     },
   },
   {
-    // Pre-existing oversized files whose Prettier reformatting would exceed
-    // ci/source-quality.json line ceilings; keep as warn until refactored.
-    files: [
-      "src/components/MemoryObservabilityCard.tsx",
-      "src/components/provider-workspace/ProviderWorkspaceShell.tsx",
-      "src/pages/claude-code-sections.tsx",
-    ],
+    // Pre-existing legacy files with Array<T> / ReadonlyArray<T> annotations;
+    // keep as warn until touched while enforcing error on all new and clean files.
+    files: LEGACY_ARRAY_TYPE_FILES,
     rules: {
       "@typescript-eslint/array-type": ["warn", { default: "array" }],
     },

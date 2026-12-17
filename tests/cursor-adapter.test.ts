@@ -7,16 +7,8 @@ import {
   clearCursorThreadContinuityForTests,
   lookupCursorThreadConversation,
 } from "../src/adapters/cursor/thread-continuity";
-import type {
-  AdapterEvent,
-  OcxParsedRequest,
-  OcxProviderConfig,
-} from "../src/types";
-import type {
-  CursorClientMessage,
-  CursorRunRequest,
-  CursorServerMessage,
-} from "../src/adapters/cursor/types";
+import type { AdapterEvent, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type { CursorClientMessage, CursorRunRequest, CursorServerMessage } from "../src/adapters/cursor/types";
 
 const provider: OcxProviderConfig = {
   adapter: "cursor",
@@ -30,9 +22,7 @@ const parsed: OcxParsedRequest = {
   options: {},
 };
 
-async function collect(
-  gen: AsyncGenerator<AdapterEvent>,
-): Promise<AdapterEvent[]> {
+async function collect(gen: AsyncGenerator<AdapterEvent>): Promise<AdapterEvent[]> {
   const events: AdapterEvent[] = [];
   for await (const event of gen) events.push(event);
   return events;
@@ -43,9 +33,7 @@ describe("Cursor adapter live transport", () => {
     const adapter = createCursorAdapter(provider);
     const events: AdapterEvent[] = [];
 
-    await adapter.runTurn?.(parsed, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(parsed, { headers: new Headers() }, event => events.push(event));
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -60,15 +48,9 @@ describe("Cursor adapter live transport", () => {
     const abort = new AbortController();
     abort.abort("test");
 
-    await adapter.runTurn?.(
-      parsed,
-      { headers: new Headers(), abortSignal: abort.signal },
-      (event) => events.push(event),
-    );
+    await adapter.runTurn?.(parsed, { headers: new Headers(), abortSignal: abort.signal }, event => events.push(event));
 
-    expect(events).toEqual([
-      { type: "error", message: "Cursor turn was aborted before start." },
-    ]);
+    expect(events).toEqual([{ type: "error", message: "Cursor turn was aborted before start." }]);
   });
 
   test("runTurn maps mocked Cursor transport messages into AdapterEvents", async () => {
@@ -78,18 +60,9 @@ describe("Cursor adapter live transport", () => {
       createTransport: () => ({
         async *run(request) {
           requests.push(request);
-          yield {
-            type: "thinking",
-            thinking: "검토 중",
-          } satisfies CursorServerMessage;
-          yield {
-            type: "text",
-            text: "안녕하세요",
-          } satisfies CursorServerMessage;
-          yield {
-            type: "done",
-            usage: { inputTokens: 3, outputTokens: 5 },
-          } satisfies CursorServerMessage;
+          yield { type: "thinking", thinking: "검토 중" } satisfies CursorServerMessage;
+          yield { type: "text", text: "안녕하세요" } satisfies CursorServerMessage;
+          yield { type: "done", usage: { inputTokens: 3, outputTokens: 5 } } satisfies CursorServerMessage;
         },
         writeClient(message) {
           writes.push(message);
@@ -99,13 +72,9 @@ describe("Cursor adapter live transport", () => {
     const events: AdapterEvent[] = [];
 
     await adapter.runTurn?.(
-      {
-        ...parsed,
-        modelId: "cursor/auto",
-        context: { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
-      },
+      { ...parsed, modelId: "cursor/auto", context: { messages: [{ role: "user", content: "hi", timestamp: 1 }] } },
       { headers: new Headers() },
-      (event) => events.push(event),
+      event => events.push(event),
     );
 
     expect(requests[0]?.modelId).toBe("default");
@@ -136,55 +105,43 @@ describe("Cursor adapter live transport", () => {
       () => {},
     );
 
-    expect(requests[0]).toMatchObject({
-      modelId: "default",
-      routingLevel: "intelligence",
-    });
+    expect(requests[0]).toMatchObject({ modelId: "default", routingLevel: "intelligence" });
   });
 
   test("runTurn sanitizes unexpected transport errors", async () => {
     const adapter = createCursorAdapter(provider, {
       createTransport: () => ({
         async *run() {
-          throw new Error(
-            "gRPC error 16: Bearer secret-token-123 authorization=secret-token-123",
-          );
+          throw new Error("gRPC error 16: Bearer secret-token-123 authorization=secret-token-123");
         },
         writeClient() {},
       }),
     });
     const events: AdapterEvent[] = [];
 
-    await adapter.runTurn?.(parsed, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(parsed, { headers: new Headers() }, event => events.push(event));
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       type: "error",
-      message: expect.stringContaining(
-        "gRPC error 16: Bearer [REDACTED] authorization=[REDACTED]",
-      ),
+      message: expect.stringContaining("gRPC error 16: Bearer [REDACTED] authorization=[REDACTED]"),
     });
     expect(JSON.stringify(events).includes("secret-token-123")).toBe(false);
   });
 
   test("derives distinct thread conversation ids per Cursor credential", async () => {
     const ids: string[] = [];
-    const scopes: (string | undefined)[] = [];
+    const scopes: Array<string | undefined> = [];
     for (const apiKey of ["cursor-token-a", "cursor-token-b"]) {
-      const adapter = createCursorAdapter(
-        { ...provider, apiKey },
-        {
-          createTransport: () => ({
-            async *run(request) {
-              ids.push(request.conversationId);
-              yield { type: "done" } satisfies CursorServerMessage;
-            },
-            writeClient() {},
-          }),
-        },
-      );
+      const adapter = createCursorAdapter({ ...provider, apiKey }, {
+        createTransport: () => ({
+          async *run(request) {
+            ids.push(request.conversationId);
+            yield { type: "done" } satisfies CursorServerMessage;
+          },
+          writeClient() {},
+        }),
+      });
       const body: OcxParsedRequest = {
         modelId: "cursor/auto",
         context: { messages: [{ role: "user", content: "hi", timestamp: 1 }] },
@@ -208,51 +165,35 @@ describe("Cursor adapter live transport", () => {
     expect(await collect(adapter.parseStream(new Response()))).toEqual([
       {
         type: "error",
-        message:
-          "Cursor adapter uses runTurn; the fetch/parseStream path is disabled.",
+        message: "Cursor adapter uses runTurn; the fetch/parseStream path is disabled.",
       },
     ]);
   });
 
   test("legacy mock exec message names the unavailable case", () => {
     expect(cursorExecDeniedMessage("shellArgs")).toContain("shellArgs");
-    expect(cursorExecDeniedMessage("shellArgs")).toContain(
-      "legacy mock transport cannot execute",
-    );
+    expect(cursorExecDeniedMessage("shellArgs")).toContain("legacy mock transport cannot execute");
   });
 
   test("does not retry external tool-result invalid_argument with a fresh conversation id", async () => {
     const seen: string[] = [];
     let attempts = 0;
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          run(request) {
-            return {
-              [Symbol.asyncIterator]() {
-                return {
-                  async next() {
-                    attempts += 1;
-                    seen.push(request.conversationId);
-                    throw Object.assign(
-                      new Error(
-                        "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-                      ),
-                      { code: "invalid_argument" },
-                    );
-                  },
-                };
-              },
-            };
-          },
-          writeClient() {},
-        }),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run(request) {
+          attempts += 1;
+          seen.push(request.conversationId);
+          throw Object.assign(
+            new Error("Cursor invalid request: Cursor Connect error invalid_argument: Error"),
+            { code: "invalid_argument" },
+          );
+        },
+        writeClient() {},
+      }),
+    });
 
     const events: AdapterEvent[] = [];
     const body: OcxParsedRequest = {
@@ -264,15 +205,7 @@ describe("Cursor adapter live transport", () => {
             role: "assistant",
             model: "cursor/gpt-5.6-sol",
             timestamp: 2,
-            content: [
-              {
-                type: "toolCall",
-                id: "call_1",
-                name: "read_file",
-                namespace: "mcp__fs",
-                arguments: { path: "a.txt" },
-              },
-            ],
+            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
           },
           {
             role: "toolResult",
@@ -290,43 +223,36 @@ describe("Cursor adapter live transport", () => {
       _cursorConversationId: "cursor_corrupt",
     };
 
-    await adapter.runTurn?.(body, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(body, { headers: new Headers() }, event => events.push(event));
 
     expect(attempts).toBe(1);
     expect(seen).toEqual(["cursor_corrupt"]);
     expect(body._cursorConversationId).toBe("cursor_corrupt");
-    expect(events.filter((event) => event.type === "error")).toHaveLength(1);
+    expect(events.filter(event => event.type === "error")).toHaveLength(1);
   });
 
   test("retries external-model invalid_argument on plain-user continuations too", async () => {
     const seen: string[] = [];
     let attempts = 0;
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run(request) {
-            attempts += 1;
-            seen.push(request.conversationId);
-            if (attempts === 1) {
-              throw Object.assign(
-                new Error(
-                  "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-                ),
-                { code: "invalid_argument" },
-              );
-            }
-            yield { type: "done" } satisfies CursorServerMessage;
-          },
-          writeClient() {},
-        }),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run(request) {
+          attempts += 1;
+          seen.push(request.conversationId);
+          if (attempts === 1) {
+            throw Object.assign(
+              new Error("Cursor invalid request: Cursor Connect error invalid_argument: Error"),
+              { code: "invalid_argument" },
+            );
+          }
+          yield { type: "done" } satisfies CursorServerMessage;
+        },
+        writeClient() {},
+      }),
+    });
 
     const events: AdapterEvent[] = [];
     const body: OcxParsedRequest = {
@@ -348,79 +274,65 @@ describe("Cursor adapter live transport", () => {
       _cursorConversationId: "cursor_stale",
     };
 
-    await adapter.runTurn?.(body, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(body, { headers: new Headers() }, event => events.push(event));
 
     expect(attempts).toBe(2);
     expect(seen[0]).toBe("cursor_stale");
     expect(seen[1]).not.toBe("cursor_stale");
     expect(body._cursorConversationId).toBe(seen[1]);
-    expect(events.filter((event) => event.type === "error")).toHaveLength(0);
+    expect(events.filter(event => event.type === "error")).toHaveLength(0);
   });
 
   test("does not replay invalid_argument after a local side effect", async () => {
     let attempts = 0;
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run() {
-            attempts += 1;
-            yield { type: "local_side_effect" } satisfies CursorServerMessage;
-            throw Object.assign(
-              new Error(
-                "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-              ),
-              { code: "invalid_argument" },
-            );
-          },
-          writeClient() {},
-        }),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run() {
+          attempts += 1;
+          yield { type: "local_side_effect" } satisfies CursorServerMessage;
+          throw Object.assign(
+            new Error("Cursor invalid request: Cursor Connect error invalid_argument: Error"),
+            { code: "invalid_argument" },
+          );
+        },
+        writeClient() {},
+      }),
+    });
 
     const events: AdapterEvent[] = [];
     const body: OcxParsedRequest = {
       modelId: "cursor/gpt-5.6-sol",
-      context: {
-        messages: [{ role: "user", content: "run a command", timestamp: 1 }],
-      },
+      context: { messages: [{ role: "user", content: "run a command", timestamp: 1 }] },
       stream: false,
       options: { reasoning: "xhigh" },
       _cursorConversationId: "cursor_side_effect",
     };
 
-    await adapter.runTurn?.(body, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(body, { headers: new Headers() }, event => events.push(event));
 
     expect(attempts).toBe(1);
-    expect(events.some((event) => event.type === "error")).toBe(true);
+    expect(events.some(event => event.type === "error")).toBe(true);
   });
 
   test("same-id tool continuation does not rekey context usage", async () => {
-    const rekeyCalls: [string, string][] = [];
+    const rekeyCalls: Array<[string, string]> = [];
     const seen: string[] = [];
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run(request) {
-            seen.push(request.conversationId);
-            yield { type: "done" } satisfies CursorServerMessage;
-          },
-          writeClient() {},
-        }),
-        rekeyContextUsage: (from, to) => rekeyCalls.push([from, to]),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run(request) {
+          seen.push(request.conversationId);
+          yield { type: "done" } satisfies CursorServerMessage;
+        },
+        writeClient() {},
+      }),
+      rekeyContextUsage: (from, to) => rekeyCalls.push([from, to]),
+    });
 
     const body: OcxParsedRequest = {
       modelId: "cursor/gpt-5.6-sol",
@@ -431,15 +343,7 @@ describe("Cursor adapter live transport", () => {
             role: "assistant",
             model: "cursor/gpt-5.6-sol",
             timestamp: 2,
-            content: [
-              {
-                type: "toolCall",
-                id: "call_1",
-                name: "read_file",
-                namespace: "mcp__fs",
-                arguments: { path: "a.txt" },
-              },
-            ],
+            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
           },
           {
             role: "toolResult",
@@ -458,9 +362,7 @@ describe("Cursor adapter live transport", () => {
     };
 
     const events: AdapterEvent[] = [];
-    await adapter.runTurn?.(body, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(body, { headers: new Headers() }, event => events.push(event));
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toBe("cursor_prior");
@@ -469,30 +371,25 @@ describe("Cursor adapter live transport", () => {
   });
 
   test("isolated helper turns do not rekey parent context usage", async () => {
-    const rekeyCalls: [string, string][] = [];
+    const rekeyCalls: Array<[string, string]> = [];
     const seen: string[] = [];
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run(request) {
-            seen.push(request.conversationId);
-            yield { type: "done" } satisfies CursorServerMessage;
-          },
-          writeClient() {},
-        }),
-        rekeyContextUsage: (from, to) => rekeyCalls.push([from, to]),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run(request) {
+          seen.push(request.conversationId);
+          yield { type: "done" } satisfies CursorServerMessage;
+        },
+        writeClient() {},
+      }),
+      rekeyContextUsage: (from, to) => rekeyCalls.push([from, to]),
+    });
 
     const body: OcxParsedRequest = {
       modelId: "cursor/auto",
-      context: {
-        messages: [{ role: "user", content: "summarize", timestamp: 1 }],
-      },
+      context: { messages: [{ role: "user", content: "summarize", timestamp: 1 }] },
       stream: false,
       options: {},
       _clientThreadId: "parent-thread-isolate-rekey",
@@ -511,36 +408,29 @@ describe("Cursor adapter live transport", () => {
   test("isolated invalid_argument recovery does not remember under the parent thread", async () => {
     clearCursorThreadContinuityForTests();
     let attempts = 0;
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run() {
-            attempts += 1;
-            if (attempts === 1) {
-              throw Object.assign(
-                new Error(
-                  "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-                ),
-                { code: "invalid_argument" },
-              );
-            }
-            yield { type: "done" } satisfies CursorServerMessage;
-          },
-          writeClient() {},
-        }),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run() {
+          attempts += 1;
+          if (attempts === 1) {
+            throw Object.assign(
+              new Error("Cursor invalid request: Cursor Connect error invalid_argument: Error"),
+              { code: "invalid_argument" },
+            );
+          }
+          yield { type: "done" } satisfies CursorServerMessage;
+        },
+        writeClient() {},
+      }),
+    });
 
     const threadId = "parent-thread-isolate-remember";
     const body: OcxParsedRequest = {
       modelId: "cursor/gpt-5.6-sol",
-      context: {
-        messages: [{ role: "user", content: "helper ask", timestamp: 1 }],
-      },
+      context: { messages: [{ role: "user", content: "helper ask", timestamp: 1 }] },
       stream: false,
       options: { reasoning: "xhigh" },
       _clientThreadId: threadId,
@@ -552,37 +442,27 @@ describe("Cursor adapter live transport", () => {
     await adapter.runTurn?.(body, { headers: new Headers() }, () => {});
 
     expect(attempts).toBe(2);
-    expect(
-      lookupCursorThreadConversation(threadId, "acct-isolate-test"),
-    ).toBeUndefined();
+    expect(lookupCursorThreadConversation(threadId, "acct-isolate-test")).toBeUndefined();
   });
 
   test("does not replay invalid_argument after non-heartbeat output was already emitted", async () => {
     let attempts = 0;
-    const adapter = createCursorAdapter(
-      {
-        ...provider,
-        apiKey: "cursor-token",
-      },
-      {
-        createTransport: () => ({
-          async *run() {
-            attempts += 1;
-            yield {
-              type: "text",
-              text: "partial output",
-            } satisfies CursorServerMessage;
-            throw Object.assign(
-              new Error(
-                "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-              ),
-              { code: "invalid_argument" },
-            );
-          },
-          writeClient() {},
-        }),
-      },
-    );
+    const adapter = createCursorAdapter({
+      ...provider,
+      apiKey: "cursor-token",
+    }, {
+      createTransport: () => ({
+        async *run() {
+          attempts += 1;
+          yield { type: "text", text: "partial output" } satisfies CursorServerMessage;
+          throw Object.assign(
+            new Error("Cursor invalid request: Cursor Connect error invalid_argument: Error"),
+            { code: "invalid_argument" },
+          );
+        },
+        writeClient() {},
+      }),
+    });
 
     const events: AdapterEvent[] = [];
     const body: OcxParsedRequest = {
@@ -594,15 +474,7 @@ describe("Cursor adapter live transport", () => {
             role: "assistant",
             model: "cursor/gpt-5.6-sol",
             timestamp: 2,
-            content: [
-              {
-                type: "toolCall",
-                id: "call_1",
-                name: "read_file",
-                namespace: "mcp__fs",
-                arguments: { path: "a.txt" },
-              },
-            ],
+            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
           },
           {
             role: "toolResult",
@@ -620,12 +492,10 @@ describe("Cursor adapter live transport", () => {
       _cursorConversationId: "cursor_corrupt",
     };
 
-    await adapter.runTurn?.(body, { headers: new Headers() }, (event) =>
-      events.push(event),
-    );
+    await adapter.runTurn?.(body, { headers: new Headers() }, event => events.push(event));
 
     expect(attempts).toBe(1);
-    expect(events.some((event) => event.type === "text_delta")).toBe(true);
-    expect(events.some((event) => event.type === "error")).toBe(true);
+    expect(events.some(event => event.type === "text_delta")).toBe(true);
+    expect(events.some(event => event.type === "error")).toBe(true);
   });
 });

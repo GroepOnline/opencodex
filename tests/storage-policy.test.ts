@@ -48,25 +48,19 @@ let home = "";
 
 afterEach(() => {
   if (home) {
-    try {
-      rmSync(home, { recursive: true, force: true });
-    } catch {
-      /* */
-    }
+    try { rmSync(home, { recursive: true, force: true }); } catch { /* */ }
     home = "";
   }
 });
 
-function seedHome(
-  sizes: { name: string; bytes: number; when: Date }[],
-): string {
+function seedHome(sizes: Array<{ name: string; bytes: number; when: Date }>): string {
   home = mkdtempSync(join(tmpdir(), "ocx-storage-policy-"));
   mkdirSync(join(home, "archived_sessions"));
   const db = new Database(join(home, "state_5.sqlite"));
-  db.exec(
-    `CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, archived INTEGER)`,
+  db.exec(`CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, archived INTEGER)`);
+  const insert = db.prepare(
+    `INSERT INTO threads VALUES ($id, $path, 1)`,
   );
-  const insert = db.prepare(`INSERT INTO threads VALUES ($id, $path, 1)`);
   db.exec("BEGIN");
   for (const entry of sizes) {
     const path = join(home, "archived_sessions", entry.name);
@@ -98,10 +92,7 @@ function syntheticCandidates(
   });
 }
 
-function policy(
-  partial: Partial<StorageCleanupPolicy> &
-    Pick<StorageCleanupPolicy, "enabled" | "trigger" | "target">,
-): StorageCleanupPolicy {
+function policy(partial: Partial<StorageCleanupPolicy> & Pick<StorageCleanupPolicy, "enabled" | "trigger" | "target">): StorageCleanupPolicy {
   return normalizeStorageCleanupPolicy({
     schedule: "manual",
     mode: "quarantine",
@@ -115,19 +106,13 @@ describe("normalizeStorageCleanupPolicy", () => {
     expect(d.enabled).toBe(false);
     expect(normalizeStorageCleanupPolicy(undefined).enabled).toBe(false);
     expect(normalizeStorageCleanupPolicy({}).enabled).toBe(false);
-    expect(normalizeStorageCleanupPolicy({ enabled: "yes" }).enabled).toBe(
-      false,
-    );
+    expect(normalizeStorageCleanupPolicy({ enabled: "yes" }).enabled).toBe(false);
     expect(normalizeStorageCleanupPolicy({ enabled: true }).enabled).toBe(true);
   });
 
   test("permanent mode only when explicitly set", () => {
-    expect(normalizeStorageCleanupPolicy({ mode: "permanent" }).mode).toBe(
-      "permanent",
-    );
-    expect(normalizeStorageCleanupPolicy({ mode: "nope" }).mode).toBe(
-      "quarantine",
-    );
+    expect(normalizeStorageCleanupPolicy({ mode: "permanent" }).mode).toBe("permanent");
+    expect(normalizeStorageCleanupPolicy({ mode: "nope" }).mode).toBe("quarantine");
     expect(normalizeStorageCleanupPolicy({}).mode).toBe("quarantine");
   });
 
@@ -142,10 +127,7 @@ describe("normalizeStorageCleanupPolicy", () => {
     const empty = normalizeStorageCleanupPolicy({ enabled: true, target: {} });
     expect(empty.enabled).toBe(false);
 
-    const badType = normalizeStorageCleanupPolicy({
-      enabled: true,
-      target: "percent",
-    });
+    const badType = normalizeStorageCleanupPolicy({ enabled: true, target: "percent" });
     expect(badType.enabled).toBe(false);
 
     const missingTarget = normalizeStorageCleanupPolicy({ enabled: true });
@@ -162,13 +144,13 @@ describe("selection helpers", () => {
       { name: "rollout-new.jsonl", bytes: 100, when: NEW },
     ]);
     const all = listArchivedCandidates(dir);
-    expect(all.map((c) => c.relPath)).toEqual([
+    expect(all.map(c => c.relPath)).toEqual([
       "archived_sessions/rollout-old.jsonl",
       "archived_sessions/rollout-mid.jsonl",
       "archived_sessions/rollout-new.jsonl",
     ]);
     const selected = selectReduceToBytes(all, 150);
-    expect(selected.map((c) => c.relPath)).toEqual([
+    expect(selected.map(c => c.relPath)).toEqual([
       "archived_sessions/rollout-old.jsonl",
       "archived_sessions/rollout-mid.jsonl",
     ]);
@@ -191,15 +173,12 @@ describe("selection helpers", () => {
     ]);
     const stage = join(dir, ".trash", "99000");
     mkdirSync(stage, { recursive: true });
-    writeFileSync(
-      join(stage, "restore-pending.json"),
-      JSON.stringify({
-        version: 1,
-        filesRestored: true,
-        acceptedDestRels: ["archived_sessions/rollout-old.jsonl"],
-        pending: { state: true, logs: false, memories: false, goals: false },
-      }),
-    );
+    writeFileSync(join(stage, "restore-pending.json"), JSON.stringify({
+      version: 1,
+      filesRestored: true,
+      acceptedDestRels: ["archived_sessions/rollout-old.jsonl"],
+      pending: { state: true, logs: false, memories: false, goals: false },
+    }));
 
     const preview = selectPolicyPreview(
       policy({
@@ -223,15 +202,12 @@ describe("selection helpers", () => {
     ]);
     const stage = join(dir, ".trash", "99001");
     mkdirSync(stage, { recursive: true });
-    writeFileSync(
-      join(stage, "restore-pending.json"),
-      JSON.stringify({
-        version: 1,
-        filesRestored: true,
-        acceptedDestRels: ["archived_sessions/rollout-old.jsonl"],
-        pending: { state: true, logs: false, memories: false, goals: false },
-      }),
-    );
+    writeFileSync(join(stage, "restore-pending.json"), JSON.stringify({
+      version: 1,
+      filesRestored: true,
+      acceptedDestRels: ["archived_sessions/rollout-old.jsonl"],
+      pending: { state: true, logs: false, memories: false, goals: false },
+    }));
 
     const preview = selectPolicyPreview(
       policy({
@@ -317,9 +293,7 @@ describe("selection helpers", () => {
     expect(preview.percent).toBe(0);
     expect(preview.count).toBe(1);
     expect(preview.bytes).toBe(10);
-    expect(preview.candidateRelPaths).toEqual([
-      "archived_sessions/rollout-old.jsonl",
-    ]);
+    expect(preview.candidateRelPaths).toEqual(["archived_sessions/rollout-old.jsonl"]);
   });
 });
 
@@ -341,39 +315,13 @@ describe("schedule helpers", () => {
     });
     expect(isPolicyDue(base, 1, "manual")).toBe(true);
     expect(isPolicyDue(base, 1, "startup")).toBe(false);
-    expect(isPolicyDue({ ...base, schedule: "startup" }, 1, "startup")).toBe(
-      true,
-    );
-    expect(isPolicyDue({ ...base, schedule: "startup" }, 1, "schedule")).toBe(
-      false,
-    );
-    expect(
-      isPolicyDue(
-        { ...base, schedule: "startup", nextRun: 100 },
-        50,
-        "schedule",
-      ),
-    ).toBe(false);
-    expect(
-      isPolicyDue(
-        { ...base, schedule: "startup", nextRun: 100 },
-        100,
-        "schedule",
-      ),
-    ).toBe(true);
-    expect(
-      isPolicyDue({ ...base, schedule: "daily", nextRun: 100 }, 50, "schedule"),
-    ).toBe(false);
-    expect(
-      isPolicyDue(
-        { ...base, schedule: "daily", nextRun: 100 },
-        100,
-        "schedule",
-      ),
-    ).toBe(true);
-    expect(
-      isPolicyDue({ ...base, enabled: false, schedule: "daily" }, 1, "manual"),
-    ).toBe(false);
+    expect(isPolicyDue({ ...base, schedule: "startup" }, 1, "startup")).toBe(true);
+    expect(isPolicyDue({ ...base, schedule: "startup" }, 1, "schedule")).toBe(false);
+    expect(isPolicyDue({ ...base, schedule: "startup", nextRun: 100 }, 50, "schedule")).toBe(false);
+    expect(isPolicyDue({ ...base, schedule: "startup", nextRun: 100 }, 100, "schedule")).toBe(true);
+    expect(isPolicyDue({ ...base, schedule: "daily", nextRun: 100 }, 50, "schedule")).toBe(false);
+    expect(isPolicyDue({ ...base, schedule: "daily", nextRun: 100 }, 100, "schedule")).toBe(true);
+    expect(isPolicyDue({ ...base, enabled: false, schedule: "daily" }, 1, "manual")).toBe(false);
   });
 
   test("parseStorageCleanupPolicyInput preserves nextRun when schedule unchanged", () => {
@@ -420,9 +368,7 @@ describe("schedule helpers", () => {
     );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.policy.nextRun).toBeGreaterThanOrEqual(
-      before + 24 * 60 * 60 * 1000,
-    );
+    expect(parsed.policy.nextRun).toBeGreaterThanOrEqual(before + 24 * 60 * 60 * 1000);
   });
 });
 
@@ -444,26 +390,15 @@ describe("runStorageCleanupPolicy", () => {
       force: true,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: () => {
         calls += 1;
-        return {
-          ok: true,
-          mode: "quarantine",
-          percent: 100,
-          count: 1,
-          bytes: 1000,
-          removedPaths: [],
-        };
+        return { ok: true, mode: "quarantine", percent: 100, count: 1, bytes: 1000, removedPaths: [] };
       },
     });
     expect(result.skipped).toBe("disabled");
     expect(calls).toBe(0);
-    expect(
-      existsSync(join(dir, "archived_sessions", "rollout-old.jsonl")),
-    ).toBe(true);
+    expect(existsSync(join(dir, "archived_sessions", "rollout-old.jsonl"))).toBe(true);
   });
 
   test("under threshold no-ops without execute", () => {
@@ -486,27 +421,16 @@ describe("runStorageCleanupPolicy", () => {
       now,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: () => {
         calls += 1;
-        return {
-          ok: true,
-          mode: "quarantine",
-          percent: 100,
-          count: 0,
-          bytes: 0,
-          removedPaths: [],
-        };
+        return { ok: true, mode: "quarantine", percent: 100, count: 0, bytes: 0, removedPaths: [] };
       },
     });
     expect(result.skipped).toBe("under_threshold");
     expect(calls).toBe(0);
     expect(stored[0]!.nextRun).toBe(computeNextRun("daily", now));
-    expect(
-      existsSync(join(dir, "archived_sessions", "rollout-old.jsonl")),
-    ).toBe(true);
+    expect(existsSync(join(dir, "archived_sessions", "rollout-old.jsonl"))).toBe(true);
   });
 
   test("over threshold runs quarantine mode and records lastRun", () => {
@@ -529,9 +453,7 @@ describe("runStorageCleanupPolicy", () => {
       now: 9_000,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: (opts): CleanupResult => {
         seen = opts;
         return {
@@ -550,11 +472,7 @@ describe("runStorageCleanupPolicy", () => {
     expect(seen?.percent).toBe(50);
     expect(result.freedBytes).toBe(100);
     expect(result.removed).toBe(1);
-    expect(stored[0]!.lastRun).toEqual({
-      at: 9_000,
-      freedBytes: 100,
-      removed: 1,
-    });
+    expect(stored[0]!.lastRun).toEqual({ at: 9_000, freedBytes: 100, removed: 1 });
   });
 
   test("permanent mode is passed through when set on policy", () => {
@@ -575,19 +493,10 @@ describe("runStorageCleanupPolicy", () => {
       force: true,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: (opts): CleanupResult => {
         mode = opts.mode;
-        return {
-          ok: true,
-          mode: "permanent",
-          percent: 100,
-          count: 1,
-          bytes: 100,
-          removedPaths: [],
-        };
+        return { ok: true, mode: "permanent", percent: 100, count: 1, bytes: 100, removedPaths: [] };
       },
     });
     expect(mode).toBe("permanent");
@@ -613,9 +522,7 @@ describe("runStorageCleanupPolicy", () => {
       now,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: (): CleanupResult => ({
         ok: false,
         mode: "quarantine",
@@ -629,9 +536,7 @@ describe("runStorageCleanupPolicy", () => {
     expect(result.deferred).toBe("codex_busy");
     expect(stored[0]!.nextRun).toBe(now + BUSY_DEFER_MS);
     expect(stored[0]!.lastRun).toEqual({ at: 1, freedBytes: 10, removed: 1 });
-    expect(
-      existsSync(join(dir, "archived_sessions", "rollout-old.jsonl")),
-    ).toBe(true);
+    expect(existsSync(join(dir, "archived_sessions", "rollout-old.jsonl"))).toBe(true);
   });
 
   test("end-to-end quarantine execute against fixture home", () => {
@@ -653,19 +558,13 @@ describe("runStorageCleanupPolicy", () => {
       now: 42_000,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
     });
     expect(result.ok).toBe(true);
     expect(result.removed).toBe(1);
     expect(result.freedBytes).toBe(100);
-    expect(
-      existsSync(join(dir, "archived_sessions", "rollout-old.jsonl")),
-    ).toBe(false);
-    expect(
-      existsSync(join(dir, "archived_sessions", "rollout-new.jsonl")),
-    ).toBe(true);
+    expect(existsSync(join(dir, "archived_sessions", "rollout-old.jsonl"))).toBe(false);
+    expect(existsSync(join(dir, "archived_sessions", "rollout-new.jsonl"))).toBe(true);
     expect(existsSync(join(dir, ".trash"))).toBe(true);
   });
 
@@ -690,9 +589,7 @@ describe("runStorageCleanupPolicy", () => {
       now: 55_000,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: (opts): CleanupResult => {
         seen = opts;
         return {
@@ -735,9 +632,7 @@ describe("runStorageCleanupPolicy", () => {
       now,
       codexHome: dir,
       loadPolicy: () => stored[0]!,
-      savePolicy: (p) => {
-        stored[0] = p;
-      },
+      savePolicy: p => { stored[0] = p; },
       execute: (): CleanupResult => {
         // Simulate a concurrent PUT while the job holds the start-of-run snapshot.
         stored[0] = policy({
@@ -763,11 +658,7 @@ describe("runStorageCleanupPolicy", () => {
     expect(stored[0]!.target).toEqual({ reduceToBytes: 42 });
     expect(stored[0]!.schedule).toBe("daily");
     expect(stored[0]!.mode).toBe("permanent");
-    expect(stored[0]!.lastRun).toEqual({
-      at: now,
-      freedBytes: 100,
-      removed: 1,
-    });
+    expect(stored[0]!.lastRun).toEqual({ at: now, freedBytes: 100, removed: 1 });
     expect(stored[0]!.nextRun).toBe(computeNextRun("daily", now));
     expect(result.policy).toEqual(stored[0]);
   });

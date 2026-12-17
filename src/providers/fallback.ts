@@ -18,15 +18,10 @@
  * resolve to it (`resolveComboId` matches only `combo/<id>` or an explicit alias).
  */
 import { COMBO_NAMESPACE, targetKey } from "../combos/types";
-import type {
-  OcxComboConfig,
-  OcxComboTarget,
-  OcxConfig,
-  OcxProviderConfig,
-} from "../types";
+import type { OcxComboConfig, OcxComboTarget, OcxConfig, OcxProviderConfig } from "../types";
 
 export interface ProviderFallbackIssue {
-  path: (string | number)[];
+  path: Array<string | number>;
   message: string;
 }
 
@@ -79,10 +74,7 @@ export function providerFallbackIssues(
   const issues: ProviderFallbackIssue[] = [];
   if (raw === undefined || raw === null) return issues;
   if (!Array.isArray(raw)) {
-    issues.push({
-      path: ["fallback"],
-      message: "fallback must be an array of { provider, model } targets",
-    });
+    issues.push({ path: ["fallback"], message: "fallback must be an array of { provider, model } targets" });
     return issues;
   }
 
@@ -90,22 +82,15 @@ export function providerFallbackIssues(
   for (let i = 0; i < raw.length; i++) {
     const entry = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-      issues.push({
-        path: ["fallback", i],
-        message: `fallback[${i}] must be an object`,
-      });
+      issues.push({ path: ["fallback", i], message: `fallback[${i}] must be an object` });
       continue;
     }
     const target = entry as Record<string, unknown>;
-    const name =
-      typeof target.provider === "string" ? target.provider.trim() : "";
+    const name = typeof target.provider === "string" ? target.provider.trim() : "";
     const model = typeof target.model === "string" ? target.model.trim() : "";
 
     if (!name) {
-      issues.push({
-        path: ["fallback", i, "provider"],
-        message: `fallback[${i}].provider is required`,
-      });
+      issues.push({ path: ["fallback", i, "provider"], message: `fallback[${i}].provider is required` });
     } else if (!Object.hasOwn(providers, name)) {
       issues.push({
         path: ["fallback", i, "provider"],
@@ -113,10 +98,7 @@ export function providerFallbackIssues(
       });
     }
     if (!model) {
-      issues.push({
-        path: ["fallback", i, "model"],
-        message: `fallback[${i}].model is required`,
-      });
+      issues.push({ path: ["fallback", i, "model"], message: `fallback[${i}].model is required` });
     }
     if (!name || !model) continue;
 
@@ -130,10 +112,7 @@ export function providerFallbackIssues(
     }
     const key = targetKey({ provider: name, model });
     if (seen.has(key)) {
-      issues.push({
-        path: ["fallback", i],
-        message: `duplicate fallback target "${key}"`,
-      });
+      issues.push({ path: ["fallback", i], message: `duplicate fallback target "${key}"` });
     } else {
       seen.add(key);
     }
@@ -146,9 +125,7 @@ export function providerFallbackError(
   raw: unknown,
   providers: Record<string, OcxProviderConfig>,
 ): string | null {
-  return (
-    providerFallbackIssues(providerName, raw, providers)[0]?.message ?? null
-  );
+  return providerFallbackIssues(providerName, raw, providers)[0]?.message ?? null;
 }
 
 /**
@@ -176,9 +153,7 @@ export function usableProviderFallbackTargets(
   };
   if (!usable({ provider: route.provider, model: route.modelId })) return null;
 
-  const targets: OcxComboTarget[] = [
-    { provider: route.provider, model: route.modelId },
-  ];
+  const targets: OcxComboTarget[] = [{ provider: route.provider, model: route.modelId }];
   const seen = new Set<string>([targetKey(targets[0]!)]);
   for (const target of configured) {
     const key = targetKey(target);

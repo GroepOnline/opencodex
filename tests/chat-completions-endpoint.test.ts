@@ -5,14 +5,8 @@ import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import {
-  installIsolatedCodexHome,
-  type IsolatedCodexHome,
-} from "./helpers/isolated-codex-home";
-import {
-  chatCompletionsToResponsesBody,
-  ChatCompletionsRequestError,
-} from "../src/chat/inbound";
+import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import { chatCompletionsToResponsesBody, ChatCompletionsRequestError } from "../src/chat/inbound";
 import { chatCompletionsUsage } from "../src/chat/outbound";
 
 let testDir = "";
@@ -42,31 +36,22 @@ function mockChatUpstream() {
 }
 
 function mockChatUpstreamCapturing() {
-  const captured: Record<string, unknown>[] = [];
+  const captured: Array<Record<string, unknown>> = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
       if (!url.pathname.endsWith("/chat/completions")) {
-        return Response.json(
-          { error: { message: `unexpected path ${url.pathname}` } },
-          { status: 404 },
-        );
+        return Response.json({ error: { message: `unexpected path ${url.pathname}` } }, { status: 404 });
       }
-      try {
-        captured.push((await req.json()) as Record<string, unknown>);
-      } catch {
-        /* keep streaming */
-      }
+      try { captured.push(await req.json() as Record<string, unknown>); } catch { /* keep streaming */ }
       const frames = [
         `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "Hello" } }] })}\n\n`,
         `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: " from mock" } }] })}\n\n`,
         `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 3 } })}\n\n`,
         "data: [DONE]\n\n",
       ];
-      return new Response(frames.join(""), {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   return { server, captured };
@@ -78,17 +63,13 @@ function mockChatUpstreamCapturing() {
  * whole question behind the per-model override.
  */
 function mockDualWireUpstream() {
-  const captured: { pathname: string; body: Record<string, unknown> }[] = [];
+  const captured: Array<{ pathname: string; body: Record<string, unknown> }> = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
       let body: Record<string, unknown> = {};
-      try {
-        body = (await req.json()) as Record<string, unknown>;
-      } catch {
-        /* keep going */
-      }
+      try { body = await req.json() as Record<string, unknown>; } catch { /* keep going */ }
       captured.push({ pathname: url.pathname, body });
 
       if (url.pathname.endsWith("/responses")) {
@@ -99,20 +80,12 @@ function mockDualWireUpstream() {
             response: {
               id: "resp_1",
               status: "completed",
-              output: [
-                {
-                  type: "message",
-                  role: "assistant",
-                  content: [{ type: "output_text", text: "ok" }],
-                },
-              ],
+              output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],
               usage: { input_tokens: 5, output_tokens: 2 },
             },
           })}\n\n`,
         ];
-        return new Response(frames.join(""), {
-          headers: { "Content-Type": "text/event-stream" },
-        });
+        return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
       }
 
       const frames = [
@@ -120,9 +93,7 @@ function mockDualWireUpstream() {
         `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 5, completion_tokens: 2 } })}\n\n`,
         "data: [DONE]\n\n",
       ];
-      return new Response(frames.join(""), {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   return { server, captured };
@@ -133,12 +104,7 @@ function mockConfig(baseUrl: string): OcxConfig {
     port: 0,
     defaultProvider: "mock",
     providers: {
-      mock: {
-        adapter: "openai-chat",
-        baseUrl,
-        apiKey: "k",
-        allowPrivateNetwork: true,
-      },
+      mock: { adapter: "openai-chat", baseUrl, apiKey: "k", allowPrivateNetwork: true },
     },
   } as OcxConfig;
 }
@@ -151,36 +117,29 @@ type StreamedToolCall = {
 };
 
 type ChatStreamChunk = {
-  choices?: {
+  choices?: Array<{
     delta?: { tool_calls?: StreamedToolCall[] };
     finish_reason?: string | null;
-  }[];
+  }>;
 };
 
 async function convertResponsesFrames(frames: string[], model = "gpt-test") {
-  const { responsesSseToChatCompletionsSse } =
-    await import("../src/chat/outbound");
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const encoder = new TextEncoder();
-        for (const frame of frames) controller.enqueue(encoder.encode(frame));
-        controller.close();
-      },
-    }),
-    model,
-  );
+  const { responsesSseToChatCompletionsSse } = await import("../src/chat/outbound");
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const frame of frames) controller.enqueue(encoder.encode(frame));
+      controller.close();
+    },
+  }), model);
   const text = await new Response(stream).text();
-  const chunks = text
-    .split("\n\n")
-    .map((block) => block.trim())
-    .filter((block) => block.startsWith("data: ") && !block.includes("[DONE]"))
-    .map((block) => JSON.parse(block.slice(6)) as ChatStreamChunk);
+  const chunks = text.split("\n\n")
+    .map(block => block.trim())
+    .filter(block => block.startsWith("data: ") && !block.includes("[DONE]"))
+    .map(block => JSON.parse(block.slice(6)) as ChatStreamChunk);
   return {
     chunks,
-    toolCalls: chunks.flatMap(
-      (chunk) => chunk.choices?.[0]?.delta?.tool_calls ?? [],
-    ),
+    toolCalls: chunks.flatMap(chunk => chunk.choices?.[0]?.delta?.tool_calls ?? []),
     raw: text,
   };
 }
@@ -195,26 +154,18 @@ test("chatCompletionsToResponsesBody maps messages/tools/system", () => {
       {
         role: "assistant",
         content: null,
-        tool_calls: [
-          {
-            id: "call_1",
-            type: "function",
-            function: { name: "lookup", arguments: '{"q":"x"}' },
-          },
-        ],
+        tool_calls: [{ id: "call_1", type: "function", function: { name: "lookup", arguments: "{\"q\":\"x\"}" } }],
       },
       { role: "tool", tool_call_id: "call_1", content: "result" },
     ],
-    tools: [
-      {
-        type: "function",
-        function: {
-          name: "lookup",
-          description: "look up",
-          parameters: { type: "object", properties: { q: { type: "string" } } },
-        },
+    tools: [{
+      type: "function",
+      function: {
+        name: "lookup",
+        description: "look up",
+        parameters: { type: "object", properties: { q: { type: "string" } } },
       },
-    ],
+    }],
     tool_choice: "auto",
     max_tokens: 64,
     reasoning_effort: "high",
@@ -226,22 +177,11 @@ test("chatCompletionsToResponsesBody maps messages/tools/system", () => {
   expect(body.reasoning).toEqual({ effort: "high" });
   expect(body.tool_choice).toBe("auto");
   expect(Array.isArray(body.tools)).toBe(true);
-  expect((body.tools as Record<string, unknown>[])[0]).toMatchObject({
-    type: "function",
-    name: "lookup",
-  });
-  const input = body.input as Record<string, unknown>[];
-  expect(input.some((i) => i.type === "message" && i.role === "user")).toBe(
-    true,
-  );
-  expect(
-    input.some((i) => i.type === "function_call" && i.call_id === "call_1"),
-  ).toBe(true);
-  expect(
-    input.some(
-      (i) => i.type === "function_call_output" && i.call_id === "call_1",
-    ),
-  ).toBe(true);
+  expect((body.tools as Array<Record<string, unknown>>)[0]).toMatchObject({ type: "function", name: "lookup" });
+  const input = body.input as Array<Record<string, unknown>>;
+  expect(input.some(i => i.type === "message" && i.role === "user")).toBe(true);
+  expect(input.some(i => i.type === "function_call" && i.call_id === "call_1")).toBe(true);
+  expect(input.some(i => i.type === "function_call_output" && i.call_id === "call_1")).toBe(true);
 });
 
 test("chatCompletionsToResponsesBody maps DeepSeek thinking toggles to effort and drops the field", () => {
@@ -303,11 +243,8 @@ test("chatCompletionsToResponsesBody maps DeepSeek thinking toggles to effort an
 });
 
 test("chatCompletionsToResponsesBody rejects missing model", () => {
-  expect(() =>
-    chatCompletionsToResponsesBody({
-      messages: [{ role: "user", content: "x" }],
-    }),
-  ).toThrow(ChatCompletionsRequestError);
+  expect(() => chatCompletionsToResponsesBody({ messages: [{ role: "user", content: "x" }] }))
+    .toThrow(ChatCompletionsRequestError);
 });
 
 test("chatCompletionsUsage always emits detail objects with zero defaults", () => {
@@ -327,14 +264,12 @@ test("chatCompletionsUsage always emits detail objects with zero defaults", () =
     prompt_tokens_details: { cached_tokens: 0 },
     completion_tokens_details: { reasoning_tokens: 0 },
   });
-  expect(
-    chatCompletionsUsage({
-      input_tokens: 20,
-      output_tokens: 10,
-      input_tokens_details: { cached_tokens: 5 },
-      output_tokens_details: { reasoning_tokens: 3 },
-    }),
-  ).toEqual({
+  expect(chatCompletionsUsage({
+    input_tokens: 20,
+    output_tokens: 10,
+    input_tokens_details: { cached_tokens: 5 },
+    output_tokens_details: { reasoning_tokens: 3 },
+  })).toEqual({
     prompt_tokens: 20,
     completion_tokens: 10,
     total_tokens: 30,
@@ -348,21 +283,14 @@ test("responsesSseToChatCompletionsSse consumes response.heartbeat without forwa
   // which is why the injected Grok config pins api_backend = "chat_completions". This
   // regression pins the safety property: heartbeats never surface as raw frames here —
   // at most a valid role chunk is emitted.
-  const { responsesSseToChatCompletionsSse } =
-    await import("../src/chat/outbound");
-  const upstream = new Response(
-    [
-      `event: response.heartbeat\ndata: ${JSON.stringify({ type: "response.heartbeat" })}\n\n`,
-      `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`,
-      `event: response.heartbeat\ndata: ${JSON.stringify({ type: "response.heartbeat" })}\n\n`,
-      `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`,
-    ].join(""),
-    { headers: { "Content-Type": "text/event-stream" } },
-  );
-  const stream = responsesSseToChatCompletionsSse(
-    upstream.body!,
-    "routed/model",
-  );
+  const { responsesSseToChatCompletionsSse } = await import("../src/chat/outbound");
+  const upstream = new Response([
+    `event: response.heartbeat\ndata: ${JSON.stringify({ type: "response.heartbeat" })}\n\n`,
+    `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`,
+    `event: response.heartbeat\ndata: ${JSON.stringify({ type: "response.heartbeat" })}\n\n`,
+    `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`,
+  ].join(""), { headers: { "Content-Type": "text/event-stream" } });
+  const stream = responsesSseToChatCompletionsSse(upstream.body!, "routed/model");
   const text = await new Response(stream).text();
   expect(text).not.toContain("response.heartbeat");
   expect(text).toContain('"content":"hi"');
@@ -390,15 +318,13 @@ test("POST /v1/chat/completions streams OpenAI-shaped chunks end to end", async 
       }),
     });
     expect(response.status).toBe(200);
-    expect(response.headers.get("content-type") ?? "").toContain(
-      "text/event-stream",
-    );
+    expect(response.headers.get("content-type") ?? "").toContain("text/event-stream");
     const text = await response.text();
     expect(text).toContain("chat.completion.chunk");
     expect(text).toContain("Hello");
     expect(text).toContain("from mock");
     expect(text).toContain("data: [DONE]");
-    expect(text).toContain('"finish_reason":"stop"');
+    expect(text).toContain("\"finish_reason\":\"stop\"");
   } finally {
     server.stop(true);
     upstream.stop(true);
@@ -420,13 +346,10 @@ test("non-streaming /v1/chat/completions returns chat.completion JSON", async ()
       }),
     });
     expect(response.status).toBe(200);
-    const json = (await response.json()) as {
+    const json = await response.json() as {
       object: string;
       model: string;
-      choices: {
-        message: { role: string; content: string | null };
-        finish_reason: string;
-      }[];
+      choices: Array<{ message: { role: string; content: string | null }; finish_reason: string }>;
     };
     expect(json.object).toBe("chat.completion");
     expect(json.model).toBe("mock/test-model");
@@ -446,16 +369,11 @@ test("GET /v1/models returns OpenAI list shape for Copilot App discovery", async
   try {
     const response = await fetch(new URL("/v1/models", server.url));
     expect(response.status).toBe(200);
-    const json = (await response.json()) as {
-      object: string;
-      data: { id: string; object: string }[];
-    };
+    const json = await response.json() as { object: string; data: Array<{ id: string; object: string }> };
     expect(json.object).toBe("list");
     expect(Array.isArray(json.data)).toBe(true);
     // Routed mock model may or may not appear depending on liveModels; list shape is the contract.
-    expect(
-      json.data.every((m) => m.object === "model" && typeof m.id === "string"),
-    ).toBe(true);
+    expect(json.data.every(m => m.object === "model" && typeof m.id === "string")).toBe(true);
   } finally {
     server.stop(true);
     upstream.stop(true);
@@ -473,9 +391,7 @@ test("invalid chat completions body returns OpenAI-style 400", async () => {
       body: JSON.stringify({ messages: [] }),
     });
     expect(response.status).toBe(400);
-    const json = (await response.json()) as {
-      error: { message: string; type: string };
-    };
+    const json = await response.json() as { error: { message: string; type: string } };
     expect(json.error.message).toContain("model");
     expect(json.error.type).toBe("invalid_request_error");
   } finally {
@@ -483,6 +399,7 @@ test("invalid chat completions body returns OpenAI-style 400", async () => {
     upstream.stop(true);
   }
 });
+
 
 test("chatCompletionsToResponsesBody maps response_format and rejects unknown types", () => {
   const jsonObject = chatCompletionsToResponsesBody({
@@ -492,13 +409,11 @@ test("chatCompletionsToResponsesBody maps response_format and rejects unknown ty
   });
   expect(jsonObject.text).toEqual({ format: { type: "json_object" } });
 
-  expect(() =>
-    chatCompletionsToResponsesBody({
-      model: "mock/test-model",
-      messages: [{ role: "user", content: "hi" }],
-      response_format: { type: "xml" },
-    }),
-  ).toThrow(ChatCompletionsRequestError);
+  expect(() => chatCompletionsToResponsesBody({
+    model: "mock/test-model",
+    messages: [{ role: "user", content: "hi" }],
+    response_format: { type: "xml" },
+  })).toThrow(ChatCompletionsRequestError);
 });
 
 test("responsesSseToChatCompletionsSse emits parallel tool calls once with stable indices", async () => {
@@ -530,58 +445,45 @@ test("responsesSseToChatCompletionsSse emits parallel tool calls once with stabl
 });
 
 test("responsesSseToChatCompletionsSse bounds upstream reads until the chat client pulls", async () => {
-  const { responsesSseToChatCompletionsSse } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse } = await import("../src/chat/outbound");
   const encoder = new TextEncoder();
   let pulls = 0;
   const upstream = new ReadableStream<Uint8Array>({
     pull(controller) {
       pulls += 1;
-      controller.enqueue(
-        encoder.encode(
-          `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: `${pulls}` })}\n\n`,
-        ),
-      );
+      controller.enqueue(encoder.encode(
+        `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: `${pulls}` })}\n\n`,
+      ));
       if (pulls === 100) controller.close();
     },
   });
 
   const stream = responsesSseToChatCompletionsSse(upstream, "mock/test-model");
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await new Promise(resolve => setTimeout(resolve, 25));
 
   expect(pulls).toBeLessThanOrEqual(2);
   await stream.cancel();
 });
 
 test("responsesSseToChatCompletionsSse delivers the first frame before a macrotask turn", async () => {
-  const { responsesSseToChatCompletionsSse } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse } = await import("../src/chat/outbound");
   const encoder = new TextEncoder();
   const upstream = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(
-        encoder.encode(
-          `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { status: "in_progress" } })}\n\n`,
-        ),
-      );
+      controller.enqueue(encoder.encode(
+        `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { status: "in_progress" } })}\n\n`,
+      ));
     },
   });
-  const reader = responsesSseToChatCompletionsSse(
-    upstream,
-    "mock/test-model",
-  ).getReader();
+  const reader = responsesSseToChatCompletionsSse(upstream, "mock/test-model").getReader();
   let macrotaskRan = false;
-  const timer = setTimeout(() => {
-    macrotaskRan = true;
-  }, 0);
+  const timer = setTimeout(() => { macrotaskRan = true; }, 0);
 
   const first = await reader.read();
 
   clearTimeout(timer);
   expect(first.done).toBe(false);
-  expect(new TextDecoder().decode(first.value)).toContain(
-    "chat.completion.chunk",
-  );
+  expect(new TextDecoder().decode(first.value)).toContain("chat.completion.chunk");
   expect(macrotaskRan).toBe(false);
   await reader.cancel();
 });
@@ -602,9 +504,7 @@ test("POST /v1/chat/completions rejects response_format for routed openai-chat",
       }),
     });
     expect(response.status).toBe(400);
-    const json = (await response.json()) as {
-      error: { message: string; type: string };
-    };
+    const json = await response.json() as { error: { message: string; type: string } };
     expect(json.error.message).toContain("response_format");
     expect(json.error.type).toBe("invalid_request_error");
   } finally {
@@ -614,7 +514,7 @@ test("POST /v1/chat/completions rejects response_format for routed openai-chat",
 });
 
 test("POST /v1/chat/completions direct mode forwards caller Authorization", async () => {
-  const seen: { authorization: string | null }[] = [];
+  const seen: Array<{ authorization: string | null }> = [];
   const upstream = Bun.serve({
     port: 0,
     fetch(req) {
@@ -623,37 +523,17 @@ test("POST /v1/chat/completions direct mode forwards caller Authorization", asyn
         id: "resp_direct",
         object: "response",
         status: "completed",
-        output: [
-          {
-            type: "message",
-            role: "assistant",
-            content: [{ type: "output_text", text: "ok" }],
-          },
-        ],
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "ok" }] }],
         usage: { input_tokens: 1, output_tokens: 1 },
       });
     },
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -684,13 +564,7 @@ test("POST /v1/chat/completions direct mode forwards caller Authorization", asyn
       }),
     });
     expect(response.status).toBe(200);
-    expect(
-      seen.some(
-        (hit) =>
-          hit.authorization ===
-          ["Bear" + "er", "caller-direct-token"].join(" "),
-      ),
-    ).toBe(true);
+    expect(seen.some(hit => hit.authorization === ["Bear" + "er", "caller-direct-token"].join(" "))).toBe(true);
   } finally {
     server.stop(true);
     upstream.stop(true);
@@ -699,8 +573,7 @@ test("POST /v1/chat/completions direct mode forwards caller Authorization", asyn
 });
 
 test("POST /v1/chat/completions finalizes native passthrough request logs", async () => {
-  const { clearRequestLogsForTests, getRequestLogEntries } =
-    await import("../src/server/request-log");
+  const { clearRequestLogsForTests, getRequestLogEntries } = await import("../src/server/request-log");
   clearRequestLogsForTests();
   const upstream = Bun.serve({
     port: 0,
@@ -710,31 +583,15 @@ test("POST /v1/chat/completions finalizes native passthrough request logs", asyn
         `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`,
         `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp_log", status: "completed", usage: { input_tokens: 3, output_tokens: 2 } } })}\n\n`,
       ];
-      return new Response(frames.join(""), {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -768,11 +625,8 @@ test("POST /v1/chat/completions finalizes native passthrough request logs", asyn
     const body = await response.text();
     expect(body).toContain("hi");
     await Bun.sleep(50);
-    const entry = getRequestLogEntries().findLast(
-      (e) =>
-        e.path === "/v1/chat/completions" ||
-        e.model === "gpt-test" ||
-        e.requestedModel === "gpt-test",
+    const entry = getRequestLogEntries().findLast(e =>
+      e.path === "/v1/chat/completions" || e.model === "gpt-test" || e.requestedModel === "gpt-test"
     );
     expect(entry).toBeTruthy();
     expect(entry?.status).toBe(200);
@@ -784,9 +638,9 @@ test("POST /v1/chat/completions finalizes native passthrough request logs", asyn
   }
 });
 
+
 test("responsesSseToChatCompletionsSse reconciles done-frame final arguments (last-write-wins)", async () => {
-  const { responsesSseToChatCompletionsSse, collectChatCompletion } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion } = await import("../src/chat/outbound");
   const frames = [
     `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", item: { type: "function_call", id: "fc_a", call_id: "call_a", name: "alpha", arguments: "" } })}\n\n`,
     `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({ type: "response.function_call_arguments.delta", item_id: "fc_a", delta: '{"q":"partial' })}\n\n`,
@@ -794,48 +648,34 @@ test("responsesSseToChatCompletionsSse reconciles done-frame final arguments (la
     `event: response.output_item.done\ndata: ${JSON.stringify({ type: "response.output_item.done", item: { type: "function_call", id: "fc_a", call_id: "call_a", name: "alpha", arguments: '{"q":"final"}' } })}\n\n`,
     `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`,
   ];
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const enc = new TextEncoder();
-        for (const frame of frames) controller.enqueue(enc.encode(frame));
-        controller.close();
-      },
-    }),
-    "mock/test-model",
-  );
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "mock/test-model");
   const completion = await collectChatCompletion(stream, "mock/test-model");
-  const toolCalls =
-    (
-      completion.choices as {
-        message?: { tool_calls?: { function?: { arguments?: string } }[] };
-      }[]
-    )[0]?.message?.tool_calls ?? [];
+  const toolCalls = (completion.choices as Array<{ message?: { tool_calls?: Array<{ function?: { arguments?: string } }> } }>)[0]
+    ?.message?.tool_calls ?? [];
   expect(toolCalls).toHaveLength(1);
   expect(toolCalls[0]?.function?.arguments).toBe('{"q":"final"}');
 });
 
 test("responsesSseToChatCompletionsSse emits error frame on response.failed (no clean DONE)", async () => {
-  const {
-    responsesSseToChatCompletionsSse,
-    collectChatCompletion,
-    ChatCompletionsStreamError,
-  } = await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion, ChatCompletionsStreamError } = await import("../src/chat/outbound");
   const frames = [
     `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_fail" } })}\n\n`,
     `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "partial" })}\n\n`,
     `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", response: { status: "failed", error: { message: "upstream exploded" } } })}\n\n`,
   ];
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const enc = new TextEncoder();
-        for (const frame of frames) controller.enqueue(enc.encode(frame));
-        controller.close();
-      },
-    }),
-    "mock/test-model",
-  );
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "mock/test-model");
 
   const text = await new Response(stream).text();
   expect(text).toContain('"error"');
@@ -845,61 +685,41 @@ test("responsesSseToChatCompletionsSse emits error frame on response.failed (no 
   expect(text).not.toContain("data: [DONE]");
 
   // Non-stream collectors must surface a typed error, not a 200 completion.
-  const stream2 = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const enc = new TextEncoder();
-        for (const frame of frames) controller.enqueue(enc.encode(frame));
-        controller.close();
-      },
-    }),
-    "mock/test-model",
-  );
-  await expect(
-    collectChatCompletion(stream2, "mock/test-model"),
-  ).rejects.toBeInstanceOf(ChatCompletionsStreamError);
+  const stream2 = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "mock/test-model");
+  await expect(collectChatCompletion(stream2, "mock/test-model")).rejects.toBeInstanceOf(ChatCompletionsStreamError);
 });
 
 test("responsesSseToChatCompletionsSse emits error frame on truncated stream", async () => {
-  const {
-    responsesSseToChatCompletionsSse,
-    collectChatCompletion,
-    ChatCompletionsStreamError,
-  } = await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion, ChatCompletionsStreamError } = await import("../src/chat/outbound");
   const frames = [
     `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_trunc" } })}\n\n`,
     `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "half" })}\n\n`,
     // No terminal frame — stream ends abruptly.
   ];
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const enc = new TextEncoder();
-        for (const frame of frames) controller.enqueue(enc.encode(frame));
-        controller.close();
-      },
-    }),
-    "mock/test-model",
-  );
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "mock/test-model");
 
   const text = await new Response(stream).text();
   expect(text).toContain("truncated response");
   expect(text).not.toContain("data: [DONE]");
-  await expect(
-    collectChatCompletion(
-      responsesSseToChatCompletionsSse(
-        new ReadableStream({
-          start(controller) {
-            const enc = new TextEncoder();
-            for (const frame of frames) controller.enqueue(enc.encode(frame));
-            controller.close();
-          },
-        }),
-        "mock/test-model",
-      ),
-      "mock/test-model",
-    ),
-  ).rejects.toBeInstanceOf(ChatCompletionsStreamError);
+  await expect(collectChatCompletion(responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "mock/test-model"), "mock/test-model")).rejects.toBeInstanceOf(ChatCompletionsStreamError);
 });
 
 test("non-streaming /v1/chat/completions returns error status on upstream failure", async () => {
@@ -912,31 +732,15 @@ test("non-streaming /v1/chat/completions returns error status on upstream failur
         `event: response.created\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_fail" } })}\n\n`,
         `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", response: { status: "failed", error: { message: "provider blew up" } } })}\n\n`,
       ];
-      return new Response(frames.join(""), {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -967,13 +771,8 @@ test("non-streaming /v1/chat/completions returns error status on upstream failur
       }),
     });
     expect(response.status).toBeGreaterThanOrEqual(400);
-    const json = (await response.json()) as {
-      error?: { message?: string; type?: string };
-      choices?: unknown;
-    };
-    expect(json.error?.message ?? "").toContain(
-      "Upstream provider request failed",
-    );
+    const json = await response.json() as { error?: { message?: string; type?: string }; choices?: unknown };
+    expect(json.error?.message ?? "").toContain("Upstream provider request failed");
     expect(json.error?.message ?? "").not.toContain("provider blew up");
     expect(json.choices).toBeUndefined();
   } finally {
@@ -992,31 +791,15 @@ test("streaming /v1/chat/completions does not clean-DONE after response.failed",
         `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "hi" })}\n\n`,
         `event: response.failed\ndata: ${JSON.stringify({ type: "response.failed", response: { status: "failed", error: { message: "stream boom" } } })}\n\n`,
       ];
-      return new Response(frames.join(""), {
-        headers: { "Content-Type": "text/event-stream" },
-      });
+      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
     },
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -1061,9 +844,9 @@ test("streaming /v1/chat/completions does not clean-DONE after response.failed",
   }
 });
 
+
 test("responsesSseToChatCompletionsSse emits one complete named tool call", async () => {
-  const { responsesSseToChatCompletionsSse, collectChatCompletion } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion } = await import("../src/chat/outbound");
   const frames = [
     `event: response.output_item.added\ndata: ${JSON.stringify({ type: "response.output_item.added", item: { type: "function_call", id: "fc_a", call_id: "call_a", name: "exec_command", arguments: "" } })}\n\n`,
     `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({ type: "response.function_call_arguments.delta", item_id: "fc_a", delta: '{"cmd":' })}\n\n`,
@@ -1074,36 +857,22 @@ test("responsesSseToChatCompletionsSse emits one complete named tool call", asyn
   const { toolCalls: toolDeltas } = await convertResponsesFrames(frames);
   // Responses emits two argument deltas plus a full done snapshot. Chat Completions clients
   // append function fields, so expose one complete tool-call delta rather than all three.
-  expect(toolDeltas).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"ls"}' },
-    },
-  ]);
+  expect(toolDeltas).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"ls"}' },
+  }]);
   // Buffered non-stream collection still yields the same complete named tool call.
-  const completion = await collectChatCompletion(
-    responsesSseToChatCompletionsSse(
-      new ReadableStream({
-        start(controller) {
-          const enc = new TextEncoder();
-          for (const frame of frames) controller.enqueue(enc.encode(frame));
-          controller.close();
-        },
-      }),
-      "gpt-test",
-    ),
-    "gpt-test",
-  );
-  const toolCalls =
-    (
-      completion.choices as {
-        message?: {
-          tool_calls?: { function?: { name?: string; arguments?: string } }[];
-        };
-      }[]
-    )[0]?.message?.tool_calls ?? [];
+  const completion = await collectChatCompletion(responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const frame of frames) controller.enqueue(enc.encode(frame));
+      controller.close();
+    },
+  }), "gpt-test"), "gpt-test");
+  const toolCalls = (completion.choices as Array<{ message?: { tool_calls?: Array<{ function?: { name?: string; arguments?: string } }> } }>)[0]
+    ?.message?.tool_calls ?? [];
   expect(toolCalls[0]?.function?.name).toBe("exec_command");
   expect(toolCalls[0]?.function?.arguments).toBe('{"cmd":"ls"}');
 });
@@ -1117,14 +886,12 @@ test("responsesSseToChatCompletionsSse falls back to buffered arguments when the
     `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed" } })}\n\n`,
   ];
   const { toolCalls } = await convertResponsesFrames(frames);
-  expect(toolCalls).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
-    },
-  ]);
+  expect(toolCalls).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
+  }]);
 });
 
 test("responsesSseToChatCompletionsSse flushes buffered tool calls before an incomplete terminal frame", async () => {
@@ -1135,19 +902,17 @@ test("responsesSseToChatCompletionsSse flushes buffered tool calls before an inc
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } })}\n\n`,
   ];
   const { chunks, toolCalls } = await convertResponsesFrames(frames);
-  expect(toolCalls).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
-    },
-  ]);
-  const toolChunkIndex = chunks.findIndex(
-    (chunk) => (chunk.choices?.[0]?.delta?.tool_calls?.length ?? 0) > 0,
+  expect(toolCalls).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
+  }]);
+  const toolChunkIndex = chunks.findIndex(chunk =>
+    (chunk.choices?.[0]?.delta?.tool_calls?.length ?? 0) > 0
   );
-  const finishChunkIndex = chunks.findIndex(
-    (chunk) => chunk.choices?.[0]?.finish_reason === "length",
+  const finishChunkIndex = chunks.findIndex(chunk =>
+    chunk.choices?.[0]?.finish_reason === "length"
   );
   expect(toolChunkIndex).toBeGreaterThanOrEqual(0);
   expect(finishChunkIndex).toBeGreaterThan(toolChunkIndex);
@@ -1162,14 +927,12 @@ test("responsesSseToChatCompletionsSse keeps buffered arguments when the done sn
     `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed" } })}\n\n`,
   ];
   const { toolCalls } = await convertResponsesFrames(frames);
-  expect(toolCalls).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
-    },
-  ]);
+  expect(toolCalls).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
+  }]);
 });
 
 test("responsesSseToChatCompletionsSse ignores duplicate done events for a tool call", async () => {
@@ -1181,14 +944,12 @@ test("responsesSseToChatCompletionsSse ignores duplicate done events for a tool 
     `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed" } })}\n\n`,
   ];
   const { toolCalls } = await convertResponsesFrames(frames);
-  expect(toolCalls).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
-    },
-  ]);
+  expect(toolCalls).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
+  }]);
 });
 
 test("responsesSseToChatCompletionsSse uses finalized arguments when the item done event is absent", async () => {
@@ -1199,17 +960,13 @@ test("responsesSseToChatCompletionsSse uses finalized arguments when the item do
     `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { status: "completed" } })}\n\n`,
   ];
   const { chunks, toolCalls } = await convertResponsesFrames(frames);
-  expect(toolCalls).toEqual([
-    {
-      index: 0,
-      id: "call_a",
-      type: "function",
-      function: { name: "exec_command", arguments: '{"cmd":"final"}' },
-    },
-  ]);
-  expect(
-    chunks.some((chunk) => chunk.choices?.[0]?.finish_reason === "tool_calls"),
-  ).toBe(true);
+  expect(toolCalls).toEqual([{
+    index: 0,
+    id: "call_a",
+    type: "function",
+    function: { name: "exec_command", arguments: '{"cmd":"final"}' },
+  }]);
+  expect(chunks.some(chunk => chunk.choices?.[0]?.finish_reason === "tool_calls")).toBe(true);
 });
 
 test("chatCompletionsToResponsesBody recovers tool_calls function.name from earlier call_id", () => {
@@ -1224,13 +981,7 @@ test("chatCompletionsToResponsesBody recovers tool_calls function.name from earl
       {
         role: "assistant",
         content: null,
-        tool_calls: [
-          {
-            id: "call_a",
-            type: "function",
-            function: { name: "exec_command", arguments: '{"cmd":"ls"}' },
-          },
-        ],
+        tool_calls: [{ id: "call_a", type: "function", function: { name: "exec_command", arguments: '{"cmd":"ls"}' } }],
       },
       { role: "tool", tool_call_id: "call_a", content: "ok" },
       {
@@ -1239,34 +990,21 @@ test("chatCompletionsToResponsesBody recovers tool_calls function.name from earl
         // Client lost the name on a re-serialized tool_call with same id (should still recover if same turn
         // already registered the name earlier in the same tool_calls array / prior items).
         tool_calls: [
-          {
-            id: "call_b",
-            type: "function",
-            function: { name: "exec_command", arguments: '{"cmd":"pwd"}' },
-          },
-          {
-            id: "call_b",
-            type: "function",
-            function: { arguments: '{"cmd":"pwd"}' },
-          },
+          { id: "call_b", type: "function", function: { name: "exec_command", arguments: '{"cmd":"pwd"}' } },
+          { id: "call_b", type: "function", function: { arguments: '{"cmd":"pwd"}' } },
         ],
       },
     ],
   });
-  const calls = (body.input as Record<string, unknown>[]).filter(
-    (i) => i.type === "function_call",
-  );
-  expect(
-    calls.some((c) => c.call_id === "call_b" && c.name === "exec_command"),
-  ).toBe(true);
+  const calls = (body.input as Array<Record<string, unknown>>).filter(i => i.type === "function_call");
+  expect(calls.some(c => c.call_id === "call_b" && c.name === "exec_command")).toBe(true);
 });
 
 // Local-stack fixup regressions (Sol audit of #279, devlog 100_merge_records.md WP5):
 // CRLF framing and a terminal event without a trailing blank line must not be reported
 // as truncation now that the shared SSE decoder drives the converter.
 test("responsesSseToChatCompletionsSse accepts CRLF-framed SSE with terminal event at EOF", async () => {
-  const { responsesSseToChatCompletionsSse, collectChatCompletion } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion } = await import("../src/chat/outbound");
   const raw = [
     `event: response.created\r\ndata: ${JSON.stringify({ type: "response.created", response: { id: "resp_crlf" } })}\r\n\r\n`,
     `event: response.output_text.delta\r\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "hello" })}\r\n\r\n`,
@@ -1276,34 +1014,25 @@ test("responsesSseToChatCompletionsSse accepts CRLF-framed SSE with terminal eve
   const bytes = new TextEncoder().encode(raw);
   // Split at awkward boundaries to exercise chunk-boundary handling too.
   const cuts = [7, 41, 97, 155, bytes.length];
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        let offset = 0;
-        for (const end of cuts) {
-          if (end <= offset) continue;
-          controller.enqueue(bytes.slice(offset, Math.min(end, bytes.length)));
-          offset = end;
-        }
-        controller.close();
-      },
-    }),
-    "mock/test-model",
-  );
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream<Uint8Array>({
+    start(controller) {
+      let offset = 0;
+      for (const end of cuts) {
+        if (end <= offset) continue;
+        controller.enqueue(bytes.slice(offset, Math.min(end, bytes.length)));
+        offset = end;
+      }
+      controller.close();
+    },
+  }), "mock/test-model");
   const completion = await collectChatCompletion(stream, "mock/test-model");
-  const choice = (
-    completion.choices as {
-      message?: { content?: string };
-      finish_reason?: string;
-    }[]
-  )[0];
+  const choice = (completion.choices as Array<{ message?: { content?: string }; finish_reason?: string }>)[0];
   expect(choice?.message?.content).toBe("hello");
   expect(choice?.finish_reason).toBe("stop");
 });
 
 test("responsesSseToChatCompletionsSse cancel promptly cancels an idle upstream", async () => {
-  const { responsesSseToChatCompletionsSse } =
-    await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse } = await import("../src/chat/outbound");
   let upstreamCancelled = false;
   // Never-ending upstream: enqueues one partial frame then goes silent.
   const idleUpstream = new ReadableStream<Uint8Array>({
@@ -1314,22 +1043,17 @@ test("responsesSseToChatCompletionsSse cancel promptly cancels an idle upstream"
       upstreamCancelled = true;
     },
   });
-  const stream = responsesSseToChatCompletionsSse(
-    idleUpstream,
-    "mock/test-model",
-  );
+  const stream = responsesSseToChatCompletionsSse(idleUpstream, "mock/test-model");
   const reader = stream.getReader();
   // Simulate client disconnect while the decoder is parked on an idle read().
-  const cancelled = reader
-    .cancel("client disconnected")
-    .then(() => "cancelled");
+  const cancelled = reader.cancel("client disconnected").then(() => "cancelled");
   const outcome = await Promise.race([
     cancelled,
-    new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 2000)),
+    new Promise<string>(resolve => setTimeout(() => resolve("hung"), 2000)),
   ]);
   expect(outcome).toBe("cancelled");
   // Give the abort->reader.cancel microtask a beat to reach the source.
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise(resolve => setTimeout(resolve, 50));
   expect(upstreamCancelled).toBe(true);
 });
 
@@ -1341,14 +1065,10 @@ test("stall incomplete becomes an error frame with no [DONE] (WP3)", async () =>
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "upstream_stall_timeout" } } })}\n\n`,
   ];
   const { raw, chunks } = await convertResponsesFrames(frames);
-  const errorChunk = chunks.find(
-    (chunk) => (chunk as { error?: unknown }).error !== undefined,
-  );
+  const errorChunk = chunks.find(chunk => (chunk as { error?: unknown }).error !== undefined);
   expect(errorChunk).toBeDefined();
   expect(raw).not.toContain("[DONE]");
-  expect(
-    chunks.some((chunk) => chunk.choices?.[0]?.finish_reason === "stop"),
-  ).toBe(false);
+  expect(chunks.some(chunk => chunk.choices?.[0]?.finish_reason === "stop")).toBe(false);
 });
 
 test("adapter_eof incomplete emits generic SSE error frame and no [DONE] (WP3)", async () => {
@@ -1356,9 +1076,8 @@ test("adapter_eof incomplete emits generic SSE error frame and no [DONE] (WP3)",
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "adapter_eof", message: "upstream closed mid-turn" } } })}\n\n`,
   ];
   const { raw, chunks } = await convertResponsesFrames(frames);
-  const errorChunk = chunks.find(
-    (chunk) => (chunk as { error?: { message?: string } }).error !== undefined,
-  ) as { error: { message: string } } | undefined;
+  const errorChunk = chunks.find(chunk => (chunk as { error?: { message?: string } }).error !== undefined) as
+    { error: { message: string } } | undefined;
   expect(errorChunk?.error.message).toBe("Stream ended unexpectedly");
   expect(raw).not.toContain("upstream closed mid-turn");
   expect(raw).not.toContain("[DONE]");
@@ -1369,9 +1088,7 @@ test("max_output_tokens incomplete still maps to finish_reason length with [DONE
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } } })}\n\n`,
   ];
   const { raw, chunks } = await convertResponsesFrames(frames);
-  expect(
-    chunks.some((chunk) => chunk.choices?.[0]?.finish_reason === "length"),
-  ).toBe(true);
+  expect(chunks.some(chunk => chunk.choices?.[0]?.finish_reason === "length")).toBe(true);
   expect(raw).toContain("[DONE]");
 });
 
@@ -1380,33 +1097,23 @@ test("content_filter incomplete still maps to finish_reason content_filter with 
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "content_filter" } } })}\n\n`,
   ];
   const { raw, chunks } = await convertResponsesFrames(frames);
-  expect(
-    chunks.some(
-      (chunk) => chunk.choices?.[0]?.finish_reason === "content_filter",
-    ),
-  ).toBe(true);
+  expect(chunks.some(chunk => chunk.choices?.[0]?.finish_reason === "content_filter")).toBe(true);
   expect(raw).toContain("[DONE]");
 });
 
 test("collectChatCompletion throws ChatCompletionsStreamError on a stall incomplete (WP3)", async () => {
-  const {
-    responsesSseToChatCompletionsSse,
-    collectChatCompletion,
-    isChatCompletionsStreamError,
-  } = await import("../src/chat/outbound");
+  const { responsesSseToChatCompletionsSse, collectChatCompletion, isChatCompletionsStreamError } =
+    await import("../src/chat/outbound");
   const frames = [
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "upstream_stall_timeout" } } })}\n\n`,
   ];
-  const stream = responsesSseToChatCompletionsSse(
-    new ReadableStream({
-      start(controller) {
-        const encoder = new TextEncoder();
-        for (const frame of frames) controller.enqueue(encoder.encode(frame));
-        controller.close();
-      },
-    }),
-    "gpt-test",
-  );
+  const stream = responsesSseToChatCompletionsSse(new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const frame of frames) controller.enqueue(encoder.encode(frame));
+      controller.close();
+    },
+  }), "gpt-test");
   let caught: unknown;
   try {
     await collectChatCompletion(stream, "gpt-test");
@@ -1438,9 +1145,7 @@ function dualWireConfig(baseUrl: string): OcxConfig {
 
 test("an overridden model reaches the responses wire with its hosted tool intact (#404)", async () => {
   const { server: upstream, captured } = mockDualWireUpstream();
-  saveConfig(
-    dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`),
-  );
+  saveConfig(dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`));
   const server = startServer(0);
   try {
     const response = await fetch(new URL("/v1/responses", server.url), {
@@ -1449,13 +1154,7 @@ test("an overridden model reaches the responses wire with its hosted tool intact
       body: JSON.stringify({
         model: "mock/grok-4.5",
         stream: true,
-        input: [
-          {
-            type: "message",
-            role: "user",
-            content: [{ type: "input_text", text: "search please" }],
-          },
-        ],
+        input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "search please" }] }],
         tools: [{ type: "web_search" }],
       }),
     });
@@ -1475,9 +1174,7 @@ test("an overridden model reaches the responses wire with its hosted tool intact
 
 test("a sibling model on the same provider still takes the chat wire (#404)", async () => {
   const { server: upstream, captured } = mockDualWireUpstream();
-  saveConfig(
-    dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`),
-  );
+  saveConfig(dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`));
   const server = startServer(0);
   try {
     const response = await fetch(new URL("/v1/responses", server.url), {
@@ -1486,13 +1183,7 @@ test("a sibling model on the same provider still takes the chat wire (#404)", as
       body: JSON.stringify({
         model: "mock/gemini-3-pro",
         stream: true,
-        input: [
-          {
-            type: "message",
-            role: "user",
-            content: [{ type: "input_text", text: "hi" }],
-          },
-        ],
+        input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] }],
       }),
     });
     expect(response.status).toBe(200);
@@ -1508,9 +1199,7 @@ test("a sibling model on the same provider still takes the chat wire (#404)", as
 
 test("inbound chat-completions honors the override when stripping sampling (#404)", async () => {
   const { server: upstream, captured } = mockDualWireUpstream();
-  saveConfig(
-    dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`),
-  );
+  saveConfig(dualWireConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`));
   const server = startServer(0);
   try {
     const response = await fetch(new URL("/v1/chat/completions", server.url), {
@@ -1540,38 +1229,21 @@ test("/v1/chat/completions non-OK upstream preserves structured model_not_found"
     port: 0,
     fetch() {
       // Generic message would classify to invalid_request_error; structured code must win.
-      return Response.json(
-        {
-          error: {
-            message: "Request failed",
-            type: "invalid_request_error",
-            code: "model_not_found",
-          },
+      return Response.json({
+        error: {
+          message: "Request failed",
+          type: "invalid_request_error",
+          code: "model_not_found",
         },
-        { status: 404 },
-      );
+      }, { status: 404 });
     },
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -1602,9 +1274,7 @@ test("/v1/chat/completions non-OK upstream preserves structured model_not_found"
       }),
     });
     expect(response.status).toBe(404);
-    const json = (await response.json()) as {
-      error?: { code?: string; type?: string; message?: string };
-    };
+    const json = await response.json() as { error?: { code?: string; type?: string; message?: string } };
     expect(json.error).toMatchObject({
       code: "model_not_found",
       type: "invalid_request_error",
@@ -1635,24 +1305,10 @@ test("/v1/chat/completions status:failed replay preserves structured model_not_f
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const url = new URL(requestUrl);
-    if (
-      url.hostname === "chatgpt.com" &&
-      url.pathname.startsWith("/backend-api/codex")
-    ) {
-      return originalFetch(
-        new URL(
-          `${url.pathname.slice("/backend-api/codex".length)}${url.search}`,
-          upstream.url,
-        ),
-        init,
-      );
+    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
+      return originalFetch(new URL(`${url.pathname.slice("/backend-api/codex".length)}${url.search}`, upstream.url), init);
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -1683,9 +1339,7 @@ test("/v1/chat/completions status:failed replay preserves structured model_not_f
       }),
     });
     expect(response.status).toBe(502);
-    const json = (await response.json()) as {
-      error?: { code?: string; type?: string; message?: string };
-    };
+    const json = await response.json() as { error?: { code?: string; type?: string; message?: string } };
     expect(json.error).toMatchObject({
       code: "model_not_found",
       type: "invalid_request_error",
@@ -1795,9 +1449,7 @@ test("responsesSseToChatCompletionsSse emits fixed generic message on upstream e
     expect(text).not.toContain("credentials.json");
     expect(text).not.toContain("data: [DONE]");
     const logged = stderrChunks.join("");
-    expect(logged).toContain(
-      "[opencodex] chat SSE error (rate_limit_error/rate_limit_exceeded):",
-    );
+    expect(logged).toContain("[opencodex] chat SSE error (rate_limit_error/rate_limit_exceeded):");
     expect(logged).toContain("[REDACTED]");
     expect(logged).not.toContain(syntheticBearer);
     expect(logged).not.toContain(syntheticHomePrefix);

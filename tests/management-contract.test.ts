@@ -136,7 +136,7 @@ describe("GET /api/health", () => {
           proxy: { status: string };
           management_api: { status: string };
           persistence: { status: string };
-          providers: { name: string; status: string }[];
+          providers: Array<{ name: string; status: string }>;
           deploy_runner: { status: string };
         };
         causality: unknown[];
@@ -180,9 +180,9 @@ describe("GET /api/health", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         components: {
-          providers: { name: string; status: string; message: string }[];
+          providers: Array<{ name: string; status: string; message: string }>;
         };
-        causality: { component: string; reason: string }[];
+        causality: Array<{ component: string; reason: string }>;
       };
       for (const name of ["google-antigravity", "github-copilot"]) {
         const provider = body.components.providers.find(
@@ -233,9 +233,9 @@ describe("GET /api/health", () => {
       const body = (await res.json()) as {
         status: string;
         components: {
-          providers: { name: string; status: string; message: string }[];
+          providers: Array<{ name: string; status: string; message: string }>;
         };
-        causality: { component: string; reason: string }[];
+        causality: Array<{ component: string; reason: string }>;
       };
       expect(body.status).toBe("degraded");
       expect(
@@ -285,7 +285,7 @@ describe("GET /api/health", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         components: {
-          providers: { name: string; status: string; message: string }[];
+          providers: Array<{ name: string; status: string; message: string }>;
         };
       };
       expect(
@@ -331,9 +331,9 @@ describe("GET /api/health", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         components: {
-          providers: { name: string; status: string; message: string }[];
+          providers: Array<{ name: string; status: string; message: string }>;
         };
-        causality: { component: string; reason: string }[];
+        causality: Array<{ component: string; reason: string }>;
       };
       expect(
         body.components.providers.find(
@@ -365,7 +365,7 @@ describe("capability matrix — EXISTS", () => {
         headers: { "x-opencodex-api-key": "admin-secret" },
       });
       expect(res.status).toBe(200);
-      const rows = (await res.json()) as { name: string }[];
+      const rows = (await res.json()) as Array<{ name: string }>;
       expect(rows.some((row) => row.name === "demo")).toBe(true);
     } finally {
       await server.stop(true);
