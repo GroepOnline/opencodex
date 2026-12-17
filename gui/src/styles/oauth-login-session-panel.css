@@ -93,7 +93,7 @@
 }
 
 .oauth-session-manual-feedback--err {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 .oauth-session-footer {
