@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "58d7982b5f7dad57b073d4974c7ee362531459fa",
-  "treeSha": "d4de88a38ebd13d07fb09ad94f3d84700f3d30f4",
+  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
+  "headSha": "5f99ae81b0f2d18645f6b04d9b5681359c61c4a4",
+  "treeSha": "941b3a6eb74af9e5140ce0045258d4c7fda49cc9",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
