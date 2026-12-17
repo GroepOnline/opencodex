@@ -1,11 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
-import { atomicWriteFile, expandUserPath, getConfigDir, websocketsEnabled } from "../../config";
-import { CODEX_CONFIG_PATH, CODEX_MODELS_CACHE_PATH, DEFAULT_CATALOG_PATH, readRootTomlString, resolveCodexConfigPath } from "../paths";
 import {
-  clearModelCache,
   DEFAULT_MODEL_CACHE_TTL_MS,
   getFreshCached,
   getStaleCached,
@@ -20,30 +14,39 @@ import {
 import { buildModelsRequest, resolveModelsAuthToken } from "../../oauth";
 import type { OcxConfig, OcxProviderConfig } from "../../types";
 import { modelInList } from "../../types";
-import { CODEX_REASONING_LEVELS, codexEffortRank, configuredReasoningEfforts, modelRecordValue, sanitizeCodexReasoningEfforts } from "../../reasoning-effort";
-import { getJawcodeModelMetadata, getJawcodeModelMetadataCaseInsensitive, listJawcodeModelMetadata, resolveJawcodeProvider } from "../../generated/jawcode-model-metadata";
-import { enrichProviderFromRegistry, shouldCaseFoldMetadataModelId } from "../../providers/derive";
-import { getProviderRegistryEntry, providerMatchesRegistryTransport } from "../../providers/registry";
-import { applyProviderContextCap, providerContextCap } from "../../providers/context-cap";
-import { routedSlug, slugEquals, slugsEquivalent } from "../../providers/slug-codec";
-import { CODEX_GPT5_IDENTITY_LINE } from "../../adapters/identity";
+import {
+  configuredReasoningEfforts,
+  modelRecordValue,
+  sanitizeCodexReasoningEfforts,
+} from "../../reasoning-effort";
+import {
+  getJawcodeModelMetadata,
+  getJawcodeModelMetadataCaseInsensitive,
+  listJawcodeModelMetadata,
+  resolveJawcodeProvider,
+} from "../../generated/jawcode-model-metadata";
+import {
+  enrichProviderFromRegistry,
+  shouldCaseFoldMetadataModelId,
+} from "../../providers/derive";
+import {
+  getProviderRegistryEntry,
+  providerMatchesRegistryTransport,
+} from "../../providers/registry";
+import {
+  applyProviderContextCap,
+  providerContextCap,
+} from "../../providers/context-cap";
+import { routedSlug, slugEquals } from "../../providers/slug-codec";
 import { filterCursorConfiguredModelsByLiveDiscovery } from "../../adapters/cursor/discovery";
 import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
-import { isCanonicalOpenAiForwardProvider, OPENAI_API_PROVIDER_ID, OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers";
-import {
-  COMBO_NAMESPACE,
-  comboModelId,
-  getCombo,
-  listComboIds,
-  targetKey,
-} from "../../combos";
-import type { NormalizedComboConfig } from "../../combos/types";
+import { OPENAI_API_PROVIDER_ID } from "../../providers/openai-tiers";
+import { getCombo, listComboIds, targetKey } from "../../combos";
 import {
   ProviderOutboundPolicyError,
   providerOutboundGet,
   providerRedirectError,
 } from "../../lib/provider-outbound";
-import { redactSecretString } from "../../lib/redact";
 import {
   extractProviderModelItems,
   readBoundedDiscoveryJson,
@@ -51,13 +54,30 @@ import {
   type ModelDiscoveryResponseFailure,
   type ProviderModelsApiItem,
 } from "../../providers/model-discovery";
-import upstreamModelsSnapshot from "../data/upstream-models.json";
 
-
-import { JAWCODE_CATALOG_AUGMENT_PROVIDERS, catalogModelSlug, shouldExposeRoutedModel } from "./parsing";
+import {
+  JAWCODE_CATALOG_AUGMENT_PROVIDERS,
+  catalogModelSlug,
+  shouldExposeRoutedModel,
+} from "./parsing";
 import type { CatalogModel } from "./parsing";
-import { disabledNativeSlugs, hasComboTargets, nativeInputModalities, nativeOpenAiContextWindow, nativeOpenAiMaxOutputTokens, nativeOpenAiSlugs, nativeParallelToolCalls, nativeReasoningEfforts } from "./metadata";
-import { deriveComboCatalogModel, normalizedOpenAiApiSignature, openAiApiCollisionWarnings, replaceLastComboCatalogOmissions, warnUncataloguedComboOnce } from "./aggregation";
+import {
+  disabledNativeSlugs,
+  hasComboTargets,
+  nativeInputModalities,
+  nativeOpenAiContextWindow,
+  nativeOpenAiMaxOutputTokens,
+  nativeOpenAiSlugs,
+  nativeParallelToolCalls,
+  nativeReasoningEfforts,
+} from "./metadata";
+import {
+  deriveComboCatalogModel,
+  normalizedOpenAiApiSignature,
+  openAiApiCollisionWarnings,
+  replaceLastComboCatalogOmissions,
+  warnUncataloguedComboOnce,
+} from "./aggregation";
 import type { ComboCatalogOmission } from "./aggregation";
 
 /** Concurrent gatherRoutedModels callers with the same catalog identity share one live discovery.
@@ -72,13 +92,20 @@ const gatherInflight = new Map<string, Promise<GatherFlightResult>>();
 function stableJson(value: unknown): string {
   return JSON.stringify(value, (_key, nested) => {
     if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-      return Object.fromEntries(Object.entries(nested as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)));
+      return Object.fromEntries(
+        Object.entries(nested as Record<string, unknown>).sort(([a], [b]) =>
+          a.localeCompare(b),
+        ),
+      );
     }
     return nested;
   });
 }
 
-function providerCatalogFingerprint(name: string, prov: OcxProviderConfig): Record<string, unknown> {
+function providerCatalogFingerprint(
+  name: string,
+  prov: OcxProviderConfig,
+): Record<string, unknown> {
   return {
     n: name,
     live: prov.liveModels !== false,
@@ -120,7 +147,10 @@ function gatherFlightKey(config: OcxConfig): string {
     })),
     caps: config.providerContextCaps ?? null,
   });
-  const digest = createHash("sha256").update(assembly).digest("hex").slice(0, 16);
+  const digest = createHash("sha256")
+    .update(assembly)
+    .digest("hex")
+    .slice(0, 16);
   return `${digest}#${config.modelCacheTtlMs ?? DEFAULT_MODEL_CACHE_TTL_MS}`;
 }
 
@@ -139,14 +169,20 @@ export function configuredContextWindow(
   id: string,
   providerName = "",
 ): number | undefined {
-  const configured = modelRecordValue(prov.modelContextWindows, id) ?? prov.contextWindow;
+  const configured =
+    modelRecordValue(prov.modelContextWindows, id) ?? prov.contextWindow;
   if (typeof configured === "number" && configured > 0) return configured;
   // Fall back to the baked-in registry so combo members stay complete even when a live
   // config.json never copied modelContextWindows from the entry.
   const fromRegistry = providerName
-    ? modelRecordValue(registryFallbackEntry(providerName, prov)?.modelContextWindows, id)
+    ? modelRecordValue(
+        registryFallbackEntry(providerName, prov)?.modelContextWindows,
+        id,
+      )
     : undefined;
-  return typeof fromRegistry === "number" && fromRegistry > 0 ? fromRegistry : undefined;
+  return typeof fromRegistry === "number" && fromRegistry > 0
+    ? fromRegistry
+    : undefined;
 }
 
 export function configuredInputModalities(
@@ -155,25 +191,38 @@ export function configuredInputModalities(
   providerName = "",
 ): string[] | undefined {
   const modalities = modelRecordValue(prov.modelInputModalities, id);
-  if (Array.isArray(modalities) && modalities.length > 0) return [...modalities];
+  if (Array.isArray(modalities) && modalities.length > 0)
+    return [...modalities];
   const fromRegistry = providerName
-    ? modelRecordValue(registryFallbackEntry(providerName, prov)?.modelInputModalities, id)
+    ? modelRecordValue(
+        registryFallbackEntry(providerName, prov)?.modelInputModalities,
+        id,
+      )
     : undefined;
-  return Array.isArray(fromRegistry) && fromRegistry.length > 0 ? [...fromRegistry] : undefined;
+  return Array.isArray(fromRegistry) && fromRegistry.length > 0
+    ? [...fromRegistry]
+    : undefined;
 }
 
-export function configuredMaxInputTokens(prov: OcxProviderConfig, id: string): number | undefined {
+export function configuredMaxInputTokens(
+  prov: OcxProviderConfig,
+  id: string,
+): number | undefined {
   const configured = modelRecordValue(prov.modelMaxInputTokens, id);
-  return typeof configured === "number" && configured > 0 ? configured : undefined;
+  return typeof configured === "number" && configured > 0
+    ? configured
+    : undefined;
 }
 
 function jawcodeCatalogMeta(providerName: string, modelId: string) {
   const jawcodeProvider = resolveJawcodeProvider(providerName);
   if (!jawcodeProvider) return undefined;
-  return getJawcodeModelMetadata(jawcodeProvider, modelId)
-    ?? (shouldCaseFoldMetadataModelId(providerName)
+  return (
+    getJawcodeModelMetadata(jawcodeProvider, modelId) ??
+    (shouldCaseFoldMetadataModelId(providerName)
       ? getJawcodeModelMetadataCaseInsensitive(jawcodeProvider, modelId)
-      : undefined);
+      : undefined)
+  );
 }
 
 function configuredMaxOutputTokens(
@@ -183,27 +232,53 @@ function configuredMaxOutputTokens(
 ): number | undefined {
   const configured = modelRecordValue(prov.modelMaxOutputTokens, id);
   if (typeof configured === "number" && configured > 0) return configured;
-  const fromRegistry = modelRecordValue(registryFallbackEntry(providerName, prov)?.modelMaxOutputTokens, id);
+  const fromRegistry = modelRecordValue(
+    registryFallbackEntry(providerName, prov)?.modelMaxOutputTokens,
+    id,
+  );
   if (typeof fromRegistry === "number" && fromRegistry > 0) return fromRegistry;
-  if (typeof prov.defaultMaxOutputTokens === "number" && prov.defaultMaxOutputTokens > 0) {
+  if (
+    typeof prov.defaultMaxOutputTokens === "number" &&
+    prov.defaultMaxOutputTokens > 0
+  ) {
     return prov.defaultMaxOutputTokens;
   }
-  const registryDefault = registryFallbackEntry(providerName, prov)?.defaultMaxOutputTokens;
-  return typeof registryDefault === "number" && registryDefault > 0 ? registryDefault : undefined;
+  const registryDefault = registryFallbackEntry(
+    providerName,
+    prov,
+  )?.defaultMaxOutputTokens;
+  return typeof registryDefault === "number" && registryDefault > 0
+    ? registryDefault
+    : undefined;
 }
 
-function firstPositiveTokenLimit(...values: Array<number | undefined>): number | undefined {
-  return values.find(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0);
+function firstPositiveTokenLimit(
+  ...values: Array<number | undefined>
+): number | undefined {
+  return values.find(
+    (value) =>
+      typeof value === "number" && Number.isSafeInteger(value) && value > 0,
+  );
 }
 
-function configuredReasoningSummarySupport(prov: OcxProviderConfig | undefined, id: string): boolean | undefined {
+function configuredReasoningSummarySupport(
+  prov: OcxProviderConfig | undefined,
+  id: string,
+): boolean | undefined {
   if (!prov) return undefined;
   const explicit = modelRecordValue(prov.modelSupportsReasoningSummaries, id);
   if (explicit !== undefined) return explicit;
-  return modelRecordValue(prov.modelReasoningSummaryDelivery, id) !== undefined ? true : undefined;
+  return modelRecordValue(prov.modelReasoningSummaryDelivery, id) !== undefined
+    ? true
+    : undefined;
 }
 
-export function applyProviderConfigHints(name: string, prov: OcxProviderConfig, model: CatalogModel, providerCap?: number): CatalogModel {
+export function applyProviderConfigHints(
+  name: string,
+  prov: OcxProviderConfig,
+  model: CatalogModel,
+  providerCap?: number,
+): CatalogModel {
   const configuredCap = configuredContextWindow(prov, model.id, name);
   const configuredMaxInput = configuredMaxInputTokens(prov, model.id);
   const configuredMaxOutput = configuredMaxOutputTokens(prov, model.id, name);
@@ -218,30 +293,48 @@ export function applyProviderConfigHints(name: string, prov: OcxProviderConfig, 
     inputModalities = base.includes("image") ? [...base] : [...base, "image"];
   }
   const reasoningEfforts = configuredReasoningEfforts(prov, model.id);
-  const defaultReasoningEffort = modelRecordValue(prov.modelDefaultReasoningEfforts, model.id) ?? model.defaultReasoningEffort;
-  const supportsReasoningSummaries = configuredReasoningSummarySupport(prov, model.id);
-  const jawcodeContext = typeof jawcodeMeta?.contextWindow === "number" && jawcodeMeta.contextWindow > 0
-    ? jawcodeMeta.contextWindow
-    : undefined;
-  const jawcodeMaxOutput = typeof jawcodeMeta?.maxTokens === "number" && jawcodeMeta.maxTokens > 0
-    ? jawcodeMeta.maxTokens
-    : undefined;
+  const defaultReasoningEffort =
+    modelRecordValue(prov.modelDefaultReasoningEfforts, model.id) ??
+    model.defaultReasoningEffort;
+  const supportsReasoningSummaries = configuredReasoningSummarySupport(
+    prov,
+    model.id,
+  );
+  const jawcodeContext =
+    typeof jawcodeMeta?.contextWindow === "number" &&
+    jawcodeMeta.contextWindow > 0
+      ? jawcodeMeta.contextWindow
+      : undefined;
+  const jawcodeMaxOutput =
+    typeof jawcodeMeta?.maxTokens === "number" && jawcodeMeta.maxTokens > 0
+      ? jawcodeMeta.maxTokens
+      : undefined;
   let contextWindow: number | undefined;
   if (configuredCap !== undefined) {
-    contextWindow = typeof model.contextWindow === "number" && model.contextWindow > 0
-      ? Math.min(model.contextWindow, configuredCap)
-      : configuredCap;
-  } else if (typeof model.contextWindow === "number" && model.contextWindow > 0) {
+    contextWindow =
+      typeof model.contextWindow === "number" && model.contextWindow > 0
+        ? Math.min(model.contextWindow, configuredCap)
+        : configuredCap;
+  } else if (
+    typeof model.contextWindow === "number" &&
+    model.contextWindow > 0
+  ) {
     contextWindow = model.contextWindow;
   } else {
     contextWindow = jawcodeContext;
   }
-  const liveMaxOutput = typeof model.maxOutputTokens === "number" && model.maxOutputTokens > 0
-    ? model.maxOutputTokens
-    : undefined;
-  const maxOutputTokens = configuredMaxOutput !== undefined && liveMaxOutput !== undefined
-    ? Math.min(configuredMaxOutput, liveMaxOutput)
-    : firstPositiveTokenLimit(configuredMaxOutput, liveMaxOutput, jawcodeMaxOutput);
+  const liveMaxOutput =
+    typeof model.maxOutputTokens === "number" && model.maxOutputTokens > 0
+      ? model.maxOutputTokens
+      : undefined;
+  const maxOutputTokens =
+    configuredMaxOutput !== undefined && liveMaxOutput !== undefined
+      ? Math.min(configuredMaxOutput, liveMaxOutput)
+      : firstPositiveTokenLimit(
+          configuredMaxOutput,
+          liveMaxOutput,
+          jawcodeMaxOutput,
+        );
   const hinted = {
     ...model,
     ...(contextWindow !== undefined ? { contextWindow } : {}),
@@ -249,48 +342,85 @@ export function applyProviderConfigHints(name: string, prov: OcxProviderConfig, 
     ...(reasoningEfforts !== undefined ? { reasoningEfforts } : {}),
     ...(configuredMaxInput !== undefined
       ? {
-        maxInputTokens: typeof model.maxInputTokens === "number" && model.maxInputTokens > 0
-          ? Math.min(model.maxInputTokens, configuredMaxInput)
-          : configuredMaxInput,
-      }
+          maxInputTokens:
+            typeof model.maxInputTokens === "number" && model.maxInputTokens > 0
+              ? Math.min(model.maxInputTokens, configuredMaxInput)
+              : configuredMaxInput,
+        }
       : {}),
     ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
     ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
-    ...(typeof supportsReasoningSummaries === "boolean" ? { supportsReasoningSummaries } : {}),
+    ...(typeof supportsReasoningSummaries === "boolean"
+      ? { supportsReasoningSummaries }
+      : {}),
     ...(prov.adapter === "kiro" ? { supportsVerbosity: false } : {}),
     // Default-on for openai-chat providers (explicit false opts out); other adapters
     // advertise only on explicit opt-in.
-    ...(prov.parallelToolCalls === true || (prov.adapter === "openai-chat" && prov.parallelToolCalls !== false)
+    ...(prov.parallelToolCalls === true ||
+    (prov.adapter === "openai-chat" && prov.parallelToolCalls !== false)
       ? { parallelToolCalls: true }
       : {}),
   };
   const capped = applyProviderContextCap(hinted.contextWindow, providerCap);
   if (providerCap !== undefined && capped !== hinted.contextWindow) {
-    return { ...hinted, contextWindow: capped, contextCap: providerCap, contextCapped: true };
+    return {
+      ...hinted,
+      contextWindow: capped,
+      contextCap: providerCap,
+      contextCapped: true,
+    };
   }
-  return providerCap !== undefined ? { ...hinted, contextCap: providerCap, contextCapped: false } : hinted;
+  return providerCap !== undefined
+    ? { ...hinted, contextCap: providerCap, contextCapped: false }
+    : hinted;
 }
 
-export function catalogHintsFromProviderConfig(name: string, prov: OcxProviderConfig, id: string, contextCap?: number): Partial<CatalogModel> {
-  const hinted = applyProviderConfigHints(name, prov, { id, provider: name }, contextCap);
+export function catalogHintsFromProviderConfig(
+  name: string,
+  prov: OcxProviderConfig,
+  id: string,
+  contextCap?: number,
+): Partial<CatalogModel> {
+  const hinted = applyProviderConfigHints(
+    name,
+    prov,
+    { id, provider: name },
+    contextCap,
+  );
   const { provider: _provider, id: _id, ...hints } = hinted;
   return hints;
 }
 
-export function applyConfigHintsToCachedModels(name: string, prov: OcxProviderConfig, models: CatalogModel[], contextCap?: number): CatalogModel[] {
-  return models.map(model => applyProviderConfigHints(name, prov, model, contextCap));
+export function applyConfigHintsToCachedModels(
+  name: string,
+  prov: OcxProviderConfig,
+  models: CatalogModel[],
+  contextCap?: number,
+): CatalogModel[] {
+  return models.map((model) =>
+    applyProviderConfigHints(name, prov, model, contextCap),
+  );
 }
 
-export function isDatedVariantId(liveId: string, configuredId: string): boolean {
+export function isDatedVariantId(
+  liveId: string,
+  configuredId: string,
+): boolean {
   if (!liveId.startsWith(`${configuredId}-`)) return false;
   return /^\d{8}$/.test(liveId.slice(configuredId.length + 1));
 }
 
 export const lastDropWarnSignature = new Map<string, string>();
 
-export const QUIET_AUTHORITATIVE_CATALOG_PROVIDERS = new Set(["kimi", "xai", "deepseek"]);
+export const QUIET_AUTHORITATIVE_CATALOG_PROVIDERS = new Set([
+  "kimi",
+  "xai",
+  "deepseek",
+]);
 
-export const CALLABLE_CONFIGURED_COMPATIBILITY_MODELS: Readonly<Record<string, ReadonlySet<string>>> = {
+export const CALLABLE_CONFIGURED_COMPATIBILITY_MODELS: Readonly<
+  Record<string, ReadonlySet<string>>
+> = {
   kimi: new Set([
     "k3[1m]",
     "kimi-k2.7-code",
@@ -307,7 +437,10 @@ export const CALLABLE_CONFIGURED_COMPATIBILITY_MODELS: Readonly<Record<string, R
   ]),
 };
 
-export function warnDroppedConfiguredIdsOnce(name: string, droppedConfiguredIds: string[]): void {
+export function warnDroppedConfiguredIdsOnce(
+  name: string,
+  droppedConfiguredIds: string[],
+): void {
   const signature = [...droppedConfiguredIds].sort().join(",");
   if (lastDropWarnSignature.get(name) === signature) return;
   lastDropWarnSignature.set(name, signature);
@@ -323,23 +456,42 @@ export function isGlm52ModelId(id: string): boolean {
 
 function plainRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : undefined;
 }
 
-const MODEL_DISCOVERY_METADATA_CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+const MODEL_DISCOVERY_METADATA_CONTROL_CHARS =
+  /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 function positiveSafeInteger(...values: unknown[]): number | undefined {
-  return values.find(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0) as number | undefined;
+  return values.find(
+    (value) =>
+      typeof value === "number" && Number.isSafeInteger(value) && value > 0,
+  ) as number | undefined;
 }
 
-function normalizedMetadataString(raw: string, maxLength: number): string | undefined {
-  if (raw.length > maxLength * 4 || MODEL_DISCOVERY_METADATA_CONTROL_CHARS.test(raw)) return undefined;
-  const normalized = raw.trim().toLowerCase().replace(/\s+/g, "-").slice(0, maxLength);
+function normalizedMetadataString(
+  raw: string,
+  maxLength: number,
+): string | undefined {
+  if (
+    raw.length > maxLength * 4 ||
+    MODEL_DISCOVERY_METADATA_CONTROL_CHARS.test(raw)
+  )
+    return undefined;
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .slice(0, maxLength);
   return normalized || undefined;
 }
 
-function normalizedStringList(value: unknown, maxItems = 32, maxLength = 64): string[] | undefined {
+function normalizedStringList(
+  value: unknown,
+  maxItems = 32,
+  maxLength = 64,
+): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const out: string[] = [];
   const maxInspectedItems = Math.max(maxItems * 8, maxItems);
@@ -358,8 +510,14 @@ function modelCapabilities(item: ProviderModelsApiItem): string[] | undefined {
   const metadataCapabilities = metadata?.capabilities;
   const capabilityRecord = catalogItemCapabilityRecord(item);
   const out = new Set<string>();
-  for (const list of [item.capabilities, item.features, item.supported_features, metadataCapabilities]) {
-    for (const capability of normalizedStringList(list) ?? []) out.add(capability);
+  for (const list of [
+    item.capabilities,
+    item.features,
+    item.supported_features,
+    metadataCapabilities,
+  ]) {
+    for (const capability of normalizedStringList(list) ?? [])
+      out.add(capability);
   }
   const capabilityFields = capabilityRecord ?? {};
   let inspectedCapabilityFields = 0;
@@ -372,7 +530,11 @@ function modelCapabilities(item: ProviderModelsApiItem): string[] | undefined {
       if (normalized) out.add(normalized);
     }
   }
-  for (const field of ["supports_tools", "supports_tool_calling", "supports_function_calling"] as const) {
+  for (const field of [
+    "supports_tools",
+    "supports_tool_calling",
+    "supports_function_calling",
+  ] as const) {
     if (item[field] === true) out.add("tools");
   }
   for (const field of ["supports_reasoning", "reasoning"] as const) {
@@ -388,23 +550,34 @@ function modelInputModalities(
   const metadata = plainRecord(item.metadata);
   const capabilityRecord = catalogItemCapabilityRecord(item);
   const explicit = normalizedStringList(
-    item.input_modalities
-      ?? item.modalities
-      ?? metadata?.input_modalities
-      ?? capabilityRecord?.input_modalities,
+    item.input_modalities ??
+      item.modalities ??
+      metadata?.input_modalities ??
+      capabilityRecord?.input_modalities,
     8,
     24,
-  )?.filter(value => value === "text" || value === "image" || value === "audio" || value === "video");
+  )?.filter(
+    (value) =>
+      value === "text" ||
+      value === "image" ||
+      value === "audio" ||
+      value === "video",
+  );
   if (explicit && explicit.length > 0) return explicit;
   if (capabilityRecord?.vision === false) return ["text"];
-  if (capabilityRecord?.vision === true || capabilities?.some(value => value === "vision" || value === "image-input")) {
+  if (
+    capabilityRecord?.vision === true ||
+    capabilities?.some((value) => value === "vision" || value === "image-input")
+  ) {
     return ["text", "image"];
   }
   return undefined;
 }
 
 /** Cloudflare ai/models/search rows carry capability hints as {property_id, value} pairs. */
-function catalogItemProperties(item: ProviderModelsApiItem): Record<string, unknown> | undefined {
+function catalogItemProperties(
+  item: ProviderModelsApiItem,
+): Record<string, unknown> | undefined {
   const raw = item.properties;
   if (!Array.isArray(raw)) return undefined;
   const out: Record<string, unknown> = {};
@@ -412,7 +585,12 @@ function catalogItemProperties(item: ProviderModelsApiItem): Record<string, unkn
     const row = plainRecord(raw[i]);
     if (!row) continue;
     const key = row.property_id;
-    if (typeof key === "string" && key.length > 0 && key.length <= 64 && out[key] === undefined) {
+    if (
+      typeof key === "string" &&
+      key.length > 0 &&
+      key.length <= 64 &&
+      out[key] === undefined
+    ) {
       out[key] = row.value;
     }
   }
@@ -420,7 +598,9 @@ function catalogItemProperties(item: ProviderModelsApiItem): Record<string, unkn
 }
 
 /** Mirrors Cloudflare boolean capability properties onto canonical capability-record fields. */
-function catalogItemPropertyCapabilities(item: ProviderModelsApiItem): Record<string, unknown> | undefined {
+function catalogItemPropertyCapabilities(
+  item: ProviderModelsApiItem,
+): Record<string, unknown> | undefined {
   const properties = catalogItemProperties(item);
   if (!properties) return undefined;
   const out: Record<string, unknown> = {};
@@ -431,20 +611,29 @@ function catalogItemPropertyCapabilities(item: ProviderModelsApiItem): Record<st
   ] as const) {
     if (properties[propertyId] === true || properties[propertyId] === "true") {
       out[capability] = true;
-    } else if (properties[propertyId] === false || properties[propertyId] === "false") {
+    } else if (
+      properties[propertyId] === false ||
+      properties[propertyId] === "false"
+    ) {
       out[capability] = false;
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function catalogItemCapabilityRecord(item: ProviderModelsApiItem): Record<string, unknown> | undefined {
-  return plainRecord(plainRecord(item.metadata)?.capabilities) ?? plainRecord(item.capabilities)
-    ?? catalogItemPropertyCapabilities(item);
+function catalogItemCapabilityRecord(
+  item: ProviderModelsApiItem,
+): Record<string, unknown> | undefined {
+  return (
+    plainRecord(plainRecord(item.metadata)?.capabilities) ??
+    plainRecord(item.capabilities) ??
+    catalogItemPropertyCapabilities(item)
+  );
 }
 
 function positiveCatalogPropertyNumber(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+    return value;
   if (typeof value === "string" && /^\d{1,9}$/.test(value)) {
     const parsed = Number(value);
     return parsed > 0 ? parsed : undefined;
@@ -452,21 +641,23 @@ function positiveCatalogPropertyNumber(value: unknown): number | undefined {
   return undefined;
 }
 
-export function catalogHintsFromModelsApiItem(providerName: string, item: ProviderModelsApiItem): Partial<CatalogModel> {
+export function catalogHintsFromModelsApiItem(
+  providerName: string,
+  item: ProviderModelsApiItem,
+): Partial<CatalogModel> {
   const metadata = plainRecord(item.metadata);
   const properties = catalogItemProperties(item);
   const capabilityRecord = catalogItemCapabilityRecord(item);
   const limits = plainRecord(metadata?.limits);
-  const contextWindow =
-    positiveSafeInteger(
-      limits?.max_context_length,
-      item.context_length,
-      item.context_window,
-      item.context_size,
-      item.max_model_len,
-      item.max_context_length,
-      positiveCatalogPropertyNumber(properties?.context_window),
-    );
+  const contextWindow = positiveSafeInteger(
+    limits?.max_context_length,
+    item.context_length,
+    item.context_window,
+    item.context_size,
+    item.max_model_len,
+    item.max_context_length,
+    positiveCatalogPropertyNumber(properties?.context_window),
+  );
   const maxInputTokens = positiveSafeInteger(
     limits?.max_input_tokens,
     item.max_input_tokens,
@@ -477,16 +668,22 @@ export function catalogHintsFromModelsApiItem(providerName: string, item: Provid
     item.max_output_tokens,
     item.max_completion_tokens,
   );
-  const rawReasoningEfforts = capabilityRecord?.reasoning_effort ?? item.reasoning_efforts;
-  const listedReasoningEfforts = normalizedStringList(rawReasoningEfforts, 8, 24);
+  const rawReasoningEfforts =
+    capabilityRecord?.reasoning_effort ?? item.reasoning_efforts;
+  const listedReasoningEfforts = normalizedStringList(
+    rawReasoningEfforts,
+    8,
+    24,
+  );
   const reasoningEfforts = listedReasoningEfforts
     ? sanitizeCodexReasoningEfforts(listedReasoningEfforts)
     : typeof rawReasoningEfforts === "boolean"
-      ? (rawReasoningEfforts
-        ? ((providerName === "neuralwatt" || providerName === "zai") && isGlm52ModelId(item.id)
+      ? rawReasoningEfforts
+        ? (providerName === "neuralwatt" || providerName === "zai") &&
+          isGlm52ModelId(item.id)
           ? ["low", "medium", "high", "xhigh", "max"]
-          : ["low", "medium", "high", "xhigh"])
-        : [])
+          : ["low", "medium", "high", "xhigh"]
+        : []
       : undefined;
   const capabilities = modelCapabilities(item);
   const inputModalities = modelInputModalities(item, capabilities);
@@ -501,20 +698,30 @@ export function catalogHintsFromModelsApiItem(providerName: string, item: Provid
 }
 
 function boundedOwnedBy(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length === 0 || value.length > 256) return undefined;
+  if (typeof value !== "string" || value.length === 0 || value.length > 256)
+    return undefined;
   if (MODEL_DISCOVERY_METADATA_CONTROL_CHARS.test(value)) return undefined;
   return value;
 }
 
-export async function fetchProviderModels(name: string, prov: OcxProviderConfig, ttlMs: number, contextCap?: number): Promise<CatalogModel[]> {
+export async function fetchProviderModels(
+  name: string,
+  prov: OcxProviderConfig,
+  ttlMs: number,
+  contextCap?: number,
+): Promise<CatalogModel[]> {
   if (prov.authMode === "forward") return []; // ChatGPT backend has no /models
   const apiKey = await resolveModelsAuthToken(name, prov);
-  const seedVertexDefault = prov.adapter === "google"
-    && prov.googleMode === "vertex"
-    && (prov.models?.length ?? 0) === 0
-    && Boolean(prov.defaultModel);
-  const configuredIds = seedVertexDefault && prov.defaultModel ? [prov.defaultModel] : (prov.models ?? []);
-  const configured: CatalogModel[] = configuredIds.map(id => ({
+  const seedVertexDefault =
+    prov.adapter === "google" &&
+    prov.googleMode === "vertex" &&
+    (prov.models?.length ?? 0) === 0 &&
+    Boolean(prov.defaultModel);
+  const configuredIds =
+    seedVertexDefault && prov.defaultModel
+      ? [prov.defaultModel]
+      : (prov.models ?? []);
+  const configured: CatalogModel[] = configuredIds.map((id) => ({
     id,
     provider: name,
     ...catalogHintsFromProviderConfig(name, prov, id, contextCap),
@@ -523,19 +730,27 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
   // compatible provider's live /models request fails (issue #308). Keep this separate from the
   // explicit static list: `liveModels: false` + empty `models[]` intentionally publishes zero
   // rows, while a failed live discovery may degrade to the default selector.
-  const failedDiscoveryConfigured = configured.length > 0 || !prov.defaultModel || prov.adapter !== "anthropic"
-    ? configured
-    : [{
-      id: prov.defaultModel,
-      provider: name,
-      ...catalogHintsFromProviderConfig(name, prov, prov.defaultModel, contextCap),
-    }];
+  const failedDiscoveryConfigured =
+    configured.length > 0 || !prov.defaultModel || prov.adapter !== "anthropic"
+      ? configured
+      : [
+          {
+            id: prov.defaultModel,
+            provider: name,
+            ...catalogHintsFromProviderConfig(
+              name,
+              prov,
+              prov.defaultModel,
+              contextCap,
+            ),
+          },
+        ];
   const vertexDefaultSeed = seedVertexDefault ? configured[0] : undefined;
-  const withVertexDefaultSeed = (models: CatalogModel[]): CatalogModel[] => (
-    vertexDefaultSeed && !models.some(model => model.id === vertexDefaultSeed.id)
+  const withVertexDefaultSeed = (models: CatalogModel[]): CatalogModel[] =>
+    vertexDefaultSeed &&
+    !models.some((model) => model.id === vertexDefaultSeed.id)
       ? [...models, vertexDefaultSeed]
-      : models
-  );
+      : models;
   if (prov.adapter === "cursor") {
     if (prov.liveModels === false) {
       // Static catalog reads must not erase live-discovery state or backoff.
@@ -547,14 +762,23 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     // suffix) but filter the static seed to the bases the account actually has — so models not on the
     // plan (e.g. claude-fable-5) drop out instead of failing ERROR_BAD_MODEL_NAME. Fall back to the seed.
     const cachedCursor = getFreshCached(name, ttlMs);
-    if (cachedCursor) return applyConfigHintsToCachedModels(name, prov, cachedCursor);
+    if (cachedCursor)
+      return applyConfigHintsToCachedModels(name, prov, cachedCursor);
     if (isModelsFetchCoolingDown(name)) {
       const cooling = getStaleCached(name);
-      return cooling ? applyConfigHintsToCachedModels(name, prov, cooling) : configured;
+      return cooling
+        ? applyConfigHintsToCachedModels(name, prov, cooling)
+        : configured;
     }
-    const liveResult = await fetchCursorUsableModels({ apiKey, baseUrl: prov.baseUrl });
+    const liveResult = await fetchCursorUsableModels({
+      apiKey,
+      baseUrl: prov.baseUrl,
+    });
     if (liveResult.ok) {
-      const available = filterCursorConfiguredModelsByLiveDiscovery(configured, liveResult.models);
+      const available = filterCursorConfiguredModelsByLiveDiscovery(
+        configured,
+        liveResult.models,
+      );
       const result = available.length > 0 ? available : configured;
       // Count what discovery actually returned, not the configured rows we fall back to.
       markProviderDiscoveryOk(name, liveResult.models.length);
@@ -567,7 +791,9 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
       `[opencodex] Cursor model discovery for "${name}" failed [${liveResult.error}]${liveResult.detail ? `: ${liveResult.detail}` : ""}; using stale/static catalog degradation.`,
     );
     const staleCursor = getStaleCached(name);
-    return staleCursor ? applyConfigHintsToCachedModels(name, prov, staleCursor) : configured;
+    return staleCursor
+      ? applyConfigHintsToCachedModels(name, prov, staleCursor)
+      : configured;
   }
   if (prov.authMode === "oauth" && !apiKey) {
     // No usable token (logged out, or account marked needsReauth). Still surface the
@@ -581,24 +807,37 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     return configured;
   }
   const fresh = getFreshCached(name, ttlMs);
-  if (fresh) return withVertexDefaultSeed(applyConfigHintsToCachedModels(name, prov, fresh, contextCap)); // dedups Codex's frequent /v1/models polling within the TTL
+  if (fresh)
+    return withVertexDefaultSeed(
+      applyConfigHintsToCachedModels(name, prov, fresh, contextCap),
+    ); // dedups Codex's frequent /v1/models polling within the TTL
   if (isModelsFetchCoolingDown(name)) {
     // A recently-failed provider (unreachable API, missing proxy, bad key) must not re-pay the
     // fetch timeout on every catalog poll — the dashboard polls this path per page load.
     const stale = getStaleCached(name);
-    return stale ? withVertexDefaultSeed(applyConfigHintsToCachedModels(name, prov, stale, contextCap)) : failedDiscoveryConfigured;
+    return stale
+      ? withVertexDefaultSeed(
+          applyConfigHintsToCachedModels(name, prov, stale, contextCap),
+        )
+      : failedDiscoveryConfigured;
   }
   const discovery = resolveProviderModelDiscovery(name, prov);
   const { url, headers } = buildModelsRequest(prov, apiKey, name);
   // Exact host or dot-prefixed subdomain — a bare endsWith would match
   // attacker-controlled hosts like evilaiplatform.googleapis.com (CodeQL).
   const hostname = new URL(url).hostname;
-  const urlClass = (hostname === "aiplatform.googleapis.com" || hostname.endsWith(".aiplatform.googleapis.com"))
-    ? "vertex-aiplatform"
-    : "provider-models";
+  const urlClass =
+    hostname === "aiplatform.googleapis.com" ||
+    hostname.endsWith(".aiplatform.googleapis.com")
+      ? "vertex-aiplatform"
+      : "provider-models";
   const failedDiscoveryFallback = (
     failure: ProviderModelDiscoveryFailure,
-  ): { models: CatalogModel[]; fallback: "stale" | "configured"; shouldLog: boolean } => {
+  ): {
+    models: CatalogModel[];
+    fallback: "stale" | "configured";
+    shouldLog: boolean;
+  } => {
     // Decide logging BEFORE recording the new status, so we can compare against the prior one and
     // suppress an identical repeated failure (#395 log flood). The failure stays observable via the
     // discovery-status API regardless.
@@ -608,7 +847,9 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     const stale = getStaleCached(name);
     return {
       models: stale
-        ? withVertexDefaultSeed(applyConfigHintsToCachedModels(name, prov, stale, contextCap))
+        ? withVertexDefaultSeed(
+            applyConfigHintsToCachedModels(name, prov, stale, contextCap),
+          )
         : failedDiscoveryConfigured,
       fallback: stale ? "stale" : "configured",
       shouldLog,
@@ -621,7 +862,10 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     });
     const redirectError = await providerRedirectError(res, url);
     if (redirectError) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "http", httpStatus: res.status });
+      const { models, fallback, shouldLog } = failedDiscoveryFallback({
+        reason: "http",
+        httpStatus: res.status,
+      });
       if (shouldLog) {
         console.warn(
           `[opencodex] Provider model discovery for "${name}" ${redirectError} [urlClass=${urlClass}, fallback=${fallback}].`,
@@ -630,7 +874,10 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
       return models;
     }
     if (!res.ok) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "http", httpStatus: res.status });
+      const { models, fallback, shouldLog } = failedDiscoveryFallback({
+        reason: "http",
+        httpStatus: res.status,
+      });
       if (shouldLog) {
         console.warn(
           `[opencodex] Provider model discovery for "${name}" failed with HTTP ${res.status} [urlClass=${urlClass}, fallback=${fallback}].`,
@@ -640,16 +887,23 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     }
 
     const contentType = (
-      res.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() || "missing"
+      res.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ||
+      "missing"
     ).slice(0, 80);
-    const bounded = await readBoundedDiscoveryJson(res, discovery.maxResponseBytes);
+    const bounded = await readBoundedDiscoveryJson(
+      res,
+      discovery.maxResponseBytes,
+    );
     if (!bounded.ok) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "invalid_response" });
-      const diagnostic = bounded.reason === "response_too_large"
-        ? `exceeded the ${discovery.maxResponseBytes}-byte response limit`
-        : contentType === "application/json" || contentType.endsWith("+json")
-          ? "returned invalid JSON in a 2xx response"
-          : "returned a non-JSON 2xx response";
+      const { models, fallback, shouldLog } = failedDiscoveryFallback({
+        reason: "invalid_response",
+      });
+      const diagnostic =
+        bounded.reason === "response_too_large"
+          ? `exceeded the ${discovery.maxResponseBytes}-byte response limit`
+          : contentType === "application/json" || contentType.endsWith("+json")
+            ? "returned invalid JSON in a 2xx response"
+            : "returned a non-JSON 2xx response";
       if (shouldLog) {
         console.warn(
           `[opencodex] Provider model discovery for "${name}" ${diagnostic} [status=${res.status}, contentType=${contentType}, urlClass=${urlClass}, fallback=${fallback}].`,
@@ -659,7 +913,9 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     }
     const extracted = extractProviderModelItems(bounded.value, discovery);
     if (!extracted.ok) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "invalid_response" });
+      const { models, fallback, shouldLog } = failedDiscoveryFallback({
+        reason: "invalid_response",
+      });
       const diagnostic: Record<ModelDiscoveryResponseFailure, string> = {
         response_too_large: "returned an oversized 2xx response",
         invalid_json: "returned invalid JSON in a 2xx response",
@@ -674,20 +930,26 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
       return models;
     }
     const items = extracted.items;
-    const live = items.map(m => {
-      const ownedBy = boundedOwnedBy(m.owned_by);
-      return applyProviderConfigHints(name, prov, {
-        id: m.id,
-        provider: name,
-        ...(ownedBy ? { owned_by: ownedBy } : {}),
-        ...catalogHintsFromModelsApiItem(name, m),
-      }, contextCap);
-    })
-      .filter(m => shouldExposeProviderModel(name, m.id));
+    const live = items
+      .map((m) => {
+        const ownedBy = boundedOwnedBy(m.owned_by);
+        return applyProviderConfigHints(
+          name,
+          prov,
+          {
+            id: m.id,
+            provider: name,
+            ...(ownedBy ? { owned_by: ownedBy } : {}),
+            ...catalogHintsFromModelsApiItem(name, m),
+          },
+          contextCap,
+        );
+      })
+      .filter((m) => shouldExposeProviderModel(name, m.id));
     // Capture the count BEFORE the alias/configured augmentation below pushes extra rows into
     // `live`; otherwise configured entries would be reported as discovered ones.
     const liveModelCount = live.length;
-    const liveIds = new Set(live.map(m => m.id));
+    const liveIds = new Set(live.map((m) => m.id));
     // Dated-release aliases (Anthropic pattern): older models may appear in the live catalog
     // ONLY under their dated id (claude-haiku-4-5-20251001) while the config names the
     // API-valid alias (claude-haiku-4-5). Such aliases are real, callable models — keep them
@@ -696,11 +958,21 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     const droppedConfiguredIds: string[] = [];
     for (const m of configured) {
       if (liveIds.has(m.id)) continue;
-      const dated = live.find(l => isDatedVariantId(l.id, m.id));
+      const dated = live.find((l) => isDatedVariantId(l.id, m.id));
       if (dated) {
         // Reapply config hints so alias-keyed overrides (modelContextWindows etc.) win.
-        live.push(applyProviderConfigHints(name, prov, { ...dated, id: m.id }, contextCap));
-      } else if (seedVertexDefault || shouldRetainConfiguredProviderModel(name, m.id)) {
+        live.push(
+          applyProviderConfigHints(
+            name,
+            prov,
+            { ...dated, id: m.id },
+            contextCap,
+          ),
+        );
+      } else if (
+        seedVertexDefault ||
+        shouldRetainConfiguredProviderModel(name, m.id)
+      ) {
         live.push(m);
       } else {
         droppedConfiguredIds.push(m.id);
@@ -710,9 +982,11 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
       console.warn(
         `[opencodex] Provider model discovery for "${name}" returned an authoritative empty catalog; ${droppedConfiguredIds.length > 0 ? `dropping configured model ids: ${droppedConfiguredIds.join(", ")}` : "no models will be exposed"}.`,
       );
-    } else if (droppedConfiguredIds.length > 0
-      && name !== OPENAI_API_PROVIDER_ID
-      && !QUIET_AUTHORITATIVE_CATALOG_PROVIDERS.has(name)) {
+    } else if (
+      droppedConfiguredIds.length > 0 &&
+      name !== OPENAI_API_PROVIDER_ID &&
+      !QUIET_AUTHORITATIVE_CATALOG_PROVIDERS.has(name)
+    ) {
       warnDroppedConfiguredIdsOnce(name, droppedConfiguredIds);
     }
     markProviderDiscoveryOk(name, liveModelCount);
@@ -720,7 +994,9 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
     return live;
   } catch (error) {
     if (error instanceof ProviderOutboundPolicyError) {
-      const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "blocked" });
+      const { models, fallback, shouldLog } = failedDiscoveryFallback({
+        reason: "blocked",
+      });
       if (shouldLog) {
         console.warn(
           `[opencodex] Provider model discovery for "${name}" was blocked by destination policy: ${error.message} [urlClass=${urlClass}, fallback=${fallback}].`,
@@ -728,7 +1004,9 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
       }
       return models;
     }
-    const { models, fallback, shouldLog } = failedDiscoveryFallback({ reason: "network" });
+    const { models, fallback, shouldLog } = failedDiscoveryFallback({
+      reason: "network",
+    });
     if (shouldLog) {
       console.warn(
         `[opencodex] Provider model discovery for "${name}" threw ${error instanceof Error ? error.name : "unknown"} [urlClass=${urlClass}, fallback=${fallback}].`,
@@ -738,14 +1016,23 @@ export async function fetchProviderModels(name: string, prov: OcxProviderConfig,
   }
 }
 
-export function shouldExposeProviderModel(providerName: string, modelId: string): boolean {
-  if (providerName === "opencode-free") return modelId === "big-pickle" || modelId.endsWith("-free");
+export function shouldExposeProviderModel(
+  providerName: string,
+  modelId: string,
+): boolean {
+  if (providerName === "opencode-free")
+    return modelId === "big-pickle" || modelId.endsWith("-free");
   return true;
 }
 
-export function shouldRetainConfiguredProviderModel(providerName: string, modelId: string): boolean {
-  if (CALLABLE_CONFIGURED_COMPATIBILITY_MODELS[providerName]?.has(modelId)) return true;
-  if (providerName === "opencode-free") return modelId === "big-pickle" || modelId.endsWith("-free");
+export function shouldRetainConfiguredProviderModel(
+  providerName: string,
+  modelId: string,
+): boolean {
+  if (CALLABLE_CONFIGURED_COMPATIBILITY_MODELS[providerName]?.has(modelId))
+    return true;
+  if (providerName === "opencode-free")
+    return modelId === "big-pickle" || modelId.endsWith("-free");
   return false;
 }
 
@@ -757,9 +1044,10 @@ export function filterCatalogVisibleModels(
   const allowByProvider = new Map<string, Set<string>>();
   for (const [name, prov] of Object.entries(config.providers)) {
     const sel = prov.selectedModels;
-    if (Array.isArray(sel) && sel.length > 0) allowByProvider.set(name, new Set(sel));
+    if (Array.isArray(sel) && sel.length > 0)
+      allowByProvider.set(name, new Set(sel));
   }
-  return models.filter(m => {
+  return models.filter((m) => {
     // disabledModels may be stored raw (canonical) or encoded (legacy UI writes).
     for (const stored of disabled) {
       // Combo management stores the public alias, while canonical `combo/<id>` references
@@ -815,15 +1103,27 @@ async function gatherRoutedModelsUncached(
       return [name, enriched];
     });
   const lists = await Promise.all(
-    activeProviders.map(([name, prov]) => fetchProviderModels(name, prov, ttlMs, providerContextCap(config, name))),
+    activeProviders.map(([name, prov]) =>
+      fetchProviderModels(name, prov, ttlMs, providerContextCap(config, name)),
+    ),
   );
-  const apiAugmented = augmentRoutedModelsWithRegistryOpenAiApiRows(lists.flat(), config);
-  const all = augmentRoutedModelsWithJawcodeMetadata(apiAugmented, activeProviders.map(([name]) => name), config.providers, config)
+  const apiAugmented = augmentRoutedModelsWithRegistryOpenAiApiRows(
+    lists.flat(),
+    config,
+  );
+  const all = augmentRoutedModelsWithJawcodeMetadata(
+    apiAugmented,
+    activeProviders.map(([name]) => name),
+    config.providers,
+    config,
+  )
     // Drop image/video generation models (e.g. Grok image/video) by default. Cursor's static catalog
     // intentionally mirrors Cursor's public model table, including Gemini image preview, so the
     // exposure decision goes through shouldExposeRoutedModel (single choke point).
     .filter(shouldExposeRoutedModel);
-  const memberByKey = new Map(all.map(model => [`${model.provider}/${model.id}`, model]));
+  const memberByKey = new Map(
+    all.map((model) => [`${model.provider}/${model.id}`, model]),
+  );
   // [Decision Log]
   // - 목적과 의도: 콤보 타겟에 native OpenAI(Codex login) 모델이 포함될 때 카탈로그에서
   //   누락되는 버그(issue #268)를 수정. "openai" provider는 forward-auth(Codex login
@@ -875,20 +1175,27 @@ async function gatherRoutedModelsUncached(
     const combo = getCombo(config, id);
     if (!combo) continue;
     const members = combo.targets
-      .map(target => memberByKey.get(targetKey(target)))
+      .map((target) => memberByKey.get(targetKey(target)))
       .filter((member): member is CatalogModel => member !== undefined);
     const derived = deriveComboCatalogModel(id, combo, members);
     if (derived) all.push(derived);
     else warnUncataloguedComboOnce(id, combo, members, localOmissions);
   }
   replaceLastComboCatalogOmissions(localOmissions);
-  all.sort((a, b) => (a.provider === b.provider ? a.id.localeCompare(b.id) : a.provider.localeCompare(b.provider)));
+  all.sort((a, b) =>
+    a.provider === b.provider
+      ? a.id.localeCompare(b.id)
+      : a.provider.localeCompare(b.provider),
+  );
   // Enriched (registry-hydrated) provider clones, keyed by name — the same view used above so
   // custom rows get the same noVisionModels / inputModalities treatment as discovered rows.
   const enrichedByName = new Map(activeProviders);
-  const customModels = (config.customModels ?? []).map(cm => {
+  const customModels = (config.customModels ?? []).map((cm) => {
     const rawProvider = config.providers[cm.provider];
-    const supportsReasoningSummaries = configuredReasoningSummarySupport(rawProvider, cm.modelId);
+    const supportsReasoningSummaries = configuredReasoningSummarySupport(
+      rawProvider,
+      cm.modelId,
+    );
     const base: CatalogModel = {
       id: cm.modelId,
       provider: cm.provider,
@@ -897,7 +1204,9 @@ async function gatherRoutedModelsUncached(
       ...(cm.contextWindow ? { contextWindow: cm.contextWindow } : {}),
       ...(cm.inputModalities ? { inputModalities: cm.inputModalities } : {}),
       ...(cm.reasoningEfforts ? { reasoningEfforts: cm.reasoningEfforts } : {}),
-      ...(typeof supportsReasoningSummaries === "boolean" ? { supportsReasoningSummaries } : {}),
+      ...(typeof supportsReasoningSummaries === "boolean"
+        ? { supportsReasoningSummaries }
+        : {}),
     };
     // Vision-sidecar coverage ONLY: if the custom model is in the enriched provider's
     // noVisionModels, advertise image input so the Codex app lets images reach the sidecar
@@ -905,7 +1214,10 @@ async function gatherRoutedModelsUncached(
     // user override, so their explicit contextWindow / inputModalities / reasoning fields must be
     // preserved verbatim (the hint pass would cap context and overwrite modalities from registry).
     const enrichedProvider = enrichedByName.get(cm.provider) ?? rawProvider;
-    if (enrichedProvider && modelInList(enrichedProvider.noVisionModels, base.id)) {
+    if (
+      enrichedProvider &&
+      modelInList(enrichedProvider.noVisionModels, base.id)
+    ) {
       const current = base.inputModalities ?? ["text"];
       if (!current.includes("image")) {
         return { ...base, inputModalities: [...current, "image"] };
@@ -914,9 +1226,16 @@ async function gatherRoutedModelsUncached(
     return base;
   });
   // Custom rows override discovered rows that encode to the same Codex-facing slug.
-  const customKeys = new Set(customModels.map(c => routedSlug(c.provider, c.id)));
-  const deduped = all.filter(m => !customKeys.has(routedSlug(m.provider, m.id)));
-  return { models: [...deduped, ...customModels], comboOmissions: localOmissions };
+  const customKeys = new Set(
+    customModels.map((c) => routedSlug(c.provider, c.id)),
+  );
+  const deduped = all.filter(
+    (m) => !customKeys.has(routedSlug(m.provider, m.id)),
+  );
+  return {
+    models: [...deduped, ...customModels],
+    comboOmissions: localOmissions,
+  };
 }
 
 export function augmentRoutedModelsWithRegistryOpenAiApiRows(
@@ -924,33 +1243,51 @@ export function augmentRoutedModelsWithRegistryOpenAiApiRows(
   config: OcxConfig,
 ): CatalogModel[] {
   const configured = config.providers[OPENAI_API_PROVIDER_ID];
-  if (!configured || configured.disabled === true || !providerMatchesRegistryTransport(OPENAI_API_PROVIDER_ID, configured)) return models;
+  if (
+    !configured ||
+    configured.disabled === true ||
+    !providerMatchesRegistryTransport(OPENAI_API_PROVIDER_ID, configured)
+  )
+    return models;
   const entry = getProviderRegistryEntry(OPENAI_API_PROVIDER_ID);
   if (!entry?.models) return models;
 
   const existingById = new Map(
-    models.filter(model => model.provider === OPENAI_API_PROVIDER_ID).map(model => [model.id, model]),
+    models
+      .filter((model) => model.provider === OPENAI_API_PROVIDER_ID)
+      .map((model) => [model.id, model]),
   );
   const trustedRows = entry.models.map((id): CatalogModel => {
     const officialContext = entry.modelContextWindows?.[id];
     const officialMaxInput = entry.modelMaxInputTokens?.[id];
-    const userContext = configured.modelContextWindows?.[id] ?? configured.contextWindow;
+    const userContext =
+      configured.modelContextWindows?.[id] ?? configured.contextWindow;
     const userMaxInput = configured.modelMaxInputTokens?.[id];
     const providerCap = providerContextCap(config, OPENAI_API_PROVIDER_ID);
-    const contextWindow = typeof officialContext === "number"
-      ? Math.min(officialContext, userContext ?? officialContext, providerCap ?? officialContext)
-      : undefined;
-    const maxInputTokens = typeof officialMaxInput === "number"
-      ? Math.min(officialMaxInput, userMaxInput ?? officialMaxInput)
-      : undefined;
+    const contextWindow =
+      typeof officialContext === "number"
+        ? Math.min(
+            officialContext,
+            userContext ?? officialContext,
+            providerCap ?? officialContext,
+          )
+        : undefined;
+    const maxInputTokens =
+      typeof officialMaxInput === "number"
+        ? Math.min(officialMaxInput, userMaxInput ?? officialMaxInput)
+        : undefined;
     return {
       provider: OPENAI_API_PROVIDER_ID,
       id,
       owned_by: OPENAI_API_PROVIDER_ID,
       ...(contextWindow ? { contextWindow } : {}),
       ...(maxInputTokens ? { maxInputTokens } : {}),
-      ...(entry.modelInputModalities?.[id] ? { inputModalities: [...entry.modelInputModalities[id]!] } : {}),
-      ...(entry.modelReasoningEfforts?.[id] ? { reasoningEfforts: [...entry.modelReasoningEfforts[id]!] } : {}),
+      ...(entry.modelInputModalities?.[id]
+        ? { inputModalities: [...entry.modelInputModalities[id]!] }
+        : {}),
+      ...(entry.modelReasoningEfforts?.[id]
+        ? { reasoningEfforts: [...entry.modelReasoningEfforts[id]!] }
+        : {}),
     };
   });
 
@@ -963,11 +1300,13 @@ export function augmentRoutedModelsWithRegistryOpenAiApiRows(
     const warningKey = `${trusted.provider}/${trusted.id}\n${liveSignature}\n${trustedSignature}`;
     if (openAiApiCollisionWarnings.has(warningKey)) continue;
     openAiApiCollisionWarnings.add(warningKey);
-    console.warn(`[opencodex] replacing conflicting live OpenAI API metadata for ${trusted.provider}/${trusted.id} with trusted registry metadata`);
+    console.warn(
+      `[opencodex] replacing conflicting live OpenAI API metadata for ${trusted.provider}/${trusted.id} with trusted registry metadata`,
+    );
   }
 
   return [
-    ...models.filter(model => model.provider !== OPENAI_API_PROVIDER_ID),
+    ...models.filter((model) => model.provider !== OPENAI_API_PROVIDER_ID),
     ...trustedRows,
   ];
 }
@@ -979,7 +1318,7 @@ export function augmentRoutedModelsWithJawcodeMetadata(
   caps?: Pick<OcxConfig, "providerContextCaps">,
 ): CatalogModel[] {
   const out = [...models];
-  const seen = new Set(out.map(m => `${m.provider}/${m.id}`));
+  const seen = new Set(out.map((m) => `${m.provider}/${m.id}`));
   for (const provider of providerNames) {
     if (!JAWCODE_CATALOG_AUGMENT_PROVIDERS.has(provider)) continue;
     if (providers?.[provider]?.liveModels === false) continue;
@@ -994,13 +1333,26 @@ export function augmentRoutedModelsWithJawcodeMetadata(
         provider,
         id: meta.id,
         owned_by: provider,
-        ...(typeof meta.contextWindow === "number" && meta.contextWindow > 0 ? { contextWindow: meta.contextWindow } : {}),
-        ...(typeof meta.maxTokens === "number" && meta.maxTokens > 0 ? { maxOutputTokens: meta.maxTokens } : {}),
-        ...(Array.isArray(meta.input) && meta.input.length > 0 ? { inputModalities: [...meta.input] } : {}),
+        ...(typeof meta.contextWindow === "number" && meta.contextWindow > 0
+          ? { contextWindow: meta.contextWindow }
+          : {}),
+        ...(typeof meta.maxTokens === "number" && meta.maxTokens > 0
+          ? { maxOutputTokens: meta.maxTokens }
+          : {}),
+        ...(Array.isArray(meta.input) && meta.input.length > 0
+          ? { inputModalities: [...meta.input] }
+          : {}),
       };
       out.push({
         ...model,
-        ...(providers?.[provider] ? applyProviderConfigHints(provider, providers[provider], model, contextCap) : {}),
+        ...(providers?.[provider]
+          ? applyProviderConfigHints(
+              provider,
+              providers[provider],
+              model,
+              contextCap,
+            )
+          : {}),
       });
     }
   }

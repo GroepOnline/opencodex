@@ -1,85 +1,13 @@
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-} from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
-import {
-  atomicWriteFile,
-  expandUserPath,
-  getConfigDir,
-  websocketsEnabled,
-} from "../../config";
-import {
-  CODEX_CONFIG_PATH,
-  CODEX_MODELS_CACHE_PATH,
-  DEFAULT_CATALOG_PATH,
-  readRootTomlString,
-  resolveCodexConfigPath,
-} from "../paths";
-import {
-  clearModelCache,
-  DEFAULT_MODEL_CACHE_TTL_MS,
-  getFreshCached,
-  getStaleCached,
-  isModelsFetchCoolingDown,
-  markModelsFetchFailure,
-  setCached,
-} from "../model-cache";
-import { buildModelsRequest, resolveModelsAuthToken } from "../../oauth";
-import type { OcxConfig, OcxProviderConfig } from "../../types";
-import { modelInList } from "../../types";
-import {
-  CODEX_REASONING_LEVELS,
-  codexEffortRank,
-  configuredReasoningEfforts,
-  modelRecordValue,
-  sanitizeCodexReasoningEfforts,
-} from "../../reasoning-effort";
-import {
-  getJawcodeModelMetadata,
-  getJawcodeModelMetadataCaseInsensitive,
-  listJawcodeModelMetadata,
-  resolveJawcodeProvider,
-} from "../../generated/jawcode-model-metadata";
-import {
-  enrichProviderFromRegistry,
-  shouldCaseFoldMetadataModelId,
-} from "../../providers/derive";
-import { getProviderRegistryEntry } from "../../providers/registry";
-import {
-  applyProviderContextCap,
-  providerContextCap,
-} from "../../providers/context-cap";
-import {
-  routedSlug,
-  slugEquals,
-  slugsEquivalent,
-} from "../../providers/slug-codec";
+import { existsSync, readFileSync } from "node:fs";
+import { atomicWriteFile, websocketsEnabled } from "../../config";
+import { clearModelCache } from "../model-cache";
+import type { OcxConfig } from "../../types";
+import { CODEX_REASONING_LEVELS } from "../../reasoning-effort";
+import { routedSlug, slugsEquivalent } from "../../providers/slug-codec";
 import { CODEX_GPT5_IDENTITY_LINE } from "../../adapters/identity";
-import { filterCursorConfiguredModelsByLiveDiscovery } from "../../adapters/cursor/discovery";
-import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
-import {
-  isCanonicalOpenAiForwardProvider,
-  OPENAI_API_PROVIDER_ID,
-  OPENAI_CODEX_PROVIDER_ID,
-} from "../../providers/openai-tiers";
-import {
-  COMBO_NAMESPACE,
-  comboModelId,
-  getCombo,
-  listComboIds,
-  targetKey,
-} from "../../combos";
-import type { NormalizedComboConfig } from "../../combos/types";
-import { providerDestinationResolvedError } from "../../lib/destination-policy";
-import { redactSecretString } from "../../lib/redact";
-import upstreamModelsSnapshot from "../data/upstream-models.json";
+import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
+import { COMBO_NAMESPACE } from "../../combos";
 
 import {
   activeCodexModelsCachePath,
@@ -560,7 +488,9 @@ export function mergeCatalogEntriesForSync(
               ? rank.get(slug)!
               : featured.length > 0
                 ? Math.max(
-                    typeof upstream.priority === "number" ? upstream.priority : 9,
+                    typeof upstream.priority === "number"
+                      ? upstream.priority
+                      : 9,
                     featured.length + 100,
                   )
                 : typeof upstream.priority === "number"
@@ -752,14 +682,17 @@ export async function syncCatalogModels(
   // Use that SAME upgraded native template for new routed rows on the first run,
   // otherwise they inherit fallback fields only on the first run and force a
   // second catalog rewrite after the native template itself was upgraded.
-  const template = rawTemplate && shouldUpgradeToUpstreamEntry(rawTemplate)
-    ? (() => {
-        const upstream = upstreamNativeEntry(rawTemplate.slug as string);
-        // The persisted second-run template has already passed the full native
-        // normalization step; clone that same normalized form on the first run.
-        return upstream ? finishUpstreamNativeEntry(upstream, 9) : rawTemplate;
-      })()
-    : rawTemplate;
+  const template =
+    rawTemplate && shouldUpgradeToUpstreamEntry(rawTemplate)
+      ? (() => {
+          const upstream = upstreamNativeEntry(rawTemplate.slug as string);
+          // The persisted second-run template has already passed the full native
+          // normalization step; clone that same normalized form on the first run.
+          return upstream
+            ? finishUpstreamNativeEntry(upstream, 9)
+            : rawTemplate;
+        })()
+      : rawTemplate;
 
   const comboOmissions: ComboCatalogOmission[] = [];
   const goModels = await gatherRoutedModels(config, { comboOmissions });

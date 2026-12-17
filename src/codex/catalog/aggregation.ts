@@ -1,35 +1,13 @@
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
-import { atomicWriteFile, expandUserPath, getConfigDir, websocketsEnabled } from "../../config";
-import { CODEX_CONFIG_PATH, CODEX_MODELS_CACHE_PATH, DEFAULT_CATALOG_PATH, readRootTomlString, resolveCodexConfigPath } from "../paths";
-import { clearModelCache, DEFAULT_MODEL_CACHE_TTL_MS, getFreshCached, getStaleCached, isModelsFetchCoolingDown, markModelsFetchFailure, setCached } from "../model-cache";
-import { buildModelsRequest, resolveModelsAuthToken } from "../../oauth";
-import type { OcxConfig, OcxProviderConfig } from "../../types";
-import { modelInList } from "../../types";
-import { CODEX_REASONING_LEVELS, codexEffortRank, configuredReasoningEfforts, modelRecordValue, sanitizeCodexReasoningEfforts } from "../../reasoning-effort";
-import { getJawcodeModelMetadata, getJawcodeModelMetadataCaseInsensitive, listJawcodeModelMetadata, resolveJawcodeProvider } from "../../generated/jawcode-model-metadata";
-import { enrichProviderFromRegistry, shouldCaseFoldMetadataModelId } from "../../providers/derive";
-import { getProviderRegistryEntry } from "../../providers/registry";
-import { applyProviderContextCap, providerContextCap } from "../../providers/context-cap";
-import { routedSlug, slugEquals, slugsEquivalent } from "../../providers/slug-codec";
-import { CODEX_GPT5_IDENTITY_LINE } from "../../adapters/identity";
-import { filterCursorConfiguredModelsByLiveDiscovery } from "../../adapters/cursor/discovery";
-import { fetchCursorUsableModels } from "../../adapters/cursor/live-models";
-import { isCanonicalOpenAiForwardProvider, OPENAI_API_PROVIDER_ID, OPENAI_CODEX_PROVIDER_ID } from "../../providers/openai-tiers";
+import type { OcxConfig } from "../../types";
+import { codexEffortRank } from "../../reasoning-effort";
 import {
   COMBO_NAMESPACE,
   comboModelId,
-  getCombo,
   listComboIds,
   targetKey,
 } from "../../combos";
 import type { NormalizedComboConfig } from "../../combos/types";
-import { providerDestinationResolvedError } from "../../lib/destination-policy";
 import { redactSecretString } from "../../lib/redact";
-import upstreamModelsSnapshot from "../data/upstream-models.json";
-
 
 import { catalogModelSlug } from "./parsing";
 import type { CatalogModel } from "./parsing";
@@ -44,8 +22,7 @@ export const comboCatalogWarningSignatures = new Map<string, string>();
  * modality intersection so diagnostics do not send operators to the wrong fix.
  */
 export type ComboCatalogOmissionReason =
-  | "incomplete_metadata"
-  | "incompatible_modalities";
+  "incomplete_metadata" | "incompatible_modalities";
 
 /** Combos omitted from the catalog during the most recent `gatherRoutedModels` call (#484). */
 export interface ComboCatalogOmission {
@@ -65,14 +42,18 @@ export function getLastComboCatalogOmissions(): readonly ComboCatalogOmission[] 
   return lastComboCatalogOmissions;
 }
 
-export function replaceLastComboCatalogOmissions(items: readonly ComboCatalogOmission[]): void {
+export function replaceLastComboCatalogOmissions(
+  items: readonly ComboCatalogOmission[],
+): void {
   lastComboCatalogOmissions = [...items];
 }
 
 export function intersectStrings(values: readonly string[][]): string[] {
   if (values.length === 0) return [];
-  const rest = values.slice(1).map(value => new Set(value));
-  return [...new Set(values[0])].filter(value => rest.every(set => set.has(value)));
+  const rest = values.slice(1).map((value) => new Set(value));
+  return [...new Set(values[0])].filter((value) =>
+    rest.every((set) => set.has(value)),
+  );
 }
 
 export function effectiveComboDefault(
@@ -83,11 +64,11 @@ export function effectiveComboDefault(
   if (configured && common.includes(configured)) return configured;
   const requestedRank = codexEffortRank(configured);
   const ranked = common
-    .map(effort => ({ effort, rank: codexEffortRank(effort) }))
-    .filter(item => item.rank >= 0)
+    .map((effort) => ({ effort, rank: codexEffortRank(effort) }))
+    .filter((item) => item.rank >= 0)
     .sort((a, b) => a.rank - b.rank);
   if (ranked.length === 0) return undefined;
-  const atOrBelow = ranked.filter(item => item.rank <= requestedRank);
+  const atOrBelow = ranked.filter((item) => item.rank <= requestedRank);
   return atOrBelow.at(-1)?.effort ?? ranked[0]!.effort;
 }
 
@@ -104,18 +85,21 @@ export function comboCatalogOmissionReason(
     return "incomplete_metadata";
   }
   if (members.length !== combo.targets.length) return "incomplete_metadata";
-  if (!members.every((member, index) => (
-    `${member.provider}/${member.id}` === targetKey(combo.targets[index]!)
-  ))) {
+  if (
+    !members.every(
+      (member, index) =>
+        `${member.provider}/${member.id}` === targetKey(combo.targets[index]!),
+    )
+  ) {
     return "incomplete_metadata";
   }
-  const contexts = members.map(member => member.contextWindow);
-  if (contexts.some(value => typeof value !== "number" || value <= 0)) {
+  const contexts = members.map((member) => member.contextWindow);
+  if (contexts.some((value) => typeof value !== "number" || value <= 0)) {
     return "incomplete_metadata";
   }
 
   const inputModalities = intersectStrings(
-    members.map(member => member.inputModalities ?? ["text"]),
+    members.map((member) => member.inputModalities ?? ["text"]),
   );
   if (inputModalities.length === 0) return "incompatible_modalities";
   return null;
@@ -129,17 +113,19 @@ export function deriveComboCatalogModel(
   if (comboCatalogOmissionReason(combo, members) !== null) return null;
 
   const inputModalities = intersectStrings(
-    members.map(member => member.inputModalities ?? ["text"]),
+    members.map((member) => member.inputModalities ?? ["text"]),
   );
   const reasoningEfforts = intersectStrings(
-    members.map(member => member.reasoningEfforts ?? []),
+    members.map((member) => member.reasoningEfforts ?? []),
   );
-  const contextWindow = Math.min(...members.map(member => member.contextWindow!));
+  const contextWindow = Math.min(
+    ...members.map((member) => member.contextWindow!),
+  );
   const maxInputTokens = Math.min(
-    ...members.map(member => member.maxInputTokens ?? member.contextWindow!),
+    ...members.map((member) => member.maxInputTokens ?? member.contextWindow!),
   );
   const memberOutputLimits = members
-    .map(member => member.maxOutputTokens)
+    .map((member) => member.maxOutputTokens)
     .filter((value): value is number => typeof value === "number" && value > 0);
   const defaultReasoningEffort = effectiveComboDefault(
     combo.defaultEffort,
@@ -159,10 +145,12 @@ export function deriveComboCatalogModel(
     reasoningEfforts,
     ...(combo.alias ? { alias: combo.alias } : {}),
     ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
-    ...(members.every(member => member.parallelToolCalls === true)
+    ...(members.every((member) => member.parallelToolCalls === true)
       ? { parallelToolCalls: true }
       : {}),
-    ...(members.some(member => member.supportsReasoningSummaries === false) ? { supportsReasoningSummaries: false } : {}),
+    ...(members.some((member) => member.supportsReasoningSummaries === false)
+      ? { supportsReasoningSummaries: false }
+      : {}),
   };
 }
 
@@ -176,26 +164,34 @@ export function comboCatalogWarningSignature(
   combo: NormalizedComboConfig,
   members: readonly CatalogModel[],
 ): string {
-  const discovered = new Map<string, CatalogModel>(members.map(member => [
-    `${member.provider}/${member.id}`,
-    member,
-  ] as const));
-  return JSON.stringify(combo.targets.map(target => {
-    const key = targetKey(target);
-    const member = discovered.get(key);
-    return {
-      key,
-      contextWindow: member?.contextWindow ?? null,
-      maxInputTokens: member?.maxInputTokens ?? null,
-      inputModalities: [...new Set(member?.inputModalities ?? [])].sort(),
-      reasoningEfforts: [...new Set(member?.reasoningEfforts ?? [])].sort(),
-      parallelToolCalls: member?.parallelToolCalls === true,
-      supportsReasoningSummaries: member?.supportsReasoningSummaries !== false,
-    };
-  }).sort((a, b) => a.key.localeCompare(b.key)));
+  const discovered = new Map<string, CatalogModel>(
+    members.map(
+      (member) => [`${member.provider}/${member.id}`, member] as const,
+    ),
+  );
+  return JSON.stringify(
+    combo.targets
+      .map((target) => {
+        const key = targetKey(target);
+        const member = discovered.get(key);
+        return {
+          key,
+          contextWindow: member?.contextWindow ?? null,
+          maxInputTokens: member?.maxInputTokens ?? null,
+          inputModalities: [...new Set(member?.inputModalities ?? [])].sort(),
+          reasoningEfforts: [...new Set(member?.reasoningEfforts ?? [])].sort(),
+          parallelToolCalls: member?.parallelToolCalls === true,
+          supportsReasoningSummaries:
+            member?.supportsReasoningSummaries !== false,
+        };
+      })
+      .sort((a, b) => a.key.localeCompare(b.key)),
+  );
 }
 
-export function comboCatalogOmissionDetail(reason: ComboCatalogOmissionReason): string {
+export function comboCatalogOmissionDetail(
+  reason: ComboCatalogOmissionReason,
+): string {
   return reason === "incompatible_modalities"
     ? "members have no common input modalities"
     : "member capabilities are incomplete";
@@ -208,7 +204,7 @@ export function summarizeComboCatalogOmissions(
   const n = omissions.length;
   const prefix = `${n} combo${n === 1 ? "" : "s"} omitted from the catalog`;
   if (n === 0) return prefix + ".";
-  const reasons = new Set(omissions.map(item => item.reason));
+  const reasons = new Set(omissions.map((item) => item.reason));
   if (reasons.size === 1) {
     return `${prefix} because ${comboCatalogOmissionDetail([...reasons][0]!)}.`;
   }
@@ -221,9 +217,10 @@ export function buildComboCatalogOmission(
   members: readonly CatalogModel[],
 ): ComboCatalogOmission {
   const targets = combo.targets
-    .map(target => safeCatalogWarningLabel(targetKey(target)))
+    .map((target) => safeCatalogWarningLabel(targetKey(target)))
     .sort((a, b) => a.localeCompare(b));
-  const reason = comboCatalogOmissionReason(combo, members) ?? "incomplete_metadata";
+  const reason =
+    comboCatalogOmissionReason(combo, members) ?? "incomplete_metadata";
   return {
     id,
     targets,
@@ -257,14 +254,19 @@ export function exactComboCatalogSlugs(
   config: Pick<OcxConfig, "combos" | "disabledModels">,
 ): Set<string> {
   const disabled = new Set(config.disabledModels ?? []);
-  return new Set(listComboIds(config).flatMap(id => {
-    const alias = typeof config.combos?.[id]?.alias === "string"
-      ? config.combos[id]!.alias!.trim()
-      : "";
-    const canonical = comboModelId(id);
-    const publicSlug = alias || canonical;
-    return disabled.has(publicSlug) || disabled.has(canonical) ? [] : [publicSlug];
-  }));
+  return new Set(
+    listComboIds(config).flatMap((id) => {
+      const alias =
+        typeof config.combos?.[id]?.alias === "string"
+          ? config.combos[id]!.alias!.trim()
+          : "";
+      const canonical = comboModelId(id);
+      const publicSlug = alias || canonical;
+      return disabled.has(publicSlug) || disabled.has(canonical)
+        ? []
+        : [publicSlug];
+    }),
+  );
 }
 
 export function normalizedOpenAiApiSignature(model: CatalogModel): string {
@@ -296,7 +298,9 @@ export function warnComboMasqueradeCollisionOnce(slug: string): void {
   );
 }
 
-export function resolveSlugAliasCollisions(goModels: CatalogModel[]): Set<CatalogModel> {
+export function resolveSlugAliasCollisions(
+  goModels: CatalogModel[],
+): Set<CatalogModel> {
   const skipped = new Set<CatalogModel>();
   const winnerByAlias = new Map<string, CatalogModel>();
   for (const m of goModels) {
@@ -319,19 +323,23 @@ export function resolveSlugAliasCollisions(goModels: CatalogModel[]): Set<Catalo
     if (!slugAliasCollisionWarnings.has(key)) {
       slugAliasCollisionWarnings.add(key);
       console.warn(
-        `[opencodex] slug alias collision on "${key}": multiple native ids encode to the same Codex-facing slug; `
-        + "the plain-hyphen native id is cataloged, the slash id remains callable via its raw selector.",
+        `[opencodex] slug alias collision on "${key}": multiple native ids encode to the same Codex-facing slug; ` +
+          "the plain-hyphen native id is cataloged, the slash id remains callable via its raw selector.",
       );
     }
   }
   return skipped;
 }
 
-export function uniqueCatalogModelsForPublicList(goModels: CatalogModel[]): CatalogModel[] {
+export function uniqueCatalogModelsForPublicList(
+  goModels: CatalogModel[],
+): CatalogModel[] {
   const collisionSkipped = resolveSlugAliasCollisions(goModels);
-  const comboPublicSlugs = new Set(goModels
-    .filter(model => model.provider === COMBO_NAMESPACE)
-    .map(catalogModelSlug));
+  const comboPublicSlugs = new Set(
+    goModels
+      .filter((model) => model.provider === COMBO_NAMESPACE)
+      .map(catalogModelSlug),
+  );
   const seen = new Set<string>();
   const out: CatalogModel[] = [];
   for (const model of goModels) {
@@ -348,11 +356,16 @@ export function uniqueCatalogModelsForPublicList(goModels: CatalogModel[]): Cata
   return out;
 }
 
-export function uniqueCatalogModelsForRawPublicList(goModels: CatalogModel[]): CatalogModel[] {
-  const publicId = (model: CatalogModel): string => model.alias ?? `${model.provider}/${model.id}`;
-  const comboPublicIds = new Set(goModels
-    .filter(model => model.provider === COMBO_NAMESPACE)
-    .map(publicId));
+export function uniqueCatalogModelsForRawPublicList(
+  goModels: CatalogModel[],
+): CatalogModel[] {
+  const publicId = (model: CatalogModel): string =>
+    model.alias ?? `${model.provider}/${model.id}`;
+  const comboPublicIds = new Set(
+    goModels
+      .filter((model) => model.provider === COMBO_NAMESPACE)
+      .map(publicId),
+  );
   const seen = new Set<string>();
   const out: CatalogModel[] = [];
   for (const model of goModels) {
