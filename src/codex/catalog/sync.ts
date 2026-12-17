@@ -605,7 +605,7 @@ export function mergeCatalogEntriesForSync(
     // reasoning-capable entry. max only: 5.6 exact ladders (luna: no ultra) stay intact.
     if (!exactCombo && !authoritativeNative) {
       const levels = Array.isArray(e.supported_reasoning_levels)
-        ? (e.supported_reasoning_levels as Array<{ effort?: string }>)
+        ? (e.supported_reasoning_levels as { effort?: string }[])
         : [];
       if (
         levels.length > 0 &&

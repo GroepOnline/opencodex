@@ -263,8 +263,8 @@ export function codexSupportedReasoningEfforts(
 export function clampedDefaultEffort(
   original: string,
   surviving: readonly string[],
-): string {
-  if (surviving.length === 0) return "medium";
+): string | undefined {
+  if (surviving.length === 0) return undefined;
   const ranked = [...surviving]
     .map((effort) => ({ effort, rank: codexEffortRank(effort) }))
     .sort((a, b) => a.rank - b.rank);
@@ -309,10 +309,12 @@ export function clampEntryToCodexSupportedEfforts(
         ? [(level as { effort: string }).effort]
         : [],
     );
-    entry.default_reasoning_level = clampedDefaultEffort(
-      currentDefault,
-      surviving,
-    );
+    const nextDefault = clampedDefaultEffort(currentDefault, surviving);
+    if (nextDefault !== undefined) {
+      entry.default_reasoning_level = nextDefault;
+    } else {
+      delete entry.default_reasoning_level;
+    }
   }
 }
 
@@ -389,16 +391,18 @@ export function clampCatalogModelsToCodexSupport(
       process.stderr.write(`${formatRuntimeLogLine(resolved.runtime)}\n`);
       if (resolved.persistError) {
         process.stderr.write(
-          "[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.\n",
+          `[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.\n`,
         );
       }
       if (
         resolved.replacedConfigured &&
         resolved.replacedConfigured.from.command !== resolved.runtime.command
       ) {
-        console.warn(`[opencodex] Preferred Codex runtime is unavailable.`);
-        console.warn(
-          `[opencodex] Falling back from ${displayCodexRuntimePath(resolved.replacedConfigured.from.command)} to ${displayCodexRuntimePath(runtimePath)}.`,
+        process.stderr.write(
+          `[opencodex] Preferred Codex runtime is unavailable.\n`,
+        );
+        process.stderr.write(
+          `[opencodex] Falling back from ${displayCodexRuntimePath(resolved.replacedConfigured.from.command)} to ${displayCodexRuntimePath(runtimePath)}.\n`,
         );
       }
     } catch (error) {
@@ -420,7 +424,9 @@ export function clampCatalogModelsToCodexSupport(
       removedEfforts: [...removed].sort(),
       affectedModels: affected,
     };
-    for (const line of formatClampLogLines(diagnostic)) console.warn(line);
+    for (const line of formatClampLogLines(diagnostic)) {
+      process.stderr.write(`${line}\n`);
+    }
     if (!deps.commandCandidates)
       persistEffortClamp(diagnostic, { configDir: deps.configDir });
     deps.onEffortClamp?.(diagnostic);

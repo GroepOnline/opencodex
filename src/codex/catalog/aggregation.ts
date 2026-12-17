@@ -314,17 +314,23 @@ export function resolveSlugAliasCollisions(
     }
     const winnerIsPlainAlias = !winner.id.includes("/");
     const currentIsPlainAlias = !m.id.includes("/");
+    let kept: CatalogModel;
+    let dropped: CatalogModel;
     if (currentIsPlainAlias && !winnerIsPlainAlias) {
+      kept = m;
+      dropped = winner;
       skipped.add(winner);
       winnerByAlias.set(key, m);
     } else {
+      kept = winner;
+      dropped = m;
       skipped.add(m);
     }
     if (!slugAliasCollisionWarnings.has(key)) {
       slugAliasCollisionWarnings.add(key);
       console.warn(
         `[opencodex] slug alias collision on "${key}": multiple native ids encode to the same Codex-facing slug; ` +
-          "the plain-hyphen native id is cataloged, the slash id remains callable via its raw selector.",
+          `keeping "${kept.id}" in the catalog and skipping "${dropped.id}" (still callable via its raw selector).`,
       );
     }
   }

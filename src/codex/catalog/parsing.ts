@@ -86,6 +86,10 @@ export function isDefaultCatalogPath(path: string): boolean {
   return samePath(path, activeDefaultCatalogPath());
 }
 
+export function isGlobalDefaultCatalogPath(path: string): boolean {
+  return samePath(path, DEFAULT_CATALOG_PATH);
+}
+
 export interface CatalogModel {
   id: string;
   provider: string;
@@ -483,7 +487,7 @@ export function filterSupportedNativeSlugs(models: RawEntry[]): string[] {
 export function readCatalogBackup(catalogPath: string): RawCatalog | null {
   return (
     readCatalog(catalogBackupPathFor(catalogPath)) ??
-    (isDefaultCatalogPath(catalogPath)
+    (isGlobalDefaultCatalogPath(catalogPath)
       ? readCatalog(legacyCatalogBackupPath())
       : null)
   );
@@ -522,7 +526,7 @@ export function ensureCatalogBackup(
     catalogPath,
     catalog,
   );
-  if (isDefaultCatalogPath(catalogPath))
+  if (isGlobalDefaultCatalogPath(catalogPath))
     writePristineCatalogBackup(legacyCatalogBackupPath(), catalogPath, catalog);
 }
 

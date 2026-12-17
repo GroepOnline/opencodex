@@ -473,7 +473,7 @@ export async function handleProviderRoutes(
       });
       if (fallbackError) return jsonResponse({ error: fallbackError }, 400);
       const targets = Array.isArray(raw)
-        ? (raw as Array<{ provider: string; model: string }>).map((t) => ({
+        ? (raw as { provider: string; model: string }[]).map((t) => ({
             provider: t.provider.trim(),
             model: t.model.trim(),
           }))

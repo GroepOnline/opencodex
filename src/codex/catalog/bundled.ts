@@ -8,6 +8,7 @@ import {
   catalogBackupPathFor,
   findNativeTemplate,
   isDefaultCatalogPath,
+  isGlobalDefaultCatalogPath,
   legacyCatalogBackupPath,
   parseCatalogJson,
   readCatalog,
@@ -129,11 +130,11 @@ export function codexShimCommandCandidates(): string[] {
       wrapperPath?: unknown;
       originalPath?: unknown;
       backupPath?: unknown;
-      wrappers?: Array<{
+      wrappers?: {
         wrapperPath?: unknown;
         originalPath?: unknown;
         backupPath?: unknown;
-      }>;
+      }[];
     };
     const files =
       Array.isArray(state.wrappers) && state.wrappers.length > 0
@@ -328,7 +329,7 @@ export function loadCatalogForSync(path: string): RawCatalog | null {
   if (catalog && findNativeTemplate(catalog)) return catalog;
   return (
     readCatalog(catalogBackupPathFor(path)) ??
-    (isDefaultCatalogPath(path)
+    (isGlobalDefaultCatalogPath(path)
       ? readCatalog(legacyCatalogBackupPath())
       : null) ??
     readCatalog(activeCodexModelsCachePath()) ??
