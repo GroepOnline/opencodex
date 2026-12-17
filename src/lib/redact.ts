@@ -42,6 +42,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function isPrototypePollutionKey(key: string): boolean {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
 function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_PATTERN.test(key);
 }
@@ -62,6 +66,7 @@ export function redactSecrets(value: unknown): unknown {
 
   const result: Record<string, unknown> = {};
   for (const [key, entryValue] of Object.entries(value)) {
+    if (isPrototypePollutionKey(key)) continue;
     result[key] = isSensitiveKey(key)
       ? REDACTED_SECRET
       : redactSecrets(entryValue);
@@ -78,7 +83,7 @@ export function redactHeaders(
 
   for (const [rawKey, rawValue] of entries) {
     const key = rawKey.toLowerCase();
-    if (rawValue === undefined) continue;
+    if (rawValue === undefined || isPrototypePollutionKey(key)) continue;
     const value = Array.isArray(rawValue)
       ? rawValue.join(", ")
       : String(rawValue);

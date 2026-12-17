@@ -11,7 +11,7 @@
 import { LEGACY_BOOLEAN_PROP_ALLOWLIST } from "./boolean-prop-legacy-allowlist.mjs";
 
 export const BOOLEAN_PROP_PREFIX_RE =
-  /^[_$]*(?:is|has|should|can|did|will|show|hide|allow|enable|disable|auto|IS|HAS)(?:[A-Z0-9_]|$)/;
+  /^[_$]*(?:(?:is|has|should|can|did|will|show|hide|allow|enable|disable|auto)(?:[A-Z0-9_]|$)|(?:IS|HAS)(?:_|$))/;
 
 const STANDARD_DOM_BOOLEAN_PROPS = new Set([
   "allowFullScreen",
@@ -52,15 +52,31 @@ function isNullOrUndefinedType(node) {
   return false;
 }
 
+function isBooleanAtom(node) {
+  if (!node) return false;
+  if (node.type === "TSParenthesizedType") {
+    return isBooleanAtom(node.typeAnnotation);
+  }
+  if (node.type === "TSBooleanKeyword") return true;
+  if (
+    node.type === "TSLiteralType" &&
+    node.literal?.type === "Literal" &&
+    typeof node.literal.value === "boolean"
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function isBooleanTypeNode(typeNode) {
   if (!typeNode) return false;
-  if (typeNode.type === "TSBooleanKeyword") return true;
+  if (typeNode.type === "TSParenthesizedType") {
+    return isBooleanTypeNode(typeNode.typeAnnotation);
+  }
+  if (isBooleanAtom(typeNode)) return true;
   if (typeNode.type === "TSUnionType" && Array.isArray(typeNode.types)) {
     const nonNullish = typeNode.types.filter((t) => !isNullOrUndefinedType(t));
-    return (
-      nonNullish.length > 0 &&
-      nonNullish.every((t) => t.type === "TSBooleanKeyword")
-    );
+    return nonNullish.length > 0 && nonNullish.every((t) => isBooleanAtom(t));
   }
   return false;
 }
@@ -141,8 +157,10 @@ const booleanPropNamingRule = {
     function checkInlineComponentParams(node) {
       const fnName = resolveComponentFunctionName(node);
       if (!/^[A-Z]/.test(fnName)) return;
-      const firstParam = node.params?.[0];
-      const paramType = firstParam?.typeAnnotation?.typeAnnotation;
+      const rawParam = node.params?.[0];
+      const targetParam =
+        rawParam?.type === "AssignmentPattern" ? rawParam.left : rawParam;
+      const paramType = targetParam?.typeAnnotation?.typeAnnotation;
       if (!paramType) return;
       for (const literal of collectTypeLiterals(paramType)) {
         checkMembers(literal.members);

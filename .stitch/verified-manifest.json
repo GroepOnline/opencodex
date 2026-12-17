@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "aeaca57d1980276c91198ccb1431103ca2f229d0",
-  "headSha": "1a7018cb1cc45d651f9af73c29e55de85881acdb",
-  "treeSha": "19d4c8ec04abe4ae740fe41678ae501107dcf7c9",
+  "baseSha": "56f553bbf8eb7f4b1b9f445ad76418bf397e87de",
+  "headSha": "bff8a2d1e7a926561c3eca425e16c602b20286a7",
+  "treeSha": "7053dd27f739080174ab838519656230cf852d1e",
   "changedFiles": [
     {
       "path": ".github/PULL_REQUEST_TEMPLATE.md",
@@ -27,8 +27,8 @@
     {
       "path": "gui/.eslint/local-boolean-prop-plugin.mjs",
       "status": "added",
-      "sha256": "af3627e5e6427c7da2794b574f75f8ad89a61f3149435a2e490e872b62f9b074",
-      "sizeBytes": 5246
+      "sha256": "1df0a99884528f1194a4a84063c6df6d2e1a9aab849b7e5e2844a2531a23f342",
+      "sizeBytes": 5804
     },
     {
       "path": "gui/eslint.config.js",
@@ -183,8 +183,8 @@
     {
       "path": "gui/tests/boolean-prop-naming-rule.test.ts",
       "status": "added",
-      "sha256": "c58ff52def1e971e0f12d582b1037812fbd0d41f29366baf8a81b2194426a99f",
-      "sizeBytes": 2986
+      "sha256": "28b2c37baea3c5d9f1e33466ecdfe133d8c15fd4c9e2ddbbe755b85368e70fb2",
+      "sizeBytes": 3865
     },
     {
       "path": "gui/tests/codex-auto-switch-controller.test.tsx",
@@ -297,8 +297,8 @@
     {
       "path": "src/claude/auth-detect.ts",
       "status": "modified",
-      "sha256": "2790110e63020fa1cba5ccbabe211d7f05e12d9d52e26bb58249f3a392f1faa7",
-      "sizeBytes": 10598
+      "sha256": "9b943c77bb0eee044c8698128229c351073f07b40913663e7659d94f0b85fd9d",
+      "sizeBytes": 10738
     },
     {
       "path": "src/cli/access.ts",
@@ -375,8 +375,8 @@
     {
       "path": "src/lib/redact.ts",
       "status": "modified",
-      "sha256": "9c91494ee16365efeda025762e0523375219c1916e067a9668eda819d562c3dd",
-      "sizeBytes": 5003
+      "sha256": "dde17d1df53ecd91b31f0cc94ddf158e7926c3ba6c82c39c4412c6e83ef12353",
+      "sizeBytes": 5221
     },
     {
       "path": "src/oauth/http-errors.ts",
@@ -571,6 +571,12 @@
       "sizeBytes": 187536
     },
     {
+      "path": "tests/claude-auth-detect.test.ts",
+      "status": "modified",
+      "sha256": "6facf5dca8dd982a2ee77faf983ae5423e33b11505a0781a138e60e966abfbdf",
+      "sizeBytes": 12331
+    },
+    {
       "path": "tests/claude-auth-mode.test.ts",
       "status": "modified",
       "sha256": "95f07ec1c847c9649841ced50c4be05562c0b5f3d1031902f2eb31d20ce56bfc",
@@ -663,8 +669,8 @@
     {
       "path": "tests/codex-models-cache-invalidate.test.ts",
       "status": "modified",
-      "sha256": "4ce6a838958e47aa5119cc108defd619116fe6d29b19b53ad719d494b0b9cd0e",
-      "sizeBytes": 8425
+      "sha256": "689199c81340707ccc8a3d0fc12e8c089c3cbf953d8d27f906074c14b80f008b",
+      "sizeBytes": 8412
     },
     {
       "path": "tests/codex-native-model-discovery.test.ts",
@@ -723,8 +729,8 @@
     {
       "path": "tests/cursor-adapter.test.ts",
       "status": "modified",
-      "sha256": "74f620501c6122ff3b0e43096be49a30b6c415cf235ad3bb4ed2d31097a8766c",
-      "sizeBytes": 18265
+      "sha256": "bf4121944c26d969d52b69b6c3195caeb5ea8690b5483a56903321274afbb22d",
+      "sizeBytes": 18514
     },
     {
       "path": "tests/cursor-blob.test.ts",
@@ -1003,6 +1009,12 @@
       "sizeBytes": 36195
     },
     {
+      "path": "tests/redact.test.ts",
+      "status": "modified",
+      "sha256": "f660e0c8987ca66eb04044a50fc993d362ec33ab9d0aef5fa00ca862d942e272",
+      "sizeBytes": 4850
+    },
+    {
       "path": "tests/relay-eager.test.ts",
       "status": "modified",
       "sha256": "1be2bb8c52c87a185094c27783ddfa14b49d16c78a2886d543ae98f15ad53f7a",
@@ -1227,8 +1239,8 @@
     {
       "path": "tests/web-search-progress-stream.test.ts",
       "status": "modified",
-      "sha256": "5fc3d1b15c53b81381139e5bf873c24cd5b5dca15594c26dac48945a213d1c23",
-      "sizeBytes": 20007
+      "sha256": "97f04f3e81d947d8283bde13f9aa3caa1a20b5f7656e4d8ba50bdb3d8ff4c064",
+      "sizeBytes": 20122
     },
     {
       "path": "tests/windows-elevation-spawn.test.ts",

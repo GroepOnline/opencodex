@@ -32,7 +32,9 @@ describe("redactSecretString", () => {
   });
 
   test("preserves non-secret diagnostic text", () => {
-    expect(redactSecretString("status=429 model=gpt-5.5")).toBe("status=429 model=gpt-5.5");
+    expect(redactSecretString("status=429 model=gpt-5.5")).toBe(
+      "status=429 model=gpt-5.5",
+    );
   });
 });
 
@@ -45,10 +47,7 @@ describe("redactSecrets", () => {
         Authorization: "Bearer nested-secret-token",
         "content-type": "application/json",
       },
-      tokens: [
-        { accessToken: "access-abc" },
-        "refreshToken=refresh-abc",
-      ],
+      tokens: [{ accessToken: "access-abc" }, "refreshToken=refresh-abc"],
       nested: {
         profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/demo",
       },
@@ -71,18 +70,30 @@ describe("redactSecrets", () => {
     expect(redactSecrets(undefined)).toBeUndefined();
     expect(redactSecrets(42)).toBe(42);
   });
+
+  test("drops prototype-polluting keys during object redaction", () => {
+    const parsed = JSON.parse(
+      '{"__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2},"safe":"ok"}',
+    ) as Record<string, unknown>;
+    const redacted = redactSecrets(parsed) as Record<string, unknown>;
+    expect(redacted).toEqual({ safe: "ok" });
+    expect(Object.getPrototypeOf(redacted)).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });
 
 describe("redactHeaders", () => {
   test("masks sensitive headers and preserves safe metadata", () => {
-    const redacted = redactHeaders(new Headers({
-      Authorization: "Bearer header-token-value",
-      Cookie: "session=secret",
-      "Set-Cookie": "session=secret",
-      "X-Api-Key": "sk-header-key",
-      "Content-Type": "application/json",
-      "X-Request-Id": "req_123",
-    }));
+    const redacted = redactHeaders(
+      new Headers({
+        Authorization: "Bearer header-token-value",
+        Cookie: "session=secret",
+        "Set-Cookie": "session=secret",
+        "X-Api-Key": "sk-header-key",
+        "Content-Type": "application/json",
+        "X-Request-Id": "req_123",
+      }),
+    );
 
     expect(redacted.authorization).toBe(REDACTED_SECRET);
     expect(redacted.cookie).toBe(REDACTED_SECRET);
@@ -107,11 +118,16 @@ describe("redactHeaders", () => {
 
 describe("redactUrlForLog", () => {
   test("strips credentials, query, and hash from valid URLs", () => {
-    expect(redactUrlForLog("https://user:pass@example.test/v1/models?api_key=sk-secret#frag"))
-      .toBe("https://example.test/v1/models");
+    expect(
+      redactUrlForLog(
+        "https://user:pass@example.test/v1/models?api_key=sk-secret#frag",
+      ),
+    ).toBe("https://example.test/v1/models");
   });
 
   test("best-effort redacts invalid URL strings", () => {
-    expect(redactUrlForLog("not a url?refreshToken=refresh-secret")).toBe("not a url");
+    expect(redactUrlForLog("not a url?refreshToken=refresh-secret")).toBe(
+      "not a url",
+    );
   });
 });

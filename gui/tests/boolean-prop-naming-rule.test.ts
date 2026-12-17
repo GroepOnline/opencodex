@@ -100,4 +100,33 @@ describe("local-boolean-prop/boolean-prop-naming", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]?.message).toContain("'newlyAddedFlag'");
   });
+
+  test("rejects HASH/ISOLATED, true|false literal unions, and defaulted inline params", () => {
+    const messages = lintTsx(`
+      interface EdgeProps {
+        IS_ACTIVE?: boolean;
+        HAS_DATA?: boolean;
+        HASH?: boolean;
+        ISOLATED?: boolean;
+        toggled?: true | false;
+        enabledOnly?: (true | undefined);
+      }
+      export function DefaultedCard({
+        busy = false,
+      }: {
+        busy?: boolean;
+        isReady?: true | false;
+      } = {}) {
+        return <span>{busy ? "busy" : "idle"}</span>;
+      }
+      export type { EdgeProps };
+    `);
+    expect(messages.map((m) => m.message)).toEqual([
+      expect.stringContaining("'HASH'"),
+      expect.stringContaining("'ISOLATED'"),
+      expect.stringContaining("'toggled'"),
+      expect.stringContaining("'enabledOnly'"),
+      expect.stringContaining("'busy'"),
+    ]);
+  });
 });

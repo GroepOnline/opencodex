@@ -180,8 +180,13 @@ function detectKeychain(deps: AuthDetectDeps): AuthSourceResult {
 function detectExportedEnv(deps: AuthDetectDeps): AuthSourceResult {
   try {
     const env = deps.env();
+    const ownTokens = new Set(
+      (deps.ownTokens ?? [])
+        .map((token) => token.trim())
+        .filter((token) => token.length > 0),
+    );
     const isOwn = (value: string): boolean =>
-      OWNED_TOKEN_MARKERS.has(value) || (deps.ownTokens ?? []).includes(value);
+      OWNED_TOKEN_MARKERS.has(value) || ownTokens.has(value);
     const apiKey = env.ANTHROPIC_API_KEY?.trim();
     if (apiKey && !isOwn(apiKey)) {
       return {
@@ -288,6 +293,6 @@ export function ownAdmissionTokens(config: {
   apiKeys?: { key: string }[];
 }): string[] {
   return (config.apiKeys ?? [])
-    .map((entry) => entry.key)
+    .map((entry) => entry.key.trim())
     .filter((key) => key.length > 0);
 }

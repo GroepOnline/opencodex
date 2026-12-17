@@ -231,15 +231,23 @@ describe("Cursor adapter live transport", () => {
       },
       {
         createTransport: () => ({
-          async *run(request) {
-            attempts += 1;
-            seen.push(request.conversationId);
-            throw Object.assign(
-              new Error(
-                "Cursor invalid request: Cursor Connect error invalid_argument: Error",
-              ),
-              { code: "invalid_argument" },
-            );
+          run(request) {
+            return {
+              [Symbol.asyncIterator]() {
+                return {
+                  async next() {
+                    attempts += 1;
+                    seen.push(request.conversationId);
+                    throw Object.assign(
+                      new Error(
+                        "Cursor invalid request: Cursor Connect error invalid_argument: Error",
+                      ),
+                      { code: "invalid_argument" },
+                    );
+                  },
+                };
+              },
+            };
           },
           writeClient() {},
         }),

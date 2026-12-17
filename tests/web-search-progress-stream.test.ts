@@ -615,9 +615,15 @@ describe("web-search streamed-body progress collector", () => {
     };
     globalThis.addEventListener?.("unhandledrejection", listener);
     try {
-      const parser: ParseStream = async function* () {
-        throw new Error("caught pump failure");
-      };
+      const parser: ParseStream = () => ({
+        [Symbol.asyncIterator]() {
+          return {
+            async next() {
+              throw new Error("caught pump failure");
+            },
+          };
+        },
+      });
       const error = await collect(
         parseStreamWithProgress(new Response(chunkStream([])), parser, {
           inactivityTimeoutMs: 100,
