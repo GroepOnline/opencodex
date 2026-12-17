@@ -3,20 +3,20 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "a5e3d0ebef222c419136cbb353ec04e343a8a58e",
-  "headSha": "6cb16a486166377415e516769a3096f745b19aed",
-  "treeSha": "57c951f5882142c2b274ff63496152a2fd56aa0b",
+  "headSha": "f5864a81ebdcf65e74f908088f127995121e8c65",
+  "treeSha": "72bcc103012d7aa8f80e80ec3098c32f2b29bd67",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/web-dashboard.md",
       "status": "modified",
-      "sha256": "e6145b30800d10d91d4e63b93ac2c1502208f585f313fcfeaf1b7f492f6adce2",
-      "sizeBytes": 38155
+      "sha256": "5d4966af054ecfa2c45f7c6388a3fd293f900e5e3a3dde1598237285e3e9870f",
+      "sizeBytes": 38148
     },
     {
       "path": "gui/src/app/contrast.ts",
       "status": "added",
-      "sha256": "08beea276276433fb7c724c7598c4c69f9b5816ad7fdd11163384309130cd5ff",
-      "sizeBytes": 1794
+      "sha256": "8465585ab74464a6e76e8b6f51481f511bd221e39a33c28f1ca451c05d8a767b",
+      "sizeBytes": 2902
     },
     {
       "path": "gui/src/app/header/SettingsTrigger.tsx",
@@ -27,20 +27,20 @@
     {
       "path": "gui/src/components/SettingsSheet.tsx",
       "status": "modified",
-      "sha256": "bd10fbbb37c8b94c6b099f12b9703b48266fbd4a95bba53db7e32217cade7305",
-      "sizeBytes": 6520
+      "sha256": "2e2710fd46f30b42138a306863281cc3ea520bae3b9f96e9880f20c3d4324511",
+      "sizeBytes": 6836
     },
     {
       "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "bee5335d99946e24a7c63ac0288bf6a930f886b1c6654539ce3deb8ddae9b2d9",
-      "sizeBytes": 119657
+      "sha256": "7482a0c8c81301e03d2c9239e820a8fa1732c83fe1e768456cb8bdb1f654d60a",
+      "sizeBytes": 119637
     },
     {
       "path": "gui/src/i18n/nl.ts",
       "status": "modified",
-      "sha256": "8b386f87eacfe23fdf9833e38e6a64e846472f1a3915f31d1b01a06358bf92a7",
-      "sizeBytes": 54488
+      "sha256": "7da8d9a424d989da3e9f9689ca4713f3b3b6e6ca34697d9c8ba5eecdf16e75ae",
+      "sizeBytes": 54461
     },
     {
       "path": "gui/src/main.tsx",
@@ -51,14 +51,14 @@
     {
       "path": "gui/src/styles-combos-workspace.css",
       "status": "modified",
-      "sha256": "cba4af4d559d027f2aeea62d58e1f7a43fb09b866ef73b15e901285bfd84da69",
-      "sizeBytes": 11610
+      "sha256": "ba5304d65242d10788fab5574d73cac6d6407218f07c724b93b53b34abe84f0d",
+      "sizeBytes": 11659
     },
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "317dffb6fd2dbd6aa52c2d511fcf579720d78787501edeedf849e806829f1119",
-      "sizeBytes": 112064
+      "sha256": "50de37c04cfdc0a2d47123ecca909cc1802817419753e538a5feafe54b13cc6f",
+      "sizeBytes": 113005
     },
     {
       "path": "gui/src/styles/primitives.css",
@@ -69,14 +69,14 @@
     {
       "path": "gui/tests/high-contrast-css.test.ts",
       "status": "added",
-      "sha256": "17142d025dd5f1a375211f46851a1391c43db156ce2624557887c50a17ca41fe",
-      "sizeBytes": 960
+      "sha256": "febaccaeacacf489fe963fcac480a36d991ec3509b43a094dcbe0a3e59789246",
+      "sizeBytes": 5743
     },
     {
       "path": "gui/tests/settings-sheet.test.tsx",
       "status": "modified",
-      "sha256": "46ff4453f929fcc79980bd3c863f00cf54599790539eb552c7b037205b6d83fc",
-      "sizeBytes": 16246
+      "sha256": "4906ccaf62487a2648f6d48330c319a060840194fd252a60e56d0edabbe26e49",
+      "sizeBytes": 18162
     }
   ],
   "proofArtifacts": [],
