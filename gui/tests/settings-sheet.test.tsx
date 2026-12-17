@@ -315,7 +315,8 @@ describe("SettingsSheet real Base UI behavior", () => {
   });
 
   test("contrast controls toggle data-contrast attribute and persist across reloads", async () => {
-    const { bootstrapContrast } = await import("../src/app/contrast");
+    const { bootstrapContrast, readStoredContrast } =
+      await import("../src/app/contrast");
     await mount();
     await until(() => dialog() !== null);
 
@@ -383,7 +384,7 @@ describe("SettingsSheet real Base UI behavior", () => {
     // Query param bootstrap overrides and ignores invalid values
     bootstrapContrast("?contrast=high");
     expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
-    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBeNull();
 
     bootstrapContrast("?contrast=system");
     expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
@@ -396,6 +397,65 @@ describe("SettingsSheet real Base UI behavior", () => {
     bootstrapContrast("?contrast=invalid");
     expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
     expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+
+    // Valid query overrides are page-local: they do not overwrite the saved choice.
+    bootstrapContrast("?contrast=standard");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe(
+      "standard",
+    );
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+    expect(readStoredContrast()).toBe("standard");
+
+    bootstrapContrast("");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+    expect(readStoredContrast()).toBe("high");
+
+    bootstrapContrast("?contrast=system");
+    expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+    expect(testWindow.localStorage.getItem("ocx-contrast")).toBe("high");
+    expect(readStoredContrast()).toBe("system");
+
+    bootstrapContrast("");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+    expect(readStoredContrast()).toBe("high");
+  });
+
+  test("contrast control reports when persistence fails", async () => {
+    await mount();
+    await until(() => dialog() !== null);
+    const group = dialog()!.querySelector(
+      '[role="group"][aria-label="Contrast"]',
+    )!;
+    const high = [...group.querySelectorAll<HTMLButtonElement>("button")][2];
+    const realStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("storage disabled");
+        },
+        removeItem: () => undefined,
+      },
+    });
+    try {
+      await act(async () => {
+        high.click();
+      });
+      expect(document.documentElement.getAttribute("data-contrast")).toBe(
+        "high",
+      );
+      expect(dialog()!.textContent).toContain(
+        "Contrast changed for this page, but the preference could not be saved for future visits.",
+      );
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        writable: true,
+        value: realStorage,
+      });
+    }
   });
 
   test("contrast controls render Dutch labels when locale is nl", async () => {

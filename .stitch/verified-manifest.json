@@ -3,14 +3,20 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "8e71133af0354b636ba669860e0bb87e2ef3e71d",
-  "treeSha": "07baec6b14c8376039d4d50b52f7e5b983f538d3",
+  "headSha": "58d7982b5f7dad57b073d4974c7ee362531459fa",
+  "treeSha": "d4de88a38ebd13d07fb09ad94f3d84700f3d30f4",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
+      "status": "modified",
+      "sha256": "e6145b30800d10d91d4e63b93ac2c1502208f585f313fcfeaf1b7f492f6adce2",
+      "sizeBytes": 38155
+    },
     {
       "path": "gui/src/app/contrast.ts",
       "status": "added",
-      "sha256": "b0373826e6ef1c726598f05e960ef2123397af4b30b1ce76c4b7fc4cb65cef7a",
-      "sizeBytes": 1443
+      "sha256": "08beea276276433fb7c724c7598c4c69f9b5816ad7fdd11163384309130cd5ff",
+      "sizeBytes": 1794
     },
     {
       "path": "gui/src/app/header/SettingsTrigger.tsx",
@@ -21,20 +27,20 @@
     {
       "path": "gui/src/components/SettingsSheet.tsx",
       "status": "modified",
-      "sha256": "20c8d9e106062eb376dbb7e4d1d3f8facd4488580007269ae30fc1a54bcb9e9d",
-      "sizeBytes": 6238
+      "sha256": "bd10fbbb37c8b94c6b099f12b9703b48266fbd4a95bba53db7e32217cade7305",
+      "sizeBytes": 6520
     },
     {
       "path": "gui/src/i18n/en.ts",
       "status": "modified",
-      "sha256": "5fe43948ecfc5320522ad9ffbab7cf7da9c4c8c2d3fad47142799f021aa4d0f7",
-      "sizeBytes": 119525
+      "sha256": "bee5335d99946e24a7c63ac0288bf6a930f886b1c6654539ce3deb8ddae9b2d9",
+      "sizeBytes": 119657
     },
     {
       "path": "gui/src/i18n/nl.ts",
       "status": "modified",
-      "sha256": "9a146e64b8d1953766ff076632489b96432b9ad7caf1f31cdc03d0b35900cd12",
-      "sizeBytes": 54333
+      "sha256": "8b386f87eacfe23fdf9833e38e6a64e846472f1a3915f31d1b01a06358bf92a7",
+      "sizeBytes": 54488
     },
     {
       "path": "gui/src/main.tsx",
@@ -51,8 +57,8 @@
     {
       "path": "gui/src/styles.css",
       "status": "modified",
-      "sha256": "9b4b2b6a1b77b0a2215aa75866ddda8e194349d39514f18f1588f8eb267fb3cb",
-      "sizeBytes": 111894
+      "sha256": "425066bf2141486710021fbc8b939e942db3eda139a90ba96278cd3e519dccdd",
+      "sizeBytes": 111973
     },
     {
       "path": "gui/src/styles/primitives.css",
@@ -61,30 +67,23 @@
       "sizeBytes": 4440
     },
     {
+      "path": "gui/tests/high-contrast-css.test.ts",
+      "status": "added",
+      "sha256": "2a4be39cf87b3f10fcc3cc2364df2e92be98e68dcecbfaede0f7278cfe21c74d",
+      "sizeBytes": 843
+    },
+    {
       "path": "gui/tests/settings-sheet.test.tsx",
       "status": "modified",
-      "sha256": "d0b5551053c9ca0a27d9f7f7d2d8d1ff9ebd802f17a5ff23c2a268a590fba4c5",
-      "sizeBytes": 13901
+      "sha256": "46ff4453f929fcc79980bd3c863f00cf54599790539eb552c7b037205b6d83fc",
+      "sizeBytes": 16246
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

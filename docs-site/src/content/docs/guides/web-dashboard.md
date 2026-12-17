@@ -58,6 +58,21 @@ With the button focused, press **Enter**, **Space**, **Arrow Down** or **Arrow U
 to move focus to **Sign out**. **Escape** closes the menu and returns focus to
 the button. Moving focus outside the menu and its button also closes it.
 
+## Appearance and contrast
+
+The settings sheet offers **System**, **Standard**, and **High** contrast. **System**
+follows the operating system's increased-contrast preference; **Standard** keeps the
+normal contrast tokens even when that preference is enabled; **High** explicitly uses
+the high-contrast tokens. Neither automatic nor explicit high contrast overrides
+Windows forced colors, because those colors are controlled by the operating system.
+
+A valid `?contrast=system`, `?contrast=standard`, or `?contrast=high` URL parameter
+previews that mode only for the current page load and does not overwrite the saved
+preference. An invalid value is ignored and the saved preference is used. Choosing a
+contrast in the settings sheet saves it for future visits when browser storage is
+available; if storage rejects the write, the dashboard still applies the choice to the
+current page and reports that it could not be saved.
+
 ## What you can do
 
 | Area                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

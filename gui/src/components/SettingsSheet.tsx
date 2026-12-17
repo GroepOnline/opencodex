@@ -75,6 +75,7 @@ export default function SettingsSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [skin, setSkin] = useState<Skin>(readStoredSkin);
   const [contrast, setContrast] = useState<Contrast>(readStoredContrast);
+  const [contrastPersistFailed, setContrastPersistFailed] = useState(false);
 
   return (
     <Sheet
@@ -171,7 +172,7 @@ export default function SettingsSheet({
                   next === "high"
                 ) {
                   setContrast(next);
-                  applyContrast(next);
+                  setContrastPersistFailed(!applyContrast(next));
                 }
               }}
             >
@@ -181,6 +182,11 @@ export default function SettingsSheet({
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
+            {contrastPersistFailed && (
+              <p className="muted" role="status">
+                {t("settings.contrastPersistFailed")}
+              </p>
+            )}
           </div>
 
           <div className="sheet-foot">

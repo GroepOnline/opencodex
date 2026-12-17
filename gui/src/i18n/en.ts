@@ -33,6 +33,8 @@ export const en = {
   "skin.devin": "Devin",
   "skin.strak": "Strak",
   "settings.contrast": "Contrast",
+  "settings.contrastPersistFailed":
+    "Contrast changed for this page, but the preference could not be saved for future visits.",
   "contrast.system": "System",
   "contrast.standard": "Standard",
   "contrast.high": "High",
