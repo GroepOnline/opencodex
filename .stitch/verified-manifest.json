@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
-  "headSha": "1fb7f71b73872ed4ef3f9978db549501d0bf88f5",
-  "treeSha": "d6f36d216a0891c21efc3b3ede17945215b63cc1",
+  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
+  "headSha": "7f21c50d856df02e5ba7ca9f427faf851d1ec853",
+  "treeSha": "ac0597188f5e58992fa8213fbb9bf88b0c2c7780",
   "changedFiles": [
     {
       "path": "gui/bun.lock",
@@ -15,8 +15,8 @@
     {
       "path": "gui/package.json",
       "status": "modified",
-      "sha256": "b9b8512011922939cd3efbd711f91a7d4f50bf7ac605616608e83bb899659b7c",
-      "sizeBytes": 1969
+      "sha256": "e69d6b0d130e5678c5b210e7fdce9b45f74dcd2eb0bdb7c1bb0e064fe01e5574",
+      "sizeBytes": 2166
     },
     {
       "path": "gui/src/components/add-codex-account-reducer.ts",
@@ -63,8 +63,8 @@
     {
       "path": "gui/tests/add-codex-account-oauth.test.tsx",
       "status": "modified",
-      "sha256": "14034752d7dacef1220e4b00dc5c8294f9eb0d3c7faa5caffde3d909c6a1d52e",
-      "sizeBytes": 22463
+      "sha256": "1f3e1f50aa61977841ab094cadc0f93d628209f048bdac28ac14c2aa2afddc70",
+      "sizeBytes": 22465
     },
     {
       "path": "gui/tests/workspace-dialogs-layout.test.ts",
@@ -108,6 +108,18 @@
     {
       "name": "typecheck",
       "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "root-lint",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "unused-imports",
+      "command": "bun run lint:imports",
       "exitCode": 0,
       "skipped": 0
     },
