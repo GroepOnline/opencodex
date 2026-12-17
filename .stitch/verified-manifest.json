@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "04e8d8f181d4302417e5324aa21808a69e6ed175",
-  "treeSha": "73d349ab378141eba4fcbb7c916e650da7b09dbe",
+  "headSha": "87a5802d6006a71ba03379253bf8c0564059758d",
+  "treeSha": "10610d6e81811cce053df7da91e6f7284ef20223",
   "changedFiles": [
     {
       "path": "src/images/loop.ts",
@@ -15,8 +15,8 @@
     {
       "path": "src/lib/sidecar-bridge-http.ts",
       "status": "added",
-      "sha256": "f05d461965d1f9ddc2416b274afc381a3e8366e114e06f0e98d9addd9a0e5510",
-      "sizeBytes": 8464
+      "sha256": "2a42d72fc8b43cb1f44af97e1d2d9c7a1090d399d9aeee4bcc4ce8db1be531be",
+      "sizeBytes": 8688
     },
     {
       "path": "src/lib/sidecar-bridge-protocol.ts",
@@ -39,8 +39,8 @@
     {
       "path": "src/web-search/loop.ts",
       "status": "modified",
-      "sha256": "b4c7f99d6e232e6d1e5573fc30975e5cd5d02422361e5f1b85bd1cabe032eba3",
-      "sizeBytes": 22604
+      "sha256": "74387522b68c31e2e2c417f89bc784f187535c3e8c35ccbe346f1960d9a15f08",
+      "sizeBytes": 22614
     },
     {
       "path": "tests/images/loop.test.ts",
@@ -51,11 +51,18 @@
     {
       "path": "tests/sidecar-bridge-http.test.ts",
       "status": "added",
-      "sha256": "a58f5ce4fa947f5e40704043e14f01b9882c04b3c8bee0f6febca7f989a43b47",
-      "sizeBytes": 7725
+      "sha256": "813474876c60786d22eb1337d2840dae78b8a9b69d31a91b90ceb90993d965dc",
+      "sizeBytes": 7837
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "typecheck",
@@ -71,7 +78,7 @@
     },
     {
       "name": "sidecar-tests",
-      "command": "bun test --isolate tests/sidecar-bridge-http.test.ts tests/images/ tests/web-search*.test.ts tests/sidecar-abort.test.ts",
+      "command": "sh -c bun test --isolate tests/sidecar-bridge-http.test.ts tests/images/ tests/web-search*.test.ts tests/sidecar-abort.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
