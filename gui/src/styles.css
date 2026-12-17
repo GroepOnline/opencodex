@@ -267,6 +267,77 @@
   --glass-blur: none;
 }
 
+/* High-contrast mode (WCAG 2.2 SC 1.4.3 / 1.4.11 AA, Technique G174).
+   Activates in two ways while leaving default Signaal tokens unchanged under
+   standard OS settings:
+   1. Explicit opt-in via data-contrast="high" (Settings -> Contrast: High).
+   2. Automatic OS detection via @media (prefers-contrast: more) when the
+      preference is System (no data-contrast attribute); users can opt out
+      with data-contrast="standard" (Settings -> Contrast: Standard).
+   Foreground, background, and border tokens are paired explicitly to avoid
+   Failure F24 and meet >= 3:1 control outline contrast, and both blocks
+   require (forced-colors: none) so Windows forced-colors: active system
+   colors remain authoritative. */
+@media (forced-colors: none) {
+  :root[data-contrast="high"] {
+    --bg: light-dark(#f7f6f5, #121111);
+    --rail: light-dark(#f2f1f0, #171615);
+    --surface: light-dark(#ffffff, #1b1a19);
+    --raised: light-dark(#efefef, #242322);
+    --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
+    --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --text: light-dark(#191919, #f0eeeb);
+    --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
+    --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
+    --green: light-dark(#13652b, #3fb950);
+    --amber: light-dark(#8f4200, #d9a038);
+    --accent-blue: var(--accent-blue-ink);
+  }
+
+  :root[data-style="strak"][data-contrast="high"] {
+    --bg: light-dark(#f4f6f9, #0f1013);
+    --rail: light-dark(#eef1f6, #141519);
+    --surface: light-dark(#ffffff, #16181c);
+    --raised: light-dark(#ebeef3, #1e2126);
+    --border: light-dark(#646c78, #8c94a3);
+    --border-soft: light-dark(#767f8c, #727a88);
+    --text: light-dark(#131417, #ecedf0);
+    --muted: light-dark(#4b5159, #a2a8b3);
+    --faint: light-dark(#5c636e, #8c939f);
+    --accent-blue: var(--accent-blue-ink);
+  }
+}
+
+@media (prefers-contrast: more) and (forced-colors: none) {
+  :root:not([data-contrast="standard"]) {
+    --bg: light-dark(#f7f6f5, #121111);
+    --rail: light-dark(#f2f1f0, #171615);
+    --surface: light-dark(#ffffff, #1b1a19);
+    --raised: light-dark(#efefef, #242322);
+    --border: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.52));
+    --border-soft: light-dark(rgba(0, 0, 0, 0.44), rgba(255, 255, 255, 0.38));
+    --text: light-dark(#191919, #f0eeeb);
+    --muted: light-dark(rgba(0, 0, 0, 0.66), rgba(240, 238, 235, 0.68));
+    --faint: light-dark(rgba(0, 0, 0, 0.56), rgba(240, 238, 235, 0.56));
+    --green: light-dark(#13652b, #3fb950);
+    --amber: light-dark(#8f4200, #d9a038);
+    --accent-blue: var(--accent-blue-ink);
+  }
+
+  :root[data-style="strak"]:not([data-contrast="standard"]) {
+    --bg: light-dark(#f4f6f9, #0f1013);
+    --rail: light-dark(#eef1f6, #141519);
+    --surface: light-dark(#ffffff, #16181c);
+    --raised: light-dark(#ebeef3, #1e2126);
+    --border: light-dark(#646c78, #8c94a3);
+    --border-soft: light-dark(#767f8c, #727a88);
+    --text: light-dark(#131417, #ecedf0);
+    --muted: light-dark(#4b5159, #a2a8b3);
+    --faint: light-dark(#5c636e, #8c939f);
+    --accent-blue: var(--accent-blue-ink);
+  }
+}
+
 * {
   box-sizing: border-box;
 }

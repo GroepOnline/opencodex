@@ -32,6 +32,12 @@ export const en = {
   "settings.skin": "Style",
   "skin.devin": "Devin",
   "skin.strak": "Strak",
+  "settings.contrast": "Contrast",
+  "settings.contrastPersistFailed":
+    "Could not save the contrast preference; keeping the current setting.",
+  "contrast.system": "System",
+  "contrast.standard": "Standard",
+  "contrast.high": "High",
   "danger.title": "Danger zone",
   "danger.stopTitle": "Stop proxy?",
   "danger.stopBody": "Codex and Cursor will lose their connection.",
