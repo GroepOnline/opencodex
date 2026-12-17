@@ -318,7 +318,7 @@ export function findAccentBlueTextViolations(srcRoot = DEFAULT_SRC_ROOT) {
     } else {
       const content = readFileSync(file, "utf8");
       if (
-        /(?<![-\w])color\s*:\s*["'`]var\(\s*--accent-blue\b(?![-a-z0-9])/.test(
+        /(?<![-\w])color\s*:\s*[^,;}]*["'`][^"'`]*var\(\s*--accent-blue\b(?![-a-z0-9])/.test(
           content,
         )
       ) {
@@ -363,16 +363,29 @@ function evaluateThemeMatrix(theme, tokenMap) {
     }
 
     for (const { fg: fgName, bg: bgName } of STATUS_TOKEN_PAIRS) {
-      const fg = resolveTokenColor(fgName, tokenMap, scheme);
       const rawBg = resolveTokenColor(bgName, tokenMap, scheme);
-      const effectiveBg = rawBg.a < 1 ? compositeOver(rawBg, surface) : rawBg;
+      if (rawBg.a >= 1) continue;
+      const fg = resolveTokenColor(fgName, tokenMap, scheme);
+      const effectiveBg = compositeOver(rawBg, surface);
       pairs.push({
         theme: id,
         fg: fgName,
-        bg: rawBg.a < 1 ? `${bgName} over ${surfaceName}` : bgName,
+        bg: `${bgName} over ${surfaceName}`,
         ratio: contrastRatio(fg, effectiveBg),
       });
     }
+  }
+
+  for (const { fg: fgName, bg: bgName } of STATUS_TOKEN_PAIRS) {
+    const rawBg = resolveTokenColor(bgName, tokenMap, scheme);
+    if (rawBg.a < 1) continue;
+    const fg = resolveTokenColor(fgName, tokenMap, scheme);
+    pairs.push({
+      theme: id,
+      fg: fgName,
+      bg: bgName,
+      ratio: contrastRatio(fg, rawBg),
+    });
   }
 
   return pairs;

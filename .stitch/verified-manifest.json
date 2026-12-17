@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "40df24d6a607469de336fc2adda9b007ee589fb3",
-  "treeSha": "8f1faf58ebe0e95453f971e3ac21e19e6e37dc5d",
+  "headSha": "b06fa40ef8d6c1974b021401fe003d369cb31de3",
+  "treeSha": "2d1bf0eea1814bb783a8a8c48b98e618b1d96489",
   "changedFiles": [
     {
       "path": "gui/scripts/check-design-drift.mjs",
@@ -15,14 +15,14 @@
     {
       "path": "gui/scripts/design-token-contrast.mjs",
       "status": "added",
-      "sha256": "5d8e85b6e23b97d851f633a8f9c91c541ed0bb33e120701b36c585982a582fc4",
-      "sizeBytes": 11818
+      "sha256": "ffdc0c5cf3ddcc97324da74eb9e17005af25b4cd0b8da856b4d1087551fa7881",
+      "sizeBytes": 12162
     },
     {
       "path": "gui/src/components/add-provider-form-pane.tsx",
       "status": "modified",
-      "sha256": "e7c55bb9f1bb1965ca821b0907283e694a8b3512a4c0aa09476cb57edbe9707e",
-      "sizeBytes": 11019
+      "sha256": "d5926b3b7e3fec64bf35339b885c6edee53a1c0a5ac0d2adf1f05e8f25d8b345",
+      "sizeBytes": 11003
     },
     {
       "path": "gui/src/components/add-provider-oauth-pane.tsx",
@@ -79,10 +79,16 @@
       "sizeBytes": 3029
     },
     {
+      "path": "gui/tests/add-provider-placeholder-hint.test.tsx",
+      "status": "added",
+      "sha256": "b2de9b038a3064342ce75ff68bd0921547eaffb83dadc8016de7128f383c57a0",
+      "sizeBytes": 4234
+    },
+    {
       "path": "gui/tests/design-token-contrast.test.ts",
       "status": "added",
-      "sha256": "5f3104320f8d57dc78516231078cf204fdaa74e35d99e5fa40818769a0c3c5f2",
-      "sizeBytes": 8378
+      "sha256": "4664fc814d52bcbfaa255cd8344a9f323df6e967acadafb1f37bcf2bb53baf9f",
+      "sizeBytes": 9203
     }
   ],
   "proofArtifacts": [],

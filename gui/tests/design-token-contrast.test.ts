@@ -188,10 +188,18 @@ describe("design token WCAG 2.2 contrast gate", () => {
         join(root, "fixture-template.tsx"),
         "export const badTemplate = { color: `var(--accent-blue)` };\n",
       );
+      writeFileSync(
+        join(root, "fixture-expressions.tsx"),
+        `export const ternary = { color: active ? "var(--accent-blue)" : "var(--text)" };
+         export const concat = { color: prefix + "var(--accent-blue)" };
+         export const templatePrefix = { color: \`prefix var(--accent-blue)\` };
+        `,
+      );
 
       expect(findAccentBlueTextViolations(root).sort()).toEqual(
         [
           "src/fixture-template.tsx: inline style uses color: var(--accent-blue)",
+          "src/fixture-expressions.tsx: inline style uses color: var(--accent-blue)",
           "src/fixture.css: .bad uses color: var(--accent-blue)",
           "src/fixture.css: .bad-support uses color: var(--accent-blue)",
           "src/fixture.tsx: inline style uses color: var(--accent-blue)",
@@ -200,6 +208,16 @@ describe("design token WCAG 2.2 contrast gate", () => {
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
+  });
+
+  test("reports opaque status token pairs once per theme instead of once per composite surface", () => {
+    const report = evaluateDesignTokenContrast();
+    const keys = report.pairs
+      .filter((pair) => pair.bg === "--status-unknown-bg")
+      .map((pair) => `${pair.theme}:${pair.fg}:${pair.bg}`);
+
+    expect(keys.length).toBeGreaterThan(0);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   test("design drift reports contrast evaluator failures without a stack trace", () => {

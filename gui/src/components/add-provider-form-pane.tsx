@@ -80,14 +80,6 @@ export function AddProviderFormPane({
                 {preset.note}
               </div>
             )}
-            {/\{[^}]*\}/.test(form.baseUrl) && (
-              <div
-                className="text-label"
-                style={{ color: "var(--amber-ink)", marginTop: 6 }}
-              >
-                {t("modal.baseUrlPlaceholderHint")}
-              </div>
-            )}
           </details>
         )}
       <AddProviderField label={t("modal.providerName")}>
@@ -184,6 +176,14 @@ export function AddProviderFormPane({
                 placeholder={t("modal.baseUrlPlaceholder")}
               />
             </AddProviderField>
+          )}
+          {/\{[^}]*\}/.test(form.baseUrl) && (
+            <div
+              className="text-label"
+              style={{ color: "var(--amber-ink)", marginTop: 6 }}
+            >
+              {t("modal.baseUrlPlaceholderHint")}
+            </div>
           )}
           <label
             className="modal-field"
