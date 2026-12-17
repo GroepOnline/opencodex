@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "0f28ce302b99ceb2d109af76f29dcb0a1e1b12d5",
-  "treeSha": "3d6193eae10a52ecdd19dbd9dab20ed16d743e94",
+  "headSha": "14bc167bd8ae6ea76f5bf491671987d2e6769b80",
+  "treeSha": "a41ac32e55b35636d63f1f00372f17fc483b03a6",
   "changedFiles": [
     {
       "path": "gui/scripts/check-design-drift.mjs",
@@ -15,8 +15,8 @@
     {
       "path": "gui/scripts/design-token-contrast.mjs",
       "status": "added",
-      "sha256": "084b1de082ffbc15b70da9fb47a39470e4d8ac928de6bd58638ddd59e4e6a461",
-      "sizeBytes": 12039
+      "sha256": "6cf17d10052baa682583cf4833d4e340dd1eb5ab847455ce799e6962cf44fb6b",
+      "sizeBytes": 12048
     },
     {
       "path": "gui/src/components/add-provider-form-pane.tsx",
@@ -87,8 +87,8 @@
     {
       "path": "gui/tests/design-token-contrast.test.ts",
       "status": "added",
-      "sha256": "f0b7a0594695fd18bc12122d0812718b243b4c9f0993d86d3a3100c1d25e1e31",
-      "sizeBytes": 9497
+      "sha256": "adf33667cc1429132209745c34c8c74cfc2d5c3c525fe58a825a5b42fb0c7213",
+      "sizeBytes": 9955
     }
   ],
   "proofArtifacts": [],

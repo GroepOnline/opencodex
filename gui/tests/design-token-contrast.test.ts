@@ -211,6 +211,12 @@ describe("design token WCAG 2.2 contrast gate", () => {
          export const templatePrefix = { color: \`prefix var(--accent-blue)\` };
         `,
       );
+      for (const extension of ["jsx", "js", "mjs"]) {
+        writeFileSync(
+          join(root, `fixture-script.${extension}`),
+          "export const bad = { color: 'var(--accent-blue)' };\n",
+        );
+      }
 
       expect(findAccentBlueTextViolations(root).sort()).toEqual(
         [
@@ -219,6 +225,9 @@ describe("design token WCAG 2.2 contrast gate", () => {
           "src/fixture.css: .bad uses color: var(--accent-blue)",
           "src/fixture.css: .bad-support uses color: var(--accent-blue)",
           "src/fixture.tsx: inline style uses color: var(--accent-blue)",
+          "src/fixture-script.jsx: inline style uses color: var(--accent-blue)",
+          "src/fixture-script.js: inline style uses color: var(--accent-blue)",
+          "src/fixture-script.mjs: inline style uses color: var(--accent-blue)",
         ].sort(),
       );
     } finally {

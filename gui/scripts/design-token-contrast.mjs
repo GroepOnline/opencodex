@@ -286,7 +286,7 @@ function walkSourceFiles(dir, out = []) {
     const fullPath = join(dir, name);
     const st = statSync(fullPath);
     if (st.isDirectory()) walkSourceFiles(fullPath, out);
-    else if (/\.(css|tsx?)$/.test(name)) out.push(fullPath);
+    else if (/\.(css|tsx?|jsx?|mjs)$/.test(name)) out.push(fullPath);
   }
   return out;
 }
