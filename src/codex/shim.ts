@@ -1202,7 +1202,7 @@ function applyGuardedRefreshTransaction(
 }
 
 function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
-  installed: boolean;
+  isInstalled: boolean;
   message: string;
 } {
   const existing = readState();
@@ -1215,7 +1215,7 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
       );
       if (!operations || operations.length === 0) {
         return {
-          installed: false,
+          isInstalled: false,
           message:
             "Codex shim auto-restore deferred because tracked launchers changed.",
         };
@@ -1244,13 +1244,13 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
         )
       ) {
         return {
-          installed: false,
+          isInstalled: false,
           message:
             "Codex shim auto-restore deferred because tracked launchers changed.",
         };
       }
       return {
-        installed: true,
+        isInstalled: true,
         message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map((f) => f.wrapperPath).join(", ")}.`,
       };
     }
@@ -1268,12 +1268,12 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
       writeState(primaryState(files));
       if (refreshed) {
         return {
-          installed: true,
+          isInstalled: true,
           message: `Codex update detected. Backed up new launcher and refreshed shim at ${files.map((f) => f.wrapperPath).join(", ")}.`,
         };
       }
       return {
-        installed: false,
+        isInstalled: false,
         message: `Codex autostart shim already installed at ${files.map((f) => f.wrapperPath).join(", ")}.`,
       };
     }
@@ -1281,7 +1281,7 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
 
   if (!options.allowFreshInstall) {
     return {
-      installed: false,
+      isInstalled: false,
       message: "Codex shim auto-restore requires a valid prior installation.",
     };
   }
@@ -1303,7 +1303,7 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
         })();
   if (!targets)
     return {
-      installed: false,
+      isInstalled: false,
       message:
         lastShimDiscoveryError ?? "Could not find a codex executable on PATH.",
     };
@@ -1311,7 +1311,7 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
   for (const target of targets) {
     if (existsSync(target.backupPath))
       return {
-        installed: false,
+        isInstalled: false,
         message: `Refusing to overwrite existing backup: ${target.backupPath}`,
       };
   }
@@ -1323,13 +1323,16 @@ function installCodexShimInternal(options: InstallCodexShimInternalOptions): {
   }
   writeState(primaryState(targets));
   return {
-    installed: true,
+    isInstalled: true,
     message: `Codex autostart shim installed at ${targets.map((t) => t.wrapperPath).join(", ")}. Original saved at ${targets.map((t) => t.backupPath).join(", ")}.`,
   };
 }
 
 export function installCodexShim(): { installed: boolean; message: string } {
-  return installCodexShimInternal({ allowFreshInstall: true });
+  const { isInstalled, message } = installCodexShimInternal({
+    allowFreshInstall: true,
+  });
+  return { installed: isInstalled, message };
 }
 
 export function autoRestoreCodexShim(options: {
@@ -1407,7 +1410,7 @@ export function autoRestoreCodexShim(options: {
       expectedReplacements,
       beforeGuardedRefresh: options.beforeGuardedRefresh,
     });
-    return result.installed
+    return result.isInstalled
       ? { status: "restored", message: result.message }
       : { status: "deferred" };
   } finally {

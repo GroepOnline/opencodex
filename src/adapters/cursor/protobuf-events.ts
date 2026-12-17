@@ -30,7 +30,7 @@ export interface CursorContextUsageControls {
 export interface CursorContextUsageTracker {
   controlsForConversation(
     conversationId: string,
-    options?: { clearPrior?: boolean; storeCheckpoints?: boolean },
+    options?: { clearPrior?: boolean; isStoreCheckpoints?: boolean },
   ): CursorContextUsageControls;
   get(conversationId: string): number | undefined;
   record(conversationId: string, tokens: number): void;
@@ -101,13 +101,13 @@ export function createCursorContextUsageTracker(
   return {
     controlsForConversation(conversationId, requestOptions = {}) {
       if (requestOptions.clearPrior === true) entries.delete(conversationId);
-      const storeCheckpoints = requestOptions.storeCheckpoints !== false;
-      const carryForwardTokens = storeCheckpoints
+      const isStoreCheckpoints = requestOptions.isStoreCheckpoints !== false;
+      const carryForwardTokens = isStoreCheckpoints
         ? get(conversationId)
         : undefined;
       return {
         ...(carryForwardTokens !== undefined ? { carryForwardTokens } : {}),
-        ...(storeCheckpoints
+        ...(isStoreCheckpoints
           ? { recordContextTokens: (tokens) => record(conversationId, tokens) }
           : {}),
       };

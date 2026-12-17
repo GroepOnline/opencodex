@@ -22,7 +22,11 @@ import {
 
 const encoder = new TextEncoder();
 
-function interaction(message: Parameters<typeof create<typeof InteractionUpdateSchema>>[1]["message"]) {
+function interaction(
+  message: Parameters<
+    typeof create<typeof InteractionUpdateSchema>
+  >[1]["message"],
+) {
   return create(AgentServerMessageSchema, {
     message: {
       case: "interactionUpdate",
@@ -33,7 +37,8 @@ function interaction(message: Parameters<typeof create<typeof InteractionUpdateS
 
 function mcpToolCall(toolName: string, args: Record<string, string>) {
   const encoded: Record<string, Uint8Array> = {};
-  for (const [key, value] of Object.entries(args)) encoded[key] = encoder.encode(JSON.stringify(value));
+  for (const [key, value] of Object.entries(args))
+    encoded[key] = encoder.encode(JSON.stringify(value));
   return create(ToolCallSchema, {
     tool: {
       case: "mcpToolCall",
@@ -63,9 +68,12 @@ function checkpointUpdate(usedTokens: number) {
 
 function turnEndedFrame() {
   return create(AgentServerMessageSchema, {
-    message: { case: "interactionUpdate", value: create(InteractionUpdateSchema, {
-      message: { case: "turnEnded", value: {} },
-    }) },
+    message: {
+      case: "interactionUpdate",
+      value: create(InteractionUpdateSchema, {
+        message: { case: "turnEnded", value: {} },
+      }),
+    },
   });
 }
 
@@ -75,24 +83,52 @@ describe("Cursor protobuf tool-call events", () => {
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
 
     // Start is recorded but NOT emitted (deferred to completion for atomic, serialized emission).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Partial args are buffered silently (no delta) until completion.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall, argsTextDelta: "{\"path\":\"a.txt\"}" }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "partialToolCall",
+          value: create(PartialToolCallUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+            argsTextDelta: '{"path":"a.txt"}',
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Completion emits the deferred start, the full args once, then end (one atomic unit).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -100,20 +136,38 @@ describe("Cursor protobuf tool-call events", () => {
   test("maps Cursor run_shell calls back to Responses exec_command events", () => {
     const state = createCursorProtobufEventState({
       clientToolNames: ["run_shell"],
-      toolSchemas: new Map([[
-        "run_shell",
-        { type: "object", properties: { cmd: { type: "string" }, workdir: { type: "string" } }, required: ["cmd"] },
-      ]]),
+      toolSchemas: new Map([
+        [
+          "run_shell",
+          {
+            type: "object",
+            properties: {
+              cmd: { type: "string" },
+              workdir: { type: "string" },
+            },
+            required: ["cmd"],
+          },
+        ],
+      ]),
       cursorToolNameMap: new Map([["run_shell", "exec_command"]]),
     });
     const toolCall = mcpToolCall("run_shell", { cmd: "echo hi" });
 
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "exec_command" },
-      { type: "tool_call_delta", arguments: "{\"cmd\":\"echo hi\"}" },
+      { type: "tool_call_delta", arguments: '{"cmd":"echo hi"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -125,12 +179,21 @@ describe("Cursor protobuf tool-call events", () => {
     });
     const toolCall = mcpToolCall("run_shell", { cmd: "echo hi" });
 
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "run_shell" },
-      { type: "tool_call_delta", arguments: "{\"cmd\":\"echo hi\"}" },
+      { type: "tool_call_delta", arguments: '{"cmd":"echo hi"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -140,25 +203,54 @@ describe("Cursor protobuf tool-call events", () => {
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
 
     // First partial: opens the call, buffers args, emits nothing (start deferred).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall, argsTextDelta: "{\"path\"" }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "partialToolCall",
+          value: create(PartialToolCallUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+            argsTextDelta: '{"path"',
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Second partial: more cumulative text buffered, still no delta.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall, argsTextDelta: "{\"path\":\"a.txt\"}" }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "partialToolCall",
+          value: create(PartialToolCallUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+            argsTextDelta: '{"path":"a.txt"}',
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Completion (no map bytes here) emits the deferred start + buffered complete JSON once.
     const noBytes = mcpToolCall("mcp__fs__read_file", {});
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: noBytes }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall: noBytes,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -179,16 +271,41 @@ describe("Cursor protobuf tool-call events", () => {
       },
     });
 
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_local", modelCallId: "model_1", toolCall: localCall }),
-    }), local)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_local",
+            modelCallId: "model_1",
+            toolCall: localCall,
+          }),
+        }),
+        local,
+      ),
+    ).toEqual([]);
 
-    const guarded = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file"] });
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_2", modelCallId: "model_1", toolCall: mcpToolCall("mcp__fs__write_file", {}) }),
-    }), guarded)).toEqual([{ type: "error", message: "Cursor requested unknown Responses tool: mcp__fs__write_file" }]);
+    const guarded = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file"],
+    });
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_2",
+            modelCallId: "model_1",
+            toolCall: mcpToolCall("mcp__fs__write_file", {}),
+          }),
+        }),
+        guarded,
+      ),
+    ).toEqual([
+      {
+        type: "error",
+        message: "Cursor requested unknown Responses tool: mcp__fs__write_file",
+      },
+    ]);
   });
 
   test("serializes overlapping/parallel tool calls into atomic units (no fail-closed)", () => {
@@ -205,34 +322,70 @@ describe("Cursor protobuf tool-call events", () => {
     const write = mcpToolCall("mcp__fs__write_file", { path: "b.txt" });
 
     // call_1 starts (recorded, no emit).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: read }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall: read,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // call_2 opens WHILE call_1 is still open (overlap) — still recorded, no error, no emit.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_2", modelCallId: "model_2", toolCall: write }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_2",
+            modelCallId: "model_2",
+            toolCall: write,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // call_1 completes as a whole atomic unit.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: read }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall: read,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
 
     // call_2 then completes as its own atomic unit.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_2", modelCallId: "model_2", toolCall: write }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_2",
+            modelCallId: "model_2",
+            toolCall: write,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_2", name: "mcp__fs__write_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"b.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"b.txt"}' },
       { type: "tool_call_end", id: "call_2" },
     ]);
   });
@@ -241,12 +394,21 @@ describe("Cursor protobuf tool-call events", () => {
     const state = createCursorProtobufEventState();
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
 
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -259,24 +421,52 @@ describe("Cursor protobuf tool-call events", () => {
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
 
     // Start recorded, not emitted (deferred to completion).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Partial buffered silently (no delta).
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall, argsTextDelta: "{\"path\": \"a.txt\"}" }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "partialToolCall",
+          value: create(PartialToolCallUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+            argsTextDelta: '{"path": "a.txt"}',
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
     // Completion carries the canonical map; emit deferred start + canonical args once + end.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
   });
@@ -287,37 +477,79 @@ describe("Cursor protobuf tool-call events", () => {
     const state = createCursorProtobufEventState();
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
 
-    mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state);
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallStarted",
+        value: create(ToolCallStartedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
     // Incomplete partial buffered silently.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall, argsTextDelta: "{\"path\":" }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "partialToolCall",
+          value: create(PartialToolCallUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+            argsTextDelta: '{"path":',
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
-    const completedEvents = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state);
+    const completedEvents = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
     // No error is emitted, and the call ends.
-    expect(completedEvents.find(e => e.type === "error")).toBeUndefined();
-    expect(completedEvents.at(-1)).toEqual({ type: "tool_call_end", id: "call_1" });
+    expect(completedEvents.find((e) => e.type === "error")).toBeUndefined();
+    expect(completedEvents.at(-1)).toEqual({
+      type: "tool_call_end",
+      id: "call_1",
+    });
     // The single emitted delta parses to the authoritative args from the completed map.
-    const delta = completedEvents.find(e => e.type === "tool_call_delta");
-    expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({ path: "a.txt" });
+    const delta = completedEvents.find((e) => e.type === "tool_call_delta");
+    expect(
+      delta && delta.type === "tool_call_delta"
+        ? JSON.parse(delta.arguments)
+        : null,
+    ).toEqual({ path: "a.txt" });
   });
 
   test("commits an advertised no-arg tool call instead of dropping it", () => {
     // A completed client tool call with no args and no streamed text must still reach Codex when the
     // tool is advertised (e.g. a no-arg list/status tool). The bridge serializes empty args as "{}".
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__list_roots"] });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__list_roots"],
+    });
     const toolCall = mcpToolCall("mcp__fs__list_roots", {});
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__list_roots" },
       { type: "tool_call_end", id: "call_1" },
     ]);
@@ -328,25 +560,54 @@ describe("Cursor protobuf tool-call events", () => {
     // prelude, so an empty completion stays dropped.
     const state = createCursorProtobufEventState();
     const toolCall = mcpToolCall("mcp__fs__list_roots", {});
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
   });
 
   test("records overlapping opens without emitting (deferred start, no fail-closed)", () => {
     // call_1 is started and still open when call_2 starts. Under deferred-start emission both are
     // merely recorded (no outward event), so there is no cross-wiring and no error: completion emits
     // each call as its own atomic unit (see the serialization test above).
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file", "mcp__fs__write_file"] });
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: mcpToolCall("mcp__fs__read_file", {}) }),
-    }), state)).toEqual([]);
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_2", modelCallId: "model_2", toolCall: mcpToolCall("mcp__fs__write_file", {}) }),
-    }), state)).toEqual([]);
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file", "mcp__fs__write_file"],
+    });
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall: mcpToolCall("mcp__fs__read_file", {}),
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_2",
+            modelCallId: "model_2",
+            toolCall: mcpToolCall("mcp__fs__write_file", {}),
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
     // Both calls remain open and recorded, ready to be committed atomically on completion.
     expect(state.openToolCalls.has("call_1")).toBe(true);
     expect(state.openToolCalls.has("call_2")).toBe(true);
@@ -354,96 +615,188 @@ describe("Cursor protobuf tool-call events", () => {
 
   test("allows sequential tool calls (no false-positive overlap)", () => {
     // call_1 completes before call_2 starts -> not an overlap. Both must succeed.
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file", "mcp__fs__write_file"] });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file", "mcp__fs__write_file"],
+    });
     const first = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: first }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_1",
+            modelCallId: "model_1",
+            toolCall: first,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_1", name: "mcp__fs__read_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"a.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"a.txt"}' },
       { type: "tool_call_end", id: "call_1" },
     ]);
     const second = mcpToolCall("mcp__fs__write_file", { path: "b.txt" });
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_2", modelCallId: "model_2", toolCall: second }),
-    }), state)).toEqual([
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: "call_2",
+            modelCallId: "model_2",
+            toolCall: second,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([
       { type: "tool_call_start", id: "call_2", name: "mcp__fs__write_file" },
-      { type: "tool_call_delta", arguments: "{\"path\":\"b.txt\"}" },
+      { type: "tool_call_delta", arguments: '{"path":"b.txt"}' },
       { type: "tool_call_end", id: "call_2" },
     ]);
   });
 
   test("turnEnded with an open tool call emits truncation error instead of done (fail-closed)", () => {
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file"] });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file"],
+    });
     // Start a tool call but never complete it.
-    mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: mcpToolCall("mcp__fs__read_file", {}) }),
-    }), state);
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallStarted",
+        value: create(ToolCallStartedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall: mcpToolCall("mcp__fs__read_file", {}),
+        }),
+      }),
+      state,
+    );
     // Now the turn ends while the tool call is still open.
     const turnEnd = create(AgentServerMessageSchema, {
-      message: { case: "interactionUpdate", value: create(InteractionUpdateSchema, {
-        message: { case: "turnEnded", value: {} },
-      }) },
+      message: {
+        case: "interactionUpdate",
+        value: create(InteractionUpdateSchema, {
+          message: { case: "turnEnded", value: {} },
+        }),
+      },
     });
     const events = mapCursorProtobufServerMessage(turnEnd, state);
     expect(events).toHaveLength(1);
     expect(events[0]!.type).toBe("error");
-    expect((events[0] as { message: string }).message).toContain("incomplete tool call");
+    expect((events[0] as { message: string }).message).toContain(
+      "incomplete tool call",
+    );
     expect((events[0] as { message: string }).message).toContain("call_1");
   });
 
   test("turnEnded without open tool calls emits done normally", () => {
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file"] });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file"],
+    });
     const toolCall = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });
     // Complete the tool call first.
-    mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state);
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
     // Turn ends cleanly.
     const turnEnd = create(AgentServerMessageSchema, {
-      message: { case: "interactionUpdate", value: create(InteractionUpdateSchema, {
-        message: { case: "turnEnded", value: {} },
-      }) },
+      message: {
+        case: "interactionUpdate",
+        value: create(InteractionUpdateSchema, {
+          message: { case: "turnEnded", value: {} },
+        }),
+      },
     });
     const events = mapCursorProtobufServerMessage(turnEnd, state);
-    expect(events).toEqual([{ type: "done", usage: { inputTokens: 0, outputTokens: 0, estimated: true } }]);
+    expect(events).toEqual([
+      {
+        type: "done",
+        usage: { inputTokens: 0, outputTokens: 0, estimated: true },
+      },
+    ]);
   });
 
   test("normalizes a mis-keyed completed tool-call arg against the advertised schema", () => {
     // The model called the right tool but used `filepath` instead of the schema's `path`.
     const toolSchemas = new Map<string, unknown>([
-      ["mcp__fs__read_file", { type: "object", properties: { path: { type: "string" } } }],
+      [
+        "mcp__fs__read_file",
+        { type: "object", properties: { path: { type: "string" } } },
+      ],
     ]);
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file"], toolSchemas });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file"],
+      toolSchemas,
+    });
     const toolCall = mcpToolCall("mcp__fs__read_file", { filepath: "a.txt" });
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state);
-    const delta = events.find(e => e.type === "tool_call_delta");
-    expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({ path: "a.txt" });
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
+    const delta = events.find((e) => e.type === "tool_call_delta");
+    expect(
+      delta && delta.type === "tool_call_delta"
+        ? JSON.parse(delta.arguments)
+        : null,
+    ).toEqual({ path: "a.txt" });
   });
 
   test("rewrites shell_command cmd args to command for Codex Responses validation", () => {
     const toolSchemas = new Map<string, unknown>([
-      ["shell_command", { type: "object", properties: { command: { type: "string" }, workdir: { type: "string" } }, required: ["command"] }],
+      [
+        "shell_command",
+        {
+          type: "object",
+          properties: {
+            command: { type: "string" },
+            workdir: { type: "string" },
+          },
+          required: ["command"],
+        },
+      ],
     ]);
     const state = createCursorProtobufEventState({
       clientToolNames: ["shell_command"],
       toolSchemas,
       cursorToolNameMap: new Map([["shell_command", "shell_command"]]),
     });
-    const toolCall = mcpToolCall("shell_command", { cmd: "git status", workdir: "C:/repo" });
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall }),
-    }), state);
-    const delta = events.find(e => e.type === "tool_call_delta");
-    expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({
+    const toolCall = mcpToolCall("shell_command", {
+      cmd: "git status",
+      workdir: "C:/repo",
+    });
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
+    const delta = events.find((e) => e.type === "tool_call_delta");
+    expect(
+      delta && delta.type === "tool_call_delta"
+        ? JSON.parse(delta.arguments)
+        : null,
+    ).toEqual({
       command: "git status",
       workdir: "C:/repo",
     });
@@ -451,7 +804,17 @@ describe("Cursor protobuf tool-call events", () => {
 
   test("completed shell payload with both command and cmd keeps only canonical command", () => {
     const toolSchemas = new Map<string, unknown>([
-      ["shell_command", { type: "object", properties: { command: { type: "string" }, workdir: { type: "string" } }, required: ["command"] }],
+      [
+        "shell_command",
+        {
+          type: "object",
+          properties: {
+            command: { type: "string" },
+            workdir: { type: "string" },
+          },
+          required: ["command"],
+        },
+      ],
     ]);
     for (const [index, args] of [
       { command: "safe command", cmd: "different command", workdir: "C:/repo" },
@@ -463,12 +826,23 @@ describe("Cursor protobuf tool-call events", () => {
         cursorToolNameMap: new Map([["shell_command", "shell_command"]]),
       });
       const toolCall = mcpToolCall("shell_command", args);
-      const events = mapCursorProtobufServerMessage(interaction({
-        case: "toolCallCompleted",
-        value: create(ToolCallCompletedUpdateSchema, { callId: `call_${index}`, modelCallId: `model_${index}`, toolCall }),
-      }), state);
-      const delta = events.find(e => e.type === "tool_call_delta");
-      expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({
+      const events = mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallCompleted",
+          value: create(ToolCallCompletedUpdateSchema, {
+            callId: `call_${index}`,
+            modelCallId: `model_${index}`,
+            toolCall,
+          }),
+        }),
+        state,
+      );
+      const delta = events.find((e) => e.type === "tool_call_delta");
+      expect(
+        delta && delta.type === "tool_call_delta"
+          ? JSON.parse(delta.arguments)
+          : null,
+      ).toEqual({
         command: "safe command",
         workdir: "C:/repo",
       });
@@ -479,24 +853,56 @@ describe("Cursor protobuf tool-call events", () => {
     // The P1 audit case: model streamed `{"filepath":"a.txt"}` complete and the completion has no
     // map bytes. Buffered text must still be schema-normalized to `path` before reaching Codex.
     const toolSchemas = new Map<string, unknown>([
-      ["mcp__fs__read_file", { type: "object", properties: { path: { type: "string" } } }],
+      [
+        "mcp__fs__read_file",
+        { type: "object", properties: { path: { type: "string" } } },
+      ],
     ]);
-    const state = createCursorProtobufEventState({ clientToolNames: ["mcp__fs__read_file"], toolSchemas });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["mcp__fs__read_file"],
+      toolSchemas,
+    });
     const withArgs = mcpToolCall("mcp__fs__read_file", {});
-    mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: withArgs }),
-    }), state);
-    mapCursorProtobufServerMessage(interaction({
-      case: "partialToolCall",
-      value: create(PartialToolCallUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: withArgs, argsTextDelta: "{\"filepath\": \"a.txt\"}" }),
-    }), state);
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_1", modelCallId: "model_1", toolCall: withArgs }),
-    }), state);
-    const delta = events.find(e => e.type === "tool_call_delta");
-    expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({ path: "a.txt" });
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallStarted",
+        value: create(ToolCallStartedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall: withArgs,
+        }),
+      }),
+      state,
+    );
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "partialToolCall",
+        value: create(PartialToolCallUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall: withArgs,
+          argsTextDelta: '{"filepath": "a.txt"}',
+        }),
+      }),
+      state,
+    );
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_1",
+          modelCallId: "model_1",
+          toolCall: withArgs,
+        }),
+      }),
+      state,
+    );
+    const delta = events.find((e) => e.type === "tool_call_delta");
+    expect(
+      delta && delta.type === "tool_call_delta"
+        ? JSON.parse(delta.arguments)
+        : null,
+    ).toEqual({ path: "a.txt" });
   });
 
   test("checkpoint usedTokens becomes absolute totalTokens, not additive output (no double-count)", () => {
@@ -505,31 +911,55 @@ describe("Cursor protobuf tool-call events", () => {
     // separate fields: totalTokens (absolute) vs outputTokens (additive), mirroring the Kiro SOT fix.
     const state = createCursorProtobufEventState();
 
-    const checkpoint = (usedTokens: number) => create(AgentServerMessageSchema, {
-      message: {
-        case: "conversationCheckpointUpdate",
-        value: create(ConversationStateStructureSchema, {
-          tokenDetails: create(ConversationTokenDetailsSchema, { usedTokens }),
-        }),
-      },
-    });
+    const checkpoint = (usedTokens: number) =>
+      create(AgentServerMessageSchema, {
+        message: {
+          case: "conversationCheckpointUpdate",
+          value: create(ConversationStateStructureSchema, {
+            tokenDetails: create(ConversationTokenDetailsSchema, {
+              usedTokens,
+            }),
+          }),
+        },
+      });
 
     // Two checkpoints (absolute, monotonic) + some streamed output tokens.
-    expect(mapCursorProtobufServerMessage(checkpoint(10_000), state)).toEqual([]);
-    mapCursorProtobufServerMessage(interaction({ case: "tokenDelta", value: create(TokenDeltaUpdateSchema, { tokens: 42 }) }), state);
-    expect(mapCursorProtobufServerMessage(checkpoint(10_300), state)).toEqual([]);
+    expect(mapCursorProtobufServerMessage(checkpoint(10_000), state)).toEqual(
+      [],
+    );
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "tokenDelta",
+        value: create(TokenDeltaUpdateSchema, { tokens: 42 }),
+      }),
+      state,
+    );
+    expect(mapCursorProtobufServerMessage(checkpoint(10_300), state)).toEqual(
+      [],
+    );
 
     const turnEnd = create(AgentServerMessageSchema, {
-      message: { case: "interactionUpdate", value: create(InteractionUpdateSchema, {
-        message: { case: "turnEnded", value: {} },
-      }) },
+      message: {
+        case: "interactionUpdate",
+        value: create(InteractionUpdateSchema, {
+          message: { case: "turnEnded", value: {} },
+        }),
+      },
     });
     // totalTokens reflects the latest absolute checkpoint (10300), NOT 10000+10300 and NOT folded
     // into outputTokens (which carries only the additive per-turn output delta). inputTokens is the
     // inferred active context before the streamed output so Codex's visible input+output counter
     // matches totalTokens instead of showing only 42.
     expect(mapCursorProtobufServerMessage(turnEnd, state)).toEqual([
-      { type: "done", usage: { inputTokens: 10_258, outputTokens: 42, totalTokens: 10_300, estimated: true } },
+      {
+        type: "done",
+        usage: {
+          inputTokens: 10_258,
+          outputTokens: 42,
+          totalTokens: 10_300,
+          estimated: true,
+        },
+      },
     ]);
     // After the terminal done, state is marked terminated so post-terminal progress frames stay inert.
     expect(state.terminated).toBe(true);
@@ -541,21 +971,40 @@ describe("Cursor protobuf tool-call events", () => {
       message: {
         case: "conversationCheckpointUpdate",
         value: create(ConversationStateStructureSchema, {
-          tokenDetails: create(ConversationTokenDetailsSchema, { usedTokens: 10 }),
+          tokenDetails: create(ConversationTokenDetailsSchema, {
+            usedTokens: 10,
+          }),
         }),
       },
     });
     const turnEnd = create(AgentServerMessageSchema, {
-      message: { case: "interactionUpdate", value: create(InteractionUpdateSchema, {
-        message: { case: "turnEnded", value: {} },
-      }) },
+      message: {
+        case: "interactionUpdate",
+        value: create(InteractionUpdateSchema, {
+          message: { case: "turnEnded", value: {} },
+        }),
+      },
     });
 
     expect(mapCursorProtobufServerMessage(checkpoint, state)).toEqual([]);
-    mapCursorProtobufServerMessage(interaction({ case: "tokenDelta", value: create(TokenDeltaUpdateSchema, { tokens: 42 }) }), state);
+    mapCursorProtobufServerMessage(
+      interaction({
+        case: "tokenDelta",
+        value: create(TokenDeltaUpdateSchema, { tokens: 42 }),
+      }),
+      state,
+    );
 
     expect(mapCursorProtobufServerMessage(turnEnd, state)).toEqual([
-      { type: "done", usage: { inputTokens: 0, outputTokens: 42, totalTokens: 10, estimated: true } },
+      {
+        type: "done",
+        usage: {
+          inputTokens: 0,
+          outputTokens: 42,
+          totalTokens: 10,
+          estimated: true,
+        },
+      },
     ]);
   });
 
@@ -566,9 +1015,19 @@ describe("Cursor protobuf tool-call events", () => {
     });
     first.usage.outputTokens = 42;
 
-    expect(mapCursorProtobufServerMessage(checkpointUpdate(10_300), first)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(checkpointUpdate(10_300), first),
+    ).toEqual([]);
     expect(mapCursorProtobufServerMessage(turnEndedFrame(), first)).toEqual([
-      { type: "done", usage: { inputTokens: 10_258, outputTokens: 42, totalTokens: 10_300, estimated: true } },
+      {
+        type: "done",
+        usage: {
+          inputTokens: 10_258,
+          outputTokens: 42,
+          totalTokens: 10_300,
+          estimated: true,
+        },
+      },
     ]);
     expect(tracker.get("cursor_conv_1")).toBe(10_300);
 
@@ -577,7 +1036,15 @@ describe("Cursor protobuf tool-call events", () => {
     });
     next.usage.outputTokens = 7;
     expect(finalizeTurnEvents(next)).toEqual([
-      { type: "done", usage: { inputTokens: 10_293, outputTokens: 7, totalTokens: 10_300, estimated: true } },
+      {
+        type: "done",
+        usage: {
+          inputTokens: 10_293,
+          outputTokens: 7,
+          totalTokens: 10_300,
+          estimated: true,
+        },
+      },
     ]);
   });
 
@@ -589,9 +1056,19 @@ describe("Cursor protobuf tool-call events", () => {
     });
     state.usage.outputTokens = 20;
 
-    expect(mapCursorProtobufServerMessage(checkpointUpdate(9_900), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(checkpointUpdate(9_900), state),
+    ).toEqual([]);
     expect(mapCursorProtobufServerMessage(turnEndedFrame(), state)).toEqual([
-      { type: "done", usage: { inputTokens: 10_280, outputTokens: 20, totalTokens: 10_300, estimated: true } },
+      {
+        type: "done",
+        usage: {
+          inputTokens: 10_280,
+          outputTokens: 20,
+          totalTokens: 10_300,
+          estimated: true,
+        },
+      },
     ]);
     expect(tracker.get("cursor_conv_1")).toBe(10_300);
   });
@@ -604,9 +1081,14 @@ describe("Cursor protobuf tool-call events", () => {
     state.usage.outputTokens = 5;
 
     expect(finalizeTurnEvents(state)).toEqual([
-      { type: "done", usage: { inputTokens: 0, outputTokens: 5, estimated: true } },
+      {
+        type: "done",
+        usage: { inputTokens: 0, outputTokens: 5, estimated: true },
+      },
     ]);
-    expect(mapCursorProtobufServerMessage(checkpointUpdate(12_000), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(checkpointUpdate(12_000), state),
+    ).toEqual([]);
     expect(state.contextTokens).toBeUndefined();
     expect(tracker.get("cursor_conv_1")).toBeUndefined();
   });
@@ -616,23 +1098,40 @@ describe("Cursor protobuf tool-call events", () => {
     tracker.record("cursor_conv_1", 80_000);
 
     const postCompaction = createCursorProtobufEventState({
-      contextUsage: tracker.controlsForConversation("cursor_conv_1", { clearPrior: true }),
+      contextUsage: tracker.controlsForConversation("cursor_conv_1", {
+        clearPrior: true,
+      }),
     });
     postCompaction.usage.outputTokens = 6;
     expect(finalizeTurnEvents(postCompaction)).toEqual([
-      { type: "done", usage: { inputTokens: 0, outputTokens: 6, estimated: true } },
+      {
+        type: "done",
+        usage: { inputTokens: 0, outputTokens: 6, estimated: true },
+      },
     ]);
     expect(tracker.get("cursor_conv_1")).toBeUndefined();
 
     const summarizer = createCursorProtobufEventState({
       contextUsage: tracker.controlsForConversation("cursor_conv_1", {
         clearPrior: true,
-        storeCheckpoints: false,
+        isStoreCheckpoints: false,
       }),
     });
-    expect(mapCursorProtobufServerMessage(checkpointUpdate(90_000), summarizer)).toEqual([]);
-    expect(mapCursorProtobufServerMessage(turnEndedFrame(), summarizer)).toEqual([
-      { type: "done", usage: { inputTokens: 90_000, outputTokens: 0, totalTokens: 90_000, estimated: true } },
+    expect(
+      mapCursorProtobufServerMessage(checkpointUpdate(90_000), summarizer),
+    ).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(turnEndedFrame(), summarizer),
+    ).toEqual([
+      {
+        type: "done",
+        usage: {
+          inputTokens: 90_000,
+          outputTokens: 0,
+          totalTokens: 90_000,
+          estimated: true,
+        },
+      },
     ]);
     expect(tracker.get("cursor_conv_1")).toBeUndefined();
   });
@@ -644,42 +1143,84 @@ describe("Cursor protobuf tool-call events", () => {
 
     expect(tracker.get("cursor_old")).toBeUndefined();
     expect(tracker.get("cursor_new")).toBe(12_500);
-    expect(tracker.controlsForConversation("cursor_new").carryForwardTokens).toBe(12_500);
+    expect(
+      tracker.controlsForConversation("cursor_new").carryForwardTokens,
+    ).toBe(12_500);
   });
 });
 
 describe("Cursor MCP display-name alias", () => {
   test("mcp_opencodex-responses_ prefixed calls resolve to the advertised tool", () => {
-    const state = createCursorProtobufEventState({ clientToolNames: ["exec_command"] });
-    const toolCall = mcpToolCall("mcp_opencodex-responses_exec_command", { cmd: "echo ok" });
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["exec_command"],
+    });
+    const toolCall = mcpToolCall("mcp_opencodex-responses_exec_command", {
+      cmd: "echo ok",
+    });
 
     // The prefixed display name must NOT be rejected as an unknown Responses tool.
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_a1", modelCallId: "m1", toolCall }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_a1",
+            modelCallId: "m1",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_a1", modelCallId: "m1", toolCall }),
-    }), state);
-    const start = events.find(e => e.type === "tool_call_start");
-    expect(start && start.type === "tool_call_start" ? start.name : undefined).toBe("exec_command");
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_a1",
+          modelCallId: "m1",
+          toolCall,
+        }),
+      }),
+      state,
+    );
+    const start = events.find((e) => e.type === "tool_call_start");
+    expect(
+      start && start.type === "tool_call_start" ? start.name : undefined,
+    ).toBe("exec_command");
   });
 
   test("unknown tools are still rejected after normalization", () => {
-    const state = createCursorProtobufEventState({ clientToolNames: ["exec_command"] });
-    const toolCall = mcpToolCall("mcp_opencodex-responses_made_up_tool", { x: "1" });
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_a2", modelCallId: "m2", toolCall }),
-    }), state);
-    expect(events.some(e => e.type === "error")).toBe(true);
+    const state = createCursorProtobufEventState({
+      clientToolNames: ["exec_command"],
+    });
+    const toolCall = mcpToolCall("mcp_opencodex-responses_made_up_tool", {
+      x: "1",
+    });
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallStarted",
+        value: create(ToolCallStartedUpdateSchema, {
+          callId: "call_a2",
+          modelCallId: "m2",
+          toolCall,
+        }),
+      }),
+      state,
+    );
+    expect(events.some((e) => e.type === "error")).toBe(true);
   });
 
   test("accepts exec_command when only shell_command was advertised", () => {
     const toolSchemas = new Map<string, unknown>([
-      ["shell_command", { type: "object", properties: { command: { type: "string" } }, required: ["command"] }],
+      [
+        "shell_command",
+        {
+          type: "object",
+          properties: { command: { type: "string" } },
+          required: ["command"],
+        },
+      ],
     ]);
     const state = createCursorProtobufEventState({
       clientToolNames: ["shell_command"],
@@ -688,19 +1229,41 @@ describe("Cursor MCP display-name alias", () => {
     });
     const toolCall = mcpToolCall("exec_command", { cmd: "echo ok" });
 
-    expect(mapCursorProtobufServerMessage(interaction({
-      case: "toolCallStarted",
-      value: create(ToolCallStartedUpdateSchema, { callId: "call_alias", modelCallId: "m3", toolCall }),
-    }), state)).toEqual([]);
+    expect(
+      mapCursorProtobufServerMessage(
+        interaction({
+          case: "toolCallStarted",
+          value: create(ToolCallStartedUpdateSchema, {
+            callId: "call_alias",
+            modelCallId: "m3",
+            toolCall,
+          }),
+        }),
+        state,
+      ),
+    ).toEqual([]);
 
-    const events = mapCursorProtobufServerMessage(interaction({
-      case: "toolCallCompleted",
-      value: create(ToolCallCompletedUpdateSchema, { callId: "call_alias", modelCallId: "m3", toolCall }),
-    }), state);
-    const start = events.find(e => e.type === "tool_call_start");
-    const delta = events.find(e => e.type === "tool_call_delta");
-    expect(start && start.type === "tool_call_start" ? start.name : undefined).toBe("shell_command");
-    expect(delta && delta.type === "tool_call_delta" ? JSON.parse(delta.arguments) : null).toEqual({ command: "echo ok" });
+    const events = mapCursorProtobufServerMessage(
+      interaction({
+        case: "toolCallCompleted",
+        value: create(ToolCallCompletedUpdateSchema, {
+          callId: "call_alias",
+          modelCallId: "m3",
+          toolCall,
+        }),
+      }),
+      state,
+    );
+    const start = events.find((e) => e.type === "tool_call_start");
+    const delta = events.find((e) => e.type === "tool_call_delta");
+    expect(
+      start && start.type === "tool_call_start" ? start.name : undefined,
+    ).toBe("shell_command");
+    expect(
+      delta && delta.type === "tool_call_delta"
+        ? JSON.parse(delta.arguments)
+        : null,
+    ).toEqual({ command: "echo ok" });
   });
 });
 
@@ -709,7 +1272,9 @@ describe("Cursor MCP display-name alias", () => {
 describe("request-local input estimate (#373)", () => {
   test("restart without checkpoint reports the prepared estimate", () => {
     // A fresh tracker stands in for the post-restart state: no carry-forward exists.
-    const state = createCursorProtobufEventState({ estimatedInputTokens: 1_234 });
+    const state = createCursorProtobufEventState({
+      estimatedInputTokens: 1_234,
+    });
     state.usage.outputTokens = 7;
 
     const [done] = finalizeTurnEvents(state);
@@ -722,7 +1287,9 @@ describe("request-local input estimate (#373)", () => {
   });
 
   test("a checkpoint observed this turn outranks the estimate", () => {
-    const state = createCursorProtobufEventState({ estimatedInputTokens: 1_234 });
+    const state = createCursorProtobufEventState({
+      estimatedInputTokens: 1_234,
+    });
     state.usage.outputTokens = 7;
     state.contextTokens = 10_300;
 
@@ -747,7 +1314,9 @@ describe("request-local input estimate (#373)", () => {
 
     expect(usage?.totalTokens).toBe(18_000);
     // Only real checkpoints seed the tracker; an estimate must never be promoted.
-    expect(tracker.controlsForConversation("conv-373").carryForwardTokens).toBeUndefined();
+    expect(
+      tracker.controlsForConversation("conv-373").carryForwardTokens,
+    ).toBeUndefined();
   });
 
   test("without a checkpoint, a carry, or an estimate the old zero behavior stands", () => {

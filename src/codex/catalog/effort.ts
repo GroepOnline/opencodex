@@ -34,7 +34,7 @@ export function nativeEffortClamp(
   if (slug.includes("/")) return null; // routed models map efforts in their adapters
   const entry = UPSTREAM_NATIVE_ENTRIES.get(slug);
   const levels = Array.isArray(entry?.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   if (levels.length === 0) {
     // Not snapshot-covered. gpt-5.6 natives have a REAL max rung (ensureGpt56ReasoningLevels
@@ -83,7 +83,7 @@ export function catalogModelEfforts(
     );
     if (callerSlug === undefined) continue;
     const levels = Array.isArray(entry.supported_reasoning_levels)
-      ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+      ? (entry.supported_reasoning_levels as { effort?: string }[])
       : [];
     const efforts = levels.flatMap((l) =>
       typeof l.effort === "string" ? [l.effort] : [],
@@ -95,7 +95,7 @@ export function catalogModelEfforts(
 
 export function catalogEntryEfforts(entry: RawEntry): string[] {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   return levels.flatMap((level) =>
     typeof level.effort === "string" ? [level.effort] : [],
@@ -205,7 +205,7 @@ export function isGpt56NativeSlug(slug: string): boolean {
 
 export function ensureGpt56ReasoningLevels(entry: RawEntry): void {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   const out = [...levels];
   // max is a real native rung on the 5.6 family — always restored; ultra always advertised.
@@ -223,7 +223,7 @@ export function ensureGpt56ReasoningLevels(entry: RawEntry): void {
 
 export function ensureUltraReasoningLevel(entry: RawEntry): void {
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : [];
   if (levels.length === 0) return;
   const wanted = ["max", "ultra"];
@@ -281,7 +281,7 @@ export function clampEntryToCodexSupportedEfforts(
 ): void {
   if (!supported) return;
   const levels = Array.isArray(entry.supported_reasoning_levels)
-    ? (entry.supported_reasoning_levels as Array<{ effort?: string }>)
+    ? (entry.supported_reasoning_levels as { effort?: string }[])
     : null;
   if (levels && levels.length > 0) {
     const kept = levels.filter(

@@ -675,7 +675,7 @@ class LiveCursorTransport implements CursorTransport {
       request.conversationId,
       {
         clearPrior: request.contextUsageReset === true,
-        storeCheckpoints: request.contextUsageStoreCheckpoints !== false,
+        isStoreCheckpoints: request.contextUsageStoreCheckpoints !== false,
       },
     );
     // Build the payload once. The estimate is only worth deriving when there is no
