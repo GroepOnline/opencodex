@@ -448,14 +448,26 @@ describe("protected release bump PR", () => {
     expect(f.state.local).toBe(MERGED);
   });
 
-  test("preserves the original merge error when exact-state reads stay transient", async () => {
+  test("reports the final exact-state recheck failure with the original merge cause", async () => {
     const f = fixture({
       mergeDenials: 6,
       mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
       prReadTransportFailures: 10,
     });
     await expect(f.land()).rejects.toThrow(
-      /HTTP 405: protected branch admission is not ready/,
+      /Exact release-state recheck remained unavailable.*connection reset.*HTTP 405: protected branch admission is not ready/s,
+    );
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("does not retry a merge admission failure without an HTTP or transport transient signal", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "authentication credentials are missing",
+    });
+    await expect(f.land()).rejects.toThrow(
+      /authentication credentials are missing/,
     );
     expect(writes(f.calls, "PUT")).toHaveLength(1);
     expect(f.state.local).toBe(LOCAL);

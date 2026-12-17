@@ -59,17 +59,20 @@ class ReleasePrCommandError extends Error {
   }
 }
 
+const TRANSIENT_PROVIDER_DETAIL_PATTERN =
+  /(?:timed out|timeout|connection|network|dns|tls|reset|eof|temporar|unavailable)/i;
+
 const isTransientProviderError = (error: unknown): boolean => {
   if (error instanceof ReleasePrApiError) {
-    if (error.status === null) return true;
+    if (error.status === null) {
+      return TRANSIENT_PROVIDER_DETAIL_PATTERN.test(error.detail);
+    }
     if (error.status === 429 || error.status >= 500) return true;
     return error.status === 403 && /rate limit/i.test(error.detail);
   }
   return (
     error instanceof ReleasePrCommandError &&
-    /(?:timed out|timeout|connection|network|dns|tls|reset|eof|temporar|unavailable)/i.test(
-      error.detail,
-    )
+    TRANSIENT_PROVIDER_DETAIL_PATTERN.test(error.detail)
   );
 };
 
@@ -80,6 +83,16 @@ const isRetryableMergeAdmissionError = (error: unknown): boolean => {
     error.status === 405 ||
     error.status === 409
   );
+};
+
+const providerErrorSummary = (error: unknown): string => {
+  if (
+    error instanceof ReleasePrApiError ||
+    error instanceof ReleasePrCommandError
+  ) {
+    return error.detail || error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
 };
 
 /**
@@ -495,7 +508,15 @@ export async function landReleasePullRequest({
           lastMergeError = stateError;
           break;
         }
-        if (attempt === MERGE_ADMISSION_ATTEMPTS) break;
+        if (attempt === MERGE_ADMISSION_ATTEMPTS) {
+          lastMergeError = new Error(
+            "Exact release-state recheck remained unavailable after the final protected merge-admission attempt: " +
+              providerErrorSummary(stateError) +
+              "; original merge admission error: " +
+              providerErrorSummary(lastMergeError),
+          );
+          break;
+        }
         console.log(
           "→ exact release-state recheck is temporarily unavailable (attempt " +
             String(attempt) +
