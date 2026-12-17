@@ -31,6 +31,14 @@ interface FixtureOptions {
   missingPrRepo?: boolean;
   denyMerge?: boolean;
   mergeFalse?: boolean;
+  mergeDenials?: number;
+  mergeDenialStderr?: string;
+  moveMainAfterMergeDenial?: boolean;
+  mergeCommitsBeforeDenial?: boolean;
+  closePrAfterMergeDenial?: boolean;
+  completeMergeDuringSleep?: boolean;
+  prReadTransportFailures?: number;
+  lsRemoteTransportFailuresAfterMergeDenial?: number;
   ciFails?: boolean;
   changedPrHead?: boolean;
   changedPrBase?: boolean;
@@ -67,6 +75,11 @@ function fixture(options: FixtureOptions = {}) {
     mergedHead: "",
     pr: null as Record<string, unknown> | null,
     denyCreate: options.denyCreate ?? false,
+    mergeDenials: options.mergeDenials ?? 0,
+    mergeDenied: false,
+    prReadTransportFailures: options.prReadTransportFailures ?? 0,
+    lsRemoteTransportFailures:
+      options.lsRemoteTransportFailuresAfterMergeDenial ?? 0,
     afterCi: false,
   };
   const ok = (stdout = ""): ReleasePrCommandResult => ({
@@ -74,11 +87,17 @@ function fixture(options: FixtureOptions = {}) {
     stdout,
     stderr: "",
   });
-  const reject = (): ReleasePrCommandResult => ({
+  const reject = (stderr?: string): ReleasePrCommandResult => ({
     exitCode: 1,
     stdout: "",
     stderr:
+      stderr ??
       "HTTP " + (options.denialStatus ?? 403) + ": provider policy denied",
+  });
+  const transportReject = (): ReleasePrCommandResult => ({
+    exitCode: 1,
+    stdout: "",
+    stderr: "connection reset while reading the provider response",
   });
   const makePr = () => ({
     number: 42,
@@ -92,6 +111,8 @@ function fixture(options: FixtureOptions = {}) {
         : { full_name: options.foreignPr ? "other/opencodex" : REPO },
     },
     base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+    merged: false,
+    merge_commit_sha: null as string | null,
   });
   if (options.existingPr) state.pr = makePr();
 
@@ -107,6 +128,10 @@ function fixture(options: FixtureOptions = {}) {
     if (args[0] === "git") {
       switch (args[1]) {
         case "ls-remote": {
+          if (state.mergeDenied && state.lsRemoteTransportFailures > 0) {
+            state.lsRemoteTransportFailures -= 1;
+            return transportReject();
+          }
           const ref = args[3]!;
           const sha =
             ref === "refs/heads/main"
@@ -244,13 +269,37 @@ function fixture(options: FixtureOptions = {}) {
         return ok(JSON.stringify(state.pr));
       }
       if (method === "GET" && path.endsWith("/42")) {
+        if (state.mergeDenied && state.prReadTransportFailures > 0) {
+          state.prReadTransportFailures -= 1;
+          return transportReject();
+        }
         const pr = structuredClone(state.pr) as ReturnType<typeof makePr>;
+        if (state.mergedHead) {
+          pr.state = "closed";
+          pr.merged = true;
+          pr.merge_commit_sha = MERGED;
+        }
         if (options.changedPrHead) pr.head.sha = OTHER;
         if (options.changedPrBase) pr.base.sha = OTHER;
         return ok(JSON.stringify(pr));
       }
       if (method === "PUT" && path.endsWith("/42/merge")) {
         if (options.denyMerge) return reject();
+        if (state.mergeDenials > 0) {
+          state.mergeDenials -= 1;
+          state.mergeDenied = true;
+          if (options.mergeCommitsBeforeDenial) {
+            state.mergedHead = state.topic;
+            state.main = MERGED;
+          }
+          if (options.moveMainAfterMergeDenial) state.main = OTHER;
+          if (options.closePrAfterMergeDenial && state.pr) {
+            state.pr.state = "closed";
+            state.pr.merged = false;
+            state.pr.merge_commit_sha = null;
+          }
+          return reject(options.mergeDenialStderr);
+        }
         if (options.mergeFalse) return ok(JSON.stringify({ merged: false }));
         if (options.invalidMergedFlag)
           return ok(JSON.stringify({ merged: "true", sha: MERGED }));
@@ -270,7 +319,18 @@ function fixture(options: FixtureOptions = {}) {
     if (options.changedMain) state.main = OTHER;
   };
   const land = (releaseSha = state.local) =>
-    landReleasePullRequest({ version: VERSION, releaseSha, run, waitForCi });
+    landReleasePullRequest({
+      version: VERSION,
+      releaseSha,
+      run,
+      waitForCi,
+      sleep: async () => {
+        if (state.mergeDenied && options.completeMergeDuringSleep) {
+          state.mergedHead = state.topic;
+          state.main = MERGED;
+        }
+      },
+    });
   return { calls, ciShas, state, land };
 }
 
@@ -317,6 +377,129 @@ describe("protected release bump PR", () => {
           c.args[0] === "git",
       ),
     ).toBe(false);
+  });
+
+  test("retries protected merge admission once without changing the exact release identity", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(2);
+    expect(writes(f.calls, "PUT")[1]?.input).toMatchObject({
+      sha: LOCAL,
+      merge_method: "merge",
+    });
+    expect(f.state.local).toBe(MERGED);
+    expect(
+      f.calls.some(
+        (c) => c.args.includes("--admin") || c.args.includes("--force"),
+      ),
+    ).toBe(false);
+  });
+
+  test("recovers exact merge admission when the merge response is lost after committing", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeCommitsBeforeDenial: true,
+      mergeDenialStderr: "connection dropped before the merge response",
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(MERGED);
+    expect(
+      f.calls.some(
+        (c) => c.args.includes("--admin") || c.args.includes("--force"),
+      ),
+    ).toBe(false);
+  });
+
+  test("stops the merge retry when main moves during protected admission", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+      moveMainAfterMergeDenial: true,
+    });
+    await expect(f.land()).rejects.toThrow("main base moved");
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+    expect(f.calls.some((c) => c.args[1] === "update-ref")).toBe(false);
+  });
+
+  test("retries through a transient exact-state read failure without losing the merge cause", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+      prReadTransportFailures: 1,
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(2);
+    expect(f.state.local).toBe(MERGED);
+  });
+
+  test("recovers an exact merge that becomes visible during backoff without retrying the PUT", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "connection dropped before the merge response",
+      completeMergeDuringSleep: true,
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(MERGED);
+  });
+
+  test("reports the final exact-state recheck failure with the original merge cause", async () => {
+    const f = fixture({
+      mergeDenials: 6,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+      prReadTransportFailures: 10,
+    });
+    await expect(f.land()).rejects.toThrow(
+      /Exact release-state recheck remained unavailable.*connection reset.*HTTP 405: protected branch admission is not ready/s,
+    );
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("does not retry a merge admission failure without an HTTP or transport transient signal", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "authentication credentials are missing",
+    });
+    await expect(f.land()).rejects.toThrow(
+      /authentication credentials are missing/,
+    );
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("does not issue a merge retry until a transient exact-state validation reread succeeds", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+      lsRemoteTransportFailuresAfterMergeDenial: 1,
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(2);
+    expect(f.state.local).toBe(MERGED);
+  });
+
+  test("does not retry a permanent merge-admission policy denial", async () => {
+    const f = fixture({ mergeDenials: 1 });
+    await expect(f.land()).rejects.toThrow(/HTTP 403: provider policy denied/);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("reports a closed unmerged release pull request explicitly", async () => {
+    const f = fixture({
+      mergeDenials: 1,
+      mergeDenialStderr: "HTTP 405: protected branch admission is not ready",
+      closePrAfterMergeDenial: true,
+    });
+    await expect(f.land()).rejects.toThrow("closed without merging");
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
   });
 
   test.each([403, 409])(
@@ -526,6 +709,14 @@ describe("protected release bump PR", () => {
       expect(f.state.local).toBe(LOCAL);
     });
   }
+
+  test("merge-admission failure preserves bounded provider diagnostics", async () => {
+    const f = fixture({ denyMerge: true });
+    await expect(f.land()).rejects.toThrow(/HTTP 403: provider policy denied/);
+    expect(f.state.main).toBe(BASE);
+    expect(f.state.local).toBe(LOCAL);
+    expect(f.calls.some((c) => c.args[1] === "update-ref")).toBe(false);
+  });
 
   for (const fault of [
     "denyMerge",

@@ -685,6 +685,9 @@ if (liveOriginBeforePush === releaseSha) {
       releaseSha,
       run: runQuiet,
       waitForCi: (sha) => waitForSuccessfulCi(sha),
+      // Only the trusted train pays the bounded provider-admission propagation
+      // delay; local dry-run/fixture failures must surface immediately.
+      sleep: verifiedPreflight ? Bun.sleep : async () => {},
     });
     console.log(`→ protected release pull request merged at ${releaseSha}`);
   } catch (error) {
