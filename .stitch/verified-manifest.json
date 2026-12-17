@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
-  "headSha": "eb8c537658bbfb3ce4fc0b7844576678eb58b2f1",
-  "treeSha": "cd18d8510483989a1e495568a088608030fc178f",
+  "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
+  "headSha": "99d220ac26d85466d361c0af4302cdfa46489e32",
+  "treeSha": "6a0de404a25235502321215d59281a6ce1525c82",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -27,8 +27,8 @@
     {
       "path": "eslint.config.mjs",
       "status": "added",
-      "sha256": "74c21cee8722dff7bac8352f178757e2738ed27ab5897f40edc64f974ebe8467",
-      "sizeBytes": 2548
+      "sha256": "5b207267c76eeadb077468597d6bcf6554e5d4afe6132c6ee72e56fdcf878551",
+      "sizeBytes": 2599
     },
     {
       "path": "gui/bunfig.toml",
@@ -123,8 +123,8 @@
     {
       "path": "scripts/coverage-threshold.ts",
       "status": "added",
-      "sha256": "b19564afc0c881a85db1a9c4b6afc4ec2525acd51b9a61561a6db13982130ca9",
-      "sizeBytes": 4990
+      "sha256": "e3f64a7e0c18fdeaac4d9dacacd6486854acda23fb223925fbf7a7e8288749a9",
+      "sizeBytes": 6071
     },
     {
       "path": "scripts/generate-build-info.ts",
@@ -141,8 +141,8 @@
     {
       "path": "scripts/pre-commit.ts",
       "status": "modified",
-      "sha256": "d200fab10debdc5f75ea149d502c373b91f3e9012d859298583a0b2efb1809f4",
-      "sizeBytes": 4221
+      "sha256": "0a7de6ee573a4476e864ecfbb6a1dc4ae28fbe9f13fda734aae27c8db4c94924",
+      "sizeBytes": 4231
     },
     {
       "path": "scripts/release-notes.ts",
@@ -543,8 +543,8 @@
     {
       "path": "tests/root-quality-gates.test.ts",
       "status": "added",
-      "sha256": "ab3e33ed0e624a046a4f05ad5bc4ccd000b7920b32fef63fad9fce1cfbe0f207",
-      "sizeBytes": 5471
+      "sha256": "d59876f43e7d21103d170cffe21f7e376fe46385e2b41304cc4d6b40bac362d2",
+      "sizeBytes": 6968
     },
     {
       "path": "tests/test-runner.test.ts",
