@@ -979,9 +979,36 @@ describe("GitHub Actions hardening", () => {
     expect(buildCheckout?.with?.["persist-credentials"]).toBe(false);
     expect(buildCheckout?.with?.["fetch-depth"]).toBe(0);
 
-    const buildPackage = buildSteps.find(
+    const installGuiDepsIndex = buildSteps.findIndex(
+      (step) => step.name === "Install GUI dependencies",
+    );
+    const buildPackageIndex = buildSteps.findIndex(
       (step) => step.name === "Build package",
     );
+    expect(installGuiDepsIndex).toBeGreaterThan(-1);
+    expect(buildPackageIndex).toBeGreaterThan(installGuiDepsIndex);
+    const installGuiDeps = buildSteps[installGuiDepsIndex] as
+      | {
+          name?: string;
+          "working-directory"?: string;
+          run?: string;
+        }
+      | undefined;
+    expect(installGuiDeps?.["working-directory"]).toBe("gui");
+    expect(installGuiDeps?.run).toBe("bun install --frozen-lockfile");
+
+    const rootPkg = JSON.parse(await readText("package.json")) as {
+      scripts?: Record<string, string>;
+    };
+    const prepublishOnly = rootPkg.scripts?.prepublishOnly ?? "";
+    expect(prepublishOnly).toContain("bun install --frozen-lockfile");
+    expect(prepublishOnly).toContain("bun run typecheck");
+    expect(prepublishOnly).toContain("bun run build:gui");
+    expect(
+      prepublishOnly.indexOf("bun install --frozen-lockfile"),
+    ).toBeLessThan(prepublishOnly.indexOf("bun run typecheck"));
+
+    const buildPackage = buildSteps[buildPackageIndex];
     expect(buildPackage?.run).toContain("npm run prepublishOnly");
     expect(buildPackage?.run).toContain("npm pack --dry-run");
 
