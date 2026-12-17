@@ -334,7 +334,7 @@ describe("combo catalog capability intersection", () => {
       "default",
       comboAlias ? new Set([comboAlias]) : new Set(),
     );
-    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       const collided = rowsFor(alias);
       expect(collided.filter(row => row.slug === alias)).toHaveLength(1);
@@ -513,7 +513,7 @@ describe("combo catalog capability intersection", () => {
       },
       disabledModels: ["combo/mixed"],
     };
-    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       const first = await gatherRoutedModels(config);
       const second = await gatherRoutedModels(config);
@@ -568,7 +568,7 @@ describe("combo catalog capability intersection", () => {
         disjoint: { targets: [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }] },
       },
     };
-    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       resetCatalogRuntimeStateForTests();
       const models = await gatherRoutedModels(config);
