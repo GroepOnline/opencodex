@@ -154,7 +154,15 @@ export async function handleResponses(
     logCtx,
     options,
     unreadableEncryptedAgentTask,
-    dispatchCombo: handleComboResponses,
+    dispatchCombo: (comboArgs) =>
+      handleComboResponses(
+        comboArgs.req,
+        comboArgs.rawBody,
+        comboArgs.comboId,
+        comboArgs.config,
+        comboArgs.logCtx,
+        comboArgs.options,
+      ),
   });
   if (!routed.ok) return routed.response;
   const { route, subagentQuotaFailureModel, hasUnexpandedPreviousResponse } =

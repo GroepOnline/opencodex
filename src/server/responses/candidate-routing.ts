@@ -326,14 +326,14 @@ export async function resolveInitialRouteAndFallbacks(args: {
   logCtx: RequestLogContext;
   options: HandleResponsesOptions;
   unreadableEncryptedAgentTask: boolean;
-  dispatchCombo: (
-    req: Request,
-    rawBody: unknown,
-    comboId: string,
-    config: OcxConfig,
-    logCtx: RequestLogContext,
-    options: HandleResponsesOptions,
-  ) => Promise<Response>;
+  dispatchCombo: (args: {
+    req: Request;
+    rawBody: unknown;
+    comboId: string;
+    config: OcxConfig;
+    logCtx: RequestLogContext;
+    options: HandleResponsesOptions;
+  }) => Promise<Response>;
 }): Promise<
   | {
       ok: true;
@@ -395,18 +395,18 @@ export async function resolveInitialRouteAndFallbacks(args: {
     if (chain) {
       return {
         ok: false,
-        response: await dispatchCombo(
+        response: await dispatchCombo({
           req,
-          originalBody,
-          chain.comboId,
-          chain.config,
+          rawBody: originalBody,
+          comboId: chain.comboId,
+          config: chain.config,
           logCtx,
-          {
+          options: {
             ...options,
             providerFallbackAttempt: chain.preservePhysicalIdentity,
             persistConfig: options.persistConfig ?? config,
           },
-        ),
+        }),
       };
     }
   }

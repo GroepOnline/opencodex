@@ -270,7 +270,9 @@ export function createTerminalGuardContinuation(
   ): AsyncGenerator<AdapterEvent> {
     let imageTierBias = 0;
     let response: Response | undefined;
-    while (true) {
+    let shouldRetry: boolean;
+    do {
+      shouldRetry = false;
       const fetched = await fetchSingleContinuationResponse(
         ctx,
         state,
@@ -285,9 +287,8 @@ export function createTerminalGuardContinuation(
       if (
         await tryContinuationKeyOrPoolRotation(ctx, state, nextParsed, response)
       ) {
-        continue;
-      }
-      if (
+        shouldRetry = true;
+      } else if (
         shouldAttemptImageTierRetry({
           status: response.status,
           adapterName: state.activeAdapter.name,
@@ -297,10 +298,9 @@ export function createTerminalGuardContinuation(
       ) {
         imageTierBias = 1;
         cancelBodySafe(response);
-        continue;
+        shouldRetry = true;
       }
-      break;
-    }
+    } while (shouldRetry);
 
     if (!response.ok) {
       const errorText =

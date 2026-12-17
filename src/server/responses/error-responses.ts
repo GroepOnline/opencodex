@@ -8,11 +8,21 @@ import {
   CodexDirectAuthenticationError,
   CodexPoolAuthenticationError,
 } from "../../codex/auth-context";
-import { parseRetryAfterMs } from "../../combos";
+import {
+  isComboTargetInCooldown,
+  parseRetryAfterMs,
+  pickComboTarget,
+  type ComboPick,
+} from "../../combos";
 import { readBoundedResponseBody } from "../../lib/bounded-body";
 import { redactSecretString } from "../../lib/redact";
 import { resolveClientRetryAfter } from "../../lib/retry-after";
-import type { OcxUsage } from "../../types";
+import {
+  acquireProviderFamilyAdmission,
+  isProviderFamilyCooling,
+  type ProviderFamilyRecoveryLease,
+} from "../../providers/provider-cooldown";
+import type { OcxConfig, OcxUsage } from "../../types";
 import { ForwardAdmissionCredentialError } from "../auth-cors";
 import {
   CompressedBodyTooLargeError,
@@ -283,4 +293,35 @@ export function unreadableEncryptedAgentTaskResponse(): Response {
     }),
     { status: 400, headers: { "Content-Type": "application/json" } },
   );
+}
+
+export function acquireComboTargetWithFamilyAdmission(args: {
+  config: OcxConfig;
+  comboId: string;
+  candidate: ComboPick | null;
+  now: number;
+  rotateOnPick?: boolean;
+  payloadEligible: (target: ComboPick["target"]) => boolean;
+}): { pick: ComboPick; recoveryLease?: ProviderFamilyRecoveryLease } | null {
+  const { config, comboId, now, rotateOnPick, payloadEligible } = args;
+  let selected = args.candidate;
+  while (selected) {
+    const admission = acquireProviderFamilyAdmission(
+      config,
+      selected.target.provider,
+      now,
+    );
+    if (admission.allowed) {
+      return { pick: selected, recoveryLease: admission.recoveryLease };
+    }
+    selected = pickComboTarget(config, comboId, {
+      exclude: selected.attempted,
+      rotateOnPick,
+      eligible: (target) =>
+        payloadEligible(target) &&
+        !isComboTargetInCooldown(comboId, target, now) &&
+        !isProviderFamilyCooling(config, target.provider, now),
+    });
+  }
+  return null;
 }

@@ -176,7 +176,7 @@ function createSidecar429Rotator(args: {
   };
 }
 
-function prepareMediaBridgeTools(
+export function prepareMediaBridgeTools(
   parsed: OcxParsedRequest,
   imgPlan: NonNullable<Awaited<ReturnType<typeof planImageBridge>>> | undefined,
   vidPlan: NonNullable<Awaited<ReturnType<typeof planVideoBridge>>> | undefined,
@@ -344,7 +344,7 @@ export async function dispatchSidecarBridges(args: {
         maxRounds:
           imgPlan && vidPlan
             ? clampImageMaxRounds(
-                Math.min(
+                Math.max(
                   config.images?.maxRounds ?? 3,
                   config.images?.videoMaxRounds ?? 2,
                 ),

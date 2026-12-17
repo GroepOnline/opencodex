@@ -166,13 +166,13 @@ export function beginWsTurn(ws: ServerWebSocket<WsData>) {
   return { isCurrent, turnAbort, cancelTurn };
 }
 
-export type ResponsesWsTurnRunner = (
-  ws: ServerWebSocket<WsData>,
-  config: OcxConfig,
-  frame: Record<string, unknown>,
-  rawText: string,
-  turn: WsTurnHandle,
-) => Promise<void>;
+export type ResponsesWsTurnRunner = (args: {
+  ws: ServerWebSocket<WsData>;
+  config: OcxConfig;
+  frame: Record<string, unknown>;
+  rawText: string;
+  turn: WsTurnHandle;
+}) => Promise<void>;
 
 function handleResponsesWsMessage(
   ws: ServerWebSocket<WsData>,
@@ -249,7 +249,7 @@ function handleResponsesWsMessage(
   }
 
   const turn = beginWsTurn(ws);
-  void runTurn(ws, config, frame, rawText, turn);
+  void runTurn({ ws, config, frame, rawText, turn });
 }
 
 export function createWebSocketHandlers(

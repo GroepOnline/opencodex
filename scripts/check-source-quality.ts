@@ -52,6 +52,11 @@ const FUNCTION_KINDS = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.Constructor,
 ]);
 
+/**
+ * Statement-level cyclomatic complexity decision points.
+ * Intentionally excludes short-circuit logical operators (`&&`, `||`, `??`)
+ * so guard chains and fallback expressions are not conflated with control-flow branching.
+ */
 const DECISION_KINDS = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.IfStatement,
   ts.SyntaxKind.ConditionalExpression,
@@ -192,44 +197,48 @@ export function inspectSourceFile(
     false,
     scriptKind,
   );
-  const rawFunctions: Array<{
+  const rawFunctions: {
     name: string;
     line: number;
     complexity: number;
-  }> = [];
+  }[] = [];
 
   function visit(
     node: ts.Node,
     parent: ts.Node | undefined,
     owner: { complexity: number } | null,
+    scopePath: readonly string[],
   ): void {
     const isFn =
       FUNCTION_KINDS.has(node.kind) &&
       (node as ts.FunctionLikeDeclarationBase).body !== undefined;
-    const frame = isFn ? { complexity: 1 } : owner;
+    let frame = owner;
+    let nextScope = scopePath;
+
+    if (isFn) {
+      const fnNode = node as ts.FunctionLikeDeclarationBase;
+      const baseName = resolveFunctionName(fnNode, parent);
+      const qualifiedName =
+        scopePath.length > 0 ? `${scopePath.join(">")}>${baseName}` : baseName;
+      const line =
+        sourceFile.getLineAndCharacterOfPosition(fnNode.getStart(sourceFile))
+          .line + 1;
+      const entry = { name: qualifiedName, line, complexity: 1 };
+      rawFunctions.push(entry);
+      frame = entry;
+      nextScope = [...scopePath, baseName];
+    }
 
     if (frame && DECISION_KINDS.has(node.kind)) {
       frame.complexity += 1;
     }
 
-    ts.forEachChild(node, (child) => visit(child, node, frame));
-
-    if (isFn && frame) {
-      const fnNode = node as ts.FunctionLikeDeclarationBase;
-      const line =
-        sourceFile.getLineAndCharacterOfPosition(fnNode.getStart(sourceFile))
-          .line + 1;
-      rawFunctions.push({
-        name: resolveFunctionName(fnNode, parent),
-        line,
-        complexity: frame.complexity,
-      });
-    }
+    ts.forEachChild(node, (child) => visit(child, node, frame, nextScope));
   }
 
-  visit(sourceFile, undefined, null);
+  visit(sourceFile, undefined, null, []);
 
-  // Assign deterministic unique keys per file if multiple functions share a name.
+  // Disambiguate only identical scope-qualified sibling names in source order.
   const seenCounts = new Map<string, number>();
   const functions: FunctionMetric[] = rawFunctions.map((fn) => {
     const count = (seenCounts.get(fn.name) ?? 0) + 1;
@@ -352,8 +361,8 @@ export function buildBaseline(
   maxFileLines = 500,
   maxFunctionComplexity = 25,
 ): SourceQualityPolicy {
-  const fileEntries: Array<[string, number]> = [];
-  const complexityEntries: Array<[string, number]> = [];
+  const fileEntries: [string, number][] = [];
+  const complexityEntries: [string, number][] = [];
 
   for (const metric of metrics) {
     if (metric.lines > maxFileLines) {
@@ -422,11 +431,11 @@ export function mergeBaseline(
 
 function parseCliArgs(argv: readonly string[]): {
   repoRoot: string;
-  writeBaseline: boolean;
+  isWriteBaseline: boolean;
   files: string[] | null;
 } {
   let repoRoot = resolve(import.meta.dirname, "..");
-  let writeBaseline = false;
+  let isWriteBaseline = false;
   let files: string[] | null = null;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -435,7 +444,7 @@ function parseCliArgs(argv: readonly string[]): {
       repoRoot = resolve(argv[i + 1]!);
       i += 1;
     } else if (arg === "--write-baseline") {
-      writeBaseline = true;
+      isWriteBaseline = true;
     } else if (arg === "--files") {
       files = [];
       for (let j = i + 1; j < argv.length; j += 1) {
@@ -446,15 +455,22 @@ function parseCliArgs(argv: readonly string[]): {
       }
     }
   }
-  return { repoRoot, writeBaseline, files };
+  return { repoRoot, isWriteBaseline, files };
 }
 
 function runCli(): void {
   const startedAt = performance.now();
-  const { repoRoot, writeBaseline, files } = parseCliArgs(
+  const { repoRoot, isWriteBaseline, files } = parseCliArgs(
     process.argv.slice(2),
   );
   const policyPath = join(repoRoot, POLICY_REL_PATH);
+
+  if (files !== null && files.length === 0) {
+    process.stderr.write(
+      "source-quality: --files requires at least one file path\n",
+    );
+    process.exit(1);
+  }
 
   const targetFiles = files
     ? files
@@ -464,11 +480,18 @@ function runCli(): void {
         .sort()
     : collectProductionFiles(repoRoot);
 
+  if (files !== null && targetFiles.length === 0) {
+    process.stderr.write(
+      "source-quality: --files matched no existing production source files\n",
+    );
+    process.exit(1);
+  }
+
   const metrics = targetFiles.map((relPath) =>
     inspectSourceFile(relPath, readFileSync(join(repoRoot, relPath), "utf8")),
   );
 
-  if (writeBaseline) {
+  if (isWriteBaseline) {
     const existing = existsSync(policyPath)
       ? (JSON.parse(
           readFileSync(policyPath, "utf8"),

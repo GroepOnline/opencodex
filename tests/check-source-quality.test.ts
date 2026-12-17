@@ -207,8 +207,53 @@ describe("check-source-quality", () => {
       ) as { fileLineCeilings: Record<string, number> };
       expect(updatedPolicy.fileLineCeilings["src/legacy.ts"]).toBe(520);
       expect(updatedPolicy.fileLineCeilings["src/new-file.ts"]).toBe(501);
+
+      // Empty --files list must fail instead of exiting 0 without checking anything.
+      const emptyFilesRun = spawnSync(
+        process.execPath,
+        [scriptPath, "--repo", tmpRoot, "--files"],
+        { encoding: "utf8" },
+      );
+      expect(emptyFilesRun.status).toBe(1);
+      expect(emptyFilesRun.stderr).toContain("--files requires");
+
+      // --files with no matching existing production files must fail.
+      const unmatchedFilesRun = spawnSync(
+        process.execPath,
+        [
+          scriptPath,
+          "--repo",
+          tmpRoot,
+          "--files",
+          "README.md",
+          "src/missing.ts",
+        ],
+        { encoding: "utf8" },
+      );
+      expect(unmatchedFilesRun.status).toBe(1);
+      expect(unmatchedFilesRun.stderr).toContain("matched no existing");
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  test("assigns deterministic scope-qualified keys in source order for nested and duplicate functions", () => {
+    const src = [
+      "export function outerA() {",
+      "  function helper() { return 1; }",
+      "  return helper();",
+      "}",
+      "export function outerB() {",
+      "  function helper() { return 2; }",
+      "  return helper();",
+      "}",
+    ].join("\n");
+    const metric = inspectSourceFile("src/nested.ts", src);
+    expect(metric.functions.map((f) => f.key)).toEqual([
+      "src/nested.ts:outerA",
+      "src/nested.ts:outerA>helper",
+      "src/nested.ts:outerB",
+      "src/nested.ts:outerB>helper",
+    ]);
   });
 });

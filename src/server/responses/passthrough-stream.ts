@@ -6,6 +6,7 @@ import { recordSubagentQuotaFailureForThreadSpawn } from "../../codex/subagent-m
 import {
   readBoundedErrorText,
   readCappedResponseText,
+  UPSTREAM_SUCCESS_BODY_MAX_BYTES,
   UpstreamBodyTooLargeError,
 } from "../../lib/bounded-body";
 import { decideEagerRelay } from "../../lib/bun-stream-caps";
@@ -311,7 +312,14 @@ export async function handlePassthroughJsonResponse(args: {
     });
   } catch (error) {
     if (!(error instanceof UpstreamBodyTooLargeError)) throw error;
-    return formatErrorResponse(error.status, "upstream_error", error.message);
+    process.stderr.write(
+      `[passthrough] upstream response body exceeded size limit: ${error.message}\n`,
+    );
+    return formatErrorResponse(
+      error.status,
+      "upstream_error",
+      `Upstream response body exceeded ${UPSTREAM_SUCCESS_BODY_MAX_BYTES} byte limit`,
+    );
   }
   inspectResponseLogJson(logCtx, text);
   if (rememberPassthroughResponse) {

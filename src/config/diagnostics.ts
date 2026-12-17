@@ -352,6 +352,24 @@ function claudeSubagentEffortError(value: unknown): string | null {
   return `schema_invalid: claudeCode.subagentEffort: must be one of ${CLAUDE_SUBAGENT_EFFORTS.join(", ")}`;
 }
 
+function nativeSubagentCandidateError(
+  config: OcxConfig,
+  rawValue: unknown,
+): string | null {
+  const malformed = malformedNativeSubagentFields(rawValue);
+  if (malformed.length > 0) {
+    const first = malformed[0]!;
+    const expected =
+      first === "syncCodexSubagentDefaults" ? "a boolean" : "a string";
+    return `schema_invalid: ${first}: expected ${expected}`;
+  }
+  const reason = nativeSubagentSyncDisabledReason(config, rawValue);
+  if (reason) {
+    return `schema_invalid: syncCodexSubagentDefaults: ${reason}`;
+  }
+  return null;
+}
+
 /** Validate an in-memory config candidate without touching disk. Used by headless CLI import/set. */
 export function validateConfigCandidate(
   value: unknown,
@@ -360,11 +378,15 @@ export function validateConfigCandidate(
     blankHostnameError(value) ?? claudeSubagentEffortError(value);
   if (boundaryError) return { ok: false, error: boundaryError };
   const result = configSchema.safeParse(value);
-  if (result.success)
+  if (result.success) {
+    const config = applySchemaVersionDefault(result.data as OcxConfig);
+    const subagentError = nativeSubagentCandidateError(config, value);
+    if (subagentError) return { ok: false, error: subagentError };
     return {
       ok: true,
-      config: applySchemaVersionDefault(result.data as OcxConfig),
+      config,
     };
+  }
   return { ok: false, error: schemaDiagnosticsError(result.error) };
 }
 
@@ -389,7 +411,7 @@ export function readConfigDiagnostics(): ConfigDiagnostics {
     return {
       config: getDefaultConfig(),
       source: "fallback",
-      error: schemaDiagnosticsError(result.error),
+      error: schemaDiagnosticsError(retryResult.error),
     };
   } catch {
     return {

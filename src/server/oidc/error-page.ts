@@ -143,16 +143,37 @@ function renderOidcErrorHtml(
 </html>`;
 }
 
+function isLoopbackHttpOrigin(req: Request): boolean {
+  if (requestIsHttps(req)) return false;
+  const redirect = oidcRedirectUri();
+  if (redirect) {
+    try {
+      const parsed = new URL(redirect);
+      if (parsed.protocol === "https:") return false;
+      if (parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname)) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  const host = requestHostname(req);
+  if (host) return isLoopbackHostname(host);
+  try {
+    const parsed = new URL(req.url);
+    return parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function sessionCookie(
   req: Request,
   token: string,
   maxAge: number,
   name = OIDC_COOKIE,
 ): string {
-  const secure =
-    oidcRedirectUri()?.startsWith("https:") || requestIsHttps(req)
-      ? "; Secure"
-      : "";
+  const secure = isLoopbackHttpOrigin(req) ? "" : "; Secure";
   return `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 

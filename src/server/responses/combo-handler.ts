@@ -19,11 +19,13 @@ import {
   targetKey,
   type ComboPick,
 } from "../../combos";
-import { createUpstreamAttemptBudget } from "../../lib/upstream-attempt-budget";
+import {
+  createScopedAttemptBudget,
+  createUpstreamAttemptBudget,
+} from "../../lib/upstream-attempt-budget";
 import { releaseRequestProviderAccount } from "../../providers/account-runtime";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
 import {
-  acquireProviderFamilyAdmission,
   coolProviderFamilyAfter429,
   isProviderFamilyCooling,
   settleProviderFamilyRecovery,
@@ -40,6 +42,7 @@ import {
 } from "../request-log";
 import { hasUnreadableEncryptedAgentTask } from "./encrypted-payload";
 import {
+  acquireComboTargetWithFamilyAdmission,
   buildComboChildHeaders,
   clientCancelledResponse,
   comboUnavailableResponse,
@@ -55,37 +58,6 @@ export type HandleResponsesDispatch = (
   logCtx: RequestLogContext,
   options?: HandleResponsesOptions,
 ) => Promise<Response>;
-
-function acquireComboTargetWithFamilyAdmission(args: {
-  config: OcxConfig;
-  comboId: string;
-  candidate: ComboPick | null;
-  now: number;
-  rotateOnPick?: boolean;
-  payloadEligible: (target: ComboPick["target"]) => boolean;
-}): { pick: ComboPick; recoveryLease?: ProviderFamilyRecoveryLease } | null {
-  const { config, comboId, now, rotateOnPick, payloadEligible } = args;
-  let selected = args.candidate;
-  while (selected) {
-    const admission = acquireProviderFamilyAdmission(
-      config,
-      selected.target.provider,
-      now,
-    );
-    if (admission.allowed) {
-      return { pick: selected, recoveryLease: admission.recoveryLease };
-    }
-    selected = pickComboTarget(config, comboId, {
-      exclude: selected.attempted,
-      rotateOnPick,
-      eligible: (target) =>
-        payloadEligible(target) &&
-        !isComboTargetInCooldown(comboId, target, now) &&
-        !isProviderFamilyCooling(config, target.provider, now),
-    });
-  }
-  return null;
-}
 
 type ComboAttemptOutcome =
   | { kind: "done"; response: Response }
@@ -173,14 +145,14 @@ async function runComboAttempt(args: {
   );
   childLog.activeAttempt = attempt;
   let attemptRetained = false;
-  const retainCancelledAttempt = (): void => {
+  const retainFailedAttempt = (status: number): void => {
     if (attemptRetained) return;
     sealRequestAttemptIdentity(
       attempt,
       childLog.provider,
       childLog.providerAdapter ?? attempt.adapter,
     );
-    finishRequestAttempt(attempt, 499, Date.now() - started, childLog.usage);
+    finishRequestAttempt(attempt, status, Date.now() - started, childLog.usage);
     (logCtx.attempts ??= []).push(attempt);
     attemptRetained = true;
   };
@@ -201,11 +173,27 @@ async function runComboAttempt(args: {
             !isComboTargetInCooldown(comboId, target) &&
             !isProviderFamilyCooling(config, target.provider),
         );
+    const currentKey = targetKey(pick.target);
+    const otherEligibleTargets = combo.targets.filter((target) => {
+      const key = targetKey(target);
+      return (
+        key !== currentKey &&
+        !pick.attempted.includes(key) &&
+        payloadEligible(target) &&
+        !isComboTargetInCooldown(comboId, target) &&
+        !isProviderFamilyCooling(config, target.provider)
+      );
+    }).length;
+    const parentBudget = options.attemptBudget ?? createUpstreamAttemptBudget();
+    const targetAttemptBudget = createScopedAttemptBudget(
+      parentBudget,
+      Math.max(1, parentBudget.remaining - otherEligibleTargets),
+    );
     const response = await dispatch(childRequest, config, childLog, {
       ...options,
       comboAttempt: true,
       providerFallbackAttempt: providerFallbackChain,
-      attemptBudget: options.attemptBudget ?? createUpstreamAttemptBudget(),
+      attemptBudget: targetAttemptBudget,
       deferCodexResetDerivedCooldown,
       onFirstOutput: () => {
         if (attempt.firstOutputMs === undefined) {
@@ -228,7 +216,7 @@ async function runComboAttempt(args: {
 
     if (options.abortSignal?.aborted) {
       callbackGate.discard();
-      retainCancelledAttempt();
+      retainFailedAttempt(499);
       return { kind: "done", response: clientCancelledResponse() };
     }
 
@@ -259,7 +247,7 @@ async function runComboAttempt(args: {
 
     callbackGate.discard();
     if (response.status === 499) {
-      retainCancelledAttempt();
+      retainFailedAttempt(499);
       return { kind: "done", response: clientCancelledResponse() };
     }
     let failure: ConsumedComboFailure;
@@ -269,13 +257,13 @@ async function runComboAttempt(args: {
         (await consumeComboFailure(response, options.abortSignal));
     } catch (error) {
       if (options.abortSignal?.aborted) {
-        retainCancelledAttempt();
+        retainFailedAttempt(499);
         return { kind: "done", response: clientCancelledResponse() };
       }
       throw error;
     }
     if (options.abortSignal?.aborted) {
-      retainCancelledAttempt();
+      retainFailedAttempt(499);
       return { kind: "done", response: clientCancelledResponse() };
     }
     sealRequestAttemptIdentity(
@@ -351,9 +339,10 @@ async function runComboAttempt(args: {
     attemptRecoveryLease = undefined;
     callbackGate.discard();
     if (options.abortSignal?.aborted) {
-      retainCancelledAttempt();
+      retainFailedAttempt(499);
       return { kind: "done", response: clientCancelledResponse() };
     }
+    retainFailedAttempt(502);
     throw error;
   } finally {
     settleProviderFamilyRecovery(attemptRecoveryLease, false);

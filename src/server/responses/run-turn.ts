@@ -290,7 +290,9 @@ export async function handleRunTurnAdapter(
   }
 
   let events: AdapterEvent[];
-  while (true) {
+  let shouldRetry: boolean;
+  do {
+    shouldRetry = false;
     const attempt = startRunTurnAttempt();
     await attempt.done;
     events = await attempt.queue.collect();
@@ -302,12 +304,12 @@ export async function handleRunTurnAdapter(
           firstMeaningful.retryAfter,
         )
       ) {
-        continue;
+        shouldRetry = true;
+      } else {
+        recordCursorRunTurnCapOutcome(firstMeaningful.message);
       }
-      recordCursorRunTurnCapOutcome(firstMeaningful.message);
     }
-    break;
-  }
+  } while (shouldRetry);
   if (options.comboAttempt) {
     const firstMeaningful = events.find((event) => event.type !== "heartbeat");
     if (!firstMeaningful || firstMeaningful.type === "error") {

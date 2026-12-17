@@ -216,13 +216,14 @@ async function handleLiveSidebandWsUpgrade(
   // Data-plane guard: unknown /v1/* paths are handled in bootstrap/routes.ts.
 }
 
-async function runResponsesWsTurn(
-  ws: ServerWebSocket<WsData>,
-  config: OcxConfig,
-  frame: Record<string, unknown>,
-  rawText: string,
-  turn: WsTurnHandle,
-): Promise<void> {
+async function runResponsesWsTurn(args: {
+  ws: ServerWebSocket<WsData>;
+  config: OcxConfig;
+  frame: Record<string, unknown>;
+  rawText: string;
+  turn: WsTurnHandle;
+}): Promise<void> {
+  const { ws, config, frame, rawText, turn } = args;
   const { isCurrent, turnAbort, cancelTurn } = turn;
   const payload: Record<string, unknown> = { ...frame };
   delete payload.type;
