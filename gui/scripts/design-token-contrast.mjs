@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MIN_NORMAL_TEXT_CONTRAST = 4.5;
@@ -307,12 +307,16 @@ function scanCssAccentBlueText(filePath, relPath) {
   return violations;
 }
 
+function posixRelativePath(from, to) {
+  return relative(from, to).split(sep).join("/");
+}
+
 export function findAccentBlueTextViolations(srcRoot = DEFAULT_SRC_ROOT) {
   const violations = [];
   const files = walkSourceFiles(srcRoot);
 
   for (const file of files) {
-    const rel = relative(join(srcRoot, ".."), file);
+    const rel = posixRelativePath(join(srcRoot, ".."), file);
     if (file.endsWith(".css")) {
       violations.push(...scanCssAccentBlueText(file, rel));
     } else {
