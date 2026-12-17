@@ -31,6 +31,9 @@ interface FixtureOptions {
   missingPrRepo?: boolean;
   denyMerge?: boolean;
   mergeFalse?: boolean;
+  mergeDenials?: number;
+  moveMainAfterMergeDenial?: boolean;
+  mergeCommitsBeforeDenial?: boolean;
   ciFails?: boolean;
   changedPrHead?: boolean;
   changedPrBase?: boolean;
@@ -67,6 +70,7 @@ function fixture(options: FixtureOptions = {}) {
     mergedHead: "",
     pr: null as Record<string, unknown> | null,
     denyCreate: options.denyCreate ?? false,
+    mergeDenials: options.mergeDenials ?? 0,
     afterCi: false,
   };
   const ok = (stdout = ""): ReleasePrCommandResult => ({
@@ -92,6 +96,8 @@ function fixture(options: FixtureOptions = {}) {
         : { full_name: options.foreignPr ? "other/opencodex" : REPO },
     },
     base: { sha: BASE, ref: "main", repo: { full_name: REPO } },
+    merged: false,
+    merge_commit_sha: null as string | null,
   });
   if (options.existingPr) state.pr = makePr();
 
@@ -245,12 +251,26 @@ function fixture(options: FixtureOptions = {}) {
       }
       if (method === "GET" && path.endsWith("/42")) {
         const pr = structuredClone(state.pr) as ReturnType<typeof makePr>;
+        if (state.mergedHead) {
+          pr.state = "closed";
+          pr.merged = true;
+          pr.merge_commit_sha = MERGED;
+        }
         if (options.changedPrHead) pr.head.sha = OTHER;
         if (options.changedPrBase) pr.base.sha = OTHER;
         return ok(JSON.stringify(pr));
       }
       if (method === "PUT" && path.endsWith("/42/merge")) {
         if (options.denyMerge) return reject();
+        if (state.mergeDenials > 0) {
+          state.mergeDenials -= 1;
+          if (options.mergeCommitsBeforeDenial) {
+            state.mergedHead = state.topic;
+            state.main = MERGED;
+          }
+          if (options.moveMainAfterMergeDenial) state.main = OTHER;
+          return reject();
+        }
         if (options.mergeFalse) return ok(JSON.stringify({ merged: false }));
         if (options.invalidMergedFlag)
           return ok(JSON.stringify({ merged: "true", sha: MERGED }));
@@ -270,7 +290,13 @@ function fixture(options: FixtureOptions = {}) {
     if (options.changedMain) state.main = OTHER;
   };
   const land = (releaseSha = state.local) =>
-    landReleasePullRequest({ version: VERSION, releaseSha, run, waitForCi });
+    landReleasePullRequest({
+      version: VERSION,
+      releaseSha,
+      run,
+      waitForCi,
+      sleep: async () => {},
+    });
   return { calls, ciShas, state, land };
 }
 
@@ -317,6 +343,42 @@ describe("protected release bump PR", () => {
           c.args[0] === "git",
       ),
     ).toBe(false);
+  });
+
+  test("retries protected merge admission once without changing the exact release identity", async () => {
+    const f = fixture({ mergeDenials: 1 });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(2);
+    expect(writes(f.calls, "PUT")[1]?.input).toMatchObject({
+      sha: LOCAL,
+      merge_method: "merge",
+    });
+    expect(f.state.local).toBe(MERGED);
+    expect(
+      f.calls.some(
+        (c) => c.args.includes("--admin") || c.args.includes("--force"),
+      ),
+    ).toBe(false);
+  });
+
+  test("recovers exact merge admission when the merge response is lost after committing", async () => {
+    const f = fixture({ mergeDenials: 1, mergeCommitsBeforeDenial: true });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(MERGED);
+    expect(
+      f.calls.some(
+        (c) => c.args.includes("--admin") || c.args.includes("--force"),
+      ),
+    ).toBe(false);
+  });
+
+  test("stops the merge retry when main moves during protected admission", async () => {
+    const f = fixture({ mergeDenials: 1, moveMainAfterMergeDenial: true });
+    await expect(f.land()).rejects.toThrow("main base moved");
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+    expect(f.calls.some((c) => c.args[1] === "update-ref")).toBe(false);
   });
 
   test.each([403, 409])(
@@ -526,6 +588,14 @@ describe("protected release bump PR", () => {
       expect(f.state.local).toBe(LOCAL);
     });
   }
+
+  test("merge-admission failure preserves bounded provider diagnostics", async () => {
+    const f = fixture({ denyMerge: true });
+    await expect(f.land()).rejects.toThrow(/HTTP 403: provider policy denied/);
+    expect(f.state.main).toBe(BASE);
+    expect(f.state.local).toBe(LOCAL);
+    expect(f.calls.some((c) => c.args[1] === "update-ref")).toBe(false);
+  });
 
   for (const fault of [
     "denyMerge",

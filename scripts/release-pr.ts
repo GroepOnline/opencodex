@@ -11,6 +11,7 @@ export interface ReleasePrOptions {
   releaseSha: string;
   run: (command: string[], input?: string) => Promise<ReleasePrCommandResult>;
   waitForCi: (sha: string) => Promise<unknown>;
+  sleep?: (ms: number) => Promise<unknown>;
 }
 
 interface ReleasePullRequest {
@@ -19,10 +20,14 @@ interface ReleasePullRequest {
   draft: boolean;
   head: { sha: string; ref: string; repo: { full_name: string } | null };
   base: { sha: string; ref: string; repo: { full_name: string } | null };
+  merged?: boolean;
+  merge_commit_sha?: string | null;
 }
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPOSITORY = "GroepOnline/opencodex";
+const MERGE_ADMISSION_ATTEMPTS = 6;
+const MERGE_ADMISSION_DELAY_MS = 10_000;
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -37,6 +42,7 @@ export async function landReleasePullRequest({
   releaseSha,
   run,
   waitForCi,
+  sleep = Bun.sleep,
 }: ReleasePrOptions): Promise<string> {
   if (!SHA.test(releaseSha)) throw new Error("Invalid release commit SHA");
   if (
@@ -68,14 +74,23 @@ export async function landReleasePullRequest({
       payload ? JSON.stringify(payload) : undefined,
     );
     if (result.exitCode !== 0) {
+      const failureDetail = result.stderr
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line.length > 0)
+        ?.slice(0, 240);
+      const detailSuffix = failureDetail ? ": " + failureDetail : "";
       if (method === "POST" && path.endsWith("/pulls")) {
         throw new Error(
-          "GitHub rejected release pull-request creation. Enterprise, organization, and repository policy must allow the release identity to create pull requests, and the publish job needs pull-requests: write. The isolated version branch is retained for a safe retry. No main push, merge, tag, or publish was attempted; no alternate token or identity will be used.",
+          "GitHub rejected release pull-request creation" +
+            detailSuffix +
+            ". Enterprise, organization, and repository policy must allow the release identity to create pull requests, and the publish job needs pull-requests: write. The isolated version branch is retained for a safe retry. No main push, merge, tag, or publish was attempted; no alternate token or identity will be used.",
         );
       }
       throw new Error(
         "GitHub rejected release pull-request " +
           method +
+          detailSuffix +
           "; no permission bypass or alternate identity will be used.",
       );
     }
@@ -345,28 +360,107 @@ export async function landReleasePullRequest({
     );
   }
 
-  const merged = await api<{ merged: boolean; sha?: string }>(
-    pullsPath + "/" + pr.number + "/merge",
-    "PUT",
-    {
-      sha: candidateSha,
-      merge_method: "merge",
-      commit_title: "release: v" + version + " (#" + pr.number + ")",
-      commit_message: [
-        "Mechanical version bump admitted through a normal protected pull request and exact-head CI.",
-        "",
-        "Agent: OpenCodex release helper",
-        "Linear: NONE",
-        "Run-Id: release-" + version + "-" + candidateSha,
-      ].join("\n"),
-    },
-  );
-  if (merged.merged !== true || !merged.sha || !SHA.test(merged.sha)) {
-    throw new Error(
-      "Release pull request was not merged; publication is blocked",
+  const mergePayload = {
+    sha: candidateSha,
+    merge_method: "merge",
+    commit_title: "release: v" + version + " (#" + pr.number + ")",
+    commit_message: [
+      "Mechanical version bump admitted through a normal protected pull request and exact-head CI.",
+      "",
+      "Agent: OpenCodex release helper",
+      "Linear: NONE",
+      "Run-Id: release-" + version + "-" + candidateSha,
+    ].join("\n"),
+  };
+  const validateExactAdmissionState = async (): Promise<void> => {
+    const current = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
+    validatePr(current);
+    if (
+      (await remoteHead(branch)) !== candidateSha ||
+      (await remoteHead("main")) !== baseSha
+    ) {
+      throw new Error(
+        "Release head or main base moved while waiting for protected merge admission",
+      );
+    }
+  };
+  const mergeOnce = async (): Promise<string> => {
+    const merged = await api<{ merged: boolean; sha?: string }>(
+      pullsPath + "/" + pr.number + "/merge",
+      "PUT",
+      mergePayload,
     );
+    if (merged.merged !== true || !merged.sha || !SHA.test(merged.sha)) {
+      throw new Error(
+        "Release pull request was not merged; publication is blocked",
+      );
+    }
+    return merged.sha;
+  };
+  const exactMergedAdmissionSha = async (): Promise<string | null> => {
+    const current = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
+    if (current.state === "open") {
+      validatePr(current);
+      return null;
+    }
+    if (
+      current.state === "closed" &&
+      current.merged === true &&
+      typeof current.merge_commit_sha === "string" &&
+      SHA.test(current.merge_commit_sha) &&
+      current.head?.sha === candidateSha &&
+      current.head?.ref === branch &&
+      current.head?.repo?.full_name?.toLowerCase() ===
+        REPOSITORY.toLowerCase() &&
+      current.base?.sha === baseSha &&
+      current.base?.ref === "main" &&
+      current.base?.repo?.full_name?.toLowerCase() === REPOSITORY.toLowerCase()
+    ) {
+      return current.merge_commit_sha;
+    }
+    throw new Error(
+      "Release pull-request identity, head, base, or state changed before protected merge admission completed",
+    );
+  };
+  let mergedSha = "";
+  let lastMergeError: unknown;
+  for (let attempt = 1; attempt <= MERGE_ADMISSION_ATTEMPTS; attempt += 1) {
+    try {
+      mergedSha = await mergeOnce();
+      break;
+    } catch (error) {
+      lastMergeError = error;
+      try {
+        const recoveredSha = await exactMergedAdmissionSha();
+        if (recoveredSha) {
+          mergedSha = recoveredSha;
+          break;
+        }
+      } catch (stateError) {
+        lastMergeError = stateError;
+        break;
+      }
+      if (attempt === MERGE_ADMISSION_ATTEMPTS) break;
+      console.log(
+        "→ protected merge admission is not ready for exact release head " +
+          candidateSha.slice(0, 7) +
+          " (attempt " +
+          String(attempt) +
+          "/" +
+          String(MERGE_ADMISSION_ATTEMPTS) +
+          "); rechecking exact state before retry",
+      );
+      await sleep(MERGE_ADMISSION_DELAY_MS);
+      await validateExactAdmissionState();
+    }
   }
-  const mergedSha = merged.sha;
+  if (!mergedSha) {
+    throw lastMergeError instanceof Error
+      ? lastMergeError
+      : new Error(
+          "Release pull request was not merged; publication is blocked",
+        );
+  }
   await command(["git", "fetch", "--no-tags", "origin", mergedSha]);
   const parents = (
     await command(["git", "rev-list", "--parents", "-n", "1", mergedSha])
