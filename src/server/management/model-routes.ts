@@ -40,14 +40,7 @@ import { normalizeReasoningEfforts } from "./reasoning-efforts";
 export async function handleModelRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
-  const {
-    req,
-    url,
-    config,
-    deps,
-    refreshCodexCatalogBestEffort,
-    syncClaudeAgentDefsBestEffort,
-  } = ctx;
+  const { req, url, config, refreshCodexCatalogBestEffort } = ctx;
 
   if (url.pathname === "/api/models" && req.method === "GET") {
     const models = await fetchAllModels(config);

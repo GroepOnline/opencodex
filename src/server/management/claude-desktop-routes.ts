@@ -110,7 +110,7 @@ export async function handleClaudeDesktopRoutes(
         "static",
         state.profile,
       );
-      if (!result.written)
+      if (!result.isWritten)
         return jsonResponse(
           {
             error: result.reason ?? "Claude Desktop apply failed",

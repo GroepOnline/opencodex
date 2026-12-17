@@ -616,6 +616,7 @@ test("successful discovery clears every prior failure reason", async () => {
   globalThis.fetch = (async () => Response.json({ data: [] })) as typeof fetch;
 
   for (const { status: _status, ...failure } of failures) {
+    void _status;
     markProviderDiscoveryFailed(provider, failure);
     await gatherRoutedModels({
       modelCacheTtlMs: 0,
@@ -665,7 +666,11 @@ test("static catalog reads preserve discovery diagnostics without exposing them 
     });
 
     expect(models.map((model) => model.id)).toEqual(["configured-fallback"]);
-    expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "http", httpStatus: 401 });
+    expect(getProviderDiscoveryStatus(provider)).toEqual({
+      status: "failed",
+      reason: "http",
+      httpStatus: 401,
+    });
     expect(await providerDto(provider, adapter, false)).not.toHaveProperty(
       "discovery",
     );

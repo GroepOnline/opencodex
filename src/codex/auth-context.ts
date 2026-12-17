@@ -38,7 +38,7 @@ export type CodexAuthContext =
        * Set when this request was admitted through an active quota cooldown as
        * the account's single probe. Must be echoed into the upstream outcome so
        * only this request can clear the cooldown (#433).
-      */
+       */
       probeLeaseId?: string;
       /** Native model quota group selected for this request, when known. */
       quotaScope?: CodexQuotaScope;
@@ -59,23 +59,38 @@ export type CodexAuthContext =
     };
 
 /** Probe lease carried by this context, when it holds one. */
-export function codexProbeLeaseId(ctx: CodexAuthContext | undefined): string | undefined {
-  return ctx?.kind === "pool" || ctx?.kind === "main-pool" ? ctx.probeLeaseId : undefined;
+export function codexProbeLeaseId(
+  ctx: CodexAuthContext | undefined,
+): string | undefined {
+  return ctx?.kind === "pool" || ctx?.kind === "main-pool"
+    ? ctx.probeLeaseId
+    : undefined;
 }
 
 /** Scope of a lease carried by this context, when it probes a model-specific quota. */
-export function codexProbeQuotaScope(ctx: CodexAuthContext | undefined): CodexQuotaScope | undefined {
-  return ctx?.kind === "pool" || ctx?.kind === "main-pool" ? ctx.probeQuotaScope : undefined;
+export function codexProbeQuotaScope(
+  ctx: CodexAuthContext | undefined,
+): CodexQuotaScope | undefined {
+  return ctx?.kind === "pool" || ctx?.kind === "main-pool"
+    ? ctx.probeQuotaScope
+    : undefined;
 }
 
 /**
  * Hand back a probe lease for a request that will not reach upstream. Safe to
  * call with a context that holds no lease.
  */
-export function releaseCodexAuthContextProbeLease(ctx: CodexAuthContext | undefined): void {
+export function releaseCodexAuthContextProbeLease(
+  ctx: CodexAuthContext | undefined,
+): void {
   const leaseId = codexProbeLeaseId(ctx);
   if (!ctx || ctx.kind === "main" || !leaseId) return;
-  if (ctx.probeQuotaScope) releaseCodexQuotaScopeProbeLease(ctx.accountId!, ctx.probeQuotaScope, leaseId);
+  if (ctx.probeQuotaScope)
+    releaseCodexQuotaScopeProbeLease(
+      ctx.accountId!,
+      ctx.probeQuotaScope,
+      leaseId,
+    );
   else releaseCodexQuotaProbeLease(ctx.accountId!, leaseId);
 }
 
@@ -140,7 +155,9 @@ export class CodexAccountCooldownError extends Error {
  * The main login has no secret id, so it renders as the literal alias users type.
  */
 export function cooldownAccountLabel(accountId: string): string {
-  return accountId === MAIN_CODEX_ACCOUNT_ID ? "main" : maskAccountId(accountId) ?? "account-…????";
+  return accountId === MAIN_CODEX_ACCOUNT_ID
+    ? "main"
+    : (maskAccountId(accountId) ?? "account-…????");
 }
 
 /**
@@ -151,22 +168,35 @@ export function cooldownAccountLabel(accountId: string): string {
  */
 export function cooldownErrorMessage(err: CodexAccountCooldownError): string {
   const until = new Date(err.cooldownUntil).toISOString();
-  const scope = err.quotaScope === "spark"
-    ? "Spark quota"
-    : err.quotaScope === "shared"
-      ? "shared native quota"
-      : null;
-  return `Selected Codex account (${cooldownAccountLabel(err.accountId)})${scope ? ` ${scope} is` : " is"} cooling down until ${until}`
-    + ` (source: ${err.cooldownSource ?? "default"}).`
-    + ` Run 'ocx account list openai' to find the id, then`
-    + ` 'ocx account clear-cooldown openai <id>' to lift it, or switch accounts with 'ocx account use openai <id>'.`;
+  const scope =
+    err.quotaScope === "spark"
+      ? "Spark quota"
+      : err.quotaScope === "shared"
+        ? "shared native quota"
+        : null;
+  return (
+    `Selected Codex account (${cooldownAccountLabel(err.accountId)})${scope ? ` ${scope} is` : " is"} cooling down until ${until}` +
+    ` (source: ${err.cooldownSource ?? "default"}).` +
+    ` Run 'ocx account list openai' to find the id, then` +
+    ` 'ocx account clear-cooldown openai <id>' to lift it, or switch accounts with 'ocx account use openai <id>'.`
+  );
 }
 
 /** HTTP form of {@link cooldownErrorMessage}, carrying Retry-After for well-behaved clients. */
-export function cooldownErrorResponse(err: CodexAccountCooldownError, now = Date.now()): Response {
-  const res = formatErrorResponse(429, "rate_limit_error", cooldownErrorMessage(err));
+export function cooldownErrorResponse(
+  err: CodexAccountCooldownError,
+  now = Date.now(),
+): Response {
+  const res = formatErrorResponse(
+    429,
+    "rate_limit_error",
+    cooldownErrorMessage(err),
+  );
   const headers = new Headers(res.headers);
-  headers.set("Retry-After", String(Math.max(1, Math.ceil((err.cooldownUntil - now) / 1000))));
+  headers.set(
+    "Retry-After",
+    String(Math.max(1, Math.ceil((err.cooldownUntil - now) / 1000))),
+  );
   return new Response(res.body, { status: res.status, headers });
 }
 
@@ -180,10 +210,19 @@ export class CodexThreadAffinityExpiredError extends Error {
   }
 }
 
-export function shouldMarkAccountNeedsReauthForCodexAuthFailure(cause: unknown): boolean {
-  if (cause instanceof CodexCredentialGenerationConflictError || cause instanceof CodexCredentialRefreshLockTimeoutError) return false;
+export function shouldMarkAccountNeedsReauthForCodexAuthFailure(
+  cause: unknown,
+): boolean {
+  if (
+    cause instanceof CodexCredentialGenerationConflictError ||
+    cause instanceof CodexCredentialRefreshLockTimeoutError
+  )
+    return false;
   if (cause instanceof TokenRefreshError) return true;
-  return cause instanceof Error && cause.message.includes("reauthenticate the account");
+  return (
+    cause instanceof Error &&
+    cause.message.includes("reauthenticate the account")
+  );
 }
 
 export interface ResolveCodexAuthContextOptions {
@@ -199,7 +238,8 @@ export async function resolveCodexAuthContext(
   options: ResolveCodexAuthContextOptions = {},
 ): Promise<CodexAuthContext> {
   if (mode === "direct") {
-    if (!hasCallerCodexBearer(headers)) throw new CodexDirectAuthenticationError();
+    if (!hasCallerCodexBearer(headers))
+      throw new CodexDirectAuthenticationError();
     return { kind: "main", accountId: null };
   }
   reconcileMainCodexAccountRuntimeState();
@@ -207,14 +247,26 @@ export async function resolveCodexAuthContext(
   const quotaScope = codexQuotaScopeForModel(options.modelId);
   const resolution = options.excludeAccountId
     ? (() => {
-        const accountId = pickAlternateCodexAccount(config, options.excludeAccountId!, Date.now(), quotaScope);
+        const accountId = pickAlternateCodexAccount(
+          config,
+          options.excludeAccountId!,
+          Date.now(),
+          quotaScope,
+        );
         return accountId
           ? { status: "selected" as const, accountId }
           : { status: "none" as const };
       })()
-    : resolveCodexAccountForThreadDetailed(threadId, config, Date.now(), quotaScope);
-  if (resolution.status === "expired") throw new CodexThreadAffinityExpiredError(resolution.accountId);
-  let accountId = resolution.status === "selected" ? resolution.accountId : null;
+    : resolveCodexAccountForThreadDetailed(
+        threadId,
+        config,
+        Date.now(),
+        quotaScope,
+      );
+  if (resolution.status === "expired")
+    throw new CodexThreadAffinityExpiredError(resolution.accountId);
+  const accountId =
+    resolution.status === "selected" ? resolution.accountId : null;
   if (!accountId) throw new CodexPoolAuthenticationError();
   // Lazy prime: if the selected account has no quota yet, the pool is likely
   // unprimed (dashboard never opened, or startup prime was blocked). Kick a
@@ -223,7 +275,9 @@ export async function resolveCodexAuthContext(
   // repeated triggers into one pass.
   if (!getAccountQuota(accountId)) {
     import("./auth-api")
-      .then(({ primeCodexPoolQuotas }) => primeCodexPoolQuotas(config, "pre-route"))
+      .then(({ primeCodexPoolQuotas }) =>
+        primeCodexPoolQuotas(config, "pre-route"),
+      )
       .catch(() => {});
   }
   // Snapshot (not just the deadline) so a refused request can report WHY it is cooled:
@@ -238,10 +292,16 @@ export async function resolveCodexAuthContext(
   if (cooldownUntil) {
     probeQuotaScope = cooldown?.quotaScope;
     probeLeaseId = probeQuotaScope
-      ? tryAcquireCodexQuotaScopeProbeLease(accountId, probeQuotaScope) ?? undefined
-      : tryAcquireCodexQuotaProbeLease(accountId) ?? undefined;
+      ? (tryAcquireCodexQuotaScopeProbeLease(accountId, probeQuotaScope) ??
+        undefined)
+      : (tryAcquireCodexQuotaProbeLease(accountId) ?? undefined);
     if (!probeLeaseId) {
-      throw new CodexAccountCooldownError(accountId, cooldownUntil, cooldown?.cooldownSource, cooldown?.quotaScope);
+      throw new CodexAccountCooldownError(
+        accountId,
+        cooldownUntil,
+        cooldown?.cooldownSource,
+        cooldown?.quotaScope,
+      );
     }
   }
 
@@ -250,8 +310,14 @@ export async function resolveCodexAuthContext(
     const token = getMainAccountToken();
     if (!token) {
       // Nothing will reach upstream, so give the probe back instead of burning it.
-      if (probeLeaseId && probeQuotaScope) releaseCodexQuotaScopeProbeLease(accountId, probeQuotaScope, probeLeaseId);
-      else if (probeLeaseId) releaseCodexQuotaProbeLease(accountId, probeLeaseId);
+      if (probeLeaseId && probeQuotaScope)
+        releaseCodexQuotaScopeProbeLease(
+          accountId,
+          probeQuotaScope,
+          probeLeaseId,
+        );
+      else if (probeLeaseId)
+        releaseCodexQuotaProbeLease(accountId, probeLeaseId);
       throw new CodexPoolAuthenticationError();
     }
     return {
@@ -278,7 +344,12 @@ export async function resolveCodexAuthContext(
       ...(probeQuotaScope ? { probeQuotaScope } : {}),
     };
   } catch (cause) {
-    if (probeLeaseId && probeQuotaScope) releaseCodexQuotaScopeProbeLease(accountId, probeQuotaScope, probeLeaseId);
+    if (probeLeaseId && probeQuotaScope)
+      releaseCodexQuotaScopeProbeLease(
+        accountId,
+        probeQuotaScope,
+        probeLeaseId,
+      );
     else if (probeLeaseId) releaseCodexQuotaProbeLease(accountId, probeLeaseId);
     if (shouldMarkAccountNeedsReauthForCodexAuthFailure(cause)) {
       markAccountNeedsReauth(accountId);
@@ -287,13 +358,20 @@ export async function resolveCodexAuthContext(
   }
 }
 
-export function assertCodexAuthContextNotCooled(ctx: CodexAuthContext | undefined): void {
+export function assertCodexAuthContextNotCooled(
+  ctx: CodexAuthContext | undefined,
+): void {
   if (ctx?.kind !== "pool" && ctx?.kind !== "main-pool") return;
   // A context holding the probe lease was deliberately admitted through the cooldown.
   if (ctx.probeLeaseId) return;
   const cooldown = getCodexQuotaHealthSnapshot(ctx.accountId, ctx.quotaScope);
   if (cooldown?.cooldownUntil) {
-    throw new CodexAccountCooldownError(ctx.accountId, cooldown.cooldownUntil, cooldown.cooldownSource, cooldown.quotaScope);
+    throw new CodexAccountCooldownError(
+      ctx.accountId,
+      cooldown.cooldownUntil,
+      cooldown.cooldownSource,
+      cooldown.quotaScope,
+    );
   }
 }
 
@@ -302,7 +380,12 @@ export function applyCodexAuthContextToProvider(
   ctx: CodexAuthContext,
   mode: CodexAccountMode | undefined,
 ): OcxRuntimeProviderConfig {
-  if (mode !== "pool" || (ctx.kind !== "pool" && ctx.kind !== "main-pool") || provider.authMode !== "forward") return provider;
+  if (
+    mode !== "pool" ||
+    (ctx.kind !== "pool" && ctx.kind !== "main-pool") ||
+    provider.authMode !== "forward"
+  )
+    return provider;
   return {
     ...provider,
     _codexAccountOverride: {
@@ -313,7 +396,10 @@ export function applyCodexAuthContextToProvider(
   };
 }
 
-export function headersForCodexAuthContext(headers: Headers, ctx: CodexAuthContext): Headers {
+export function headersForCodexAuthContext(
+  headers: Headers,
+  ctx: CodexAuthContext,
+): Headers {
   const selected = new Headers();
   for (const name of FORWARD_HEADERS) {
     const value = headers.get(name);
@@ -326,13 +412,22 @@ export function headersForCodexAuthContext(headers: Headers, ctx: CodexAuthConte
   return selected;
 }
 
-export function isCodexAuthContextUsable(ctx: CodexAuthContext, config: OcxConfig): boolean {
+export function isCodexAuthContextUsable(
+  ctx: CodexAuthContext,
+  config: OcxConfig,
+): boolean {
   if (ctx.kind === "main") return true;
-  if (ctx.kind === "main-pool") return isCodexAccountUsable(config, ctx.accountId);
-  return isCodexAccountUsable(config, ctx.accountId) && isCodexAccountGenerationLive(ctx.accountId, ctx.generation);
+  if (ctx.kind === "main-pool")
+    return isCodexAccountUsable(config, ctx.accountId);
+  return (
+    isCodexAccountUsable(config, ctx.accountId) &&
+    isCodexAccountGenerationLive(ctx.accountId, ctx.generation)
+  );
 }
 
-export function stripCodexRuntimeProviderFields(provider: OcxProviderConfig): OcxProviderConfig {
+export function stripCodexRuntimeProviderFields(
+  provider: OcxProviderConfig,
+): OcxProviderConfig {
   const {
     _codexAccountOverride: _override,
     _codexAccountRequired: _required,

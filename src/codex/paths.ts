@@ -12,10 +12,14 @@ function resolveCodexHome(): string {
       stat = statSync(path);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`CODEX_HOME points to ${raw}, but that path could not be read: ${message}`);
+      throw new Error(
+        `CODEX_HOME points to ${raw}, but that path could not be read: ${message}`,
+      );
     }
     if (!stat.isDirectory()) {
-      throw new Error(`CODEX_HOME points to ${raw}, but that path is not a directory`);
+      throw new Error(
+        `CODEX_HOME points to ${raw}, but that path is not a directory`,
+      );
     }
     return realpathSync.native(path);
   }
@@ -25,7 +29,9 @@ function resolveCodexHome(): string {
 
 // Imports must not validate an optional client; Codex operations validate at runtime.
 const configuredHome = process.env.CODEX_HOME?.trim();
-export const CODEX_HOME = configuredHome ? resolve(expandUserPath(configuredHome)) : defaultCodexHome();
+export const CODEX_HOME = configuredHome
+  ? resolve(expandUserPath(configuredHome))
+  : defaultCodexHome();
 export const CODEX_CONFIG_PATH = join(CODEX_HOME, "config.toml");
 export const CODEX_PROFILE_PATH = join(CODEX_HOME, "opencodex.config.toml");
 export const DEFAULT_CATALOG_PATH = join(CODEX_HOME, "opencodex-catalog.json");
@@ -41,7 +47,7 @@ export function tomlString(value: string): string {
 }
 
 export function parseTomlString(raw: string): string {
-  if (raw.startsWith("\"")) {
+  if (raw.startsWith('"')) {
     try {
       return JSON.parse(raw) as string;
     } catch {
@@ -51,12 +57,17 @@ export function parseTomlString(raw: string): string {
   return raw.slice(1, -1);
 }
 
-export function readRootTomlString(content: string, key: string): string | null {
+export function readRootTomlString(
+  content: string,
+  key: string,
+): string | null {
   const lines = content.split("\n");
-  const firstTable = lines.findIndex(l => /^\s*\[/.test(l));
+  const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
   const rootLines = firstTable === -1 ? lines : lines.slice(0, firstTable);
   for (const line of rootLines) {
-    const m = line.match(new RegExp(`^\\s*${key}\\s*=\\s*(\"(?:\\\\.|[^\"])*\"|'[^']*')`));
+    const m = line.match(
+      new RegExp(`^\\s*${key}\\s*=\\s*("(?:\\\\.|[^"])*"|'[^']*')`),
+    );
     if (m) return parseTomlString(m[1]);
   }
   return null;

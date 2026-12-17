@@ -1,12 +1,32 @@
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, readFileSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  readFileSync,
+  mkdirSync,
+  openSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { getConfigDir, atomicWriteFile, backupInvalidConfig, hardenConfigDir, hardenExistingSecret } from "../config";
-import type { CodexAccountCredentialRecord, CodexAccountCredentials } from "../types";
+import {
+  getConfigDir,
+  atomicWriteFile,
+  backupInvalidConfig,
+  hardenConfigDir,
+  hardenExistingSecret,
+} from "../config";
+import type {
+  CodexAccountCredentialRecord,
+  CodexAccountCredentials,
+} from "../types";
 
 type LegacyCodexAccountStore = Record<string, CodexAccountCredentials>;
 type CodexAccountStore = Record<string, CodexAccountCredentialRecord>;
-type RawCodexAccountStore = Record<string, CodexAccountCredentials | CodexAccountCredentialRecord>;
+type RawCodexAccountStore = Record<
+  string,
+  CodexAccountCredentials | CodexAccountCredentialRecord
+>;
 
 const REFRESH_SKEW_MS = 60_000;
 const REFRESH_LOCK_STALE_MS = 60_000;
@@ -21,7 +41,8 @@ export function loadCodexAccountStore(): LegacyCodexAccountStore {
   const records = loadCodexAccountRecordStore();
   const credentials: LegacyCodexAccountStore = {};
   for (const [id, record] of Object.entries(records)) {
-    if (record.deletedAt == null && record.credential) credentials[id] = record.credential;
+    if (record.deletedAt == null && record.credential)
+      credentials[id] = record.credential;
   }
   return credentials;
 }
@@ -31,46 +52,70 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isCredential(value: unknown): value is CodexAccountCredentials {
-  return isObject(value)
-    && typeof value.accessToken === "string"
-    && typeof value.refreshToken === "string"
-    && typeof value.expiresAt === "number"
-    && typeof value.chatgptAccountId === "string";
-}
-
-function isCredentialRecord(value: unknown): value is CodexAccountCredentialRecord {
-  return isObject(value)
-    && typeof value.generation === "number"
-    && (value.credential === undefined || isCredential(value.credential))
-    && (value.refreshGrantFingerprint === undefined || typeof value.refreshGrantFingerprint === "string")
-    && (value.deletedAt === undefined || typeof value.deletedAt === "number")
-    && (value.replacedAt === undefined || typeof value.replacedAt === "number")
-    && (value.lastCodexValidatedAt === undefined || typeof value.lastCodexValidatedAt === "number")
-    && (value.lastCodexValidationStatus === undefined || value.lastCodexValidationStatus === "ok" || value.lastCodexValidationStatus === "failed")
-    && (value.lastCodexValidationError === undefined || typeof value.lastCodexValidationError === "string");
-}
-
-export function refreshGrantFingerprintForToken(refreshToken: string): string {
-  return createHash("sha256").update(`codex-refresh-grant:${refreshToken}`).digest("hex");
-}
-
-function recordGrantFingerprint(record: CodexAccountCredentialRecord): string | undefined {
-  return record.refreshGrantFingerprint ?? (
-    record.credential ? refreshGrantFingerprintForToken(record.credential.refreshToken) : undefined
+  return (
+    isObject(value) &&
+    typeof value.accessToken === "string" &&
+    typeof value.refreshToken === "string" &&
+    typeof value.expiresAt === "number" &&
+    typeof value.chatgptAccountId === "string"
   );
 }
 
-function normalizeRecord(value: CodexAccountCredentials | CodexAccountCredentialRecord | undefined): CodexAccountCredentialRecord | undefined {
+function isCredentialRecord(
+  value: unknown,
+): value is CodexAccountCredentialRecord {
+  return (
+    isObject(value) &&
+    typeof value.generation === "number" &&
+    (value.credential === undefined || isCredential(value.credential)) &&
+    (value.refreshGrantFingerprint === undefined ||
+      typeof value.refreshGrantFingerprint === "string") &&
+    (value.deletedAt === undefined || typeof value.deletedAt === "number") &&
+    (value.replacedAt === undefined || typeof value.replacedAt === "number") &&
+    (value.lastCodexValidatedAt === undefined ||
+      typeof value.lastCodexValidatedAt === "number") &&
+    (value.lastCodexValidationStatus === undefined ||
+      value.lastCodexValidationStatus === "ok" ||
+      value.lastCodexValidationStatus === "failed") &&
+    (value.lastCodexValidationError === undefined ||
+      typeof value.lastCodexValidationError === "string")
+  );
+}
+
+export function refreshGrantFingerprintForToken(refreshToken: string): string {
+  return createHash("sha256")
+    .update(`codex-refresh-grant:${refreshToken}`)
+    .digest("hex");
+}
+
+function recordGrantFingerprint(
+  record: CodexAccountCredentialRecord,
+): string | undefined {
+  return (
+    record.refreshGrantFingerprint ??
+    (record.credential
+      ? refreshGrantFingerprintForToken(record.credential.refreshToken)
+      : undefined)
+  );
+}
+
+function normalizeRecord(
+  value: CodexAccountCredentials | CodexAccountCredentialRecord | undefined,
+): CodexAccountCredentialRecord | undefined {
   if (!value) return undefined;
   if (isCredentialRecord(value)) {
     const refreshGrantFingerprint = recordGrantFingerprint(value);
-    return refreshGrantFingerprint ? { ...value, refreshGrantFingerprint } : value;
+    return refreshGrantFingerprint
+      ? { ...value, refreshGrantFingerprint }
+      : value;
   }
   if (isCredential(value)) {
     return {
       credential: value,
       generation: 0,
-      refreshGrantFingerprint: refreshGrantFingerprintForToken(value.refreshToken),
+      refreshGrantFingerprint: refreshGrantFingerprintForToken(
+        value.refreshToken,
+      ),
     };
   }
   return undefined;
@@ -101,29 +146,46 @@ function persist(store: CodexAccountStore): void {
   atomicWriteFile(codexAccountsPath(), JSON.stringify(store, null, 2) + "\n");
 }
 
-function preservedValidationMetadata(record: CodexAccountCredentialRecord | undefined): Pick<
+function preservedValidationMetadata(
+  record: CodexAccountCredentialRecord | undefined,
+): Pick<
   CodexAccountCredentialRecord,
-  "lastCodexValidatedAt" | "lastCodexValidationStatus" | "lastCodexValidationError"
+  | "lastCodexValidatedAt"
+  | "lastCodexValidationStatus"
+  | "lastCodexValidationError"
 > {
   return {
-    ...(record?.lastCodexValidatedAt !== undefined ? { lastCodexValidatedAt: record.lastCodexValidatedAt } : {}),
-    ...(record?.lastCodexValidationStatus !== undefined ? { lastCodexValidationStatus: record.lastCodexValidationStatus } : {}),
-    ...(record?.lastCodexValidationError !== undefined ? { lastCodexValidationError: record.lastCodexValidationError } : {}),
+    ...(record?.lastCodexValidatedAt !== undefined
+      ? { lastCodexValidatedAt: record.lastCodexValidatedAt }
+      : {}),
+    ...(record?.lastCodexValidationStatus !== undefined
+      ? { lastCodexValidationStatus: record.lastCodexValidationStatus }
+      : {}),
+    ...(record?.lastCodexValidationError !== undefined
+      ? { lastCodexValidationError: record.lastCodexValidationError }
+      : {}),
   };
 }
 
-export function getCodexAccountCredential(id: string): CodexAccountCredentials | null {
+export function getCodexAccountCredential(
+  id: string,
+): CodexAccountCredentials | null {
   const record = readCodexAccountRecord(id);
   if (!record || record.deletedAt != null) return null;
   return record.credential ?? null;
 }
 
-export function saveCodexAccountCredential(id: string, cred: CodexAccountCredentials): void {
+export function saveCodexAccountCredential(
+  id: string,
+  cred: CodexAccountCredentials,
+): void {
   const store = loadCodexAccountRecordStore();
   const current = store[id];
-  const refreshGrantFingerprint = current?.credential?.refreshToken === cred.refreshToken
-    ? current.refreshGrantFingerprint ?? refreshGrantFingerprintForToken(cred.refreshToken)
-    : refreshGrantFingerprintForToken(cred.refreshToken);
+  const refreshGrantFingerprint =
+    current?.credential?.refreshToken === cred.refreshToken
+      ? (current.refreshGrantFingerprint ??
+        refreshGrantFingerprintForToken(cred.refreshToken))
+      : refreshGrantFingerprintForToken(cred.refreshToken);
   store[id] = {
     credential: cred,
     generation: (current?.generation ?? 0) + 1,
@@ -134,7 +196,10 @@ export function saveCodexAccountCredential(id: string, cred: CodexAccountCredent
   persist(store);
 }
 
-export function markCodexAccountValidated(id: string, atMs: number = Date.now()): void {
+export function markCodexAccountValidated(
+  id: string,
+  atMs: number = Date.now(),
+): void {
   const store = loadCodexAccountRecordStore();
   const current = store[id];
   if (!current || current.deletedAt != null || !current.credential) return;
@@ -147,7 +212,10 @@ export function markCodexAccountValidated(id: string, atMs: number = Date.now())
   persist(store);
 }
 
-export function markCodexAccountValidationFailed(id: string, reason: string): void {
+export function markCodexAccountValidationFailed(
+  id: string,
+  reason: string,
+): void {
   const store = loadCodexAccountRecordStore();
   const current = store[id];
   if (!current || current.deletedAt != null || !current.credential) return;
@@ -167,13 +235,22 @@ export function listCodexAccountIds(): string[] {
   return Object.keys(loadCodexAccountStore());
 }
 
-export function readCodexAccountRecord(id: string): CodexAccountCredentialRecord | null {
+export function readCodexAccountRecord(
+  id: string,
+): CodexAccountCredentialRecord | null {
   return loadCodexAccountRecordStore()[id] ?? null;
 }
 
-export function isCodexAccountGenerationLive(id: string, generation: number): boolean {
+export function isCodexAccountGenerationLive(
+  id: string,
+  generation: number,
+): boolean {
   const record = readCodexAccountRecord(id);
-  return !!record?.credential && record.deletedAt == null && record.generation === generation;
+  return (
+    !!record?.credential &&
+    record.deletedAt == null &&
+    record.generation === generation
+  );
 }
 
 export function saveCodexAccountCredentialIfGeneration(
@@ -183,12 +260,19 @@ export function saveCodexAccountCredentialIfGeneration(
 ): boolean {
   const store = loadCodexAccountRecordStore();
   const current = store[id];
-  if (!current || current.generation !== generation || current.deletedAt != null || !current.credential) {
+  if (
+    !current ||
+    current.generation !== generation ||
+    current.deletedAt != null ||
+    !current.credential
+  ) {
     return false;
   }
-  const refreshGrantFingerprint = current.credential.refreshToken === cred.refreshToken
-    ? current.refreshGrantFingerprint ?? refreshGrantFingerprintForToken(cred.refreshToken)
-    : refreshGrantFingerprintForToken(cred.refreshToken);
+  const refreshGrantFingerprint =
+    current.credential.refreshToken === cred.refreshToken
+      ? (current.refreshGrantFingerprint ??
+        refreshGrantFingerprintForToken(cred.refreshToken))
+      : refreshGrantFingerprintForToken(cred.refreshToken);
   store[id] = {
     credential: cred,
     generation: generation + 1,
@@ -235,34 +319,53 @@ export class CodexCredentialRefreshLockTimeoutError extends Error {
   }
 }
 
-type CodexTokenResult = { accessToken: string; chatgptAccountId: string; generation: number };
-type CodexRefreshResult = CodexTokenResult & { credential?: CodexAccountCredentials };
+type CodexTokenResult = {
+  accessToken: string;
+  chatgptAccountId: string;
+  generation: number;
+};
+type CodexRefreshResult = CodexTokenResult & {
+  credential?: CodexAccountCredentials;
+};
 const refreshLocks = new Map<string, Promise<CodexRefreshResult>>();
 
 function codexRefreshLockPath(lockKey: string): string {
-  const digest = createHash("sha256").update(lockKey).digest("hex").slice(0, 32);
+  const digest = createHash("sha256")
+    .update(lockKey)
+    .digest("hex")
+    .slice(0, 32);
   return join(getConfigDir(), `codex-refresh-${digest}.lock`);
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function errCode(err: unknown): string | undefined {
-  return err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : undefined;
+  return err && typeof err === "object" && "code" in err
+    ? String((err as { code?: unknown }).code)
+    : undefined;
 }
 
 function isRefreshLockStale(path: string): boolean {
   try {
     hardenExistingSecret(path);
-    const parsed = JSON.parse(readFileSync(path, "utf-8")) as { acquiredAt?: unknown };
-    return typeof parsed.acquiredAt !== "number" || Date.now() - parsed.acquiredAt > REFRESH_LOCK_STALE_MS;
+    const parsed = JSON.parse(readFileSync(path, "utf-8")) as {
+      acquiredAt?: unknown;
+    };
+    return (
+      typeof parsed.acquiredAt !== "number" ||
+      Date.now() - parsed.acquiredAt > REFRESH_LOCK_STALE_MS
+    );
   } catch {
     return true;
   }
 }
 
-async function withCodexRefreshFileLock<T>(lockKey: string, fn: () => Promise<T>): Promise<T> {
+async function withCodexRefreshFileLock<T>(
+  lockKey: string,
+  fn: () => Promise<T>,
+): Promise<T> {
   hardenConfigDir();
   const dir = getConfigDir();
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -273,7 +376,10 @@ async function withCodexRefreshFileLock<T>(lockKey: string, fn: () => Promise<T>
   while (fd == null) {
     try {
       fd = openSync(path, "wx", 0o600);
-      writeFileSync(fd, JSON.stringify({ acquiredAt: Date.now(), pid: process.pid }) + "\n");
+      writeFileSync(
+        fd,
+        JSON.stringify({ acquiredAt: Date.now(), pid: process.pid }) + "\n",
+      );
       break;
     } catch (err) {
       if (errCode(err) !== "EEXIST") throw err;
@@ -285,7 +391,8 @@ async function withCodexRefreshFileLock<T>(lockKey: string, fn: () => Promise<T>
         }
         continue;
       }
-      if (Date.now() >= deadline) throw new CodexCredentialRefreshLockTimeoutError();
+      if (Date.now() >= deadline)
+        throw new CodexCredentialRefreshLockTimeoutError();
       await sleep(REFRESH_LOCK_POLL_MS);
     }
   }
@@ -297,6 +404,7 @@ async function withCodexRefreshFileLock<T>(lockKey: string, fn: () => Promise<T>
     try {
       unlinkSync(path);
     } catch (err) {
+      // eslint-disable-next-line no-unsafe-finally
       if (errCode(err) !== "ENOENT") throw err;
     }
   }
@@ -309,36 +417,61 @@ function findFreshCredentialForGrant(
   const now = Date.now();
   const records = loadCodexAccountRecordStore();
   for (const [candidateId, candidate] of Object.entries(records)) {
-    if (candidateId === excludeId || candidate.deletedAt != null || !candidate.credential) continue;
+    if (
+      candidateId === excludeId ||
+      candidate.deletedAt != null ||
+      !candidate.credential
+    )
+      continue;
     if (recordGrantFingerprint(candidate) !== refreshGrantFingerprint) continue;
-    if (candidate.credential.expiresAt > now + REFRESH_SKEW_MS) return candidate.credential;
+    if (candidate.credential.expiresAt > now + REFRESH_SKEW_MS)
+      return candidate.credential;
   }
   return null;
 }
 
-export async function getValidCodexToken(id: string): Promise<CodexTokenResult> {
+export async function getValidCodexToken(
+  id: string,
+): Promise<CodexTokenResult> {
   const record = readCodexAccountRecord(id);
   const cred = record?.deletedAt == null ? record?.credential : undefined;
-  if (!record || !cred) throw new Error("Codex account credential is unavailable; reauthenticate the account.");
+  if (!record || !cred)
+    throw new Error(
+      "Codex account credential is unavailable; reauthenticate the account.",
+    );
   const refreshGrantFingerprint = recordGrantFingerprint(record);
-  if (!refreshGrantFingerprint) throw new Error("Codex account credential is unavailable; reauthenticate the account.");
+  if (!refreshGrantFingerprint)
+    throw new Error(
+      "Codex account credential is unavailable; reauthenticate the account.",
+    );
 
   if (cred.expiresAt > Date.now() + REFRESH_SKEW_MS) {
-    return { accessToken: cred.accessToken, chatgptAccountId: cred.chatgptAccountId, generation: record.generation };
+    return {
+      accessToken: cred.accessToken,
+      chatgptAccountId: cred.chatgptAccountId,
+      generation: record.generation,
+    };
   }
 
   const existing = refreshLocks.get(refreshGrantFingerprint);
   if (existing) {
     const refreshed = await existing;
     const current = readCodexAccountRecord(id);
-    const currentCred = current?.deletedAt == null ? current?.credential : undefined;
+    const currentCred =
+      current?.deletedAt == null ? current?.credential : undefined;
     if (
       current &&
       currentCred &&
       refreshed.credential &&
       recordGrantFingerprint(current) === refreshGrantFingerprint
     ) {
-      if (!saveCodexAccountCredentialIfGeneration(id, current.generation, refreshed.credential)) {
+      if (
+        !saveCodexAccountCredentialIfGeneration(
+          id,
+          current.generation,
+          refreshed.credential,
+        )
+      ) {
         throw new CodexCredentialGenerationConflictError();
       }
       return {
@@ -350,13 +483,28 @@ export async function getValidCodexToken(id: string): Promise<CodexTokenResult> 
     return getValidCodexToken(id);
   }
 
-  const refreshPromise = withCodexRefreshFileLock(refreshGrantFingerprint, async (): Promise<CodexRefreshResult> => {
-    const lockedRecord = readCodexAccountRecord(id);
-    const lockedCred = lockedRecord?.deletedAt == null ? lockedRecord?.credential : undefined;
-    if (!lockedRecord || !lockedCred) throw new CodexCredentialGenerationConflictError();
-    const startGeneration = lockedRecord.generation;
-    const lockedRefreshGrantFingerprint = recordGrantFingerprint(lockedRecord);
-    if (lockedRefreshGrantFingerprint !== refreshGrantFingerprint) {
+  const refreshPromise = withCodexRefreshFileLock(
+    refreshGrantFingerprint,
+    async (): Promise<CodexRefreshResult> => {
+      const lockedRecord = readCodexAccountRecord(id);
+      const lockedCred =
+        lockedRecord?.deletedAt == null ? lockedRecord?.credential : undefined;
+      if (!lockedRecord || !lockedCred)
+        throw new CodexCredentialGenerationConflictError();
+      const startGeneration = lockedRecord.generation;
+      const lockedRefreshGrantFingerprint =
+        recordGrantFingerprint(lockedRecord);
+      if (lockedRefreshGrantFingerprint !== refreshGrantFingerprint) {
+        if (lockedCred.expiresAt > Date.now() + REFRESH_SKEW_MS) {
+          return {
+            accessToken: lockedCred.accessToken,
+            chatgptAccountId: lockedCred.chatgptAccountId,
+            generation: startGeneration,
+            credential: lockedCred,
+          };
+        }
+        throw new CodexCredentialGenerationConflictError();
+      }
       if (lockedCred.expiresAt > Date.now() + REFRESH_SKEW_MS) {
         return {
           accessToken: lockedCred.accessToken,
@@ -365,63 +513,88 @@ export async function getValidCodexToken(id: string): Promise<CodexTokenResult> 
           credential: lockedCred,
         };
       }
-      throw new CodexCredentialGenerationConflictError();
-    }
-    if (lockedCred.expiresAt > Date.now() + REFRESH_SKEW_MS) {
-      return {
-        accessToken: lockedCred.accessToken,
-        chatgptAccountId: lockedCred.chatgptAccountId,
-        generation: startGeneration,
-        credential: lockedCred,
+      const sameGrantFreshCredential = findFreshCredentialForGrant(
+        refreshGrantFingerprint,
+        id,
+      );
+      if (sameGrantFreshCredential) {
+        if (
+          !saveCodexAccountCredentialIfGeneration(
+            id,
+            startGeneration,
+            sameGrantFreshCredential,
+          )
+        ) {
+          throw new CodexCredentialGenerationConflictError();
+        }
+        return {
+          accessToken: sameGrantFreshCredential.accessToken,
+          chatgptAccountId: sameGrantFreshCredential.chatgptAccountId,
+          generation: startGeneration + 1,
+          credential: sameGrantFreshCredential,
+        };
+      }
+      const res = await fetch(CHATGPT_TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: CHATGPT_CLIENT_ID,
+          refresh_token: lockedCred.refreshToken,
+        }).toString(),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        let errDesc: string;
+        try {
+          const parsed = JSON.parse(errText) as {
+            error?: string;
+            error_description?: string;
+          };
+          errDesc =
+            [parsed.error, parsed.error_description]
+              .filter(Boolean)
+              .join(": ") || `HTTP ${res.status}`;
+        } catch {
+          errDesc = `HTTP ${res.status}`;
+        }
+        const reason =
+          errDesc.includes("invalidated") || errDesc.includes("revoked")
+            ? ("revoked" as const)
+            : errDesc.includes("expired")
+              ? ("expired" as const)
+              : ("unknown" as const);
+        throw new TokenRefreshError(
+          reason,
+          `Codex token refresh failed (${reason}); reauthenticate the account.`,
+        );
+      }
+      const data = (await res.json()) as {
+        access_token: string;
+        refresh_token?: string;
+        expires_in: number;
       };
-    }
-    const sameGrantFreshCredential = findFreshCredentialForGrant(refreshGrantFingerprint, id);
-    if (sameGrantFreshCredential) {
-      if (!saveCodexAccountCredentialIfGeneration(id, startGeneration, sameGrantFreshCredential)) {
+
+      const updated: CodexAccountCredentials = {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token ?? lockedCred.refreshToken,
+        expiresAt: Date.now() + data.expires_in * 1000,
+        chatgptAccountId: lockedCred.chatgptAccountId,
+      };
+      if (
+        !saveCodexAccountCredentialIfGeneration(id, startGeneration, updated)
+      ) {
         throw new CodexCredentialGenerationConflictError();
       }
       return {
-        accessToken: sameGrantFreshCredential.accessToken,
-        chatgptAccountId: sameGrantFreshCredential.chatgptAccountId,
+        accessToken: updated.accessToken,
+        chatgptAccountId: updated.chatgptAccountId,
         generation: startGeneration + 1,
-        credential: sameGrantFreshCredential,
+        credential: updated,
       };
-    }
-    const res = await fetch(CHATGPT_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        client_id: CHATGPT_CLIENT_ID,
-        refresh_token: lockedCred.refreshToken,
-      }).toString(),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      let errDesc: string;
-      try {
-        const parsed = JSON.parse(errText) as { error?: string; error_description?: string };
-        errDesc = [parsed.error, parsed.error_description].filter(Boolean).join(": ") || `HTTP ${res.status}`;
-      } catch { errDesc = `HTTP ${res.status}`; }
-      const reason = errDesc.includes("invalidated") || errDesc.includes("revoked") ? "revoked" as const
-        : errDesc.includes("expired") ? "expired" as const
-        : "unknown" as const;
-      throw new TokenRefreshError(reason, `Codex token refresh failed (${reason}); reauthenticate the account.`);
-    }
-    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number };
-
-    const updated: CodexAccountCredentials = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token ?? lockedCred.refreshToken,
-      expiresAt: Date.now() + data.expires_in * 1000,
-      chatgptAccountId: lockedCred.chatgptAccountId,
-    };
-    if (!saveCodexAccountCredentialIfGeneration(id, startGeneration, updated)) {
-      throw new CodexCredentialGenerationConflictError();
-    }
-    return { accessToken: updated.accessToken, chatgptAccountId: updated.chatgptAccountId, generation: startGeneration + 1, credential: updated };
-  }).finally(() => {
+    },
+  ).finally(() => {
     refreshLocks.delete(refreshGrantFingerprint);
   });
 
