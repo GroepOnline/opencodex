@@ -445,11 +445,11 @@ describe("check-page-reachability", () => {
       ],
       "ocx-star-checkout-",
       {
-        guiSubdir: "ocx*checkout/gui",
+        guiSubdir: "ocx[ab]checkout/gui",
         prepare(root) {
           const foreignPage = join(
             root,
-            "ocxAcheckout/gui/src/pages/Helper.tsx",
+            "ocxacheckout/gui/src/pages/Helper.tsx",
           );
           mkdirSync(dirname(foreignPage), { recursive: true });
           writeFileSync(foreignPage, 'import "@/pages/Orphan";\n');
