@@ -2,21 +2,21 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
-  "headSha": "c75ddb4399e11c0fa2803de1db431dadf4646cc0",
-  "treeSha": "ed60d22c152e6e05dc1e5b09ea035a55c9274215",
+  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
+  "headSha": "f90a28d0af24ec536aa6ca825735dfa86eed2ab4",
+  "treeSha": "2f12ecb05f226e3629ff4cb5f1d4e916417decb8",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "bebd2a12410982915ee514d47c47f771e34a2e2ec75997828473f499a57bc20f",
-      "sizeBytes": 14930
+      "sha256": "51ca682a61c30053e38cf1c60047c459893809c4d75ef0a070ae3c292eb4e831",
+      "sizeBytes": 15038
     },
     {
       "path": "ci/source-quality.json",
       "status": "added",
-      "sha256": "525dfc966dabcdce7b3c4d4c10a13e125e9f652e57e558ffd1f8b22f8c64d4cc",
-      "sizeBytes": 7222
+      "sha256": "2979332d5965a86a3d77eca170443317cabd6559afe467d13163f0678e3ae626",
+      "sizeBytes": 7468
     },
     {
       "path": "gui/bun.lock",
@@ -27,32 +27,32 @@
     {
       "path": "gui/package.json",
       "status": "modified",
-      "sha256": "b9b8512011922939cd3efbd711f91a7d4f50bf7ac605616608e83bb899659b7c",
-      "sizeBytes": 1969
+      "sha256": "e69d6b0d130e5678c5b210e7fdce9b45f74dcd2eb0bdb7c1bb0e064fe01e5574",
+      "sizeBytes": 2166
     },
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "db26857956c67e9ac68aefdb3264b9d8ed584881a24ab2a47f27777906a53483",
-      "sizeBytes": 3607
+      "sha256": "0f814c1c3c9d622cd07a0b136e1fa61a409c09883c9e88ef2e9d2b8d02f6ddc8",
+      "sizeBytes": 3956
     },
     {
       "path": "scripts/check-source-quality.ts",
       "status": "added",
-      "sha256": "02490ad01765a24dce5d1ef52d9aaffb489fa83f5542c8374c8f08f70b2127c9",
-      "sizeBytes": 14788
+      "sha256": "2f71e9cea37655f6cc2c0f6360f00695dee4c32e1bce35cb285d41d6d33005fc",
+      "sizeBytes": 14783
     },
     {
       "path": "scripts/pre-commit.ts",
       "status": "modified",
-      "sha256": "3d3e4a3ff777c5448c7ffaf25ef967f78f57e64131fbc7809bb7aefcc7bc2bcf",
-      "sizeBytes": 4161
+      "sha256": "7df44d98963243d53859b8bc773e4f5a50f4e170993ebb90c091922c6811b326",
+      "sizeBytes": 5130
     },
     {
       "path": "scripts/verify-gate.sh",
       "status": "modified",
-      "sha256": "6e6370263c7b9fd8db583860b87530e5864488e9db045b20fb03f931a2ee4acf",
-      "sizeBytes": 5288
+      "sha256": "1a80e8edca83ae69488dd119c7ac7b1a366f0955f740598b5dff5429a94b0531",
+      "sizeBytes": 5374
     },
     {
       "path": "src/config.ts",
@@ -147,14 +147,14 @@
     {
       "path": "src/server/bootstrap/startup.ts",
       "status": "added",
-      "sha256": "afc8420ef2586f74e9ce01dea3cbbb94a37611c9e90c937feb27ba80c0354ccb",
-      "sizeBytes": 8005
+      "sha256": "886bab133a5aea30d7565d88a1202bf40eff6c46bc47f8bfbc7c7656cd73c5a6",
+      "sizeBytes": 7839
     },
     {
       "path": "src/server/bootstrap/websocket.ts",
       "status": "added",
-      "sha256": "d25c2f98721a95b657d080abd48fdd85cab0996ec69a12e40603232c955e10bd",
-      "sizeBytes": 8259
+      "sha256": "032ddee42e6937e6eefc7fce4194217f8fb71ec735fc770b9cf94a0ad6377309",
+      "sizeBytes": 7747
     },
     {
       "path": "src/server/bootstrap/ws-upgrade-routes.ts",
@@ -165,8 +165,8 @@
     {
       "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "7155669950610dfef647f97cb9ca22efc3c3b7d6f3ffb9bf3133b694f7b674a7",
-      "sizeBytes": 12789
+      "sha256": "7d4b3211868c4eba9c66b0768be1aeb9f131b17d715996108fb1bc530d62cc58",
+      "sizeBytes": 12731
     },
     {
       "path": "src/server/management-auth.ts",
@@ -309,8 +309,8 @@
     {
       "path": "src/server/responses/translated-response.ts",
       "status": "added",
-      "sha256": "41139021ac9966ebbb80876c0298388629c6ec6784a98bc88f09cb8893d9677d",
-      "sizeBytes": 9387
+      "sha256": "0a019b94908d6ec8304ee11e46ba2cffca4eca6a782b145224a9960e478cc9c1",
+      "sizeBytes": 9362
     },
     {
       "path": "src/server/responses/translated-transport.ts",
@@ -333,14 +333,14 @@
     {
       "path": "tests/combo-attempt-budget.test.ts",
       "status": "added",
-      "sha256": "cad63d424b6e415dde725a06f5924f1c2a7a2eb08b33f41c782c8cacf49bfcc2",
-      "sizeBytes": 4203
+      "sha256": "f2067125e587f0d18a1d57d150844ec3f35efcf844fc71a86060fa24f8e34308",
+      "sizeBytes": 4293
     },
     {
       "path": "tests/oidc-introspection-client-auth.test.ts",
       "status": "added",
-      "sha256": "c0d69d82fc0235dd9286347b76a75ad3e9af2a35adc21b71d25237efb252d9cc",
-      "sizeBytes": 5521
+      "sha256": "742c386fc5c03d3a44d4835b3594d01ccb8af4e106399b9d112730aab0a70eca",
+      "sizeBytes": 5386
     }
   ],
   "proofArtifacts": [
