@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
-  "headSha": "1e7119c90d4602a409202a851a2fd79347ec1d47",
-  "treeSha": "06fcc2630aa31f6edaa8827c4cc497de435462ae",
+  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
+  "headSha": "eeda827229df77b10025cd1991938d2e9dc26395",
+  "treeSha": "b3e91310ae9490c90e6fa46b0f4f5056c323552b",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -111,8 +111,8 @@
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "946cb3342903f263654639c7c724e21398297490b6f46fe10091f805e8a8e13e",
-      "sizeBytes": 3806
+      "sha256": "352ff314f9bf5de51997f3aa0338c9c902e207032ad9159e33c56a991ea37514",
+      "sizeBytes": 3889
     },
     {
       "path": "scripts/container-health.ts",
@@ -171,8 +171,8 @@
     {
       "path": "scripts/verify-gate.sh",
       "status": "modified",
-      "sha256": "6b3a6aef17105ae1efff122d7509a0569ffcb5dc63226555f4dd960711c21bb5",
-      "sizeBytes": 5252
+      "sha256": "c531383cd4d6231b64c304f020beb60d5d62f7d5395bd89775035de2877c6eca",
+      "sizeBytes": 5299
     },
     {
       "path": "src/adapters/anthropic.ts",
@@ -295,48 +295,6 @@
       "sizeBytes": 14646
     },
     {
-      "path": "src/codex/catalog/aggregation.ts",
-      "status": "modified",
-      "sha256": "5ac21ef9909c946e57ad5762668d1c3017191953646a7a96ea7a226c348edc5c",
-      "sizeBytes": 12781
-    },
-    {
-      "path": "src/codex/catalog/bundled.ts",
-      "status": "modified",
-      "sha256": "1c82b082bd247089e54169745f808edc9a7a49547ddb78689530fb2e7e890646",
-      "sizeBytes": 11252
-    },
-    {
-      "path": "src/codex/catalog/effort.ts",
-      "status": "modified",
-      "sha256": "05ce164eaa0483a2e3e3179086995c927d0ba4290753b12062eb6fa41cc24757",
-      "sizeBytes": 15602
-    },
-    {
-      "path": "src/codex/catalog/metadata.ts",
-      "status": "modified",
-      "sha256": "7d88b47d496a5c84074a504b7d579a3c8335571a4d30449bec5398a15c372463",
-      "sizeBytes": 7137
-    },
-    {
-      "path": "src/codex/catalog/parsing.ts",
-      "status": "modified",
-      "sha256": "bcb5f9a6532adefca84559d8fc056a53f04b44ebbdd2b3f7d0cdf293728c2491",
-      "sizeBytes": 18147
-    },
-    {
-      "path": "src/codex/catalog/provider-fetch.ts",
-      "status": "modified",
-      "sha256": "c1b0e0a839c090681875bf8973d5c1cdcb75733e01ddc1eeef63c50951ec2cfc",
-      "sizeBytes": 50250
-    },
-    {
-      "path": "src/codex/catalog/sync.ts",
-      "status": "modified",
-      "sha256": "e35d8acd019da05791b435c12cc05899a91becf7f2645e9835e64f88e86f5313",
-      "sizeBytes": 34244
-    },
-    {
       "path": "src/codex/inject.ts",
       "status": "modified",
       "sha256": "7119d817887daaffaa1500cca2f815c24a3802daaa6f3de546967a9e89733d3f",
@@ -433,12 +391,6 @@
       "sizeBytes": 80284
     },
     {
-      "path": "src/server/management-api.ts",
-      "status": "modified",
-      "sha256": "e0c48fc5a76e5050953273abf2245fe32327c02fecc1f41e952ae337489229bd",
-      "sizeBytes": 8187
-    },
-    {
       "path": "src/server/management/agent-settings-routes.ts",
       "status": "modified",
       "sha256": "53f07d809271fe6f549ce1b42810bc07d7e913d8f3c70d57342f1d270e1d3f92",
@@ -453,8 +405,8 @@
     {
       "path": "src/server/management/model-routes.ts",
       "status": "modified",
-      "sha256": "d1886f77a9799192bb4da356b0ef313fa00e0ef71f468f412174e8499a821977",
-      "sizeBytes": 21662
+      "sha256": "bba7c0d736e8c3ac7e2033e6faafcee7f16a5e9cc0f14d766e274781aa2d24e7",
+      "sizeBytes": 21677
     },
     {
       "path": "src/server/management/oauth-account-routes.ts",
@@ -465,26 +417,14 @@
     {
       "path": "src/server/management/provider-routes.ts",
       "status": "modified",
-      "sha256": "5c7bf5f19a03c161cfd6a78b8c95865bafc80701fcabce9fcc96b3e6572d3c16",
-      "sizeBytes": 34713
-    },
-    {
-      "path": "src/server/management/shared.ts",
-      "status": "modified",
-      "sha256": "bbd007523250315fe9292eac24b595d939b39d5d8f2d105486e19d88a9481d8c",
-      "sizeBytes": 11929
+      "sha256": "cc2692f48c5f529ec0b61c12e0f40193a339cbfbe4918a0c5e284fd96143fb08",
+      "sizeBytes": 34708
     },
     {
       "path": "src/server/relay-eager.ts",
       "status": "modified",
       "sha256": "5f82e4371266b7d5f58e88104f9c036fe85239071c7eb343c4b7247c4029426e",
       "sizeBytes": 8417
-    },
-    {
-      "path": "src/server/responses/compact.ts",
-      "status": "modified",
-      "sha256": "1f0d216a83decd27169d49efa2e6c68742ed7975499b57280abd6aeafa47cc6b",
-      "sizeBytes": 17891
     },
     {
       "path": "src/server/responses/core.ts",
@@ -529,6 +469,12 @@
       "sizeBytes": 11172
     },
     {
+      "path": "tests/catalog-graphify-regressions.test.ts",
+      "status": "modified",
+      "sha256": "821ac5af50cfd9dde6e6c530313888b1632e9ed3e5dcc363064c8ea4d90a9e8f",
+      "sizeBytes": 14034
+    },
+    {
       "path": "tests/chat-completions-endpoint.test.ts",
       "status": "modified",
       "sha256": "1676e918a3020c7ea108f3bd9d580a9c29ac1d0307fdfbea7fcd0cf83db8842f",
@@ -545,12 +491,6 @@
       "status": "modified",
       "sha256": "5c0ca9718c94b57c79f6923968b083348e36840db854f754d060976ae0ecb2a7",
       "sizeBytes": 7204
-    },
-    {
-      "path": "tests/codex-catalog.test.ts",
-      "status": "modified",
-      "sha256": "57f088f78704da964e393695e0a296099bda56f43302e99977b70e39a858b367",
-      "sizeBytes": 114050
     },
     {
       "path": "tests/cursor-protobuf-events.test.ts",
@@ -587,12 +527,6 @@
       "status": "modified",
       "sha256": "72455f0c0afaa9e31476680b4f32e5b28bf4e3fd24098824fd96da579d9491c6",
       "sizeBytes": 13279
-    },
-    {
-      "path": "tests/native-model-toggle.test.ts",
-      "status": "modified",
-      "sha256": "5c431933ac1fc075fb4ab2bf12026146459d9b63ef51812533055303db57f298",
-      "sizeBytes": 6409
     },
     {
       "path": "tests/oidc-auth.test.ts",
