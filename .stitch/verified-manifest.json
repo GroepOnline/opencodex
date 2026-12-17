@@ -2,21 +2,21 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
-  "headSha": "df0f2d31dce86b2b6e919a1fe092639afb30938b",
-  "treeSha": "4fd5fdf4f772a6e4a78db3a83e804c5e31746513",
+  "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
+  "headSha": "47ffb4bbc6a6ade67b2b76d98d2302c5d60d75ea",
+  "treeSha": "3ee5e85b74ffa1ae24e4cbf11efebea084ccf3dc",
   "changedFiles": [
     {
       "path": ".github/workflows/release.yml",
       "status": "modified",
-      "sha256": "92e4ef92ff49c5641dbee1ab6b281fdc55f7a5cab61222ed82387ff8c30f9975",
-      "sizeBytes": 46818
+      "sha256": "098fba770d08fbe45b93271d2af01d55b1b9a6529c6fb129b21b77bdb91b4d05",
+      "sizeBytes": 46990
     },
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "49cb6fd7a486faf68d9f0d41c97959e0283ebc4e4496de4458bdbef68dc28ae3",
-      "sizeBytes": 185801
+      "sha256": "a4c35e9acdf46208c9542b8143d5639231e6d5db8a11c64789e1485a25c0f56c",
+      "sizeBytes": 187422
     }
   ],
   "proofArtifacts": [],

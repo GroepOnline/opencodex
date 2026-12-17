@@ -54,6 +54,7 @@ concurrency:
 
 jobs:
   build:
+    name: Build release package
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -324,6 +325,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    name: Publish release
     needs: build
     if: ${{ inputs.dry-run != true }}
     runs-on: ubuntu-latest
@@ -743,6 +745,7 @@ jobs:
   # dispatch the private production workflow in a separate environment-scoped job.
   # Job-scoped actions:write; the publish job keeps actions:read.
   rollout:
+    name: Rollout container image
     needs: publish
     if: github.event.inputs.dry-run != 'true'
     runs-on: ubuntu-latest
@@ -857,6 +860,7 @@ jobs:
           exit 1
 
   production-dispatch:
+    name: Dispatch production deployment
     needs: rollout
     if: github.event.inputs.dry-run != 'true' && inputs.tag == 'latest' && !contains(inputs.version, '-')
     runs-on: ubuntu-latest
@@ -919,6 +923,7 @@ jobs:
   # GITHUB_TOKEN release events do not start a downstream workflow. Explicitly
   # dispatch on the immutable tag so GitHub OIDC sha is the published commit.
   linear-sync-dispatch:
+    name: Dispatch Linear release sync
     needs: publish
     if: vars.LINEAR_RELEASE_SYNC_ENABLED == 'true' && github.repository == 'GroepOnline/opencodex' && inputs.dry-run != true && inputs.tag == 'latest' && !contains(inputs.version, '-') && !contains(inputs.version, '+')
     runs-on:

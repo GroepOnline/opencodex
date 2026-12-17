@@ -816,6 +816,47 @@ describe("GitHub Actions hardening", () => {
     expect(workflow).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
   });
 
+  const FORBIDDEN_PUBLISH_INSTALL_RE =
+    /(?:^|[;&|(`]\s*)(?:(?:if|then|elif|else|do|while|until|!)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:bun\s+install|npm\s+(?:install|ci)|pnpm\s+install|yarn\s+install)\b/;
+
+  const findForbiddenPublishInstallLines = (script: string): string[] =>
+    script
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#"))
+      .filter((line) => FORBIDDEN_PUBLISH_INSTALL_RE.test(line));
+
+  test("publish install-command guard catches all package managers and shell keyword prefixes", () => {
+    const forbiddenCases = [
+      "bun install",
+      "bun install --frozen-lockfile",
+      "npm install",
+      "npm ci",
+      "pnpm install",
+      "yarn install",
+      "if bun install; then echo ok; fi",
+      "if ! npm ci; then exit 1; fi",
+      "if [ -f package.json ]; then npm install; fi",
+      "FOO=1 BAR=2 pnpm install --frozen-lockfile",
+      "echo ready && yarn install",
+      "(! bun install)",
+      "result=$(npm ci)",
+    ];
+    for (const cmd of forbiddenCases) {
+      expect(findForbiddenPublishInstallLines(cmd)).toEqual([cmd]);
+    }
+
+    const allowedCases = [
+      "# bun install --frozen-lockfile",
+      'npm_bin="${NPM_PUBLISH_BIN:?npm binary was not pinned before bun install}"',
+      '"$npm_bin" publish --ignore-scripts --access public',
+      'echo "published without running lifecycle scripts"',
+    ];
+    for (const cmd of allowedCases) {
+      expect(findForbiddenPublishInstallLines(cmd)).toEqual([]);
+    }
+  });
+
   test("release workflow publishes the GHCR image and refuses the retired live deploy", async () => {
     // Tags pushed with GITHUB_TOKEN never start `push` runs, so container.yml
     // must be dispatched explicitly on the tag after publish. The retired
@@ -831,6 +872,7 @@ describe("GitHub Actions hardening", () => {
       jobs?: Record<
         string,
         {
+          name?: string;
           needs?: string | string[];
           if?: string;
           permissions?: Record<string, string>;
@@ -862,6 +904,9 @@ describe("GitHub Actions hardening", () => {
       "production-dispatch",
       "linear-sync-dispatch",
     ]);
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      expect(job.name?.trim().length ?? 0).toBeGreaterThan(0);
+    }
     const build = workflow.jobs?.build;
     const publish = workflow.jobs?.publish;
     const rollout = workflow.jobs?.rollout;
@@ -969,14 +1014,12 @@ describe("GitHub Actions hardening", () => {
 
     // Dependency installation and build lifecycle scripts must never run in publish.
     for (const step of publishSteps) {
+      expect(findForbiddenPublishInstallLines(step.run ?? "")).toEqual([]);
       const cmdLines = (step.run ?? "")
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line && !line.startsWith("#"));
       for (const line of cmdLines) {
-        expect(line).not.toMatch(
-          /(?:^|[;&|(]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*bun\s+install\b/,
-        );
         expect(line).not.toContain("npm run prepublishOnly");
       }
     }
@@ -1158,11 +1201,11 @@ describe("GitHub Actions hardening", () => {
       await readText(".github/workflows/release.yml"),
     ) as {
       jobs: {
-        build: { steps: Array<{ name?: string; run?: string }> };
-        publish: { steps: Array<{ name?: string; run?: string }> };
+        build: { steps: { name?: string; run?: string }[] };
+        publish: { steps: { name?: string; run?: string }[] };
       };
     };
-    const probes: Array<[string, Array<{ name?: string; run?: string }>]> = [
+    const probes: [string, { name?: string; run?: string }[]][] = [
       ["Preflight release metadata", workflow.jobs.build.steps],
       ["Post-publish registry smoke", workflow.jobs.publish.steps],
     ];
