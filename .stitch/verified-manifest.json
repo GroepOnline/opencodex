@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "8dc4f5d1452cb3a1f1fc6e55b9609ab03dd298c4",
-  "treeSha": "be3cac6e62eaf4057ab23cd7972f48c46e26985e",
+  "headSha": "365ceddfe7722bd7fcc55de765fc3244f93f6984",
+  "treeSha": "9da1a6fae8ec63dc27d982ff407d9aaa3c0378d4",
   "changedFiles": [
     {
       "path": ".env.example",
@@ -21,8 +21,8 @@
     {
       "path": "src/server/index.ts",
       "status": "modified",
-      "sha256": "fbead7b4b252f751391d8dd808ee43cd5eaaaf77e76065f7cccdb1cb42871c0a",
-      "sizeBytes": 80881
+      "sha256": "585cc317f22e2b1a354962d97eb0fffb1b0f4a9ccf656ae4fd35284f4b582272",
+      "sizeBytes": 80891
     },
     {
       "path": "src/server/management-api.ts",
@@ -33,14 +33,14 @@
     {
       "path": "src/server/management-auth.ts",
       "status": "modified",
-      "sha256": "a5ce3f00b992ede44208a25bdcc0d604b946cc4de7e4914c218b0363c7474427",
-      "sizeBytes": 16871
+      "sha256": "322b19bcd24ea1d8c6a63d964b918c690bdeb053cef635e596f77988628632d0",
+      "sizeBytes": 18887
     },
     {
       "path": "src/server/management-rbac.ts",
       "status": "added",
-      "sha256": "f00516a9d45c4ab51e93c0114d7e88af887f23864a59af7af3ad8fd83fee9de0",
-      "sizeBytes": 10690
+      "sha256": "f161728841d4f3002934f7548e7b53c7763c769886d37ce2f28767981f2501e9",
+      "sizeBytes": 10700
     },
     {
       "path": "src/server/management/context.ts",
@@ -57,8 +57,8 @@
     {
       "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "2167548146754747a889dc61bab601df9b924b9fe8fb4a9fbdf5f24573c5470c",
-      "sizeBytes": 78631
+      "sha256": "4da9914acd05df835d8d73805bd2e0ea40d7bdb953bfc5bd5257e61aa458fd6d",
+      "sizeBytes": 80397
     },
     {
       "path": "src/server/oidc-session-store.ts",
@@ -75,14 +75,14 @@
     {
       "path": "tests/management-rbac.test.ts",
       "status": "added",
-      "sha256": "3675f0ad318a97a6f5689ba2618876cc705f365754801b3ebfbf8fdc505f016a",
-      "sizeBytes": 14920
+      "sha256": "34cfe576523188a4f0c3bd06929afe9ba1163c1ffe1e8da92a502549dfc3afed",
+      "sizeBytes": 20552
     },
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "99f8b97be356abd08ef0db9c354a5c23f0bbd3f5945fbd3aa6644ce93de12945",
-      "sizeBytes": 148837
+      "sha256": "296a2f09a8a87db54946b568c0a84a52ccd725bd912b4e20ebb4955dc2902b06",
+      "sizeBytes": 158680
     },
     {
       "path": "tests/session-identity.test.ts",
@@ -125,8 +125,20 @@
       "skipped": 0
     },
     {
+      "name": "unused-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "format-check",
       "command": "prettier --check changed files",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "gui-lint",
+      "command": "cd gui && bun run lint",
       "exitCode": 0,
       "skipped": 0
     },
