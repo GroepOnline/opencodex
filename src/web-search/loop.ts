@@ -17,18 +17,20 @@ import {
 import { runAnthropicWebSearch } from "./anthropic-executor";
 import { redactSecretString } from "../lib/redact";
 import {
+  drainIterationGenerator,
+  prepareHttpIterationEvents,
+  type IterationResponse,
+} from "../lib/sidecar-bridge-http";
+import {
   SSE_HEADERS,
   LoopError,
-  consumeIterationStream,
   createLinkedAbort,
-  drainIterationGenerator,
   extractBridgeToolMetadata,
-  extractIterationThinking,
   jsonError,
-  prepareHttpIterationEvents,
   replay,
-  type IterationResponse,
-} from "../lib/sidecar-bridge";
+} from "../lib/sidecar-bridge-protocol";
+import { consumeIterationStream } from "../lib/sidecar-bridge-stream";
+import { extractIterationThinking } from "../lib/sidecar-bridge-thinking";
 import { formatWebSearchResults } from "./format-result";
 import { WEB_SEARCH_TOOL_NAME } from "./synthetic-tool";
 
@@ -286,7 +288,7 @@ export async function runWithWebSearch(
       signal,
       inactivityTimeoutMs: routedModelStallTimeoutMs,
       label: "web-search",
-      passthroughCommentary: true,
+      isPassthroughCommentary: true,
     });
     return scanEventsForWebSearch(events);
   };

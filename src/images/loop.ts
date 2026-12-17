@@ -26,18 +26,20 @@ import { namespacedToolName } from "../types";
 import { bridgeToResponsesSSE } from "../bridge";
 import { idleDeadline } from "../lib/abort";
 import {
+  drainIterationGenerator,
+  prepareHttpIterationEvents,
+  type IterationResponse,
+} from "../lib/sidecar-bridge-http";
+import {
   SSE_HEADERS,
   LoopError,
-  consumeIterationStream,
   createLinkedAbort,
-  drainIterationGenerator,
   extractBridgeToolMetadata,
-  extractIterationThinking,
   jsonError,
-  prepareHttpIterationEvents,
   replay,
-  type IterationResponse,
-} from "../lib/sidecar-bridge";
+} from "../lib/sidecar-bridge-protocol";
+import { consumeIterationStream } from "../lib/sidecar-bridge-stream";
+import { extractIterationThinking } from "../lib/sidecar-bridge-thinking";
 import { fulfillImageCall } from "./fulfill";
 import {
   parseVideoCallArgs,
@@ -72,6 +74,27 @@ export function clampImageMaxRounds(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value))
     return DEFAULT_MAX_ROUNDS;
   return Math.max(0, Math.min(MAX_ROUNDS_HARD_LIMIT, Math.floor(value)));
+}
+
+/**
+ * Resolve the effective post-batch artifact retention limit when both image and video plans
+ * may configure `artifactsKeepCount` for the shared `artifacts/` directory.
+ *
+ * Honors the strictest positive cap across all configured plans so neither plan's retention
+ * ceiling is silently overridden; returns `0` only when every configured cap disables pruning,
+ * and `undefined` when no plan specifies a cap (falling back to `DEFAULT_ARTIFACT_KEEP_COUNT`).
+ */
+export function resolveArtifactsKeepCount(
+  ...keepCounts: (number | undefined)[]
+): number | undefined {
+  const defined = keepCounts.filter(
+    (count): count is number =>
+      typeof count === "number" && Number.isFinite(count),
+  );
+  if (defined.length === 0) return undefined;
+  const positive = defined.filter((count) => count > 0);
+  if (positive.length > 0) return Math.min(...positive);
+  return 0;
 }
 
 /** Drop image/video-specific tool_choice when media tools are stripped for a forced-final pass. */
@@ -548,11 +571,11 @@ export async function runWithImageBridge(
           // Fulfill each image/video call, then inject ONE assistant turn (thinking once + all tool
           // calls) so Anthropic extended-thinking continuations stay valid across parallel calls.
           const iterationThinking = extractIterationThinking(split.passthrough);
-          const fulfilled: Array<{
+          const fulfilled: {
             call: ImageCall;
             result: Awaited<ReturnType<typeof fulfillImageCall>>;
             args: Record<string, unknown>;
-          }> = [];
+          }[] = [];
           for (const call of split.calls) {
             const isVideoCall = videoPlan?.toolNames.has(call.name) === true;
             if (isVideoCall) {
@@ -786,7 +809,10 @@ export async function runWithImageBridge(
           // Prune artifacts once after the entire batch so a tight keepCount
           // cannot delete a video from an earlier call in this same iteration.
           pruneArtifacts(
-            videoPlan?.artifactsKeepCount ?? plan?.artifactsKeepCount,
+            resolveArtifactsKeepCount(
+              plan?.artifactsKeepCount,
+              videoPlan?.artifactsKeepCount,
+            ),
           );
           // Drop results whose artifact files were pruned — never hand the model a dead path.
           for (const f of fulfilled) {

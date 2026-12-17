@@ -7,18 +7,31 @@ import {
   mock,
   test,
 } from "bun:test";
+import {
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ProviderAdapter, IncomingMeta } from "../../src/adapters/base";
 import type { AdapterEvent, OcxParsedRequest } from "../../src/types";
-import type { ImageBridgePlan, ImageCallResult } from "../../src/images/types";
+import type {
+  ImageBridgePlan,
+  ImageCallResult,
+  VideoBridgePlan,
+} from "../../src/images/types";
 
 const PREV_HOME = process.env.OPENCODEX_HOME;
 let runWithImageBridge: (typeof import("../../src/images/loop"))["runWithImageBridge"];
 let clampImageMaxRounds: (typeof import("../../src/images/loop"))["clampImageMaxRounds"];
+let resolveArtifactsKeepCount: (typeof import("../../src/images/loop"))["resolveArtifactsKeepCount"];
 let DEFAULT_MAX_ROUNDS: (typeof import("../../src/images/loop"))["DEFAULT_MAX_ROUNDS"];
 let MAX_ROUNDS_HARD_LIMIT: (typeof import("../../src/images/loop"))["MAX_ROUNDS_HARD_LIMIT"];
+let getArtifactsDir: (typeof import("../../src/images/artifacts"))["getArtifactsDir"];
 
 let fulfillResult: ImageCallResult = {
   ok: true,
@@ -53,9 +66,11 @@ beforeAll(async () => {
   ({
     runWithImageBridge,
     clampImageMaxRounds,
+    resolveArtifactsKeepCount,
     DEFAULT_MAX_ROUNDS,
     MAX_ROUNDS_HARD_LIMIT,
   } = await import("../../src/images/loop"));
+  ({ getArtifactsDir } = await import("../../src/images/artifacts"));
 });
 afterAll(() => {
   if (PREV_HOME === undefined) delete process.env.OPENCODEX_HOME;
@@ -418,12 +433,12 @@ describe("runWithImageBridge", () => {
   });
 
   test("multi-block thinking and redacted blocks preserve order and signatures", async () => {
-    const seenContent: Array<{
+    const seenContent: {
       type?: string;
       thinking?: string;
       signature?: string;
       redacted?: string[];
-    }>[] = [];
+    }[][] = [];
     const capturingAdapter: ProviderAdapter = {
       ...mockAdapter,
       buildRequest: async (parsed) => {
@@ -433,12 +448,12 @@ describe("runWithImageBridge", () => {
         );
         if (assistant && Array.isArray(assistant.content)) {
           seenContent.push(
-            assistant.content as Array<{
+            assistant.content as {
               type?: string;
               thinking?: string;
               signature?: string;
               redacted?: string[];
-            }>,
+            }[],
           );
         }
         return {
@@ -480,12 +495,12 @@ describe("runWithImageBridge", () => {
   });
 
   test("raw reasoning before an image call is replayed as an unsigned thinking part", async () => {
-    const seenContent: Array<{
+    const seenContent: {
       type?: string;
       thinking?: string;
       signature?: string;
       name?: string;
-    }>[] = [];
+    }[][] = [];
     const capturingAdapter: ProviderAdapter = {
       ...mockAdapter,
       buildRequest: async (parsed) => {
@@ -495,12 +510,12 @@ describe("runWithImageBridge", () => {
         );
         if (assistant && Array.isArray(assistant.content)) {
           seenContent.push(
-            assistant.content as Array<{
+            assistant.content as {
               type?: string;
               thinking?: string;
               signature?: string;
               name?: string;
-            }>,
+            }[],
           );
         }
         return {
@@ -916,5 +931,70 @@ describe("runWithImageBridge — runTurn adapter", () => {
     expect(seenIds[0]).toBeUndefined();
     expect(seenIds[1]).toBe("conv-from-first-turn");
     expect(parsed._cursorConversationId).toBe("conv-from-first-turn");
+  });
+
+  test("honors image plan artifactsKeepCount when both plan and videoPlan are configured", async () => {
+    const dir = getArtifactsDir();
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const baseTime = Date.now() - 10_000;
+    const files: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const p = join(dir, `img-test-${i}.png`);
+      writeFileSync(p, `img-${i}`);
+      const mtime = new Date(baseTime + i * 1_000);
+      utimesSync(p, mtime, mtime);
+      files.push(p);
+    }
+
+    const imagePlanWithRetention: ImageBridgePlan = {
+      ...plan,
+      artifactsKeepCount: 2,
+    };
+    const videoPlanWithLooserRetention: VideoBridgePlan = {
+      provider: {} as never,
+      auth: { baseUrl: "https://api.x.ai", token: "test-token" },
+      model: "grok-imagine-video",
+      toolNames: new Set(["video_gen"]),
+      artifactsKeepCount: 10,
+    };
+
+    fulfillResult = {
+      ok: true,
+      model: "grok-imagine-image-quality",
+      prompt: "a cat",
+      files: [files[4]!],
+      count: 1,
+      markdown: `![image](${files[4]!})`,
+    };
+    streamQueue = [
+      imageCallEvents,
+      [{ type: "text_delta", text: "done" }, { type: "done" }],
+    ];
+
+    const response = await runWithImageBridge({
+      parsed: makeParsed(),
+      adapter: mockAdapter,
+      plan: imagePlanWithRetention,
+      videoPlan: videoPlanWithLooserRetention,
+      maxRounds: 1,
+    });
+    await response.text();
+
+    const remaining = readdirSync(dir).sort();
+    expect(remaining).toEqual(["img-test-3.png", "img-test-4.png"]);
+  });
+});
+
+describe("resolveArtifactsKeepCount", () => {
+  test("selects the strictest positive keep count across image and video plans", () => {
+    expect(resolveArtifactsKeepCount(2, 10)).toBe(2);
+    expect(resolveArtifactsKeepCount(10, 3)).toBe(3);
+    expect(resolveArtifactsKeepCount(5, undefined)).toBe(5);
+    expect(resolveArtifactsKeepCount(undefined, 7)).toBe(7);
+    expect(resolveArtifactsKeepCount(5, 0)).toBe(5);
+    expect(resolveArtifactsKeepCount(0, 5)).toBe(5);
+    expect(resolveArtifactsKeepCount(0, 0)).toBe(0);
+    expect(resolveArtifactsKeepCount(undefined, undefined)).toBeUndefined();
   });
 });
