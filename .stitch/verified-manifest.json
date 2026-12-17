@@ -3,14 +3,26 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "treeSha": "7033d9ac6e8a762e83a4f69f306fa382a7fe3e9e",
+  "headSha": "199e89ae05cfe65f0ce8b7582662b73dbdfd387c",
+  "treeSha": "05b3cc97aa2c0170522314c3779b1e63bcd807f8",
   "changedFiles": [
+    {
+      "path": "docs-site/src/content/docs/guides/providers.md",
+      "status": "modified",
+      "sha256": "3d76adb64d08561b42737bd65d406ab66b3c867a23d671794113f929a1585700",
+      "sizeBytes": 32681
+    },
     {
       "path": "gui/scripts/check-page-reachability.mjs",
       "status": "modified",
       "sha256": "165a5115a5c2daa1703410416e675559c5ab0945c9223ab7a61029af3773da00",
       "sizeBytes": 11873
+    },
+    {
+      "path": "gui/tests/page-reachability.test.ts",
+      "status": "modified",
+      "sha256": "06ba49c5995096cbe4342d896396e873ea685a51948e9a7c019b642adbcfbec6",
+      "sizeBytes": 15271
     },
     {
       "path": "src/oauth/sqlite-lock.ts",
@@ -21,8 +33,14 @@
     {
       "path": "tests/cli-independent-clients.test.ts",
       "status": "modified",
-      "sha256": "7b22753b501c650df8303dfaa491104ed6bad39c69523586728f6d7c044e710b",
+      "sha256": "979c48788fecb8198f970670ce42d589683ce98d5c409922a1236b25e6fef87d",
       "sizeBytes": 19168
+    },
+    {
+      "path": "tests/client-artifact.test.ts",
+      "status": "modified",
+      "sha256": "e70a90c82ca155c7285c79adbebd6008dc13474acf0f8ca57cee135cf6398768",
+      "sizeBytes": 25414
     },
     {
       "path": "tests/oauth-reauth-bind.test.ts",
