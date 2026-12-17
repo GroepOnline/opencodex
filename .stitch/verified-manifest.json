@@ -2,27 +2,27 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0eac26a3418d2bc9f14d87dcd7f3768470d2afa4",
-  "headSha": "fb6f33aa69c8373fd5891b96dfa10c85273413c7",
-  "treeSha": "ec11c6e3bbbc7d39fade20d4d7a66ebd23301d71",
+  "baseSha": "78970325a0f305277886ee128187331535be976a",
+  "headSha": "7a96548c70d33884775bce80e35ce6023408a9c0",
+  "treeSha": "b8bd9c70860788efc99cb0954a318090b79892cc",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "51ca682a61c30053e38cf1c60047c459893809c4d75ef0a070ae3c292eb4e831",
-      "sizeBytes": 15038
+      "sha256": "ca0f9d0ca77a8100d4d2fe8b982bed930f30a4230c64dbaee3167ccf54c7d12f",
+      "sizeBytes": 15130
     },
     {
       "path": "ci/source-quality.json",
       "status": "added",
-      "sha256": "16835170cc36c5b02b2019bd130489de1893dd6b3c1b31a78e448edec75f8e40",
+      "sha256": "1108846e9997cc3c8ec8c804e2b6b673562727bfe5f49e7a1b9c3f649f25f395",
       "sizeBytes": 7887
     },
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "0f814c1c3c9d622cd07a0b136e1fa61a409c09883c9e88ef2e9d2b8d02f6ddc8",
-      "sizeBytes": 3956
+      "sha256": "63ea526d75c0df17bd33c2b3629dfd5c6c547a506fbc9d082a1c8d1e943a7cd0",
+      "sizeBytes": 4031
     },
     {
       "path": "scripts/check-source-quality.ts",
@@ -39,8 +39,8 @@
     {
       "path": "scripts/verify-gate.sh",
       "status": "modified",
-      "sha256": "1a80e8edca83ae69488dd119c7ac7b1a366f0955f740598b5dff5429a94b0531",
-      "sizeBytes": 5374
+      "sha256": "44ab058b7df20524ce4e5b782c8d74e2ca3ab748a52f245fdc1fde9af79ee415",
+      "sizeBytes": 5411
     },
     {
       "path": "src/config.ts",
