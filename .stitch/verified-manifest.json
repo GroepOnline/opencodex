@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "7214e307e043df42e4557f55bf973a8fce6613e6",
-  "headSha": "e9b61fc45210d90deb61a2d6f6f352e9627d2045",
-  "treeSha": "f864e3bc005550cb3486401f92edc017856b190a",
+  "headSha": "dc64a8abd36791677a933d5e3d5e2f3f0b7d9c88",
+  "treeSha": "b94de00426c0d8361d9319662d082150a5a01a31",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -39,8 +39,8 @@
     {
       "path": "tests/codex-quota-cold-cache.test.ts",
       "status": "added",
-      "sha256": "9ce467bc66888391376a390c5f58e1fa5ba6e7828eeeac9628256f8984cb896f",
-      "sizeBytes": 1805
+      "sha256": "c9e127360721ea7ed36ce5294de3cbe81cd5403779d32cdbf65906e9931d6b7b",
+      "sizeBytes": 2300
     },
     {
       "path": "tests/cursor-discovery.test.ts",
