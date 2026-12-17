@@ -131,6 +131,10 @@ jobs:
         if: ${{ matrix.run_quality }}
         run: bun run privacy:scan
 
+      - name: Source quality gate
+        if: ${{ matrix.run_quality }}
+        run: bun run check:source-quality
+
       - name: Check unused imports
         if: ${{ matrix.run_quality }}
         run: bun run lint:imports

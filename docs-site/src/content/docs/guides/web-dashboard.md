@@ -53,6 +53,12 @@ tokens in the URL. Cloudflare Access may remain an outer edge gateway, but an
 Access login does not authorize the dashboard by itself. See
 [Cloudflare Access vs OIDC](/guides/access-vs-authentik/).
 
+During a verified same-subject session refresh, the proxy keeps the already
+verified session email when the rotated ID token omits `email` or supplies only
+`preferred_username`. This fallback does not apply to initial login or direct
+bearer-token verification; those paths still require an identity claim from the
+token itself.
+
 When your email appears in the header, select it to open the account menu.
 With the button focused, press **Enter**, **Space**, **Arrow Down** or **Arrow Up**
 to move focus to **Sign out**. **Escape** closes the menu and returns focus to

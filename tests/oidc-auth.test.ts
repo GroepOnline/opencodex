@@ -2765,9 +2765,8 @@ describe("OIDC consumer", () => {
     expect(getOidcSession(token)?.identity.groups).toBeUndefined();
   });
 
-  test("refresh preserves the stored email when the rotated ID token omits email claims", async () => {
+  function arrangeRefreshEmailFallback(token: string, idToken: string): void {
     configureOidc(true);
-    const token = "ocx_oidc_email_preserved_missing_claim";
     const now = Date.now();
     putOidcSession(
       token,
@@ -2794,9 +2793,7 @@ describe("OIDC consumer", () => {
       if (url === JWKS) return Response.json({ keys: [jwk] });
       if (url === TOKEN) {
         return Response.json({
-          id_token: signJwt(
-            validPayload({ email: undefined, preferred_username: undefined }),
-          ),
+          id_token: idToken,
           access_token: "access-after-refresh",
           refresh_token: "refresh-after-rotation",
           expires_in: 300,
@@ -2817,8 +2814,10 @@ describe("OIDC consumer", () => {
       }
       return new Response("missing", { status: 404 });
     });
+  }
 
-    const identity = await verifyOidcRequest(
+  async function verifyRefreshEmailFallback(token: string) {
+    return verifyOidcRequest(
       new Request("https://ocx.chefgroep.online/api/usage", {
         headers: {
           Host: "ocx.chefgroep.online",
@@ -2826,75 +2825,38 @@ describe("OIDC consumer", () => {
         },
       }),
     );
+  }
+
+  test("refresh preserves the stored email when the rotated ID token omits email claims", async () => {
+    const token = "ocx_oidc_email_preserved_missing_claim";
+    arrangeRefreshEmailFallback(
+      token,
+      signJwt(
+        validPayload({ email: undefined, preferred_username: undefined }),
+      ),
+    );
+
+    const identity = await verifyRefreshEmailFallback(token);
+
     expect(identity?.email).toBe("operator@example.test");
     expect(getOidcSession(token)?.identity.email).toBe("operator@example.test");
     expect(getOidcSession(token)?.accessToken).toBe("access-after-refresh");
   });
 
   test("refresh does not replace the stored email with only a preferred username", async () => {
-    configureOidc(true);
     const token = "ocx_oidc_email_preserved_preferred_username";
-    const now = Date.now();
-    putOidcSession(
+    arrangeRefreshEmailFallback(
       token,
-      {
-        identity: {
-          email: "operator@example.test",
-          sub: "user-1",
-          groups: ["operator"],
-        },
-        accessToken: "access-before-refresh",
-        refreshToken: "refresh-before-rotation",
-        accessTokenExpiresAt: now - 1_000,
-        expiresAt: now + 60_000,
-      },
-      128,
-      now - 2_000,
+      signJwt(
+        validPayload({
+          email: undefined,
+          preferred_username: "service-account",
+        }),
+      ),
     );
 
-    setOidcFetchForTests(async (input) => {
-      const url = String(input);
-      if (url.includes(".well-known/openid-configuration")) {
-        return Response.json(discoveryDocument(true));
-      }
-      if (url === JWKS) return Response.json({ keys: [jwk] });
-      if (url === TOKEN) {
-        return Response.json({
-          id_token: signJwt(
-            validPayload({
-              email: undefined,
-              preferred_username: "service-account",
-            }),
-          ),
-          access_token: "access-after-refresh",
-          refresh_token: "refresh-after-rotation",
-          expires_in: 300,
-        });
-      }
-      if (url === INTROSPECT) {
-        return Response.json({
-          active: true,
-          sub: "user-1",
-          client_id: CLIENT_ID,
-        });
-      }
-      if (url === USERINFO) {
-        return Response.json({
-          sub: "user-1",
-          groups: ["operator"],
-        });
-      }
-      return new Response("missing", { status: 404 });
-    });
+    const identity = await verifyRefreshEmailFallback(token);
 
-    const identity = await verifyOidcRequest(
-      new Request("https://ocx.chefgroep.online/api/usage", {
-        headers: {
-          Host: "ocx.chefgroep.online",
-          Authorization: `Bearer ${token}`,
-        },
-      }),
-    );
     expect(identity?.email).toBe("operator@example.test");
     expect(getOidcSession(token)?.identity.email).toBe("operator@example.test");
   });

@@ -2,21 +2,33 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "78970325a0f305277886ee128187331535be976a",
-  "headSha": "78970325a0f305277886ee128187331535be976a",
-  "treeSha": "bc20e078db5b99febc17de23e7846558e8191602",
+  "baseSha": "aeaca57d1980276c91198ccb1431103ca2f229d0",
+  "headSha": "94fb0985f1875108e2b948ad503e5bcf1b9112c4",
+  "treeSha": "36d3f595e66c5351e1994f9b265a357a19c78317",
   "changedFiles": [
     {
-      "path": "src/server/oidc-auth.ts",
+      "path": "docs-site/src/content/docs/guides/web-dashboard.md",
       "status": "modified",
-      "sha256": "9090d3df621071237ceab8fb910487d219209f5d8e46803ad6ec7b99d0a3fc7b",
-      "sizeBytes": 80824
+      "sha256": "dadd8f7d57cf77a5d68cc3e5109c0bc3a13b6483d731595af669ffbf3e6b0712",
+      "sizeBytes": 38477
+    },
+    {
+      "path": "src/server/oidc/jwt.ts",
+      "status": "modified",
+      "sha256": "7013ee197757d4ed6250ae20076e3950c7a9762f016b71169833d9135c115fdd",
+      "sizeBytes": 8814
+    },
+    {
+      "path": "src/server/oidc/session-refresh.ts",
+      "status": "modified",
+      "sha256": "92f405514411e25851237f0887e8d95cebfea43fb844a816af3ce1eb550cabb7",
+      "sizeBytes": 12985
     },
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "fef5ae48ebdb4cb31e0a9ba8cdb80ae32028d46c5b91a39cededb4e138b66f62",
-      "sizeBytes": 162700
+      "sha256": "dd30202524d5c59ae1a9f284cfd1c17c5edc9c40931f3260903c9d41847b5a04",
+      "sizeBytes": 161524
     }
   ],
   "proofArtifacts": [

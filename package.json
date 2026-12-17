@@ -37,6 +37,7 @@
     "start": "bun run src/cli/index.ts start",
     "test": "bun scripts/test.ts",
     "typecheck": "bun x tsc --noEmit && bun x tsc -p tsconfig.check.json --noEmit",
+    "check:source-quality": "bun scripts/check-source-quality.ts",
     "privacy:scan": "bun scripts/privacy-scan.ts",
     "generate:jawcode-metadata": "bun scripts/generate-jawcode-metadata.ts",
     "build:gui": "cd gui && bun install && bun run build && cd .. && bun run prepare:package",
