@@ -510,8 +510,8 @@ function registerLegacyDesktop3pAliases(
     const existing = registry.get(legacy);
     if (existing && existing !== route) {
       if (warnOnCollision) {
-        console.warn(
-          `[opencodex] Claude Desktop legacy alias collision: ${legacy} stays bound to ${existing}; ignoring ${route}`,
+        process.stderr.write(
+          `[opencodex] Claude Desktop legacy alias collision: ${legacy} stays bound to ${existing}; ignoring ${route}\n`,
         );
       }
       continue;
@@ -624,8 +624,8 @@ function collectDesktop3pModels(
     }
     const existingRoute = registry.get(alias);
     if (existingRoute !== undefined) {
-      console.warn(
-        `[opencodex] Claude Desktop 3P alias collision: ${alias} maps to both ${existingRoute} and ${route}; skipping ${route}`,
+      process.stderr.write(
+        `[opencodex] Claude Desktop 3P alias collision: ${alias} maps to both ${existingRoute} and ${route}; skipping ${route}\n`,
       );
       continue;
     }

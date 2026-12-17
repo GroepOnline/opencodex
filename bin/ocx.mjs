@@ -35,6 +35,16 @@ const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const cliPath = join(here, "..", "src", "cli", "index.ts");
 
+/** @param {string} message */
+function writeStdout(message) {
+  process.stdout.write(`${message}\n`);
+}
+
+/** @param {string} message */
+function writeStderr(message) {
+  process.stderr.write(`${message}\n`);
+}
+
 function isNodeModulesInstall() {
   return here.split(/[\\/]/).includes("node_modules");
 }
@@ -104,7 +114,7 @@ function repairCodexShimIfNeeded() {
     windowsHide: true,
   });
   if (res.status !== 0) {
-    console.warn(
+    writeStderr(
       `opencodex: Codex shim repair failed (${res.status ?? "unknown exit"}). Try: ocx codex-shim install`,
     );
   }
@@ -124,7 +134,7 @@ function repairClaudeDesktopProtocolIfNeeded() {
     },
   );
   if (result.status !== 0) {
-    console.warn(
+    writeStderr(
       "opencodex: Claude Desktop protocol repair failed. Check: ocx claude desktop protocol status",
     );
   }
@@ -168,7 +178,7 @@ function runNpmSelfUpdate() {
   const latestInvocation = npmInvocation(["view", `${PKG}@${tag}`, "version"]);
   const installInvocation = npmInvocation(["install", "-g", `${PKG}@${tag}`]);
   if (!latestInvocation || !installInvocation) {
-    console.error(
+    writeStderr(
       "opencodex: could not resolve npm from a trusted absolute PATH entry; aborting before stopping the proxy.",
     );
     process.exit(1);
@@ -181,9 +191,9 @@ function runNpmSelfUpdate() {
   });
   const latest = latestResult.status === 0 ? latestResult.stdout.trim() : "";
 
-  console.log(`opencodex v${current} (installed via npm, tag ${tag})`);
+  writeStdout(`opencodex v${current} (installed via npm, tag ${tag})`);
   if (latest && latest === current) {
-    console.log(`Already on the latest ${tag} version (v${latest}).`);
+    writeStdout(`Already on the latest ${tag} version (v${latest}).`);
     process.exit(0);
   }
 
@@ -257,7 +267,7 @@ function runNpmSelfUpdate() {
   // while ocx.pid is stale/missing.
   const launcher = fileURLToPath(import.meta.url);
   if (trayBeforeUpdate.stopBeforeReplacement) {
-    console.log("⏹  Handing off the Windows tray before updating...");
+    writeStdout("⏹  Handing off the Windows tray before updating...");
     try {
       handoffWindowsTrayForUpdate(trayBeforeUpdate, {
         stop: () => {
@@ -270,7 +280,7 @@ function runNpmSelfUpdate() {
         start: () => runTrayLifecycle(launcher, "start"),
       });
     } catch {
-      console.error(
+      writeStderr(
         "opencodex: could not stop the Windows tray; aborting before package replacement.",
       );
       process.exit(1);
@@ -280,7 +290,7 @@ function runNpmSelfUpdate() {
     existsSync(join(configDir(), "ocx.pid")) ||
     existsSync(join(configDir(), "runtime-port.json"));
   if (serviceWasInstalled || hasRuntimeState) {
-    console.log("⏹  Stopping the running proxy before updating...");
+    writeStdout("⏹  Stopping the running proxy before updating...");
     const stopRes = spawnSync(process.execPath, [launcher, "stop"], {
       stdio: "inherit",
       windowsHide: true,
@@ -291,13 +301,13 @@ function runNpmSelfUpdate() {
     if (stopRes.status !== 0 || stillHasRuntimeState) {
       if (trayBeforeUpdate.restoreOnFailure)
         runTrayLifecycle(launcher, "start");
-      console.error(
+      writeStderr(
         "opencodex: could not stop the running proxy; aborting the update. Run 'ocx stop' and retry.",
       );
       process.exit(1);
     }
     if (historyRestoreIncomplete()) {
-      console.warn(
+      writeStderr(
         "opencodex: WARNING — Codex resume history was NOT restored (history DB locked; Codex app/IDE open?).\n" +
           "  Routed threads stay hidden in the native Codex app until restored.\n" +
           "  After the update: close the Codex app, then run 'ocx stop' once to restore.",
@@ -305,7 +315,7 @@ function runNpmSelfUpdate() {
     }
   }
 
-  console.log(
+  writeStdout(
     `Updating${latest ? ` to v${latest}` : ""}...\n$ npm install -g ${PKG}@${tag}`,
   );
   const res = spawnSync(installInvocation.file, installInvocation.args, {
@@ -315,7 +325,7 @@ function runNpmSelfUpdate() {
     ...installInvocation.options,
   });
   if (res.status === 0) {
-    console.log(`\nUpdated${latest ? ` to v${latest}` : ""}.`);
+    writeStdout(`\nUpdated${latest ? ` to v${latest}` : ""}.`);
     if (!proxyOnly) repairCodexShimIfNeeded();
     repairClaudeDesktopProtocolIfNeeded();
     if (trayBeforeUpdate.refreshAfterReplacement) {
@@ -328,7 +338,7 @@ function runNpmSelfUpdate() {
         },
       );
       if (tray.status !== 0) {
-        console.warn(
+        writeStderr(
           "opencodex: Windows tray refresh failed. Run: ocx tray install",
         );
         if (trayBeforeUpdate.restoreOnFailure)
@@ -338,7 +348,7 @@ function runNpmSelfUpdate() {
     // The stop above unloaded any managed service; reinstall via the freshly-installed
     // launcher so the new files write the baked paths and the service restarts.
     if (serviceWasInstalled) {
-      console.log(
+      writeStdout(
         "Reinstalling the background service with the updated files...",
       );
       const prevBake = process.env.OCX_BAKE_PORT;
@@ -354,10 +364,10 @@ function runNpmSelfUpdate() {
           // user's (non-admin) token, so the service reinstall can fail with access
           // denied. Fall back to a direct detached proxy start so the update never
           // leaves the user without a running proxy.
-          console.warn(
+          writeStderr(
             "opencodex: service refresh failed — starting the proxy directly instead.",
           );
-          console.warn(
+          writeStderr(
             "  Run 'ocx service install' as administrator to refresh the background service.",
           );
           const env = { ...process.env };
@@ -379,7 +389,7 @@ function runNpmSelfUpdate() {
             },
           );
           child.unref();
-          console.log(`Proxy starting on port ${bakePort}.`);
+          writeStdout(`Proxy starting on port ${bakePort}.`);
         }
       } finally {
         if (prevBake === undefined) delete process.env.OCX_BAKE_PORT;
@@ -388,13 +398,13 @@ function runNpmSelfUpdate() {
     } else {
       // prettier-ignore
       for (const line of foregroundRestartAdvice({ stoppedLocalProxy: hasRuntimeState, port: bakePort, proxyOnly })) {
-        console.log(line);
+        writeStdout(line);
       }
     }
     process.exit(0);
   }
   if (trayBeforeUpdate.restoreOnFailure) runTrayLifecycle(launcher, "start");
-  console.error(
+  writeStderr(
     `\nUpdate failed (npm exit ${res.status ?? "?"}). Try manually:  npm install -g ${PKG}@${tag}`,
   );
   process.exit(1);
@@ -428,7 +438,7 @@ function findBunBinary(bunDir) {
  * @returns {never}
  */
 function fail(msg) {
-  console.error(
+  writeStderr(
     `opencodex: ${msg}\n` +
       "The bundled Bun runtime could not be prepared. This usually means the\n" +
       "install skipped lifecycle scripts (e.g. npm blocked bun's postinstall\n" +
@@ -472,7 +482,7 @@ const updateHelpRequested =
     .slice(3)
     .some((a) => a === "--help" || a === "-h" || a === "help");
 if (updateHelpRequested) {
-  console.log(
+  writeStdout(
     "Usage: ocx update [--tag latest|preview]\n\nUpdate opencodex. Preview installs stay on the preview tag unless overridden.",
   );
   process.exit(0);

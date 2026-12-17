@@ -201,8 +201,8 @@ export async function parseSidecarSSE(
     try {
       data = JSON.parse(payload) as Record<string, unknown>;
     } catch {
-      console.warn(
-        `[web-search-parse] malformed SSE JSON (${payload.length} chars): ${payload.slice(0, 120)}`,
+      process.stderr.write(
+        `[web-search-parse] malformed SSE JSON (${payload.length} chars): ${payload.slice(0, 120)}\n`,
       );
       return;
     }

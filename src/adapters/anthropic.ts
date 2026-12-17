@@ -244,7 +244,7 @@ function enforceCacheControlLimit(
       }
     }
   }
-  const stripBlocks = (blocks: Array<Record<string, unknown>> | undefined) => {
+  const stripBlocks = (blocks: Record<string, unknown>[] | undefined) => {
     if (!blocks) return;
     for (const b of blocks) {
       if (excess <= 0) break;
@@ -255,9 +255,9 @@ function enforceCacheControlLimit(
     }
   };
   if (excess > 0)
-    stripBlocks(body.system as Array<Record<string, unknown>> | undefined);
+    stripBlocks(body.system as Record<string, unknown>[] | undefined);
   if (excess > 0)
-    stripBlocks(body.tools as Array<Record<string, unknown>> | undefined);
+    stripBlocks(body.tools as Record<string, unknown>[] | undefined);
 }
 
 // ---------------------------------------------------------------------------

@@ -334,7 +334,7 @@ describe("combo catalog capability intersection", () => {
       "default",
       comboAlias ? new Set([comboAlias]) : new Set(),
     );
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const collided = rowsFor(alias);
       expect(collided.filter(row => row.slug === alias)).toHaveLength(1);
@@ -513,7 +513,7 @@ describe("combo catalog capability intersection", () => {
       },
       disabledModels: ["combo/mixed"],
     };
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const first = await gatherRoutedModels(config);
       const second = await gatherRoutedModels(config);
@@ -568,7 +568,7 @@ describe("combo catalog capability intersection", () => {
         disjoint: { targets: [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }] },
       },
     };
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       resetCatalogRuntimeStateForTests();
       const models = await gatherRoutedModels(config);
@@ -2602,7 +2602,7 @@ describe("OpenAI API trusted catalog augmentation", () => {
 
   test("actual live discovery path reconnects omitted rows and removes unrelated models", async () => {
     const calls: string[] = [];
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     globalThis.fetch = async input => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       calls.push(url);
@@ -2675,7 +2675,7 @@ describe("OpenAI API trusted catalog augmentation", () => {
   });
 
   test("dedupes semantic collision warnings process-wide and warns again on changed mismatch", () => {
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const equalDifferentOrder = {
         provider: "openai-apikey", id: "gpt-5.6-sol", contextWindow: 1_050_000, maxInputTokens: 922_000,

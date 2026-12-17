@@ -556,12 +556,12 @@ if (Bun.argv.includes("--check-live-key")) {
       {
         headers: { authorization: "Bearer fixture-admission" },
       },
-    ).then((response) => response.json())) as Array<{
+    ).then((response) => response.json())) as {
       provider?: string;
       id?: string;
       namespaced?: string;
       native?: boolean;
-    }>;
+    }[];
     if (
       !modelRows.some(
         (row) =>

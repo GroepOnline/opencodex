@@ -1347,3 +1347,103 @@ test("/v1/chat/completions status:failed replay preserves structured model_not_f
     globalThis.fetch = originalFetch;
   }
 });
+
+test("responsesSseToChatCompletionsSse hides raw caught exception details from SSE error frames", async () => {
+  const { responsesSseToChatCompletionsSse } =
+    await import("../src/chat/outbound");
+  const stderrChunks: string[] = [];
+  const origWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderrChunks.push(
+      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+    );
+    return true;
+  }) as typeof process.stderr.write;
+
+  const syntheticHomePrefix = ["", "Users", "alice"].join("/");
+  const syntheticSecretPath = `${syntheticHomePrefix}/.opencodex/secret.json`;
+  const syntheticKey = ["sk", "secret1234567890"].join("-");
+
+  try {
+    const failingUpstream = new ReadableStream<Uint8Array>({
+      pull() {
+        throw new Error(
+          `ENOENT: ${syntheticSecretPath} ${syntheticKey}\n    at readInternal (/app/src/internal.ts:42:10)`,
+        );
+      },
+    });
+    const stream = responsesSseToChatCompletionsSse(
+      failingUpstream,
+      "mock/test-model",
+    );
+    const text = await new Response(stream).text();
+    expect(text).toContain('"error"');
+    expect(text).toContain("upstream stream processing failed");
+    expect(text).toContain('"type":"server_error"');
+    expect(text).toContain('"code":"upstream_server_error"');
+    expect(text).not.toContain("ENOENT");
+    expect(text).not.toContain(syntheticHomePrefix);
+    expect(text).not.toContain(syntheticKey);
+    expect(text).not.toContain("readInternal");
+    expect(text).not.toContain("data: [DONE]");
+    const logged = stderrChunks.join("");
+    expect(logged).toContain("[opencodex] chat SSE stream error:");
+    expect(logged).not.toContain(syntheticKey);
+    expect(logged).not.toContain(syntheticHomePrefix);
+  } finally {
+    process.stderr.write = origWrite;
+  }
+});
+
+test("responsesSseToChatCompletionsSse redacts secrets, home paths, and stack traces from upstream error frames", async () => {
+  const { responsesSseToChatCompletionsSse } =
+    await import("../src/chat/outbound");
+  const stderrChunks: string[] = [];
+  const origWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderrChunks.push(
+      typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk),
+    );
+    return true;
+  }) as typeof process.stderr.write;
+
+  const syntheticHomePrefix = ["", "Users", "alice"].join("/");
+  const syntheticCredPath = `${syntheticHomePrefix}/config/credentials.json`;
+  const syntheticBearer = ["tok", "secret", "abcdefgh1234"].join("_");
+
+  try {
+    const frames = [
+      `event: response.failed\ndata: ${JSON.stringify({
+        type: "response.failed",
+        response: {
+          status: "failed",
+          error: {
+            message: `rate limit exceeded with Bearer ${syntheticBearer} at ${syntheticCredPath}\n    at handleUpstream (/srv/app/worker.ts:88:3)`,
+            type: "rate_limit_error",
+            code: "rate_limit_exceeded",
+          },
+        },
+      })}\n\n`,
+    ];
+    const stream = responsesSseToChatCompletionsSse(
+      new ReadableStream({
+        start(controller) {
+          const enc = new TextEncoder();
+          for (const frame of frames) controller.enqueue(enc.encode(frame));
+          controller.close();
+        },
+      }),
+      "mock/test-model",
+    );
+    const text = await new Response(stream).text();
+    expect(text).toContain('"type":"rate_limit_error"');
+    expect(text).toContain('"code":"rate_limit_exceeded"');
+    expect(text).toContain("[REDACTED]");
+    expect(text).not.toContain(syntheticBearer);
+    expect(text).not.toContain(syntheticHomePrefix);
+    expect(text).not.toContain("handleUpstream");
+    expect(text).not.toContain("data: [DONE]");
+  } finally {
+    process.stderr.write = origWrite;
+  }
+});

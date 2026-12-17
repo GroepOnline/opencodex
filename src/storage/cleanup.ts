@@ -1207,10 +1207,10 @@ function beginSatelliteWriteLocks(
   only?: Partial<Record<"logs" | "memories" | "goals", boolean>>,
 ): SatelliteWriteLocks {
   const locks: SatelliteWriteLocks = {};
-  const order: Array<{
+  const order: {
     key: "logs" | "memories" | "goals";
     path: string | null;
-  }> = [
+  }[] = [
     { key: "logs", path: paths.logs },
     { key: "memories", path: paths.memories },
     { key: "goals", path: paths.goals },

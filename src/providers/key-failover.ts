@@ -285,8 +285,8 @@ export function rotateKeyOn429(
   }
 
   if (needsSave) saveConfigRoot(config, persistConfig);
-  console.warn(
-    `[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client`,
+  process.stderr.write(
+    `[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client\n`,
   );
   return null;
 }

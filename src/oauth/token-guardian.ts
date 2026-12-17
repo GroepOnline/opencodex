@@ -331,14 +331,14 @@ export function startTokenGuardian(): TokenGuardianHandle {
           r.enabled &&
           (r.refreshed.length || r.warmed.length || r.failed.length)
         ) {
-          console.log(
-            `🛡️  token-guardian: refreshed ${r.refreshed.length}, warmed ${r.warmed.length}, failed ${r.failed.length}`,
+          process.stdout.write(
+            `🛡️  token-guardian: refreshed ${r.refreshed.length}, warmed ${r.warmed.length}, failed ${r.failed.length}\n`,
           );
         }
       })
       .catch((err) =>
-        console.log(
-          `token-guardian sweep error: ${err instanceof Error ? err.message : String(err)}`,
+        process.stderr.write(
+          `token-guardian sweep error: ${err instanceof Error ? err.message : String(err)}\n`,
         ),
       )
       .finally(scheduleNext);

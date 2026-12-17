@@ -15,6 +15,21 @@ import {
   isCyberPolicyMessage,
 } from "../lib/errors";
 import { stringifyHttpJson } from "../lib/http-json";
+import { redactSecretString, redactUserPath } from "../lib/redact";
+
+const MAX_CHAT_SSE_ERROR_LENGTH = 500;
+const GENERIC_UPSTREAM_STREAM_ERROR = "upstream stream processing failed";
+const GENERIC_UPSTREAM_REQUEST_ERROR = "upstream request failed";
+
+function sanitizeChatSseErrorMessage(raw: string): string {
+  const withoutStack = raw.replace(/\r?\n\s+at\s+[\s\S]*/, "");
+  const redacted = redactUserPath(redactSecretString(withoutStack))
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!redacted) return GENERIC_UPSTREAM_REQUEST_ERROR;
+  return redacted.slice(0, MAX_CHAT_SSE_ERROR_LENGTH);
+}
 
 function isRec(v: unknown): v is Rec {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -316,12 +331,18 @@ export function responsesSseToChatCompletionsSse(
     ) {
       classified.code = details.code;
     }
+    const safeMessage = sanitizeChatSseErrorMessage(classified.message);
+    if (safeMessage !== classified.message) {
+      process.stderr.write(
+        `[opencodex] sanitized chat SSE error (${classified.type}${classified.code ? `/${classified.code}` : ""}): ${safeMessage}\n`,
+      );
+    }
     try {
       controller.enqueue(
         encoder.encode(
           dataFrame({
             error: {
-              message: classified.message,
+              message: safeMessage,
               type: classified.type,
               param: null,
               code: classified.code,
@@ -541,7 +562,14 @@ export function responsesSseToChatCompletionsSse(
         handleFrame(eventName, data);
       }
     } catch (err) {
-      fail(err instanceof Error ? err.message : String(err));
+      const detail = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `[opencodex] chat SSE stream error: ${sanitizeChatSseErrorMessage(detail)}\n`,
+      );
+      fail(GENERIC_UPSTREAM_STREAM_ERROR, {
+        type: "server_error",
+        status: 502,
+      });
     } finally {
       stepping = false;
     }

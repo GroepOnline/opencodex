@@ -927,8 +927,8 @@ export async function windowsTrayCommand(args: string[]): Promise<void> {
     values.length > 1 ||
     !["install", "start", "stop", "status", "uninstall", "remove"].includes(sub)
   ) {
-    console.error(
-      "Usage: ocx tray <install|start|stop|status|uninstall|remove> [--json] [--no-start]",
+    process.stderr.write(
+      "Usage: ocx tray <install|start|stop|status|uninstall|remove> [--json] [--no-start]\n",
     );
     process.exitCode = 1;
     return;
@@ -944,20 +944,20 @@ export async function windowsTrayCommand(args: string[]): Promise<void> {
             : sub === "uninstall" || sub === "remove"
               ? uninstallWindowsTray()
               : getWindowsTrayStatus();
-    console.log(
-      wantsJson ? JSON.stringify(status) : `Windows tray: ${status.summary}`,
+    process.stdout.write(
+      `${wantsJson ? JSON.stringify(status) : `Windows tray: ${status.summary}`}\n`,
     );
   } catch (error) {
     if (wantsJson)
-      console.log(
-        JSON.stringify({
+      process.stdout.write(
+        `${JSON.stringify({
           ok: false,
           error: error instanceof Error ? error.message : String(error),
-        }),
+        })}\n`,
       );
     else
-      console.error(
-        `Windows tray error: ${error instanceof Error ? error.message : String(error)}`,
+      process.stderr.write(
+        `Windows tray error: ${error instanceof Error ? error.message : String(error)}\n`,
       );
     process.exitCode = 1;
   }

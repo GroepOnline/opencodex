@@ -151,8 +151,8 @@ export async function* pollVideoWithHeartbeats(
           error: `video poll failed permanently: HTTP ${status}`,
         };
       }
-      console.warn(
-        `[videos] poll error (will retry): ${e instanceof Error ? e.message : String(e)}`,
+      process.stderr.write(
+        `[videos] poll error (will retry): ${e instanceof Error ? e.message : String(e)}\n`,
       );
     }
 

@@ -545,7 +545,7 @@ class LiveCursorTransport implements CursorTransport {
     const servers = resolveMcpServers(input.provider);
     if (servers.length > 0) {
       this.mcpManager = new CursorMcpManager(servers, {
-        log: (message) => console.warn(message),
+        log: (message) => process.stderr.write(`${message}\n`),
       });
     }
   }

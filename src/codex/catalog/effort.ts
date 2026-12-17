@@ -388,8 +388,8 @@ export function clampCatalogModelsToCodexSupport(
       runtimeVersion = resolved.runtime.version;
       process.stderr.write(`${formatRuntimeLogLine(resolved.runtime)}\n`);
       if (resolved.persistError) {
-        console.warn(
-          `[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.`,
+        process.stderr.write(
+          "[opencodex] Codex runtime selection could not be persisted; a later sync may pick a different binary.\n",
         );
       }
       if (
@@ -407,8 +407,8 @@ export function clampCatalogModelsToCodexSupport(
         0,
         200,
       );
-      console.warn(
-        `[opencodex] Codex runtime resolve failed during catalog clamp: ${redacted}`,
+      process.stderr.write(
+        `[opencodex] Codex runtime resolve failed during catalog clamp: ${redacted}\n`,
       );
     }
   }
