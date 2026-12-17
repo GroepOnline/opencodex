@@ -2,7 +2,33 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { augmentRoutedModelsWithJawcodeMetadata, augmentRoutedModelsWithRegistryOpenAiApiRows, applyProviderConfigHints, buildCatalogEntries, buildComboCatalogOmission, catalogModelSlug, clampCatalogModelsToCodexSupport, clampEntryToCodexSupportedEfforts, clampedDefaultEffort, comboCatalogOmissionReason, deriveComboCatalogModel, exactComboCatalogSlugs, filterCatalogVisibleModels, filterSupportedNativeSlugs, gatherRoutedModels as gatherRoutedModelsDirect, isDatedVariantId, isMediaGenerationModelId, loadBundledCodexCatalog, materializeBundledCodexCatalog, mergeCatalogEntriesForSync, NATIVE_OPENAI_MODELS, normalizeRoutedCatalogEntry, resetCatalogRuntimeStateForTests, resetOpenAiApiCatalogWarningStateForTests, shouldExposeRoutedModel } from "../src/codex/catalog";
+import {
+  augmentRoutedModelsWithJawcodeMetadata,
+  augmentRoutedModelsWithRegistryOpenAiApiRows,
+  applyProviderConfigHints,
+  buildCatalogEntries,
+  buildComboCatalogOmission,
+  catalogModelSlug,
+  clampCatalogModelsToCodexSupport,
+  clampEntryToCodexSupportedEfforts,
+  clampedDefaultEffort,
+  comboCatalogOmissionReason,
+  deriveComboCatalogModel,
+  exactComboCatalogSlugs,
+  filterCatalogVisibleModels,
+  filterSupportedNativeSlugs,
+  gatherRoutedModels as gatherRoutedModelsDirect,
+  isDatedVariantId,
+  isMediaGenerationModelId,
+  loadBundledCodexCatalog,
+  materializeBundledCodexCatalog,
+  mergeCatalogEntriesForSync,
+  NATIVE_OPENAI_MODELS,
+  normalizeRoutedCatalogEntry,
+  resetCatalogRuntimeStateForTests,
+  resetOpenAiApiCatalogWarningStateForTests,
+  shouldExposeRoutedModel,
+} from "../src/codex/catalog";
 import { withStubbedProviderFetch } from "./helpers/catalog-provider-fetch";
 import {
   CURSOR_STATIC_MODELS,
@@ -12,7 +38,10 @@ import {
   cursorModelInputModalities,
   cursorModelReasoningEfforts,
 } from "../src/adapters/cursor/discovery";
-import { getJawcodeModelMetadata, resolveJawcodeProvider } from "../src/generated/jawcode-model-metadata";
+import {
+  getJawcodeModelMetadata,
+  resolveJawcodeProvider,
+} from "../src/generated/jawcode-model-metadata";
 import {
   clearModelCache,
   getProviderDiscoveryStatus,
@@ -58,7 +87,9 @@ function normalizedCombo(
   };
 }
 
-async function providerDiscoveryDto(provider: string): Promise<Record<string, unknown>> {
+async function providerDiscoveryDto(
+  provider: string,
+): Promise<Record<string, unknown>> {
   const requestUrl = new URL("http://127.0.0.1/api/providers");
   const response = await handleManagementAPI(
     new Request(requestUrl),
@@ -75,7 +106,7 @@ async function providerDiscoveryDto(provider: string): Promise<Record<string, un
       },
     },
   );
-  const providers = await response!.json() as Array<Record<string, unknown>>;
+  const providers = (await response!.json()) as Record<string, unknown>[];
   return providers[0] ?? {};
 }
 
@@ -84,7 +115,10 @@ async function providerDiscoveryDto(provider: string): Promise<Record<string, un
  * live-model provenance back out of `/api/selected-models`. Calling the marker by hand would
  * still pass if a production branch forgot to record the count.
  */
-async function liveModelCountAfterDiscovery(provider: string, models: string[] | "fail"): Promise<number | undefined> {
+async function liveModelCountAfterDiscovery(
+  provider: string,
+  models: string[] | "fail",
+): Promise<number | undefined> {
   const config = {
     port: 10100,
     defaultProvider: provider,
@@ -95,31 +129,40 @@ async function liveModelCountAfterDiscovery(provider: string, models: string[] |
         apiKey: "k",
         liveModels: true,
         models: ["configured-fallback"],
-        fetch: ((input: RequestInfo | URL) => globalThis.fetch(input)) as typeof fetch,
+        fetch: ((input: RequestInfo | URL) =>
+          globalThis.fetch(input)) as typeof fetch,
       },
     },
   } as unknown as Parameters<typeof handleManagementAPI>[2];
 
   globalThis.fetch = (async (input: RequestInfo | URL) => {
-    if (!String(input).includes("/models")) return new Response(null, { status: 404 });
+    if (!String(input).includes("/models"))
+      return new Response(null, { status: 404 });
     if (models === "fail") return new Response("nope", { status: 500 });
-    return Response.json({ data: models.map(id => ({ id })) });
+    return Response.json({ data: models.map((id) => ({ id })) });
   }) as typeof fetch;
 
   await gatherRoutedModels(config);
 
   const url = new URL("http://127.0.0.1/api/selected-models");
   const response = await handleManagementAPI(new Request(url), url, config);
-  const body = await response!.json() as { liveModelCounts?: Record<string, number> };
+  const body = (await response!.json()) as {
+    liveModelCounts?: Record<string, number>;
+  };
   return body.liveModelCounts?.[provider];
 }
 
 describe("live model provenance (#448 custom-model misclassification)", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; clearModelCache(); });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearModelCache();
+  });
 
   test("a non-empty discovery records how many rows it actually returned", async () => {
     clearModelCache();
-    expect(await liveModelCountAfterDiscovery("prov-live", ["a", "b", "c"])).toBe(3);
+    expect(
+      await liveModelCountAfterDiscovery("prov-live", ["a", "b", "c"]),
+    ).toBe(3);
   });
 
   test("a successful but empty discovery records zero, not 'never discovered'", async () => {
@@ -129,7 +172,9 @@ describe("live model provenance (#448 custom-model misclassification)", () => {
 
   test("a failed refresh keeps the last successful count so a stale catalog stays live-origin", async () => {
     clearModelCache();
-    expect(await liveModelCountAfterDiscovery("prov-stale", ["a", "b"])).toBe(2);
+    expect(await liveModelCountAfterDiscovery("prov-stale", ["a", "b"])).toBe(
+      2,
+    );
     expect(await liveModelCountAfterDiscovery("prov-stale", "fail")).toBe(2);
   });
 });
@@ -174,61 +219,107 @@ describe("combo catalog capability intersection", () => {
   });
 
   test("combo maxOutputTokens is the min when every member has a cap, else omitted", () => {
-    expect(deriveComboCatalogModel("capped", normalizedCombo(), [
-      { ...memberA, maxOutputTokens: 128_000 },
-      { ...memberB, maxOutputTokens: 32_000 },
-    ])?.maxOutputTokens).toBe(32_000);
-    expect(deriveComboCatalogModel("mixed-output", normalizedCombo(), [
-      { ...memberA, maxOutputTokens: 128_000 },
-      memberB,
-    ])?.maxOutputTokens).toBeUndefined();
+    expect(
+      deriveComboCatalogModel("capped", normalizedCombo(), [
+        { ...memberA, maxOutputTokens: 128_000 },
+        { ...memberB, maxOutputTokens: 32_000 },
+      ])?.maxOutputTokens,
+    ).toBe(32_000);
+    expect(
+      deriveComboCatalogModel("mixed-output", normalizedCombo(), [
+        { ...memberA, maxOutputTokens: 128_000 },
+        memberB,
+      ])?.maxOutputTokens,
+    ).toBeUndefined();
   });
 
   test("handles vision, missing modalities, reasoning defaults, and parallel tools conservatively", () => {
-    expect(deriveComboCatalogModel("vision", normalizedCombo({ defaultEffort: "low" }), [
-      memberA,
-      { ...memberB, inputModalities: ["image", "text"], reasoningEfforts: ["xhigh"], parallelToolCalls: true },
-    ])).toEqual(expect.objectContaining({
-      inputModalities: ["text", "image"],
-      reasoningEfforts: [],
-      parallelToolCalls: true,
-    }));
-    expect(deriveComboCatalogModel("unknown", normalizedCombo(), [
-      memberA,
-      { ...memberB, inputModalities: undefined },
-    ])?.inputModalities).toEqual(["text"]);
-    expect(deriveComboCatalogModel("high", normalizedCombo({ defaultEffort: "low" }), [
-      { ...memberA, reasoningEfforts: ["high"] },
-      { ...memberB, reasoningEfforts: ["high"] },
-    ])?.defaultReasoningEffort).toBe("high");
-    expect(deriveComboCatalogModel("common", normalizedCombo({ defaultEffort: "medium" }), [
-      memberA,
-      { ...memberB, reasoningEfforts: ["medium", "high"] },
-    ])?.defaultReasoningEffort).toBe("medium");
+    expect(
+      deriveComboCatalogModel(
+        "vision",
+        normalizedCombo({ defaultEffort: "low" }),
+        [
+          memberA,
+          {
+            ...memberB,
+            inputModalities: ["image", "text"],
+            reasoningEfforts: ["xhigh"],
+            parallelToolCalls: true,
+          },
+        ],
+      ),
+    ).toEqual(
+      expect.objectContaining({
+        inputModalities: ["text", "image"],
+        reasoningEfforts: [],
+        parallelToolCalls: true,
+      }),
+    );
+    expect(
+      deriveComboCatalogModel("unknown", normalizedCombo(), [
+        memberA,
+        { ...memberB, inputModalities: undefined },
+      ])?.inputModalities,
+    ).toEqual(["text"]);
+    expect(
+      deriveComboCatalogModel(
+        "high",
+        normalizedCombo({ defaultEffort: "low" }),
+        [
+          { ...memberA, reasoningEfforts: ["high"] },
+          { ...memberB, reasoningEfforts: ["high"] },
+        ],
+      )?.defaultReasoningEffort,
+    ).toBe("high");
+    expect(
+      deriveComboCatalogModel(
+        "common",
+        normalizedCombo({ defaultEffort: "medium" }),
+        [memberA, { ...memberB, reasoningEfforts: ["medium", "high"] }],
+      )?.defaultReasoningEffort,
+    ).toBe("medium");
   });
 
   test("fails closed for missing members, unknown context, duplicate targets, and empty modalities", () => {
-    expect(deriveComboCatalogModel("missing", normalizedCombo(), [memberA])).toBeNull();
-    expect(deriveComboCatalogModel("context", normalizedCombo(), [
-      memberA,
-      { ...memberB, contextWindow: undefined },
-    ])).toBeNull();
-    expect(deriveComboCatalogModel("modalities", normalizedCombo(), [
-      { ...memberA, inputModalities: ["image"] },
-      { ...memberB, inputModalities: ["text"] },
-    ])).toBeNull();
-    expect(deriveComboCatalogModel("duplicate", normalizedCombo({
-      targets: [
-        { provider: "a", model: "m1", weight: 1 },
-        { provider: "a", model: "m1", weight: 1 },
-      ],
-    }), [memberA, memberA])).toBeNull();
+    expect(
+      deriveComboCatalogModel("missing", normalizedCombo(), [memberA]),
+    ).toBeNull();
+    expect(
+      deriveComboCatalogModel("context", normalizedCombo(), [
+        memberA,
+        { ...memberB, contextWindow: undefined },
+      ]),
+    ).toBeNull();
+    expect(
+      deriveComboCatalogModel("modalities", normalizedCombo(), [
+        { ...memberA, inputModalities: ["image"] },
+        { ...memberB, inputModalities: ["text"] },
+      ]),
+    ).toBeNull();
+    expect(
+      deriveComboCatalogModel(
+        "duplicate",
+        normalizedCombo({
+          targets: [
+            { provider: "a", model: "m1", weight: 1 },
+            { provider: "a", model: "m1", weight: 1 },
+          ],
+        }),
+        [memberA, memberA],
+      ),
+    ).toBeNull();
   });
 
   test("omission diagnostics distinguish incomplete metadata from disjoint modalities (#516)", () => {
     const incompleteMembers = [memberA];
-    expect(comboCatalogOmissionReason(normalizedCombo(), incompleteMembers)).toBe("incomplete_metadata");
-    const incomplete = buildComboCatalogOmission("missing-meta", normalizedCombo(), incompleteMembers);
+    expect(
+      comboCatalogOmissionReason(normalizedCombo(), incompleteMembers),
+    ).toBe("incomplete_metadata");
+    const incomplete = buildComboCatalogOmission(
+      "missing-meta",
+      normalizedCombo(),
+      incompleteMembers,
+    );
     expect(incomplete).toMatchObject({
       id: "missing-meta",
       reason: "incomplete_metadata",
@@ -240,45 +331,94 @@ describe("combo catalog capability intersection", () => {
       { ...memberA, inputModalities: ["image"] },
       { ...memberB, inputModalities: ["text"] },
     ];
-    expect(comboCatalogOmissionReason(normalizedCombo(), disjointMembers)).toBe("incompatible_modalities");
-    expect(deriveComboCatalogModel("disjoint", normalizedCombo(), disjointMembers)).toBeNull();
-    const incompatible = buildComboCatalogOmission("disjoint", normalizedCombo(), disjointMembers);
+    expect(comboCatalogOmissionReason(normalizedCombo(), disjointMembers)).toBe(
+      "incompatible_modalities",
+    );
+    expect(
+      deriveComboCatalogModel("disjoint", normalizedCombo(), disjointMembers),
+    ).toBeNull();
+    const incompatible = buildComboCatalogOmission(
+      "disjoint",
+      normalizedCombo(),
+      disjointMembers,
+    );
     expect(incompatible).toMatchObject({
       id: "disjoint",
       reason: "incompatible_modalities",
       targets: ["a/m1", "b/m2"],
     });
     expect(incompatible.message).toContain("no common input modalities");
-    expect(incompatible.message).not.toContain("member capabilities are incomplete");
+    expect(incompatible.message).not.toContain(
+      "member capabilities are incomplete",
+    );
   });
 
   test("requires member identity to follow target order", () => {
-    const reversed = normalizedCombo({ targets: [...normalizedCombo().targets].reverse() });
-    expect(deriveComboCatalogModel("ordered", reversed, [memberB, memberA]))
-      .toEqual(expect.objectContaining({ contextWindow: 128_000 }));
-    expect(deriveComboCatalogModel("mismatch", reversed, [memberA, memberB])).toBeNull();
+    const reversed = normalizedCombo({
+      targets: [...normalizedCombo().targets].reverse(),
+    });
+    expect(
+      deriveComboCatalogModel("ordered", reversed, [memberB, memberA]),
+    ).toEqual(expect.objectContaining({ contextWindow: 128_000 }));
+    expect(
+      deriveComboCatalogModel("mismatch", reversed, [memberA, memberB]),
+    ).toBeNull();
   });
 
   test("preserves exact combo ladders and modalities through template, fallback, and sync", () => {
-    const model = deriveComboCatalogModel("mixed", normalizedCombo(), [memberA, memberB])!;
+    const model = deriveComboCatalogModel("mixed", normalizedCombo(), [
+      memberA,
+      memberB,
+    ])!;
     const exact = new Set(["combo/mixed"]);
     for (const template of [nativeTemplate(), null]) {
-      const row = buildCatalogEntries(template, [], [model], undefined, false, "default", exact)
-        .find(entry => entry.slug === "combo/mixed");
-      expect((row?.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-        .toEqual(["low", "medium"]);
+      const row = buildCatalogEntries(
+        template,
+        [],
+        [model],
+        undefined,
+        false,
+        "default",
+        exact,
+      ).find((entry) => entry.slug === "combo/mixed");
+      expect(
+        (row?.supported_reasoning_levels as { effort: string }[]).map(
+          (level) => level.effort,
+        ),
+      ).toEqual(["low", "medium"]);
       expect(row?.default_reasoning_level).toBe("medium");
       expect(row?.input_modalities).toEqual(["text"]);
     }
 
-    const built = buildCatalogEntries(nativeTemplate(), [], [model], undefined, false, "default", exact);
-    const merged = mergeCatalogEntriesForSync(
-      [], built, new Map(), [], false, new Set(), nativeTemplate(), new Set(),
-      new Set(["combo"]), "default", exact, false,
+    const built = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [model],
+      undefined,
+      false,
+      "default",
+      exact,
     );
-    const row = merged.find(entry => entry.slug === "combo/mixed");
-    expect((row?.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-      .toEqual(["low", "medium"]);
+    const merged = mergeCatalogEntriesForSync(
+      [],
+      built,
+      new Map(),
+      [],
+      false,
+      new Set(),
+      nativeTemplate(),
+      new Set(),
+      new Set(["combo"]),
+      "default",
+      exact,
+      false,
+    );
+    const row = merged.find((entry) => entry.slug === "combo/mixed");
+    expect(
+      (row?.supported_reasoning_levels as { effort: string }[]).map(
+        (level) => level.effort,
+      ),
+    ).toEqual(["low", "medium"]);
     expect(row?.input_modalities).toEqual(["text"]);
     expect(row?.owned_by).toBe("combo");
   });
@@ -290,7 +430,15 @@ describe("combo catalog capability intersection", () => {
         normalizedCombo({ alias }),
         [memberA, memberB],
       )!;
-      const row = buildCatalogEntries(nativeTemplate(), [], [model], undefined, false, "default", new Set([alias]))[0]!;
+      const row = buildCatalogEntries(
+        nativeTemplate(),
+        [],
+        [model],
+        undefined,
+        false,
+        "default",
+        new Set([alias]),
+      )[0]!;
 
       expect(row.slug).toBe(alias);
       expect(row.display_name).toBe(alias);
@@ -305,57 +453,81 @@ describe("combo catalog capability intersection", () => {
 
   test("preserves exact combo capabilities under an alias", () => {
     const alias = "deepseek-v4-flash";
-    const model = deriveComboCatalogModel(
-      "mixed",
-      normalizedCombo({ alias }),
-      [memberA, memberB],
-    )!;
-    const row = buildCatalogEntries(null, [], [model], undefined, false, "default", new Set([alias]))[0]!;
+    const model = deriveComboCatalogModel("mixed", normalizedCombo({ alias }), [
+      memberA,
+      memberB,
+    ])!;
+    const row = buildCatalogEntries(
+      null,
+      [],
+      [model],
+      undefined,
+      false,
+      "default",
+      new Set([alias]),
+    )[0]!;
 
-    expect((row.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-      .toEqual(["low", "medium"]);
+    expect(
+      (row.supported_reasoning_levels as { effort: string }[]).map(
+        (level) => level.effort,
+      ),
+    ).toEqual(["low", "medium"]);
     expect(row.input_modalities).toEqual(["text"]);
   });
 
   test("restores a non-OpenAI catalog row after its shadowing combo alias is renamed or deleted", () => {
     const alias = "deepseek/deepseek-chat";
-    const provider = { provider: "deepseek", id: "deepseek-chat", owned_by: "deepseek" };
-    const comboFor = (publicAlias: string) => deriveComboCatalogModel(
-      "mixed",
-      normalizedCombo({ alias: publicAlias }),
-      [memberA, memberB],
-    )!;
-    const rowsFor = (comboAlias?: string) => buildCatalogEntries(
-      nativeTemplate(),
-      [],
-      comboAlias ? [provider, comboFor(comboAlias)] : [provider],
-      undefined,
-      false,
-      "default",
-      comboAlias ? new Set([comboAlias]) : new Set(),
-    );
+    const provider = {
+      provider: "deepseek",
+      id: "deepseek-chat",
+      owned_by: "deepseek",
+    };
+    const comboFor = (publicAlias: string) =>
+      deriveComboCatalogModel(
+        "mixed",
+        normalizedCombo({ alias: publicAlias }),
+        [memberA, memberB],
+      )!;
+    const rowsFor = (comboAlias?: string) =>
+      buildCatalogEntries(
+        nativeTemplate(),
+        [],
+        comboAlias ? [provider, comboFor(comboAlias)] : [provider],
+        undefined,
+        false,
+        "default",
+        comboAlias ? new Set([comboAlias]) : new Set(),
+      );
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       const collided = rowsFor(alias);
-      expect(collided.filter(row => row.slug === alias)).toHaveLength(1);
-      expect(collided.find(row => row.slug === alias)?.owned_by).toBe("combo");
+      expect(collided.filter((row) => row.slug === alias)).toHaveLength(1);
+      expect(collided.find((row) => row.slug === alias)?.owned_by).toBe(
+        "combo",
+      );
       expect(warn).toHaveBeenCalledTimes(1);
 
       const renamed = rowsFor("fast-chat");
-      expect(renamed.find(row => row.slug === alias)).toMatchObject({
+      expect(renamed.find((row) => row.slug === alias)).toMatchObject({
         slug: alias,
         description: expect.stringContaining("deepseek"),
       });
-      expect(renamed.find(row => row.slug === alias)?.owned_by).not.toBe("combo");
-      expect(renamed.find(row => row.slug === "fast-chat")?.owned_by).toBe("combo");
+      expect(renamed.find((row) => row.slug === alias)?.owned_by).not.toBe(
+        "combo",
+      );
+      expect(renamed.find((row) => row.slug === "fast-chat")?.owned_by).toBe(
+        "combo",
+      );
 
       const deleted = rowsFor();
-      expect(deleted.filter(row => row.slug === alias)).toHaveLength(1);
-      expect(deleted.find(row => row.slug === alias)).toMatchObject({
+      expect(deleted.filter((row) => row.slug === alias)).toHaveLength(1);
+      expect(deleted.find((row) => row.slug === alias)).toMatchObject({
         slug: alias,
         description: expect.stringContaining("deepseek"),
       });
-      expect(deleted.find(row => row.slug === alias)?.owned_by).not.toBe("combo");
+      expect(deleted.find((row) => row.slug === alias)?.owned_by).not.toBe(
+        "combo",
+      );
 
       rowsFor(alias);
       expect(warn).toHaveBeenCalledTimes(1);
@@ -373,10 +545,20 @@ describe("combo catalog capability intersection", () => {
         supported_reasoning_levels: [{ effort: "low" }],
       };
       const merged = mergeCatalogEntriesForSync(
-        [stale], [], new Map(), [], false, new Set(), null, new Set(), new Set(),
-        "default", new Set(), false,
+        [stale],
+        [],
+        new Map(),
+        [],
+        false,
+        new Set(),
+        null,
+        new Set(),
+        new Set(),
+        "default",
+        new Set(),
+        false,
       );
-      expect(merged.some(entry => entry.slug === slug)).toBe(false);
+      expect(merged.some((entry) => entry.slug === slug)).toBe(false);
     }
   });
 
@@ -392,23 +574,32 @@ describe("combo catalog capability intersection", () => {
       providers: { vendor: {}, combo: {} },
     });
 
-    expect(filterCatalogVisibleModels([combo, provider], config(["deepseek-v4-flash"])))
-      .toEqual([provider]);
-    expect(filterCatalogVisibleModels([combo, provider], config(["combo/mixed"])))
-      .toEqual([provider]);
-    expect(filterCatalogVisibleModels([provider], config(["deepseek-v4-flash"])))
-      .toEqual([provider]);
-    expect(filterCatalogVisibleModels([provider], config(["vendor/deepseek-v4-flash"])))
-      .toEqual([]);
+    expect(
+      filterCatalogVisibleModels(
+        [combo, provider],
+        config(["deepseek-v4-flash"]),
+      ),
+    ).toEqual([provider]);
+    expect(
+      filterCatalogVisibleModels([combo, provider], config(["combo/mixed"])),
+    ).toEqual([provider]);
+    expect(
+      filterCatalogVisibleModels([provider], config(["deepseek-v4-flash"])),
+    ).toEqual([provider]);
+    expect(
+      filterCatalogVisibleModels(
+        [provider],
+        config(["vendor/deepseek-v4-flash"]),
+      ),
+    ).toEqual([]);
   });
 
   test("repairs a provider row after its shadowing combo alias is disabled", () => {
     const alias = "vendor/deepseek-v4-flash";
-    const combo = deriveComboCatalogModel(
-      "mixed",
-      normalizedCombo({ alias }),
-      [memberA, memberB],
-    )!;
+    const combo = deriveComboCatalogModel("mixed", normalizedCombo({ alias }), [
+      memberA,
+      memberB,
+    ])!;
     const provider = {
       provider: "vendor",
       id: "deepseek-v4-flash",
@@ -432,8 +623,9 @@ describe("combo catalog capability intersection", () => {
       "default",
       exactComboCatalogSlugs(config),
     );
-    const levels = (rows.find(row => row.slug === alias)?.supported_reasoning_levels ?? []) as Array<{ effort: string }>;
-    const efforts = levels.map(level => level.effort);
+    const levels = (rows.find((row) => row.slug === alias)
+      ?.supported_reasoning_levels ?? []) as { effort: string }[];
+    const efforts = levels.map((level) => level.effort);
 
     expect(visible).toEqual([provider]);
     expect(exactComboCatalogSlugs(config)).toEqual(new Set());
@@ -456,7 +648,9 @@ describe("combo catalog capability intersection", () => {
       "default",
       exact,
     );
-    expect(productionBuild.some(entry => entry.slug === "combo/hidden")).toBe(false);
+    expect(productionBuild.some((entry) => entry.slug === "combo/hidden")).toBe(
+      false,
+    );
 
     const malformed = {
       provider: "combo",
@@ -465,12 +659,30 @@ describe("combo catalog capability intersection", () => {
       inputModalities: [],
       reasoningEfforts: ["low"],
     };
-    const built = buildCatalogEntries(null, [], [malformed], undefined, false, "default", exact);
-    const merged = mergeCatalogEntriesForSync(
-      [], built, new Map(), [], false, new Set(), null, new Set(), new Set(["combo"]),
-      "default", exact, false,
+    const built = buildCatalogEntries(
+      null,
+      [],
+      [malformed],
+      undefined,
+      false,
+      "default",
+      exact,
     );
-    expect(merged.some(entry => entry.slug === "combo/hidden")).toBe(false);
+    const merged = mergeCatalogEntriesForSync(
+      [],
+      built,
+      new Map(),
+      [],
+      false,
+      new Set(),
+      null,
+      new Set(),
+      new Set(["combo"]),
+      "default",
+      exact,
+      false,
+    );
+    expect(merged.some((entry) => entry.slug === "combo/hidden")).toBe(false);
   });
 
   test("uses config identity for physical preservation and stale virtual cleanup", () => {
@@ -480,22 +692,59 @@ describe("combo catalog capability intersection", () => {
       input_modalities: ["text"],
     };
     const preserved = mergeCatalogEntriesForSync(
-      [physical], [], new Map(), [], false, new Set(), null, new Set(), new Set(["combo"]),
-      "default", new Set(), true,
-    ).find(entry => entry.slug === "combo/model");
+      [physical],
+      [],
+      new Map(),
+      [],
+      false,
+      new Set(),
+      null,
+      new Set(),
+      new Set(["combo"]),
+      "default",
+      new Set(),
+      true,
+    ).find((entry) => entry.slug === "combo/model");
     expect(preserved).toBeDefined();
-    expect((preserved?.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-      .toEqual(["low", "max"]);
+    expect(
+      (preserved?.supported_reasoning_levels as { effort: string }[]).map(
+        (level) => level.effort,
+      ),
+    ).toEqual(["low", "max"]);
 
     const stale = { ...physical, slug: "combo/deleted" };
-    expect(mergeCatalogEntriesForSync(
-      [stale], [], new Map(), [], false, new Set(), null, new Set(), new Set(),
-      "default", new Set(), false,
-    ).some(entry => entry.slug === "combo/deleted")).toBe(false);
-    expect(mergeCatalogEntriesForSync(
-      [stale], [], new Map(), [], false, new Set(), null, new Set(), new Set(),
-      "default", new Set(["combo/deleted"]), false,
-    ).some(entry => entry.slug === "combo/deleted")).toBe(false);
+    expect(
+      mergeCatalogEntriesForSync(
+        [stale],
+        [],
+        new Map(),
+        [],
+        false,
+        new Set(),
+        null,
+        new Set(),
+        new Set(),
+        "default",
+        new Set(),
+        false,
+      ).some((entry) => entry.slug === "combo/deleted"),
+    ).toBe(false);
+    expect(
+      mergeCatalogEntriesForSync(
+        [stale],
+        [],
+        new Map(),
+        [],
+        false,
+        new Set(),
+        null,
+        new Set(),
+        new Set(),
+        "default",
+        new Set(["combo/deleted"]),
+        false,
+      ).some((entry) => entry.slug === "combo/deleted"),
+    ).toBe(false);
   });
 
   test("gathers sorted rows, filters disabled combos, and deduplicates redacted warnings until reset", async () => {
@@ -504,11 +753,28 @@ describe("combo catalog capability intersection", () => {
       port: 10100,
       defaultProvider: "a",
       providers: {
-        a: { adapter: "openai-chat", baseUrl: "https://a.example/v1", liveModels: false, models: ["m1"], modelContextWindows: { m1: 200_000 } },
-        b: { adapter: "openai-chat", baseUrl: "https://b.example/v1", liveModels: false, models: ["m2"], modelContextWindows: { m2: 128_000 } },
+        a: {
+          adapter: "openai-chat",
+          baseUrl: "https://a.example/v1",
+          liveModels: false,
+          models: ["m1"],
+          modelContextWindows: { m1: 200_000 },
+        },
+        b: {
+          adapter: "openai-chat",
+          baseUrl: "https://b.example/v1",
+          liveModels: false,
+          models: ["m2"],
+          modelContextWindows: { m2: 128_000 },
+        },
       },
       combos: {
-        mixed: { targets: [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }] },
+        mixed: {
+          targets: [
+            { provider: "a", model: "m1" },
+            { provider: "b", model: "m2" },
+          ],
+        },
         hidden: { targets: [{ provider: "a", model: warningSentinel }] },
       },
       disabledModels: ["combo/mixed"],
@@ -517,16 +783,25 @@ describe("combo catalog capability intersection", () => {
     try {
       const first = await gatherRoutedModels(config);
       const second = await gatherRoutedModels(config);
-      expect(first.map(model => `${model.provider}/${model.id}`)).toEqual([
-        "a/m1", "b/m2", "combo/mixed",
+      expect(first.map((model) => `${model.provider}/${model.id}`)).toEqual([
+        "a/m1",
+        "b/m2",
+        "combo/mixed",
       ]);
-      expect(filterCatalogVisibleModels(first, config).some(model => model.id === "mixed")).toBe(false);
+      expect(
+        filterCatalogVisibleModels(first, config).some(
+          (model) => model.id === "mixed",
+        ),
+      ).toBe(false);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0]?.[0])).toContain("[REDACTED]");
       expect(String(warn.mock.calls[0]?.[0])).not.toContain(warningSentinel);
       expect(second).toEqual(first);
-      const { getLastComboCatalogOmissions } = await import("../src/codex/catalog");
-      const hidden = getLastComboCatalogOmissions().find(item => item.id === "hidden");
+      const { getLastComboCatalogOmissions } =
+        await import("../src/codex/catalog");
+      const hidden = getLastComboCatalogOmissions().find(
+        (item) => item.id === "hidden",
+      );
       expect(hidden).toMatchObject({
         id: "hidden",
         reason: "incomplete_metadata",
@@ -565,46 +840,88 @@ describe("combo catalog capability intersection", () => {
         },
       },
       combos: {
-        disjoint: { targets: [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }] },
+        disjoint: {
+          targets: [
+            { provider: "a", model: "m1" },
+            { provider: "b", model: "m2" },
+          ],
+        },
       },
     };
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       resetCatalogRuntimeStateForTests();
       const models = await gatherRoutedModels(config);
-      expect(models.some(model => model.provider === "combo" && model.id === "disjoint")).toBe(false);
-      const { getLastComboCatalogOmissions } = await import("../src/codex/catalog");
-      const omission = getLastComboCatalogOmissions().find(item => item.id === "disjoint");
+      expect(
+        models.some(
+          (model) => model.provider === "combo" && model.id === "disjoint",
+        ),
+      ).toBe(false);
+      const { getLastComboCatalogOmissions } =
+        await import("../src/codex/catalog");
+      const omission = getLastComboCatalogOmissions().find(
+        (item) => item.id === "disjoint",
+      );
       expect(omission).toMatchObject({
         id: "disjoint",
         reason: "incompatible_modalities",
       });
       expect(omission?.message).toContain("no common input modalities");
-      expect(omission?.message).not.toContain("member capabilities are incomplete");
+      expect(omission?.message).not.toContain(
+        "member capabilities are incomplete",
+      );
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0]?.[0])).toContain("no common input modalities");
-      expect(String(warn.mock.calls[0]?.[0])).not.toContain("member capabilities are incomplete");
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
+        "no common input modalities",
+      );
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain(
+        "member capabilities are incomplete",
+      );
     } finally {
       warn.mockRestore();
     }
   }, 15_000);
 
   test("exact combo slugs come only from current config", () => {
-    expect(exactComboCatalogSlugs({ combos: {
-      free: { targets: [{ provider: "a", model: "m1" }] },
-      bare: { alias: "  deepseek-v4-flash  ", targets: [{ provider: "a", model: "m1" }] },
-      slashed: { alias: "vendor/flash", targets: [{ provider: "a", model: "m1" }] },
-      empty: { alias: "   ", targets: [{ provider: "a", model: "m1" }] },
-    } }))
-      .toEqual(new Set(["combo/free", "deepseek-v4-flash", "vendor/flash", "combo/empty"]));
-    expect(exactComboCatalogSlugs({
-      disabledModels: ["combo/free", "deepseek-v4-flash"],
-      combos: {
-        free: { targets: [{ provider: "a", model: "m1" }] },
-        bare: { alias: "deepseek-v4-flash", targets: [{ provider: "a", model: "m1" }] },
-        slashed: { alias: "vendor/flash", targets: [{ provider: "a", model: "m1" }] },
-      },
-    })).toEqual(new Set(["vendor/flash"]));
+    expect(
+      exactComboCatalogSlugs({
+        combos: {
+          free: { targets: [{ provider: "a", model: "m1" }] },
+          bare: {
+            alias: "  deepseek-v4-flash  ",
+            targets: [{ provider: "a", model: "m1" }],
+          },
+          slashed: {
+            alias: "vendor/flash",
+            targets: [{ provider: "a", model: "m1" }],
+          },
+          empty: { alias: "   ", targets: [{ provider: "a", model: "m1" }] },
+        },
+      }),
+    ).toEqual(
+      new Set([
+        "combo/free",
+        "deepseek-v4-flash",
+        "vendor/flash",
+        "combo/empty",
+      ]),
+    );
+    expect(
+      exactComboCatalogSlugs({
+        disabledModels: ["combo/free", "deepseek-v4-flash"],
+        combos: {
+          free: { targets: [{ provider: "a", model: "m1" }] },
+          bare: {
+            alias: "deepseek-v4-flash",
+            targets: [{ provider: "a", model: "m1" }],
+          },
+          slashed: {
+            alias: "vendor/flash",
+            targets: [{ provider: "a", model: "m1" }],
+          },
+        },
+      }),
+    ).toEqual(new Set(["vendor/flash"]));
     expect(exactComboCatalogSlugs({})).toEqual(new Set());
   });
 
@@ -613,7 +930,9 @@ describe("combo catalog capability intersection", () => {
     // returns [] for it, so native slugs only surface through nativeOpenAiSlugs(). Before the
     // fix, memberByKey never contained openai/<slug>, so combos with a native-openai target were
     // silently dropped from the catalog.
-    globalThis.fetch = (() => { throw new Error("forward providers must not fetch /models"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("forward providers must not fetch /models");
+    }) as typeof fetch;
     const config: OcxConfig = {
       port: 10100,
       defaultProvider: "openai",
@@ -630,7 +949,16 @@ describe("combo catalog capability intersection", () => {
           models: ["openai/gpt-5.6-sol"],
           modelContextWindows: { "openai/gpt-5.6-sol": 372_000 },
           modelInputModalities: { "openai/gpt-5.6-sol": ["text", "image"] },
-          modelReasoningEfforts: { "openai/gpt-5.6-sol": ["low", "medium", "high", "xhigh", "max", "ultra"] },
+          modelReasoningEfforts: {
+            "openai/gpt-5.6-sol": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max",
+              "ultra",
+            ],
+          },
         },
       },
       combos: {
@@ -644,7 +972,9 @@ describe("combo catalog capability intersection", () => {
       },
     };
     const rows = await gatherRoutedModels(config);
-    const comboRow = rows.find(r => r.provider === "combo" && r.id === "auto");
+    const comboRow = rows.find(
+      (r) => r.provider === "combo" && r.id === "auto",
+    );
     expect(comboRow).toBeDefined();
     expect(comboRow!.contextWindow).toBe(372_000);
     expect(comboRow!.inputModalities).toEqual(["text", "image"]);
@@ -657,7 +987,9 @@ describe("combo catalog capability intersection", () => {
     // The synthetic entries are injected into memberByKey for combo resolution only —
     // they must NOT leak into the returned all[] array (they are already emitted via the
     // native catalog / /v1/models path).
-    globalThis.fetch = (() => { throw new Error("forward providers must not fetch /models"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("forward providers must not fetch /models");
+    }) as typeof fetch;
     const config: OcxConfig = {
       port: 10100,
       defaultProvider: "openai",
@@ -677,9 +1009,11 @@ describe("combo catalog capability intersection", () => {
     };
     const rows = await gatherRoutedModels(config);
     // Only the combo row should exist — no openai/gpt-5.6-sol routed row.
-    const openaiRows = rows.filter(r => r.provider === "openai");
+    const openaiRows = rows.filter((r) => r.provider === "openai");
     expect(openaiRows).toEqual([]);
-    expect(rows.some(r => r.provider === "combo" && r.id === "solo")).toBe(true);
+    expect(rows.some((r) => r.provider === "combo" && r.id === "solo")).toBe(
+      true,
+    );
   });
 });
 
@@ -697,11 +1031,15 @@ describe("Google Gemini catalog metadata", () => {
       defaultProvider: "google",
       providers: { google },
     });
-    const entry = buildCatalogEntries(nativeTemplate(), [], models)
-      .find(row => row.slug === "google/gemini-3.6-flash");
+    const entry = buildCatalogEntries(nativeTemplate(), [], models).find(
+      (row) => row.slug === "google/gemini-3.6-flash",
+    );
 
-    expect((entry?.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-      .toEqual(["low", "medium", "high", "max", "ultra"]);
+    expect(
+      (entry?.supported_reasoning_levels as { effort: string }[]).map(
+        (level) => level.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "max", "ultra"]);
     expect(entry?.input_modalities).toEqual(["text", "image"]);
     expect(entry?.context_window).toBe(1_048_576);
   });
@@ -725,21 +1063,30 @@ describe("Cursor Kimi K3 catalog default effort", () => {
       defaultProvider: "cursor",
       providers: { cursor },
     });
-    const entry = buildCatalogEntries(nativeTemplate(), [], models)
-      .find(row => row.slug === "cursor/kimi-k3");
+    const entry = buildCatalogEntries(nativeTemplate(), [], models).find(
+      (row) => row.slug === "cursor/kimi-k3",
+    );
 
     expect(entry).toBeDefined();
-    expect((entry?.supported_reasoning_levels as Array<{ effort: string }>).map(level => level.effort))
-      .toEqual(["low", "high", "max", "ultra"]);
+    expect(
+      (entry?.supported_reasoning_levels as { effort: string }[]).map(
+        (level) => level.effort,
+      ),
+    ).toEqual(["low", "high", "max", "ultra"]);
     expect(entry?.default_reasoning_level).toBe("max");
   });
 });
 
 describe("configured CatalogModel displayName -> catalog display_name", () => {
   test("a routed CatalogModel displayName becomes the catalog display_name", () => {
-    const model = { provider: "deepseek", id: "deepseek-v4", displayName: "DeepSeek V4", owned_by: "deepseek" };
+    const model = {
+      provider: "deepseek",
+      id: "deepseek-v4",
+      displayName: "DeepSeek V4",
+      owned_by: "deepseek",
+    };
     const entries = buildCatalogEntries(nativeTemplate(), [], [model]);
-    const row = entries.find(e => e.slug === "deepseek/deepseek-v4");
+    const row = entries.find((e) => e.slug === "deepseek/deepseek-v4");
 
     expect(row?.display_name).toBe("DeepSeek V4");
     // Routing slug is untouched — displayName is display-only.
@@ -748,27 +1095,58 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
   });
 
   test("absent displayName leaves display_name as the slug (unchanged behavior)", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "anthropic", id: "claude-sonnet-4-6", owned_by: "anthropic" },
-    ]);
-    const row = entries.find(e => e.slug === "anthropic/claude-sonnet-4-6");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "anthropic",
+          id: "claude-sonnet-4-6",
+          owned_by: "anthropic",
+        },
+      ],
+    );
+    const row = entries.find((e) => e.slug === "anthropic/claude-sonnet-4-6");
 
     expect(row?.display_name).toBe("anthropic/claude-sonnet-4-6");
     expect(row?.slug).toBe("anthropic/claude-sonnet-4-6");
   });
 
   test("empty/whitespace displayName is ignored and falls back to the slug", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "deepseek", id: "deepseek-v4", displayName: "   ", owned_by: "deepseek" },
-    ]);
-    const row = entries.find(e => e.slug === "deepseek/deepseek-v4");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "deepseek",
+          id: "deepseek-v4",
+          displayName: "   ",
+          owned_by: "deepseek",
+        },
+      ],
+    );
+    const row = entries.find((e) => e.slug === "deepseek/deepseek-v4");
     expect(row?.display_name).toBe("deepseek/deepseek-v4");
   });
 
   test("displayName never affects the routing slug, alias, or provider", () => {
-    const withAlias = { provider: "combo", id: "x", alias: "fast-chat", displayName: "Fast Chat", owned_by: "combo" };
-    const entries = buildCatalogEntries(nativeTemplate(), [], [withAlias], undefined, false, "default", new Set(["fast-chat"]));
-    const row = entries.find(e => e.slug === "fast-chat")!;
+    const withAlias = {
+      provider: "combo",
+      id: "x",
+      alias: "fast-chat",
+      displayName: "Fast Chat",
+      owned_by: "combo",
+    };
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [withAlias],
+      undefined,
+      false,
+      "default",
+      new Set(["fast-chat"]),
+    );
+    const row = entries.find((e) => e.slug === "fast-chat")!;
 
     // The public alias is still the slug; only the label changed.
     expect(row.slug).toBe("fast-chat");
@@ -778,19 +1156,38 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
   });
 
   test("displayName stays stable across repeated catalog sync (idempotent regeneration)", () => {
-    const model = { provider: "deepseek", id: "deepseek-v4", displayName: "DeepSeek V4", owned_by: "deepseek" };
+    const model = {
+      provider: "deepseek",
+      id: "deepseek-v4",
+      displayName: "DeepSeek V4",
+      owned_by: "deepseek",
+    };
     const rebuild = () => buildCatalogEntries(nativeTemplate(), [], [model]);
 
     // First sync: freshly built entries merged into an empty on-disk catalog.
-    const firstSync = mergeCatalogEntriesForSync([], rebuild(), new Map(), [], false);
-    const firstRow = firstSync.find(e => e.slug === "deepseek/deepseek-v4")!;
+    const firstSync = mergeCatalogEntriesForSync(
+      [],
+      rebuild(),
+      new Map(),
+      [],
+      false,
+    );
+    const firstRow = firstSync.find((e) => e.slug === "deepseek/deepseek-v4")!;
     expect(firstRow.display_name).toBe("DeepSeek V4");
 
     // Second sync: re-derive from the SAME config and merge against the now-populated catalog.
     // Routed entries are rebuilt from gatherRoutedModels each sync, so display_name must be
     // re-derived deterministically and never drift back to the bare slug.
-    const secondSync = mergeCatalogEntriesForSync(firstSync, rebuild(), new Map(), [], false);
-    const secondRow = secondSync.find(e => e.slug === "deepseek/deepseek-v4")!;
+    const secondSync = mergeCatalogEntriesForSync(
+      firstSync,
+      rebuild(),
+      new Map(),
+      [],
+      false,
+    );
+    const secondRow = secondSync.find(
+      (e) => e.slug === "deepseek/deepseek-v4",
+    )!;
     expect(secondRow.display_name).toBe("DeepSeek V4");
     expect(secondRow.slug).toBe("deepseek/deepseek-v4");
   });
@@ -800,7 +1197,7 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
     // names; they carry no CatalogModel (isRouted=false), so a configured displayName can never
     // reach them — and the fallback-quality discriminator (display_name === slug) still works.
     const entries = buildCatalogEntries(nativeTemplate(), ["gpt-5.6-sol"], []);
-    const sol = entries.find(e => e.slug === "gpt-5.6-sol");
+    const sol = entries.find((e) => e.slug === "gpt-5.6-sol");
     expect(sol?.display_name).toBe("GPT-5.6-Sol");
 
     // A fallback-quality native (display_name stamped with the bare slug) is still upgraded to
@@ -811,8 +1208,16 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
       display_name: "gpt-5.6-luna",
       priority: 9,
     };
-    const merged = mergeCatalogEntriesForSync([synthesizedLuna], [], new Map(), [], false);
-    expect(merged.find(e => e.slug === "gpt-5.6-luna")?.display_name).toBe("GPT-5.6-Luna");
+    const merged = mergeCatalogEntriesForSync(
+      [synthesizedLuna],
+      [],
+      new Map(),
+      [],
+      false,
+    );
+    expect(merged.find((e) => e.slug === "gpt-5.6-luna")?.display_name).toBe(
+      "GPT-5.6-Luna",
+    );
   });
 
   test("a configured customModel displayName propagates end-to-end through gatherRoutedModels", async () => {
@@ -837,18 +1242,28 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
           },
         },
         customModels: [
-          { id: "cm-1", provider: "custom-provider", modelId: "renamed-model", displayName: "Renamed Model", addedAt: "2026-01-01T00:00:00.000Z" },
+          {
+            id: "cm-1",
+            provider: "custom-provider",
+            modelId: "renamed-model",
+            displayName: "Renamed Model",
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
         ],
       });
 
       expect(fetchCalls).toBe(0);
       // The configured custom row is added alongside the provider's baseline model; displayName
       // rides only on the custom row.
-      const custom = models.find(m => m.provider === "custom-provider" && m.id === "renamed-model");
+      const custom = models.find(
+        (m) => m.provider === "custom-provider" && m.id === "renamed-model",
+      );
       expect(custom?.displayName).toBe("Renamed Model");
 
       const entries = buildCatalogEntries(nativeTemplate(), [], models);
-      const row = entries.find(e => e.slug === "custom-provider/renamed-model");
+      const row = entries.find(
+        (e) => e.slug === "custom-provider/renamed-model",
+      );
       expect(row?.display_name).toBe("Renamed Model");
       expect(row?.slug).toBe("custom-provider/renamed-model");
     } finally {
@@ -858,7 +1273,9 @@ describe("configured CatalogModel displayName -> catalog display_name", () => {
   });
 });
 
-function openAiApiCatalogConfig(overrides: Record<string, unknown> = {}): OcxConfig {
+function openAiApiCatalogConfig(
+  overrides: Record<string, unknown> = {},
+): OcxConfig {
   return {
     port: 10100,
     defaultProvider: "openai-apikey",
@@ -880,7 +1297,8 @@ function nativeTemplate(): Record<string, unknown> {
     description: "Native GPT model",
     priority: 1,
     visibility: "list",
-    base_instructions: "You are Codex, a coding agent based on GPT-5.\nUse tools carefully.",
+    base_instructions:
+      "You are Codex, a coding agent based on GPT-5.\nUse tools carefully.",
     model_messages: {
       instructions_template: "You are Codex, a coding agent based on GPT-5.",
     },
@@ -905,7 +1323,9 @@ function nativeTemplate(): Record<string, unknown> {
 
 describe("Codex catalog routed normalization", () => {
   test("canonical OpenAI forward mode stays native-only with no routed duplicate", async () => {
-    globalThis.fetch = (() => { throw new Error("forward providers must not fetch /models"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("forward providers must not fetch /models");
+    }) as typeof fetch;
     const rows = await gatherRoutedModels({
       port: 10100,
       providers: {
@@ -918,7 +1338,7 @@ describe("Codex catalog routed normalization", () => {
       defaultProvider: "openai",
     });
     expect(rows).toEqual([]);
-    expect(rows.some(row => row.provider === "openai-multi")).toBe(false);
+    expect(rows.some((row) => row.provider === "openai-multi")).toBe(false);
   });
 
   test("loads bundled Codex catalog from debug models output", () => {
@@ -941,7 +1361,9 @@ describe("Codex catalog routed normalization", () => {
 
       expect(catalog?.models?.[0]?.slug).toBe("gpt-5.5");
       expect(existsSync(path)).toBe(true);
-      expect(JSON.parse(readFileSync(path, "utf8")).models[0].slug).toBe("gpt-5.5");
+      expect(JSON.parse(readFileSync(path, "utf8")).models[0].slug).toBe(
+        "gpt-5.5",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -966,10 +1388,20 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("buildCatalogEntries strips routed entries cloned from native templates", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], [
-      { provider: "anthropic", id: "claude-sonnet-4-6", owned_by: "anthropic" },
-    ]);
-    const routed = entries.find(e => e.slug === "anthropic/claude-sonnet-4-6");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.5"],
+      [
+        {
+          provider: "anthropic",
+          id: "claude-sonnet-4-6",
+          owned_by: "anthropic",
+        },
+      ],
+    );
+    const routed = entries.find(
+      (e) => e.slug === "anthropic/claude-sonnet-4-6",
+    );
 
     expect(routed).toBeDefined();
     expect(routed).not.toHaveProperty("model_messages");
@@ -986,18 +1418,30 @@ describe("Codex catalog routed normalization", () => {
     expect(routed?.web_search_tool_type).toBe("text_and_image");
     expect(routed?.supports_search_tool).toBe(true);
     expect(routed?.supports_reasoning_summaries).toBe(false);
-    expect(routed?.base_instructions).not.toBe(nativeTemplate().base_instructions);
+    expect(routed?.base_instructions).not.toBe(
+      nativeTemplate().base_instructions,
+    );
     expect(routed?.base_instructions).toContain("claude-sonnet-4-6");
     expect(routed?.default_reasoning_level).toBe("medium");
   });
   test("buildCatalogEntries advertises parallel tool calls only for Cursor routed models", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "cursor", id: "composer-2.5", owned_by: "cursor" },
-      { provider: "anthropic", id: "claude-sonnet-4-6", owned_by: "anthropic" },
-    ]);
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        { provider: "cursor", id: "composer-2.5", owned_by: "cursor" },
+        {
+          provider: "anthropic",
+          id: "claude-sonnet-4-6",
+          owned_by: "anthropic",
+        },
+      ],
+    );
 
-    const cursor = entries.find(e => e.slug === "cursor/composer-2.5");
-    const anthropic = entries.find(e => e.slug === "anthropic/claude-sonnet-4-6");
+    const cursor = entries.find((e) => e.slug === "cursor/composer-2.5");
+    const anthropic = entries.find(
+      (e) => e.slug === "anthropic/claude-sonnet-4-6",
+    );
 
     expect(cursor?.supports_parallel_tool_calls).toBe(true);
     expect(anthropic?.supports_parallel_tool_calls).toBe(false);
@@ -1009,10 +1453,12 @@ describe("Codex catalog routed normalization", () => {
       context_window: 272_000,
       max_context_window: 272_000,
     };
-    const entries = buildCatalogEntries(template, [], [
-      { provider: "local", id: "qwen3-coder" },
-    ]);
-    const routed = entries.find(e => e.slug === "local/qwen3-coder");
+    const entries = buildCatalogEntries(
+      template,
+      [],
+      [{ provider: "local", id: "qwen3-coder" }],
+    );
+    const routed = entries.find((e) => e.slug === "local/qwen3-coder");
 
     expect(routed?.context_window).toBe(272_000);
     expect(routed?.max_context_window).toBe(272_000);
@@ -1026,7 +1472,7 @@ describe("Codex catalog routed normalization", () => {
       max_context_window: 1_000_000,
     };
     const entries = buildCatalogEntries(template, ["gpt-5.4"], []);
-    const native = entries.find(e => e.slug === "gpt-5.4");
+    const native = entries.find((e) => e.slug === "gpt-5.4");
 
     expect(native?.context_window).toBe(1_000_000);
     expect(native?.max_context_window).toBe(1_000_000);
@@ -1040,7 +1486,7 @@ describe("Codex catalog routed normalization", () => {
       max_context_window: 272_000,
     };
     const entries = buildCatalogEntries(template, ["gpt-5.3-codex-spark"], []);
-    const native = entries.find(e => e.slug === "gpt-5.3-codex-spark");
+    const native = entries.find((e) => e.slug === "gpt-5.3-codex-spark");
 
     expect(native?.context_window).toBe(100_000);
     expect(native?.max_context_window).toBe(100_000);
@@ -1048,38 +1494,59 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("native GPT-5.6 entries add max and ultra reasoning even when cloned from an older template", () => {
-    const entries = buildCatalogEntries({
-      ...nativeTemplate(),
-      context_window: 272_000,
-      max_context_window: 1_000_000,
-    }, ["gpt-5.6-sol", "gpt-5.5"], []);
-    const gpt56 = entries.find(e => e.slug === "gpt-5.6-sol");
-    const gpt55 = entries.find(e => e.slug === "gpt-5.5");
+    const entries = buildCatalogEntries(
+      {
+        ...nativeTemplate(),
+        context_window: 272_000,
+        max_context_window: 1_000_000,
+      },
+      ["gpt-5.6-sol", "gpt-5.5"],
+      [],
+    );
+    const gpt56 = entries.find((e) => e.slug === "gpt-5.6-sol");
+    const gpt55 = entries.find((e) => e.slug === "gpt-5.5");
 
-    expect((gpt56?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual([
-      "low", "medium", "high", "xhigh", "max", "ultra",
-    ]);
+    expect(
+      (gpt56?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
     expect(gpt56?.context_window).toBe(372_000);
     expect(gpt56?.max_context_window).toBe(372_000);
     expect(gpt56?.auto_compact_token_limit).toBe(334_800);
-    expect((gpt55?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual([
-      "low", "medium", "high", "xhigh", "max", "ultra",
-    ]);
+    expect(
+      (gpt55?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
   });
 
   test("gpt-5.6 natives come from the pinned upstream snapshot (PR #31684) with exact per-slug specs", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"], []);
-    const sol = entries.find(e => e.slug === "gpt-5.6-sol");
-    const terra = entries.find(e => e.slug === "gpt-5.6-terra");
-    const luna = entries.find(e => e.slug === "gpt-5.6-luna");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
+      [],
+    );
+    const sol = entries.find((e) => e.slug === "gpt-5.6-sol");
+    const terra = entries.find((e) => e.slug === "gpt-5.6-terra");
+    const luna = entries.find((e) => e.slug === "gpt-5.6-luna");
 
     // Exact ladders: sol/terra advertise ultra, luna does NOT (upstream models.json).
-    expect((sol?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort))
-      .toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    expect((terra?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort))
-      .toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    expect((luna?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort))
-      .toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(
+      (sol?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      (terra?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      (luna?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max"]);
 
     // Default efforts: sol=low, terra/luna=medium.
     expect(sol?.default_reasoning_level).toBe("low");
@@ -1110,8 +1577,14 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("gpt-5.6 snapshot entries keep prefer_websockets when websockets are enabled", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), ["gpt-5.6-sol"], [], undefined, true);
-    const sol = entries.find(e => e.slug === "gpt-5.6-sol");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.6-sol"],
+      [],
+      undefined,
+      true,
+    );
+    const sol = entries.find((e) => e.slug === "gpt-5.6-sol");
     expect(sol?.prefer_websockets).toBe(true);
     expect(sol?.supports_websockets).toBe(true);
   });
@@ -1125,7 +1598,9 @@ describe("Codex catalog routed normalization", () => {
       display_name: "gpt-5.6-luna",
       priority: 9,
       supported_reasoning_levels: [
-        { effort: "low", description: "l" }, { effort: "max", description: "m" }, { effort: "ultra", description: "u" },
+        { effort: "low", description: "l" },
+        { effort: "max", description: "m" },
+        { effort: "ultra", description: "u" },
       ],
     };
     // Genuine: real display name — must be preserved untouched (installed codex is SoT once
@@ -1138,13 +1613,22 @@ describe("Codex catalog routed normalization", () => {
       genuine_marker: "from-installed-catalog",
     };
 
-    const merged = mergeCatalogEntriesForSync([synthesizedLuna, genuineSol], [], new Map(), [], false);
-    const luna = merged.find(e => e.slug === "gpt-5.6-luna");
-    const sol = merged.find(e => e.slug === "gpt-5.6-sol");
+    const merged = mergeCatalogEntriesForSync(
+      [synthesizedLuna, genuineSol],
+      [],
+      new Map(),
+      [],
+      false,
+    );
+    const luna = merged.find((e) => e.slug === "gpt-5.6-luna");
+    const sol = merged.find((e) => e.slug === "gpt-5.6-sol");
 
     expect(luna?.display_name).toBe("GPT-5.6-Luna");
-    expect((luna?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort))
-      .toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(
+      (luna?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(luna?.priority).toBe(3); // upstream priority restored for the upgraded entry
     expect(sol?.genuine_marker).toBe("from-installed-catalog");
     expect(sol?.priority).toBe(1);
@@ -1156,10 +1640,12 @@ describe("Codex catalog routed normalization", () => {
       context_window: 272_000,
       max_context_window: 1_000_000,
     };
-    const entries = buildCatalogEntries(template, [], [
-      { provider: "local", id: "qwen3-coder" },
-    ]);
-    const routed = entries.find(e => e.slug === "local/qwen3-coder");
+    const entries = buildCatalogEntries(
+      template,
+      [],
+      [{ provider: "local", id: "qwen3-coder" }],
+    );
+    const routed = entries.find((e) => e.slug === "local/qwen3-coder");
 
     expect(routed?.context_window).toBe(272_000);
     expect(routed?.max_context_window).toBe(272_000);
@@ -1168,7 +1654,7 @@ describe("Codex catalog routed normalization", () => {
 
   test("buildCatalogEntries preserves native bare GPT template fields", () => {
     const entries = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], []);
-    const native = entries.find(e => e.slug === "gpt-5.5");
+    const native = entries.find((e) => e.slug === "gpt-5.5");
 
     expect(native).toBeDefined();
     expect(native).toHaveProperty("model_messages");
@@ -1196,10 +1682,14 @@ describe("Codex catalog routed normalization", () => {
       display_name: "gpt-5.4-mini",
       priority: 6,
     };
-    const routedCursorRows = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "cursor", id: "gpt-5.5", owned_by: "cursor" },
-      { provider: "cursor", id: "gpt-5.4-mini", owned_by: "cursor" },
-    ]);
+    const routedCursorRows = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        { provider: "cursor", id: "gpt-5.5", owned_by: "cursor" },
+        { provider: "cursor", id: "gpt-5.4-mini", owned_by: "cursor" },
+      ],
+    );
 
     const merged = mergeCatalogEntriesForSync(
       [native, nativeMini, { slug: "cursor/old", visibility: "list" }],
@@ -1211,38 +1701,73 @@ describe("Codex catalog routed normalization", () => {
       [],
       false,
     );
-    const slugs = merged.map(entry => entry.slug);
+    const slugs = merged.map((entry) => entry.slug);
 
     expect(slugs).toContain("gpt-5.5");
     expect(slugs).toContain("gpt-5.4-mini");
     expect(slugs).toContain("cursor/gpt-5.5");
     expect(slugs).toContain("cursor/gpt-5.4-mini");
     expect(slugs).not.toContain("cursor/old");
-    expect(merged.find(entry => entry.slug === "gpt-5.5")?.priority).toBe(9);
-    expect(merged.find(entry => entry.slug === "gpt-5.4-mini")?.priority).toBe(10);
+    expect(merged.find((entry) => entry.slug === "gpt-5.5")?.priority).toBe(9);
+    expect(
+      merged.find((entry) => entry.slug === "gpt-5.4-mini")?.priority,
+    ).toBe(10);
   });
 
   test("buildCatalogEntries advertises supports_websockets only on explicit opt-in", () => {
-    const goModels = [{ provider: "anthropic", id: "claude-sonnet-4-6", owned_by: "anthropic" }];
+    const goModels = [
+      { provider: "anthropic", id: "claude-sonnet-4-6", owned_by: "anthropic" },
+    ];
 
-    const defaultOff = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], goModels);
-    expect(defaultOff.find(e => e.slug === "gpt-5.5")).not.toHaveProperty("supports_websockets");
-    expect(defaultOff.find(e => e.slug === "anthropic/claude-sonnet-4-6")).not.toHaveProperty("supports_websockets");
+    const defaultOff = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.5"],
+      goModels,
+    );
+    expect(defaultOff.find((e) => e.slug === "gpt-5.5")).not.toHaveProperty(
+      "supports_websockets",
+    );
+    expect(
+      defaultOff.find((e) => e.slug === "anthropic/claude-sonnet-4-6"),
+    ).not.toHaveProperty("supports_websockets");
 
-    const on = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], goModels, undefined, true);
-    expect(on.find(e => e.slug === "gpt-5.5")?.supports_websockets).toBe(true);
-    expect(on.find(e => e.slug === "anthropic/claude-sonnet-4-6")?.supports_websockets).toBe(true);
+    const on = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.5"],
+      goModels,
+      undefined,
+      true,
+    );
+    expect(on.find((e) => e.slug === "gpt-5.5")?.supports_websockets).toBe(
+      true,
+    );
+    expect(
+      on.find((e) => e.slug === "anthropic/claude-sonnet-4-6")
+        ?.supports_websockets,
+    ).toBe(true);
 
-    const off = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], goModels, undefined, false);
-    expect(off.find(e => e.slug === "gpt-5.5")).not.toHaveProperty("supports_websockets");
-    expect(off.find(e => e.slug === "anthropic/claude-sonnet-4-6")).not.toHaveProperty("supports_websockets");
+    const off = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.5"],
+      goModels,
+      undefined,
+      false,
+    );
+    expect(off.find((e) => e.slug === "gpt-5.5")).not.toHaveProperty(
+      "supports_websockets",
+    );
+    expect(
+      off.find((e) => e.slug === "anthropic/claude-sonnet-4-6"),
+    ).not.toHaveProperty("supports_websockets");
   });
 
   test("fallback routed entries still receive explicit search metadata", () => {
-    const entries = buildCatalogEntries(null, [], [
-      { provider: "local", id: "qwen3-coder" },
-    ]);
-    const routed = entries.find(e => e.slug === "local/qwen3-coder");
+    const entries = buildCatalogEntries(
+      null,
+      [],
+      [{ provider: "local", id: "qwen3-coder" }],
+    );
+    const routed = entries.find((e) => e.slug === "local/qwen3-coder");
 
     expect(routed?.web_search_tool_type).toBe("text_and_image");
     expect(routed?.supports_search_tool).toBe(true);
@@ -1270,7 +1795,7 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(fetchCalls).toBe(0);
-      expect(models.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(models.map((m) => `${m.provider}/${m.id}`)).toEqual([
         "static-provider/alpha",
         "static-provider/beta",
       ]);
@@ -1283,7 +1808,8 @@ describe("Codex catalog routed normalization", () => {
   test("failed discovery falls back to defaultModel when no static models are configured (#308)", async () => {
     clearModelCache("anthropic-compatible-default");
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response("not found", { status: 404 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("not found", { status: 404 })) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         providers: {
@@ -1297,7 +1823,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         "anthropic-compatible-default/claude-sonnet-5",
       ]);
     } finally {
@@ -1309,9 +1835,13 @@ describe("Codex catalog routed normalization", () => {
   test("successful live discovery stays authoritative over the defaultModel fallback", async () => {
     clearModelCache("anthropic-compatible-live");
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [{ id: "live-claude-model" }],
-    }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [{ id: "live-claude-model" }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         providers: {
@@ -1325,7 +1855,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => model.id)).toEqual(["live-claude-model"]);
+      expect(models.map((model) => model.id)).toEqual(["live-claude-model"]);
     } finally {
       globalThis.fetch = originalFetch;
       clearModelCache("anthropic-compatible-live");
@@ -1335,12 +1865,16 @@ describe("Codex catalog routed normalization", () => {
   test("configured alias with a dated live variant is retained (Anthropic haiku pattern)", async () => {
     clearModelCache("dated-provider");
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [
-        { id: "claude-sonnet-5" },
-        { id: "claude-haiku-4-5-20251001" },
-      ],
-    }), { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: "claude-sonnet-5" },
+            { id: "claude-haiku-4-5-20251001" },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         providers: {
@@ -1353,7 +1887,7 @@ describe("Codex catalog routed normalization", () => {
           },
         },
       });
-      const ids = models.map(m => m.id);
+      const ids = models.map((m) => m.id);
       expect(ids).toContain("claude-haiku-4-5"); // alias kept: dated variant proves it is live
       expect(ids).toContain("claude-haiku-4-5-20251001"); // dated id stays too (authoritative)
       expect(ids).not.toContain("claude-gone-3"); // genuinely missing ids still drop
@@ -1364,11 +1898,21 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("isDatedVariantId matches only <alias>-YYYYMMDD", () => {
-    expect(isDatedVariantId("claude-haiku-4-5-20251001", "claude-haiku-4-5")).toBe(true);
-    expect(isDatedVariantId("claude-haiku-4-5-2025", "claude-haiku-4-5")).toBe(false);
-    expect(isDatedVariantId("claude-haiku-4-5-latest", "claude-haiku-4-5")).toBe(false);
-    expect(isDatedVariantId("claude-haiku-4-5", "claude-haiku-4-5")).toBe(false);
-    expect(isDatedVariantId("claude-haiku-4-5-20251001", "claude-haiku-4")).toBe(false);
+    expect(
+      isDatedVariantId("claude-haiku-4-5-20251001", "claude-haiku-4-5"),
+    ).toBe(true);
+    expect(isDatedVariantId("claude-haiku-4-5-2025", "claude-haiku-4-5")).toBe(
+      false,
+    );
+    expect(
+      isDatedVariantId("claude-haiku-4-5-latest", "claude-haiku-4-5"),
+    ).toBe(false);
+    expect(isDatedVariantId("claude-haiku-4-5", "claude-haiku-4-5")).toBe(
+      false,
+    );
+    expect(
+      isDatedVariantId("claude-haiku-4-5-20251001", "claude-haiku-4"),
+    ).toBe(false);
   });
 
   test("disabled providers are excluded from routed model gathering", async () => {
@@ -1392,7 +1936,9 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.map(m => `${m.provider}/${m.id}`)).toEqual(["active/active-model"]);
+    expect(models.map((m) => `${m.provider}/${m.id}`)).toEqual([
+      "active/active-model",
+    ]);
   });
 
   test("Cursor static metadata routes into catalog entries without live fetch", async () => {
@@ -1413,21 +1959,34 @@ describe("Codex catalog routed normalization", () => {
             liveModels: false,
             models: cursorModelIds(CURSOR_STATIC_MODELS),
             defaultModel: "auto",
-            modelContextWindows: cursorModelContextWindows(CURSOR_STATIC_MODELS),
-            modelInputModalities: cursorModelInputModalities(CURSOR_STATIC_MODELS),
-            modelReasoningEfforts: cursorModelReasoningEfforts(CURSOR_STATIC_MODELS),
+            modelContextWindows:
+              cursorModelContextWindows(CURSOR_STATIC_MODELS),
+            modelInputModalities:
+              cursorModelInputModalities(CURSOR_STATIC_MODELS),
+            modelReasoningEfforts:
+              cursorModelReasoningEfforts(CURSOR_STATIC_MODELS),
           },
         },
       });
 
       expect(fetchCalls).toBe(0);
-      const cursorRouterIds = ["auto", "auto-cost", "auto-balance", "auto-intelligence"];
+      const cursorRouterIds = [
+        "auto",
+        "auto-cost",
+        "auto-balance",
+        "auto-intelligence",
+      ];
       const routedIds = models
-        .filter(model => model.provider === "cursor" && cursorRouterIds.includes(model.id))
-        .map(model => model.id);
+        .filter(
+          (model) =>
+            model.provider === "cursor" && cursorRouterIds.includes(model.id),
+        )
+        .map((model) => model.id);
       expect(routedIds).toHaveLength(cursorRouterIds.length);
       expect(routedIds).toEqual(expect.arrayContaining(cursorRouterIds));
-      const auto = models.find(model => model.provider === "cursor" && model.id === "auto");
+      const auto = models.find(
+        (model) => model.provider === "cursor" && model.id === "auto",
+      );
       expect(auto).toMatchObject({
         provider: "cursor",
         id: "auto",
@@ -1437,13 +1996,15 @@ describe("Codex catalog routed normalization", () => {
       });
 
       const entries = buildCatalogEntries(nativeTemplate(), [], models);
-      const entry = entries.find(item => item.slug === "cursor/auto");
+      const entry = entries.find((item) => item.slug === "cursor/auto");
       expect(entry?.context_window).toBe(200_000);
       expect(entry?.input_modalities).toEqual(["text", "image"]);
       expect(entry?.supported_reasoning_levels).toEqual([]);
       expect(entry).not.toHaveProperty("default_reasoning_level");
       for (const id of cursorRouterIds.slice(1)) {
-        const routedEntry = entries.find(item => item.slug === `cursor/${id}`);
+        const routedEntry = entries.find(
+          (item) => item.slug === `cursor/${id}`,
+        );
         expect(routedEntry?.context_window).toBe(200_000);
         expect(routedEntry?.supported_reasoning_levels).toEqual([]);
       }
@@ -1462,7 +2023,11 @@ describe("Codex catalog routed normalization", () => {
       { id: "gpt-5.4" },
       { id: "claude-fable-5" },
     ];
-    expect(filterCursorConfiguredModelsByLiveDiscovery(configured, ["gpt-5.4-high"]).map(model => model.id)).toEqual([
+    expect(
+      filterCursorConfiguredModelsByLiveDiscovery(configured, [
+        "gpt-5.4-high",
+      ]).map((model) => model.id),
+    ).toEqual([
       "auto",
       "auto-cost",
       "auto-balance",
@@ -1488,7 +2053,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(models.map((m) => `${m.provider}/${m.id}`)).toEqual([
         "static-cache/configured-only",
       ]);
     } finally {
@@ -1503,12 +2068,15 @@ describe("Codex catalog routed normalization", () => {
     let fetchCalls = 0;
     globalThis.fetch = (async () => {
       fetchCalls += 1;
-      return new Response(JSON.stringify({
-        data: [{ id: "live-after-toggle", owned_by: "provider" }],
-      }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({
+          data: [{ id: "live-after-toggle", owned_by: "provider" }],
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }) as typeof fetch;
     try {
       const staticModels = await gatherRoutedModels({
@@ -1523,7 +2091,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(staticModels.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(staticModels.map((m) => `${m.provider}/${m.id}`)).toEqual([
         "static-toggle/configured-only",
       ]);
       expect(fetchCalls).toBe(0);
@@ -1541,7 +2109,7 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(fetchCalls).toBe(1);
-      expect(liveModels.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(liveModels.map((m) => `${m.provider}/${m.id}`)).toEqual([
         "static-toggle/live-after-toggle",
       ]);
       const warningText = warning.mock.calls.flat().join(" ");
@@ -1556,14 +2124,22 @@ describe("Codex catalog routed normalization", () => {
 
   test("managed Kimi and xAI catalogs preserve callable compatibility ids without omission warnings", async () => {
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (async input => new Response(JSON.stringify({
-      data: String(input).includes("kimi.example.test")
-        ? [{ id: "k3" }, { id: "kimi-for-coding" }, { id: "kimi-for-coding-highspeed" }]
-        : [{ id: "grok-4.5" }],
-    }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })) as typeof fetch;
+    globalThis.fetch = (async (input) =>
+      new Response(
+        JSON.stringify({
+          data: String(input).includes("kimi.example.test")
+            ? [
+                { id: "k3" },
+                { id: "kimi-for-coding" },
+                { id: "kimi-for-coding-highspeed" },
+              ]
+            : [{ id: "grok-4.5" }],
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      )) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels({
@@ -1606,7 +2182,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         "kimi/k3",
         "kimi/k3[1m]",
         "kimi/kimi-for-coding",
@@ -1622,10 +2198,20 @@ describe("Codex catalog routed normalization", () => {
         "xai/grok-build-0.1",
         "xai/grok-composer-2.5-fast",
       ]);
-      expect(models.find(model => model.provider === "kimi" && model.id === "k3[1m]")?.contextWindow).toBe(1_048_576);
-      expect(models.some(model => model.id === "grok-4.20-multi-agent-0309")).toBe(false);
-      expect(models.some(model => model.id === "configured-ghost")).toBe(false);
-      expect(warning.mock.calls.flat().join(" ")).not.toContain("omitted configured model ids");
+      expect(
+        models.find(
+          (model) => model.provider === "kimi" && model.id === "k3[1m]",
+        )?.contextWindow,
+      ).toBe(1_048_576);
+      expect(
+        models.some((model) => model.id === "grok-4.20-multi-agent-0309"),
+      ).toBe(false);
+      expect(models.some((model) => model.id === "configured-ghost")).toBe(
+        false,
+      );
+      expect(warning.mock.calls.flat().join(" ")).not.toContain(
+        "omitted configured model ids",
+      );
     } finally {
       warning.mockRestore();
       clearModelCache("kimi");
@@ -1639,10 +2225,13 @@ describe("Codex catalog routed normalization", () => {
     let fetchCalls = 0;
     globalThis.fetch = (async () => {
       fetchCalls += 1;
-      return new Response(JSON.stringify({ data: [{ id: "must-not-fetch" }] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ data: [{ id: "must-not-fetch" }] }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }) as typeof fetch;
 
     try {
@@ -1659,10 +2248,13 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(fetchCalls).toBe(0);
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/static-fallback`,
       ]);
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "blocked" });
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        reason: "blocked",
+      });
       expect(await providerDiscoveryDto(provider)).toMatchObject({
         discovery: { status: "failed", reason: "blocked" },
       });
@@ -1679,12 +2271,15 @@ describe("Codex catalog routed normalization", () => {
   test("model discovery allows a private destination with allowPrivateNetwork opt-in", async () => {
     const provider = "discovery-private-opt-in";
     let requestedUrl: string | undefined;
-    globalThis.fetch = (async input => {
+    globalThis.fetch = (async (input) => {
       requestedUrl = String(input);
-      return new Response(JSON.stringify({ data: [{ id: "live-private-model" }] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ data: [{ id: "live-private-model" }] }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }) as typeof fetch;
 
     try {
@@ -1701,7 +2296,7 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(requestedUrl).toBe("http://198.18.0.1/v1/models");
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/live-private-model`,
       ]);
       expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "ok" });
@@ -1714,10 +2309,11 @@ describe("Codex catalog routed normalization", () => {
     const provider = "discovery-non-json";
     const bodyMarker = "PRIVATE-UPSTREAM-BODY-MARKER";
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (async () => new Response(`<html>${bodyMarker}</html>`, {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(`<html>${bodyMarker}</html>`, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      })) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels({
@@ -1731,7 +2327,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/static-fallback`,
       ]);
       const warningText = warning.mock.calls.flat().join(" ");
@@ -1752,10 +2348,11 @@ describe("Codex catalog routed normalization", () => {
     const stale = [{ provider, id: "last-known-good" }];
     setCached(provider, stale);
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (async () => new Response("{not-json", {
-      status: 200,
-      headers: { "content-type": "application/problem+json; charset=utf-8" },
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("{not-json", {
+        status: 200,
+        headers: { "content-type": "application/problem+json; charset=utf-8" },
+      })) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels({
@@ -1770,11 +2367,14 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/last-known-good`,
       ]);
       expect(getStaleCached(provider)).toEqual(stale);
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "invalid_response" });
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        reason: "invalid_response",
+      });
       const warningText = warning.mock.calls.flat().join(" ");
       expect(warningText).toContain("returned invalid JSON in a 2xx response");
       expect(warningText).toContain("contentType=application/problem+json");
@@ -1789,7 +2389,8 @@ describe("Codex catalog routed normalization", () => {
   test("HTTP non-OK discovery returns configured models with status diagnostics", async () => {
     const provider = "discovery-http-401";
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (async () => new Response(null, { status: 401 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(null, { status: 401 })) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels({
@@ -1803,7 +2404,7 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/static-fallback`,
       ]);
       expect(getProviderDiscoveryStatus(provider)).toEqual({
@@ -1843,13 +2444,20 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+      expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
         `${provider}/static-fallback`,
       ]);
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "network" });
-      expect(JSON.stringify(getProviderDiscoveryStatus(provider))).not.toContain(sentinel);
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        reason: "network",
+      });
+      expect(
+        JSON.stringify(getProviderDiscoveryStatus(provider)),
+      ).not.toContain(sentinel);
       const dto = await providerDiscoveryDto(provider);
-      expect(dto).toMatchObject({ discovery: { status: "failed", reason: "network" } });
+      expect(dto).toMatchObject({
+        discovery: { status: "failed", reason: "network" },
+      });
       expect(JSON.stringify(dto)).not.toContain(sentinel);
       const warningText = warning.mock.calls.flat().join(" ");
       expect(warningText).toContain("threw TypeError");
@@ -1889,11 +2497,16 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(fetchCalls).toBe(1);
-      expect(models.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(models.map((m) => `${m.provider}/${m.id}`)).toEqual([
         `${provider}/last-known-good`,
       ]);
-      expect(getStaleCached(provider)).toEqual([{ provider, id: "last-known-good" }]);
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "invalid_response" });
+      expect(getStaleCached(provider)).toEqual([
+        { provider, id: "last-known-good" },
+      ]);
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        reason: "invalid_response",
+      });
     } finally {
       warning.mockRestore();
       clearModelCache(provider);
@@ -1903,12 +2516,16 @@ describe("Codex catalog routed normalization", () => {
   test("malformed Google-style 2xx discovery keeps the static catalog", async () => {
     const provider = "malformed-static";
     const warning = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      models: [{ name: "models/not-openai-shaped" }],
-    }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          models: [{ name: "models/not-openai-shaped" }],
+        }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      )) as typeof fetch;
 
     try {
       const models = await gatherRoutedModels({
@@ -1922,11 +2539,14 @@ describe("Codex catalog routed normalization", () => {
         },
       });
 
-      expect(models.map(m => `${m.provider}/${m.id}`)).toEqual([
+      expect(models.map((m) => `${m.provider}/${m.id}`)).toEqual([
         `${provider}/static-fallback`,
       ]);
       expect(getStaleCached(provider)).toBeNull();
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", reason: "invalid_response" });
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        reason: "invalid_response",
+      });
     } finally {
       warning.mockRestore();
       clearModelCache(provider);
@@ -1944,10 +2564,11 @@ describe("Codex catalog routed normalization", () => {
     try {
       for (const fixture of cases) {
         const provider = `discovery-${fixture.name}`;
-        globalThis.fetch = (async () => new Response(fixture.body, {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        })) as typeof fetch;
+        globalThis.fetch = (async () =>
+          new Response(fixture.body, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })) as typeof fetch;
 
         const models = await gatherRoutedModels({
           providers: {
@@ -1960,7 +2581,7 @@ describe("Codex catalog routed normalization", () => {
           },
         });
 
-        expect(models.map(model => `${model.provider}/${model.id}`)).toEqual([
+        expect(models.map((model) => `${model.provider}/${model.id}`)).toEqual([
           `${provider}/static-fallback`,
         ]);
         expect(getProviderDiscoveryStatus(provider)).toEqual({
@@ -2021,18 +2642,25 @@ describe("Codex catalog routed normalization", () => {
 
   test("successful catalog discovery clears every prior failure reason", async () => {
     const provider = "discovery-status-reset";
-    const failures: Array<Extract<ProviderModelDiscoveryStatus, { status: "failed" }>> = [
+    const failures: Extract<
+      ProviderModelDiscoveryStatus,
+      { status: "failed" }
+    >[] = [
       { status: "failed", reason: "blocked" },
       { status: "failed", reason: "http", httpStatus: 401 },
       { status: "failed", reason: "invalid_response" },
       { status: "failed", reason: "network" },
       { status: "failed", reason: "provider" },
     ];
-    globalThis.fetch = (async () => Response.json({ data: [] })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      Response.json({ data: [] })) as typeof fetch;
 
     for (const { status: _status, ...failure } of failures) {
       markProviderDiscoveryFailed(provider, failure);
-      expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "failed", ...failure });
+      expect(getProviderDiscoveryStatus(provider)).toEqual({
+        status: "failed",
+        ...failure,
+      });
 
       await gatherRoutedModels({
         modelCacheTtlMs: 0,
@@ -2046,19 +2674,27 @@ describe("Codex catalog routed normalization", () => {
       });
 
       expect(getProviderDiscoveryStatus(provider)).toEqual({ status: "ok" });
-      expect(await providerDiscoveryDto(provider)).toMatchObject({ discovery: { status: "ok" } });
+      expect(await providerDiscoveryDto(provider)).toMatchObject({
+        discovery: { status: "ok" },
+      });
     }
 
     clearModelCache(provider);
     expect(getProviderDiscoveryStatus(provider)).toBeUndefined();
-    expect(await providerDiscoveryDto(provider)).not.toHaveProperty("discovery");
+    expect(await providerDiscoveryDto(provider)).not.toHaveProperty(
+      "discovery",
+    );
   });
 
   test("routed entries receive exact jawcode context metadata", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "opencode-go", id: "deepseek-v4-pro" },
-    ]);
-    const routed = entries.find(e => e.slug === "opencode-go/deepseek-v4-pro");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [{ provider: "opencode-go", id: "deepseek-v4-pro" }],
+    );
+    const routed = entries.find(
+      (e) => e.slug === "opencode-go/deepseek-v4-pro",
+    );
 
     expect(routed?.context_window).toBe(1_000_000);
     expect(routed?.max_context_window).toBe(1_000_000);
@@ -2067,16 +2703,29 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("provider context-cap applies before jawcode catalog metadata reaches Codex", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "opencode-go", id: "deepseek-v4-pro", contextCap: 350_000, contextCapped: false },
-    ]);
-    const routed = entries.find(e => e.slug === "opencode-go/deepseek-v4-pro");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "opencode-go",
+          id: "deepseek-v4-pro",
+          contextCap: 350_000,
+          contextCapped: false,
+        },
+      ],
+    );
+    const routed = entries.find(
+      (e) => e.slug === "opencode-go/deepseek-v4-pro",
+    );
 
     expect(routed?.context_window).toBe(350_000);
     expect(routed?.max_context_window).toBe(350_000);
     expect(routed?.auto_compact_token_limit).toBe(315_000);
     expect(routed?.input_modalities).toEqual(["text"]);
-    expect(getJawcodeModelMetadata("opencode-go", "deepseek-v4-pro")?.contextWindow).toBe(1_000_000);
+    expect(
+      getJawcodeModelMetadata("opencode-go", "deepseek-v4-pro")?.contextWindow,
+    ).toBe(1_000_000);
   });
 
   test("opencode-go high-risk models use official jawcode metadata in the Codex catalog", () => {
@@ -2084,21 +2733,42 @@ describe("Codex catalog routed normalization", () => {
       { id: "glm-5.2", context: 1_000_000, auto: 900_000, input: ["text"] },
       // Upstream raised qwen3.5-plus to a 1M window and cut minimax-m3 to the 512K tier that
       // matches MiniMax's own <=512K pricing band; both are catalogue refreshes, not overrides.
-      { id: "qwen3.5-plus", context: 1_000_000, auto: 900_000, input: ["text", "image"] },
-      { id: "kimi-k2.7-code", context: 262_144, auto: 235_929, input: ["text", "image"] },
-      { id: "minimax-m3", context: 512_000, auto: 460_800, input: ["text", "image"] },
+      {
+        id: "qwen3.5-plus",
+        context: 1_000_000,
+        auto: 900_000,
+        input: ["text", "image"],
+      },
+      {
+        id: "kimi-k2.7-code",
+        context: 262_144,
+        auto: 235_929,
+        input: ["text", "image"],
+      },
+      {
+        id: "minimax-m3",
+        context: 512_000,
+        auto: 460_800,
+        input: ["text", "image"],
+      },
       { id: "qwen3.7-max", context: 1_000_000, auto: 900_000, input: ["text"] },
     ] as const;
-    const entries = buildCatalogEntries(nativeTemplate(), [], cases.map(({ id }) => ({ provider: "opencode-go", id })));
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      cases.map(({ id }) => ({ provider: "opencode-go", id })),
+    );
 
     for (const item of cases) {
-      const routed = entries.find(e => e.slug === `opencode-go/${item.id}`);
+      const routed = entries.find((e) => e.slug === `opencode-go/${item.id}`);
 
       expect(routed?.context_window).toBe(item.context);
       expect(routed?.max_context_window).toBe(item.context);
       expect(routed?.auto_compact_token_limit).toBe(item.auto);
       expect(routed?.input_modalities).toEqual(item.input);
-      expect(getJawcodeModelMetadata("opencode-go", item.id)?.contextWindow).toBe(item.context);
+      expect(
+        getJawcodeModelMetadata("opencode-go", item.id)?.contextWindow,
+      ).toBe(item.context);
     }
   });
 
@@ -2107,7 +2777,7 @@ describe("Codex catalog routed normalization", () => {
       [{ provider: "opencode-go", id: "glm-5.2" }],
       ["opencode-go"],
     );
-    const slugs = new Set(models.map(m => `${m.provider}/${m.id}`));
+    const slugs = new Set(models.map((m) => `${m.provider}/${m.id}`));
 
     expect(slugs.has("opencode-go/glm-5.2")).toBe(true);
     expect(slugs.has("opencode-go/qwen3.5-plus")).toBe(true);
@@ -2115,29 +2785,43 @@ describe("Codex catalog routed normalization", () => {
     // Issue #82: hy3-preview was dropped from the Zen Go lite list upstream; the
     // generated bundle must not resurrect it as a selectable model.
     expect(slugs.has("opencode-go/hy3-preview")).toBe(false);
-    expect(models.filter(m => `${m.provider}/${m.id}` === "opencode-go/glm-5.2")).toHaveLength(1);
+    expect(
+      models.filter((m) => `${m.provider}/${m.id}` === "opencode-go/glm-5.2"),
+    ).toHaveLength(1);
   });
 
   test("applyProviderConfigHints fills maxOutputTokens from config, default, then jawcode", () => {
-    const perModel = applyProviderConfigHints("custom", {
-      adapter: "openai-chat",
-      baseUrl: "https://example.test/v1",
-      defaultMaxOutputTokens: 16_000,
-      modelMaxOutputTokens: { "glm-5.2": 64_000 },
-    }, { provider: "custom", id: "glm-5.2" });
+    const perModel = applyProviderConfigHints(
+      "custom",
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://example.test/v1",
+        defaultMaxOutputTokens: 16_000,
+        modelMaxOutputTokens: { "glm-5.2": 64_000 },
+      },
+      { provider: "custom", id: "glm-5.2" },
+    );
     expect(perModel.maxOutputTokens).toBe(64_000);
 
-    const providerDefault = applyProviderConfigHints("custom", {
-      adapter: "openai-chat",
-      baseUrl: "https://example.test/v1",
-      defaultMaxOutputTokens: 16_000,
-    }, { provider: "custom", id: "other-model" });
+    const providerDefault = applyProviderConfigHints(
+      "custom",
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://example.test/v1",
+        defaultMaxOutputTokens: 16_000,
+      },
+      { provider: "custom", id: "other-model" },
+    );
     expect(providerDefault.maxOutputTokens).toBe(16_000);
 
-    const jawcode = applyProviderConfigHints("opencode-go", {
-      adapter: "openai-chat",
-      baseUrl: "https://opencode.ai/zen/go/v1",
-    }, { provider: "opencode-go", id: "glm-5.2" });
+    const jawcode = applyProviderConfigHints(
+      "opencode-go",
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://opencode.ai/zen/go/v1",
+      },
+      { provider: "opencode-go", id: "glm-5.2" },
+    );
     expect(typeof jawcode.maxOutputTokens).toBe("number");
     expect(jawcode.maxOutputTokens).toBeGreaterThan(0);
   });
@@ -2155,7 +2839,9 @@ describe("Codex catalog routed normalization", () => {
       },
       { providerContextCaps: { "opencode-go": 350_000 } },
     );
-    const model = models.find(m => `${m.provider}/${m.id}` === "opencode-go/qwen3.6-plus");
+    const model = models.find(
+      (m) => `${m.provider}/${m.id}` === "opencode-go/qwen3.6-plus",
+    );
 
     expect(model).toMatchObject({
       contextWindow: 350_000,
@@ -2165,7 +2851,7 @@ describe("Codex catalog routed normalization", () => {
     });
 
     const entries = buildCatalogEntries(nativeTemplate(), [], [model!]);
-    const routed = entries.find(e => e.slug === "opencode-go/qwen3.6-plus");
+    const routed = entries.find((e) => e.slug === "opencode-go/qwen3.6-plus");
 
     expect(routed?.context_window).toBe(350_000);
     expect(routed?.max_context_window).toBe(350_000);
@@ -2185,7 +2871,7 @@ describe("Codex catalog routed normalization", () => {
         },
       },
     });
-    const slugs = models.map(m => `${m.provider}/${m.id}`);
+    const slugs = models.map((m) => `${m.provider}/${m.id}`);
 
     expect(slugs).toEqual(["opencode-go/glm-5.2"]);
   });
@@ -2206,22 +2892,30 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("anthropic sonnet 4.6 uses the 200k opencodex catalog cap", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "anthropic", id: "claude-sonnet-4-6" },
-    ]);
-    const routed = entries.find(e => e.slug === "anthropic/claude-sonnet-4-6");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [{ provider: "anthropic", id: "claude-sonnet-4-6" }],
+    );
+    const routed = entries.find(
+      (e) => e.slug === "anthropic/claude-sonnet-4-6",
+    );
 
     expect(routed?.context_window).toBe(200_000);
     expect(routed?.max_context_window).toBe(200_000);
     expect(routed?.auto_compact_token_limit).toBe(180_000);
-    expect(getJawcodeModelMetadata("anthropic", "claude-sonnet-4-6")?.contextWindow).toBe(200_000);
+    expect(
+      getJawcodeModelMetadata("anthropic", "claude-sonnet-4-6")?.contextWindow,
+    ).toBe(200_000);
   });
 
   test("routed entries resolve jawcode provider aliases", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "kimi", id: "kimi-k2.5" },
-    ]);
-    const routed = entries.find(e => e.slug === "kimi/kimi-k2.5");
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [{ provider: "kimi", id: "kimi-k2.5" }],
+    );
+    const routed = entries.find((e) => e.slug === "kimi/kimi-k2.5");
 
     expect(routed?.context_window).toBe(262_144);
     expect(routed?.max_context_window).toBe(262_144);
@@ -2230,10 +2924,12 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("unknown routed entries receive conservative strict catalog defaults", () => {
-    const entries = buildCatalogEntries(null, [], [
-      { provider: "local", id: "qwen3-coder" },
-    ]);
-    const routed = entries.find(e => e.slug === "local/qwen3-coder");
+    const entries = buildCatalogEntries(
+      null,
+      [],
+      [{ provider: "local", id: "qwen3-coder" }],
+    );
+    const routed = entries.find((e) => e.slug === "local/qwen3-coder");
 
     expect(routed?.context_window).toBe(128_000);
     expect(routed?.max_context_window).toBe(128_000);
@@ -2257,9 +2953,14 @@ describe("Codex catalog routed normalization", () => {
       },
     });
     const entries = buildCatalogEntries(null, [], models);
-    const routed = entries.find(e => e.slug === "compat/strict-summary-model");
+    const routed = entries.find(
+      (e) => e.slug === "compat/strict-summary-model",
+    );
 
-    expect(models.find(model => model.id === "strict-summary-model")?.supportsReasoningSummaries).toBe(false);
+    expect(
+      models.find((model) => model.id === "strict-summary-model")
+        ?.supportsReasoningSummaries,
+    ).toBe(false);
     expect(routed?.supports_reasoning_summaries).toBe(false);
   });
 
@@ -2277,21 +2978,27 @@ describe("Codex catalog routed normalization", () => {
       },
     });
     const entries = buildCatalogEntries(null, [], models);
-    const routed = entries.find(e => e.slug === "compat/summary-model");
+    const routed = entries.find((e) => e.slug === "compat/summary-model");
 
-    expect(models.find(model => model.id === "summary-model")?.supportsReasoningSummaries).toBe(true);
+    expect(
+      models.find((model) => model.id === "summary-model")
+        ?.supportsReasoningSummaries,
+    ).toBe(true);
     expect(routed?.supports_reasoning_summaries).toBe(true);
   });
 
   test("generated jawcode snapshot is restricted to mapped providers", () => {
     expect(resolveJawcodeProvider("kimi")).toBe("moonshot");
     expect(resolveJawcodeProvider("nanogpt")).toBeUndefined();
-    expect(getJawcodeModelMetadata("moonshot", "kimi-k2.5")?.contextWindow).toBe(262_144);
+    expect(
+      getJawcodeModelMetadata("moonshot", "kimi-k2.5")?.contextWindow,
+    ).toBe(262_144);
     expect(getJawcodeModelMetadata("nanogpt", "some-model")).toBeUndefined();
   });
 
   test("provider config model metadata reaches Codex catalog for static models", async () => {
-    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("{}", { status: 503 })) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2308,7 +3015,7 @@ describe("Codex catalog routed normalization", () => {
       },
     });
     const entries = buildCatalogEntries(nativeTemplate(), [], models);
-    const routed = entries.find(e => e.slug === "meta-static/static-model");
+    const routed = entries.find((e) => e.slug === "meta-static/static-model");
 
     expect(routed?.context_window).toBe(321_000);
     expect(routed?.max_context_window).toBe(321_000);
@@ -2339,7 +3046,9 @@ describe("Codex catalog routed normalization", () => {
       },
     });
     const entries = buildCatalogEntries(nativeTemplate(), [], models);
-    const routed = entries.find(e => e.slug === "meta-static-allowlist/static-model");
+    const routed = entries.find(
+      (e) => e.slug === "meta-static-allowlist/static-model",
+    );
 
     expect(fetchCalls).toBe(0);
     expect(routed?.context_window).toBe(321_000);
@@ -2349,26 +3058,29 @@ describe("Codex catalog routed normalization", () => {
   });
 
   test("provider context-window caps lower live metadata without raising smaller live windows", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [
-        {
-          id: "wide-model",
-          owned_by: "meta-live",
-          metadata: {
-            limits: { max_context_length: 500_000 },
-            capabilities: { vision: true, reasoning_effort: true },
-          },
-        },
-        {
-          id: "small-model",
-          owned_by: "meta-live",
-          metadata: {
-            limits: { max_context_length: 64_000 },
-            capabilities: { vision: true },
-          },
-        },
-      ],
-    }))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "wide-model",
+              owned_by: "meta-live",
+              metadata: {
+                limits: { max_context_length: 500_000 },
+                capabilities: { vision: true, reasoning_effort: true },
+              },
+            },
+            {
+              id: "small-model",
+              owned_by: "meta-live",
+              metadata: {
+                limits: { max_context_length: 64_000 },
+                capabilities: { vision: true },
+              },
+            },
+          ],
+        }),
+      )) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2385,19 +3097,28 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.find(m => m.id === "wide-model")).toMatchObject({
+    expect(models.find((m) => m.id === "wide-model")).toMatchObject({
       contextWindow: 100_000,
       inputModalities: ["text"],
     });
-    expect(models.find(m => m.id === "small-model")?.contextWindow).toBe(64_000);
+    expect(models.find((m) => m.id === "small-model")?.contextWindow).toBe(
+      64_000,
+    );
   });
 
   test("OpenRouter-style context_length live metadata is preserved", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [
-        { id: "anthropic/claude-sonnet-5", owned_by: "openrouter", context_length: 1_000_000 },
-      ],
-    }))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "anthropic/claude-sonnet-5",
+              owned_by: "openrouter",
+              context_length: 1_000_000,
+            },
+          ],
+        }),
+      )) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2413,19 +3134,33 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.find(m => m.id === "anthropic/claude-sonnet-5")).toMatchObject({
+    expect(
+      models.find((m) => m.id === "anthropic/claude-sonnet-5"),
+    ).toMatchObject({
       contextWindow: 1_000_000,
     });
   });
 
   test("provider context-cap toggle lowers only known windows above 350k", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [
-        { id: "wide-model", metadata: { limits: { max_context_length: 500_000 } } },
-        { id: "small-model", metadata: { limits: { max_context_length: 64_000 } } },
-        { id: "unknown-model", metadata: { capabilities: { vision: true } } },
-      ],
-    }))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "wide-model",
+              metadata: { limits: { max_context_length: 500_000 } },
+            },
+            {
+              id: "small-model",
+              metadata: { limits: { max_context_length: 64_000 } },
+            },
+            {
+              id: "unknown-model",
+              metadata: { capabilities: { vision: true } },
+            },
+          ],
+        }),
+      )) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2440,21 +3175,23 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.find(m => m.id === "wide-model")).toMatchObject({
+    expect(models.find((m) => m.id === "wide-model")).toMatchObject({
       contextWindow: 350_000,
       contextCap: 350_000,
       contextCapped: true,
     });
-    expect(models.find(m => m.id === "small-model")).toMatchObject({
+    expect(models.find((m) => m.id === "small-model")).toMatchObject({
       contextWindow: 64_000,
       contextCap: 350_000,
       contextCapped: false,
     });
-    expect(models.find(m => m.id === "unknown-model")).toMatchObject({
+    expect(models.find((m) => m.id === "unknown-model")).toMatchObject({
       contextCap: 350_000,
       contextCapped: false,
     });
-    expect(models.find(m => m.id === "unknown-model")?.contextWindow).toBeUndefined();
+    expect(
+      models.find((m) => m.id === "unknown-model")?.contextWindow,
+    ).toBeUndefined();
   });
 
   test("provider context-cap toggle does not invent context for static no-metadata models", async () => {
@@ -2480,23 +3217,30 @@ describe("Codex catalog routed normalization", () => {
     });
 
     expect(fetchCalls).toBe(0);
-    expect(models.find(m => m.id === "static-no-context")).toMatchObject({
+    expect(models.find((m) => m.id === "static-no-context")).toMatchObject({
       contextCap: 350_000,
       contextCapped: false,
     });
-    expect(models.find(m => m.id === "static-no-context")?.contextWindow).toBeUndefined();
+    expect(
+      models.find((m) => m.id === "static-no-context")?.contextWindow,
+    ).toBeUndefined();
   });
 
   test("provider context-window caps apply to stale cached metadata", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [{
-        id: "cached-model",
-        metadata: {
-          limits: { max_context_length: 500_000 },
-          capabilities: { vision: true },
-        },
-      }],
-    }))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "cached-model",
+              metadata: {
+                limits: { max_context_length: 500_000 },
+                capabilities: { vision: true },
+              },
+            },
+          ],
+        }),
+      )) as typeof fetch;
 
     await gatherRoutedModels({
       port: 10100,
@@ -2511,7 +3255,8 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("{}", { status: 503 })) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2527,19 +3272,26 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.find(m => m.id === "cached-model")?.contextWindow).toBe(80_000);
+    expect(models.find((m) => m.id === "cached-model")?.contextWindow).toBe(
+      80_000,
+    );
   });
 
   test("provider context-cap toggle applies to stale cached metadata", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      data: [{
-        id: "cached-wide-model",
-        metadata: {
-          limits: { max_context_length: 500_000 },
-          capabilities: { vision: true },
-        },
-      }],
-    }))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "cached-wide-model",
+              metadata: {
+                limits: { max_context_length: 500_000 },
+                capabilities: { vision: true },
+              },
+            },
+          ],
+        }),
+      )) as typeof fetch;
 
     await gatherRoutedModels({
       port: 10100,
@@ -2553,7 +3305,8 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    globalThis.fetch = (async () => new Response("{}", { status: 503 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("{}", { status: 503 })) as typeof fetch;
 
     const models = await gatherRoutedModels({
       port: 10100,
@@ -2569,7 +3322,7 @@ describe("Codex catalog routed normalization", () => {
       },
     });
 
-    expect(models.find(m => m.id === "cached-wide-model")).toMatchObject({
+    expect(models.find((m) => m.id === "cached-wide-model")).toMatchObject({
       contextWindow: 350_000,
       contextCap: 350_000,
       contextCapped: true,
@@ -2579,38 +3332,80 @@ describe("Codex catalog routed normalization", () => {
 
 describe("OpenAI API trusted catalog augmentation", () => {
   const exactIds = [
-    "gpt-5.5", "gpt-5.6", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
-    "gpt-5.6-sol-pro", "gpt-5.6-terra-pro", "gpt-5.6-luna-pro",
+    "gpt-5.5",
+    "gpt-5.6",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "gpt-5.6-sol-pro",
+    "gpt-5.6-terra-pro",
+    "gpt-5.6-luna-pro",
   ];
 
   test("rebuilds the exact eight rows after partial/conflicting successful discovery", () => {
-    const rows = augmentRoutedModelsWithRegistryOpenAiApiRows([
-      { provider: "openai-apikey", id: "gpt-5.6-sol", contextWindow: 1, maxInputTokens: 1, inputModalities: ["text"], reasoningEfforts: ["low"], owned_by: "live" },
-      { provider: "openai-apikey", id: "unrelated-live-model", contextWindow: 999 },
-      { provider: "openai", id: "gpt-5.6-sol", contextWindow: 372_000 },
-    ], openAiApiCatalogConfig());
+    const rows = augmentRoutedModelsWithRegistryOpenAiApiRows(
+      [
+        {
+          provider: "openai-apikey",
+          id: "gpt-5.6-sol",
+          contextWindow: 1,
+          maxInputTokens: 1,
+          inputModalities: ["text"],
+          reasoningEfforts: ["low"],
+          owned_by: "live",
+        },
+        {
+          provider: "openai-apikey",
+          id: "unrelated-live-model",
+          contextWindow: 999,
+        },
+        { provider: "openai", id: "gpt-5.6-sol", contextWindow: 372_000 },
+      ],
+      openAiApiCatalogConfig(),
+    );
 
-    expect(rows.filter(row => row.provider === "openai-apikey").map(row => row.id)).toEqual(exactIds);
-    expect(rows.find(row => row.provider === "openai-apikey" && row.id === "gpt-5.6-sol")).toMatchObject({
+    expect(
+      rows
+        .filter((row) => row.provider === "openai-apikey")
+        .map((row) => row.id),
+    ).toEqual(exactIds);
+    expect(
+      rows.find(
+        (row) => row.provider === "openai-apikey" && row.id === "gpt-5.6-sol",
+      ),
+    ).toMatchObject({
       contextWindow: 1_050_000,
       maxInputTokens: 922_000,
       inputModalities: ["text", "image"],
       reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
     });
-    expect(rows.find(row => row.provider === "openai" && row.id === "gpt-5.6-sol")?.contextWindow).toBe(372_000);
+    expect(
+      rows.find((row) => row.provider === "openai" && row.id === "gpt-5.6-sol")
+        ?.contextWindow,
+    ).toBe(372_000);
   });
 
   test("actual live discovery path reconnects omitted rows and removes unrelated models", async () => {
     const calls: string[] = [];
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
-    globalThis.fetch = async input => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
+    globalThis.fetch = async (input) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
       calls.push(url);
-      if (url !== "https://api.openai.com/v1/models") throw new Error(`unexpected URL: ${url}`);
+      if (url !== "https://api.openai.com/v1/models")
+        throw new Error(`unexpected URL: ${url}`);
       return Response.json({
         data: [
           { id: "gpt-5.6-sol", owned_by: "live-openai", context_length: 123 },
-          { id: "unrelated-live-model", owned_by: "live-openai", context_length: 999 },
+          {
+            id: "unrelated-live-model",
+            owned_by: "live-openai",
+            context_length: 999,
+          },
         ],
       });
     };
@@ -2618,12 +3413,16 @@ describe("OpenAI API trusted catalog augmentation", () => {
       // This test exercises the catalog fetch/augmentation path, not DNS destination
       // classification. Keep it hermetic on NAT64 hosts whose resolver also returns
       // 64:ff9b::/96 answers for api.openai.com.
-      const rows = await gatherRoutedModels(openAiApiCatalogConfig({ liveModels: true, allowPrivateNetwork: true }));
-      const apiRows = rows.filter(row => row.provider === "openai-apikey");
+      const rows = await gatherRoutedModels(
+        openAiApiCatalogConfig({ liveModels: true, allowPrivateNetwork: true }),
+      );
+      const apiRows = rows.filter((row) => row.provider === "openai-apikey");
       expect(calls).toEqual(["https://api.openai.com/v1/models"]);
-      expect(apiRows.map(row => row.id)).toEqual([...exactIds].sort());
-      expect(apiRows.some(row => row.id === "unrelated-live-model")).toBe(false);
-      for (const row of apiRows.filter(row => row.id.startsWith("gpt-5.6"))) {
+      expect(apiRows.map((row) => row.id)).toEqual([...exactIds].sort());
+      expect(apiRows.some((row) => row.id === "unrelated-live-model")).toBe(
+        false,
+      );
+      for (const row of apiRows.filter((row) => row.id.startsWith("gpt-5.6"))) {
         expect(row).toMatchObject({
           contextWindow: 1_050_000,
           maxInputTokens: 922_000,
@@ -2638,57 +3437,139 @@ describe("OpenAI API trusted catalog augmentation", () => {
   });
 
   test("actual gathering exposes no API rows when the API tier is absent or disabled", async () => {
-    globalThis.fetch = async input => { throw new Error(`unexpected fetch: ${String(input)}`); };
+    globalThis.fetch = async (input) => {
+      throw new Error(`unexpected fetch: ${String(input)}`);
+    };
     const absent: OcxConfig = {
       port: 10100,
       defaultProvider: "custom",
-      providers: { custom: { adapter: "openai-chat", baseUrl: "https://example.test/v1", liveModels: false, models: ["model"] } },
+      providers: {
+        custom: {
+          adapter: "openai-chat",
+          baseUrl: "https://example.test/v1",
+          liveModels: false,
+          models: ["model"],
+        },
+      },
     };
     const disabled = openAiApiCatalogConfig({ disabled: true });
-    expect((await gatherRoutedModels(absent)).some(row => row.provider === "openai-apikey")).toBe(false);
-    expect((await gatherRoutedModels(disabled)).some(row => row.provider === "openai-apikey")).toBe(false);
+    expect(
+      (await gatherRoutedModels(absent)).some(
+        (row) => row.provider === "openai-apikey",
+      ),
+    ).toBe(false);
+    expect(
+      (await gatherRoutedModels(disabled)).some(
+        (row) => row.provider === "openai-apikey",
+      ),
+    ).toBe(false);
   });
 
   test("user values only lower trusted context and max-input baselines", () => {
-    const lowered = augmentRoutedModelsWithRegistryOpenAiApiRows([], openAiApiCatalogConfig({
-      modelContextWindows: { "gpt-5.6-sol": 350_000, "gpt-5.6-terra": 2_000_000 },
-      modelMaxInputTokens: { "gpt-5.6-sol": 300_000, "gpt-5.6-terra": 945_000 },
-    }));
-    expect(lowered.find(row => row.id === "gpt-5.6-sol")).toMatchObject({ contextWindow: 350_000, maxInputTokens: 300_000 });
-    expect(lowered.find(row => row.id === "gpt-5.6-terra")).toMatchObject({ contextWindow: 1_050_000, maxInputTokens: 922_000 });
+    const lowered = augmentRoutedModelsWithRegistryOpenAiApiRows(
+      [],
+      openAiApiCatalogConfig({
+        modelContextWindows: {
+          "gpt-5.6-sol": 350_000,
+          "gpt-5.6-terra": 2_000_000,
+        },
+        modelMaxInputTokens: {
+          "gpt-5.6-sol": 300_000,
+          "gpt-5.6-terra": 945_000,
+        },
+      }),
+    );
+    expect(lowered.find((row) => row.id === "gpt-5.6-sol")).toMatchObject({
+      contextWindow: 350_000,
+      maxInputTokens: 300_000,
+    });
+    expect(lowered.find((row) => row.id === "gpt-5.6-terra")).toMatchObject({
+      contextWindow: 1_050_000,
+      maxInputTokens: 922_000,
+    });
   });
 
   test("routed auto-compaction is bounded by max-input after effective context caps", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "openai-apikey", id: "gpt-5.6-sol", contextWindow: 1_050_000, maxInputTokens: 922_000 },
-      { provider: "openai-apikey", id: "gpt-5.6-terra", contextWindow: 350_000, maxInputTokens: 922_000 },
-    ]);
-    expect(entries.find(row => row.slug === "openai-apikey/gpt-5.6-sol")?.auto_compact_token_limit).toBe(922_000);
-    expect(entries.find(row => row.slug === "openai-apikey/gpt-5.6-terra")?.auto_compact_token_limit).toBe(315_000);
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "openai-apikey",
+          id: "gpt-5.6-sol",
+          contextWindow: 1_050_000,
+          maxInputTokens: 922_000,
+        },
+        {
+          provider: "openai-apikey",
+          id: "gpt-5.6-terra",
+          contextWindow: 350_000,
+          maxInputTokens: 922_000,
+        },
+      ],
+    );
+    expect(
+      entries.find((row) => row.slug === "openai-apikey/gpt-5.6-sol")
+        ?.auto_compact_token_limit,
+    ).toBe(922_000);
+    expect(
+      entries.find((row) => row.slug === "openai-apikey/gpt-5.6-terra")
+        ?.auto_compact_token_limit,
+    ).toBe(315_000);
   });
 
   test("is a no-op when API tier is absent or disabled", () => {
     const source = [{ provider: "other", id: "model" }];
-    const absent: OcxConfig = { port: 10100, defaultProvider: "other", providers: { other: { adapter: "openai-chat", baseUrl: "https://example.test/v1" } } };
-    expect(augmentRoutedModelsWithRegistryOpenAiApiRows(source, absent)).toBe(source);
-    expect(augmentRoutedModelsWithRegistryOpenAiApiRows(source, openAiApiCatalogConfig({ disabled: true }))).toBe(source);
+    const absent: OcxConfig = {
+      port: 10100,
+      defaultProvider: "other",
+      providers: {
+        other: { adapter: "openai-chat", baseUrl: "https://example.test/v1" },
+      },
+    };
+    expect(augmentRoutedModelsWithRegistryOpenAiApiRows(source, absent)).toBe(
+      source,
+    );
+    expect(
+      augmentRoutedModelsWithRegistryOpenAiApiRows(
+        source,
+        openAiApiCatalogConfig({ disabled: true }),
+      ),
+    ).toBe(source);
   });
 
   test("dedupes semantic collision warnings process-wide and warns again on changed mismatch", () => {
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const equalDifferentOrder = {
-        provider: "openai-apikey", id: "gpt-5.6-sol", contextWindow: 1_050_000, maxInputTokens: 922_000,
-        inputModalities: ["image", "text", "image"], reasoningEfforts: ["max", "low", "xhigh", "medium", "high", "low"], owned_by: "openai-apikey",
+        provider: "openai-apikey",
+        id: "gpt-5.6-sol",
+        contextWindow: 1_050_000,
+        maxInputTokens: 922_000,
+        inputModalities: ["image", "text", "image"],
+        reasoningEfforts: ["max", "low", "xhigh", "medium", "high", "low"],
+        owned_by: "openai-apikey",
       };
-      augmentRoutedModelsWithRegistryOpenAiApiRows([equalDifferentOrder], openAiApiCatalogConfig());
+      augmentRoutedModelsWithRegistryOpenAiApiRows(
+        [equalDifferentOrder],
+        openAiApiCatalogConfig(),
+      );
       expect(warn).not.toHaveBeenCalled();
 
       const mismatch = { ...equalDifferentOrder, contextWindow: 1 };
-      augmentRoutedModelsWithRegistryOpenAiApiRows([mismatch], openAiApiCatalogConfig());
-      augmentRoutedModelsWithRegistryOpenAiApiRows([{ ...mismatch, inputModalities: ["text", "image"] }], openAiApiCatalogConfig());
+      augmentRoutedModelsWithRegistryOpenAiApiRows(
+        [mismatch],
+        openAiApiCatalogConfig(),
+      );
+      augmentRoutedModelsWithRegistryOpenAiApiRows(
+        [{ ...mismatch, inputModalities: ["text", "image"] }],
+        openAiApiCatalogConfig(),
+      );
       expect(warn).toHaveBeenCalledTimes(1);
-      augmentRoutedModelsWithRegistryOpenAiApiRows([{ ...mismatch, contextWindow: 2 }], openAiApiCatalogConfig());
+      augmentRoutedModelsWithRegistryOpenAiApiRows(
+        [{ ...mismatch, contextWindow: 2 }],
+        openAiApiCatalogConfig(),
+      );
       expect(warn).toHaveBeenCalledTimes(2);
     } finally {
       warn.mockRestore();
@@ -2711,7 +3592,10 @@ describe("native slug allowlist", () => {
     ];
 
     expect(filterSupportedNativeSlugs(liveModels)).toEqual([
-      "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex-spark",
+      "gpt-5.5",
+      "gpt-5.4",
+      "gpt-5.4-mini",
+      "gpt-5.3-codex-spark",
     ]);
   });
 
@@ -2724,7 +3608,9 @@ describe("native slug allowlist", () => {
     ];
 
     expect(filterSupportedNativeSlugs(liveModels)).toEqual([
-      "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna",
     ]);
   });
 });
@@ -2732,9 +3618,22 @@ describe("native slug allowlist", () => {
 describe("media-generation model filtering", () => {
   test("flags image/video generation model ids", () => {
     for (const id of [
-      "grok-2-image", "grok-2-image-1212", "grok-2-image-latest", "grok-video",
-      "gpt-5-image", "gpt-5-image-mini", "gpt-image-1", "gemini-3-pro-image",
-      "dall-e-3", "imagen-4", "sora-2", "veo-3", "flux", "stable-diffusion-3.5", "sdxl", "kling-2",
+      "grok-2-image",
+      "grok-2-image-1212",
+      "grok-2-image-latest",
+      "grok-video",
+      "gpt-5-image",
+      "gpt-5-image-mini",
+      "gpt-image-1",
+      "gemini-3-pro-image",
+      "dall-e-3",
+      "imagen-4",
+      "sora-2",
+      "veo-3",
+      "flux",
+      "stable-diffusion-3.5",
+      "sdxl",
+      "kling-2",
     ]) {
       expect(isMediaGenerationModelId(id)).toBe(true);
     }
@@ -2742,9 +3641,18 @@ describe("media-generation model filtering", () => {
 
   test("keeps text + vision-input chat model ids", () => {
     for (const id of [
-      "grok-4.3", "grok-2-vision", "grok-2-vision-1212", "grok-composer-2.5-fast",
-      "gpt-4o", "gpt-5.2", "claude-opus-4-8", "gemini-3-pro-preview",
-      "qwen3-vl-30b-a3b-instruct", "openrouter/aurora-alpha", "deepseek-v4-pro", "minimax-m3",
+      "grok-4.3",
+      "grok-2-vision",
+      "grok-2-vision-1212",
+      "grok-composer-2.5-fast",
+      "gpt-4o",
+      "gpt-5.2",
+      "claude-opus-4-8",
+      "gemini-3-pro-preview",
+      "qwen3-vl-30b-a3b-instruct",
+      "openrouter/aurora-alpha",
+      "deepseek-v4-pro",
+      "minimax-m3",
     ]) {
       expect(isMediaGenerationModelId(id)).toBe(false);
     }
@@ -2753,28 +3661,58 @@ describe("media-generation model filtering", () => {
 
 describe("shouldExposeRoutedModel — Gemini image-capable exemption", () => {
   test("exposes gemini-3.1-flash-image (image-capable chat model, not media-gen)", () => {
-    expect(shouldExposeRoutedModel({ provider: "google-antigravity", id: "gemini-3.1-flash-image" })).toBe(true);
+    expect(
+      shouldExposeRoutedModel({
+        provider: "google-antigravity",
+        id: "gemini-3.1-flash-image",
+      }),
+    ).toBe(true);
   });
 
   test("exposes cursor gemini-3-pro-image-preview", () => {
-    expect(shouldExposeRoutedModel({ provider: "cursor", id: "gemini-3-pro-image-preview" })).toBe(true);
+    expect(
+      shouldExposeRoutedModel({
+        provider: "cursor",
+        id: "gemini-3-pro-image-preview",
+      }),
+    ).toBe(true);
   });
 
   test("does not resurrect standalone media-gen gemini image ids", () => {
-    expect(shouldExposeRoutedModel({ provider: "google-antigravity", id: "gemini-3-pro-image" })).toBe(false);
-    expect(shouldExposeRoutedModel({ provider: "openrouter", id: "gemini-3-pro-image" })).toBe(false);
+    expect(
+      shouldExposeRoutedModel({
+        provider: "google-antigravity",
+        id: "gemini-3-pro-image",
+      }),
+    ).toBe(false);
+    expect(
+      shouldExposeRoutedModel({
+        provider: "openrouter",
+        id: "gemini-3-pro-image",
+      }),
+    ).toBe(false);
   });
 
   test("still filters true media-generation models", () => {
     for (const id of [
-      "grok-2-image", "gpt-image-1", "dall-e-3", "imagen-4", "sora-2", "veo-3", "flux",
+      "grok-2-image",
+      "gpt-image-1",
+      "dall-e-3",
+      "imagen-4",
+      "sora-2",
+      "veo-3",
+      "flux",
     ]) {
-      expect(shouldExposeRoutedModel({ provider: "openrouter", id })).toBe(false);
+      expect(shouldExposeRoutedModel({ provider: "openrouter", id })).toBe(
+        false,
+      );
     }
   });
 
   test("still filters compatibility-excluded slugs", () => {
-    expect(shouldExposeRoutedModel({ provider: "opencode-go", id: "hy3-preview" })).toBe(false);
+    expect(
+      shouldExposeRoutedModel({ provider: "opencode-go", id: "hy3-preview" }),
+    ).toBe(false);
   });
 });
 
@@ -2782,22 +3720,34 @@ describe("Codex reasoning-effort capability clamp", () => {
   function bundledCatalogDeps(efforts: string[]) {
     return {
       commandCandidates: () => ["codex"],
-      execFileSync: () => JSON.stringify({
-        models: [{
-          slug: "gpt-5.5",
-          base_instructions: "test",
-          supported_reasoning_levels: efforts.map(effort => ({ effort, description: effort })),
-          default_reasoning_level: "medium",
-        }],
-      }),
+      execFileSync: () =>
+        JSON.stringify({
+          models: [
+            {
+              slug: "gpt-5.5",
+              base_instructions: "test",
+              supported_reasoning_levels: efforts.map((effort) => ({
+                effort,
+                description: effort,
+              })),
+              default_reasoning_level: "medium",
+            },
+          ],
+        }),
     };
   }
 
   function routedEntry() {
     return {
       slug: "openrouter/example",
-      supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max", "ultra"]
-        .map(effort => ({ effort, description: effort })),
+      supported_reasoning_levels: [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+      ].map((effort) => ({ effort, description: effort })),
       default_reasoning_level: "max",
     };
   }
@@ -2805,19 +3755,27 @@ describe("Codex reasoning-effort capability clamp", () => {
   test("strips max and ultra when the installed Codex ladder stops at xhigh", () => {
     const models = [routedEntry()];
 
-    clampCatalogModelsToCodexSupport(models, bundledCatalogDeps(["low", "medium", "high", "xhigh"]));
+    clampCatalogModelsToCodexSupport(
+      models,
+      bundledCatalogDeps(["low", "medium", "high", "xhigh"]),
+    );
 
-    expect(models[0]!.supported_reasoning_levels.map(level => level.effort))
-      .toEqual(["low", "medium", "high", "xhigh"]);
+    expect(
+      models[0]!.supported_reasoning_levels.map((level) => level.effort),
+    ).toEqual(["low", "medium", "high", "xhigh"]);
   });
 
   test("preserves max and ultra when the installed Codex ladder includes them", () => {
     const models = [routedEntry()];
 
-    clampCatalogModelsToCodexSupport(models, bundledCatalogDeps(["low", "medium", "high", "xhigh", "max", "ultra"]));
+    clampCatalogModelsToCodexSupport(
+      models,
+      bundledCatalogDeps(["low", "medium", "high", "xhigh", "max", "ultra"]),
+    );
 
-    expect(models[0]!.supported_reasoning_levels.map(level => level.effort))
-      .toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      models[0]!.supported_reasoning_levels.map((level) => level.effort),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
   });
 
   test("falls back to the conservative universal ladder when every advertised effort is unsupported", () => {
@@ -2826,16 +3784,24 @@ describe("Codex reasoning-effort capability clamp", () => {
       default_reasoning_level: "ultra",
     };
 
-    clampEntryToCodexSupportedEfforts(entry, new Set(["low", "medium", "high", "xhigh"]));
+    clampEntryToCodexSupportedEfforts(
+      entry,
+      new Set(["low", "medium", "high", "xhigh"]),
+    );
 
-    expect(entry.supported_reasoning_levels.map(level => level.effort)).toEqual(["low", "medium", "high"]);
-    expect(clampedDefaultEffort("max", [])).toBe("medium");
+    expect(
+      entry.supported_reasoning_levels.map((level) => level.effort),
+    ).toEqual(["low", "medium", "high"]);
+    expect(clampedDefaultEffort("max", [])).toBeUndefined();
   });
 
   test("repairs an unsupported max default to the highest surviving xhigh rung", () => {
     const entry = routedEntry();
 
-    clampEntryToCodexSupportedEfforts(entry, new Set(["low", "medium", "high", "xhigh"]));
+    clampEntryToCodexSupportedEfforts(
+      entry,
+      new Set(["low", "medium", "high", "xhigh"]),
+    );
 
     expect(entry.default_reasoning_level).toBe("xhigh");
   });
