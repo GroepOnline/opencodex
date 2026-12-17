@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "9d4b997fab9b15a7718a427ff9fbbae27914e10d",
-  "treeSha": "9c2dffee70b53a43e16a8a2ce0d7f5c04aa78685",
+  "headSha": "55666a596983f70ae347e7c180d83ab65e137224",
+  "treeSha": "c1129599990b2eb49581ae41c06043240b52e90a",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/providers.md",
@@ -29,6 +29,12 @@
       "status": "modified",
       "sha256": "ffac4ee94554504c32999703a39dfd24f403666146b9fe2c91edef1a29c029ee",
       "sizeBytes": 4500
+    },
+    {
+      "path": "tests/cli-gateway-mode.test.ts",
+      "status": "modified",
+      "sha256": "ad7c4937459032f99eff186f12f503d386604b52cfcd891b1995b8ec7830a79b",
+      "sizeBytes": 8351
     },
     {
       "path": "tests/cli-independent-clients.test.ts",
