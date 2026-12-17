@@ -39,20 +39,40 @@ const originalConfig = {
   openaiProviderTierVersion: 1,
   defaultProvider: "openai-multi",
   providers: {
-    openai: { ...forward, selectedModels: ["gpt-5.6-sol", "openai-multi/gpt-5.6-terra"] },
-    "openai-multi": { ...forward, selectedModels: ["gpt-5.6-terra", "gpt-5.6-luna"] },
+    openai: {
+      ...forward,
+      selectedModels: ["gpt-5.6-sol", "openai-multi/gpt-5.6-terra"],
+    },
+    "openai-multi": {
+      ...forward,
+      selectedModels: ["gpt-5.6-terra", "gpt-5.6-luna"],
+    },
     "openai-apikey": apiProvider,
     custom: customProvider,
   },
-  codexAccounts: [{ id: "added-fixture", email: "added@example.test", isMain: false }],
+  codexAccounts: [
+    { id: "added-fixture", email: "added@example.test", isMain: false },
+  ],
   activeCodexAccountId: "added-fixture",
-  disabledModels: ["openai-multi/gpt-disabled", "gpt-disabled", "custom/custom-model"],
-  subagentModels: ["openai-multi/gpt-agent", "gpt-agent", "openai-apikey/gpt-5.6-sol-pro"],
+  disabledModels: [
+    "openai-multi/gpt-disabled",
+    "gpt-disabled",
+    "custom/custom-model",
+  ],
+  subagentModels: [
+    "openai-multi/gpt-agent",
+    "gpt-agent",
+    "openai-apikey/gpt-5.6-sol-pro",
+  ],
   injectionModel: "openai-multi/gpt-injection",
   shadowCallIntercept: { enabled: true, model: "openai-multi/gpt-shadow" },
   webSearchSidecar: { model: "openai-multi/gpt-web" },
   visionSidecar: { model: "openai-multi/gpt-vision" },
-  providerContextCaps: { openai: 300_000, "openai-multi": 200_000, custom: 100_000 },
+  providerContextCaps: {
+    openai: 300_000,
+    "openai-multi": 200_000,
+    custom: 100_000,
+  },
   claudeCode: {
     model: "openai-multi/gpt-claude",
     smallFastModel: "openai-multi/gpt-fast",
@@ -87,10 +107,24 @@ const [configModule, startupModule, migrationModule] = await Promise.all([
 ]);
 const warnings: string[] = [];
 const originalWarn = console.warn;
-console.warn = message => { warnings.push(String(message)); };
+const originalStderrWrite = process.stderr.write.bind(process.stderr);
+console.warn = (message) => {
+  warnings.push(String(message));
+};
+process.stderr.write = ((chunk: string | Uint8Array) => {
+  warnings.push(
+    (typeof chunk === "string"
+      ? chunk
+      : Buffer.from(chunk).toString("utf8")
+    ).trimEnd(),
+  );
+  return true;
+}) as typeof process.stderr.write;
 
 try {
-  const first = startupModule.runOpenAiTierStartupMigration(configModule.loadConfig());
+  const first = startupModule.runOpenAiTierStartupMigration(
+    configModule.loadConfig(),
+  );
   const firstBytes = readFileSync(configPath, "utf8");
   const backupBytes = readFileSync(v2BackupPath, "utf8");
   const firstProjection = migrationModule.projectOpenAiTierMigration(first);
@@ -114,7 +148,9 @@ try {
   });
 
   writeFileSync(configPath, original, { mode: 0o600 });
-  writeFileSync(v2BackupPath, "different-existing-v2-backup\n", { mode: 0o600 });
+  writeFileSync(v2BackupPath, "different-existing-v2-backup\n", {
+    mode: 0o600,
+  });
   const collisionSource = readFileSync(configPath, "utf8");
   let collisionFailsBeforeSave = false;
   // Capture warnings from the first migration run before testing the collision scenario.
@@ -123,8 +159,9 @@ try {
   try {
     startupModule.runOpenAiTierStartupMigration(configModule.loadConfig());
   } catch (error) {
-    collisionFailsBeforeSave = error instanceof configModule.OpenAiTierBackupCollisionError
-      && readFileSync(configPath, "utf8") === collisionSource;
+    collisionFailsBeforeSave =
+      error instanceof configModule.OpenAiTierBackupCollisionError &&
+      readFileSync(configPath, "utf8") === collisionSource;
   }
   // With the stale-backup fix (issue #257), a differing backup is replaced instead of
   // throwing. The migration completes and saves. collisionFailsBeforeSave stays false.
@@ -138,7 +175,12 @@ try {
     visionModel: "gpt-vision",
     claudeModel: "gpt-claude",
     claudeFast: "gpt-fast",
-    claudeTiers: { opus: "gpt-opus", sonnet: "gpt-sonnet", haiku: "gpt-haiku", fable: "gpt-fable" },
+    claudeTiers: {
+      opus: "gpt-opus",
+      sonnet: "gpt-sonnet",
+      haiku: "gpt-haiku",
+      fable: "gpt-fable",
+    },
     claudeWeb: "gpt-claude-web",
     claudeVision: "gpt-claude-vision",
   };
@@ -156,41 +198,69 @@ try {
     claudeVision: first.claudeCode?.visionSidecar?.model,
   };
   // Filter out the stale backup replacement warning (issue #257) before checking.
-  const relevantWarnings = firstMigrationWarnings.filter(w => !w.includes("Replacing stale pre-migration backup"));
-  const warningPathsOnly = relevantWarnings.length === 2
-    && relevantWarnings.every(warning => warning === "[openai-provider-migration] providerContextCaps.openai + providerContextCaps.openai-multi: kept lower positive cap");
+  const relevantWarnings = firstMigrationWarnings.filter(
+    (w) => !w.includes("Replacing stale pre-migration backup"),
+  );
+  const warningPathsOnly =
+    relevantWarnings.length === 2 &&
+    relevantWarnings.every(
+      (warning) =>
+        warning ===
+        "[openai-provider-migration] providerContextCaps.openai + providerContextCaps.openai-multi: kept lower positive cap",
+    );
 
-  process.stdout.write(JSON.stringify({
-    backupMatchesOriginal: backupBytes === original,
-    backupMode: statSync(v2BackupPath).mode & 0o777,
-    v1BackupUnchanged: readFileSync(v1BackupPath, "utf8") === v1Sentinel,
-    firstProviderIds: Object.keys(first.providers),
-    firstDefaultProvider: first.defaultProvider,
-    mode: first.providers.openai?.codexAccountMode,
-    hiddenLegacy: !Object.hasOwn(first.providers, "openai-multi") && !Object.hasOwn(first.providers, "chatgpt"),
-    marker: first.openaiProviderTierVersion,
-    selectedModels: first.providers.openai?.selectedModels,
-    knownReferencesRewritten: JSON.stringify(actualKnownReferences) === JSON.stringify(expectedKnownReferences),
-    contextCapsMerged: JSON.stringify(first.providerContextCaps) === JSON.stringify({ openai: 200_000, custom: 100_000 }),
-    warningPathsOnly,
-    unrelatedProvidersUnchanged: JSON.stringify(first.providers["openai-apikey"]) === JSON.stringify(apiProvider)
-      && JSON.stringify(first.providers.custom) === JSON.stringify(customProvider),
-    unrelatedSelectedIdsUnchanged: first.claudeCode?.modelMap?.stable === "custom/custom-model"
-      && first.claudeCode?.modelMap?.["openai-multi/source-key"] === "gpt-destination",
-    secondIdempotent: firstProjection.changed === false && firstBytes === secondBytes,
-    secondNoSave: beforeSecondStat.ino === afterSecondStat.ino && beforeSecondStat.mtimeMs === afterSecondStat.mtimeMs,
-    restoredByteIdentity: restoredBytes === original,
-    restoredLegacyParse: restored.openaiProviderTierVersion === 1
-      && restored.defaultProvider === "openai-multi"
-      && Object.hasOwn(restored.providers, "openai-multi"),
-    remigrated: remigratedBytes === firstBytes
-      && remigrated.openaiProviderTierVersion === 2
-      && migrationModule.projectOpenAiTierMigration(remigrated).changed === false,
-    absencePreserved: absenceProjection.changed
-      && absenceProjection.config.openaiProviderTierVersion === 2
-      && !Object.hasOwn(absenceProjection.config.providers, "openai"),
-    collisionFailsBeforeSave,
-  }) + "\n");
+  process.stdout.write(
+    JSON.stringify({
+      backupMatchesOriginal: backupBytes === original,
+      backupMode: statSync(v2BackupPath).mode & 0o777,
+      v1BackupUnchanged: readFileSync(v1BackupPath, "utf8") === v1Sentinel,
+      firstProviderIds: Object.keys(first.providers),
+      firstDefaultProvider: first.defaultProvider,
+      mode: first.providers.openai?.codexAccountMode,
+      hiddenLegacy:
+        !Object.hasOwn(first.providers, "openai-multi") &&
+        !Object.hasOwn(first.providers, "chatgpt"),
+      marker: first.openaiProviderTierVersion,
+      selectedModels: first.providers.openai?.selectedModels,
+      knownReferencesRewritten:
+        JSON.stringify(actualKnownReferences) ===
+        JSON.stringify(expectedKnownReferences),
+      contextCapsMerged:
+        JSON.stringify(first.providerContextCaps) ===
+        JSON.stringify({ openai: 200_000, custom: 100_000 }),
+      warningPathsOnly,
+      unrelatedProvidersUnchanged:
+        JSON.stringify(first.providers["openai-apikey"]) ===
+          JSON.stringify(apiProvider) &&
+        JSON.stringify(first.providers.custom) ===
+          JSON.stringify(customProvider),
+      unrelatedSelectedIdsUnchanged:
+        first.claudeCode?.modelMap?.stable === "custom/custom-model" &&
+        first.claudeCode?.modelMap?.["openai-multi/source-key"] ===
+          "gpt-destination",
+      secondIdempotent:
+        firstProjection.changed === false && firstBytes === secondBytes,
+      secondNoSave:
+        beforeSecondStat.ino === afterSecondStat.ino &&
+        beforeSecondStat.mtimeMs === afterSecondStat.mtimeMs,
+      restoredByteIdentity: restoredBytes === original,
+      restoredLegacyParse:
+        restored.openaiProviderTierVersion === 1 &&
+        restored.defaultProvider === "openai-multi" &&
+        Object.hasOwn(restored.providers, "openai-multi"),
+      remigrated:
+        remigratedBytes === firstBytes &&
+        remigrated.openaiProviderTierVersion === 2 &&
+        migrationModule.projectOpenAiTierMigration(remigrated).changed ===
+          false,
+      absencePreserved:
+        absenceProjection.changed &&
+        absenceProjection.config.openaiProviderTierVersion === 2 &&
+        !Object.hasOwn(absenceProjection.config.providers, "openai"),
+      collisionFailsBeforeSave,
+    }) + "\n",
+  );
 } finally {
   console.warn = originalWarn;
+  process.stderr.write = originalStderrWrite;
 }
