@@ -15,6 +15,7 @@ import {
   foldAttributionStatuses,
   isMeasuredStatus,
   localDateKey,
+  localDateKeyDaysAgo,
   rangeWindow,
   summarizeUsage,
   usageAttributions,
@@ -385,7 +386,7 @@ function mergeDayGrid(
   const dayModels = new Map<string, Map<string, DayModelAccum>>();
 
   for (let i = days - 1; i >= 0; i--) {
-    const key = localDateKey(now - i * DAY_MS);
+    const key = localDateKeyDaysAgo(now, i);
     grid.set(key, {
       date: key,
       requests: 0,

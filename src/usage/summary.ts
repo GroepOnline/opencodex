@@ -140,6 +140,28 @@ export function localDateKey(ts: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Local YYYY-MM-DD key `daysAgo` calendar days before `now`.
+ * Anchors at local noon so 23-hour/25-hour DST transitions never collapse or
+ * skip adjacent calendar days.
+ */
+export function localDateKeyDaysAgo(now: number, daysAgo: number): string {
+  const d = new Date(now);
+  const shifted = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - daysAgo,
+    12,
+    0,
+    0,
+    0,
+  );
+  const y = shifted.getFullYear();
+  const m = String(shifted.getMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function dayCountForAllRange(
   entries: PersistedUsageEntry[],
   now: number,
@@ -457,7 +479,7 @@ function buildDayGrid(
       usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ?? 0;
   };
   for (let i = days - 1; i >= 0; i--) {
-    const key = localDateKey(now - i * DAY_MS);
+    const key = localDateKeyDaysAgo(now, i);
     grid.set(key, {
       date: key,
       requests: 0,

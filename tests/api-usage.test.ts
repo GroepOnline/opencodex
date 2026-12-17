@@ -4,7 +4,9 @@ import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -360,7 +362,46 @@ describe("GET /api/usage", () => {
       expect(afterRewrite.summary.totalTokens).toBe(40);
       expect(usageReadCacheStatsForTests().fullReads).toBe(3);
 
-      // 3. Switch OPENCODEX_HOME without calling resetUsageReadCacheForTests
+      // 3. Replace file inode atomically via temp file + renameSync
+      const usagePath = join(testDir, "usage.jsonl");
+      const prevIno = statSync(usagePath).ino;
+      const replacementPath = join(testDir, "usage.jsonl.replacement");
+      const replacedRows =
+        [
+          JSON.stringify({
+            requestId: "ocx-replaced-1",
+            timestamp: now,
+            provider: "openai",
+            model: "gpt-5.5",
+            status: 200,
+            durationMs: 11,
+            usageStatus: "reported",
+            usage: { inputTokens: 15, outputTokens: 15 },
+            totalTokens: 30,
+          }),
+          JSON.stringify({
+            requestId: "ocx-replaced-2",
+            timestamp: now,
+            provider: "openai",
+            model: "gpt-5.5",
+            status: 200,
+            durationMs: 12,
+            usageStatus: "reported",
+            usage: { inputTokens: 15, outputTokens: 15 },
+            totalTokens: 30,
+          }),
+        ].join("\n") + "\n";
+      writeFileSync(replacementPath, replacedRows, { mode: 0o600 });
+      renameSync(replacementPath, usagePath);
+      expect(statSync(usagePath).ino).not.toBe(prevIno);
+      const afterInodeReplace = await fetch(
+        new URL("/api/usage?range=30d", server.url),
+      ).then((res) => res.json());
+      expect(afterInodeReplace.summary.requests).toBe(2);
+      expect(afterInodeReplace.summary.totalTokens).toBe(60);
+      expect(usageReadCacheStatsForTests().fullReads).toBe(4);
+
+      // 4. Switch OPENCODEX_HOME without calling resetUsageReadCacheForTests
       await server.stop(true);
       writeFileSync(join(secondHome, "usage.jsonl"), shortRow, { mode: 0o600 });
       process.env.OPENCODEX_HOME = secondHome;
@@ -372,7 +413,7 @@ describe("GET /api/usage", () => {
         ).then((res) => res.json());
         expect(afterHomeSwitch.summary.requests).toBe(1);
         expect(afterHomeSwitch.summary.totalTokens).toBe(5);
-        expect(usageReadCacheStatsForTests().fullReads).toBe(4);
+        expect(usageReadCacheStatsForTests().fullReads).toBe(5);
       } finally {
         await secondServer.stop(true);
       }

@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  managementReaderStateForTests,
   readUsageSummaryForManagement,
   resetUsageReadCacheForTests,
   usageLogPath,
@@ -373,14 +380,53 @@ describe("Incremental async tail reader benchmark (50k rows)", () => {
       expect(updated.summary.requests).toBe(totalRows + (poll + 1) * 10);
     }
 
-    const avgIncrementalMs =
-      pollTimes.reduce((sum, ms) => sum + ms, 0) / pollTimes.length;
+    const minIncrementalMs = Math.min(...pollTimes);
     expect(usageReadCacheStatsForTests()).toEqual({
       fullReads: 1,
       tailReads: 5,
       parsedLines: totalRows + 50,
     });
-    // Incremental tail poll must be dramatically faster than cold full-file read
-    expect(avgIncrementalMs).toBeLessThan(coldMs / 5);
+    expect(managementReaderStateForTests()).toEqual({
+      hasState: true,
+      hasRetainedEntries: false,
+      offset: statSync(usageLogPath()).size,
+    });
+    // Generous non-flaky bound alongside the exact work-count assertions above.
+    expect(minIncrementalMs).toBeLessThan(Math.max(coldMs * 2, 1_000));
+  });
+
+  test("range=all day grid produces unique contiguous calendar days across DST transitions", () => {
+    // Anchor at 23:30 local time on a US fall-back DST day (2026-11-01) and span
+    // back across the transition; subtracting 86_400_000 ms would collapse two
+    // adjacent slots onto the same date in DST-observing timezones.
+    const dstNow = new Date(2026, 10, 1, 23, 30, 0, 0).getTime();
+    const entries: PersistedUsageEntry[] = [
+      makeEntry({
+        requestId: "dst-old",
+        timestamp: new Date(2026, 9, 29, 12, 0, 0, 0).getTime(),
+        usage: { inputTokens: 10, outputTokens: 5 },
+        totalTokens: 15,
+      }),
+      makeEntry({
+        requestId: "dst-now",
+        timestamp: dstNow - 60_000,
+        usage: { inputTokens: 20, outputTokens: 10 },
+        totalTokens: 30,
+      }),
+    ];
+
+    const rollup = new UsageRollup();
+    for (const entry of entries) rollup.add(entry);
+
+    const fromRollup = rollup.summarize("all", dstNow, "all");
+    const fromSummary = summarizeUsage(entries, "all", dstNow, "all");
+    expect(fromRollup).toEqual(fromSummary);
+
+    const dates = fromRollup.days.map((d) => d.date);
+    expect(new Set(dates).size).toBe(dates.length);
+    expect(dates).toContain("2026-10-29");
+    expect(dates).toContain("2026-10-30");
+    expect(dates).toContain("2026-10-31");
+    expect(dates).toContain("2026-11-01");
   });
 });

@@ -1326,7 +1326,9 @@ export async function readUsageSnapshotForManagement(): Promise<{
         bytes.subarray(0, consumed).toString("utf-8"),
       );
       usageReadCacheStats.fullReads += 1;
-      return { entries, revision: observed };
+      const revision =
+        consumed === observed.size ? observed : { ...observed, size: consumed };
+      return { entries, revision };
     } finally {
       await handle.close();
     }

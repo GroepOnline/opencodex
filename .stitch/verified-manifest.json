@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "8687ba4c87e1c086c4a338fa38d5afe814992ca1",
-  "treeSha": "f0d5c367e5dabebbca34203855f18ff2e4c314cd",
+  "headSha": "f2b2a8a039b66050a606a00491a75ee6082274c6",
+  "treeSha": "8fa7cb99c6acc4e5dbb934197b2782a1fb71efbe",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -21,38 +21,38 @@
     {
       "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "af2fb8ffba45d125d5932b5db3a7bdb110d5b387c3e00b6962650ec70909debd",
-      "sizeBytes": 50070
+      "sha256": "d8da371a314178ea29e3173683dd9be28a56886ae7fa9df0888cfd0e893374f8",
+      "sizeBytes": 50164
     },
     {
       "path": "src/usage/rollup.ts",
       "status": "added",
-      "sha256": "3f3e9e36beabb2774709927a41d45ee05b6ec3c9d7f609a4e264e5d8cd8bbb0f",
-      "sizeBytes": 21772
+      "sha256": "6cf475e1114537bbfdd76af5d9facb572176cb4926b02679c596b48685aa9406",
+      "sizeBytes": 21792
     },
     {
       "path": "src/usage/summary.ts",
       "status": "modified",
-      "sha256": "b339ab04f9afb9b8d1b5e1a3e874c5732cfc8c4ca8a6965d2a69e34b415c0ed2",
-      "sizeBytes": 23420
+      "sha256": "3000a75a7b782c60202388d31a3b891d4c7a585f132026d4fad25df19d83e850",
+      "sizeBytes": 24014
     },
     {
       "path": "tests/api-usage.test.ts",
       "status": "modified",
-      "sha256": "7602dcadadfc5021ee59576495df425a5ed87ea45e13f3a35e64ff75e9929954",
-      "sizeBytes": 16362
+      "sha256": "1587bf7bd62ca012f4e746cea10ce90fee7177e57cec0bc74599514d23c59dbb",
+      "sizeBytes": 17883
     },
     {
       "path": "tests/usage-log.test.ts",
       "status": "modified",
-      "sha256": "fadf7632472fa7090653d214db965e9c0b23c15503632171311f70780c6b42e8",
-      "sizeBytes": 36657
+      "sha256": "b50c078bbb609a6b96fee469387f9eb2684dcb0f2d1e3f5505444094dc42b2c3",
+      "sizeBytes": 37833
     },
     {
       "path": "tests/usage-rollup.test.ts",
       "status": "added",
-      "sha256": "0a88628cf3e82081ca8934b336b4675fc625d53f464e9858d560304f0b497552",
-      "sizeBytes": 12710
+      "sha256": "6086d361a06edfe4a61c6c400f3603aa9126d3b6ec0ab537821b3a012e8a927e",
+      "sizeBytes": 14278
     },
     {
       "path": "tests/usage-summary.test.ts",
@@ -70,12 +70,6 @@
     }
   ],
   "checks": [
-    {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
     {
       "name": "security-scan",
       "command": "bun scripts/security-scan.ts",
@@ -101,20 +95,26 @@
       "skipped": 0
     },
     {
-      "name": "root-lint",
+      "name": "lint-root",
       "command": "bun run lint:root",
       "exitCode": 0,
       "skipped": 0
     },
     {
-      "name": "unused-imports",
+      "name": "lint-imports",
       "command": "bun run lint:imports",
       "exitCode": 0,
       "skipped": 0
     },
     {
+      "name": "lint-gui",
+      "command": "bun run lint:gui",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "format-check",
-      "command": "prettier --check changed files",
+      "command": "bun x prettier --ignore-unknown --check changed files",
       "exitCode": 0,
       "skipped": 0
     },
@@ -138,7 +138,7 @@
     },
     {
       "name": "targeted-tests",
-      "command": "bun test --isolate tests/src-module-reachability.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts",
+      "command": "bun test --isolate tests/src-module-reachability.test.ts tests/usage-log.test.ts tests/usage-summary.test.ts tests/usage-rollup.test.ts tests/api-usage.test.ts tests/management-contract.test.ts tests/usage-budgets.test.ts tests/usage-log-buffered-writer.test.ts tests/claude-messages-endpoint.test.ts tests/claude-native-passthrough.test.ts tests/request-log.test.ts tests/root-quality-gates.test.ts",
       "exitCode": 0,
       "skipped": 0
     }

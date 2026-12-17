@@ -252,6 +252,37 @@ describe("usage log", () => {
     });
   });
 
+  test("management snapshot reports revision matching consumed bytes when a partial trailing line is present", async () => {
+    const completeLine = `${persistedLine("complete-1")}\n`;
+    const nextLine = `${persistedLine("complete-2")}\n`;
+    const splitAt = Math.floor(nextLine.length / 2);
+
+    writeFileSync(
+      usageLogPath(),
+      `${completeLine}${nextLine.slice(0, splitAt)}`,
+    );
+    const partialSnapshot = await readUsageSnapshotForManagement();
+    expect(partialSnapshot.entries.map((entry) => entry.requestId)).toEqual([
+      "complete-1",
+    ]);
+    expect(partialSnapshot.revision?.size).toBe(
+      Buffer.byteLength(completeLine, "utf-8"),
+    );
+
+    appendFileSync(usageLogPath(), nextLine.slice(splitAt));
+    const fullSnapshot = await readUsageSnapshotForManagement();
+    expect(fullSnapshot.entries.map((entry) => entry.requestId)).toEqual([
+      "complete-1",
+      "complete-2",
+    ]);
+    expect(fullSnapshot.revision?.size).toBe(
+      Buffer.byteLength(`${completeLine}${nextLine}`, "utf-8"),
+    );
+    expect(usageLogRevisionKey(fullSnapshot.revision)).not.toBe(
+      usageLogRevisionKey(partialSnapshot.revision),
+    );
+  });
+
   test("ENOENT during an in-flight management read invalidates stale state commit", async () => {
     const now = Date.now();
     const rows = Array.from({ length: 2_100 }, (_, index) =>
