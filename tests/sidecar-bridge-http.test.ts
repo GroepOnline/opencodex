@@ -31,9 +31,10 @@ function makeAdapter(overrides: Partial<ProviderAdapter>): ProviderAdapter {
       body: "{}",
     }),
     fetchResponse: async () => new Response("ok", { status: 200 }),
-    parseStream: async function* (): AsyncGenerator<AdapterEvent> {
-      yield { type: "done" };
-    },
+    parseStream:
+      async function* defaultParseStream(): AsyncGenerator<AdapterEvent> {
+        yield { type: "done" };
+      },
     ...overrides,
   };
 }
@@ -203,11 +204,16 @@ describe("sidecar-bridge-http", () => {
 describe("sidecar-bridge-stream", () => {
   test("isPassthroughCommentary forwards commentary deltas immediately while buffering final text", async () => {
     const adapter = makeAdapter({
-      parseStream: async function* (): AsyncGenerator<AdapterEvent> {
-        yield { type: "text_delta", text: "checking...", phase: "commentary" };
-        yield { type: "text_delta", text: "final answer" };
-        yield { type: "done" };
-      },
+      parseStream:
+        async function* commentaryParseStream(): AsyncGenerator<AdapterEvent> {
+          yield {
+            type: "text_delta",
+            text: "checking...",
+            phase: "commentary",
+          };
+          yield { type: "text_delta", text: "final answer" };
+          yield { type: "done" };
+        },
     });
     const prepared = {
       response: new Response("data: {}\n\n", { status: 200 }),

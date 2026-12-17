@@ -113,13 +113,24 @@ async function fetchIterationOnce(
   return { response, responseAdapter: requestAdapter };
 }
 
+interface ReadFormattedHttpErrorOptions {
+  response: Response;
+  responseAdapter: ProviderAdapter;
+  signal: AbortSignal;
+  label: string;
+  errorBodyTimeoutMs?: number;
+}
+
 async function readFormattedHttpError(
-  response: Response,
-  responseAdapter: ProviderAdapter,
-  signal: AbortSignal,
-  label: string,
-  errorBodyTimeoutMs: number = BRIDGE_ERROR_BODY_TIMEOUT_MS,
+  options: ReadFormattedHttpErrorOptions,
 ): Promise<LoopError> {
+  const {
+    response,
+    responseAdapter,
+    signal,
+    label,
+    errorBodyTimeoutMs = BRIDGE_ERROR_BODY_TIMEOUT_MS,
+  } = options;
   let body: Awaited<ReturnType<typeof readBoundedResponseBody>>;
   try {
     body = await readBoundedResponseBody(response, {
@@ -214,13 +225,13 @@ export async function* prepareHttpIterationEvents(
     // Final headers have arrived. Clear only the deadline timer before ANY body read.
     headerDeadline.clear();
     if (!prepared.response.ok) {
-      throw await readFormattedHttpError(
-        prepared.response,
-        prepared.responseAdapter,
+      throw await readFormattedHttpError({
+        response: prepared.response,
+        responseAdapter: prepared.responseAdapter,
         signal,
         label,
         errorBodyTimeoutMs,
-      );
+      });
     }
     return prepared;
   } catch (error) {

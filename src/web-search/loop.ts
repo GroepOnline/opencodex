@@ -534,8 +534,8 @@ export async function runWithWebSearch(
     () => {
       const elapsed = Date.now() - loopT0;
       if (executedSearchCount > 0 || searchesExecuted > 0) {
-        console.warn(
-          `[web-search-loop] cancelled — ${executedSearchCount} real searches, ${searchesExecuted - executedSearchCount} placeholders, ${elapsed}ms`,
+        process.stderr.write(
+          `[web-search-loop] cancelled — ${executedSearchCount} real searches, ${searchesExecuted - executedSearchCount} placeholders, ${elapsed}ms\n`,
         );
       }
       internalAbort.abort("client closed responses stream");
