@@ -8,6 +8,24 @@ import {
   updateAccountQuota,
 } from "../src/codex/quota";
 
+async function waitForPersistedQuotas(
+  path: string,
+  previousRaw: string,
+  timeoutMs = 5_000,
+): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const raw = readFileSync(path, "utf8");
+    if (raw !== previousRaw) {
+      return (JSON.parse(raw) as { quotas: Record<string, unknown> }).quotas;
+    }
+    await Bun.sleep(20);
+  }
+  throw new Error(
+    `Timed out after ${timeoutMs}ms waiting for persisted quota cache update at ${path}`,
+  );
+}
+
 test("the first account mutation after startup preserves other accounts on disk", async () => {
   const previousHome = process.env.OPENCODEX_HOME;
   const home = mkdtempSync(join(tmpdir(), "ocx-cold-quota-"));
@@ -24,20 +42,17 @@ test("the first account mutation after startup preserves other accounts on disk"
     ] as const) {
       clearAccountQuota();
       const second = { weeklyPercent: 40, updatedAt: Date.now() };
-      writeFileSync(
-        path,
-        JSON.stringify({
-          version: 1,
-          quotas: {
-            first: { weeklyPercent: 10, updatedAt: Date.now() },
-            second,
-          },
-        }),
-      );
+      const initialRaw = JSON.stringify({
+        version: 1,
+        quotas: {
+          first: { weeklyPercent: 10, updatedAt: Date.now() },
+          second,
+        },
+      });
+      writeFileSync(path, initialRaw);
       mutate();
       // Read the file, not getAccountQuota(), which would hydrate the cache.
-      await Bun.sleep(350);
-      const { quotas } = JSON.parse(readFileSync(path, "utf8"));
+      const quotas = await waitForPersistedQuotas(path, initialRaw);
       expect(quotas.second).toEqual(second);
       if (expected) expect(quotas.first).toMatchObject(expected);
       else expect(quotas.first).toBeUndefined();
