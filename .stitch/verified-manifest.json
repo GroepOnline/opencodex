@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "fc128618ee63d4947ca28abd25d770f86bcd520b",
-  "headSha": "7c333ea8851cc796405d9e64214a889d346081c8",
-  "treeSha": "7e66740f8cebf49a118ef22a60ece815ea0e8076",
+  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
+  "headSha": "346ae558932620368d008a216ed92871b8a5a741",
+  "treeSha": "62cfe78a15ccd6141c419289bee2d220dbfcd087",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
