@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
-  "headSha": "d5647d1ee5be67467584043513b24f2bc84b2fa9",
-  "treeSha": "9696f3834fe999b4a5cb5b685717165ea6e2a229",
+  "headSha": "27eeecda3bf4e4c3b3636910ad77840e3a55d59f",
+  "treeSha": "8522b16af0dcd1983b145a247c791721ba65e387",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -337,10 +337,10 @@
       "sizeBytes": 4203
     },
     {
-      "path": "tests/oidc-auth.test.ts",
-      "status": "modified",
-      "sha256": "d1fd9f7f56e274537f30ea10d57e33559edfc1afc787fc40e98ef75d1f6c527e",
-      "sizeBytes": 137774
+      "path": "tests/oidc-introspection-client-auth.test.ts",
+      "status": "added",
+      "sha256": "c0d69d82fc0235dd9286347b76a75ad3e9af2a35adc21b71d25237efb252d9cc",
+      "sizeBytes": 5521
     }
   ],
   "proofArtifacts": [
