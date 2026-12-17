@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "5eb9dae0b951c1e64c1af64910165d1d31d223eb",
-  "treeSha": "b187024f74ee998c88e34fd09a13cadfec719969",
+  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
+  "headSha": "155d4a84c49e1e6269f64b4fbef47dc15c7f0750",
+  "treeSha": "9f80cb305e39fdd9476f432df31f313b499487c7",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -21,14 +21,14 @@
     {
       "path": "src/usage/log.ts",
       "status": "modified",
-      "sha256": "025d5fe614c32042e801f0ce810eb16c63f35bf698da9e12635b8a58633f4993",
-      "sizeBytes": 47126
+      "sha256": "7016d799a7966222de80662cbb94ca721c146d8f0e3dd8b38e0c0531c6dbe8ea",
+      "sizeBytes": 47098
     },
     {
       "path": "src/usage/rollup.ts",
       "status": "added",
-      "sha256": "44fd6f88b18cb088d4adc0e200514e26522f500e9e8aaaeade38e5ad7516b9cb",
-      "sizeBytes": 21591
+      "sha256": "df9b6d08d4d401bcc137b3adc8ad761496d16ed84c77c3feecbd6a01059289ae",
+      "sizeBytes": 21726
     },
     {
       "path": "src/usage/summary.ts",
@@ -51,8 +51,8 @@
     {
       "path": "tests/usage-rollup.test.ts",
       "status": "added",
-      "sha256": "d13a4b57dc41f4d0f41b687558385d358a210154c6657124e1fa13e717d6971f",
-      "sizeBytes": 11374
+      "sha256": "3ab7014eff2f0c6be0d7bf0b5e3b555a1c2100454193682ec94e3f302d74f17e",
+      "sizeBytes": 12344
     }
   ],
   "proofArtifacts": [

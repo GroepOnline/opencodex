@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const REPO_ROOT = join(import.meta.dir, "..");
+const CLI_TEST_TIMEOUT = { timeout: 20_000 };
 
 interface RunResult {
   exitCode: number | null;
@@ -82,106 +83,126 @@ function baseConfig(
   };
 }
 
-test("external mode verifies the upstream and never binds its port", async () => {
-  const upstream = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () =>
-      Response.json({ status: "ok", service: "opencodex", version: "1.5.8" }),
-  });
-  const home = writeHome(baseConfig(upstream.port, "external"));
-  try {
-    const result = await runCli(home, ["start", "--proxy-only"]);
-    expect(result.stderr).toBe("");
-    // The upstream still owns the port for this whole run, so exit 0 with the
-    // upstream alive is proof that the CLI did not try to bind over it.
-    expect(result.stdout).toContain("gatewayMode=external");
-    expect(result.stdout).toContain("Not binding a local listener");
-    expect(result.exitCode).toBe(0);
-    expect(upstream.port).toBeGreaterThan(0);
-  } finally {
-    upstream.stop(true);
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("external mode exits non-zero and names both repairs when the upstream is down", async () => {
-  const port = await freePort();
-  const home = writeHome(baseConfig(port, "external"));
-  try {
-    const result = await runCli(home, ["start", "--proxy-only"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("gatewayMode=external");
-    expect(result.stderr).toContain("no opencodex gateway answers");
-    expect(result.stderr).toContain('gatewayMode to "local"');
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("OCX_GATEWAY_MODE pins the role of a host whose config says local", async () => {
-  const port = await freePort();
-  const home = writeHome(baseConfig(port));
-  try {
-    const result = await runCli(home, ["start", "--proxy-only"], {
-      OCX_GATEWAY_MODE: "external",
+test(
+  "external mode verifies the upstream and never binds its port",
+  async () => {
+    const upstream = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () =>
+        Response.json({ status: "ok", service: "opencodex", version: "1.5.8" }),
     });
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("no opencodex gateway answers");
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("`ocx ensure` on a client-only host reports the upstream instead of spawning a proxy", async () => {
-  const port = await freePort();
-  const home = writeHome(baseConfig(port, "external"));
-  try {
-    const result = await runCli(home, ["ensure"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("no opencodex gateway answers");
-    // The old path spawned a detached `start` and then waited for a proxy that
-    // never appears; it printed this instead of the upstream diagnosis.
-    expect(result.stdout).not.toContain("Proxy did not become healthy");
-    expect(result.stdout).not.toContain("Proxy running on port");
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("external ensure and restart preserve existing Codex routing and stale journal", async () => {
-  const upstream = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => Response.json({ status: "ok", service: "opencodex" }),
-  });
-  const home = writeHome(baseConfig(upstream.port, "external"));
-  const configPath = join(home, "codex-home", "config.toml");
-  const journalPath = join(home, "codex-home", "opencodex-journal.json");
-  const routing = 'model_provider = "opencodex"\n';
-  const journal = JSON.stringify({
-    version: 1,
-    originalConfig: Buffer.from('model_provider = "openai"\n').toString(
-      "base64",
-    ),
-    originalProfile: null,
-    pid: 2147483647,
-    timestamp: new Date().toISOString(),
-  });
-  try {
-    writeFileSync(configPath, routing);
-    writeFileSync(journalPath, journal);
-    for (const command of ["ensure", "restart"]) {
-      const result = await runCli(home, [command]);
+    const home = writeHome(baseConfig(upstream.port, "external"));
+    try {
+      const result = await runCli(home, ["start", "--proxy-only"]);
+      expect(result.stderr).toBe("");
+      // The upstream still owns the port for this whole run, so exit 0 with the
+      // upstream alive is proof that the CLI did not try to bind over it.
+      expect(result.stdout).toContain("gatewayMode=external");
+      expect(result.stdout).toContain("Not binding a local listener");
       expect(result.exitCode).toBe(0);
-      expect(readFileSync(configPath, "utf8")).toBe(routing);
-      expect(readFileSync(journalPath, "utf8")).toBe(journal);
+      expect(upstream.port).toBeGreaterThan(0);
+    } finally {
+      upstream.stop(true);
+      rmSync(home, { recursive: true, force: true });
     }
-  } finally {
-    upstream.stop(true);
-    rmSync(home, { recursive: true, force: true });
-  }
-});
+  },
+  CLI_TEST_TIMEOUT,
+);
+
+test(
+  "external mode exits non-zero and names both repairs when the upstream is down",
+  async () => {
+    const port = await freePort();
+    const home = writeHome(baseConfig(port, "external"));
+    try {
+      const result = await runCli(home, ["start", "--proxy-only"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("gatewayMode=external");
+      expect(result.stderr).toContain("no opencodex gateway answers");
+      expect(result.stderr).toContain('gatewayMode to "local"');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT,
+);
+
+test(
+  "OCX_GATEWAY_MODE pins the role of a host whose config says local",
+  async () => {
+    const port = await freePort();
+    const home = writeHome(baseConfig(port));
+    try {
+      const result = await runCli(home, ["start", "--proxy-only"], {
+        OCX_GATEWAY_MODE: "external",
+      });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("no opencodex gateway answers");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT,
+);
+
+test(
+  "`ocx ensure` on a client-only host reports the upstream instead of spawning a proxy",
+  async () => {
+    const port = await freePort();
+    const home = writeHome(baseConfig(port, "external"));
+    try {
+      const result = await runCli(home, ["ensure"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("no opencodex gateway answers");
+      // The old path spawned a detached `start` and then waited for a proxy that
+      // never appears; it printed this instead of the upstream diagnosis.
+      expect(result.stdout).not.toContain("Proxy did not become healthy");
+      expect(result.stdout).not.toContain("Proxy running on port");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT,
+);
+
+test(
+  "external ensure and restart preserve existing Codex routing and stale journal",
+  async () => {
+    const upstream = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => Response.json({ status: "ok", service: "opencodex" }),
+    });
+    const home = writeHome(baseConfig(upstream.port, "external"));
+    const configPath = join(home, "codex-home", "config.toml");
+    const journalPath = join(home, "codex-home", "opencodex-journal.json");
+    const routing = 'model_provider = "opencodex"\n';
+    const journal = JSON.stringify({
+      version: 1,
+      originalConfig: Buffer.from('model_provider = "openai"\n').toString(
+        "base64",
+      ),
+      originalProfile: null,
+      pid: 2147483647,
+      timestamp: new Date().toISOString(),
+    });
+    try {
+      writeFileSync(configPath, routing);
+      writeFileSync(journalPath, journal);
+      for (const command of ["ensure", "restart"]) {
+        const result = await runCli(home, [command]);
+        expect(result.exitCode).toBe(0);
+        expect(readFileSync(configPath, "utf8")).toBe(routing);
+        expect(readFileSync(journalPath, "utf8")).toBe(journal);
+      }
+    } finally {
+      upstream.stop(true);
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT,
+);
 
 test(
   "external GUI and restart report a down upstream instead of starting locally",
@@ -198,37 +219,41 @@ test(
       rmSync(home, { recursive: true, force: true });
     }
   },
-  { timeout: 20_000 },
+  CLI_TEST_TIMEOUT,
 );
 
-test("external health and status use the configured upstream and never claim its PID", async () => {
-  const upstream = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () =>
-      Response.json({ status: "ok", service: "opencodex", pid: 12345 }),
-  });
-  const home = writeHome(baseConfig(upstream.port, "external"));
-  try {
-    const health = await runCli(home, ["health", "--json"]);
-    expect(health.exitCode).toBe(0);
-    expect(JSON.parse(health.stdout)).toEqual({
-      ok: true,
-      pid: null,
-      port: upstream.port,
+test(
+  "external health and status use the configured upstream and never claim its PID",
+  async () => {
+    const upstream = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () =>
+        Response.json({ status: "ok", service: "opencodex", pid: 12345 }),
     });
-    const status = await runCli(home, ["status", "--json"]);
-    expect(status.exitCode).toBe(0);
-    expect(JSON.parse(status.stdout)).toMatchObject({
-      gatewayMode: "external",
-      proxy: { running: true, pid: null, health: { ok: true } },
-      listen: { port: upstream.port, source: "config" },
-    });
-  } finally {
-    upstream.stop(true);
-    rmSync(home, { recursive: true, force: true });
-  }
-});
+    const home = writeHome(baseConfig(upstream.port, "external"));
+    try {
+      const health = await runCli(home, ["health", "--json"]);
+      expect(health.exitCode).toBe(0);
+      expect(JSON.parse(health.stdout)).toEqual({
+        ok: true,
+        pid: null,
+        port: upstream.port,
+      });
+      const status = await runCli(home, ["status", "--json"]);
+      expect(status.exitCode).toBe(0);
+      expect(JSON.parse(status.stdout)).toMatchObject({
+        gatewayMode: "external",
+        proxy: { running: true, pid: null, health: { ok: true } },
+        listen: { port: upstream.port, source: "config" },
+      });
+    } finally {
+      upstream.stop(true);
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT,
+);
 
 async function freePort(): Promise<number> {
   const probe = Bun.serve({

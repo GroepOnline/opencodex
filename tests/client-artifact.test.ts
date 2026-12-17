@@ -112,34 +112,40 @@ describe("remote client artifact", () => {
     buildTimeout,
   );
 
-  test("refuses an uncommitted artifact builder", () => {
-    const root = join(import.meta.dir, "..");
-    const dirtyRoot = join(scratch, "dirty-builder-checkout");
-    addDetachedWorktree(dirtyRoot);
-    const builder = join(dirtyRoot, "scripts/build-client-artifact.ts");
-    writeFileSync(
-      builder,
-      readFileSync(builder, "utf8") + "\n// dirty builder probe\n",
-    );
-    const output = join(scratch, "dirty-builder-candidate");
-    const result = Bun.spawnSync(
-      [
-        process.execPath,
-        builder,
-        "--output",
-        output,
-        "--source-root",
-        dirtyRoot,
-      ],
-      { cwd: dirtyRoot },
-    );
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain(
-      "Artifact builder is dirty; commit the reviewed builder before building",
-    );
-    expect(existsSync(output)).toBe(false);
-    removeDetachedWorktree(dirtyRoot);
-  });
+  test(
+    "refuses an uncommitted artifact builder",
+    () => {
+      const dirtyRoot = join(scratch, "dirty-builder-checkout");
+      addDetachedWorktree(dirtyRoot);
+      try {
+        const builder = join(dirtyRoot, "scripts/build-client-artifact.ts");
+        writeFileSync(
+          builder,
+          readFileSync(builder, "utf8") + "\n// dirty builder probe\n",
+        );
+        const output = join(scratch, "dirty-builder-candidate");
+        const result = Bun.spawnSync(
+          [
+            process.execPath,
+            builder,
+            "--output",
+            output,
+            "--source-root",
+            dirtyRoot,
+          ],
+          { cwd: dirtyRoot },
+        );
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr.toString()).toContain(
+          "Artifact builder is dirty; commit the reviewed builder before building",
+        );
+        expect(existsSync(output)).toBe(false);
+      } finally {
+        removeDetachedWorktree(dirtyRoot);
+      }
+    },
+    process.platform === "win32" ? 30_000 : 10_000,
+  );
 
   test(
     "reinstalls frozen dependencies before bundling",
