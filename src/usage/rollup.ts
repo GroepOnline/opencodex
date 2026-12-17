@@ -568,7 +568,7 @@ export class UsageRollup {
     grok: new Map(),
     other: new Map(),
   };
-  private readonly seenRequestIds = new Set<string>();
+  private readonly requestOrderById = new Map<string, number>();
   private hasDuplicateRequestIds = false;
   private nextOrder = 0;
 
@@ -576,17 +576,17 @@ export class UsageRollup {
     for (const key of ALL_SURFACE_BUCKETS) {
       this.surfaces[key].clear();
     }
-    this.seenRequestIds.clear();
+    this.requestOrderById.clear();
     this.hasDuplicateRequestIds = false;
     this.nextOrder = 0;
   }
 
   add(entry: PersistedUsageEntry): void {
     this.nextOrder += 1;
-    if (this.seenRequestIds.has(entry.requestId)) {
+    if (this.requestOrderById.has(entry.requestId)) {
       this.hasDuplicateRequestIds = true;
     } else {
-      this.seenRequestIds.add(entry.requestId);
+      this.requestOrderById.set(entry.requestId, this.nextOrder);
     }
 
     const surfaceMap = this.surfaces[surfaceBucketFor(entry)];
@@ -641,11 +641,11 @@ export class UsageRollup {
         }
         // Single boundary day straddling `since`: fold only entries >= since.
         const partial = createDayBucket(bucket.date);
-        let order = 0;
         for (let i = 0; i < bucket.entries.length; i++) {
           const entry = bucket.entries[i]!;
           if (entry.timestamp >= since) {
-            order += 1;
+            // Ties must use the same insertion order as complete-day buckets.
+            const order = this.requestOrderById.get(entry.requestId)!;
             foldEntryIntoDayBucket(partial, entry, order, false);
           }
         }

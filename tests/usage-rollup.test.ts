@@ -59,6 +59,33 @@ describe("LatencyHistogram", () => {
 });
 
 describe("UsageRollup parity with summarizeUsage", () => {
+  test("preserves insertion order for ties across a partial and a complete day", () => {
+    const now = new Date(2026, 5, 28, 12).getTime();
+    const since = now - 7 * DAY_MS;
+    const entries = [
+      makeEntry({ requestId: "expired", timestamp: since - 2 * DAY_MS }),
+      makeEntry({ requestId: "first", timestamp: now }),
+      makeEntry({ requestId: "before", timestamp: since - 1 }),
+      makeEntry({
+        requestId: "second",
+        timestamp: since + 1,
+        provider: "anthropic",
+        model: "claude-fable-5",
+      }),
+    ];
+    const rollup = new UsageRollup();
+    rollup.addAll(entries);
+    const actual = rollup.summarize("7d", now);
+    const expected = summarizeUsage(entries, "7d", now);
+
+    expect(actual.models.map((row) => row.model)).toEqual(
+      expected.models.map((row) => row.model),
+    );
+    expect(actual.providers.map((row) => row.provider)).toEqual(
+      expected.providers.map((row) => row.provider),
+    );
+  });
+
   test("matches summarizeUsage across all ranges and surfaces for mixed datasets", () => {
     const entries: PersistedUsageEntry[] = [
       // Boundary day for 7d: one entry just BEFORE 7d cutoff, one just AFTER
