@@ -329,7 +329,7 @@ test("re-auth error recovery hides spinner on start error and retries in place",
 });
 
 test("re-auth handles 409 cancel-and-retry handshake and shows recovery view on repeated 409", async () => {
-  let loginResponses: Array<Response> = [
+  const loginResponses: Array<Response> = [
     Response.json({ error: "already in progress" }, { status: 409 }),
     Response.json({ error: "already in progress" }, { status: 409 }),
     Response.json({ error: "already in progress" }, { status: 409 }),

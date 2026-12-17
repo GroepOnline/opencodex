@@ -398,7 +398,7 @@ describe("Cursor Responses tool argument decoding", () => {
   test("synthetic native mcp exec serializes multiple calls even when parallel_tool_calls is false", () => {
     // parallel_tool_calls=false no longer aborts: each native-exec call is emitted as its own atomic
     // start -> delta -> end unit, so several can be serialized through the single-current-call bridge.
-    const state = createCursorProtobufEventState({ clientToolNames: ["ping"], parallelToolCalls: false });
+    const state = createCursorProtobufEventState({ clientToolNames: ["ping"], isParallelToolCallsEnabled: false });
     const first = create(McpArgsSchema, {
       name: "ping",
       toolName: "ping",

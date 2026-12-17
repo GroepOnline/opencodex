@@ -15,7 +15,14 @@ await seedDicts();
  * as success.
  */
 
-const globals = ["document", "window", "navigator", "localStorage", "fetch", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "fetch",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 let container: HTMLElement;
@@ -30,7 +37,9 @@ const STATUS = () => ({
   configPath: "/home/u/.grok/config.toml",
   present,
   baseUrl: "http://127.0.0.1:10100/v1",
-  models: [{ alias: "ocx-gpt-5-6-sol", id: "gpt-5.6-sol", contextWindow: 372_000 }],
+  models: [
+    { alias: "ocx-gpt-5-6-sol", id: "gpt-5.6-sol", contextWindow: 372_000 },
+  ],
   candidates: [
     { id: "gpt-5.6-sol", contextWindow: 372_000, native: true },
     { id: "cursor/grok-4.5", contextWindow: 500_000, native: false },
@@ -39,17 +48,27 @@ const STATUS = () => ({
 });
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map(k => [k, Reflect.get(globalThis, k)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
-  Object.defineProperty(testWindow.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(testWindow.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
     localStorage: { configurable: true, value: testWindow.localStorage },
   });
-  testWindow.localStorage.setItem("ocx.grok.collapsedGroups.v2", JSON.stringify([]));
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  testWindow.localStorage.setItem(
+    "ocx.grok.collapsedGroups.v2",
+    JSON.stringify([]),
+  );
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 
   selectionPuts = [];
   applyPosts = 0;
@@ -62,50 +81,80 @@ beforeEach(() => {
       const u = String(url);
       if (u.endsWith("/api/grok/selection") && init?.method === "PUT") {
         selectionPuts.push(String(init.body));
-        return { ok: true, status: 200, json: async () => ({ ok: true, excluded: JSON.parse(String(init.body)).excluded }) } as unknown as Response;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            excluded: JSON.parse(String(init.body)).excluded,
+          }),
+        } as unknown as Response;
       }
       if (u.endsWith("/api/grok/apply") && init?.method === "POST") {
         applyPosts += 1;
-        return { ok: true, status: 200, json: async () => applyResponse } as unknown as Response;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => applyResponse,
+        } as unknown as Response;
       }
-      return { ok: true, status: 200, json: async () => STATUS() } as unknown as Response;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => STATUS(),
+      } as unknown as Response;
     },
   });
 
-  container = testWindow.document.createElement("div") as unknown as HTMLElement;
+  container = testWindow.document.createElement(
+    "div",
+  ) as unknown as HTMLElement;
   testWindow.document.body.appendChild(container as never);
 });
 
 afterEach(async () => {
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
 async function mount() {
   await act(async () => {
     root = createRoot(container);
-    root.render(<LanguageProvider><Grok apiBase="" /></LanguageProvider>);
+    root.render(
+      <LanguageProvider>
+        <Grok apiBase="" />
+      </LanguageProvider>,
+    );
   });
-  await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
 }
 
 function switchFor(id: string): HTMLButtonElement {
-  const row = Array.from(container.querySelectorAll(".grok-model-row"))
-    .find(el => (el.textContent ?? "").includes(id));
+  const row = Array.from(container.querySelectorAll(".grok-model-row")).find(
+    (el) => (el.textContent ?? "").includes(id),
+  );
   const sw = row?.querySelector("button.switch");
   if (!sw) throw new Error(`switch not found for ${id}`);
   return sw as unknown as HTMLButtonElement;
 }
 
 function saveApplyButton(): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll("button.btn-primary"))
-    .find(b => (b.textContent ?? "").length > 0);
+  const btn = Array.from(container.querySelectorAll("button.btn-primary")).find(
+    (b) => (b.textContent ?? "").length > 0,
+  );
   if (!btn) throw new Error("save-apply button not found");
   return btn as unknown as HTMLButtonElement;
 }
@@ -120,13 +169,21 @@ test("flipping a switch marks the page dirty and Save & apply writes both endpoi
   await mount();
   expect(saveApplyButton().disabled).toBe(true);
 
-  await act(async () => { switchFor("cursor/grok-4.5").click(); });
+  await act(async () => {
+    switchFor("cursor/grok-4.5").click();
+  });
   expect(saveApplyButton().disabled).toBe(false);
 
-  await act(async () => { saveApplyButton().click(); });
-  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  await act(async () => {
+    saveApplyButton().click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
-  expect(selectionPuts).toEqual([JSON.stringify({ excluded: ["cursor/grok-4.5"] })]);
+  expect(selectionPuts).toEqual([
+    JSON.stringify({ excluded: ["cursor/grok-4.5"] }),
+  ]);
   expect(applyPosts).toBe(1);
   // After a successful apply the page reloads and is clean again.
   expect(saveApplyButton().disabled).toBe(true);
@@ -135,11 +192,22 @@ test("flipping a switch marks the page dirty and Save & apply writes both endpoi
 // The policy-skip path is the one that must never read as success: the user's Grok
 // config did NOT change.
 test("a skipped apply renders the not-changed message, not success", async () => {
-  applyResponse = { ok: true, changed: false, skippedReason: "no-grok-home", message: "Grok home not found; config injection skipped." };
+  applyResponse = {
+    ok: true,
+    changed: false,
+    skippedReason: "no-grok-home",
+    message: "Grok home not found; config injection skipped.",
+  };
   await mount();
-  await act(async () => { switchFor("cursor/grok-4.5").click(); });
-  await act(async () => { saveApplyButton().click(); });
-  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  await act(async () => {
+    switchFor("cursor/grok-4.5").click();
+  });
+  await act(async () => {
+    saveApplyButton().click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   const notice = container.querySelector(".notice-err");
   expect(notice?.textContent).toContain("Grok home not found");
@@ -149,17 +217,31 @@ test("a skipped apply renders the not-changed message, not success", async () =>
 test("a failed selection PUT surfaces an error and stays dirty", async () => {
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
-    value: async (url: string, init?: RequestInit) => {
+    value: async (url: string) => {
       if (String(url).endsWith("/api/grok/selection")) {
-        return { ok: false, status: 500, json: async () => ({ error: "boom" }) } as unknown as Response;
+        return {
+          ok: false,
+          status: 500,
+          json: async () => ({ error: "boom" }),
+        } as unknown as Response;
       }
-      return { ok: true, status: 200, json: async () => STATUS() } as unknown as Response;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => STATUS(),
+      } as unknown as Response;
     },
   });
   await mount();
-  await act(async () => { switchFor("cursor/grok-4.5").click(); });
-  await act(async () => { saveApplyButton().click(); });
-  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  await act(async () => {
+    switchFor("cursor/grok-4.5").click();
+  });
+  await act(async () => {
+    saveApplyButton().click();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
 
   expect(container.querySelector(".notice-err")?.textContent).toContain("boom");
   expect(saveApplyButton().disabled).toBe(false);
