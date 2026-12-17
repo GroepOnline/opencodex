@@ -31,6 +31,57 @@ const MERGE_ADMISSION_DELAY_MS = 10_000;
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const firstStderrLine = (stderr: string): string =>
+  stderr
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.length > 0)
+    ?.slice(0, 240) ?? "";
+
+class ReleasePrApiError extends Error {
+  readonly detail: string;
+  readonly status: number | null;
+
+  constructor(message: string, detail: string) {
+    super(message);
+    this.detail = detail;
+    const statusMatch = /\bHTTP\s+(\d{3})\b/i.exec(detail);
+    this.status = statusMatch ? Number(statusMatch[1]) : null;
+  }
+}
+
+class ReleasePrCommandError extends Error {
+  readonly detail: string;
+
+  constructor(message: string, detail: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+const isTransientProviderError = (error: unknown): boolean => {
+  if (error instanceof ReleasePrApiError) {
+    if (error.status === null) return true;
+    if (error.status === 429 || error.status >= 500) return true;
+    return error.status === 403 && /rate limit/i.test(error.detail);
+  }
+  return (
+    error instanceof ReleasePrCommandError &&
+    /(?:timed out|timeout|connection|network|dns|tls|reset|eof|temporar|unavailable)/i.test(
+      error.detail,
+    )
+  );
+};
+
+const isRetryableMergeAdmissionError = (error: unknown): boolean => {
+  if (!(error instanceof ReleasePrApiError)) return false;
+  return (
+    isTransientProviderError(error) ||
+    error.status === 405 ||
+    error.status === 409
+  );
+};
+
 /**
  * Land a mechanical version commit through normal protected-branch admission.
  * The caller has already completed preflight and, for the trusted train,
@@ -56,8 +107,9 @@ export async function landReleasePullRequest({
   const command = async (args: string[], input?: string): Promise<string> => {
     const result = await run(args, input);
     if (result.exitCode !== 0) {
-      throw new Error(
+      throw new ReleasePrCommandError(
         "Release pull-request command failed: " + args.slice(0, 3).join(" "),
+        firstStderrLine(result.stderr),
       );
     }
     return result.stdout.trim();
@@ -74,24 +126,22 @@ export async function landReleasePullRequest({
       payload ? JSON.stringify(payload) : undefined,
     );
     if (result.exitCode !== 0) {
-      const failureDetail = result.stderr
-        .split("\n")
-        .map((line) => line.trim())
-        .find((line) => line.length > 0)
-        ?.slice(0, 240);
+      const failureDetail = firstStderrLine(result.stderr);
       const detailSuffix = failureDetail ? ": " + failureDetail : "";
       if (method === "POST" && path.endsWith("/pulls")) {
-        throw new Error(
+        throw new ReleasePrApiError(
           "GitHub rejected release pull-request creation" +
             detailSuffix +
             ". Enterprise, organization, and repository policy must allow the release identity to create pull requests, and the publish job needs pull-requests: write. The isolated version branch is retained for a safe retry. No main push, merge, tag, or publish was attempted; no alternate token or identity will be used.",
+          failureDetail,
         );
       }
-      throw new Error(
+      throw new ReleasePrApiError(
         "GitHub rejected release pull-request " +
           method +
           detailSuffix +
           "; no permission bypass or alternate identity will be used.",
+        failureDetail,
       );
     }
     return JSON.parse(result.stdout) as T;
@@ -372,9 +422,9 @@ export async function landReleasePullRequest({
       "Run-Id: release-" + version + "-" + candidateSha,
     ].join("\n"),
   };
-  const validateExactAdmissionState = async (): Promise<void> => {
-    const current = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
-    validatePr(current);
+  const validateExactAdmissionState = async (): Promise<string | null> => {
+    const recoveredSha = await exactMergedAdmissionSha();
+    if (recoveredSha) return recoveredSha;
     if (
       (await remoteHead(branch)) !== candidateSha ||
       (await remoteHead("main")) !== baseSha
@@ -383,6 +433,7 @@ export async function landReleasePullRequest({
         "Release head or main base moved while waiting for protected merge admission",
       );
     }
+    return null;
   };
   const mergeOnce = async (): Promise<string> => {
     const merged = await api<{ merged: boolean; sha?: string }>(
@@ -402,6 +453,11 @@ export async function landReleasePullRequest({
     if (current.state === "open") {
       validatePr(current);
       return null;
+    }
+    if (current.state === "closed" && current.merged !== true) {
+      throw new Error(
+        "Release pull request was closed without merging before protected merge admission completed",
+      );
     }
     if (
       current.state === "closed" &&
@@ -424,7 +480,33 @@ export async function landReleasePullRequest({
   };
   let mergedSha = "";
   let lastMergeError: unknown;
+  let needsExactStateValidation = false;
   for (let attempt = 1; attempt <= MERGE_ADMISSION_ATTEMPTS; attempt += 1) {
+    if (needsExactStateValidation) {
+      try {
+        const recoveredSha = await validateExactAdmissionState();
+        if (recoveredSha) {
+          mergedSha = recoveredSha;
+          break;
+        }
+        needsExactStateValidation = false;
+      } catch (stateError) {
+        if (!isTransientProviderError(stateError)) {
+          lastMergeError = stateError;
+          break;
+        }
+        if (attempt === MERGE_ADMISSION_ATTEMPTS) break;
+        console.log(
+          "→ exact release-state recheck is temporarily unavailable (attempt " +
+            String(attempt) +
+            "/" +
+            String(MERGE_ADMISSION_ATTEMPTS) +
+            "); no retry is issued before the exact state can be reread",
+        );
+        await sleep(MERGE_ADMISSION_DELAY_MS);
+        continue;
+      }
+    }
     try {
       mergedSha = await mergeOnce();
       break;
@@ -437,21 +519,26 @@ export async function landReleasePullRequest({
           break;
         }
       } catch (stateError) {
-        lastMergeError = stateError;
-        break;
+        if (!isTransientProviderError(stateError)) {
+          lastMergeError = stateError;
+          break;
+        }
+        // A transient admission-state read must not replace the real merge
+        // error; the bounded retry below preserves that original cause.
       }
+      if (!isRetryableMergeAdmissionError(error)) break;
       if (attempt === MERGE_ADMISSION_ATTEMPTS) break;
       console.log(
-        "→ protected merge admission is not ready for exact release head " +
+        "→ protected merge admission did not complete for exact release head " +
           candidateSha.slice(0, 7) +
           " (attempt " +
           String(attempt) +
           "/" +
           String(MERGE_ADMISSION_ATTEMPTS) +
-          "); rechecking exact state before retry",
+          "); revalidating exact state before retry",
       );
       await sleep(MERGE_ADMISSION_DELAY_MS);
-      await validateExactAdmissionState();
+      needsExactStateValidation = true;
     }
   }
   if (!mergedSha) {
