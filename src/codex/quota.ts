@@ -200,6 +200,7 @@ export function setAccountQuotaFromParsed(
   quota: Omit<StoredAccountQuota, "updatedAt"> | null,
 ): void {
   if (!quota) return;
+  hydrateAccountQuotasFromDisk();
   const existing = accountQuota.get(accountId);
   const next: StoredAccountQuota = { updatedAt: Date.now() };
   const creditsOnly =
@@ -349,7 +350,6 @@ export function updateAccountQuota(
   monthlyResetAt?: unknown,
   resetCredits?: number,
 ): void {
-  const existing = accountQuota.get(accountId);
   const nextWeekly = normalizeUsagePercent(weekly);
   const nextMonthly = normalizeUsagePercent(monthly);
   if (
@@ -359,6 +359,8 @@ export function updateAccountQuota(
   )
     return;
 
+  hydrateAccountQuotasFromDisk();
+  const existing = accountQuota.get(accountId);
   const quota: StoredAccountQuota = {
     ...(existing?.fiveHourPercent !== undefined
       ? { fiveHourPercent: existing.fiveHourPercent }
@@ -467,6 +469,7 @@ export function listAccountQuotas(): IterableIterator<
 
 export function clearAccountQuota(accountId?: string): void {
   if (accountId) {
+    hydrateAccountQuotasFromDisk();
     accountQuota.delete(accountId);
     schedulePersistAccountQuotas();
     return;
