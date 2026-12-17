@@ -166,20 +166,16 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
       new URL("http://localhost/api/models"),
       config,
     );
-    const rows = (await modelsRes!.json()) as Array<{
-      namespaced: string;
-      native?: boolean;
-      disabled: boolean;
-    }>;
-    const nativeRows = rows.filter((r) => r.native);
-    expect(nativeRows.map((r) => r.namespaced)).toEqual([
+    const rows = (await modelsRes!.json()) as Record<string, unknown>[];
+    const nativeRows = rows.filter((r) => Boolean(r["native"]));
+    expect(nativeRows.map((r) => r["namespaced"])).toEqual([
       ...NATIVE_OPENAI_MODELS,
     ]);
     expect(
-      nativeRows.find((r) => r.namespaced === "gpt-5.6-sol")?.disabled,
+      nativeRows.find((r) => r["namespaced"] === "gpt-5.6-sol")?.["disabled"],
     ).toBe(true);
     // Native rows lead the response so the GUI pins the group first.
-    expect(rows[0]?.native).toBe(true);
+    expect(rows[0]?.["native"]).toBe(true);
 
     const subRes = await handleManagementAPI(
       new Request("http://localhost/api/subagent-models"),
