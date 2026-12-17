@@ -15,8 +15,7 @@ import type { OcxConfig } from "../src/types";
 function makeComboConfig(): OcxConfig {
   return {
     port: 10100,
-    host: "127.0.0.1",
-    defaultModel: "p1/m1",
+    defaultProvider: "p1",
     providers: {
       p1: {
         adapter: "openai-responses",
@@ -88,7 +87,10 @@ describe("runComboResponses shared attemptBudget", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    const logCtx: RequestLogContext = {};
+    const logCtx: RequestLogContext = {
+      model: "combo/budget_combo",
+      provider: "combo",
+    };
 
     const res = await runComboResponses(
       req,
@@ -132,7 +134,7 @@ describe("runComboResponses shared attemptBudget", () => {
       body,
       "budget_combo",
       config,
-      {},
+      { model: "combo/budget_combo", provider: "combo" },
       { attemptBudget: budget },
       dispatch,
     );

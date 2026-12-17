@@ -6,14 +6,12 @@ import {
 } from "../../accounts/runtime-health";
 import { installAutoRouterLatencyHistory } from "../../availability/chain";
 import { installResponseCache } from "../../cache/response-cache-middleware";
-import { runClaudeAuthModeMigration } from "../../claude/auth-mode-migration";
 import { invalidateCodexModelsCache } from "../../codex/catalog";
 import {
   installPoolRotationPersistence,
   POOL_ROTATION_STATE_FILENAME,
 } from "../../codex/pool-rotation";
 import {
-  DEFAULT_SUBAGENT_MODELS,
   applyProxyEnv,
   codexAccountPoolsEnabled,
   getConfigDir,
@@ -24,10 +22,7 @@ import { reconcileOAuthProviders } from "../../oauth";
 import { runtimeMetrics } from "../../observability/metrics";
 import { ensureUsageLogMetricsObserver } from "../../observability/usage-log-metrics";
 import { runAlibabaRegionStartupMigration } from "../../providers/alibaba-region-startup";
-import {
-  expireRecordedCooldowns,
-  startProviderCooldownSweep,
-} from "../../providers/cap-cooldown";
+import { startProviderCooldownSweep } from "../../providers/cap-cooldown";
 import { hydrateKeyPoolCooldowns } from "../../providers/key-failover";
 import { runOpenAiTierStartupMigration } from "../../providers/openai-tier-startup";
 import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
@@ -45,11 +40,7 @@ import { initServerSentry } from "../../telemetry/sentry-server";
 import type { OcxConfig, StorageCleanupPolicy } from "../../types";
 import { ensureBudgetUsageObserver } from "../../usage/budgets";
 import { p50DurationForModel } from "../../usage/latency-history";
-import {
-  assertServerAuthConfig,
-  effectiveBindHostname,
-  setCorsOrigin,
-} from "../auth-cors";
+import { assertServerAuthConfig, setCorsOrigin } from "../auth-cors";
 import { setServerRef } from "../lifecycle";
 import {
   initializeManagementAuthState,

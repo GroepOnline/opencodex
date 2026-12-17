@@ -9,17 +9,7 @@ import localI18nPlugin from "./.eslint/local-i18n-plugin.ts";
 import localDesignTokenPlugin from "./.eslint/local-design-token-plugin.mjs";
 
 export default defineConfig([
-  globalIgnores([
-    "dist",
-    "src/i18n/**",
-    "**/*.test.ts",
-    "**/*.test.tsx",
-    "src/api.ts",
-    "src/format*.ts",
-    "src/icons.tsx",
-    "src/provider-icons.ts",
-    ".eslint/**",
-  ]),
+  globalIgnores(["dist", "src/i18n/**", ".eslint/**"]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [

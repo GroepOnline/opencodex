@@ -59,7 +59,7 @@ const DECISION_KINDS = new Set<ts.SyntaxKind>([
   ts.SyntaxKind.ForInStatement,
   ts.SyntaxKind.ForOfStatement,
   ts.SyntaxKind.WhileStatement,
-  ts.SyntaxKind.DoWhileStatement,
+  ts.SyntaxKind.DoStatement,
   ts.SyntaxKind.CatchClause,
   ts.SyntaxKind.CaseClause,
 ]);

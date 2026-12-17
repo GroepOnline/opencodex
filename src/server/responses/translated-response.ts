@@ -11,11 +11,7 @@ import {
   fetchWithResetRetry,
 } from "../../lib/upstream-retry";
 import { rememberResponseState } from "../../responses/state";
-import type {
-  AdapterEvent,
-  OcxParsedRequest,
-  OcxProviderContinuationState,
-} from "../../types";
+import type { AdapterEvent, OcxProviderContinuationState } from "../../types";
 import { trackStreamLifetime } from "../lifecycle";
 import { noteAttemptSend } from "../request-log";
 import { buildToolBridgeMaps } from "./collaboration";

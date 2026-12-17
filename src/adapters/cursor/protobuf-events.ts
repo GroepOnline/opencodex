@@ -28,7 +28,10 @@ export interface CursorContextUsageControls {
 }
 
 export interface CursorContextUsageTracker {
-  controlsForConversation(conversationId: string, options?: { clearPrior?: boolean; storeCheckpoints?: boolean }): CursorContextUsageControls;
+  controlsForConversation(
+    conversationId: string,
+    options?: { clearPrior?: boolean; isStoreCheckpoints?: boolean },
+  ): CursorContextUsageControls;
   get(conversationId: string): number | undefined;
   record(conversationId: string, tokens: number): void;
   /** Copy numeric carry-forward totals when a conversation id is rotated for replay. */
@@ -49,7 +52,9 @@ interface CursorContextUsageEntry {
  * a real active-context value with the current turn's tiny output delta. Context text, tool args,
  * and model output are never stored here.
  */
-export function createCursorContextUsageTracker(options: { maxEntries?: number; ttlMs?: number; now?: () => number } = {}): CursorContextUsageTracker {
+export function createCursorContextUsageTracker(
+  options: { maxEntries?: number; ttlMs?: number; now?: () => number } = {},
+): CursorContextUsageTracker {
   const maxEntries = options.maxEntries ?? DEFAULT_CONTEXT_USAGE_MAX_ENTRIES;
   const ttlMs = options.ttlMs ?? DEFAULT_CONTEXT_USAGE_TTL_MS;
   const now = options.now ?? (() => Date.now());
@@ -73,7 +78,10 @@ export function createCursorContextUsageTracker(options: { maxEntries?: number; 
     const existing = entries.get(conversationId);
     if (existing && existing.tokens >= tokens) {
       entries.delete(conversationId);
-      entries.set(conversationId, { tokens: existing.tokens, updatedAt: now() });
+      entries.set(conversationId, {
+        tokens: existing.tokens,
+        updatedAt: now(),
+      });
       return;
     }
     entries.delete(conversationId);
@@ -93,17 +101,26 @@ export function createCursorContextUsageTracker(options: { maxEntries?: number; 
   return {
     controlsForConversation(conversationId, requestOptions = {}) {
       if (requestOptions.clearPrior === true) entries.delete(conversationId);
-      const storeCheckpoints = requestOptions.storeCheckpoints !== false;
-      const carryForwardTokens = storeCheckpoints ? get(conversationId) : undefined;
+      const isStoreCheckpoints = requestOptions.isStoreCheckpoints !== false;
+      const carryForwardTokens = isStoreCheckpoints
+        ? get(conversationId)
+        : undefined;
       return {
         ...(carryForwardTokens !== undefined ? { carryForwardTokens } : {}),
-        ...(storeCheckpoints ? { recordContextTokens: tokens => record(conversationId, tokens) } : {}),
+        ...(isStoreCheckpoints
+          ? { recordContextTokens: (tokens) => record(conversationId, tokens) }
+          : {}),
       };
     },
     get,
     record,
     rekey(fromConversationId, toConversationId) {
-      if (!fromConversationId || !toConversationId || fromConversationId === toConversationId) return;
+      if (
+        !fromConversationId ||
+        !toConversationId ||
+        fromConversationId === toConversationId
+      )
+        return;
       prune();
       const from = entries.get(fromConversationId);
       if (!from) return;
@@ -162,47 +179,64 @@ export interface CursorProtobufEventState {
   cursorToolNameMap?: Map<string, string>;
 }
 
-export function createCursorProtobufEventState(options: {
-  clientToolNames?: Iterable<string>;
-  parallelToolCalls?: boolean;
-  toolSchemas?: Map<string, unknown>;
-  cursorToolNameMap?: Map<string, string>;
-  contextUsage?: CursorContextUsageControls;
-  /**
-   * Request-local input estimate derived from the payload actually sent. Used only
-   * when neither a checkpoint nor a carry-forward is available; never recorded into
-   * the checkpoint tracker (#373).
-   */
-  estimatedInputTokens?: number;
-} = {}): CursorProtobufEventState {
+export function createCursorProtobufEventState(
+  options: {
+    clientToolNames?: Iterable<string>;
+    isParallelToolCallsEnabled?: boolean;
+    toolSchemas?: Map<string, unknown>;
+    cursorToolNameMap?: Map<string, string>;
+    contextUsage?: CursorContextUsageControls;
+    /**
+     * Request-local input estimate derived from the payload actually sent. Used only
+     * when neither a checkpoint nor a carry-forward is available; never recorded into
+     * the checkpoint tracker (#373).
+     */
+    estimatedInputTokens?: number;
+  } = {},
+): CursorProtobufEventState {
   return {
     // Cursor provides no authoritative usage frame; token counts are heuristic estimates from
     // checkpoint/delta events, so mark estimated from the start.
     usage: { inputTokens: 0, outputTokens: 0, estimated: true },
     openToolCalls: new Map(),
     completedToolCalls: new Set(),
-    ...(options.clientToolNames ? { clientToolNames: new Set(options.clientToolNames) } : {}),
-    ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
+    ...(options.clientToolNames
+      ? { clientToolNames: new Set(options.clientToolNames) }
+      : {}),
+    ...(options.isParallelToolCallsEnabled !== undefined
+      ? { parallelToolCalls: options.isParallelToolCallsEnabled }
+      : {}),
     startedClientToolCalls: 0,
     ...(options.toolSchemas ? { toolSchemas: options.toolSchemas } : {}),
-    ...(options.cursorToolNameMap ? { cursorToolNameMap: options.cursorToolNameMap } : {}),
-    ...(options.contextUsage?.carryForwardTokens !== undefined ? { contextCarryForwardTokens: options.contextUsage.carryForwardTokens } : {}),
-    ...(options.contextUsage?.recordContextTokens ? { recordContextTokens: options.contextUsage.recordContextTokens } : {}),
-    ...(typeof options.estimatedInputTokens === "number"
-      && Number.isFinite(options.estimatedInputTokens)
-      && options.estimatedInputTokens > 0
+    ...(options.cursorToolNameMap
+      ? { cursorToolNameMap: options.cursorToolNameMap }
+      : {}),
+    ...(options.contextUsage?.carryForwardTokens !== undefined
+      ? { contextCarryForwardTokens: options.contextUsage.carryForwardTokens }
+      : {}),
+    ...(options.contextUsage?.recordContextTokens
+      ? { recordContextTokens: options.contextUsage.recordContextTokens }
+      : {}),
+    ...(typeof options.estimatedInputTokens === "number" &&
+    Number.isFinite(options.estimatedInputTokens) &&
+    options.estimatedInputTokens > 0
       ? { estimatedInputTokens: options.estimatedInputTokens }
       : {}),
   };
 }
 
-function observeContextTokens(state: CursorProtobufEventState, usedTokens: number): void {
+function observeContextTokens(
+  state: CursorProtobufEventState,
+  usedTokens: number,
+): void {
   if (!Number.isFinite(usedTokens) || usedTokens <= 0) return;
   if (usedTokens > (state.contextTokens ?? 0)) state.contextTokens = usedTokens;
   state.recordContextTokens?.(usedTokens);
 }
 
-export function reportableContextTokens(state: CursorProtobufEventState): number | undefined {
+export function reportableContextTokens(
+  state: CursorProtobufEventState,
+): number | undefined {
   const current = state.contextTokens;
   const carry = state.contextCarryForwardTokens;
   if (current === undefined) return carry;
@@ -210,7 +244,10 @@ export function reportableContextTokens(state: CursorProtobufEventState): number
   return Math.max(current, carry);
 }
 
-export function usageFromContextTokens(state: CursorProtobufEventState, contextTokens: number): OcxUsage {
+export function usageFromContextTokens(
+  state: CursorProtobufEventState,
+  contextTokens: number,
+): OcxUsage {
   return {
     ...state.usage,
     inputTokens: Math.max(0, contextTokens - state.usage.outputTokens),
@@ -219,10 +256,14 @@ export function usageFromContextTokens(state: CursorProtobufEventState, contextT
 }
 
 /** Exported for live-transport's client-tool frame classification (finalize revocation). */
-export function mcpArgsFromToolCall(toolCall: ToolCall | undefined): McpArgs | undefined {
+export function mcpArgsFromToolCall(
+  toolCall: ToolCall | undefined,
+): McpArgs | undefined {
   if (toolCall?.tool.case !== "mcpToolCall") return undefined;
   const args = toolCall.tool.value.args;
-  return args?.providerIdentifier === OCX_RESPONSES_TOOL_PROVIDER ? args : undefined;
+  return args?.providerIdentifier === OCX_RESPONSES_TOOL_PROVIDER
+    ? args
+    : undefined;
 }
 
 function mcpWireNameFromArgs(args: McpArgs | undefined): string | undefined {
@@ -235,10 +276,6 @@ function mcpCursorWireName(toolCall: ToolCall | undefined): string | undefined {
   return mcpWireNameFromArgs(mcpArgsFromToolCall(toolCall));
 }
 
-function decodeMcpArgs(args: McpArgs | undefined): string {
-  return JSON.stringify(decodeCursorArgsMap(args?.args));
-}
-
 /** Resolve an advertised client-tool wire name, including shell_command/exec_command aliases (#399). */
 function resolveAdvertisedClientToolName(
   state: CursorProtobufEventState,
@@ -246,15 +283,25 @@ function resolveAdvertisedClientToolName(
 ): string | undefined {
   const normalized = normalizeCursorWireName(cursorWireName);
   if (!state.clientToolNames) return normalized;
-  return resolveShellBridgeAliasKey(normalized, alias => (state.clientToolNames!.has(alias) ? alias : undefined));
+  return resolveShellBridgeAliasKey(normalized, (alias) =>
+    state.clientToolNames!.has(alias) ? alias : undefined,
+  );
 }
 
-function toolSchemaForWireName(state: CursorProtobufEventState, toolName: string | undefined): unknown | undefined {
+function toolSchemaForWireName(
+  state: CursorProtobufEventState,
+  toolName: string | undefined,
+): unknown | undefined {
   if (!toolName || !state.toolSchemas) return undefined;
-  return resolveShellBridgeAliasKey(toolName, alias => state.toolSchemas!.get(alias));
+  return resolveShellBridgeAliasKey(toolName, (alias) =>
+    state.toolSchemas!.get(alias),
+  );
 }
 
-function decodeMcpArgsNormalized(args: McpArgs | undefined, state: CursorProtobufEventState): string {
+function decodeMcpArgsNormalized(
+  args: McpArgs | undefined,
+  state: CursorProtobufEventState,
+): string {
   const decoded = decodeCursorArgsMap(args?.args);
   const toolName = mcpWireNameFromArgs(args);
   const schema = toolSchemaForWireName(state, toolName);
@@ -277,13 +324,19 @@ function isCompleteJson(text: string): boolean {
 }
 
 /** Schema-normalize a JSON-text argument blob for a named tool, if a schema is known. */
-function normalizeJsonText(text: string, toolName: string | undefined, state: CursorProtobufEventState): string {
+function normalizeJsonText(
+  text: string,
+  toolName: string | undefined,
+  state: CursorProtobufEventState,
+): string {
   const schema = toolSchemaForWireName(state, toolName);
   if (!schema) return text;
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return JSON.stringify(normalizeArgKeys(parsed as Record<string, unknown>, schema));
+      return JSON.stringify(
+        normalizeArgKeys(parsed as Record<string, unknown>, schema),
+      );
     }
   } catch {
     // Not parseable as an object: leave as-is.
@@ -300,7 +353,11 @@ function normalizeJsonText(text: string, toolName: string | undefined, state: Cu
  * arrived. The completed map wins when present (canonical); otherwise the buffered streamed text is
  * used. Returns an empty string when there are no args (the bridge serializes that as `{}`).
  */
-function resolveCompletedArgs(buffered: string, args: McpArgs | undefined, state: CursorProtobufEventState): string {
+function resolveCompletedArgs(
+  buffered: string,
+  args: McpArgs | undefined,
+  state: CursorProtobufEventState,
+): string {
   if (hasMcpArgBytes(args)) return decodeMcpArgsNormalized(args, state);
   const name = mcpWireNameFromArgs(args);
   if (isCompleteJson(buffered)) return normalizeJsonText(buffered, name, state);
@@ -315,31 +372,49 @@ export function mapSyntheticMcpExecToToolEvents(
   if (args.providerIdentifier !== OCX_RESPONSES_TOOL_PROVIDER) return [];
   if (options.allowEmptyArgs !== true && !hasMcpArgBytes(args)) return [];
   const cursorWireName = mcpWireNameFromArgs(args);
-  if (!cursorWireName) return [{ type: "error", message: "Cursor requested a Responses tool without a tool name" }];
+  if (!cursorWireName)
+    return [
+      {
+        type: "error",
+        message: "Cursor requested a Responses tool without a tool name",
+      },
+    ];
   const callId = args.toolCallId || fallbackCallId;
   if (options.state?.completedToolCalls.has(callId)) return [];
   if (options.state) {
     // Native-exec delivers the whole client tool call at once. Record it (no-op if already opened by
     // an earlier started/partial event), then emit the atomic start -> delta -> end unit.
-    const out: CursorServerMessage[] = [...recordToolCall(options.state, callId, cursorWireName)];
-    if (out.some(event => event.type === "error")) return out;
+    const out: CursorServerMessage[] = [
+      ...recordToolCall(options.state, callId, cursorWireName),
+    ];
+    if (out.some((event) => event.type === "error")) return out;
     const open = options.state.openToolCalls.get(callId);
-    const finalArgs = resolveCompletedArgs(open?.args ?? "", args, options.state);
+    const finalArgs = resolveCompletedArgs(
+      open?.args ?? "",
+      args,
+      options.state,
+    );
     out.push(...commitToolCall(options.state, callId, finalArgs));
     return out;
   }
   const responsesName = responsesToolNameFromCursorWire(cursorWireName);
   const normSchema = defaultShellBridgeArgNormalizeSchema(responsesName);
-  const normalizedArgs = JSON.stringify(normalizeArgKeys(decodeCursorArgsMap(args?.args), normSchema));
+  const normalizedArgs = JSON.stringify(
+    normalizeArgKeys(decodeCursorArgsMap(args?.args), normSchema),
+  );
   if (!cursorShellBridgeArgsValid(normalizedArgs, responsesName, normSchema)) {
     if (isCodexShellBridgeToolName(responsesName)) {
-      return [{ type: "error", message: cursorShellBridgeDropError(responsesName) }];
+      return [
+        { type: "error", message: cursorShellBridgeDropError(responsesName) },
+      ];
     }
   }
   // Stateless fallback (no shared event state): emit a complete, self-contained tool call.
   return [
     { type: "tool_call_start", id: callId, name: responsesName },
-    ...(normalizedArgs.length > 2 ? [{ type: "tool_call_delta" as const, arguments: normalizedArgs }] : []),
+    ...(normalizedArgs.length > 2
+      ? [{ type: "tool_call_delta" as const, arguments: normalizedArgs }]
+      : []),
     { type: "tool_call_end", id: callId },
   ];
 }
@@ -352,17 +427,29 @@ export function mapSyntheticMcpExecToToolEvents(
  * call bridge until a call completes, and completed calls are emitted whole, one after another.
  * Returns an error only for a genuinely unknown (un-advertised) tool name.
  */
-function recordToolCall(state: CursorProtobufEventState, callId: string, cursorWireName: string): CursorServerMessage[] {
+function recordToolCall(
+  state: CursorProtobufEventState,
+  callId: string,
+  cursorWireName: string,
+): CursorServerMessage[] {
   if (state.completedToolCalls.has(callId)) return [];
   if (state.openToolCalls.has(callId)) return [];
   const advertisedName = resolveAdvertisedClientToolName(state, cursorWireName);
   if (state.clientToolNames && !advertisedName) {
-    return [{ type: "error", message: `Cursor requested unknown Responses tool: ${cursorWireName}` }];
+    return [
+      {
+        type: "error",
+        message: `Cursor requested unknown Responses tool: ${cursorWireName}`,
+      },
+    ];
   }
   // Prefer the advertised catalog name for Responses mapping so shell_command/exec_command aliases
   // land on the tool Codex actually exposed this turn (#399).
   const mapKey = advertisedName ?? normalizeCursorWireName(cursorWireName);
-  state.openToolCalls.set(callId, { name: responsesToolNameFromCursorWire(mapKey, state.cursorToolNameMap), args: "" });
+  state.openToolCalls.set(callId, {
+    name: responsesToolNameFromCursorWire(mapKey, state.cursorToolNameMap),
+    args: "",
+  });
   state.startedClientToolCalls++;
   return [];
 }
@@ -373,21 +460,33 @@ function recordToolCall(state: CursorProtobufEventState, callId: string, cursorW
  * recorded in `openToolCalls`. Because each completion emits a whole non-interleaved unit, the bridge
  * (which tracks a single current tool call) serializes parallel Cursor calls correctly.
  */
-function dropShellBridgeCall(state: CursorProtobufEventState, callId: string, toolName: string): CursorServerMessage[] {
+function dropShellBridgeCall(
+  state: CursorProtobufEventState,
+  callId: string,
+  toolName: string,
+): CursorServerMessage[] {
   state.openToolCalls.delete(callId);
   state.completedToolCalls.add(callId);
   return [{ type: "error", message: cursorShellBridgeDropError(toolName) }];
 }
 
-function commitToolCall(state: CursorProtobufEventState, callId: string, finalArgs: string): CursorServerMessage[] {
+function commitToolCall(
+  state: CursorProtobufEventState,
+  callId: string,
+  finalArgs: string,
+): CursorServerMessage[] {
   const open = state.openToolCalls.get(callId);
   if (!open) return [];
   const schema = toolSchemaForWireName(state, open.name);
   if (!cursorShellBridgeArgsValid(finalArgs, open.name, schema)) {
-    if (isCodexShellBridgeToolName(open.name)) return dropShellBridgeCall(state, callId, open.name);
+    if (isCodexShellBridgeToolName(open.name))
+      return dropShellBridgeCall(state, callId, open.name);
   }
-  const out: CursorServerMessage[] = [{ type: "tool_call_start", id: callId, name: open.name }];
-  if (finalArgs.length > 0) out.push({ type: "tool_call_delta", arguments: finalArgs });
+  const out: CursorServerMessage[] = [
+    { type: "tool_call_start", id: callId, name: open.name },
+  ];
+  if (finalArgs.length > 0)
+    out.push({ type: "tool_call_delta", arguments: finalArgs });
   out.push(...endToolCall(state, callId));
   return out;
 }
@@ -398,13 +497,20 @@ function commitToolCall(state: CursorProtobufEventState, callId: string, finalAr
  * non-canonical streamed blob can still be repaired before Codex sees it. `argsTextDelta` is
  * cumulative; keep the longest value seen.
  */
-function bufferToolArgs(state: CursorProtobufEventState, callId: string, cumulative: string): void {
+function bufferToolArgs(
+  state: CursorProtobufEventState,
+  callId: string,
+  cumulative: string,
+): void {
   const open = state.openToolCalls.get(callId);
   if (!open) return;
   if (cumulative.length >= open.args.length) open.args = cumulative;
 }
 
-function endToolCall(state: CursorProtobufEventState, callId: string): CursorServerMessage[] {
+function endToolCall(
+  state: CursorProtobufEventState,
+  callId: string,
+): CursorServerMessage[] {
   if (!state.openToolCalls.has(callId)) return [];
   state.openToolCalls.delete(callId);
   state.completedToolCalls.add(callId);
@@ -418,7 +524,8 @@ export function mapCursorProtobufServerMessage(
   if (state.terminated) return [];
 
   if (serverMessage.message.case === "conversationCheckpointUpdate") {
-    const usedTokens = serverMessage.message.value.tokenDetails?.usedTokens ?? 0;
+    const usedTokens =
+      serverMessage.message.value.tokenDetails?.usedTokens ?? 0;
     // `usedTokens` is the ABSOLUTE conversation context size, not a per-turn output delta. Track it
     // separately (monotonic max) and surface it as `done.usage.totalTokens`; folding it into
     // `outputTokens` (which also accumulates `tokenDelta`) double-counts in Codex. See contextTokens.
@@ -430,9 +537,13 @@ export function mapCursorProtobufServerMessage(
   const update = serverMessage.message.value.message;
   switch (update.case) {
     case "textDelta":
-      return update.value.text ? [{ type: "text", text: update.value.text }] : [];
+      return update.value.text
+        ? [{ type: "text", text: update.value.text }]
+        : [];
     case "thinkingDelta":
-      return update.value.text ? [{ type: "thinking", thinking: update.value.text }] : [];
+      return update.value.text
+        ? [{ type: "thinking", thinking: update.value.text }]
+        : [];
     case "toolCallStarted": {
       const name = mcpCursorWireName(update.value.toolCall);
       // Record the open call but defer the outward tool_call_start to completion (atomic emission).
@@ -442,7 +553,7 @@ export function mapCursorProtobufServerMessage(
       const out: CursorServerMessage[] = [];
       const name = mcpCursorWireName(update.value.toolCall);
       if (name) out.push(...recordToolCall(state, update.value.callId, name));
-      if (out.some(event => event.type === "error")) return out;
+      if (out.some((event) => event.type === "error")) return out;
       // Buffer cumulative args; do not emit a delta. Args are emitted once, normalized, at completion.
       if (state.openToolCalls.has(update.value.callId)) {
         bufferToolArgs(state, update.value.callId, update.value.argsTextDelta);
@@ -474,7 +585,7 @@ export function mapCursorProtobufServerMessage(
       // Ensure the call is recorded (covers a completion with no prior started/partial event), then
       // emit it as one atomic start -> delta -> end unit so parallel Cursor calls serialize cleanly.
       if (name) out.push(...recordToolCall(state, update.value.callId, name));
-      if (out.some(event => event.type === "error")) return out;
+      if (out.some((event) => event.type === "error")) return out;
       const open = state.openToolCalls.get(update.value.callId);
       if (open) {
         const finalArgs = resolveCompletedArgs(open.args, args, state);
@@ -500,7 +611,8 @@ export function mapCursorProtobufServerMessage(
  */
 export function resolvedTurnUsage(state: CursorProtobufEventState): OcxUsage {
   const contextTokens = reportableContextTokens(state);
-  if (contextTokens !== undefined) return usageFromContextTokens(state, contextTokens);
+  if (contextTokens !== undefined)
+    return usageFromContextTokens(state, contextTokens);
   const estimate = state.estimatedInputTokens;
   if (estimate !== undefined) {
     return {
@@ -519,13 +631,20 @@ export function resolvedTurnUsage(state: CursorProtobufEventState): OcxUsage {
  * with corrupt/empty arguments. Emit an explicit error instead of done (fail-closed).
  * Mirrors kiro-truncation.ts behavior.
  */
-export function finalizeTurnEvents(state: CursorProtobufEventState): CursorServerMessage[] {
+export function finalizeTurnEvents(
+  state: CursorProtobufEventState,
+): CursorServerMessage[] {
   state.terminated = true;
   if (state.openToolCalls.size > 0) {
     const openIds = [...state.openToolCalls.keys()].join(", ");
     // Clear so a second turnEnded (should not happen, but defensive) doesn't re-emit.
     state.openToolCalls.clear();
-    return [{ type: "error", message: `Cursor stream ended with incomplete tool call(s): ${openIds}. Arguments may be truncated; the call was not committed.` }];
+    return [
+      {
+        type: "error",
+        message: `Cursor stream ended with incomplete tool call(s): ${openIds}. Arguments may be truncated; the call was not committed.`,
+      },
+    ];
   }
   // Surface the absolute context size (when Cursor reported a checkpoint) as both totalTokens and
   // the estimated input side of Codex's visible `input + output` counter. Codex status lines can

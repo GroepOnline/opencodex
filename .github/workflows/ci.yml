@@ -135,6 +135,10 @@ jobs:
         if: ${{ matrix.run_quality }}
         run: bun run check:source-quality
 
+      - name: Check unused imports
+        if: ${{ matrix.run_quality }}
+        run: bun run lint:imports
+
       - name: Check release helper syntax
         if: ${{ matrix.run_quality }}
         run: bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check

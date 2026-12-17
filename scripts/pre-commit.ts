@@ -4,7 +4,8 @@
  * Enforces:
  *   1. No merge conflict markers, private keys, or hardcoded deployment secrets in staged files.
  *   2. Repository privacy scan (`scripts/privacy-scan.ts`) passes.
- *   3. Staged `gui/` changes pass GUI ESLint (`bun run lint`).
+ *   3. Staged root JS/TS files (`src/`, `scripts/`, `tests/`, `bin/`) pass root ESLint.
+ *   4. Staged `gui/` changes pass GUI ESLint (`bun run lint`).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -31,6 +32,13 @@ export function listStagedFiles(repoRoot: string): string[] {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+}
+
+const ROOT_LINT_FILE_RE =
+  /^(?:src|scripts|tests|bin)\/.+\.(?:ts|tsx|mts|cts|js|mjs)$/;
+
+export function filterRootLintFiles(stagedFiles: string[]): string[] {
+  return stagedFiles.filter((file) => ROOT_LINT_FILE_RE.test(file));
 }
 
 export function runPreCommitChecks(repoRoot: string): {
@@ -65,7 +73,28 @@ export function runPreCommitChecks(repoRoot: string): {
     }
   }
 
-  // 3. GUI ESLint when staged changes touch gui/.
+  // 3. Root ESLint on staged root JS/TS files only (keeps commit latency low).
+  const stagedRootLintFiles = filterRootLintFiles(stagedFiles);
+  const rootEslintBin = join(repoRoot, "node_modules/.bin/eslint");
+  if (
+    stagedRootLintFiles.length > 0 &&
+    existsSync(rootEslintBin) &&
+    existsSync(join(repoRoot, "eslint.config.mjs"))
+  ) {
+    const rootLint = spawnSync(
+      process.execPath,
+      ["x", "eslint", "--no-warn-ignored", ...stagedRootLintFiles],
+      {
+        cwd: repoRoot,
+        stdio: "inherit",
+      },
+    );
+    if (rootLint.error || rootLint.status !== 0) {
+      errors.push("root lint failed");
+    }
+  }
+
+  // 4. GUI ESLint when staged changes touch gui/.
   const hasGuiChanges = stagedFiles.some(
     (file) => file === "gui" || file.startsWith("gui/"),
   );

@@ -26,11 +26,8 @@ const INTROSPECT =
 function remoteConfig(): OcxConfig {
   return {
     port: 10100,
-    host: "0.0.0.0",
-    defaultModel: "openai/gpt-5.4",
+    defaultProvider: "openai",
     providers: {},
-    publicOrigin: "https://ocx.chefgroep.online",
-    adminToken: "test-admin-token-for-introspect-401-403",
   };
 }
 

@@ -366,13 +366,12 @@ export function startServer(port?: number) {
   armClaudeCodeBaseline(config);
   startServerBackgroundServices(config, runtime.listenPort);
 
-  let serverRef: Server<WsData>;
   const ctx: ServerRuntimeContext = {
     config,
     listenPort: runtime.listenPort,
     managementAuth: runtime.managementAuth,
     admission: runtime.admission,
-    getServer: () => serverRef,
+    getServer: () => server,
   };
   const wsHandlers = createWebSocketHandlers(config, runResponsesWsTurn);
 
@@ -391,7 +390,6 @@ export function startServer(port?: number) {
       close: wsHandlers.close,
     },
   });
-  serverRef = server;
 
   runPostListenTasks(server, config, runtime.listenPort);
   return server;

@@ -1,11 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import type { CatalogModel } from "../../codex/catalog";
 import {
   catalogModelSlug,
   disabledNativeSlugs,
   filterCatalogVisibleModels,
-  invalidateCodexModelsCache,
   nativeModelRows,
   uniqueCatalogModelsForPublicList,
 } from "../../codex/catalog";
@@ -17,32 +14,10 @@ import {
   providerClientHideReason,
 } from "../../codex/catalog-visibility";
 import {
-  DEFAULT_SUBAGENT_MODELS,
-  codexAutoStartEnabled,
   hasOwnProvider,
   isValidProviderName,
-  multiAgentGuidanceEnabled,
-  providerBaseUrlConfigError,
-  providerHeadersConfigError,
   saveConfigPreservingClaudeCode,
 } from "../../config";
-import {
-  clearLoginState,
-  getLoginStatus,
-  isPublicOAuthProvider,
-  listOAuthProviders,
-  startLoginFlow,
-  submitManualLoginCode,
-  upsertOAuthProvider,
-} from "../../oauth";
-import { removeCredential } from "../../oauth/store";
-import { providerDestinationResolvedError } from "../../lib/destination-policy";
-import {
-  enrichProviderFromCatalog,
-  listKeyLoginProviders,
-} from "../../oauth/key-providers";
-import { deriveProviderPresets } from "../../providers/derive";
-import { providerCodexAccountMode } from "../../providers/registry";
 import { routedSlug, slugEquals } from "../../providers/slug-codec";
 import {
   COMBO_NAMESPACE,
@@ -50,104 +25,22 @@ import {
   comboPublicModelId,
   preservesPhysicalComboProvider,
 } from "../../combos";
-import {
-  clearProviderQuotaCache,
-  fetchProviderQuotaReports,
-} from "../../providers/quota";
-import { isCanonicalOpenAiForwardProvider } from "../../providers/openai-tiers";
-import { clearThreadAccountMap } from "../../codex/routing";
-import { primeCodexPoolQuotas } from "../../codex/auth-api";
-import {
-  DEFAULT_PROVIDER_CONTEXT_CAP,
-  globalContextCapValue,
-  providerContextCap,
-  providerContextCaps,
-  setAllProviderContextCaps,
-  setGlobalContextCapValue,
-  setProviderContextCap,
-} from "../../providers/context-cap";
-import { resolveCodexHomeDir } from "../../codex/home";
-import { readUsageEntries } from "../../usage/log";
-import { getUsageDebugLogEntries } from "../../usage/debug";
-import {
-  parseRange,
-  parseUsageSurface,
-  summarizeUsage,
-} from "../../usage/summary";
-import { stripCodexRuntimeProviderFields } from "../../codex/auth-context";
-import { getProviderRegistryEntry } from "../../providers/registry";
-import { getDebugLogEntries } from "../../lib/debug-log-buffer";
-import { getInjectionDebugLogEntries } from "../../lib/injection-debug-log";
-import {
-  clearDebugSettings,
-  clearDebugSetting,
-  getDebugSettings,
-  setDebugSettings,
-  type DebugFlag,
-} from "../../lib/debug-settings";
-import type {
-  OcxClaudeCodeConfig,
-  OcxConfig,
-  OcxCustomModel,
-  OcxProviderConfig,
-} from "../../types";
-import { drainAndShutdown } from "../lifecycle";
-import {
-  filterRequestLogs,
-  getRequestLogEntries,
-  type RequestLogEntry,
-} from "../request-log";
-import {
-  estimateComboCost,
-  estimateRequestCost,
-  normalizeCostTokens,
-  tokensPerSecond,
-} from "../../usage/cost";
-import type { PersistedUsageAttempt } from "../../usage/log";
-import {
-  isAllowedRequestOrigin,
-  jsonResponse,
-  providerManagementConfigError,
-  publicProviderBaseUrl,
-  safeConfigDTO,
-} from "../auth-cors";
+import { providerContextCap } from "../../providers/context-cap";
+import type { OcxCustomModel } from "../../types";
+import { jsonResponse } from "../auth-cors";
 import {
   readJsonBodyCapped,
   RequestBodyTooLargeError,
 } from "../../lib/request-body";
-import { applySystemEnvToggle } from "../system-env";
 
-import {
-  isPlainRecord,
-  parseDebugLogQuery,
-  tokPerSecondResult,
-  unavailableCostReason,
-  costResult,
-  requestLogDto,
-  stripRegistryOnlyStaticHeaders,
-  fetchAllModels,
-} from "./shared";
-import type {
-  MetricUnavailableReason,
-  TokPerSecondResult,
-  CostEstimateReason,
-  CostResult,
-  MetricSource,
-} from "./shared";
+import { isPlainRecord, fetchAllModels } from "./shared";
 import type { ManagementContext } from "./context";
 import { normalizeReasoningEfforts } from "./reasoning-efforts";
 
 export async function handleModelRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
-  const {
-    req,
-    url,
-    config,
-    deps,
-    refreshCodexCatalogBestEffort,
-    syncClaudeAgentDefsBestEffort,
-  } = ctx;
+  const { req, url, config, refreshCodexCatalogBestEffort } = ctx;
 
   if (url.pathname === "/api/models" && req.method === "GET") {
     const models = await fetchAllModels(config);
@@ -170,7 +63,7 @@ export async function handleModelRoutes(
       provider: "openai",
       id: row.slug,
       namespaced: row.slug,
-      disabled: row.disabled,
+      disabled: row.isDisabled,
       native: true,
       ...(row.contextWindow !== undefined
         ? { contextWindow: row.contextWindow }
@@ -321,7 +214,7 @@ export async function handleModelRoutes(
     const supportedNative = new Set(
       nativeModelRows(config).map((row) => row.slug),
     );
-    const targets: Array<{ id: string; native: boolean }> = [];
+    const targets: { id: string; isNative: boolean }[] = [];
     const seen = new Set<string>();
     for (const value of body.targets) {
       if (
@@ -332,18 +225,18 @@ export async function handleModelRoutes(
         return jsonResponse({ error: "invalid model visibility target" }, 400);
       }
       const id = value.id.trim();
-      const native = value.native === true;
+      const isNative = value.native === true;
       if (
         !id ||
-        (provider === "openai") !== native ||
-        (native && !supportedNative.has(id))
+        (provider === "openai") !== isNative ||
+        (isNative && !supportedNative.has(id))
       ) {
         return jsonResponse({ error: "invalid model visibility target" }, 400);
       }
-      const key = `${native ? "native" : "routed"}:${id}`;
+      const key = `${isNative ? "native" : "routed"}:${id}`;
       if (!seen.has(key)) {
         seen.add(key);
-        targets.push({ id, native });
+        targets.push({ id, isNative });
       }
     }
     if (targets.length === 0)
@@ -378,9 +271,9 @@ export async function handleModelRoutes(
     }
     const matchesTarget = (
       stored: string,
-      target: { id: string; native: boolean },
+      target: { id: string; isNative: boolean },
     ) =>
-      target.native
+      target.isNative
         ? stored === target.id
         : isVirtualComboNamespace
           ? targetComboSelectors.get(target.id)!.has(stored)
@@ -413,7 +306,7 @@ export async function handleModelRoutes(
           providerConfig.selectedModels.length > 0
         ) {
           const additions = targets
-            .filter((target) => !target.native)
+            .filter((target) => !target.isNative)
             .map((target) => target.id);
           providerConfig.selectedModels = [
             ...new Set([...providerConfig.selectedModels, ...additions]),
@@ -425,7 +318,7 @@ export async function handleModelRoutes(
       }
     } else {
       for (const target of targets) {
-        const canonical = target.native
+        const canonical = target.isNative
           ? target.id
           : isVirtualComboNamespace
             ? comboModelId(target.id)

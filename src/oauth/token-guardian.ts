@@ -14,7 +14,12 @@
 import { loadConfig } from "../config";
 import type { OcxConfig, OcxTokenGuardianConfig } from "../types";
 import { listAccounts } from "./store";
-import { getValidAccessTokenForAccount, listOAuthProviders, OAuthLoginRequiredError, resolveRefreshPolicy } from "./index";
+import {
+  getValidAccessTokenForAccount,
+  listOAuthProviders,
+  OAuthLoginRequiredError,
+  resolveRefreshPolicy,
+} from "./index";
 import { isAccountDisabledForRouting } from "./account-expiry";
 import {
   getValidCodexToken,
@@ -25,8 +30,14 @@ import {
   TokenRefreshError,
 } from "../codex/account-store";
 import { codexWarmupFailureReason, warmCodexAccount } from "../codex/warmup";
-import { getMainAccountToken, MAIN_CODEX_ACCOUNT_ID } from "../codex/main-account";
-import { isCanonicalOpenAiForwardProvider, OPENAI_CODEX_PROVIDER_ID } from "../providers/openai-tiers";
+import {
+  getMainAccountToken,
+  MAIN_CODEX_ACCOUNT_ID,
+} from "../codex/main-account";
+import {
+  isCanonicalOpenAiForwardProvider,
+  OPENAI_CODEX_PROVIDER_ID,
+} from "../providers/openai-tiers";
 import { providerCodexAccountMode } from "../providers/registry";
 
 export interface TokenGuardianHandle {
@@ -66,19 +77,36 @@ export function __resetGuardianState(): void {
 }
 
 function num(value: number | undefined, fallback: number, min: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= min ? value : fallback;
+  return typeof value === "number" && Number.isFinite(value) && value >= min
+    ? value
+    : fallback;
 }
 
 function resolved(g: OcxTokenGuardianConfig | undefined) {
   return {
     tickSeconds: num(g?.tickSeconds, DEFAULTS.tickSeconds, 60),
     jitterSeconds: num(g?.jitterSeconds, DEFAULTS.jitterSeconds, 0),
-    concurrency: Math.max(1, Math.floor(num(g?.concurrency, DEFAULTS.concurrency, 1))),
+    concurrency: Math.max(
+      1,
+      Math.floor(num(g?.concurrency, DEFAULTS.concurrency, 1)),
+    ),
     leadSeconds: num(g?.leadSeconds, DEFAULTS.leadSeconds, 0),
-    backoffBaseSeconds: num(g?.failureBackoffBaseSeconds, DEFAULTS.failureBackoffBaseSeconds, 0),
-    backoffMaxSeconds: num(g?.failureBackoffMaxSeconds, DEFAULTS.failureBackoffMaxSeconds, 0),
+    backoffBaseSeconds: num(
+      g?.failureBackoffBaseSeconds,
+      DEFAULTS.failureBackoffBaseSeconds,
+      0,
+    ),
+    backoffMaxSeconds: num(
+      g?.failureBackoffMaxSeconds,
+      DEFAULTS.failureBackoffMaxSeconds,
+      0,
+    ),
     codexWarmupEnabled: g?.codexWarmupEnabled === true,
-    codexWarmupMaxAgeSeconds: num(g?.codexWarmupMaxAgeSeconds, DEFAULTS.codexWarmupMaxAgeSeconds, 60),
+    codexWarmupMaxAgeSeconds: num(
+      g?.codexWarmupMaxAgeSeconds,
+      DEFAULTS.codexWarmupMaxAgeSeconds,
+      60,
+    ),
     codexWarmupModel: g?.codexWarmupModel?.trim() || DEFAULTS.codexWarmupModel,
   };
 }
@@ -88,25 +116,38 @@ function inBackoff(key: string, nowMs: number): boolean {
   return entry !== undefined && entry.retryAfterMs > nowMs;
 }
 
-function recordFailure(key: string, nowMs: number, baseSeconds: number, maxSeconds: number, permanent: boolean): void {
+function recordFailure(options: {
+  key: string;
+  nowMs: number;
+  baseSeconds: number;
+  maxSeconds: number;
+  isPermanent: boolean;
+}): void {
+  const { key, nowMs, baseSeconds, maxSeconds, isPermanent } = options;
   const prev = backoff.get(key);
   const attempts = (prev?.attempts ?? 0) + 1;
   // Permanent failures (revoked/expired refresh token) wait the full ceiling — nothing but a
   // re-login fixes them, so there is no point retrying sooner.
-  const delaySeconds = permanent
+  const delaySeconds = isPermanent
     ? maxSeconds
     : Math.min(maxSeconds, baseSeconds * 2 ** (attempts - 1));
   backoff.set(key, { attempts, retryAfterMs: nowMs + delaySeconds * 1000 });
 }
 
-async function runWithConcurrency(tasks: Array<() => Promise<void>>, limit: number): Promise<void> {
+async function runWithConcurrency(
+  tasks: (() => Promise<void>)[],
+  limit: number,
+): Promise<void> {
   let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
-    while (cursor < tasks.length) {
-      const task = tasks[cursor++];
-      if (task) await task();
-    }
-  });
+  const workers = Array.from(
+    { length: Math.min(limit, tasks.length) },
+    async () => {
+      while (cursor < tasks.length) {
+        const task = tasks[cursor++];
+        if (task) await task();
+      }
+    },
+  );
   await Promise.all(workers);
 }
 
@@ -116,15 +157,23 @@ async function runWithConcurrency(tasks: Array<() => Promise<void>>, limit: numb
  * are captured into backoff and the result. Returns a redacted summary (provider names / account
  * ids only, never tokens).
  */
-export async function guardianSweep(nowMs: number = Date.now()): Promise<GuardianSweepResult> {
+export async function guardianSweep(
+  nowMs: number = Date.now(),
+): Promise<GuardianSweepResult> {
   const config: OcxConfig = loadConfig();
   const g = config.tokenGuardian;
-  const result: GuardianSweepResult = { enabled: !!g?.enabled, refreshed: [], warmed: [], failed: [], skippedBackoff: [] };
+  const result: GuardianSweepResult = {
+    enabled: !!g?.enabled,
+    refreshed: [],
+    warmed: [],
+    failed: [],
+    skippedBackoff: [],
+  };
   if (!g?.enabled) return result;
 
   const opts = resolved(g);
   const horizonMs = (opts.tickSeconds + opts.leadSeconds) * 1000;
-  const tasks: Array<() => Promise<void>> = [];
+  const tasks: (() => Promise<void>)[] = [];
 
   // A) OAuth providers — every account in each provider's set (multiauth keep-alive),
   // skipping accounts already marked needsReauth (terminal; only a re-login fixes them).
@@ -135,7 +184,10 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
       if (isAccountDisabledForRouting(account, nowMs)) continue;
       if (account.credential.expires > nowMs + horizonMs) continue;
       const key = `oauth:${provider}:${account.id}`;
-      if (inBackoff(key, nowMs)) { result.skippedBackoff.push(key); continue; }
+      if (inBackoff(key, nowMs)) {
+        result.skippedBackoff.push(key);
+        continue;
+      }
       tasks.push(async () => {
         try {
           await getValidAccessTokenForAccount(provider, account.id);
@@ -144,8 +196,14 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
         } catch (err) {
           // Terminal grant failures surface as OAuthLoginRequiredError (account marked
           // needsReauth by the resolver) — back off at the ceiling; transient errors backoff exponentially.
-          const permanent = err instanceof OAuthLoginRequiredError;
-          recordFailure(key, nowMs, opts.backoffBaseSeconds, opts.backoffMaxSeconds, permanent);
+          const isPermanent = err instanceof OAuthLoginRequiredError;
+          recordFailure({
+            key,
+            nowMs,
+            baseSeconds: opts.backoffBaseSeconds,
+            maxSeconds: opts.backoffMaxSeconds,
+            isPermanent,
+          });
           result.failed.push(key);
         }
       });
@@ -156,12 +214,13 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
   // added account. The direct branch returns before the managed account store is enumerated.
   const openai = config.providers[OPENAI_CODEX_PROVIDER_ID];
   if (
-    openai
-    && openai.disabled !== true
-    && isCanonicalOpenAiForwardProvider(openai)
-    && resolveRefreshPolicy(OPENAI_CODEX_PROVIDER_ID, config) === "proactive"
+    openai &&
+    openai.disabled !== true &&
+    isCanonicalOpenAiForwardProvider(openai) &&
+    resolveRefreshPolicy(OPENAI_CODEX_PROVIDER_ID, config) === "proactive"
   ) {
-    const mode = providerCodexAccountMode(OPENAI_CODEX_PROVIDER_ID, openai) ?? "pool";
+    const mode =
+      providerCodexAccountMode(OPENAI_CODEX_PROVIDER_ID, openai) ?? "pool";
     if (opts.codexWarmupEnabled) {
       const mainToken = getMainAccountToken();
       const key = `codex:${MAIN_CODEX_ACCOUNT_ID}`;
@@ -175,8 +234,14 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
             });
             backoff.delete(key);
             result.warmed.push(key);
-          } catch (err) {
-            recordFailure(key, nowMs, opts.backoffBaseSeconds, opts.backoffMaxSeconds, false);
+          } catch {
+            recordFailure({
+              key,
+              nowMs,
+              baseSeconds: opts.backoffBaseSeconds,
+              maxSeconds: opts.backoffMaxSeconds,
+              isPermanent: false,
+            });
             result.failed.push(key);
           }
         });
@@ -192,11 +257,17 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
       const cred = record.credential;
       if (!cred) continue;
       const needsRefresh = cred.expiresAt <= nowMs + horizonMs;
-      const needsWarmup = opts.codexWarmupEnabled
-        && (record.lastCodexValidatedAt === undefined || nowMs - record.lastCodexValidatedAt > opts.codexWarmupMaxAgeSeconds * 1000);
+      const needsWarmup =
+        opts.codexWarmupEnabled &&
+        (record.lastCodexValidatedAt === undefined ||
+          nowMs - record.lastCodexValidatedAt >
+            opts.codexWarmupMaxAgeSeconds * 1000);
       if (!needsRefresh && !needsWarmup) continue;
       const key = `codex:${id}`;
-      if (inBackoff(key, nowMs)) { result.skippedBackoff.push(key); continue; }
+      if (inBackoff(key, nowMs)) {
+        result.skippedBackoff.push(key);
+        continue;
+      }
       tasks.push(async () => {
         try {
           const token = await getValidCodexToken(id);
@@ -212,11 +283,19 @@ export async function guardianSweep(nowMs: number = Date.now()): Promise<Guardia
           }
           backoff.delete(key);
         } catch (err) {
-          const permanent = err instanceof TokenRefreshError && (err.reason === "revoked" || err.reason === "expired");
+          const isPermanent =
+            err instanceof TokenRefreshError &&
+            (err.reason === "revoked" || err.reason === "expired");
           if (needsWarmup && !(err instanceof TokenRefreshError)) {
             markCodexAccountValidationFailed(id, codexWarmupFailureReason(err));
           }
-          recordFailure(key, nowMs, opts.backoffBaseSeconds, opts.backoffMaxSeconds, permanent);
+          recordFailure({
+            key,
+            nowMs,
+            baseSeconds: opts.backoffBaseSeconds,
+            maxSeconds: opts.backoffMaxSeconds,
+            isPermanent,
+          });
           result.failed.push(key);
         }
       });
@@ -240,19 +319,29 @@ export function startTokenGuardian(): TokenGuardianHandle {
   const scheduleNext = () => {
     if (stopped) return;
     const opts = resolved(loadConfig().tokenGuardian);
-    const delayMs = (opts.tickSeconds + Math.random() * opts.jitterSeconds) * 1000;
+    const delayMs =
+      (opts.tickSeconds + Math.random() * opts.jitterSeconds) * 1000;
     timer = setTimeout(runSweep, delayMs);
     if (typeof timer.unref === "function") timer.unref(); // never keep the process alive for a sweep
   };
 
   const runSweep = () => {
     void guardianSweep()
-      .then(r => {
-        if (r.enabled && (r.refreshed.length || r.warmed.length || r.failed.length)) {
-          console.log(`🛡️  token-guardian: refreshed ${r.refreshed.length}, warmed ${r.warmed.length}, failed ${r.failed.length}`);
+      .then((r) => {
+        if (
+          r.enabled &&
+          (r.refreshed.length || r.warmed.length || r.failed.length)
+        ) {
+          process.stdout.write(
+            `🛡️  token-guardian: refreshed ${r.refreshed.length}, warmed ${r.warmed.length}, failed ${r.failed.length}\n`,
+          );
         }
       })
-      .catch(err => console.log(`token-guardian sweep error: ${err instanceof Error ? err.message : String(err)}`))
+      .catch((err) =>
+        process.stderr.write(
+          `token-guardian sweep error: ${err instanceof Error ? err.message : String(err)}\n`,
+        ),
+      )
       .finally(scheduleNext);
   };
 

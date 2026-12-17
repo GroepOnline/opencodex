@@ -16,7 +16,10 @@
  */
 import { clearableDeadline } from "./abort";
 import type { UpstreamAttemptBudget } from "./upstream-attempt-budget";
-import { classifyUpstreamResponse, upstreamOutcomePolicy } from "./upstream-outcome";
+import {
+  classifyUpstreamResponse,
+  upstreamOutcomePolicy,
+} from "./upstream-outcome";
 
 // 1 initial + 2 retries: the pool may hold more than one stale socket.
 const RESET_RETRY_MAX_ATTEMPTS = 3;
@@ -39,8 +42,15 @@ export const MAX_INTERNAL_RETRY_AFTER_MS = 60_000;
  * but is deliberately excluded (storage-class, not gateway-transient).
  */
 export function isTransientUpstreamStatus(status: number): boolean {
-  return status === 500 || status === 502 || status === 503 || status === 504
-    || status === 520 || status === 521 || status === 522;
+  return (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    status === 520 ||
+    status === 521 ||
+    status === 522
+  );
 }
 
 export interface RetryBackoffOptions {
@@ -50,14 +60,19 @@ export interface RetryBackoffOptions {
 }
 
 export function abortError(signal?: AbortSignal): unknown {
-  return signal?.reason ?? new DOMException("The operation was aborted", "AbortError");
+  return (
+    signal?.reason ??
+    new DOMException("The operation was aborted", "AbortError")
+  );
 }
 
-export async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+export async function sleepWithAbort(
+  ms: number,
+  signal?: AbortSignal,
+): Promise<void> {
   if (ms <= 0) return;
   if (signal?.aborted) throw abortError(signal);
   await new Promise<void>((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout>;
     const cleanup = () => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
@@ -66,7 +81,7 @@ export async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<
       cleanup();
       reject(abortError(signal));
     };
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       cleanup();
       resolve();
     }, ms);
@@ -81,8 +96,10 @@ export function isConnectionResetError(err: unknown): boolean {
   const code = (err as { code?: unknown }).code;
   if (code === "ECONNRESET" || code === "EPIPE") return true;
   const msg = err.message.toLowerCase();
-  return msg.includes("socket connection was closed unexpectedly")
-    || msg.includes("connection reset by peer");
+  return (
+    msg.includes("socket connection was closed unexpectedly") ||
+    msg.includes("connection reset by peer")
+  );
 }
 
 export function retryAfterDelayMs(headers: Headers): number | undefined {
@@ -100,10 +117,13 @@ export function retryAfterExceedsInternalLimit(headers: Headers): boolean {
   return delay !== undefined && delay > MAX_INTERNAL_RETRY_AFTER_MS;
 }
 
-export function retryBackoffDelayMs(attempt: number, opts: RetryBackoffOptions): number {
+export function retryBackoffDelayMs(
+  attempt: number,
+  opts: RetryBackoffOptions,
+): number {
   const retryAfter = opts.headers ? retryAfterDelayMs(opts.headers) : undefined;
   if (retryAfter !== undefined) return Math.min(retryAfter, opts.maxDelayMs);
-  const exp = Math.min(opts.baseDelayMs * (2 ** attempt), opts.maxDelayMs);
+  const exp = Math.min(opts.baseDelayMs * 2 ** attempt, opts.maxDelayMs);
   return Math.floor(exp * (0.8 + Math.random() * 0.4));
 }
 
@@ -200,15 +220,23 @@ export async function fetchWithResetRetry(
     try {
       return await doFetch(attempt === 0 ? firstRecovery : "connection-reset");
     } catch (err) {
-      if (opts.abortSignal?.aborted || !isConnectionResetError(err) || attempt === attempts - 1) throw err;
+      if (
+        opts.abortSignal?.aborted ||
+        !isConnectionResetError(err) ||
+        attempt === attempts - 1
+      )
+        throw err;
       lastError = err;
       console.warn(
         `[upstream-retry] connection reset${opts.label ? ` (${opts.label})` : ""} — retrying (${attempt + 2}/${attempts})`,
       );
-      await sleepWithAbort(retryBackoffDelayMs(attempt, {
-        baseDelayMs: RESET_RETRY_BASE_DELAY_MS,
-        maxDelayMs: RESET_RETRY_MAX_DELAY_MS,
-      }), opts.abortSignal);
+      await sleepWithAbort(
+        retryBackoffDelayMs(attempt, {
+          baseDelayMs: RESET_RETRY_BASE_DELAY_MS,
+          maxDelayMs: RESET_RETRY_MAX_DELAY_MS,
+        }),
+        opts.abortSignal,
+      );
     }
   }
   throw lastError ?? new Error("upstream fetch failed");
@@ -238,7 +266,11 @@ export async function fetchWithTransientRetry(
     if (Date.now() - attemptStart > slowAttemptMs) return res;
     if (opts.attemptBudget?.remaining === 0) return res;
     if (retryAfterExceedsInternalLimit(res.headers)) return res;
-    const outcome = await classifyUpstreamResponse("generic", res, opts.abortSignal);
+    const outcome = await classifyUpstreamResponse(
+      "generic",
+      res,
+      opts.abortSignal,
+    );
     if (!upstreamOutcomePolicy(outcome).sameAccountRetry) return res;
     console.warn(
       `[upstream-retry] transient ${res.status}${opts.label ? ` (${opts.label})` : ""} — retrying (${attempt + 2}/${attempts})`,

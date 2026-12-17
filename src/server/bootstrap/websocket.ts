@@ -1,41 +1,27 @@
 import type { ServerWebSocket } from "bun";
-import type { ResponsesTerminalStatus } from "../../bridge";
-import {
-  CodexAccountCooldownError,
-  cooldownErrorMessage,
-} from "../../codex/auth-context";
 import {
   registerCodexWebSocket,
   unregisterCodexWebSocket,
   updateCodexWebSocketAuthContext,
 } from "../../codex/websocket-registry";
 import { markActivity } from "../../lib/sidecar-tracker";
-import { beginTrace, runWithTrace } from "../../trace/capture";
 import type { OcxConfig } from "../../types";
 import { getBudgetTracker } from "../../usage/budgets";
-import { registerTurn, unregisterTurn } from "../lifecycle";
 import { logLiveSidebandFrame } from "../live";
 import {
   addFinalRequestLog,
-  httpStatusForRequestLogTerminal,
-  inspectResponseLogSsePayload,
   nextRequestLogId,
-  recordFirstOutput,
   type RequestLogContext,
-  type RequestLogEntry,
 } from "../request-log";
-import { handleResponses } from "../responses";
 import {
   buildWarmupCompletionFrames,
   buildWsErrorFrame,
   sendJsonFrame,
-  sendResponseToWebSocket,
   sendTextFrame,
   type WsData,
 } from "../ws-bridge";
 
 const MAX_WS_FRAME_BYTES = 50 * 1024 * 1024;
-const WEBSOCKET_IDLE_TIMEOUT_SECONDS = 0;
 const LIVE_SIDEBAND_PENDING_MAX = 32;
 
 function closeLiveSideband(
