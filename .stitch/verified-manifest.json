@@ -2,63 +2,21 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0eac26a3418d2bc9f14d87dcd7f3768470d2afa4",
-  "headSha": "4544eef4e5a7ae31802e6636d0238c5501b58c66",
-  "treeSha": "54731f38f19647177d0081aee073a125c1458d18",
+  "baseSha": "78970325a0f305277886ee128187331535be976a",
+  "headSha": "78970325a0f305277886ee128187331535be976a",
+  "treeSha": "bc20e078db5b99febc17de23e7846558e8191602",
   "changedFiles": [
     {
-      "path": ".github/workflows/ci.yml",
+      "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "41c785b0bf938ec33c23c715854eb7bc453132f64ff495a87c3c8d40a326deac",
-      "sizeBytes": 15015
+      "sha256": "9090d3df621071237ceab8fb910487d219209f5d8e46803ad6ec7b99d0a3fc7b",
+      "sizeBytes": 80824
     },
     {
-      "path": "package.json",
+      "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "0368e1a6ac109f3bcf919656da3415c2a05009d9dc0b5a5bddc3899bdd5ddaf1",
-      "sizeBytes": 3964
-    },
-    {
-      "path": "scripts/verify-gate.sh",
-      "status": "modified",
-      "sha256": "7a24800bd9cec6162b4de1567fc1ebd31e3ac42d0fd8306c3b720eccad38f0d1",
-      "sizeBytes": 5336
-    },
-    {
-      "path": "src/adapters/cursor/discovery.ts",
-      "status": "modified",
-      "sha256": "477b88d7751e02079a8d0f7a7003226e0b3298d740c10de17141184325311120",
-      "sizeBytes": 14742
-    },
-    {
-      "path": "src/codex/quota.ts",
-      "status": "modified",
-      "sha256": "a968681617e5ae820d05165fb40e8413f4ba005e91173d2b370e8dc9d2b8559f",
-      "sizeBytes": 19237
-    },
-    {
-      "path": "tests/codex-quota-cold-cache.test.ts",
-      "status": "added",
-      "sha256": "c9e127360721ea7ed36ce5294de3cbe81cd5403779d32cdbf65906e9931d6b7b",
-      "sizeBytes": 2300
-    },
-    {
-      "path": "tests/cursor-discovery.test.ts",
-      "status": "modified",
-      "sha256": "0321d2029d04813fd239de6c5133d479f2e223d2ffebcf56effdd15d5ba88158",
-      "sizeBytes": 11907
-    },
-    {
-      "path": "tests/rate-limit-reset-credits.test.ts",
-      "status": "modified",
-      "sha256": "21bdda1af2251c7819445ebb73de0e71fc558384d5a3e4cb078799a126c5f2ed",
-      "sizeBytes": 18803
-    },
-    {
-      "path": "tsconfig.json",
-      "status": "modified",
-      "sha256": "a2213abd009b7063a4f0b87b03ecca03577abcd74374925014cbae08844f7723",
-      "sizeBytes": 366
+      "sha256": "fef5ae48ebdb4cb31e0a9ba8cdb80ae32028d46c5b91a39cededb4e138b66f62",
+      "sizeBytes": 162700
     }
   ],
   "proofArtifacts": [
