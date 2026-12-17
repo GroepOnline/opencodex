@@ -361,31 +361,29 @@ function evaluateThemeMatrix(theme, tokenMap) {
         ratio: contrastRatio(fg, effectiveBg),
       });
     }
+  }
 
-    for (const { fg: fgName, bg: bgName } of STATUS_TOKEN_PAIRS) {
-      const rawBg = resolveTokenColor(bgName, tokenMap, scheme);
-      if (rawBg.a >= 1) continue;
-      const fg = resolveTokenColor(fgName, tokenMap, scheme);
-      const effectiveBg = compositeOver(rawBg, surface);
+  for (const { fg: fgName, bg: bgName } of STATUS_TOKEN_PAIRS) {
+    const fg = resolveTokenColor(fgName, tokenMap, scheme);
+    const bg = resolveTokenColor(bgName, tokenMap, scheme);
+    if (bg.a === 1) {
+      pairs.push({
+        theme: id,
+        fg: fgName,
+        bg: bgName,
+        ratio: contrastRatio(fg, bg),
+      });
+      continue;
+    }
+    for (const surfaceName of SOFT_TINT_BASE_SURFACES) {
+      const surface = resolveTokenColor(surfaceName, tokenMap, scheme);
       pairs.push({
         theme: id,
         fg: fgName,
         bg: `${bgName} over ${surfaceName}`,
-        ratio: contrastRatio(fg, effectiveBg),
+        ratio: contrastRatio(fg, compositeOver(bg, surface)),
       });
     }
-  }
-
-  for (const { fg: fgName, bg: bgName } of STATUS_TOKEN_PAIRS) {
-    const rawBg = resolveTokenColor(bgName, tokenMap, scheme);
-    if (rawBg.a < 1) continue;
-    const fg = resolveTokenColor(fgName, tokenMap, scheme);
-    pairs.push({
-      theme: id,
-      fg: fgName,
-      bg: bgName,
-      ratio: contrastRatio(fg, rawBg),
-    });
   }
 
   return pairs;
