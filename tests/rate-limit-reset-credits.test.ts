@@ -479,6 +479,26 @@ describe("rate-limit reset credits", () => {
       });
     });
 
+    it("preserves monthly quota and its reset when five-hour-only headers arrive", () => {
+      clearAccountQuota();
+      updateAccountQuota("five-hour-only", 10, 111, 50, 222);
+      const headers = new Headers({
+        "x-codex-primary-used-percent": "80",
+        "x-codex-primary-window-minutes": "300",
+        "x-codex-primary-reset-at": "1787000000",
+      });
+      applyAccountQuotaFromUpstreamHeaders("five-hour-only", headers);
+      expect(getAccountQuota("five-hour-only")).toEqual({
+        fiveHourPercent: 80,
+        fiveHourResetAt: 1787000000,
+        weeklyPercent: 10,
+        weeklyResetAt: 111,
+        monthlyPercent: 50,
+        monthlyResetAt: 222,
+        updatedAt: expect.any(Number),
+      });
+    });
+
     it("preserves monthly quota when weekly-only headers arrive", () => {
       clearAccountQuota();
       updateAccountQuota("weekly-only", 10, 111, 50, 222);

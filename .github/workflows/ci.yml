@@ -139,6 +139,10 @@ jobs:
         if: ${{ matrix.run_quality }}
         run: bun build scripts/release.ts --target=bun --outdir=.tmp/ci-release-script-check
 
+      - name: Src lint
+        if: ${{ matrix.run_quality }}
+        run: bun run lint:src
+
       - name: GUI lint
         if: ${{ matrix.run_quality }}
         run: |
