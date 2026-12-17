@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "a18329c3e626c0a6a4e5ec545c85deddb95ea6f8",
-  "treeSha": "b6e2a1e88abd59a1dc649e937d22e0dd64814834",
+  "baseSha": "14918f87c34596daacd145b3376ef8cd16fa95ae",
+  "headSha": "a58c9d5cca39551d3b7ba18fdafdb00f742d1e08",
+  "treeSha": "a323f248abb54a842bead053e25fb4e8f36cb881",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -27,14 +27,20 @@
     {
       "path": "src/codex/quota.ts",
       "status": "modified",
-      "sha256": "d409540cc5e75a876c455e43d2773f5c54bf102a266046673f41e2450b7ac231",
-      "sizeBytes": 19205
+      "sha256": "a968681617e5ae820d05165fb40e8413f4ba005e91173d2b370e8dc9d2b8559f",
+      "sizeBytes": 19237
     },
     {
       "path": "tests/codex-quota-cold-cache.test.ts",
       "status": "added",
       "sha256": "9ce467bc66888391376a390c5f58e1fa5ba6e7828eeeac9628256f8984cb896f",
       "sizeBytes": 1805
+    },
+    {
+      "path": "tests/rate-limit-reset-credits.test.ts",
+      "status": "modified",
+      "sha256": "21bdda1af2251c7819445ebb73de0e71fc558384d5a3e4cb078799a126c5f2ed",
+      "sizeBytes": 18803
     },
     {
       "path": "tsconfig.json",
