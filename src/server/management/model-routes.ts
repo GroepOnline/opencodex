@@ -63,7 +63,7 @@ export async function handleModelRoutes(
       provider: "openai",
       id: row.slug,
       namespaced: row.slug,
-      disabled: row.disabled,
+      disabled: row.isDisabled,
       native: true,
       ...(row.contextWindow !== undefined
         ? { contextWindow: row.contextWindow }

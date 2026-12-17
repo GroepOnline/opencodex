@@ -679,7 +679,8 @@ test("responsesSseToChatCompletionsSse emits error frame on response.failed (no 
 
   const text = await new Response(stream).text();
   expect(text).toContain('"error"');
-  expect(text).toContain("upstream exploded");
+  expect(text).toContain("Upstream provider request failed");
+  expect(text).not.toContain("upstream exploded");
   expect(text).not.toContain("[error]");
   expect(text).not.toContain("data: [DONE]");
 
@@ -771,7 +772,8 @@ test("non-streaming /v1/chat/completions returns error status on upstream failur
     });
     expect(response.status).toBeGreaterThanOrEqual(400);
     const json = await response.json() as { error?: { message?: string; type?: string }; choices?: unknown };
-    expect(json.error?.message ?? "").toContain("provider blew up");
+    expect(json.error?.message ?? "").toContain("Upstream provider request failed");
+    expect(json.error?.message ?? "").not.toContain("provider blew up");
     expect(json.choices).toBeUndefined();
   } finally {
     server.stop(true);
@@ -830,7 +832,8 @@ test("streaming /v1/chat/completions does not clean-DONE after response.failed",
     // Stream opens with 200, then body carries an error frame and ends without [DONE].
     expect(response.status).toBe(200);
     const text = await response.text();
-    expect(text).toContain("stream boom");
+    expect(text).toContain("Upstream provider request failed");
+    expect(text).not.toContain("stream boom");
     expect(text).toContain('"error"');
     expect(text).not.toContain("[error]");
     expect(text).not.toContain("data: [DONE]");
@@ -1068,14 +1071,15 @@ test("stall incomplete becomes an error frame with no [DONE] (WP3)", async () =>
   expect(chunks.some(chunk => chunk.choices?.[0]?.finish_reason === "stop")).toBe(false);
 });
 
-test("adapter_eof incomplete surfaces the upstream message and no [DONE] (WP3)", async () => {
+test("adapter_eof incomplete emits generic SSE error frame and no [DONE] (WP3)", async () => {
   const frames = [
     `event: response.incomplete\ndata: ${JSON.stringify({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "adapter_eof", message: "upstream closed mid-turn" } } })}\n\n`,
   ];
   const { raw, chunks } = await convertResponsesFrames(frames);
   const errorChunk = chunks.find(chunk => (chunk as { error?: { message?: string } }).error !== undefined) as
     { error: { message: string } } | undefined;
-  expect(errorChunk?.error.message).toBe("upstream closed mid-turn");
+  expect(errorChunk?.error.message).toBe("Stream ended unexpectedly");
+  expect(raw).not.toContain("upstream closed mid-turn");
   expect(raw).not.toContain("[DONE]");
 });
 
@@ -1378,7 +1382,7 @@ test("responsesSseToChatCompletionsSse hides raw caught exception details from S
     );
     const text = await new Response(stream).text();
     expect(text).toContain('"error"');
-    expect(text).toContain("upstream stream processing failed");
+    expect(text).toContain("Upstream stream processing failed");
     expect(text).toContain('"type":"server_error"');
     expect(text).toContain('"code":"upstream_server_error"');
     expect(text).not.toContain("ENOENT");
@@ -1395,7 +1399,7 @@ test("responsesSseToChatCompletionsSse hides raw caught exception details from S
   }
 });
 
-test("responsesSseToChatCompletionsSse redacts secrets, home paths, and stack traces from upstream error frames", async () => {
+test("responsesSseToChatCompletionsSse emits fixed generic message on upstream error frames while logging redacted details server-side", async () => {
   const { responsesSseToChatCompletionsSse } =
     await import("../src/chat/outbound");
   const stderrChunks: string[] = [];
@@ -1438,11 +1442,17 @@ test("responsesSseToChatCompletionsSse redacts secrets, home paths, and stack tr
     const text = await new Response(stream).text();
     expect(text).toContain('"type":"rate_limit_error"');
     expect(text).toContain('"code":"rate_limit_exceeded"');
-    expect(text).toContain("[REDACTED]");
+    expect(text).toContain("Upstream provider rate limit exceeded");
     expect(text).not.toContain(syntheticBearer);
     expect(text).not.toContain(syntheticHomePrefix);
     expect(text).not.toContain("handleUpstream");
+    expect(text).not.toContain("credentials.json");
     expect(text).not.toContain("data: [DONE]");
+    const logged = stderrChunks.join("");
+    expect(logged).toContain("[opencodex] chat SSE error (rate_limit_error/rate_limit_exceeded):");
+    expect(logged).toContain("[REDACTED]");
+    expect(logged).not.toContain(syntheticBearer);
+    expect(logged).not.toContain(syntheticHomePrefix);
   } finally {
     process.stderr.write = origWrite;
   }

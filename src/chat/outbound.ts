@@ -18,8 +18,40 @@ import { stringifyHttpJson } from "../lib/http-json";
 import { redactSecretString, redactUserPath } from "../lib/redact";
 
 const MAX_CHAT_SSE_ERROR_LENGTH = 500;
-const GENERIC_UPSTREAM_STREAM_ERROR = "upstream stream processing failed";
-const GENERIC_UPSTREAM_REQUEST_ERROR = "upstream request failed";
+const GENERIC_UPSTREAM_STREAM_ERROR = "Upstream stream processing failed";
+const GENERIC_UPSTREAM_REQUEST_ERROR = "Upstream provider request failed";
+const CYBER_POLICY_SSE_ERROR_MESSAGE =
+  "OpenAI flagged this request for potential high-risk cybersecurity activity. Please try a less sensitive prompt.";
+
+type ChatSseFailureKind =
+  | "truncated"
+  | "incomplete"
+  | "stream_error"
+  | "upstream_error";
+
+function publicChatSseErrorMessage(
+  code: string | null,
+  kind?: ChatSseFailureKind,
+): string {
+  if (code === CYBER_POLICY_ERROR_CODE) return CYBER_POLICY_SSE_ERROR_MESSAGE;
+  if (kind === "truncated") {
+    return "Stream ended unexpectedly (truncated response)";
+  }
+  if (kind === "incomplete") return "Stream ended unexpectedly";
+  if (kind === "stream_error") return GENERIC_UPSTREAM_STREAM_ERROR;
+  switch (code) {
+    case "rate_limit_exceeded":
+      return "Upstream provider rate limit exceeded";
+    case "invalid_api_key":
+      return "Upstream provider authentication failed";
+    case "model_not_found":
+      return "Requested model was not found upstream";
+    case "context_length_exceeded":
+      return "Request exceeded upstream context length";
+    default:
+      return GENERIC_UPSTREAM_REQUEST_ERROR;
+  }
+}
 
 function sanitizeChatSseErrorMessage(raw: string): string {
   const withoutStack = raw.replace(/\r?\n\s+at\s+[\s\S]*/, "");
@@ -302,7 +334,12 @@ export function responsesSseToChatCompletionsSse(
   };
   const fail = (
     message: string,
-    details?: { code?: string | null; type?: string; status?: number },
+    details?: {
+      code?: string | null;
+      type?: string;
+      status?: number;
+      kind?: ChatSseFailureKind;
+    },
   ) => {
     if (terminated) return;
     terminated = true;
@@ -331,18 +368,20 @@ export function responsesSseToChatCompletionsSse(
     ) {
       classified.code = details.code;
     }
-    const safeMessage = sanitizeChatSseErrorMessage(classified.message);
-    if (safeMessage !== classified.message) {
-      process.stderr.write(
-        `[opencodex] sanitized chat SSE error (${classified.type}${classified.code ? `/${classified.code}` : ""}): ${safeMessage}\n`,
-      );
-    }
+    const loggedDetail = sanitizeChatSseErrorMessage(classified.message);
+    process.stderr.write(
+      `[opencodex] chat SSE error (${classified.type}${classified.code ? `/${classified.code}` : ""}): ${loggedDetail}\n`,
+    );
+    const publicMessage = publicChatSseErrorMessage(
+      classified.code,
+      details?.kind,
+    );
     try {
       controller.enqueue(
         encoder.encode(
           dataFrame({
             error: {
-              message: safeMessage,
+              message: publicMessage,
               type: classified.type,
               param: null,
               code: classified.code,
@@ -491,7 +530,7 @@ export function responsesSseToChatCompletionsSse(
             typeof details.message === "string" && details.message.length > 0
               ? details.message
               : `upstream stream ended early (${why})`;
-          fail(message);
+          fail(message, { kind: "incomplete" });
         }
         break;
       }
@@ -507,6 +546,7 @@ export function responsesSseToChatCompletionsSse(
         fail(message, {
           code,
           type,
+          kind: "upstream_error",
           ...(code === CYBER_POLICY_ERROR_CODE ? { status: 400 } : {}),
         });
         break;
@@ -535,6 +575,7 @@ export function responsesSseToChatCompletionsSse(
           if (!cancelled && !terminated) {
             fail(
               "upstream stream ended before a terminal frame (truncated response)",
+              { kind: "truncated" },
             );
           }
           // Success path: close after [DONE]. Failure path closes inside fail().
@@ -569,6 +610,7 @@ export function responsesSseToChatCompletionsSse(
       fail(GENERIC_UPSTREAM_STREAM_ERROR, {
         type: "server_error",
         status: 502,
+        kind: "stream_error",
       });
     } finally {
       stepping = false;

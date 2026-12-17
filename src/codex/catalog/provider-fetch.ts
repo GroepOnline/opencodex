@@ -253,7 +253,7 @@ function configuredMaxOutputTokens(
 }
 
 function firstPositiveTokenLimit(
-  ...values: Array<number | undefined>
+  ...values: (number | undefined)[]
 ): number | undefined {
   return values.find(
     (value) =>

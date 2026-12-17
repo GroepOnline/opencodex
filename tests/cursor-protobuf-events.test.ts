@@ -315,7 +315,7 @@ describe("Cursor protobuf tool-call events", () => {
     // bridge. parallel_tool_calls=false must NOT abort the turn.
     const state = createCursorProtobufEventState({
       clientToolNames: ["mcp__fs__read_file", "mcp__fs__write_file"],
-      parallelToolCalls: false,
+      isParallelToolCallsEnabled: false,
     });
 
     const read = mcpToolCall("mcp__fs__read_file", { path: "a.txt" });

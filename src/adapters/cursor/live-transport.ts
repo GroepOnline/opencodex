@@ -685,7 +685,7 @@ class LiveCursorTransport implements CursorTransport {
     });
     state = createCursorProtobufEventState({
       clientToolNames: clientToolDefs.map((tool) => tool.toolName || tool.name),
-      parallelToolCalls: request.parallelToolCalls,
+      isParallelToolCallsEnabled: request.parallelToolCalls,
       toolSchemas,
       cursorToolNameMap,
       contextUsage,

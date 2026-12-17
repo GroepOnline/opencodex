@@ -63,7 +63,7 @@ export interface ArchivedCandidate {
   /** All physical files for this logical rollout (`.jsonl` and/or `.jsonl.zst`). */
   physicalRelPaths: string[];
   /** Per-physical-file metadata bound into the preview digest. */
-  physicalFiles: Array<{ relPath: string; bytes: number; mtimeMs: number }>;
+  physicalFiles: { relPath: string; bytes: number; mtimeMs: number }[];
 }
 
 export interface CleanupPreview {
@@ -296,13 +296,13 @@ export function listArchivedCandidates(codexHome: string): ArchivedCandidate[] {
 
   type Acc = {
     logicalRel: string;
-    files: Array<{
+    files: {
       name: string;
       absPath: string;
       relPath: string;
       bytes: number;
       mtimeMs: number;
-    }>;
+    }[];
   };
   const groups = new Map<string, Acc>();
 
@@ -862,11 +862,9 @@ function quoteIdent(name: string): string {
 function selectRows(
   db: Database,
   sql: string,
-  params: Array<string | number>,
+  params: (string | number)[],
 ): SqlRow[] {
-  return db
-    .query<SqlRow, Array<string | number>>(sql)
-    .all(...params) as SqlRow[];
+  return db.query<SqlRow, (string | number)[]>(sql).all(...params) as SqlRow[];
 }
 
 function tableColumnNames(db: Database, table: string): Set<string> {
@@ -1406,7 +1404,7 @@ function deleteLogsInTx(db: Database, rows: SqlRow[]): void {
     const placeholders = chunk.map(() => "?").join(",");
     db.run(
       `DELETE FROM logs WHERE id IN (${placeholders})`,
-      chunk as Array<string | number>,
+      chunk as (string | number)[],
     );
   }
 }

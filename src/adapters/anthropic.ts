@@ -104,7 +104,7 @@ function applyCacheControlToLast<T extends Record<string, unknown>>(
 }
 
 function applyCacheControlToLastText(
-  blocks: Array<Record<string, unknown>>,
+  blocks: Record<string, unknown>[],
   cc: CacheControl,
 ): void {
   for (let i = blocks.length - 1; i >= 0; i--) {
@@ -131,14 +131,14 @@ function applyPromptCaching(
   const explicitLimit = options.maxExplicitBreakpoints ?? MAX_CACHE_BREAKPOINTS;
   if (explicitLimit <= 0) return;
 
-  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  const messages = body.messages as Record<string, unknown>[] | undefined;
 
   // Skip if external breakpoints are already present on messages.
   if (messages) {
     for (const msg of messages) {
       if (Array.isArray(msg.content)) {
         if (
-          (msg.content as Array<Record<string, unknown>>).some(
+          (msg.content as Record<string, unknown>[]).some(
             (b) => b.cache_control != null,
           )
         )
@@ -150,7 +150,7 @@ function applyPromptCaching(
   let used = 0;
 
   // 1. tools
-  const tools = body.tools as Array<Record<string, unknown>> | undefined;
+  const tools = body.tools as Record<string, unknown>[] | undefined;
   if (tools && tools.length > 0) {
     applyCacheControlToLast(tools, cc);
     used++;
@@ -158,7 +158,7 @@ function applyPromptCaching(
   if (used >= explicitLimit) return;
 
   // 2. system
-  const system = body.system as Array<Record<string, unknown>> | undefined;
+  const system = body.system as Record<string, unknown>[] | undefined;
   if (system && system.length > 0) {
     applyCacheControlToLast(system, cc);
     used++;
@@ -178,7 +178,7 @@ function applyPromptCaching(
       msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
     } else if (Array.isArray(msg.content) && msg.content.length > 0) {
       applyCacheControlToLastText(
-        msg.content as Array<Record<string, unknown>>,
+        msg.content as Record<string, unknown>[],
         cc,
       );
     }
@@ -193,7 +193,7 @@ function applyPromptCaching(
       msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
     } else if (Array.isArray(msg.content) && msg.content.length > 0) {
       applyCacheControlToLastText(
-        msg.content as Array<Record<string, unknown>>,
+        msg.content as Record<string, unknown>[],
         cc,
       );
     }
@@ -206,17 +206,17 @@ function applyPromptCaching(
 
 function countBreakpoints(body: Record<string, unknown>): number {
   let total = 0;
-  const count = (blocks: Array<Record<string, unknown>> | undefined) => {
+  const count = (blocks: Record<string, unknown>[] | undefined) => {
     if (!blocks) return;
     for (const b of blocks) if (b.cache_control) total++;
   };
-  count(body.tools as Array<Record<string, unknown>> | undefined);
-  count(body.system as Array<Record<string, unknown>> | undefined);
-  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  count(body.tools as Record<string, unknown>[] | undefined);
+  count(body.system as Record<string, unknown>[] | undefined);
+  const messages = body.messages as Record<string, unknown>[] | undefined;
   if (messages) {
     for (const msg of messages) {
       if (Array.isArray(msg.content))
-        count(msg.content as Array<Record<string, unknown>>);
+        count(msg.content as Record<string, unknown>[]);
     }
   }
   return total;
@@ -230,12 +230,12 @@ function enforceCacheControlLimit(
   if (total <= limit) return;
   let excess = total - limit;
   // Strip from messages first (least stable), then system, then tools.
-  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  const messages = body.messages as Record<string, unknown>[] | undefined;
   if (messages) {
     for (const msg of messages) {
       if (excess <= 0) break;
       if (!Array.isArray(msg.content)) continue;
-      for (const block of msg.content as Array<Record<string, unknown>>) {
+      for (const block of msg.content as Record<string, unknown>[]) {
         if (excess <= 0) break;
         if (block.cache_control) {
           delete block.cache_control;
@@ -265,18 +265,18 @@ function enforceCacheControlLimit(
 // ---------------------------------------------------------------------------
 
 function normalizeTtlOrdering(body: Record<string, unknown>): void {
-  const allBlocks: Array<Record<string, unknown>> = [];
-  const collect = (blocks: Array<Record<string, unknown>> | undefined) => {
+  const allBlocks: Record<string, unknown>[] = [];
+  const collect = (blocks: Record<string, unknown>[] | undefined) => {
     if (!blocks) return;
     for (const b of blocks) if (b.cache_control) allBlocks.push(b);
   };
-  collect(body.tools as Array<Record<string, unknown>> | undefined);
-  collect(body.system as Array<Record<string, unknown>> | undefined);
-  const messages = body.messages as Array<Record<string, unknown>> | undefined;
+  collect(body.tools as Record<string, unknown>[] | undefined);
+  collect(body.system as Record<string, unknown>[] | undefined);
+  const messages = body.messages as Record<string, unknown>[] | undefined;
   if (messages) {
     for (const msg of messages) {
       if (Array.isArray(msg.content))
-        collect(msg.content as Array<Record<string, unknown>>);
+        collect(msg.content as Record<string, unknown>[]);
     }
   }
   // Walk forward: once we see a 5-min (no ttl / ttl:"5m"), any subsequent 1h must be demoted.

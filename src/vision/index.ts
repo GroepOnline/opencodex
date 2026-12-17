@@ -271,13 +271,13 @@ function normalizedContext(contextText: string): string {
 function descriptionIdentity(
   job: ImageJob,
   plan: VisionPlan,
-): { key: string; persistent: boolean } {
+): { key: string; isPersistent: boolean } {
   let imageHash: string;
-  let persistent = false;
+  let isPersistent = false;
   const data = /^data:[^;,]+;base64,(.*)$/s.exec(job.imageUrl);
   if (data) {
     imageHash = sha256(Buffer.from(data[1], "base64"));
-    persistent = true;
+    isPersistent = true;
   } else {
     imageHash = sha256(job.imageUrl);
   }
@@ -289,7 +289,7 @@ function descriptionIdentity(
       imageHash,
       sha256(normalizedContext(job.contextText)),
     ]),
-    persistent,
+    isPersistent,
   };
 }
 
@@ -363,13 +363,13 @@ export async function describeImagesInPlace(
 
   // 2. Admit misses in source order. Cache hits and same-turn waiters do not consume the cap.
   const inFlight = new Map<string, Promise<DescribeOutcome>>();
-  const executions: Array<() => Promise<void>> = [];
-  const outcomePromises: Array<Promise<DescribeOutcome>> = [];
+  const executions: (() => Promise<void>)[] = [];
+  const outcomePromises: Promise<DescribeOutcome>[] = [];
   let misses = 0;
 
   for (const job of jobs) {
     const identity = descriptionIdentity(job, plan);
-    const cached = identity.persistent
+    const cached = identity.isPersistent
       ? descriptionCache.get(identity.key)
       : undefined;
     if (cached !== undefined) {
@@ -417,7 +417,7 @@ export async function describeImagesInPlace(
         };
       }
       const successfulText = outcome.error ? "" : outcome.text.trim();
-      if (identity.persistent && successfulText)
+      if (identity.isPersistent && successfulText)
         descriptionCache.set(identity.key, successfulText);
       resolveOutcome(outcome);
     });

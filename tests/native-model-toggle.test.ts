@@ -50,8 +50,8 @@ describe("native GPT model toggles (bare slugs in disabledModels)", () => {
   test("nativeModelRows lists the full static supported set regardless of disabled state", () => {
     const rows = nativeModelRows({ disabledModels: ["gpt-5.6-sol"] });
     expect(rows.map(r => r.slug)).toEqual([...NATIVE_OPENAI_MODELS]);
-    expect(rows.find(r => r.slug === "gpt-5.6-sol")?.disabled).toBe(true);
-    expect(rows.find(r => r.slug === "gpt-5.5")?.disabled).toBe(false);
+    expect(rows.find(r => r.slug === "gpt-5.6-sol")?.isDisabled).toBe(true);
+    expect(rows.find(r => r.slug === "gpt-5.5")?.isDisabled).toBe(false);
     // Known context metadata rides along for the dashboard.
     expect(rows.find(r => r.slug === "gpt-5.6-sol")?.contextWindow).toBe(372_000);
   });

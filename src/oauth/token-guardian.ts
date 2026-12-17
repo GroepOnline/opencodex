@@ -116,25 +116,26 @@ function inBackoff(key: string, nowMs: number): boolean {
   return entry !== undefined && entry.retryAfterMs > nowMs;
 }
 
-function recordFailure(
-  key: string,
-  nowMs: number,
-  baseSeconds: number,
-  maxSeconds: number,
-  permanent: boolean,
-): void {
+function recordFailure(options: {
+  key: string;
+  nowMs: number;
+  baseSeconds: number;
+  maxSeconds: number;
+  isPermanent: boolean;
+}): void {
+  const { key, nowMs, baseSeconds, maxSeconds, isPermanent } = options;
   const prev = backoff.get(key);
   const attempts = (prev?.attempts ?? 0) + 1;
   // Permanent failures (revoked/expired refresh token) wait the full ceiling — nothing but a
   // re-login fixes them, so there is no point retrying sooner.
-  const delaySeconds = permanent
+  const delaySeconds = isPermanent
     ? maxSeconds
     : Math.min(maxSeconds, baseSeconds * 2 ** (attempts - 1));
   backoff.set(key, { attempts, retryAfterMs: nowMs + delaySeconds * 1000 });
 }
 
 async function runWithConcurrency(
-  tasks: Array<() => Promise<void>>,
+  tasks: (() => Promise<void>)[],
   limit: number,
 ): Promise<void> {
   let cursor = 0;
@@ -172,7 +173,7 @@ export async function guardianSweep(
 
   const opts = resolved(g);
   const horizonMs = (opts.tickSeconds + opts.leadSeconds) * 1000;
-  const tasks: Array<() => Promise<void>> = [];
+  const tasks: (() => Promise<void>)[] = [];
 
   // A) OAuth providers — every account in each provider's set (multiauth keep-alive),
   // skipping accounts already marked needsReauth (terminal; only a re-login fixes them).
@@ -195,14 +196,14 @@ export async function guardianSweep(
         } catch (err) {
           // Terminal grant failures surface as OAuthLoginRequiredError (account marked
           // needsReauth by the resolver) — back off at the ceiling; transient errors backoff exponentially.
-          const permanent = err instanceof OAuthLoginRequiredError;
-          recordFailure(
+          const isPermanent = err instanceof OAuthLoginRequiredError;
+          recordFailure({
             key,
             nowMs,
-            opts.backoffBaseSeconds,
-            opts.backoffMaxSeconds,
-            permanent,
-          );
+            baseSeconds: opts.backoffBaseSeconds,
+            maxSeconds: opts.backoffMaxSeconds,
+            isPermanent,
+          });
           result.failed.push(key);
         }
       });
@@ -234,13 +235,13 @@ export async function guardianSweep(
             backoff.delete(key);
             result.warmed.push(key);
           } catch {
-            recordFailure(
+            recordFailure({
               key,
               nowMs,
-              opts.backoffBaseSeconds,
-              opts.backoffMaxSeconds,
-              false,
-            );
+              baseSeconds: opts.backoffBaseSeconds,
+              maxSeconds: opts.backoffMaxSeconds,
+              isPermanent: false,
+            });
             result.failed.push(key);
           }
         });
@@ -282,19 +283,19 @@ export async function guardianSweep(
           }
           backoff.delete(key);
         } catch (err) {
-          const permanent =
+          const isPermanent =
             err instanceof TokenRefreshError &&
             (err.reason === "revoked" || err.reason === "expired");
           if (needsWarmup && !(err instanceof TokenRefreshError)) {
             markCodexAccountValidationFailed(id, codexWarmupFailureReason(err));
           }
-          recordFailure(
+          recordFailure({
             key,
             nowMs,
-            opts.backoffBaseSeconds,
-            opts.backoffMaxSeconds,
-            permanent,
-          );
+            baseSeconds: opts.backoffBaseSeconds,
+            maxSeconds: opts.backoffMaxSeconds,
+            isPermanent,
+          });
           result.failed.push(key);
         }
       });

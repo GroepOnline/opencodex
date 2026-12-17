@@ -185,17 +185,17 @@ if (Bun.argv.includes("--check-live-key")) {
     process.exitCode = 1;
   }
 } else {
-  function hashFile(path: string): { exists: boolean; sha256: string | null } {
-    if (!existsSync(path)) return { exists: false, sha256: null };
+  function hashFile(path: string): { hasFile: boolean; sha256: string | null } {
+    if (!existsSync(path)) return { hasFile: false, sha256: null };
     return {
-      exists: true,
+      hasFile: true,
       sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
     };
   }
 
   function stateHashes(
-    rows: ReadonlyArray<readonly [string, string]>,
-  ): Record<string, { exists: boolean; sha256: string | null }> {
+    rows: readonly (readonly [string, string])[],
+  ): Record<string, { hasFile: boolean; sha256: string | null }> {
     return Object.fromEntries(
       rows.map(([label, path]) => [label, hashFile(path)]),
     );
@@ -358,7 +358,7 @@ if (Bun.argv.includes("--check-live-key")) {
 
   async function runCodexAttempt(
     attempt: number,
-  ): Promise<{ ok: boolean; failure?: string; version: string }> {
+  ): Promise<{ isOk: boolean; failure?: string; version: string }> {
     if (attempt > 1)
       rmSync(join(codexHome, "sessions"), { recursive: true, force: true });
     const versionProc = Bun.spawn(["codex", "--version"], {
@@ -370,7 +370,7 @@ if (Bun.argv.includes("--check-live-key")) {
     const codexVersion = (await new Response(versionProc.stdout).text()).trim();
     if ((await versionProc.exited) !== 0)
       return {
-        ok: false,
+        isOk: false,
         failure: "codex --version failed",
         version: "unknown",
       };
@@ -404,9 +404,9 @@ if (Bun.argv.includes("--check-live-key")) {
     ]);
     clearTimeout(timeout);
     if (exitCode === 0 && stdout.includes("OCX_PROBE_OK"))
-      return { ok: true, version: codexVersion };
+      return { isOk: true, version: codexVersion };
     return {
-      ok: false,
+      isOk: false,
       version: codexVersion,
       failure: timedOut
         ? "timeout after 60 seconds"
@@ -462,7 +462,7 @@ if (Bun.argv.includes("--check-live-key")) {
     const failures: string[] = [];
     for (let attempt = 1; attempt <= 2; attempt++) {
       const result = await runCodexAttempt(attempt);
-      if (result.ok) {
+      if (result.isOk) {
         codexResult = result;
         break;
       }
@@ -560,7 +560,7 @@ if (Bun.argv.includes("--check-live-key")) {
       provider?: string;
       id?: string;
       namespaced?: string;
-      native?: boolean;
+      native?: unknown;
     }[];
     if (
       !modelRows.some(

@@ -172,6 +172,16 @@ function fromOutputArray(
  * streaming path, which earlier testing missed → empty citations), `done`-block `annotations[]`, and
  * the final output[]. `response.failed`/`error` events surface as `error` when no answer text was produced.
  */
+function sanitizeStderrSnippet(value: string): string {
+  // Strip ANSI escape sequences (BEL/ST-terminated OSC, full CSI, and single-char ESC)
+  // and C0/C1 control characters before writing untrusted payloads to stderr (CWE-74).
+  const withoutAnsi = value
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\x1b[@-Z\\-_]/g, "");
+  return withoutAnsi.replace(/[\x00-\x1f\x7f-\x9f]+/g, " ").trim();
+}
+
 export async function parseSidecarSSE(
   response: Response,
 ): Promise<WebSearchResult> {
@@ -201,8 +211,9 @@ export async function parseSidecarSSE(
     try {
       data = JSON.parse(payload) as Record<string, unknown>;
     } catch {
+      const snippet = sanitizeStderrSnippet(payload).slice(0, 120);
       process.stderr.write(
-        `[web-search-parse] malformed SSE JSON (${payload.length} chars): ${payload.slice(0, 120)}\n`,
+        `[web-search-parse] malformed SSE JSON (${payload.length} chars): ${snippet}\n`,
       );
       return;
     }

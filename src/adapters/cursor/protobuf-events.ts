@@ -182,7 +182,7 @@ export interface CursorProtobufEventState {
 export function createCursorProtobufEventState(
   options: {
     clientToolNames?: Iterable<string>;
-    parallelToolCalls?: boolean;
+    isParallelToolCallsEnabled?: boolean;
     toolSchemas?: Map<string, unknown>;
     cursorToolNameMap?: Map<string, string>;
     contextUsage?: CursorContextUsageControls;
@@ -203,8 +203,8 @@ export function createCursorProtobufEventState(
     ...(options.clientToolNames
       ? { clientToolNames: new Set(options.clientToolNames) }
       : {}),
-    ...(options.parallelToolCalls !== undefined
-      ? { parallelToolCalls: options.parallelToolCalls }
+    ...(options.isParallelToolCallsEnabled !== undefined
+      ? { parallelToolCalls: options.isParallelToolCallsEnabled }
       : {}),
     startedClientToolCalls: 0,
     ...(options.toolSchemas ? { toolSchemas: options.toolSchemas } : {}),

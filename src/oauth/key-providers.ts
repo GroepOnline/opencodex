@@ -35,9 +35,7 @@ export function isKeyLoginProvider(name: string): boolean {
   return name in KEY_LOGIN_PROVIDERS;
 }
 
-export function listKeyLoginProviders(): Array<
-  { id: string } & KeyLoginProvider
-> {
+export function listKeyLoginProviders(): ({ id: string } & KeyLoginProvider)[] {
   return Object.entries(KEY_LOGIN_PROVIDERS).map(([id, p]) => ({ id, ...p }));
 }
 

@@ -552,7 +552,7 @@ function displayModelId(modelId: string): string {
 
 function collectDesktop3pModels(
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   profile?: OcxClaudeDesktopProfile,
 ): { models: Desktop3pModelEntry[] } & Desktop3pRegistrySnapshot {
   const registry = new Map<string, string>();
@@ -656,7 +656,7 @@ function collectDesktop3pModels(
 /** Build and install the registry used to decode Desktop aliases. */
 export function buildDesktop3pRegistry(
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   profile?: OcxClaudeDesktopProfile,
 ): Map<string, string> {
   const { registry, aliasesByRoute } = collectDesktop3pModels(
@@ -671,7 +671,7 @@ export function buildDesktop3pRegistry(
 /** Generate Claude Desktop 3P model entries from the proxy's available models. */
 export function generateDesktop3pModels(
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   profile?: OcxClaudeDesktopProfile,
 ): Desktop3pModelEntry[] {
   const { models, registry, aliasesByRoute } = collectDesktop3pModels(
@@ -724,7 +724,7 @@ export function activeDesktop3pAlias(
 export function generateDesktop3pConfig(
   port: number,
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   apiKey = "ocx",
   mode: Desktop3pConfigMode = "static",
   profile?: OcxClaudeDesktopProfile,
@@ -768,7 +768,7 @@ function parseMetadata(path: string): Desktop3pMetadata {
 }
 
 type Desktop3pWriteResult = {
-  written: boolean;
+  isWritten: boolean;
   path: string;
   reason?: string;
   fingerprint?: string;
@@ -777,7 +777,7 @@ type Desktop3pWriteResult = {
 /** Result for a write that could not even start (for example the library lock stayed busy). */
 function failedDesktop3pWrite(error: unknown): Desktop3pWriteResult {
   return {
-    written: false,
+    isWritten: false,
     path: resolveDesktop3pConfigLibraryPath(),
     reason: error instanceof Error ? error.message : String(error),
   };
@@ -791,7 +791,7 @@ function failedDesktop3pWrite(error: unknown): Desktop3pWriteResult {
 export function writeDesktop3pConfig(
   port: number,
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   apiKey?: string,
   mode: Desktop3pConfigMode = "static",
   profile?: OcxClaudeDesktopProfile,
@@ -820,7 +820,7 @@ export function writeDesktop3pConfig(
 export async function writeDesktop3pConfigAsync(
   port: number,
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   apiKey?: string,
   mode: Desktop3pConfigMode = "static",
   profile?: OcxClaudeDesktopProfile,
@@ -855,11 +855,11 @@ function realAnthropicFamily(
 function writeDesktop3pConfigLocked(
   port: number,
   nativeSlugs: string[],
-  routedModels: Array<Desktop3pRoutedModel>,
+  routedModels: Desktop3pRoutedModel[],
   apiKey: string | undefined,
   mode: Desktop3pConfigMode,
   profile: OcxClaudeDesktopProfile | undefined,
-): { written: boolean; path: string; reason?: string; fingerprint?: string } {
+): Desktop3pWriteResult {
   const libraryPath = resolveDesktop3pConfigLibraryPath();
   const metadataPath = join(libraryPath, "_meta.json");
   let configPath = libraryPath;
@@ -939,10 +939,10 @@ function writeDesktop3pConfigLocked(
       }
       throw metaError;
     }
-    return { written: true, path: configPath, fingerprint };
+    return { isWritten: true, path: configPath, fingerprint };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { written: false, path: configPath, reason };
+    return { isWritten: false, path: configPath, reason };
   }
 }
 

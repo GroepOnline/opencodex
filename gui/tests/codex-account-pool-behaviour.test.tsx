@@ -75,8 +75,9 @@ beforeEach(() => {
       if (path === "codex-auth/accounts/pause") {
         const body = JSON.parse(String(init?.body)) as {
           id: string;
-          paused: boolean;
+          paused?: unknown;
         };
+        const isPaused = Boolean(body.paused);
         accounts = accounts.map((account) =>
           typeof account === "object" &&
           account !== null &&
@@ -85,7 +86,7 @@ beforeEach(() => {
             (body.id === "__main__" &&
               "isMain" in account &&
               account.isMain === true))
-            ? { ...account, paused: body.paused }
+            ? { ...account, paused: isPaused }
             : account,
         );
         return {
