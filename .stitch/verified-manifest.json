@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "fc128618ee63d4947ca28abd25d770f86bcd520b",
-  "headSha": "6750b051b036da64d673f762452d8535d5435b47",
-  "treeSha": "3a334b33013d35ba40ef4eebb1c8fdd0eb334bcf",
+  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
+  "headSha": "c75ddb4399e11c0fa2803de1db431dadf4646cc0",
+  "treeSha": "ed60d22c152e6e05dc1e5b09ea035a55c9274215",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -33,7 +33,7 @@
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "64a0ed46bee5b2341c5a5b9355d82b4465ffb2c55356d1ea784ee4a3ebf50581",
+      "sha256": "db26857956c67e9ac68aefdb3264b9d8ed584881a24ab2a47f27777906a53483",
       "sizeBytes": 3607
     },
     {
@@ -366,6 +366,5 @@
     }
   ],
   "skipped": 0,
-  "passed": true,
-  "generatedAt": "2026-12-17T07:29:00.670Z"
+  "passed": true
 }
