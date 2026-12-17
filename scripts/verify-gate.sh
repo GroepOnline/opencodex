@@ -138,6 +138,7 @@ run_verify_receipt_if_present() {
 }
 
 run_step "security-scan" bun scripts/security-scan.ts
+run_step "source-quality" bun run check:source-quality
 run_step "domain-proof" bun scripts/domain-proof.ts
 run_step "verify-receipt" run_verify_receipt_if_present
 run_step "typecheck" bun run typecheck
@@ -145,7 +146,7 @@ run_step "lint-src" bun run lint:src
 run_step "root-lint" bun run lint:root
 run_step "unused-imports" bun run lint:imports
 run_step "format-check" check_changed_format
-run_step "test" bun run test
+run_step "test" bun scripts/ci-test-shard.ts 0 1
 run_step "gui-test" run_gui_tests
 run_step "gui-lint-design-tokens" run_gui_lint_and_tokens
 run_step "gui-build" run_gui_build

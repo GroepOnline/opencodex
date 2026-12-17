@@ -73,11 +73,20 @@ export interface GuiSessionBootstrap extends GuiSessionRecord {
 
 export class GuiSessionUpstreamUnavailableError extends Error {
   readonly retryAfterSeconds: number;
+  readonly reason?: "client_auth_error" | "transient";
 
-  constructor(retryAfterSeconds: number) {
-    super("OIDC identity verification is temporarily unavailable");
+  constructor(
+    retryAfterSeconds: number,
+    reason?: "client_auth_error" | "transient",
+  ) {
+    super(
+      reason === "client_auth_error"
+        ? "OIDC client credentials rejected by identity provider"
+        : "OIDC identity verification is temporarily unavailable",
+    );
     this.name = "GuiSessionUpstreamUnavailableError";
     this.retryAfterSeconds = retryAfterSeconds;
+    this.reason = reason;
   }
 }
 
@@ -243,6 +252,7 @@ async function resolvePublicDashboardAccess(
   isOidcBrowserBacked?: boolean;
   isUpstreamUnavailable?: boolean;
   retryAfterSeconds?: number;
+  upstreamReason?: "client_auth_error" | "transient";
 }> {
   // Public trusted host (ChefGroep Auth OIDC PKCE): mint only when a valid
   // human OIDC identity is present. Cloudflare Access is retired as the public
@@ -254,6 +264,7 @@ async function resolvePublicDashboardAccess(
         accessSession: false,
         isUpstreamUnavailable: true,
         retryAfterSeconds: verification.retryAfterSeconds,
+        upstreamReason: verification.reason,
       };
     }
     if (verification.status !== "authenticated") {
@@ -299,6 +310,7 @@ export async function issueGuiSession(
   if (!loopbackSession && publicAccess.isUpstreamUnavailable) {
     throw new GuiSessionUpstreamUnavailableError(
       publicAccess.retryAfterSeconds ?? 5,
+      publicAccess.upstreamReason,
     );
   }
   if (!loopbackSession && !publicAccess.accessSession) return null;
@@ -391,6 +403,29 @@ function oidcUpstreamUnavailableResponse(retryAfterSeconds: number): Response {
       },
     },
   );
+}
+
+function oidcMisconfiguredResponse(): Response {
+  return Response.json(
+    {
+      error: "OIDC client credentials rejected by identity provider",
+      code: "oidc_client_misconfigured",
+      auth: "oidc",
+    },
+    { status: 502 },
+  );
+}
+
+function oidcVerificationFailureResponse(
+  verification: OidcVerificationResult,
+): Response | null {
+  if (verification.status === "upstream_unavailable") {
+    if (verification.reason === "client_auth_error") {
+      return oidcMisconfiguredResponse();
+    }
+    return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
+  }
+  return null;
 }
 
 function oidcForbiddenResponse(): Response {
@@ -494,11 +529,8 @@ export async function requireManagementAuth(
           if (state.sessions.get(actual) !== session) {
             return oidcSessionExpiredResponse();
           }
-          if (verification.status === "upstream_unavailable") {
-            return oidcUpstreamUnavailableResponse(
-              verification.retryAfterSeconds,
-            );
-          }
+          const failureResponse = oidcVerificationFailureResponse(verification);
+          if (failureResponse) return failureResponse;
           if (verification.status === "forbidden") {
             state.sessions.delete(actual);
             return oidcForbiddenResponse();
@@ -595,9 +627,8 @@ export async function requireManagementAuth(
       if (verification.status === "forbidden") {
         return oidcForbiddenResponse();
       }
-      if (verification.status === "upstream_unavailable") {
-        return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
-      }
+      const failureResponse = oidcVerificationFailureResponse(verification);
+      if (failureResponse) return failureResponse;
       if (
         !isLoopbackHostname(host.hostname) ||
         oidcBrowserSessionPresent(req)

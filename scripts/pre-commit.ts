@@ -10,6 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isProductionSourceFile } from "./check-source-quality";
 import { scanRepository } from "./security-scan";
 
 export function listStagedFiles(repoRoot: string): string[] {
@@ -104,6 +105,27 @@ export function runPreCommitChecks(repoRoot: string): {
     });
     if (guiLint.error || guiLint.status !== 0) {
       errors.push("gui lint failed");
+    }
+  }
+
+  // 4. Exact-ratchet source quality check for staged production files or policy edits.
+  const qualityScript = join(repoRoot, "scripts/check-source-quality.ts");
+  if (existsSync(qualityScript)) {
+    const policyStaged = stagedFiles.includes("ci/source-quality.json");
+    const stagedProdFiles = stagedFiles.filter((file) =>
+      isProductionSourceFile(file),
+    );
+    if (policyStaged || stagedProdFiles.length > 0) {
+      const qualityArgs = policyStaged
+        ? [qualityScript, "--repo", repoRoot]
+        : [qualityScript, "--repo", repoRoot, "--files", ...stagedProdFiles];
+      const quality = spawnSync(process.execPath, qualityArgs, {
+        cwd: repoRoot,
+        stdio: "inherit",
+      });
+      if (quality.error || quality.status !== 0) {
+        errors.push("check:source-quality failed");
+      }
     }
   }
 
