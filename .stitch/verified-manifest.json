@@ -2,107 +2,28 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "95c3d85427efec7de5a2f40ef3a9800cfec70fe6",
-  "headSha": "87a5802d6006a71ba03379253bf8c0564059758d",
-  "treeSha": "10610d6e81811cce053df7da91e6f7284ef20223",
+  "baseSha": "fc128618ee63d4947ca28abd25d770f86bcd520b",
+  "headSha": "324ddd92ea7a917d6265d296a682bfa88d8b029d",
+  "treeSha": "8dea98077cfadff2bfccab10b17b6f22146a62a5",
   "changedFiles": [
     {
-      "path": "src/images/loop.ts",
+      "path": ".github/workflows/release.yml",
       "status": "modified",
-      "sha256": "dfead8e4159e21f00749518df030e097ec6efe4a3ec621605f52cb74c6863ecc",
-      "sizeBytes": 35416
+      "sha256": "098fba770d08fbe45b93271d2af01d55b1b9a6529c6fb129b21b77bdb91b4d05",
+      "sizeBytes": 46990
     },
     {
-      "path": "src/lib/sidecar-bridge-http.ts",
-      "status": "added",
-      "sha256": "2a42d72fc8b43cb1f44af97e1d2d9c7a1090d399d9aeee4bcc4ce8db1be531be",
-      "sizeBytes": 8688
-    },
-    {
-      "path": "src/lib/sidecar-bridge-protocol.ts",
-      "status": "added",
-      "sha256": "5f60173ad1ceaba11fd1110cbf43cf1e8116b228d0c8197bb99a8182cfafeef8",
-      "sizeBytes": 2775
-    },
-    {
-      "path": "src/lib/sidecar-bridge-stream.ts",
-      "status": "added",
-      "sha256": "96881bf58170153eb93547c76b5fe275a4bae214e8f6090a00224b39b2f0042b",
-      "sizeBytes": 3068
-    },
-    {
-      "path": "src/lib/sidecar-bridge-thinking.ts",
-      "status": "added",
-      "sha256": "90bc59b7732add66335cf61b4b2a378ccc119564bc0128ce7af3e440d417af9f",
-      "sizeBytes": 2803
-    },
-    {
-      "path": "src/web-search/loop.ts",
+      "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "74387522b68c31e2e2c417f89bc784f187535c3e8c35ccbe346f1960d9a15f08",
-      "sizeBytes": 22614
-    },
-    {
-      "path": "tests/images/loop.test.ts",
-      "status": "modified",
-      "sha256": "770131d594e7f8a31c86431b92fc3136a790c53b887837c5d60cb2f5f0598b09",
-      "sizeBytes": 32142
-    },
-    {
-      "path": "tests/sidecar-bridge-http.test.ts",
-      "status": "added",
-      "sha256": "813474876c60786d22eb1337d2840dae78b8a9b69d31a91b90ceb90993d965dc",
-      "sizeBytes": 7837
+      "sha256": "a4c35e9acdf46208c9542b8143d5639231e6d5db8a11c64789e1485a25c0f56c",
+      "sizeBytes": 187422
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
-      "name": "typecheck",
-      "command": "bun x tsc --noEmit",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "src-module-reachability",
-      "command": "bun test tests/src-module-reachability.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "sidecar-tests",
-      "command": "sh -c bun test --isolate tests/sidecar-bridge-http.test.ts tests/images/ tests/web-search*.test.ts tests/sidecar-abort.test.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "domain-proof",
-      "command": "bun scripts/domain-proof.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:domain-proof",
-      "command": "bun run verify:domain-proof",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     }
