@@ -399,17 +399,17 @@
 }
 
 .pwi-rail-badge--free {
-  color: var(--green);
+  color: var(--green-ink);
   border-color: var(--green);
 }
 
 .pwi-rail-badge--local {
-  color: var(--amber);
+  color: var(--amber-ink);
   border-color: var(--amber);
 }
 
 .pwi-rail-badge--capped {
-  color: var(--amber);
+  color: var(--amber-ink);
   border-color: var(--amber);
 }
 
@@ -596,7 +596,7 @@
   gap: var(--space-1);
   background: none;
   border: none;
-  color: var(--accent-blue);
+  color: var(--accent-blue-ink);
   font: inherit;
   font-size: 0.82rem;
   cursor: pointer;
@@ -927,14 +927,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--green);
+  color: var(--green-ink);
 }
 
 .pws-status-warn {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 .pws-stats-note {
@@ -1069,7 +1069,7 @@
 }
 
 .pws-model-chip-main:hover .pws-model-id {
-  color: var(--accent-blue, var(--text));
+  color: var(--accent-blue-ink, var(--text));
 }
 
 .pws-model-chip-main:focus-visible {
