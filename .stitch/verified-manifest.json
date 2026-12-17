@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "bd13344ac9f87de7ee3f863b4bbfb63c945a04f3",
-  "treeSha": "281cd7a64536268b7e5ec6f085abd27ab3d23c2d",
+  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
+  "headSha": "a73333bcbec9ce3e07349479cb740dd1819ed7ad",
+  "treeSha": "c4c2449b0b3c28f2ea67a95fadc368d87d07995d",
   "changedFiles": [
     {
       "path": ".env.example",
@@ -81,8 +81,8 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "dd147898213af19f293196e688d6d4ee80fc5e69268cc0daa93e0fdd75bb6926",
-      "sizeBytes": 148809
+      "sha256": "8b0d42f39b4bbda70be15164612b4849d273a9202efb139eb63bb1d554a9425d",
+      "sizeBytes": 148835
     },
     {
       "path": "tests/session-identity.test.ts",
