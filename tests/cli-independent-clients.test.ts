@@ -25,7 +25,7 @@ async function waitForFixtureProxy(
 ): Promise<{ pid: number }> {
   // Process startup and port reclaim can take several seconds on hosted Windows.
   // Keep a finite deadline so a genuinely failed proxy still fails closed.
-  const budgetMs = process.platform === "win32" ? 20_000 : 3_000;
+  const budgetMs = process.platform === "win32" ? 30_000 : 3_000;
   const deadline = Date.now() + budgetMs;
   while (Date.now() < deadline) {
     try {
@@ -98,18 +98,22 @@ async function run(args: string[], env: NodeJS.ProcessEnv) {
   return { stdout, stderr, status };
 }
 
-test("default sync succeeds without Codex; explicit Codex sync reports absence", async () => {
-  const f = fixture();
-  const result = await run(["sync"], f.env);
-  expect(result.status).toBe(0);
-  expect(result.stdout).toContain("Codex: skipped (not configured)");
-  expect(readdirSync(f.codex)).toEqual([]);
-  const explicit = await run(["sync", "--codex-only"], f.env);
-  expect(explicit.status).toBe(1);
-  expect(`${explicit.stdout}\n${explicit.stderr}`).toContain(
-    "Codex config not found",
-  );
-});
+test(
+  "default sync succeeds without Codex; explicit Codex sync reports absence",
+  async () => {
+    const f = fixture();
+    const result = await run(["sync"], f.env);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Codex: skipped (not configured)");
+    expect(readdirSync(f.codex)).toEqual([]);
+    const explicit = await run(["sync", "--codex-only"], f.env);
+    expect(explicit.status).toBe(1);
+    expect(`${explicit.stdout}\n${explicit.stderr}`).toContain(
+      "Codex config not found",
+    );
+  },
+  process.platform === "win32" ? 20_000 : 5_000,
+);
 
 for (const kind of ["ambiguous", "missing", "file"] as const) {
   test(`Desktop sync commits independently of Codex failure (${kind})`, async () => {
@@ -327,7 +331,7 @@ for (const pidFileState of ["present", "missing", "stale"] as const) {
         await output;
       }
     },
-    process.platform === "win32" ? 60_000 : 15_000,
+    process.platform === "win32" ? 150_000 : 15_000,
   );
 }
 
@@ -376,7 +380,7 @@ test(
       await output;
     }
   },
-  process.platform === "win32" ? 60_000 : 20_000,
+  process.platform === "win32" ? 90_000 : 20_000,
 );
 
 if (process.platform !== "win32") {

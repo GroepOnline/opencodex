@@ -183,6 +183,18 @@ from the live CLI store, or when an existing primary CLI database has no recogni
 Repair or remove the unreadable database under the normal `kiro-cli` data path, unset those import
 selectors, then retry. Signing in from a machine with no existing `kiro-cli` session is unaffected.
 
+On Windows, the **Add account** handoff also creates `data.sqlite3.opencodex-login-lock.sqlite3`
+beside the native Kiro CLI database under `%LOCALAPPDATA%\Kiro-Cli` (or
+`%USERPROFILE%\AppData\Local\Kiro-Cli` when `LOCALAPPDATA` is unset). That lock file is outside
+`OPENCODEX_HOME` because it serializes access to the CLI's own session store. Before opening it,
+opencodex asks Windows to remove inherited and broad-principal access and to grant access only to
+the current user. If `icacls` returns a genuine error, login fails closed before touching the
+session store. Close `kiro-cli` and opencodex, make sure you are the owning Windows user and the
+`Kiro-Cli` directory is not shared or ACL-restricted away from you, delete only the stale
+`.opencodex-login-lock.sqlite3` file if no OpenCodex login is running, then retry. Do not delete
+`data.sqlite3`. If the ACL command itself times out, opencodex records a warning and intentionally
+continues; that timeout path does not mean the ACL was verified.
+
 ## 3. API-key catalog
 
 opencodex ships 72 built-in presets: 61 key-based, seven OAuth, three local, and the default
