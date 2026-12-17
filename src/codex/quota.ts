@@ -255,7 +255,7 @@ export function setAccountQuotaFromParsed(
     if (quota.monthlyResetAt !== undefined)
       next.monthlyResetAt = quota.monthlyResetAt;
   } else if (
-    snapshotHasWeekly(quota) &&
+    (snapshotHasWeekly(quota) || snapshotHasFiveHour(quota)) &&
     existing?.monthlyPercent !== undefined
   ) {
     next.monthlyPercent = existing.monthlyPercent;
