@@ -107,8 +107,115 @@ function isReferenceIdentifier(node: ts.Identifier): boolean {
   }
   if (ts.isEnumDeclaration(parent) && parent.name === node) return false;
   if (ts.isEnumMember(parent) && parent.name === node) return false;
+  if (ts.isJsxAttribute(parent) && parent.name === node) return false;
+  if (ts.isJsxNamespacedName(parent)) return false;
 
   return true;
+}
+
+function collectBindingNames(name: ts.BindingName, target: Set<string>): void {
+  if (ts.isIdentifier(name)) {
+    target.add(name.text);
+    return;
+  }
+  for (const el of name.elements) {
+    if (ts.isBindingElement(el)) {
+      collectBindingNames(el.name, target);
+    }
+  }
+}
+
+function collectBlockDeclarations(
+  statements: ts.NodeArray<ts.Statement>,
+  target: Set<string>,
+): void {
+  for (const stmt of statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        collectBindingNames(decl.name, target);
+      }
+    } else if (
+      (ts.isFunctionDeclaration(stmt) ||
+        ts.isClassDeclaration(stmt) ||
+        ts.isInterfaceDeclaration(stmt) ||
+        ts.isTypeAliasDeclaration(stmt) ||
+        ts.isEnumDeclaration(stmt)) &&
+      stmt.name
+    ) {
+      target.add(stmt.name.text);
+    }
+  }
+}
+
+function collectScopeBindingsForNode(node: ts.Node): Set<string> | null {
+  const scope = new Set<string>();
+  if (ts.isBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)) {
+    collectBlockDeclarations(node.statements, scope);
+    return scope.size > 0 ? scope : null;
+  }
+  if (
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node)
+  ) {
+    const init = node.initializer;
+    if (init && ts.isVariableDeclarationList(init)) {
+      for (const decl of init.declarations) {
+        collectBindingNames(decl.name, scope);
+      }
+    }
+    return scope.size > 0 ? scope : null;
+  }
+  if (ts.isCatchClause(node)) {
+    if (node.variableDeclaration) {
+      collectBindingNames(node.variableDeclaration.name, scope);
+    }
+    return scope.size > 0 ? scope : null;
+  }
+  if (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isFunctionTypeNode(node) ||
+    ts.isConstructorTypeNode(node) ||
+    ts.isCallSignatureDeclaration(node) ||
+    ts.isConstructSignatureDeclaration(node) ||
+    ts.isMethodSignature(node)
+  ) {
+    if (ts.isFunctionExpression(node) && node.name) {
+      scope.add(node.name.text);
+    }
+    for (const tp of node.typeParameters ?? []) {
+      scope.add(tp.name.text);
+    }
+    for (const param of node.parameters) {
+      collectBindingNames(param.name, scope);
+    }
+    return scope.size > 0 ? scope : null;
+  }
+  if (
+    ts.isClassDeclaration(node) ||
+    ts.isClassExpression(node) ||
+    ts.isInterfaceDeclaration(node) ||
+    ts.isTypeAliasDeclaration(node)
+  ) {
+    if (ts.isClassExpression(node) && node.name) {
+      scope.add(node.name.text);
+    }
+    for (const tp of node.typeParameters ?? []) {
+      scope.add(tp.name.text);
+    }
+    return scope.size > 0 ? scope : null;
+  }
+  if (ts.isMappedTypeNode(node)) {
+    scope.add(node.typeParameter.name.text);
+    return scope;
+  }
+  return null;
 }
 
 export function findUnusedImportsInSource(
@@ -127,11 +234,21 @@ export function findUnusedImportsInSource(
   );
 
   const referenced = new Set<string>();
+  const scopes: Array<Set<string>> = [];
+  const isShadowed = (name: string): boolean => scopes.some((s) => s.has(name));
+
   const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && isReferenceIdentifier(node)) {
+    const pushed = collectScopeBindingsForNode(node);
+    if (pushed) scopes.push(pushed);
+    if (
+      ts.isIdentifier(node) &&
+      isReferenceIdentifier(node) &&
+      !isShadowed(node.text)
+    ) {
       referenced.add(node.text);
     }
     ts.forEachChild(node, visit);
+    if (pushed) scopes.pop();
   };
   visit(sourceFile);
 

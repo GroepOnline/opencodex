@@ -88,22 +88,19 @@ export function nativeReasoningEfforts(slug: string): string[] {
   const levels = Array.isArray(upstream?.supported_reasoning_levels)
     ? (upstream!.supported_reasoning_levels as Array<{ effort?: string }>)
     : [];
-  if (levels.length > 0) {
-    const efforts = levels.flatMap((l) =>
-      typeof l.effort === "string" ? [l.effort] : [],
-    );
-    // gpt-5.6 natives get max+ultra restored (ensureGpt56ReasoningLevels catalog path does
-    // the same); older natives (gpt-5.5/5.4/5.4-mini/5.3-codex-spark) stop at xhigh per
-    // upstream snapshot.
-    if (isGpt56NativeSlug(slug)) {
-      const set = new Set(efforts);
-      for (const e of ["max", "ultra"]) set.add(e);
-      return [...set];
-    }
-    return efforts;
+  const baseEfforts =
+    levels.length > 0
+      ? levels.flatMap((l) => (typeof l.effort === "string" ? [l.effort] : []))
+      : ["low", "medium", "high", "xhigh"];
+  // gpt-5.6 natives get max+ultra restored (ensureGpt56ReasoningLevels catalog path does
+  // the same); older natives (gpt-5.5/5.4/5.4-mini/5.3-codex-spark) stop at xhigh per
+  // upstream snapshot.
+  if (isGpt56NativeSlug(slug)) {
+    const set = new Set(baseEfforts);
+    for (const e of ["max", "ultra"]) set.add(e);
+    return [...set];
   }
-  // gpt-5.3-codex-spark is not in upstream snapshot — use the standard old-ladder default.
-  return ["low", "medium", "high", "xhigh"];
+  return baseEfforts;
 }
 
 export function nativeParallelToolCalls(slug: string): boolean {
@@ -176,13 +173,13 @@ export const UPSTREAM_NATIVE_ENTRIES: Map<string, RawEntry> = new Map(
     .filter(
       (m) =>
         typeof m.slug === "string" &&
-        SUPPORTED_NATIVE_OPENAI_SLUGS.has(m.slug as string) &&
-        (m.slug as string).startsWith("gpt-5.6-"),
+        SUPPORTED_NATIVE_OPENAI_SLUGS.has(m.slug as string),
     )
     .map((m) => [m.slug as string, m]),
 );
 
 export function upstreamNativeEntry(slug: string): RawEntry | null {
+  if (!isGpt56NativeSlug(slug)) return null;
   const entry = UPSTREAM_NATIVE_ENTRIES.get(slug);
   if (!entry) return null;
   const clone = JSON.parse(JSON.stringify(entry)) as RawEntry;
@@ -193,6 +190,7 @@ export function upstreamNativeEntry(slug: string): RawEntry | null {
 export function shouldUpgradeToUpstreamEntry(entry: RawEntry): boolean {
   return (
     typeof entry.slug === "string" &&
+    isGpt56NativeSlug(entry.slug) &&
     UPSTREAM_NATIVE_ENTRIES.has(entry.slug) &&
     entry.display_name === entry.slug
   );

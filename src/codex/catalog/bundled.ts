@@ -8,6 +8,7 @@ import {
   catalogBackupPathFor,
   findNativeTemplate,
   isDefaultCatalogPath,
+  isGlobalDefaultCatalogPath,
   legacyCatalogBackupPath,
   parseCatalogJson,
   readCatalog,
@@ -328,7 +329,7 @@ export function loadCatalogForSync(path: string): RawCatalog | null {
   if (catalog && findNativeTemplate(catalog)) return catalog;
   return (
     readCatalog(catalogBackupPathFor(path)) ??
-    (isDefaultCatalogPath(path)
+    (isGlobalDefaultCatalogPath(path)
       ? readCatalog(legacyCatalogBackupPath())
       : null) ??
     readCatalog(activeCodexModelsCachePath()) ??

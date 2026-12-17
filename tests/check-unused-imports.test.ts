@@ -73,6 +73,41 @@ describe("check-unused-imports AST guard", () => {
     ]);
   });
 
+  test("excludes JSX attribute names while counting JSX tag and value references", () => {
+    const src = [
+      `import { Icon, size, usedVal, ns } from "./ui";`,
+      `export function View() {`,
+      `  return <Icon size={usedVal} ns:size={1} />;`,
+      `}`,
+    ].join("\n");
+
+    const findings = findUnusedImportsInSource("src/view.tsx", src);
+    expect(findings.map((f) => f.symbol)).toEqual(["size", "ns"]);
+  });
+
+  test("ignores shadowed parameter, local, catch, loop, and type-parameter references", () => {
+    const src = [
+      `import { paramShadow, localShadow, arrowShadow, catchShadow, loopShadow, typeShadow, genuinelyUsed } from "./mod";`,
+      `export function demo(paramShadow: number) {`,
+      `  const localShadow = paramShadow + 1;`,
+      `  const fn = (arrowShadow: number) => arrowShadow + genuinelyUsed;`,
+      `  for (const loopShadow of [1, 2]) { fn(loopShadow); }`,
+      `  try { return localShadow; } catch (catchShadow) { return catchShadow; }`,
+      `}`,
+      `export function id<typeShadow>(v: typeShadow): typeShadow { return v; }`,
+    ].join("\n");
+
+    const findings = findUnusedImportsInSource("src/shadow.ts", src);
+    expect(findings.map((f) => f.symbol)).toEqual([
+      "paramShadow",
+      "localShadow",
+      "arrowShadow",
+      "catchShadow",
+      "loopShadow",
+      "typeShadow",
+    ]);
+  });
+
   test("passes on all cleaned protected subsystems in the repository", () => {
     const { checkedFiles, findings } = checkUnusedImports(REPO_ROOT);
     expect(checkedFiles.length).toBeGreaterThanOrEqual(13);

@@ -763,11 +763,16 @@ export async function fetchProviderModels(
     // plan (e.g. claude-fable-5) drop out instead of failing ERROR_BAD_MODEL_NAME. Fall back to the seed.
     const cachedCursor = getFreshCached(name, ttlMs);
     if (cachedCursor)
-      return applyConfigHintsToCachedModels(name, prov, cachedCursor);
+      return applyConfigHintsToCachedModels(
+        name,
+        prov,
+        cachedCursor,
+        contextCap,
+      );
     if (isModelsFetchCoolingDown(name)) {
       const cooling = getStaleCached(name);
       return cooling
-        ? applyConfigHintsToCachedModels(name, prov, cooling)
+        ? applyConfigHintsToCachedModels(name, prov, cooling, contextCap)
         : configured;
     }
     const liveResult = await fetchCursorUsableModels({
@@ -792,7 +797,7 @@ export async function fetchProviderModels(
     );
     const staleCursor = getStaleCached(name);
     return staleCursor
-      ? applyConfigHintsToCachedModels(name, prov, staleCursor)
+      ? applyConfigHintsToCachedModels(name, prov, staleCursor, contextCap)
       : configured;
   }
   if (prov.authMode === "oauth" && !apiKey) {
