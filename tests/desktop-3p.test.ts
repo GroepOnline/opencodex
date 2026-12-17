@@ -141,7 +141,7 @@ describe("Claude Desktop 3P models", () => {
   });
 
   test("warns and skips the second route on an alias collision", () => {
-    const warning = spyOn(console, "warn").mockImplementation(() => {});
+    const warning = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const models = generateDesktop3pModels([], [
         { provider: "test", id: "model-123" },
@@ -271,7 +271,7 @@ describe("Claude Desktop 3P models", () => {
   });
 
   test("legacy hash collisions stay bound to the same route when default ordering changes", () => {
-    const warning = spyOn(console, "warn").mockImplementation(() => {});
+    const warning = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       const routed = [
         { provider: "test", id: "model-123" },

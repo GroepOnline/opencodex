@@ -56,7 +56,7 @@ export async function handleAgentSettingsRoutes(
         "static",
         config.claudeCode.desktopProfile,
       );
-      if (result.written && result.fingerprint) {
+      if (result.isWritten && result.fingerprint) {
         config.claudeCode = {
           ...config.claudeCode,
           desktopProfile: {

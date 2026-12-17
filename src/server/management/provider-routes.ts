@@ -80,14 +80,7 @@ async function serializeProviderRefresh<T>(
 export async function handleProviderRoutes(
   ctx: ManagementContext,
 ): Promise<Response | null> {
-  const {
-    req,
-    url,
-    config,
-    deps,
-    refreshCodexCatalogBestEffort,
-    syncClaudeAgentDefsBestEffort,
-  } = ctx;
+  const { req, url, config, deps, refreshCodexCatalogBestEffort } = ctx;
 
   if (url.pathname === "/api/availability" && req.method === "GET") {
     const { inspectAvailability } = await import("../../availability");
