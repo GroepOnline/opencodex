@@ -34,6 +34,22 @@ const ADD_PROVIDER_FORM_PATH = fileURLToPath(
 );
 
 describe("design token WCAG 2.2 contrast gate", () => {
+  test("reports opaque status pairs once and still checks translucent pairs on every surface", () => {
+    const { pairs } = evaluateDesignTokenContrast();
+    const keys = pairs.map(({ theme, fg, bg }) => `${theme}/${fg}/${bg}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const { id } of THEME_MATRICES) {
+      const opaque = pairs.filter(
+        (pair) => pair.theme === id && pair.fg === "--status-cooldown-fg",
+      );
+      const tinted = pairs.filter(
+        (pair) => pair.theme === id && pair.fg === "--status-healthy-fg",
+      );
+      expect(opaque.map((pair) => pair.bg)).toEqual(["--status-cooldown-bg"]);
+      expect(tinted.length).toBeGreaterThan(1);
+    }
+  });
+
   test("all active text tokens, soft tints, and status pairs meet >= 4.5:1 across all four themes", () => {
     const report = evaluateDesignTokenContrast();
 
