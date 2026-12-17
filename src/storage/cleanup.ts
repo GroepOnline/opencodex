@@ -63,7 +63,7 @@ export interface ArchivedCandidate {
   /** All physical files for this logical rollout (`.jsonl` and/or `.jsonl.zst`). */
   physicalRelPaths: string[];
   /** Per-physical-file metadata bound into the preview digest. */
-  physicalFiles: Array<{ relPath: string; bytes: number; mtimeMs: number }>;
+  physicalFiles: { relPath: string; bytes: number; mtimeMs: number }[];
 }
 
 export interface CleanupPreview {
@@ -111,7 +111,11 @@ const DEFAULT_RETRY_REMAINING = 3;
 const SQLITE_ID_CHUNK = 200;
 
 function chmodPrivatePath(path: string, mode: number): void {
-  try { chmodSync(path, mode); } catch { /* best-effort (e.g. Windows ACLs) */ }
+  try {
+    chmodSync(path, mode);
+  } catch {
+    /* best-effort (e.g. Windows ACLs) */
+  }
 }
 
 function writePrivateFile(path: string, content: string): void {
@@ -121,7 +125,8 @@ function writePrivateFile(path: string, content: string): void {
 
 function chunkIds(ids: string[], chunkSize: number): string[][] {
   const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += chunkSize) chunks.push(ids.slice(i, i + chunkSize));
+  for (let i = 0; i < ids.length; i += chunkSize)
+    chunks.push(ids.slice(i, i + chunkSize));
   return chunks;
 }
 
@@ -146,7 +151,8 @@ function createExclusiveStageDir(codexHome: string, epoch: number): string {
 }
 
 function isSafeArchiveFileName(name: string): boolean {
-  if (name.includes("/") || name.includes("\\") || name.includes("..")) return false;
+  if (name.includes("/") || name.includes("\\") || name.includes(".."))
+    return false;
   return isRolloutFileName(name);
 }
 
@@ -193,10 +199,6 @@ function newestVersionedDb(codexHome: string, pattern: RegExp): string | null {
   return best ? join(codexHome, best) : null;
 }
 
-function newestStateDb(codexHome: string): string | null {
-  return newestVersionedDb(codexHome, STATE_DB_FILE);
-}
-
 interface RuntimeDbPaths {
   state: string | null;
   logs: string | null;
@@ -218,7 +220,10 @@ function discoverRuntimeDbPaths(codexHome: string): RuntimeDbPaths {
  * to the logical `.jsonl` form. Returns null when the path is not under
  * `archived_sessions/` (rejects active `sessions/` and foreign paths).
  */
-export function normalizeArchivedRolloutPath(rolloutPath: string, codexHome: string): string | null {
+export function normalizeArchivedRolloutPath(
+  rolloutPath: string,
+  codexHome: string,
+): string | null {
   const raw = toForwardSlash(rolloutPath.trim());
   if (!raw) return null;
   let relativePath = raw;
@@ -245,10 +250,10 @@ export function normalizeArchivedRolloutPath(rolloutPath: string, codexHome: str
 
 function candidateDigestLines(candidates: ArchivedCandidate[]): string[] {
   return candidates
-    .map(c => {
+    .map((c) => {
       const physical = [...c.physicalFiles]
         .sort((a, b) => a.relPath.localeCompare(b.relPath))
-        .map(f => `${f.relPath}|${f.bytes}|${Math.trunc(f.mtimeMs)}`)
+        .map((f) => `${f.relPath}|${f.bytes}|${Math.trunc(f.mtimeMs)}`)
         .join(",");
       return `${c.relPath}|${c.bytes}|${Math.trunc(c.mtimeMs)}|${physical}`;
     })
@@ -256,9 +261,14 @@ function candidateDigestLines(candidates: ArchivedCandidate[]): string[] {
 }
 
 /** Content digest of the exact previewed candidate set (paths + size + mtime). */
-export function computePreviewDigest(candidates: ArchivedCandidate[], percent: number): string {
+export function computePreviewDigest(
+  candidates: ArchivedCandidate[],
+  percent: number,
+): string {
   return createHash("sha256")
-    .update(`${clampPercent(percent)}\n${candidateDigestLines(candidates).join("\n")}`)
+    .update(
+      `${clampPercent(percent)}\n${candidateDigestLines(candidates).join("\n")}`,
+    )
     .digest("hex");
 }
 
@@ -266,7 +276,9 @@ export function computePreviewDigest(candidates: ArchivedCandidate[], percent: n
  * Digest bound to an explicit candidate list (not a percent selection).
  * Used when reduceToBytes needs an exact count that percent rounding cannot represent.
  */
-export function computeExactPreviewDigest(candidates: ArchivedCandidate[]): string {
+export function computeExactPreviewDigest(
+  candidates: ArchivedCandidate[],
+): string {
   return createHash("sha256")
     .update(`exact\n${candidateDigestLines(candidates).join("\n")}`)
     .digest("hex");
@@ -284,7 +296,13 @@ export function listArchivedCandidates(codexHome: string): ArchivedCandidate[] {
 
   type Acc = {
     logicalRel: string;
-    files: Array<{ name: string; absPath: string; relPath: string; bytes: number; mtimeMs: number }>;
+    files: {
+      name: string;
+      absPath: string;
+      relPath: string;
+      bytes: number;
+      mtimeMs: number;
+    }[];
   };
   const groups = new Map<string, Acc>();
 
@@ -318,22 +336,30 @@ export function listArchivedCandidates(codexHome: string): ArchivedCandidate[] {
     // Prefer the plain `.jsonl` path as the public/logical identity when both exist.
     acc.files.sort((a, b) => a.relPath.localeCompare(b.relPath));
     const primary =
-      acc.files.find(f => f.relPath === acc.logicalRel) ??
-      acc.files[0]!;
+      acc.files.find((f) => f.relPath === acc.logicalRel) ?? acc.files[0]!;
     out.push({
       relPath: acc.logicalRel,
       absPath: primary.absPath,
       bytes: acc.files.reduce((sum, f) => sum + f.bytes, 0),
-      mtimeMs: Math.min(...acc.files.map(f => f.mtimeMs)),
-      physicalRelPaths: acc.files.map(f => f.relPath),
-      physicalFiles: acc.files.map(f => ({ relPath: f.relPath, bytes: f.bytes, mtimeMs: f.mtimeMs })),
+      mtimeMs: Math.min(...acc.files.map((f) => f.mtimeMs)),
+      physicalRelPaths: acc.files.map((f) => f.relPath),
+      physicalFiles: acc.files.map((f) => ({
+        relPath: f.relPath,
+        bytes: f.bytes,
+        mtimeMs: f.mtimeMs,
+      })),
     });
   }
-  out.sort((a, b) => a.mtimeMs - b.mtimeMs || a.relPath.localeCompare(b.relPath));
+  out.sort(
+    (a, b) => a.mtimeMs - b.mtimeMs || a.relPath.localeCompare(b.relPath),
+  );
   return out;
 }
 
-export function selectOldestPercent(candidates: ArchivedCandidate[], percent: number): ArchivedCandidate[] {
+export function selectOldestPercent(
+  candidates: ArchivedCandidate[],
+  percent: number,
+): ArchivedCandidate[] {
   const pct = clampPercent(percent);
   if (pct <= 0 || candidates.length === 0) return [];
   if (pct >= 100) return [...candidates];
@@ -342,7 +368,10 @@ export function selectOldestPercent(candidates: ArchivedCandidate[], percent: nu
 }
 
 /** Count implied by percent selection over the full candidate list. */
-export function percentSelectionTargetCount(totalCount: number, percent: number): number {
+export function percentSelectionTargetCount(
+  totalCount: number,
+  percent: number,
+): number {
   const pct = clampPercent(percent);
   if (pct <= 0 || totalCount === 0) return 0;
   if (pct >= 100) return totalCount;
@@ -367,7 +396,9 @@ export function filterCandidatesExcludingPendingRestore(
 ): ArchivedCandidate[] {
   const pendingDestRels = collectRestorePendingAcceptedDestRels(codexHome);
   if (pendingDestRels.size === 0) return candidates;
-  return candidates.filter(c => !candidateOverlapsPendingRestore(c, pendingDestRels));
+  return candidates.filter(
+    (c) => !candidateOverlapsPendingRestore(c, pendingDestRels),
+  );
 }
 
 /**
@@ -417,7 +448,9 @@ export function selectReduceToBytesSkippingPendingRestore(
 }
 
 /** Accepted destination paths from every valid in-progress restore marker under `.trash`. */
-export function collectRestorePendingAcceptedDestRels(codexHome: string): Set<string> {
+export function collectRestorePendingAcceptedDestRels(
+  codexHome: string,
+): Set<string> {
   const out = new Set<string>();
   const trashRoot = join(codexHome, TRASH_DIR);
   if (!existsSync(trashRoot)) return out;
@@ -435,7 +468,11 @@ export function previewArchivedCleanup(
   codexHome: string = resolveCodexHomeDir(),
 ): CleanupPreview {
   const all = listArchivedCandidates(codexHome);
-  const safe = selectOldestPercentSkippingPendingRestore(all, percent, codexHome);
+  const safe = selectOldestPercentSkippingPendingRestore(
+    all,
+    percent,
+    codexHome,
+  );
   const pct = clampPercent(percent);
   return {
     codexHome,
@@ -471,9 +508,10 @@ export function resolveExactArchivedCandidates(
   candidateRelPaths: string[],
   codexHome: string = resolveCodexHomeDir(),
 ): ArchivedCandidate[] | null {
-  if (!Array.isArray(candidateRelPaths) || candidateRelPaths.length === 0) return [];
+  if (!Array.isArray(candidateRelPaths) || candidateRelPaths.length === 0)
+    return [];
   const all = listArchivedCandidates(codexHome);
-  const byRel = new Map(all.map(c => [c.relPath, c]));
+  const byRel = new Map(all.map((c) => [c.relPath, c]));
   const selected: ArchivedCandidate[] = [];
   for (const rel of candidateRelPaths) {
     const hit = byRel.get(rel);
@@ -511,7 +549,9 @@ function isBusyError(error: unknown): boolean {
   return (
     code === "SQLITE_BUSY" ||
     code === "SQLITE_LOCKED" ||
-    /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked/i.test(msg)
+    /SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked/i.test(
+      msg,
+    )
   );
 }
 
@@ -536,7 +576,11 @@ function probeDbWritable(
     if (isBusyError(error)) return { ok: false, error: "codex_busy" };
     return { ok: false, error: "db_reconcile_failed" };
   } finally {
-    try { db?.close(); } catch { /* */ }
+    try {
+      db?.close();
+    } catch {
+      /* */
+    }
   }
 }
 
@@ -568,31 +612,45 @@ interface ThreadSnapshot {
  * Optional columns are detected via PRAGMA; missing `threads` / query failures throw
  * so callers map to `db_reconcile_failed` / `codex_busy` instead of treating them as empty.
  */
-function loadMatchingThreads(db: Database, candidates: ArchivedCandidate[], codexHome: string): ThreadSnapshot[] {
+function loadMatchingThreads(
+  db: Database,
+  candidates: ArchivedCandidate[],
+  codexHome: string,
+): ThreadSnapshot[] {
   if (!tableExists(db, "threads")) {
     throw new Error("missing_threads_table");
   }
-  const logicalSet = new Set(candidates.map(c => c.relPath));
+  const logicalSet = new Set(candidates.map((c) => c.relPath));
   const hasArchived = columnExists(db, "threads", "archived");
   const hasHistoryMode = columnExists(db, "threads", "history_mode");
   const selectCols = ["id", "rollout_path"];
   if (hasArchived) selectCols.push("archived");
   if (hasHistoryMode) selectCols.push("history_mode");
-  const rows = db.query<
-    { id: string; rollout_path: string; archived?: number | null; history_mode?: string | null },
-    []
-  >(`SELECT ${selectCols.join(", ")} FROM threads`).all();
+  const rows = db
+    .query<
+      {
+        id: string;
+        rollout_path: string;
+        archived?: number | null;
+        history_mode?: string | null;
+      },
+      []
+    >(`SELECT ${selectCols.join(", ")} FROM threads`)
+    .all();
 
   return rows
-    .filter(row => {
+    .filter((row) => {
       // When the archived column is present, only archived=1 rows may be deleted.
       if (hasArchived && Number(row.archived ?? 0) !== 1) {
         return false;
       }
-      const normalized = normalizeArchivedRolloutPath(row.rollout_path, codexHome);
+      const normalized = normalizeArchivedRolloutPath(
+        row.rollout_path,
+        codexHome,
+      );
       return normalized !== null && logicalSet.has(normalized);
     })
-    .map(row => ({
+    .map((row) => ({
       id: row.id,
       rollout_path: row.rollout_path,
       archived: hasArchived ? (row.archived ?? null) : null,
@@ -610,11 +668,13 @@ function findReferencedHistory(
   threads: ThreadSnapshot[],
 ): boolean {
   if (threads.length === 0) return false;
-  const ids = threads.map(t => t.id);
+  const ids = threads.map((t) => t.id);
   const idSet = new Set(ids);
 
   // Paginated history keeps durable projections tied to the rollout — refuse cleanup.
-  if (threads.some(t => (t.history_mode ?? "").toLowerCase() === "paginated")) {
+  if (
+    threads.some((t) => (t.history_mode ?? "").toLowerCase() === "paginated")
+  ) {
     return true;
   }
 
@@ -622,12 +682,17 @@ function findReferencedHistory(
   if (tableExists(db, "thread_spawn_edges")) {
     for (const chunk of chunkIds(ids, SQLITE_ID_CHUNK)) {
       const placeholders = chunk.map(() => "?").join(",");
-      const edges = db.query<{ parent_thread_id: string; child_thread_id: string }, string[]>(
-        `SELECT parent_thread_id, child_thread_id FROM thread_spawn_edges
+      const edges = db
+        .query<{ parent_thread_id: string; child_thread_id: string }, string[]>(
+          `SELECT parent_thread_id, child_thread_id FROM thread_spawn_edges
          WHERE parent_thread_id IN (${placeholders}) OR child_thread_id IN (${placeholders})`,
-      ).all(...chunk, ...chunk);
+        )
+        .all(...chunk, ...chunk);
       for (const edge of edges) {
-        if (!idSet.has(edge.parent_thread_id) || !idSet.has(edge.child_thread_id)) {
+        if (
+          !idSet.has(edge.parent_thread_id) ||
+          !idSet.has(edge.child_thread_id)
+        ) {
           return true;
         }
       }
@@ -635,14 +700,20 @@ function findReferencedHistory(
   }
 
   // Other threads that list one of ours as forked_from / parent (when columns exist).
-  for (const column of ["forked_from_id", "parent_thread_id", "source_thread_id"] as const) {
+  for (const column of [
+    "forked_from_id",
+    "parent_thread_id",
+    "source_thread_id",
+  ] as const) {
     if (!columnExists(db, "threads", column)) continue;
     for (const chunk of chunkIds(ids, SQLITE_ID_CHUNK * 2)) {
       const placeholders = chunk.map(() => "?").join(",");
-      const rows = db.query<{ id: string }, string[]>(
-        `SELECT id FROM threads WHERE ${column} IN (${placeholders})`,
-      ).all(...chunk);
-      if (rows.some(r => !idSet.has(r.id))) return true;
+      const rows = db
+        .query<{ id: string }, string[]>(
+          `SELECT id FROM threads WHERE ${column} IN (${placeholders})`,
+        )
+        .all(...chunk);
+      if (rows.some((r) => !idSet.has(r.id))) return true;
     }
   }
 
@@ -650,19 +721,23 @@ function findReferencedHistory(
 }
 
 function tableExists(db: Database, name: string): boolean {
-  const row = db.query<{ name: string }, [string]>(
-    `SELECT name FROM sqlite_master WHERE type='table' AND name=?`,
-  ).get(name);
+  const row = db
+    .query<{ name: string }, [string]>(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name=?`,
+    )
+    .get(name);
   return Boolean(row);
 }
 
 function columnExists(db: Database, table: string, column: string): boolean {
   if (!tableExists(db, table)) return false;
   // `table` is only ever a hardcoded identifier already verified via sqlite_master.
-  const rows = db.query<{ name: string }, []>(
-    `PRAGMA table_info("${table.replaceAll('"', '""')}")`,
-  ).all();
-  return rows.some(r => r.name === column);
+  const rows = db
+    .query<{ name: string }, []>(
+      `PRAGMA table_info("${table.replaceAll('"', '""')}")`,
+    )
+    .all();
+  return rows.some((r) => r.name === column);
 }
 
 function deleteThreadsAndDependents(db: Database, threadIds: string[]): void {
@@ -672,7 +747,10 @@ function deleteThreadsAndDependents(db: Database, threadIds: string[]): void {
   if (tableExists(db, "thread_dynamic_tools")) {
     for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
       const placeholders = chunk.map(() => "?").join(",");
-      db.run(`DELETE FROM thread_dynamic_tools WHERE thread_id IN (${placeholders})`, chunk);
+      db.run(
+        `DELETE FROM thread_dynamic_tools WHERE thread_id IN (${placeholders})`,
+        chunk,
+      );
     }
   }
 
@@ -781,29 +859,39 @@ function quoteIdent(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-function selectRows(db: Database, sql: string, params: Array<string | number>): SqlRow[] {
-  return db.query<SqlRow, Array<string | number>>(sql).all(...params) as SqlRow[];
+function selectRows(
+  db: Database,
+  sql: string,
+  params: (string | number)[],
+): SqlRow[] {
+  return db.query<SqlRow, (string | number)[]>(sql).all(...params) as SqlRow[];
 }
 
 function tableColumnNames(db: Database, table: string): Set<string> {
   if (!tableExists(db, table)) return new Set();
-  const rows = db.query<{ name: string }, []>(
-    `PRAGMA table_info("${table.replaceAll('"', '""')}")`,
-  ).all();
-  return new Set(rows.map(r => r.name));
+  const rows = db
+    .query<{ name: string }, []>(
+      `PRAGMA table_info("${table.replaceAll('"', '""')}")`,
+    )
+    .all();
+  return new Set(rows.map((r) => r.name));
 }
 
 /** Insert rows with ON CONFLICT DO NOTHING; returns only rows that were newly inserted. */
-function insertRowsConflictIgnore(db: Database, table: string, rows: SqlRow[]): SqlRow[] {
+function insertRowsConflictIgnore(
+  db: Database,
+  table: string,
+  rows: SqlRow[],
+): SqlRow[] {
   const inserted: SqlRow[] = [];
   if (rows.length === 0) return inserted;
   const allowed = tableColumnNames(db, table);
   for (const row of rows) {
-    const cols = Object.keys(row).filter(c => allowed.has(c));
+    const cols = Object.keys(row).filter((c) => allowed.has(c));
     if (cols.length === 0) continue;
     const result = db.run(
       `INSERT INTO ${quoteIdent(table)} (${cols.map(quoteIdent).join(", ")}) VALUES (${cols.map(() => "?").join(", ")}) ON CONFLICT DO NOTHING`,
-      cols.map(c => row[c] as string | number | bigint | null | Uint8Array),
+      cols.map((c) => row[c] as string | number | bigint | null | Uint8Array),
     );
     if (result.changes > 0) inserted.push(row);
   }
@@ -815,13 +903,20 @@ function snapshotStateDependents(
   db: Database,
   threadIds: string[],
 ): Pick<SatelliteBackup, "threads" | "dynamicTools" | "spawnEdges"> {
-  const out: Pick<SatelliteBackup, "threads" | "dynamicTools" | "spawnEdges"> = {};
+  const out: Pick<SatelliteBackup, "threads" | "dynamicTools" | "spawnEdges"> =
+    {};
   if (threadIds.length === 0 || !tableExists(db, "threads")) return out;
 
   const threads: SqlRow[] = [];
   for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
     const placeholders = chunk.map(() => "?").join(",");
-    threads.push(...selectRows(db, `SELECT * FROM threads WHERE id IN (${placeholders})`, chunk));
+    threads.push(
+      ...selectRows(
+        db,
+        `SELECT * FROM threads WHERE id IN (${placeholders})`,
+        chunk,
+      ),
+    );
   }
   out.threads = threads;
 
@@ -829,11 +924,13 @@ function snapshotStateDependents(
     const dynamicTools: SqlRow[] = [];
     for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
       const placeholders = chunk.map(() => "?").join(",");
-      dynamicTools.push(...selectRows(
-        db,
-        `SELECT * FROM thread_dynamic_tools WHERE thread_id IN (${placeholders})`,
-        chunk,
-      ));
+      dynamicTools.push(
+        ...selectRows(
+          db,
+          `SELECT * FROM thread_dynamic_tools WHERE thread_id IN (${placeholders})`,
+          chunk,
+        ),
+      );
     }
     out.dynamicTools = dynamicTools;
   }
@@ -842,12 +939,14 @@ function snapshotStateDependents(
     const spawnEdges: SqlRow[] = [];
     for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK)) {
       const placeholders = chunk.map(() => "?").join(",");
-      spawnEdges.push(...selectRows(
-        db,
-        `SELECT * FROM thread_spawn_edges
+      spawnEdges.push(
+        ...selectRows(
+          db,
+          `SELECT * FROM thread_spawn_edges
          WHERE parent_thread_id IN (${placeholders}) OR child_thread_id IN (${placeholders})`,
-        [...chunk, ...chunk],
-      ));
+          [...chunk, ...chunk],
+        ),
+      );
     }
     out.spawnEdges = spawnEdges;
   }
@@ -895,8 +994,16 @@ function renameNoReplace(from: string, to: string): void {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     // Hard links unavailable (rare FS) — refuse rather than clobber via rename.
-    if (code === "EXDEV" || code === "EPERM" || code === "ENOTSUP" || code === "EINVAL") {
-      throw Object.assign(new Error("rename_no_replace_unsupported"), { code, cause: error });
+    if (
+      code === "EXDEV" ||
+      code === "EPERM" ||
+      code === "ENOTSUP" ||
+      code === "EINVAL"
+    ) {
+      throw Object.assign(new Error("rename_no_replace_unsupported"), {
+        code,
+        cause: error,
+      });
     }
     throw error;
   }
@@ -904,7 +1011,11 @@ function renameNoReplace(from: string, to: string): void {
     unlinkSync(from);
   } catch (error) {
     // Roll back the hard link so we do not leave the file at both paths.
-    try { unlinkSync(to); } catch { /* best-effort */ }
+    try {
+      unlinkSync(to);
+    } catch {
+      /* best-effort */
+    }
     throw error;
   }
 }
@@ -919,17 +1030,16 @@ function updateRowFromSnapshot(
   row: SqlRow,
   pkCols: string[],
 ): void {
-  const cols = Object.keys(row).filter(c => !pkCols.includes(c));
+  const cols = Object.keys(row).filter((c) => !pkCols.includes(c));
   if (cols.length === 0) return;
-  const sets = cols.map(c => `${quoteIdent(c)} = ?`).join(", ");
-  const where = pkCols.map(c => `${quoteIdent(c)} = ?`).join(" AND ");
-  db.run(
-    `UPDATE ${quoteIdent(table)} SET ${sets} WHERE ${where}`,
-  [
-    ...cols.map(c => row[c] as string | number | bigint | null | Uint8Array),
-    ...pkCols.map(c => row[c] as string | number | bigint | null | Uint8Array),
-  ],
-  );
+  const sets = cols.map((c) => `${quoteIdent(c)} = ?`).join(", ");
+  const where = pkCols.map((c) => `${quoteIdent(c)} = ?`).join(" AND ");
+  db.run(`UPDATE ${quoteIdent(table)} SET ${sets} WHERE ${where}`, [
+    ...cols.map((c) => row[c] as string | number | bigint | null | Uint8Array),
+    ...pkCols.map(
+      (c) => row[c] as string | number | bigint | null | Uint8Array,
+    ),
+  ]);
 }
 
 function normalizeSqlValue(
@@ -951,9 +1061,14 @@ function sqlRowEqual(a: SqlRow, b: SqlRow): boolean {
 
 function readConsolidateGlobalJob(db: Database): SqlRow | null {
   if (!tableExists(db, "jobs")) return null;
-  return db.query<SqlRow, [string, string]>(
-    "SELECT * FROM jobs WHERE kind = ? AND job_key = ?",
-  ).get(JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL, MEMORY_CONSOLIDATION_JOB_KEY) as SqlRow | null;
+  return db
+    .query<SqlRow, [string, string]>(
+      "SELECT * FROM jobs WHERE kind = ? AND job_key = ?",
+    )
+    .get(
+      JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL,
+      MEMORY_CONSOLIDATION_JOB_KEY,
+    ) as SqlRow | null;
 }
 
 /** Revert delete-time enqueue only when the row still matches cleanup's post-delete image. */
@@ -972,10 +1087,10 @@ function restoreConsolidateGlobalJob(
   if (snapshot) {
     updateRowFromSnapshot(db, "jobs", snapshot, ["kind", "job_key"]);
   } else {
-    db.run(
-      "DELETE FROM jobs WHERE kind = ? AND job_key = ?",
-      [JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL, MEMORY_CONSOLIDATION_JOB_KEY],
-    );
+    db.run("DELETE FROM jobs WHERE kind = ? AND job_key = ?", [
+      JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL,
+      MEMORY_CONSOLIDATION_JOB_KEY,
+    ]);
   }
 }
 
@@ -992,7 +1107,11 @@ function fsyncDirectoryBestEffort(dirPath: string): void {
     /* best-effort */
   } finally {
     if (fd !== undefined) {
-      try { closeSync(fd); } catch { /* */ }
+      try {
+        closeSync(fd);
+      } catch {
+        /* */
+      }
     }
   }
 }
@@ -1011,7 +1130,10 @@ function writeSatelliteBackup(
   if (options?.failWrite) throw new Error("test_fail_satellite_backup_write");
   const dest = join(stageDir, SATELLITE_BACKUP_FILE);
   const replacing = existsSync(dest);
-  const tmp = join(stageDir, `${SATELLITE_BACKUP_FILE}.${process.pid}.${++_satelliteBackupSeq}.tmp`);
+  const tmp = join(
+    stageDir,
+    `${SATELLITE_BACKUP_FILE}.${process.pid}.${++_satelliteBackupSeq}.tmp`,
+  );
   const payload = Buffer.from(JSON.stringify(backup), "utf8");
   const fd = openSync(tmp, "w", 0o600);
   try {
@@ -1021,20 +1143,36 @@ function writeSatelliteBackup(
     }
     fsyncSync(fd);
   } catch (error) {
-    try { closeSync(fd); } catch { /* */ }
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      closeSync(fd);
+    } catch {
+      /* */
+    }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw error;
   }
   closeSync(fd);
   chmodPrivatePath(tmp, 0o600);
   if (options?.failReplaceBeforeRename && replacing) {
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw new Error("test_fail_satellite_backup_replace");
   }
   try {
     renameAtomicFile(tmp, dest);
   } catch (error) {
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw error;
   }
   chmodPrivatePath(dest, 0o600);
@@ -1042,7 +1180,11 @@ function writeSatelliteBackup(
 }
 
 function clearSatelliteBackup(stageDir: string): void {
-  try { unlinkSync(join(stageDir, SATELLITE_BACKUP_FILE)); } catch { /* */ }
+  try {
+    unlinkSync(join(stageDir, SATELLITE_BACKUP_FILE));
+  } catch {
+    /* */
+  }
 }
 
 interface SatelliteWriteLock {
@@ -1063,7 +1205,10 @@ function beginSatelliteWriteLocks(
   only?: Partial<Record<"logs" | "memories" | "goals", boolean>>,
 ): SatelliteWriteLocks {
   const locks: SatelliteWriteLocks = {};
-  const order: Array<{ key: "logs" | "memories" | "goals"; path: string | null }> = [
+  const order: {
+    key: "logs" | "memories" | "goals";
+    path: string | null;
+  }[] = [
     { key: "logs", path: paths.logs },
     { key: "memories", path: paths.memories },
     { key: "goals", path: paths.goals },
@@ -1077,7 +1222,11 @@ function beginSatelliteWriteLocks(
         db.exec("BEGIN IMMEDIATE");
         locks[key] = { path, db };
       } catch (error) {
-        try { db.close(); } catch { /* */ }
+        try {
+          db.close();
+        } catch {
+          /* */
+        }
         throw error;
       }
     }
@@ -1090,8 +1239,16 @@ function beginSatelliteWriteLocks(
 
 function rollbackSatelliteLock(lock: SatelliteWriteLock | undefined): void {
   if (!lock) return;
-  try { lock.db.exec("ROLLBACK"); } catch { /* */ }
-  try { lock.db.close(); } catch { /* */ }
+  try {
+    lock.db.exec("ROLLBACK");
+  } catch {
+    /* */
+  }
+  try {
+    lock.db.close();
+  } catch {
+    /* */
+  }
 }
 
 function rollbackAllSatelliteLocks(locks: SatelliteWriteLocks): void {
@@ -1119,7 +1276,13 @@ function snapshotLogsInTx(
   const rows: SqlRow[] = [];
   for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
     const placeholders = chunk.map(() => "?").join(",");
-    rows.push(...selectRows(db, `SELECT * FROM logs WHERE thread_id IN (${placeholders})`, chunk));
+    rows.push(
+      ...selectRows(
+        db,
+        `SELECT * FROM logs WHERE thread_id IN (${placeholders})`,
+        chunk,
+      ),
+    );
   }
   return { path, rows };
 }
@@ -1130,28 +1293,35 @@ function snapshotMemoriesInTx(
   threadIds: string[],
 ): SatelliteBackup["memories"] {
   if (threadIds.length === 0) return undefined;
-  if (!tableExists(db, "stage1_outputs")) throw new Error("missing_stage1_outputs_table");
+  if (!tableExists(db, "stage1_outputs"))
+    throw new Error("missing_stage1_outputs_table");
   const stage1: SqlRow[] = [];
-  let stage1Jobs: SqlRow[] = [];
+  const stage1Jobs: SqlRow[] = [];
   for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
     const placeholders = chunk.map(() => "?").join(",");
-    stage1.push(...selectRows(
-      db,
-      `SELECT * FROM stage1_outputs WHERE thread_id IN (${placeholders})`,
-      chunk,
-    ));
-    if (tableExists(db, "jobs")) {
-      stage1Jobs.push(...selectRows(
+    stage1.push(
+      ...selectRows(
         db,
-        `SELECT * FROM jobs WHERE kind = ? AND job_key IN (${placeholders})`,
-        [JOB_KIND_MEMORY_STAGE1, ...chunk],
-      ));
+        `SELECT * FROM stage1_outputs WHERE thread_id IN (${placeholders})`,
+        chunk,
+      ),
+    );
+    if (tableExists(db, "jobs")) {
+      stage1Jobs.push(
+        ...selectRows(
+          db,
+          `SELECT * FROM jobs WHERE kind = ? AND job_key IN (${placeholders})`,
+          [JOB_KIND_MEMORY_STAGE1, ...chunk],
+        ),
+      );
     }
   }
   let consolidateJob: SqlRow | null = null;
   let selectedForPhase2 = 0;
   if (columnExists(db, "stage1_outputs", "selected_for_phase2")) {
-    selectedForPhase2 = stage1.filter(r => Number(r.selected_for_phase2 ?? 0) !== 0).length;
+    selectedForPhase2 = stage1.filter(
+      (r) => Number(r.selected_for_phase2 ?? 0) !== 0,
+    ).length;
   }
   if (tableExists(db, "jobs")) {
     consolidateJob = readConsolidateGlobalJob(db);
@@ -1171,22 +1341,27 @@ function snapshotGoalsInTx(
   threadIds: string[],
 ): SatelliteBackup["goals"] {
   if (threadIds.length === 0) return undefined;
-  if (!tableExists(db, "thread_goals")) throw new Error("missing_thread_goals_table");
+  if (!tableExists(db, "thread_goals"))
+    throw new Error("missing_thread_goals_table");
   const goals: SqlRow[] = [];
-  let deferrals: SqlRow[] = [];
+  const deferrals: SqlRow[] = [];
   for (const chunk of chunkIds(threadIds, SQLITE_ID_CHUNK * 2)) {
     const placeholders = chunk.map(() => "?").join(",");
-    goals.push(...selectRows(
-      db,
-      `SELECT * FROM thread_goals WHERE thread_id IN (${placeholders})`,
-      chunk,
-    ));
-    if (tableExists(db, "thread_goal_continuation_deferrals")) {
-      deferrals.push(...selectRows(
+    goals.push(
+      ...selectRows(
         db,
-        `SELECT * FROM thread_goal_continuation_deferrals WHERE thread_id IN (${placeholders})`,
+        `SELECT * FROM thread_goals WHERE thread_id IN (${placeholders})`,
         chunk,
-      ));
+      ),
+    );
+    if (tableExists(db, "thread_goal_continuation_deferrals")) {
+      deferrals.push(
+        ...selectRows(
+          db,
+          `SELECT * FROM thread_goal_continuation_deferrals WHERE thread_id IN (${placeholders})`,
+          chunk,
+        ),
+      );
     }
   }
   return { path, goals, deferrals };
@@ -1202,10 +1377,18 @@ function snapshotSatelliteBackupInLocks(
     backup.logs = snapshotLogsInTx(locks.logs.db, locks.logs.path, threadIds);
   }
   if (locks.memories) {
-    backup.memories = snapshotMemoriesInTx(locks.memories.db, locks.memories.path, threadIds);
+    backup.memories = snapshotMemoriesInTx(
+      locks.memories.db,
+      locks.memories.path,
+      threadIds,
+    );
   }
   if (locks.goals) {
-    backup.goals = snapshotGoalsInTx(locks.goals.db, locks.goals.path, threadIds);
+    backup.goals = snapshotGoalsInTx(
+      locks.goals.db,
+      locks.goals.path,
+      threadIds,
+    );
   }
   return backup;
 }
@@ -1213,11 +1396,16 @@ function snapshotSatelliteBackupInLocks(
 function deleteLogsInTx(db: Database, rows: SqlRow[]): void {
   if (rows.length === 0) return;
   if (!tableExists(db, "logs")) throw new Error("missing_logs_table");
-  const ids = rows.map(r => r.id).filter(id => id !== null && id !== undefined);
+  const ids = rows
+    .map((r) => r.id)
+    .filter((id) => id !== null && id !== undefined);
   if (ids.length === 0) return;
   for (const chunk of chunkIds(ids as string[], SQLITE_ID_CHUNK * 2)) {
     const placeholders = chunk.map(() => "?").join(",");
-    db.run(`DELETE FROM logs WHERE id IN (${placeholders})`, chunk as Array<string | number>);
+    db.run(
+      `DELETE FROM logs WHERE id IN (${placeholders})`,
+      chunk as (string | number)[],
+    );
   }
 }
 
@@ -1225,15 +1413,19 @@ function deleteMemoriesInTx(
   db: Database,
   section: NonNullable<SatelliteBackup["memories"]>,
 ): void {
-  if (!tableExists(db, "stage1_outputs")) throw new Error("missing_stage1_outputs_table");
-  const stage1Ids = section.stage1.map(r => String(r.thread_id));
+  if (!tableExists(db, "stage1_outputs"))
+    throw new Error("missing_stage1_outputs_table");
+  const stage1Ids = section.stage1.map((r) => String(r.thread_id));
   for (const chunk of chunkIds(stage1Ids, SQLITE_ID_CHUNK * 2)) {
     if (chunk.length === 0) continue;
     const placeholders = chunk.map(() => "?").join(",");
-    db.run(`DELETE FROM stage1_outputs WHERE thread_id IN (${placeholders})`, chunk);
+    db.run(
+      `DELETE FROM stage1_outputs WHERE thread_id IN (${placeholders})`,
+      chunk,
+    );
   }
   if (tableExists(db, "jobs")) {
-    const jobKeys = section.stage1Jobs.map(r => String(r.job_key));
+    const jobKeys = section.stage1Jobs.map((r) => String(r.job_key));
     for (const chunk of chunkIds(jobKeys, SQLITE_ID_CHUNK * 2)) {
       if (chunk.length === 0) continue;
       const placeholders = chunk.map(() => "?").join(",");
@@ -1258,7 +1450,12 @@ function deleteMemoriesInTx(
              THEN excluded.input_watermark
              ELSE COALESCE(jobs.input_watermark, 0) + 1
            END`,
-        [JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL, MEMORY_CONSOLIDATION_JOB_KEY, DEFAULT_RETRY_REMAINING, now],
+        [
+          JOB_KIND_MEMORY_CONSOLIDATE_GLOBAL,
+          MEMORY_CONSOLIDATION_JOB_KEY,
+          DEFAULT_RETRY_REMAINING,
+          now,
+        ],
       );
     }
   }
@@ -1268,8 +1465,9 @@ function deleteGoalsInTx(
   db: Database,
   section: NonNullable<SatelliteBackup["goals"]>,
 ): void {
-  if (!tableExists(db, "thread_goals")) throw new Error("missing_thread_goals_table");
-  const deferralIds = section.deferrals.map(r => String(r.thread_id));
+  if (!tableExists(db, "thread_goals"))
+    throw new Error("missing_thread_goals_table");
+  const deferralIds = section.deferrals.map((r) => String(r.thread_id));
   if (tableExists(db, "thread_goal_continuation_deferrals")) {
     for (const chunk of chunkIds(deferralIds, SQLITE_ID_CHUNK * 2)) {
       if (chunk.length === 0) continue;
@@ -1280,11 +1478,14 @@ function deleteGoalsInTx(
       );
     }
   }
-  const goalIds = section.goals.map(r => String(r.thread_id));
+  const goalIds = section.goals.map((r) => String(r.thread_id));
   for (const chunk of chunkIds(goalIds, SQLITE_ID_CHUNK * 2)) {
     if (chunk.length === 0) continue;
     const placeholders = chunk.map(() => "?").join(",");
-    db.run(`DELETE FROM thread_goals WHERE thread_id IN (${placeholders})`, chunk);
+    db.run(
+      `DELETE FROM thread_goals WHERE thread_id IN (${placeholders})`,
+      chunk,
+    );
   }
 }
 
@@ -1309,7 +1510,9 @@ function deleteAndCommitSatellites(
         // Holding BEGIN IMMEDIATE across a durable backup rewrite lets Windows CI
         // disk/AV latency stall the lock long enough for concurrent reopen hooks
         // (and bun's default 5s test timeout) to hang — see PR #558 windows-latest.
-        backup.memories.consolidatePostImage = readConsolidateGlobalJob(locks.memories.db);
+        backup.memories.consolidatePostImage = readConsolidateGlobalJob(
+          locks.memories.db,
+        );
       }
       commitSatelliteLock(locks.memories);
       locks.memories = undefined;
@@ -1318,13 +1521,15 @@ function deleteAndCommitSatellites(
           failReplaceBeforeRename: hooks?.failSatelliteBackupReplace,
         });
       }
-      if (hooks?.failAfterMemoriesMutation) throw new Error("test_fail_after_memories");
+      if (hooks?.failAfterMemoriesMutation)
+        throw new Error("test_fail_after_memories");
     }
     if (locks.goals && backup.goals) {
       deleteGoalsInTx(locks.goals.db, backup.goals);
       commitSatelliteLock(locks.goals);
       locks.goals = undefined;
-      if (hooks?.failAfterGoalsMutation) throw new Error("test_fail_after_goals");
+      if (hooks?.failAfterGoalsMutation)
+        throw new Error("test_fail_after_goals");
     }
   } catch (error) {
     rollbackAllSatelliteLocks(locks);
@@ -1341,7 +1546,7 @@ function restoreSatelliteBackup(
   if (failRestore) return false;
   try {
     if (backup.logs) {
-      const restored = withWritableDb(backup.logs.path, busyTimeoutMs, db => {
+      const restored = withWritableDb(backup.logs.path, busyTimeoutMs, (db) => {
         if (!tableExists(db, "logs")) throw new Error("missing_logs_table");
         insertRowsConflictIgnore(db, "logs", backup.logs!.rows);
       });
@@ -1349,13 +1554,18 @@ function restoreSatelliteBackup(
     }
     if (backup.memories) {
       const mem = backup.memories;
-      const restored = withWritableDb(mem.path, busyTimeoutMs, db => {
-        if (!tableExists(db, "stage1_outputs")) throw new Error("missing_stage1_outputs_table");
+      const restored = withWritableDb(mem.path, busyTimeoutMs, (db) => {
+        if (!tableExists(db, "stage1_outputs"))
+          throw new Error("missing_stage1_outputs_table");
         insertRowsConflictIgnore(db, "stage1_outputs", mem.stage1);
         if (tableExists(db, "jobs")) {
           insertRowsConflictIgnore(db, "jobs", mem.stage1Jobs);
           if (mem.consolidateTouched) {
-            restoreConsolidateGlobalJob(db, mem.consolidateJob, mem.consolidatePostImage);
+            restoreConsolidateGlobalJob(
+              db,
+              mem.consolidateJob,
+              mem.consolidatePostImage,
+            );
           }
         }
       });
@@ -1363,11 +1573,16 @@ function restoreSatelliteBackup(
     }
     if (backup.goals) {
       const g = backup.goals;
-      const restored = withWritableDb(g.path, busyTimeoutMs, db => {
-        if (!tableExists(db, "thread_goals")) throw new Error("missing_thread_goals_table");
+      const restored = withWritableDb(g.path, busyTimeoutMs, (db) => {
+        if (!tableExists(db, "thread_goals"))
+          throw new Error("missing_thread_goals_table");
         insertRowsConflictIgnore(db, "thread_goals", g.goals);
         if (tableExists(db, "thread_goal_continuation_deferrals")) {
-          insertRowsConflictIgnore(db, "thread_goal_continuation_deferrals", g.deferrals);
+          insertRowsConflictIgnore(
+            db,
+            "thread_goal_continuation_deferrals",
+            g.deferrals,
+          );
         }
       });
       if (!restored.ok) return false;
@@ -1392,13 +1607,21 @@ function withWritableDb(
       db.exec("COMMIT");
       return { ok: true };
     } catch (error) {
-      try { db.exec("ROLLBACK"); } catch { /* */ }
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        /* */
+      }
       throw error;
     }
   } catch (error) {
     return { ok: false, error: mapDbError(error) };
   } finally {
-    try { db?.close(); } catch { /* */ }
+    try {
+      db?.close();
+    } catch {
+      /* */
+    }
   }
 }
 
@@ -1409,7 +1632,8 @@ function loadThreadsForCleanup(
   codexHome: string,
   busyTimeoutMs: number,
 ): ReconcileOk | ReconcileErr {
-  if (!stateDbPath || !existsSync(stateDbPath)) return { ok: true, threads: [] };
+  if (!stateDbPath || !existsSync(stateDbPath))
+    return { ok: true, threads: [] };
   let db: Database | undefined;
   try {
     db = openDbWritable(stateDbPath, busyTimeoutMs);
@@ -1421,7 +1645,11 @@ function loadThreadsForCleanup(
   } catch (error) {
     return { ok: false, error: mapDbError(error) };
   } finally {
-    try { db?.close(); } catch { /* */ }
+    try {
+      db?.close();
+    } catch {
+      /* */
+    }
   }
 }
 
@@ -1440,14 +1668,18 @@ function reconcileDeletedThreads(
   stageDir: string,
   hooks?: ReconcileTestHooks,
 ): ReconcileOk | ReconcileErr {
-  if (!paths.state || !existsSync(paths.state)) return { ok: true, threads: [] };
+  if (!paths.state || !existsSync(paths.state))
+    return { ok: true, threads: [] };
 
   let stateDb: Database | undefined;
   let backup: SatelliteBackup | undefined;
   let satellitesMutated = false;
   let satelliteLocks: SatelliteWriteLocks | undefined;
 
-  const failWithRestore = (error: CleanupErrorCode, mapped?: CleanupErrorCode): ReconcileErr => {
+  const failWithRestore = (
+    error: CleanupErrorCode,
+    mapped?: CleanupErrorCode,
+  ): ReconcileErr => {
     const code = mapped ?? error;
     let satelliteRestoreFailed = false;
     if (satellitesMutated && backup) {
@@ -1478,7 +1710,7 @@ function reconcileDeletedThreads(
       stateDb.exec("ROLLBACK");
       return { ok: false, error: "referenced_history" };
     }
-    const threadIds = threads.map(t => t.id);
+    const threadIds = threads.map((t) => t.id);
 
     satelliteLocks = beginSatelliteWriteLocks(paths, busyTimeoutMs);
     try {
@@ -1498,7 +1730,9 @@ function reconcileDeletedThreads(
         return { ok: false, error: "fs_failed" };
       }
 
-      const hasSatelliteWork = Boolean(backup.logs || backup.memories || backup.goals);
+      const hasSatelliteWork = Boolean(
+        backup.logs || backup.memories || backup.goals,
+      );
       if (hasSatelliteWork) {
         satellitesMutated = true;
         deleteAndCommitSatellites(satelliteLocks, backup, stageDir, hooks);
@@ -1515,7 +1749,8 @@ function reconcileDeletedThreads(
         return failWithRestore("referenced_history");
       }
       deleteThreadsAndDependents(stateDb, threadIds);
-      if (hooks?.failBeforeStateCommit) throw new Error("test_fail_before_state_commit");
+      if (hooks?.failBeforeStateCommit)
+        throw new Error("test_fail_before_state_commit");
       stateDb.exec("COMMIT");
       // Keep satellite-backup.json for quarantine restore; permanent purge removes the stage.
       return { ok: true, threads };
@@ -1524,15 +1759,27 @@ function reconcileDeletedThreads(
       throw error;
     }
   } catch (error) {
-    try { stateDb?.exec("ROLLBACK"); } catch { /* */ }
+    try {
+      stateDb?.exec("ROLLBACK");
+    } catch {
+      /* */
+    }
     return failWithRestore("db_reconcile_failed", mapDbError(error));
   } finally {
-    try { stateDb?.close(); } catch { /* */ }
+    try {
+      stateDb?.close();
+    } catch {
+      /* */
+    }
   }
 }
 
 function absFromRel(codexHome: string, relPath: string): string {
-  if (relPath.includes("..") || isAbsolute(relPath) || /^[A-Za-z]:[\\/]/.test(relPath)) {
+  if (
+    relPath.includes("..") ||
+    isAbsolute(relPath) ||
+    /^[A-Za-z]:[\\/]/.test(relPath)
+  ) {
     throw new Error("invalid_rel_path");
   }
   const abs = resolve(codexHome, ...relPath.split("/"));
@@ -1631,7 +1878,11 @@ function purgeStaged(
 /** Remove stageDir only when it contains no unrestored staged files. */
 function removeStageIfEmpty(stageDir: string, remaining: StagedFile[]): void {
   if (remaining.length > 0) return;
-  try { rmSync(stageDir, { recursive: true, force: true }); } catch { /* */ }
+  try {
+    rmSync(stageDir, { recursive: true, force: true });
+  } catch {
+    /* */
+  }
 }
 
 function removeEmptyTrashRoot(codexHome: string): void {
@@ -1640,7 +1891,9 @@ function removeEmptyTrashRoot(codexHome: string): void {
     if (existsSync(trashRoot) && readdirSync(trashRoot).length === 0) {
       rmSync(trashRoot, { recursive: true, force: true });
     }
-  } catch { /* */ }
+  } catch {
+    /* */
+  }
 }
 
 function trashRelPath(codexHome: string, stageDir: string): string {
@@ -1685,25 +1938,38 @@ export type CleanupWireTestHooks = Omit<
 >;
 
 function isStringArray(v: unknown): v is string[] {
-  return Array.isArray(v) && v.every(e => typeof e === "string");
+  return Array.isArray(v) && v.every((e) => typeof e === "string");
 }
 
 /** Pick only allowlisted serializable hooks; drops afterSatelliteMutations and unknown keys. */
-export function pickWireCleanupTestHooks(raw: unknown): CleanupWireTestHooks | undefined {
+export function pickWireCleanupTestHooks(
+  raw: unknown,
+): CleanupWireTestHooks | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const o = raw as Record<string, unknown>;
   const out: CleanupWireTestHooks = {};
-  if (typeof o.failManifestWrite === "boolean") out.failManifestWrite = o.failManifestWrite;
-  if (isStringArray(o.failPurgeBasenames)) out.failPurgeBasenames = o.failPurgeBasenames;
-  if (isStringArray(o.failRollbackBasenames)) out.failRollbackBasenames = o.failRollbackBasenames;
-  if (isStringArray(o.blockStageDestBasenames)) out.blockStageDestBasenames = o.blockStageDestBasenames;
-  if (typeof o.failAfterLogsMutation === "boolean") out.failAfterLogsMutation = o.failAfterLogsMutation;
-  if (typeof o.failAfterMemoriesMutation === "boolean") out.failAfterMemoriesMutation = o.failAfterMemoriesMutation;
-  if (typeof o.failAfterGoalsMutation === "boolean") out.failAfterGoalsMutation = o.failAfterGoalsMutation;
-  if (typeof o.failBeforeStateCommit === "boolean") out.failBeforeStateCommit = o.failBeforeStateCommit;
-  if (typeof o.failSatelliteRestore === "boolean") out.failSatelliteRestore = o.failSatelliteRestore;
-  if (typeof o.failSatelliteBackupWrite === "boolean") out.failSatelliteBackupWrite = o.failSatelliteBackupWrite;
-  if (typeof o.failSatelliteBackupReplace === "boolean") out.failSatelliteBackupReplace = o.failSatelliteBackupReplace;
+  if (typeof o.failManifestWrite === "boolean")
+    out.failManifestWrite = o.failManifestWrite;
+  if (isStringArray(o.failPurgeBasenames))
+    out.failPurgeBasenames = o.failPurgeBasenames;
+  if (isStringArray(o.failRollbackBasenames))
+    out.failRollbackBasenames = o.failRollbackBasenames;
+  if (isStringArray(o.blockStageDestBasenames))
+    out.blockStageDestBasenames = o.blockStageDestBasenames;
+  if (typeof o.failAfterLogsMutation === "boolean")
+    out.failAfterLogsMutation = o.failAfterLogsMutation;
+  if (typeof o.failAfterMemoriesMutation === "boolean")
+    out.failAfterMemoriesMutation = o.failAfterMemoriesMutation;
+  if (typeof o.failAfterGoalsMutation === "boolean")
+    out.failAfterGoalsMutation = o.failAfterGoalsMutation;
+  if (typeof o.failBeforeStateCommit === "boolean")
+    out.failBeforeStateCommit = o.failBeforeStateCommit;
+  if (typeof o.failSatelliteRestore === "boolean")
+    out.failSatelliteRestore = o.failSatelliteRestore;
+  if (typeof o.failSatelliteBackupWrite === "boolean")
+    out.failSatelliteBackupWrite = o.failSatelliteBackupWrite;
+  if (typeof o.failSatelliteBackupReplace === "boolean")
+    out.failSatelliteBackupReplace = o.failSatelliteBackupReplace;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -1730,7 +1996,9 @@ function fail(
  * Stages every physical file, writes the recovery manifest, then commits DB deletes.
  * Rollback never deletes a stage directory that still holds unrestored files.
  */
-export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupResult {
+export function executeArchivedCleanup(
+  options: ExecuteCleanupOptions,
+): CleanupResult {
   const codexHome = options.codexHome ?? resolveCodexHomeDir();
   const mode = options.mode;
   const percent = clampPercent(options.percent);
@@ -1742,14 +2010,20 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
   if (mode !== "quarantine" && mode !== "permanent") {
     return fail(mode, percent, "invalid_mode");
   }
-  if (typeof options.digest !== "string" || !/^[a-f0-9]{64}$/i.test(options.digest)) {
+  if (
+    typeof options.digest !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(options.digest)
+  ) {
     return fail(mode, percent, "invalid_digest");
   }
 
   let preview: CleanupPreview;
   let unfilteredSelected: ArchivedCandidate[];
   if (options.candidateRelPaths !== undefined) {
-    const selected = resolveExactArchivedCandidates(options.candidateRelPaths, codexHome);
+    const selected = resolveExactArchivedCandidates(
+      options.candidateRelPaths,
+      codexHome,
+    );
     if (selected === null) {
       return fail(mode, percent, "stale_preview");
     }
@@ -1762,20 +2036,27 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
   }
   if (preview.digest.toLowerCase() !== options.digest.toLowerCase()) {
     const pendingDestRels = collectRestorePendingAcceptedDestRels(codexHome);
-    const blocked = unfilteredSelected.filter(c => candidateOverlapsPendingRestore(c, pendingDestRels));
-    const unfilteredDigest = options.candidateRelPaths !== undefined
-      ? computeExactPreviewDigest(unfilteredSelected)
-      : computePreviewDigest(unfilteredSelected, percent);
+    const blocked = unfilteredSelected.filter((c) =>
+      candidateOverlapsPendingRestore(c, pendingDestRels),
+    );
+    const unfilteredDigest =
+      options.candidateRelPaths !== undefined
+        ? computeExactPreviewDigest(unfilteredSelected)
+        : computePreviewDigest(unfilteredSelected, percent);
     if (
-      unfilteredDigest.toLowerCase() === options.digest.toLowerCase()
-      && blocked.length > 0
+      unfilteredDigest.toLowerCase() === options.digest.toLowerCase() &&
+      blocked.length > 0
     ) {
       return fail(mode, percent, "restore_pending_overlap");
     }
     return fail(mode, percent, "stale_preview");
   }
   const pendingDestRels = collectRestorePendingAcceptedDestRels(codexHome);
-  if (preview.candidates.some(c => candidateOverlapsPendingRestore(c, pendingDestRels))) {
+  if (
+    preview.candidates.some((c) =>
+      candidateOverlapsPendingRestore(c, pendingDestRels),
+    )
+  ) {
     return fail(mode, percent, "restore_pending_overlap");
   }
 
@@ -1797,7 +2078,12 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
   }
 
   // Preflight referenced-history / matching while DB is free, before any rename.
-  const loaded = loadThreadsForCleanup(paths.state ?? "", preview.candidates, codexHome, busyTimeoutMs);
+  const loaded = loadThreadsForCleanup(
+    paths.state ?? "",
+    preview.candidates,
+    codexHome,
+    busyTimeoutMs,
+  );
   if (!loaded.ok) {
     return fail(mode, percent, loaded.error);
   }
@@ -1813,33 +2099,46 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
 
   const threadByRelPath = new Map<string, ThreadSnapshot>();
   for (const thread of loaded.threads) {
-    const normalized = normalizeArchivedRolloutPath(thread.rollout_path, codexHome);
+    const normalized = normalizeArchivedRolloutPath(
+      thread.rollout_path,
+      codexHome,
+    );
     if (normalized) threadByRelPath.set(normalized, thread);
   }
-  const manifestEntries: CleanupManifestEntry[] = preview.candidates.map(candidate => {
-    const thread = threadByRelPath.get(candidate.relPath);
-    return {
-      relPath: candidate.relPath,
-      bytes: candidate.bytes,
-      mtimeMs: candidate.mtimeMs,
-      physicalRelPaths: candidate.physicalRelPaths,
-      ...(thread
-        ? { threadId: thread.id, rolloutPath: thread.rollout_path, archived: thread.archived }
-        : {}),
-    };
-  });
+  const manifestEntries: CleanupManifestEntry[] = preview.candidates.map(
+    (candidate) => {
+      const thread = threadByRelPath.get(candidate.relPath);
+      return {
+        relPath: candidate.relPath,
+        bytes: candidate.bytes,
+        mtimeMs: candidate.mtimeMs,
+        physicalRelPaths: candidate.physicalRelPaths,
+        ...(thread
+          ? {
+              threadId: thread.id,
+              rolloutPath: thread.rollout_path,
+              archived: thread.archived,
+            }
+          : {}),
+      };
+    },
+  );
 
   const writeManifest = (extra: Record<string, unknown> = {}) => {
     writePrivateFile(
       join(stageDir, "manifest.json"),
-      JSON.stringify({
-        quarantinedAt: epoch,
-        mode,
-        percent,
-        digest: preview.digest,
-        entries: manifestEntries,
-        ...extra,
-      }, null, 2),
+      JSON.stringify(
+        {
+          quarantinedAt: epoch,
+          mode,
+          percent,
+          digest: preview.digest,
+          entries: manifestEntries,
+          ...extra,
+        },
+        null,
+        2,
+      ),
     );
   };
 
@@ -1858,18 +2157,32 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
     blockDestBasenames: blockStageDest.size > 0 ? blockStageDest : undefined,
   });
   if (!stageResult.ok) {
-    const rolled = rollbackStaged(stageResult.staged, { failBasenames: failRollback });
+    const rolled = rollbackStaged(stageResult.staged, {
+      failBasenames: failRollback,
+    });
     removeStageIfEmpty(stageDir, rolled.remaining);
-    return fail(mode, percent, "fs_failed", rolled.restored ? undefined : { trashDir });
+    return fail(
+      mode,
+      percent,
+      "fs_failed",
+      rolled.restored ? undefined : { trashDir },
+    );
   }
 
   // Final manifest before DB deletion so a mid-flight crash still has recovery metadata.
   try {
     writeManifest();
   } catch {
-    const rolled = rollbackStaged(stageResult.staged, { failBasenames: failRollback });
+    const rolled = rollbackStaged(stageResult.staged, {
+      failBasenames: failRollback,
+    });
     removeStageIfEmpty(stageDir, rolled.remaining);
-    return fail(mode, percent, "fs_failed", rolled.restored ? undefined : { trashDir });
+    return fail(
+      mode,
+      percent,
+      "fs_failed",
+      rolled.restored ? undefined : { trashDir },
+    );
   }
 
   const deleted = reconcileDeletedThreads(
@@ -1881,17 +2194,25 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
     options._test,
   );
   if (!deleted.ok) {
-    const rolled = rollbackStaged(stageResult.staged, { failBasenames: failRollback });
+    const rolled = rollbackStaged(stageResult.staged, {
+      failBasenames: failRollback,
+    });
     // Keep the stage (and recovery manifest) when files or satellite DB rows remain unrestored.
-    const keepTrash = Boolean(deleted.satelliteRestoreFailed) || !rolled.restored;
+    const keepTrash =
+      Boolean(deleted.satelliteRestoreFailed) || !rolled.restored;
     if (!keepTrash) {
       removeStageIfEmpty(stageDir, rolled.remaining);
       removeEmptyTrashRoot(codexHome);
     }
-    return fail(mode, percent, deleted.error, keepTrash ? { trashDir } : undefined);
+    return fail(
+      mode,
+      percent,
+      deleted.error,
+      keepTrash ? { trashDir } : undefined,
+    );
   }
 
-  const removedPaths = preview.candidates.map(c => c.relPath);
+  const removedPaths = preview.candidates.map((c) => c.relPath);
   const bytes = preview.candidates.reduce((sum, c) => sum + c.bytes, 0);
 
   if (mode === "quarantine") {
@@ -1910,26 +2231,36 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
   const purge = purgeStaged(stageResult.staged, { failBasenames: failPurge });
   if (purge.remaining.length > 0) {
     // Overwrite the pre-commit manifest so recovery reflects what actually survived.
-    const survivingRelPaths = new Set(purge.remaining.map(item => item.relPath));
+    const survivingRelPaths = new Set(
+      purge.remaining.map((item) => item.relPath),
+    );
     try {
       writePrivateFile(
         join(stageDir, "manifest.json"),
-        JSON.stringify({
-          quarantinedAt: epoch,
-          mode: "permanent",
-          percent,
-          digest: preview.digest,
-          purgeIncomplete: true,
-          purgedRelPaths: purge.purged.map(item => item.relPath),
-          entries: manifestEntries
-            .map(entry => ({
-              ...entry,
-              physicalRelPaths: entry.physicalRelPaths.filter(rel => survivingRelPaths.has(rel)),
-            }))
-            .filter(entry => entry.physicalRelPaths.length > 0),
-        }, null, 2),
+        JSON.stringify(
+          {
+            quarantinedAt: epoch,
+            mode: "permanent",
+            percent,
+            digest: preview.digest,
+            purgeIncomplete: true,
+            purgedRelPaths: purge.purged.map((item) => item.relPath),
+            entries: manifestEntries
+              .map((entry) => ({
+                ...entry,
+                physicalRelPaths: entry.physicalRelPaths.filter((rel) =>
+                  survivingRelPaths.has(rel),
+                ),
+              }))
+              .filter((entry) => entry.physicalRelPaths.length > 0),
+          },
+          null,
+          2,
+        ),
       );
-    } catch { /* best-effort: the pre-commit manifest is still on disk */ }
+    } catch {
+      /* best-effort: the pre-commit manifest is still on disk */
+    }
     return {
       ok: false,
       mode,
@@ -1942,7 +2273,11 @@ export function executeArchivedCleanup(options: ExecuteCleanupOptions): CleanupR
     };
   }
 
-  try { rmSync(stageDir, { recursive: true, force: true }); } catch { /* empty dir */ }
+  try {
+    rmSync(stageDir, { recursive: true, force: true });
+  } catch {
+    /* empty dir */
+  }
   // Drop an empty `.trash` root so permanent cleanup leaves no quarantine tree behind.
   removeEmptyTrashRoot(codexHome);
 
@@ -2022,22 +2357,31 @@ function parseTrashManifest(raw: string): TrashManifest | null {
     for (const e of o.entries) {
       if (!e || typeof e !== "object" || Array.isArray(e)) return null;
       const entry = e as Record<string, unknown>;
-      if (typeof entry.relPath !== "string" || entry.relPath.length === 0) return null;
-      if (typeof entry.bytes !== "number" || !Number.isFinite(entry.bytes)) return null;
-      if (typeof entry.mtimeMs !== "number" || !Number.isFinite(entry.mtimeMs)) return null;
-      if (!Array.isArray(entry.physicalRelPaths) || entry.physicalRelPaths.length === 0) return null;
+      if (typeof entry.relPath !== "string" || entry.relPath.length === 0)
+        return null;
+      if (typeof entry.bytes !== "number" || !Number.isFinite(entry.bytes))
+        return null;
+      if (typeof entry.mtimeMs !== "number" || !Number.isFinite(entry.mtimeMs))
+        return null;
+      if (
+        !Array.isArray(entry.physicalRelPaths) ||
+        entry.physicalRelPaths.length === 0
+      )
+        return null;
       const physical: string[] = [];
       for (const p of entry.physicalRelPaths) {
         // Do not strip bad elements — one malformed path invalidates the whole manifest.
         if (typeof p !== "string" || p.length === 0) return null;
         physical.push(p);
       }
-      if ("threadId" in entry && typeof entry.threadId !== "string") return null;
-      if ("rolloutPath" in entry && typeof entry.rolloutPath !== "string") return null;
+      if ("threadId" in entry && typeof entry.threadId !== "string")
+        return null;
+      if ("rolloutPath" in entry && typeof entry.rolloutPath !== "string")
+        return null;
       if (
-        "archived" in entry
-        && entry.archived !== null
-        && typeof entry.archived !== "number"
+        "archived" in entry &&
+        entry.archived !== null &&
+        typeof entry.archived !== "number"
       ) {
         return null;
       }
@@ -2046,8 +2390,12 @@ function parseTrashManifest(raw: string): TrashManifest | null {
         bytes: entry.bytes,
         mtimeMs: entry.mtimeMs,
         physicalRelPaths: physical,
-        ...(typeof entry.threadId === "string" ? { threadId: entry.threadId } : {}),
-        ...(typeof entry.rolloutPath === "string" ? { rolloutPath: entry.rolloutPath } : {}),
+        ...(typeof entry.threadId === "string"
+          ? { threadId: entry.threadId }
+          : {}),
+        ...(typeof entry.rolloutPath === "string"
+          ? { rolloutPath: entry.rolloutPath }
+          : {}),
         ...(entry.archived === null || typeof entry.archived === "number"
           ? { archived: entry.archived as number | null }
           : {}),
@@ -2055,7 +2403,10 @@ function parseTrashManifest(raw: string): TrashManifest | null {
     }
 
     const out: TrashManifest = { entries };
-    if (typeof o.quarantinedAt === "number" && Number.isFinite(o.quarantinedAt)) {
+    if (
+      typeof o.quarantinedAt === "number" &&
+      Number.isFinite(o.quarantinedAt)
+    ) {
       out.quarantinedAt = o.quarantinedAt;
     }
     if (o.mode === "quarantine" || o.mode === "permanent") out.mode = o.mode;
@@ -2072,11 +2423,19 @@ function parseTrashManifest(raw: string): TrashManifest | null {
 export function resolveTrashStageDir(
   trashId: string,
   codexHome: string,
-): { ok: true; stageDir: string; id: string } | { ok: false; error: RestoreErrorCode } {
+):
+  | { ok: true; stageDir: string; id: string }
+  | { ok: false; error: RestoreErrorCode } {
   const normalized = toForwardSlash(trashId.trim()).replace(/\/+$/, "");
-  if (!normalized.startsWith(`${TRASH_DIR}/`)) return { ok: false, error: "invalid_trash" };
+  if (!normalized.startsWith(`${TRASH_DIR}/`))
+    return { ok: false, error: "invalid_trash" };
   const rest = normalized.slice(TRASH_DIR.length + 1);
-  if (!rest || rest.includes("/") || rest.includes("\\") || rest.includes("..")) {
+  if (
+    !rest ||
+    rest.includes("/") ||
+    rest.includes("\\") ||
+    rest.includes("..")
+  ) {
     return { ok: false, error: "invalid_trash" };
   }
   if (!TRASH_EPOCH_DIR.test(rest)) return { ok: false, error: "invalid_trash" };
@@ -2088,14 +2447,18 @@ export function resolveTrashStageDir(
   }
   if (!existsSync(stageDir)) return { ok: false, error: "missing_trash" };
   try {
-    if (!statSync(stageDir).isDirectory()) return { ok: false, error: "invalid_trash" };
+    if (!statSync(stageDir).isDirectory())
+      return { ok: false, error: "invalid_trash" };
   } catch {
     return { ok: false, error: "missing_trash" };
   }
   return { ok: true, stageDir, id: `${TRASH_DIR}/${rest}` };
 }
 
-function sumTrashEntryBytes(stageDir: string, manifest: TrashManifest | null): {
+function sumTrashEntryBytes(
+  stageDir: string,
+  manifest: TrashManifest | null,
+): {
   fileCount: number;
   bytes: number;
 } {
@@ -2109,9 +2472,9 @@ function sumTrashEntryBytes(stageDir: string, manifest: TrashManifest | null): {
   }
   for (const name of names) {
     if (
-      name === "manifest.json"
-      || name === SATELLITE_BACKUP_FILE
-      || name === RESTORE_PENDING_FILE
+      name === "manifest.json" ||
+      name === SATELLITE_BACKUP_FILE ||
+      name === RESTORE_PENDING_FILE
     ) {
       continue;
     }
@@ -2121,11 +2484,16 @@ function sumTrashEntryBytes(stageDir: string, manifest: TrashManifest | null): {
       if (!st.isFile()) continue;
       fileCount += 1;
       bytes += st.size;
-    } catch { /* */ }
+    } catch {
+      /* */
+    }
   }
   // Prefer live FS counts; fall back to manifest totals when the stage is empty of rollouts.
   if (fileCount === 0 && manifest?.entries?.length) {
-    fileCount = manifest.entries.reduce((n, e) => n + Math.max(1, e.physicalRelPaths.length), 0);
+    fileCount = manifest.entries.reduce(
+      (n, e) => n + Math.max(1, e.physicalRelPaths.length),
+      0,
+    );
     bytes = manifest.entries.reduce((n, e) => n + (e.bytes || 0), 0);
   }
   return { fileCount, bytes };
@@ -2153,7 +2521,9 @@ export function listTrashEntries(
     }
     let manifest: TrashManifest | null = null;
     try {
-      manifest = parseTrashManifest(readFileSync(join(stageDir, "manifest.json"), "utf8"));
+      manifest = parseTrashManifest(
+        readFileSync(join(stageDir, "manifest.json"), "utf8"),
+      );
     } catch {
       manifest = null;
     }
@@ -2171,7 +2541,9 @@ export function listTrashEntries(
       epoch: name,
       fileCount,
       bytes,
-      ...(manifest?.quarantinedAt !== undefined ? { quarantinedAt: manifest.quarantinedAt } : {}),
+      ...(manifest?.quarantinedAt !== undefined
+        ? { quarantinedAt: manifest.quarantinedAt }
+        : {}),
       ...(manifest?.mode ? { mode: manifest.mode } : {}),
     });
   }
@@ -2199,11 +2571,17 @@ function readSatelliteBackupFile(stageDir: string): SatelliteBackupRead {
 }
 
 function isSqlRowArray(value: unknown): value is SqlRow[] {
-  return Array.isArray(value) && value.every(row => row && typeof row === "object" && !Array.isArray(row));
+  return (
+    Array.isArray(value) &&
+    value.every((row) => row && typeof row === "object" && !Array.isArray(row))
+  );
 }
 
 /** True when a snapshotted thread row covers every NOT NULL column on the live schema. */
-function threadSnapshotCoversRequiredColumns(row: SqlRow, requiredCols: string[]): boolean {
+function threadSnapshotCoversRequiredColumns(
+  row: SqlRow,
+  requiredCols: string[],
+): boolean {
   for (const col of requiredCols) {
     if (!(col in row) || row[col] === undefined) return false;
   }
@@ -2212,10 +2590,12 @@ function threadSnapshotCoversRequiredColumns(row: SqlRow, requiredCols: string[]
 
 function requiredThreadColumnNames(db: Database): string[] {
   if (!tableExists(db, "threads")) return [];
-  const rows = db.query<{ name: string; notnull: number }, []>(
-    `PRAGMA table_info("threads")`,
-  ).all();
-  return rows.filter(r => r.notnull === 1).map(r => r.name);
+  const rows = db
+    .query<{ name: string; notnull: number }, []>(
+      `PRAGMA table_info("threads")`,
+    )
+    .all();
+  return rows.filter((r) => r.notnull === 1).map((r) => r.name);
 }
 
 /**
@@ -2229,7 +2609,11 @@ function reconstructThreadRowFromRollout(
   allowedCols: Set<string>,
   requiredCols: string[],
 ): SqlRow | null {
-  if (typeof entry.threadId !== "string" || typeof entry.rolloutPath !== "string") return null;
+  if (
+    typeof entry.threadId !== "string" ||
+    typeof entry.rolloutPath !== "string"
+  )
+    return null;
 
   const fields = readThreadFieldsFromRollout(rolloutAbsPath);
   const row: SqlRow = {
@@ -2239,11 +2623,15 @@ function reconstructThreadRowFromRollout(
 
   if (fields) {
     // Prefer manifest thread id (binding) but keep rollout-derived listing fields.
-    if (allowedCols.has("model_provider")) row.model_provider = fields.modelProvider;
+    if (allowedCols.has("model_provider"))
+      row.model_provider = fields.modelProvider;
     if (allowedCols.has("source")) row.source = fields.source;
-    if (allowedCols.has("first_user_message")) row.first_user_message = fields.firstUserMessage;
-    if (allowedCols.has("has_user_event")) row.has_user_event = fields.hasUserEvent;
-    if (allowedCols.has("cwd") && fields.cwd !== undefined) row.cwd = fields.cwd;
+    if (allowedCols.has("first_user_message"))
+      row.first_user_message = fields.firstUserMessage;
+    if (allowedCols.has("has_user_event"))
+      row.has_user_event = fields.hasUserEvent;
+    if (allowedCols.has("cwd") && fields.cwd !== undefined)
+      row.cwd = fields.cwd;
     if (allowedCols.has("history_mode") && fields.historyMode !== undefined) {
       row.history_mode = fields.historyMode;
     }
@@ -2274,7 +2662,8 @@ function reconstructThreadRowFromRollout(
 
   // If the schema requires listing fields, refuse when the rollout was unreadable.
   const needsSessionMeta = requiredCols.some(
-    c => c === "model_provider" || c === "source" || c === "first_user_message",
+    (c) =>
+      c === "model_provider" || c === "source" || c === "first_user_message",
   );
   if (needsSessionMeta && !fields) return null;
 
@@ -2293,16 +2682,23 @@ function parseRestorePendingState(raw: unknown): RestorePendingState | null {
   const o = raw as Record<string, unknown>;
   if (o.version !== 1 || o.filesRestored !== true) return null;
   if (!Array.isArray(o.acceptedDestRels)) return null;
-  const acceptedDestRels = o.acceptedDestRels.filter((r): r is string => typeof r === "string");
+  const acceptedDestRels = o.acceptedDestRels.filter(
+    (r): r is string => typeof r === "string",
+  );
   if (acceptedDestRels.length !== o.acceptedDestRels.length) return null;
   const pendingRaw = o.pending;
-  if (!pendingRaw || typeof pendingRaw !== "object" || Array.isArray(pendingRaw)) return null;
+  if (
+    !pendingRaw ||
+    typeof pendingRaw !== "object" ||
+    Array.isArray(pendingRaw)
+  )
+    return null;
   const p = pendingRaw as Record<string, unknown>;
   if (
-    typeof p.state !== "boolean"
-    || typeof p.logs !== "boolean"
-    || typeof p.memories !== "boolean"
-    || typeof p.goals !== "boolean"
+    typeof p.state !== "boolean" ||
+    typeof p.logs !== "boolean" ||
+    typeof p.memories !== "boolean" ||
+    typeof p.goals !== "boolean"
   ) {
     return null;
   }
@@ -2327,7 +2723,9 @@ function readRestorePending(stageDir: string): RestorePendingRead {
   const path = join(stageDir, RESTORE_PENDING_FILE);
   if (!existsSync(path)) return { status: "missing" };
   try {
-    const state = parseRestorePendingState(JSON.parse(readFileSync(path, "utf8")) as unknown);
+    const state = parseRestorePendingState(
+      JSON.parse(readFileSync(path, "utf8")) as unknown,
+    );
     if (!state) return { status: "invalid" };
     return { status: "valid", state };
   } catch {
@@ -2346,27 +2744,46 @@ function writeRestorePending(
 ): void {
   if (options?.failWrite) throw new Error("test_fail_pending_write");
   const dest = join(stageDir, RESTORE_PENDING_FILE);
-  const tmp = join(stageDir, `${RESTORE_PENDING_FILE}.${process.pid}.${++_restorePendingSeq}.tmp`);
+  const tmp = join(
+    stageDir,
+    `${RESTORE_PENDING_FILE}.${process.pid}.${++_restorePendingSeq}.tmp`,
+  );
   const payload = JSON.stringify(state);
   const fd = openSync(tmp, "w", 0o600);
   try {
     writeSync(fd, payload, null, "utf8");
     fsyncSync(fd);
   } catch (error) {
-    try { closeSync(fd); } catch { /* */ }
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      closeSync(fd);
+    } catch {
+      /* */
+    }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw error;
   }
   closeSync(fd);
   chmodPrivatePath(tmp, 0o600);
   if (options?.failBeforeRename) {
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw new Error("test_fail_pending_rename");
   }
   try {
     renameSync(tmp, dest);
   } catch (error) {
-    try { unlinkSync(tmp); } catch { /* */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* */
+    }
     throw error;
   }
 }
@@ -2379,12 +2796,13 @@ function restoreThreadsFromManifest(
   codexHome: string,
 ): { ok: true } | ReconcileErr {
   const manifestThreadIds = entries
-    .map(e => e.threadId)
+    .map((e) => e.threadId)
     .filter((id): id is string => typeof id === "string");
   const backupThreadIds = backup?.threadIds ?? [];
-  const needsThreads = manifestThreadIds.length > 0
-    || backupThreadIds.length > 0
-    || Boolean(backup?.threads?.length);
+  const needsThreads =
+    manifestThreadIds.length > 0 ||
+    backupThreadIds.length > 0 ||
+    Boolean(backup?.threads?.length);
 
   if (needsThreads && (!stateDbPath || !existsSync(stateDbPath))) {
     return { ok: false, error: "db_reconcile_failed" };
@@ -2393,29 +2811,29 @@ function restoreThreadsFromManifest(
     return { ok: true };
   }
 
-  const result = withWritableDb(stateDbPath, busyTimeoutMs, db => {
+  const result = withWritableDb(stateDbPath, busyTimeoutMs, (db) => {
     if (!tableExists(db, "threads")) throw new Error("missing_threads_table");
 
     const requiredCols = requiredThreadColumnNames(db);
     const allowedCols = tableColumnNames(db, "threads");
-    const snapshotThreads = backup?.threads && isSqlRowArray(backup.threads)
-      ? backup.threads
-      : [];
-    const completeSnapshots = snapshotThreads.filter(row =>
+    const snapshotThreads =
+      backup?.threads && isSqlRowArray(backup.threads) ? backup.threads : [];
+    const completeSnapshots = snapshotThreads.filter((row) =>
       threadSnapshotCoversRequiredColumns(row, requiredCols),
     );
     const coveredIds = new Set(
       completeSnapshots
-        .map(r => r.id)
+        .map((r) => r.id)
         .filter((id): id is string => typeof id === "string"),
     );
 
     // Legacy Phase-2 quarantine (no / incomplete satellite thread snapshots): reconstruct
     // every required column from the restored rollout via the history-provider session path.
     const toReconstruct = entries.filter(
-      e => typeof e.threadId === "string"
-        && typeof e.rolloutPath === "string"
-        && !coveredIds.has(e.threadId!),
+      (e) =>
+        typeof e.threadId === "string" &&
+        typeof e.rolloutPath === "string" &&
+        !coveredIds.has(e.threadId!),
     );
     const reconstructed: SqlRow[] = [];
     for (const entry of toReconstruct) {
@@ -2447,7 +2865,12 @@ function restoreThreadsFromManifest(
         const plain = abs.slice(0, -".zst".length);
         if (existsSync(plain)) abs = plain;
       }
-      const row = reconstructThreadRowFromRollout(entry, abs, allowedCols, requiredCols);
+      const row = reconstructThreadRowFromRollout(
+        entry,
+        abs,
+        allowedCols,
+        requiredCols,
+      );
       if (!row) throw new Error("thread_reconstruct_failed");
       reconstructed.push(row);
     }
@@ -2459,10 +2882,18 @@ function restoreThreadsFromManifest(
       insertRowsConflictIgnore(db, "threads", reconstructed);
     }
 
-    if (backup?.dynamicTools && isSqlRowArray(backup.dynamicTools) && tableExists(db, "thread_dynamic_tools")) {
+    if (
+      backup?.dynamicTools &&
+      isSqlRowArray(backup.dynamicTools) &&
+      tableExists(db, "thread_dynamic_tools")
+    ) {
       insertRowsConflictIgnore(db, "thread_dynamic_tools", backup.dynamicTools);
     }
-    if (backup?.spawnEdges && isSqlRowArray(backup.spawnEdges) && tableExists(db, "thread_spawn_edges")) {
+    if (
+      backup?.spawnEdges &&
+      isSqlRowArray(backup.spawnEdges) &&
+      tableExists(db, "thread_spawn_edges")
+    ) {
       insertRowsConflictIgnore(db, "thread_spawn_edges", backup.spawnEdges);
     }
   });
@@ -2534,20 +2965,28 @@ function failClosedSatelliteResume(
 function finalizeRestoredStage(
   stageDir: string,
   codexHome: string,
-  hooks?: Pick<RestoreTestHooks, "failStageTombstoneRename" | "failTombstoneDelete">,
+  hooks?: Pick<
+    RestoreTestHooks,
+    "failStageTombstoneRename" | "failTombstoneDelete"
+  >,
 ): boolean {
   const trashRoot = join(codexHome, TRASH_DIR);
   const epoch = basename(stageDir);
   const tombstoneName = `.tombstone-${epoch}-${randomUUID()}`;
   const tombstonePath = join(trashRoot, tombstoneName);
   try {
-    if (hooks?.failStageTombstoneRename) throw new Error("test_fail_stage_tombstone_rename");
+    if (hooks?.failStageTombstoneRename)
+      throw new Error("test_fail_stage_tombstone_rename");
     renameSync(stageDir, tombstonePath);
   } catch {
     return false;
   }
   if (!hooks?.failTombstoneDelete) {
-    try { rmSync(tombstonePath, { recursive: true, force: true }); } catch { /* best-effort */ }
+    try {
+      rmSync(tombstonePath, { recursive: true, force: true });
+    } catch {
+      /* best-effort */
+    }
   }
   return true;
 }
@@ -2576,7 +3015,13 @@ export function restoreTrashEntry(
 
   const resolved = resolveTrashStageDir(trashId, codexHome);
   if (!resolved.ok) {
-    return { ok: false, count: 0, bytes: 0, restoredPaths: [], error: resolved.error };
+    return {
+      ok: false,
+      count: 0,
+      bytes: 0,
+      restoredPaths: [],
+      error: resolved.error,
+    };
   }
   const { stageDir, id } = resolved;
 
@@ -2584,20 +3029,42 @@ export function restoreTrashEntry(
   try {
     manifestRaw = readFileSync(join(stageDir, "manifest.json"), "utf8");
   } catch {
-    return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error: "invalid_trash" };
+    return {
+      ok: false,
+      trashDir: id,
+      count: 0,
+      bytes: 0,
+      restoredPaths: [],
+      error: "invalid_trash",
+    };
   }
   const manifest = parseTrashManifest(manifestRaw);
   if (!manifest?.entries?.length) {
-    return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error: "invalid_trash" };
+    return {
+      ok: false,
+      trashDir: id,
+      count: 0,
+      bytes: 0,
+      restoredPaths: [],
+      error: "invalid_trash",
+    };
   }
 
   const pendingRead = readRestorePending(stageDir);
   if (pendingRead.status === "invalid") {
     // Malformed marker means an incomplete restore may already have moved files;
     // never treat it as a fresh restore.
-    return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error: "fs_failed" };
+    return {
+      ok: false,
+      trashDir: id,
+      count: 0,
+      bytes: 0,
+      restoredPaths: [],
+      error: "fs_failed",
+    };
   }
-  const priorPending = pendingRead.status === "valid" ? pendingRead.state : null;
+  const priorPending =
+    pendingRead.status === "valid" ? pendingRead.state : null;
   const acceptedDest = new Set(priorPending?.acceptedDestRels ?? []);
 
   // Partial permanent purges may leave only a subset of physical files on disk —
@@ -2606,9 +3073,16 @@ export function restoreTrashEntry(
   const entries: CleanupManifestEntry[] = [];
   for (const entry of manifest.entries) {
     if (!entry.physicalRelPaths.every(isSafeArchivedPhysicalRel)) {
-      return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error: "invalid_trash" };
+      return {
+        ok: false,
+        trashDir: id,
+        count: 0,
+        bytes: 0,
+        restoredPaths: [],
+        error: "invalid_trash",
+      };
     }
-    const surviving = entry.physicalRelPaths.filter(rel => {
+    const surviving = entry.physicalRelPaths.filter((rel) => {
       if (existsSync(join(stageDir, basename(rel)))) return true;
       if (!acceptedDest.has(rel)) return false;
       try {
@@ -2618,7 +3092,14 @@ export function restoreTrashEntry(
       }
     });
     if (surviving.length === 0) {
-      return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error: "fs_failed" };
+      return {
+        ok: false,
+        trashDir: id,
+        count: 0,
+        bytes: 0,
+        restoredPaths: [],
+        error: "fs_failed",
+      };
     }
     entries.push({ ...entry, physicalRelPaths: surviving });
   }
@@ -2668,16 +3149,24 @@ export function restoreTrashEntry(
 
   const pendingSections: RestorePendingSections = {
     state: priorPending ? priorPending.pending.state : true,
-    logs: priorPending ? priorPending.pending.logs : Boolean(satelliteBackup?.logs),
-    memories: priorPending ? priorPending.pending.memories : Boolean(satelliteBackup?.memories),
-    goals: priorPending ? priorPending.pending.goals : Boolean(satelliteBackup?.goals),
+    logs: priorPending
+      ? priorPending.pending.logs
+      : Boolean(satelliteBackup?.logs),
+    memories: priorPending
+      ? priorPending.pending.memories
+      : Boolean(satelliteBackup?.memories),
+    goals: priorPending
+      ? priorPending.pending.goals
+      : Boolean(satelliteBackup?.goals),
   };
 
-  const needAnySatellite = pendingSections.logs || pendingSections.memories || pendingSections.goals;
+  const needAnySatellite =
+    pendingSections.logs || pendingSections.memories || pendingSections.goals;
   if (pendingSections.state) {
-    const needsThreads = entries.some(e => typeof e.threadId === "string")
-      || Boolean(satelliteBackup?.threadIds?.length)
-      || Boolean(satelliteBackup?.threads?.length);
+    const needsThreads =
+      entries.some((e) => typeof e.threadId === "string") ||
+      Boolean(satelliteBackup?.threadIds?.length) ||
+      Boolean(satelliteBackup?.threads?.length);
     if (needsThreads && (!paths.state || !existsSync(paths.state))) {
       return {
         ok: false,
@@ -2696,7 +3185,8 @@ export function restoreTrashEntry(
         count: 0,
         bytes: 0,
         restoredPaths: [],
-        error: probe.error === "codex_busy" ? "codex_busy" : "db_reconcile_failed",
+        error:
+          probe.error === "codex_busy" ? "codex_busy" : "db_reconcile_failed",
       };
     }
   }
@@ -2719,14 +3209,24 @@ export function restoreTrashEntry(
         count: 0,
         bytes: 0,
         restoredPaths: [],
-        error: mapDbError(error) === "codex_busy" ? "codex_busy" : "db_reconcile_failed",
+        error:
+          mapDbError(error) === "codex_busy"
+            ? "codex_busy"
+            : "db_reconcile_failed",
       };
     }
   }
 
   const failBeforeMoves = (error: RestoreErrorCode): RestoreResult => {
     if (satelliteLocks) rollbackAllSatelliteLocks(satelliteLocks);
-    return { ok: false, trashDir: id, count: 0, bytes: 0, restoredPaths: [], error };
+    return {
+      ok: false,
+      trashDir: id,
+      count: 0,
+      bytes: 0,
+      restoredPaths: [],
+      error,
+    };
   };
 
   // Plan renames: staged basename → original archived_sessions path.
@@ -2760,7 +3260,7 @@ export function restoreTrashEntry(
   }
 
   const planned = [...alreadyMoved, ...toMove];
-  const restoredPaths = [...new Set(entries.map(e => e.relPath))];
+  const restoredPaths = [...new Set(entries.map((e) => e.relPath))];
   const bytes = entries.reduce((sum, e) => sum + (e.bytes || 0), 0);
   const partialCounts = { count: restoredPaths.length, bytes, restoredPaths };
 
@@ -2773,12 +3273,14 @@ export function restoreTrashEntry(
       {
         version: 1,
         filesRestored: true,
-        acceptedDestRels: planned.map(m => m.relPath),
+        acceptedDestRels: planned.map((m) => m.relPath),
         pending: { ...pendingSections },
       },
       {
         failWrite: Boolean(isInitial && hooks?.failInitialPendingWrite),
-        failBeforeRename: Boolean(!isInitial && hooks?.failPendingWriteBeforeRename),
+        failBeforeRename: Boolean(
+          !isInitial && hooks?.failPendingWriteBeforeRename,
+        ),
       },
     );
   };
@@ -2800,8 +3302,8 @@ export function restoreTrashEntry(
       renameNoReplace(item.from, item.to);
       newlyMoved.push(item);
       if (
-        hooks?.failAfterMoveCount !== undefined
-        && newlyMoved.length >= hooks.failAfterMoveCount
+        hooks?.failAfterMoveCount !== undefined &&
+        newlyMoved.length >= hooks.failAfterMoveCount
       ) {
         throw new Error("test_fail_after_move_count");
       }
@@ -2812,11 +3314,11 @@ export function restoreTrashEntry(
     // the remaining staged files.
     if (satelliteLocks) rollbackAllSatelliteLocks(satelliteLocks);
     const placed = [...alreadyMoved, ...newlyMoved];
-    const placedPhysical = new Set(placed.map(m => m.relPath));
-    const partialEntries = entries.filter(e =>
-      e.physicalRelPaths.every(rel => placedPhysical.has(rel)),
+    const placedPhysical = new Set(placed.map((m) => m.relPath));
+    const partialEntries = entries.filter((e) =>
+      e.physicalRelPaths.every((rel) => placedPhysical.has(rel)),
     );
-    const midMoveRestored = [...new Set(partialEntries.map(e => e.relPath))];
+    const midMoveRestored = [...new Set(partialEntries.map((e) => e.relPath))];
     return {
       ok: false,
       trashDir: id,
@@ -2850,7 +3352,9 @@ export function restoreTrashEntry(
     const holdMs = Math.max(0, Math.floor(hooks.holdAfterFileMovesMs));
     if (holdMs > 0) {
       const deadline = Date.now() + holdMs;
-      while (Date.now() < deadline) { /* test-only spin wait */ }
+      while (Date.now() < deadline) {
+        /* test-only spin wait */
+      }
     }
   }
 
@@ -2868,7 +3372,9 @@ export function restoreTrashEntry(
     );
     if (!threadsRestored.ok) {
       return abortAfterMoves(
-        threadsRestored.error === "codex_busy" ? "codex_busy" : "db_reconcile_failed",
+        threadsRestored.error === "codex_busy"
+          ? "codex_busy"
+          : "db_reconcile_failed",
       );
     }
     pendingSections.state = false;
@@ -2890,8 +3396,13 @@ export function restoreTrashEntry(
       // rollbackAllSatelliteLocks. Completed sections are cleared in pending.
       if (pendingSections.logs && satelliteBackup.logs) {
         if (!locks.logs) throw new Error("missing_logs_lock");
-        if (!tableExists(locks.logs.db, "logs")) throw new Error("missing_logs_table");
-        insertRowsConflictIgnore(locks.logs.db, "logs", satelliteBackup.logs.rows);
+        if (!tableExists(locks.logs.db, "logs"))
+          throw new Error("missing_logs_table");
+        insertRowsConflictIgnore(
+          locks.logs.db,
+          "logs",
+          satelliteBackup.logs.rows,
+        );
         commitSatelliteLock(locks.logs);
         locks.logs = undefined;
         pendingSections.logs = false;
@@ -2906,7 +3417,11 @@ export function restoreTrashEntry(
         if (!tableExists(locks.memories.db, "stage1_outputs")) {
           throw new Error("missing_stage1_outputs_table");
         }
-        insertRowsConflictIgnore(locks.memories.db, "stage1_outputs", mem.stage1);
+        insertRowsConflictIgnore(
+          locks.memories.db,
+          "stage1_outputs",
+          mem.stage1,
+        );
         if (tableExists(locks.memories.db, "jobs")) {
           insertRowsConflictIgnore(locks.memories.db, "jobs", mem.stage1Jobs);
           if (mem.consolidateTouched) {
@@ -2944,9 +3459,9 @@ export function restoreTrashEntry(
         pendingSections.goals = false;
         persistPending();
         if (
-          hooks?.failAfterFirstSatelliteCommit
-          && !satelliteBackup.logs
-          && !satelliteBackup.memories
+          hooks?.failAfterFirstSatelliteCommit &&
+          !satelliteBackup.logs &&
+          !satelliteBackup.memories
         ) {
           throw new Error("test_fail_after_first_satellite");
         }
@@ -2956,16 +3471,18 @@ export function restoreTrashEntry(
       satelliteLocks = undefined;
     } catch (error) {
       return abortAfterMoves(
-        mapDbError(error) === "codex_busy" ? "codex_busy" : "db_reconcile_failed",
+        mapDbError(error) === "codex_busy"
+          ? "codex_busy"
+          : "db_reconcile_failed",
       );
     }
   }
 
   if (
-    pendingSections.state
-    || pendingSections.logs
-    || pendingSections.memories
-    || pendingSections.goals
+    pendingSections.state ||
+    pendingSections.logs ||
+    pendingSections.memories ||
+    pendingSections.goals
   ) {
     return abortAfterMoves("db_reconcile_failed");
   }
@@ -2983,9 +3500,9 @@ export function restoreTrashEntry(
     }
     for (const name of readdirSync(stageDir)) {
       if (
-        name === "manifest.json"
-        || name === SATELLITE_BACKUP_FILE
-        || name === RESTORE_PENDING_FILE
+        name === "manifest.json" ||
+        name === SATELLITE_BACKUP_FILE ||
+        name === RESTORE_PENDING_FILE
       ) {
         continue;
       }

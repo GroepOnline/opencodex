@@ -8,8 +8,60 @@
 type Rec = Record<string, unknown>;
 
 import { decodeServerSentEvents } from "../lib/sse-decoder";
-import { classifyError, CYBER_POLICY_ERROR_CODE, isCyberPolicyCode, isCyberPolicyMessage } from "../lib/errors";
+import {
+  classifyError,
+  CYBER_POLICY_ERROR_CODE,
+  isCyberPolicyCode,
+  isCyberPolicyMessage,
+} from "../lib/errors";
 import { stringifyHttpJson } from "../lib/http-json";
+import { redactSecretString, redactUserPath } from "../lib/redact";
+
+const MAX_CHAT_SSE_ERROR_LENGTH = 500;
+const GENERIC_UPSTREAM_STREAM_ERROR = "Upstream stream processing failed";
+const GENERIC_UPSTREAM_REQUEST_ERROR = "Upstream provider request failed";
+const CYBER_POLICY_SSE_ERROR_MESSAGE =
+  "OpenAI flagged this request for potential high-risk cybersecurity activity. Please try a less sensitive prompt.";
+
+type ChatSseFailureKind =
+  | "truncated"
+  | "incomplete"
+  | "stream_error"
+  | "upstream_error";
+
+function publicChatSseErrorMessage(
+  code: string | null,
+  kind?: ChatSseFailureKind,
+): string {
+  if (code === CYBER_POLICY_ERROR_CODE) return CYBER_POLICY_SSE_ERROR_MESSAGE;
+  if (kind === "truncated") {
+    return "Stream ended unexpectedly (truncated response)";
+  }
+  if (kind === "incomplete") return "Stream ended unexpectedly";
+  if (kind === "stream_error") return GENERIC_UPSTREAM_STREAM_ERROR;
+  switch (code) {
+    case "rate_limit_exceeded":
+      return "Upstream provider rate limit exceeded";
+    case "invalid_api_key":
+      return "Upstream provider authentication failed";
+    case "model_not_found":
+      return "Requested model was not found upstream";
+    case "context_length_exceeded":
+      return "Request exceeded upstream context length";
+    default:
+      return GENERIC_UPSTREAM_REQUEST_ERROR;
+  }
+}
+
+function sanitizeChatSseErrorMessage(raw: string): string {
+  const withoutStack = raw.replace(/\r?\n\s+at\s+[\s\S]*/, "");
+  const redacted = redactUserPath(redactSecretString(withoutStack))
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!redacted) return GENERIC_UPSTREAM_REQUEST_ERROR;
+  return redacted.slice(0, MAX_CHAT_SSE_ERROR_LENGTH);
+}
 
 function isRec(v: unknown): v is Rec {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -29,7 +81,8 @@ export function chatCompletionsUsage(usage: unknown): Rec {
   const details = isRec(u.input_tokens_details) ? u.input_tokens_details : {};
   const prompt = typeof u.input_tokens === "number" ? u.input_tokens : 0;
   const completion = typeof u.output_tokens === "number" ? u.output_tokens : 0;
-  const cached = typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
+  const cached =
+    typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
   const out: Rec = {
     prompt_tokens: prompt,
     completion_tokens: completion,
@@ -39,8 +92,13 @@ export function chatCompletionsUsage(usage: unknown): Rec {
   // clients that require them (see responsesUsage in src/bridge.ts) never fail on
   // routed providers that report no cache/reasoning numbers.
   out.prompt_tokens_details = { cached_tokens: cached };
-  const outDetails = isRec(u.output_tokens_details) ? u.output_tokens_details : {};
-  const reasoning = typeof outDetails.reasoning_tokens === "number" ? outDetails.reasoning_tokens : 0;
+  const outDetails = isRec(u.output_tokens_details)
+    ? u.output_tokens_details
+    : {};
+  const reasoning =
+    typeof outDetails.reasoning_tokens === "number"
+      ? outDetails.reasoning_tokens
+      : 0;
   out.completion_tokens_details = { reasoning_tokens: reasoning };
   return out;
 }
@@ -66,12 +124,16 @@ export function chatCompletionsErrorBody(
       message,
       type,
       param: null,
-      code: code !== undefined
-        ? code
-        : status === 401 ? "invalid_api_key"
-          : status === 404 ? "model_not_found"
-          : status === 429 ? "rate_limit_exceeded"
-          : null,
+      code:
+        code !== undefined
+          ? code
+          : status === 401
+            ? "invalid_api_key"
+            : status === 404
+              ? "model_not_found"
+              : status === 429
+                ? "rate_limit_exceeded"
+                : null,
     },
   };
 }
@@ -97,7 +159,10 @@ export class ChatCompletionsStreamError extends Error {
   readonly type: string;
   readonly code: string | null;
 
-  constructor(message: string, options: { status?: number; type?: string; code?: string | null } = {}) {
+  constructor(
+    message: string,
+    options: { status?: number; type?: string; code?: string | null } = {},
+  ) {
     super(message);
     this.name = "ChatCompletionsStreamError";
     this.status = options.status ?? 502;
@@ -106,7 +171,9 @@ export class ChatCompletionsStreamError extends Error {
   }
 }
 
-export function isChatCompletionsStreamError(err: unknown): err is ChatCompletionsStreamError {
+export function isChatCompletionsStreamError(
+  err: unknown,
+): err is ChatCompletionsStreamError {
   return err instanceof ChatCompletionsStreamError;
 }
 
@@ -115,7 +182,12 @@ function streamErrorStatus(message: string): number {
   if (isCyberPolicyMessage(lower)) return 400;
   if (lower.includes("truncated")) return 502;
   if (lower.includes("rate") || lower.includes("429")) return 429;
-  if (lower.includes("unauthor") || lower.includes("401") || lower.includes("api key")) return 401;
+  if (
+    lower.includes("unauthor") ||
+    lower.includes("401") ||
+    lower.includes("api key")
+  )
+    return 401;
   if (lower.includes("not found") || lower.includes("404")) return 404;
   if (lower.includes("invalid") || lower.includes("400")) return 400;
   return 502;
@@ -165,290 +237,385 @@ export function responsesSseToChatCompletionsSse(
   let emittedFrames = 0;
   let stepping = false;
   let decoderStarted = false;
-      const emit = (payload: Rec | "[DONE]") => {
-        if (failed) return;
-        controller.enqueue(encoder.encode(dataFrame(payload)));
-        emittedFrames++;
-      };
-      const ensureRole = () => {
-        if (started) return;
-        started = true;
-        const frame = chunkBase(id, model, created);
-        frame.choices = [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }];
-        emit(frame);
-      };
-      const emitContent = (text: string) => {
-        if (!text) return;
-        ensureRole();
-        const frame = chunkBase(id, model, created);
-        frame.choices = [{ index: 0, delta: { content: text }, finish_reason: null }];
-        emit(frame);
-      };
-      const emitReasoning = (text: string) => {
-        if (!text) return;
-        ensureRole();
-        // Many OpenAI-compatible clients accept reasoning_content; harmless if ignored.
-        const frame = chunkBase(id, model, created);
-        frame.choices = [{ index: 0, delta: { reasoning_content: text }, finish_reason: null }];
-        emit(frame);
-      };
-      const resolveFinalArguments = (candidate: unknown, streamed: string) => {
-        if (typeof candidate !== "string") return streamed;
-        // Some compatible providers send an empty final snapshot. Do not let that erase
-        // non-empty streamed arguments; genuinely empty calls have no buffered content.
-        return candidate.length > 0 || streamed.length === 0 ? candidate : streamed;
-      };
-      const emitToolCall = (toolIndex: number, callId: string, name: string, args: string) => {
-        if (!callId || emittedToolIndexes.has(toolIndex)) return;
-        emittedToolIndexes.add(toolIndex);
-        ensureRole();
-        const frame = chunkBase(id, model, created);
-        frame.choices = [{
-          index: 0,
-          delta: {
-            tool_calls: [{
+  const emit = (payload: Rec | "[DONE]") => {
+    if (failed) return;
+    controller.enqueue(encoder.encode(dataFrame(payload)));
+    emittedFrames++;
+  };
+  const ensureRole = () => {
+    if (started) return;
+    started = true;
+    const frame = chunkBase(id, model, created);
+    frame.choices = [
+      {
+        index: 0,
+        delta: { role: "assistant", content: "" },
+        finish_reason: null,
+      },
+    ];
+    emit(frame);
+  };
+  const emitContent = (text: string) => {
+    if (!text) return;
+    ensureRole();
+    const frame = chunkBase(id, model, created);
+    frame.choices = [
+      { index: 0, delta: { content: text }, finish_reason: null },
+    ];
+    emit(frame);
+  };
+  const emitReasoning = (text: string) => {
+    if (!text) return;
+    ensureRole();
+    // Many OpenAI-compatible clients accept reasoning_content; harmless if ignored.
+    const frame = chunkBase(id, model, created);
+    frame.choices = [
+      { index: 0, delta: { reasoning_content: text }, finish_reason: null },
+    ];
+    emit(frame);
+  };
+  const resolveFinalArguments = (candidate: unknown, streamed: string) => {
+    if (typeof candidate !== "string") return streamed;
+    // Some compatible providers send an empty final snapshot. Do not let that erase
+    // non-empty streamed arguments; genuinely empty calls have no buffered content.
+    return candidate.length > 0 || streamed.length === 0 ? candidate : streamed;
+  };
+  const emitToolCall = (
+    toolIndex: number,
+    callId: string,
+    name: string,
+    args: string,
+  ) => {
+    if (!callId || emittedToolIndexes.has(toolIndex)) return;
+    emittedToolIndexes.add(toolIndex);
+    ensureRole();
+    const frame = chunkBase(id, model, created);
+    frame.choices = [
+      {
+        index: 0,
+        delta: {
+          tool_calls: [
+            {
               index: toolIndex,
               id: callId,
               type: "function",
               function: { name, arguments: args },
-            }],
-          },
-          finish_reason: null,
-        }];
-        emit(frame);
-      };
-      const flushPendingToolCalls = () => {
-        const pending = [...toolCallIdByIndex.entries()].sort(([a], [b]) => a - b);
-        for (const [toolIndex, callId] of pending) {
-          emitToolCall(
-            toolIndex,
-            callId,
-            toolNameByIndex.get(toolIndex) ?? "",
-            toolArgumentsByIndex.get(toolIndex) ?? "",
-          );
-        }
-      };
-      const finish = (finishReason: string, usage: unknown) => {
-        if (terminated) return;
-        // A valid completed/incomplete terminal frame may arrive without output_item.done.
-        // Preserve any known tool call before emitting its finish reason.
-        flushPendingToolCalls();
-        terminated = true;
-        ensureRole();
-        const frame = chunkBase(id, model, created);
-        frame.choices = [{ index: 0, delta: {}, finish_reason: finishReason }];
-        if (usage) frame.usage = chatCompletionsUsage(usage);
-        emit(frame);
-        emit("[DONE]");
-      };
-      const fail = (message: string, details?: { code?: string | null; type?: string; status?: number }) => {
-        if (terminated) return;
-        terminated = true;
-        failed = true;
-        // OpenAI-compatible clients need a real error event, not a success completion
-        // that embeds `[error] ...` text followed by a clean [DONE].
-        // Deliver the error frame then close the stream abnormally (no [DONE]).
-        // Do not controller.error() — that can drop already-enqueued bytes from consumers
-        // like response.text().
-        const statusHint = details?.status ?? streamErrorStatus(message);
-        const classified = classifyError(statusHint, details?.type ?? "upstream_error", message);
-        if (isCyberPolicyCode(details?.code) || classified.code === CYBER_POLICY_ERROR_CODE) {
-          classified.code = CYBER_POLICY_ERROR_CODE;
-          classified.type = "invalid_request_error";
-        } else if (details?.code !== undefined && details.code !== null && !classified.code) {
-          classified.code = details.code;
-        }
-        try {
-          controller.enqueue(encoder.encode(dataFrame({
+            },
+          ],
+        },
+        finish_reason: null,
+      },
+    ];
+    emit(frame);
+  };
+  const flushPendingToolCalls = () => {
+    const pending = [...toolCallIdByIndex.entries()].sort(([a], [b]) => a - b);
+    for (const [toolIndex, callId] of pending) {
+      emitToolCall(
+        toolIndex,
+        callId,
+        toolNameByIndex.get(toolIndex) ?? "",
+        toolArgumentsByIndex.get(toolIndex) ?? "",
+      );
+    }
+  };
+  const finish = (finishReason: string, usage: unknown) => {
+    if (terminated) return;
+    // A valid completed/incomplete terminal frame may arrive without output_item.done.
+    // Preserve any known tool call before emitting its finish reason.
+    flushPendingToolCalls();
+    terminated = true;
+    ensureRole();
+    const frame = chunkBase(id, model, created);
+    frame.choices = [{ index: 0, delta: {}, finish_reason: finishReason }];
+    if (usage) frame.usage = chatCompletionsUsage(usage);
+    emit(frame);
+    emit("[DONE]");
+  };
+  const fail = (
+    message: string,
+    details?: {
+      code?: string | null;
+      type?: string;
+      status?: number;
+      kind?: ChatSseFailureKind;
+    },
+  ) => {
+    if (terminated) return;
+    terminated = true;
+    failed = true;
+    // OpenAI-compatible clients need a real error event, not a success completion
+    // that embeds `[error] ...` text followed by a clean [DONE].
+    // Deliver the error frame then close the stream abnormally (no [DONE]).
+    // Do not controller.error() — that can drop already-enqueued bytes from consumers
+    // like response.text().
+    const statusHint = details?.status ?? streamErrorStatus(message);
+    const classified = classifyError(
+      statusHint,
+      details?.type ?? "upstream_error",
+      message,
+    );
+    if (
+      isCyberPolicyCode(details?.code) ||
+      classified.code === CYBER_POLICY_ERROR_CODE
+    ) {
+      classified.code = CYBER_POLICY_ERROR_CODE;
+      classified.type = "invalid_request_error";
+    } else if (
+      details?.code !== undefined &&
+      details.code !== null &&
+      !classified.code
+    ) {
+      classified.code = details.code;
+    }
+    const loggedDetail = sanitizeChatSseErrorMessage(classified.message);
+    process.stderr.write(
+      `[opencodex] chat SSE error (${classified.type}${classified.code ? `/${classified.code}` : ""}): ${loggedDetail}\n`,
+    );
+    const publicMessage = publicChatSseErrorMessage(
+      classified.code,
+      details?.kind,
+    );
+    try {
+      controller.enqueue(
+        encoder.encode(
+          dataFrame({
             error: {
-              message: classified.message,
+              message: publicMessage,
               type: classified.type,
               param: null,
               code: classified.code,
             },
-          })));
-          emittedFrames++;
-        } catch {
-          /* controller may already be closed */
-        }
-        try { controller.close(); } catch { /* already closed */ }
-      };
+          }),
+        ),
+      );
+      emittedFrames++;
+    } catch {
+      /* controller may already be closed */
+    }
+    try {
+      controller.close();
+    } catch {
+      /* already closed */
+    }
+  };
 
-      const handleFrame = (eventName: string, data: Rec) => {
-        switch (eventName) {
-          case "response.created":
-          case "response.heartbeat":
-            ensureRole();
-            break;
-          case "response.output_text.delta": {
-            if (typeof data.delta === "string") emitContent(data.delta);
-            break;
-          }
-          case "response.reasoning_summary_text.delta":
-          case "response.reasoning_text.delta": {
-            if (typeof data.delta === "string") emitReasoning(data.delta);
-            break;
-          }
-          case "response.output_item.added": {
-            const item = isRec(data.item) ? data.item : null;
-            if (!item || item.type !== "function_call") break;
-            ensureRole();
-            sawToolUse = true;
-            const callId = typeof item.call_id === "string" ? item.call_id : `call_${uuid().slice(0, 16)}`;
-            const name = typeof item.name === "string" ? item.name : "";
-            let toolIndex = toolIndexByCallId.get(callId);
-            if (toolIndex === undefined) {
-              toolIndex = nextToolIndex++;
-              toolIndexByCallId.set(callId, toolIndex);
-            }
-            toolCallIdByIndex.set(toolIndex, callId);
-            if (typeof item.id === "string") toolIndexByItemId.set(item.id, toolIndex);
-            if (name) toolNameByIndex.set(toolIndex, name);
-            if (!toolArgumentsByIndex.has(toolIndex)) {
-              toolArgumentsByIndex.set(
-                toolIndex,
-                typeof item.arguments === "string" ? item.arguments : "",
-              );
-            }
-            break;
-          }
-          case "response.function_call_arguments.delta": {
-            if (typeof data.delta !== "string" || data.delta.length === 0) break;
-            const itemId = typeof data.item_id === "string" ? data.item_id : undefined;
-            const toolIndex = (itemId ? toolIndexByItemId.get(itemId) : undefined)
-              ?? (nextToolIndex > 0 ? nextToolIndex - 1 : 0);
-            ensureRole();
-            toolArgumentsByIndex.set(
-              toolIndex,
-              (toolArgumentsByIndex.get(toolIndex) ?? "") + data.delta,
-            );
-            break;
-          }
-          case "response.function_call_arguments.done": {
-            const itemId = typeof data.item_id === "string" ? data.item_id : undefined;
-            const toolIndex = itemId ? toolIndexByItemId.get(itemId) : undefined;
-            if (toolIndex === undefined) break;
-            sawToolUse = true;
-            const name = typeof data.name === "string" ? data.name : "";
-            if (name) toolNameByIndex.set(toolIndex, name);
-            const streamedArgs = toolArgumentsByIndex.get(toolIndex) ?? "";
-            toolArgumentsByIndex.set(
-              toolIndex,
-              resolveFinalArguments(data.arguments, streamedArgs),
-            );
-            break;
-          }
-          case "response.output_item.done": {
-            const item = isRec(data.item) ? data.item : null;
-            if (!item) break;
-            if (item.type === "function_call") {
-              sawToolUse = true;
-              const callId = typeof item.call_id === "string" ? item.call_id : "";
-              const name = typeof item.name === "string" ? item.name : "";
-              if (!callId) break;
-              const itemId = typeof item.id === "string" ? item.id : undefined;
-              const existingIndex = toolIndexByCallId.get(callId)
-                ?? (itemId ? toolIndexByItemId.get(itemId) : undefined);
-              const toolIndex = existingIndex ?? nextToolIndex++;
-              toolIndexByCallId.set(callId, toolIndex);
-              toolCallIdByIndex.set(toolIndex, callId);
-              if (itemId) toolIndexByItemId.set(itemId, toolIndex);
-              if (name) toolNameByIndex.set(toolIndex, name);
-              const finalName = name || toolNameByIndex.get(toolIndex) || "";
-              const streamedArgs = toolArgumentsByIndex.get(toolIndex) ?? "";
-              // A Responses stream can carry incremental/finalized argument events plus an
-              // authoritative output_item.done snapshot. Chat Completions tool-call fields are
-              // append-only deltas, so forwarding multiple representations corrupts clients that
-              // accumulate them. Emit one complete call here; finish() flushes any item whose
-              // done event was omitted, and replace-style clients still get a complete object.
-              const args = resolveFinalArguments(item.arguments, streamedArgs);
-              toolArgumentsByIndex.set(toolIndex, args);
-              emitToolCall(toolIndex, callId, finalName, args);
-            }
-            break;
-          }
-          case "response.completed": {
-            const response = isRec(data.response) ? data.response : {};
-            finish(sawToolUse ? "tool_calls" : "stop", response.usage);
-            break;
-          }
-          case "response.incomplete": {
-            const response = isRec(data.response) ? data.response : {};
-            const details = isRec(response.incomplete_details) ? response.incomplete_details : {};
-            const reason = details.reason === "max_output_tokens" ? "length"
-              : details.reason === "content_filter" ? "content_filter"
+  const handleFrame = (eventName: string, data: Rec) => {
+    switch (eventName) {
+      case "response.created":
+      case "response.heartbeat":
+        ensureRole();
+        break;
+      case "response.output_text.delta": {
+        if (typeof data.delta === "string") emitContent(data.delta);
+        break;
+      }
+      case "response.reasoning_summary_text.delta":
+      case "response.reasoning_text.delta": {
+        if (typeof data.delta === "string") emitReasoning(data.delta);
+        break;
+      }
+      case "response.output_item.added": {
+        const item = isRec(data.item) ? data.item : null;
+        if (!item || item.type !== "function_call") break;
+        ensureRole();
+        sawToolUse = true;
+        const callId =
+          typeof item.call_id === "string"
+            ? item.call_id
+            : `call_${uuid().slice(0, 16)}`;
+        const name = typeof item.name === "string" ? item.name : "";
+        let toolIndex = toolIndexByCallId.get(callId);
+        if (toolIndex === undefined) {
+          toolIndex = nextToolIndex++;
+          toolIndexByCallId.set(callId, toolIndex);
+        }
+        toolCallIdByIndex.set(toolIndex, callId);
+        if (typeof item.id === "string")
+          toolIndexByItemId.set(item.id, toolIndex);
+        if (name) toolNameByIndex.set(toolIndex, name);
+        if (!toolArgumentsByIndex.has(toolIndex)) {
+          toolArgumentsByIndex.set(
+            toolIndex,
+            typeof item.arguments === "string" ? item.arguments : "",
+          );
+        }
+        break;
+      }
+      case "response.function_call_arguments.delta": {
+        if (typeof data.delta !== "string" || data.delta.length === 0) break;
+        const itemId =
+          typeof data.item_id === "string" ? data.item_id : undefined;
+        const toolIndex =
+          (itemId ? toolIndexByItemId.get(itemId) : undefined) ??
+          (nextToolIndex > 0 ? nextToolIndex - 1 : 0);
+        ensureRole();
+        toolArgumentsByIndex.set(
+          toolIndex,
+          (toolArgumentsByIndex.get(toolIndex) ?? "") + data.delta,
+        );
+        break;
+      }
+      case "response.function_call_arguments.done": {
+        const itemId =
+          typeof data.item_id === "string" ? data.item_id : undefined;
+        const toolIndex = itemId ? toolIndexByItemId.get(itemId) : undefined;
+        if (toolIndex === undefined) break;
+        sawToolUse = true;
+        const name = typeof data.name === "string" ? data.name : "";
+        if (name) toolNameByIndex.set(toolIndex, name);
+        const streamedArgs = toolArgumentsByIndex.get(toolIndex) ?? "";
+        toolArgumentsByIndex.set(
+          toolIndex,
+          resolveFinalArguments(data.arguments, streamedArgs),
+        );
+        break;
+      }
+      case "response.output_item.done": {
+        const item = isRec(data.item) ? data.item : null;
+        if (!item) break;
+        if (item.type === "function_call") {
+          sawToolUse = true;
+          const callId = typeof item.call_id === "string" ? item.call_id : "";
+          const name = typeof item.name === "string" ? item.name : "";
+          if (!callId) break;
+          const itemId = typeof item.id === "string" ? item.id : undefined;
+          const existingIndex =
+            toolIndexByCallId.get(callId) ??
+            (itemId ? toolIndexByItemId.get(itemId) : undefined);
+          const toolIndex = existingIndex ?? nextToolIndex++;
+          toolIndexByCallId.set(callId, toolIndex);
+          toolCallIdByIndex.set(toolIndex, callId);
+          if (itemId) toolIndexByItemId.set(itemId, toolIndex);
+          if (name) toolNameByIndex.set(toolIndex, name);
+          const finalName = name || toolNameByIndex.get(toolIndex) || "";
+          const streamedArgs = toolArgumentsByIndex.get(toolIndex) ?? "";
+          // A Responses stream can carry incremental/finalized argument events plus an
+          // authoritative output_item.done snapshot. Chat Completions tool-call fields are
+          // append-only deltas, so forwarding multiple representations corrupts clients that
+          // accumulate them. Emit one complete call here; finish() flushes any item whose
+          // done event was omitted, and replace-style clients still get a complete object.
+          const args = resolveFinalArguments(item.arguments, streamedArgs);
+          toolArgumentsByIndex.set(toolIndex, args);
+          emitToolCall(toolIndex, callId, finalName, args);
+        }
+        break;
+      }
+      case "response.completed": {
+        const response = isRec(data.response) ? data.response : {};
+        finish(sawToolUse ? "tool_calls" : "stop", response.usage);
+        break;
+      }
+      case "response.incomplete": {
+        const response = isRec(data.response) ? data.response : {};
+        const details = isRec(response.incomplete_details)
+          ? response.incomplete_details
+          : {};
+        const reason =
+          details.reason === "max_output_tokens"
+            ? "length"
+            : details.reason === "content_filter"
+              ? "content_filter"
               : undefined;
-            if (reason !== undefined) {
-              // Truthful OpenAI-compatible finish reasons: the turn ended, just early.
-              finish(reason, response.usage);
-            } else {
-              // upstream_stall_timeout / adapter_eof / proxy-synthesized incompletes are
-              // failures, not early finishes: emit an error frame and close WITHOUT
-              // [DONE] instead of a success-looking stop/tool_calls + [DONE].
-              const why = typeof details.reason === "string" ? details.reason : "unknown";
-              const message = typeof details.message === "string" && details.message.length > 0
-                ? details.message
-                : `upstream stream ended early (${why})`;
-              fail(message);
-            }
-            break;
-          }
-          case "response.failed": {
-            const response = isRec(data.response) ? data.response : {};
-            const error = isRec(response.error) ? response.error : {};
-            const message = typeof error.message === "string" ? error.message : "upstream request failed";
-            const code = typeof error.code === "string" ? error.code : null;
-            const type = typeof error.type === "string" ? error.type : undefined;
-            fail(message, {
-              code,
-              type,
-              ...(code === CYBER_POLICY_ERROR_CODE ? { status: 400 } : {}),
-            });
-            break;
-          }
-          default:
-            break;
+        if (reason !== undefined) {
+          // Truthful OpenAI-compatible finish reasons: the turn ended, just early.
+          finish(reason, response.usage);
+        } else {
+          // upstream_stall_timeout / adapter_eof / proxy-synthesized incompletes are
+          // failures, not early finishes: emit an error frame and close WITHOUT
+          // [DONE] instead of a success-looking stop/tool_calls + [DONE].
+          const why =
+            typeof details.reason === "string" ? details.reason : "unknown";
+          const message =
+            typeof details.message === "string" && details.message.length > 0
+              ? details.message
+              : `upstream stream ended early (${why})`;
+          fail(message, { kind: "incomplete" });
         }
-      };
+        break;
+      }
+      case "response.failed": {
+        const response = isRec(data.response) ? data.response : {};
+        const error = isRec(response.error) ? response.error : {};
+        const message =
+          typeof error.message === "string"
+            ? error.message
+            : "upstream request failed";
+        const code = typeof error.code === "string" ? error.code : null;
+        const type = typeof error.type === "string" ? error.type : undefined;
+        fail(message, {
+          code,
+          type,
+          kind: "upstream_error",
+          ...(code === CYBER_POLICY_ERROR_CODE ? { status: 400 } : {}),
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  };
 
-      // Shared spec-shaped SSE decoder: handles CRLF framing, arbitrary chunk boundaries,
-      // multi-line data, and a terminal event without a trailing blank line (Sol audit
-      // blocker 3 — the hand-rolled "\n\n" splitter misreported those as truncation).
-      sseIterator = decodeServerSentEvents(upstream, { signal: upstreamAbort.signal });
-      const step = async () => {
-        if (stepping || cancelled) return;
-        stepping = true;
-        const emittedAtStart = emittedFrames;
-        try {
-          while (!cancelled && emittedFrames === emittedAtStart) {
-            decoderStarted = true;
-            const next = await sseIterator!.next();
-            if (next.done) {
-              if (!cancelled && !terminated) {
-                fail("upstream stream ended before a terminal frame (truncated response)");
-              }
-              // Success path: close after [DONE]. Failure path closes inside fail().
-              if (!cancelled && terminated && !failed) {
-                try { controller.close(); } catch { /* already closed */ }
-              }
-              break;
-            }
-            const record = next.value;
-            const eventName = record.event ?? "";
-            const dataLine = record.data.trim();
-            if (!eventName || !dataLine) continue;
-            let data: unknown;
-            try { data = JSON.parse(dataLine); } catch { continue; }
-            if (!isRec(data)) continue;
-            if (terminated) continue;
-            handleFrame(eventName, data);
+  // Shared spec-shaped SSE decoder: handles CRLF framing, arbitrary chunk boundaries,
+  // multi-line data, and a terminal event without a trailing blank line (Sol audit
+  // blocker 3 — the hand-rolled "\n\n" splitter misreported those as truncation).
+  // eslint-disable-next-line prefer-const
+  sseIterator = decodeServerSentEvents(upstream, {
+    signal: upstreamAbort.signal,
+  });
+  const step = async () => {
+    if (stepping || cancelled) return;
+    stepping = true;
+    const emittedAtStart = emittedFrames;
+    try {
+      while (!cancelled && emittedFrames === emittedAtStart) {
+        decoderStarted = true;
+        const next = await sseIterator!.next();
+        if (next.done) {
+          if (!cancelled && !terminated) {
+            fail(
+              "upstream stream ended before a terminal frame (truncated response)",
+              { kind: "truncated" },
+            );
           }
-        } catch (err) {
-          fail(err instanceof Error ? err.message : String(err));
-        } finally {
-          stepping = false;
+          // Success path: close after [DONE]. Failure path closes inside fail().
+          if (!cancelled && terminated && !failed) {
+            try {
+              controller.close();
+            } catch {
+              /* already closed */
+            }
+          }
+          break;
         }
-      };
+        const record = next.value;
+        const eventName = record.event ?? "";
+        const dataLine = record.data.trim();
+        if (!eventName || !dataLine) continue;
+        let data: unknown;
+        try {
+          data = JSON.parse(dataLine);
+        } catch {
+          continue;
+        }
+        if (!isRec(data)) continue;
+        if (terminated) continue;
+        handleFrame(eventName, data);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `[opencodex] chat SSE stream error: ${sanitizeChatSseErrorMessage(detail)}\n`,
+      );
+      fail(GENERIC_UPSTREAM_STREAM_ERROR, {
+        type: "server_error",
+        status: 502,
+        kind: "stream_error",
+      });
+    } finally {
+      stepping = false;
+    }
+  };
 
   return new ReadableStream<Uint8Array>({
     start(streamController) {
@@ -466,15 +633,26 @@ export function responsesSseToChatCompletionsSse(
       // behind an idle upstream (Sol re-verification blocker).
       upstreamAbort.abort(reason);
       if (!decoderStarted) {
-        return upstream.cancel(reason).then(() => undefined, () => undefined);
+        return upstream.cancel(reason).then(
+          () => undefined,
+          () => undefined,
+        );
       }
-      return sseIterator?.return(undefined).then(() => undefined, () => undefined) ?? Promise.resolve(undefined);
+      return (
+        sseIterator?.return(undefined).then(
+          () => undefined,
+          () => undefined,
+        ) ?? Promise.resolve(undefined)
+      );
     },
   });
 }
 
 /** Non-streaming: /v1/responses JSON -> Chat Completions message JSON. */
-export function responsesJsonToChatCompletion(json: unknown, model: string): Rec {
+export function responsesJsonToChatCompletion(
+  json: unknown,
+  model: string,
+): Rec {
   const body = isRec(json) ? json : {};
   const output = Array.isArray(body.output) ? body.output : [];
   let content = "";
@@ -485,28 +663,43 @@ export function responsesJsonToChatCompletion(json: unknown, model: string): Rec
     if (!isRec(raw)) continue;
     if (raw.type === "message" && Array.isArray(raw.content)) {
       for (const part of raw.content) {
-        if (isRec(part) && part.type === "output_text" && typeof part.text === "string") {
+        if (
+          isRec(part) &&
+          part.type === "output_text" &&
+          typeof part.text === "string"
+        ) {
           content += part.text;
         }
       }
     } else if (raw.type === "reasoning") {
       if (Array.isArray(raw.summary)) {
         for (const part of raw.summary) {
-          if (isRec(part) && part.type === "summary_text" && typeof part.text === "string") {
+          if (
+            isRec(part) &&
+            part.type === "summary_text" &&
+            typeof part.text === "string"
+          ) {
             reasoning += part.text;
           }
         }
       }
       if (Array.isArray(raw.content)) {
         for (const part of raw.content) {
-          if (isRec(part) && part.type === "reasoning_text" && typeof part.text === "string") {
+          if (
+            isRec(part) &&
+            part.type === "reasoning_text" &&
+            typeof part.text === "string"
+          ) {
             reasoning += part.text;
           }
         }
       }
     } else if (raw.type === "function_call") {
       toolCalls.push({
-        id: typeof raw.call_id === "string" ? raw.call_id : `call_${uuid().slice(0, 16)}`,
+        id:
+          typeof raw.call_id === "string"
+            ? raw.call_id
+            : `call_${uuid().slice(0, 16)}`,
         type: "function",
         function: {
           name: typeof raw.name === "string" ? raw.name : "",
@@ -516,9 +709,12 @@ export function responsesJsonToChatCompletion(json: unknown, model: string): Rec
     }
   }
 
-  const finishReason = toolCalls.length > 0 ? "tool_calls"
-    : body.status === "incomplete" ? "length"
-    : "stop";
+  const finishReason =
+    toolCalls.length > 0
+      ? "tool_calls"
+      : body.status === "incomplete"
+        ? "length"
+        : "stop";
 
   const message: Rec = {
     role: "assistant",
@@ -532,12 +728,14 @@ export function responsesJsonToChatCompletion(json: unknown, model: string): Rec
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
     model,
-    choices: [{
-      index: 0,
-      message,
-      finish_reason: finishReason,
-      logprobs: null,
-    }],
+    choices: [
+      {
+        index: 0,
+        message,
+        finish_reason: finishReason,
+        logprobs: null,
+      },
+    ],
     usage: chatCompletionsUsage(body.usage),
   };
 }
@@ -551,7 +749,10 @@ export async function collectChatCompletion(
   let buffer = "";
   let content = "";
   let reasoning = "";
-  const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
+  const toolCalls = new Map<
+    number,
+    { id: string; name: string; arguments: string }
+  >();
   let finishReason = "stop";
   let usage: unknown;
   let streamError: ChatCompletionsStreamError | null = null;
@@ -564,7 +765,9 @@ export async function collectChatCompletion(
         ({ done, value } = await reader.read());
       } catch (err) {
         if (isChatCompletionsStreamError(err)) throw err;
-        throw new ChatCompletionsStreamError(err instanceof Error ? err.message : String(err));
+        throw new ChatCompletionsStreamError(
+          err instanceof Error ? err.message : String(err),
+        );
       }
       if (done) break;
       if (!value) continue;
@@ -578,40 +781,65 @@ export async function collectChatCompletion(
           const data = line.slice(6).trim();
           if (!data || data === "[DONE]") continue;
           let parsed: unknown;
-          try { parsed = JSON.parse(data); } catch { continue; }
+          try {
+            parsed = JSON.parse(data);
+          } catch {
+            continue;
+          }
           if (!isRec(parsed)) continue;
           if (isRec(parsed.error)) {
-            const message = typeof parsed.error.message === "string"
-              ? parsed.error.message
-              : "upstream request failed";
-            const type = typeof parsed.error.type === "string" ? parsed.error.type : "server_error";
-            const code = typeof parsed.error.code === "string" ? parsed.error.code : null;
-            const status = code === CYBER_POLICY_ERROR_CODE || isCyberPolicyMessage(message)
-              ? 400
-              : streamErrorStatus(message);
-            streamError = new ChatCompletionsStreamError(message, { status, type, code });
+            const message =
+              typeof parsed.error.message === "string"
+                ? parsed.error.message
+                : "upstream request failed";
+            const type =
+              typeof parsed.error.type === "string"
+                ? parsed.error.type
+                : "server_error";
+            const code =
+              typeof parsed.error.code === "string" ? parsed.error.code : null;
+            const status =
+              code === CYBER_POLICY_ERROR_CODE || isCyberPolicyMessage(message)
+                ? 400
+                : streamErrorStatus(message);
+            streamError = new ChatCompletionsStreamError(message, {
+              status,
+              type,
+              code,
+            });
             continue;
           }
           if (parsed.usage) usage = parsed.usage;
           const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
           const choice = isRec(choices[0]) ? choices[0] : null;
           if (!choice) continue;
-          if (typeof choice.finish_reason === "string") finishReason = choice.finish_reason;
+          if (typeof choice.finish_reason === "string")
+            finishReason = choice.finish_reason;
           const delta = isRec(choice.delta) ? choice.delta : null;
           if (!delta) continue;
           if (typeof delta.content === "string") content += delta.content;
-          if (typeof delta.reasoning_content === "string") reasoning += delta.reasoning_content;
+          if (typeof delta.reasoning_content === "string")
+            reasoning += delta.reasoning_content;
           if (Array.isArray(delta.tool_calls)) {
             for (const tc of delta.tool_calls) {
               if (!isRec(tc)) continue;
               const index = typeof tc.index === "number" ? tc.index : 0;
-              const current = toolCalls.get(index) ?? { id: "", name: "", arguments: "" };
+              const current = toolCalls.get(index) ?? {
+                id: "",
+                name: "",
+                arguments: "",
+              };
               if (typeof tc.id === "string") current.id = tc.id;
               const fn = isRec(tc.function) ? tc.function : {};
               // Done-frame final arguments are authoritative last-write-wins snapshots.
-              if (typeof fn.name === "string" && fn.name.length > 0) current.name = fn.name;
+              if (typeof fn.name === "string" && fn.name.length > 0)
+                current.name = fn.name;
               if (typeof fn.arguments === "string") {
-                if (fn.arguments.startsWith("{") || fn.arguments.startsWith("[") || current.arguments.length === 0) {
+                if (
+                  fn.arguments.startsWith("{") ||
+                  fn.arguments.startsWith("[") ||
+                  current.arguments.length === 0
+                ) {
                   current.arguments = fn.arguments;
                 } else {
                   current.arguments += fn.arguments;
@@ -649,12 +877,14 @@ export async function collectChatCompletion(
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
     model,
-    choices: [{
-      index: 0,
-      message,
-      finish_reason: finishReason,
-      logprobs: null,
-    }],
+    choices: [
+      {
+        index: 0,
+        message,
+        finish_reason: finishReason,
+        logprobs: null,
+      },
+    ],
     usage: usage && isRec(usage) ? usage : chatCompletionsUsage(undefined),
   };
 }

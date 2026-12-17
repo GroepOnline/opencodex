@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
-  "headSha": "fc94b24062bad8b1b3f80050f12bc2c8b5101583",
-  "treeSha": "f4d0ef7d31fbac65913e38a1c9dcacfc104c8a6e",
+  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
+  "headSha": "8687ba4c87e1c086c4a338fa38d5afe814992ca1",
+  "treeSha": "f0d5c367e5dabebbca34203855f18ff2e4c314cd",
   "changedFiles": [
     {
       "path": "src/server/management/logs-usage-routes.ts",
@@ -71,6 +71,12 @@
   ],
   "checks": [
     {
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "security-scan",
       "command": "bun scripts/security-scan.ts",
       "exitCode": 0,
@@ -95,8 +101,20 @@
       "skipped": 0
     },
     {
+      "name": "root-lint",
+      "command": "bun run lint:root",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "unused-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
       "name": "format-check",
-      "command": "bun x prettier --ignore-unknown --check changed files",
+      "command": "prettier --check changed files",
       "exitCode": 0,
       "skipped": 0
     },
@@ -115,30 +133,6 @@
     {
       "name": "doctor-gui-if-changed",
       "command": "bun run doctor:gui:if-changed",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-lint-design-tokens",
-      "command": "cd gui && bun run lint:design-tokens",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-build",
-      "command": "cd gui && bun run build",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "gui-test",
-      "command": "cd gui && bun test tests --isolate",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "bun-audit",
-      "command": "bun audit --audit-level=high && (cd gui && bun audit --audit-level=high)",
       "exitCode": 0,
       "skipped": 0
     },

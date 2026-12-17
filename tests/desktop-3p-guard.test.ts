@@ -76,7 +76,7 @@ test("writeDesktop3pConfig emits a config whose model list passes the guard end 
       "test-key",
       "static",
     );
-    expect(result.written).toBe(true);
+    expect(result.isWritten).toBe(true);
     const written = JSON.parse(readFileSync(result.path, "utf8")) as {
       inferenceModels: Desktop3pModelEntry[];
     };

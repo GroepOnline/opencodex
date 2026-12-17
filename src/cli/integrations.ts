@@ -32,13 +32,20 @@ function parseMap(raw: string): Record<string, string> {
   const map: Record<string, string> = {};
   for (const pair of raw.split(",")) {
     const index = pair.indexOf("=");
-    if (index <= 0 || index === pair.length - 1) throw new CliUsageError(`invalid model map entry "${pair}"; use from=to`, CLAUDE_USAGE);
+    if (index <= 0 || index === pair.length - 1)
+      throw new CliUsageError(
+        `invalid model map entry "${pair}"; use from=to`,
+        CLAUDE_USAGE,
+      );
     map[pair.slice(0, index).trim()] = pair.slice(index + 1).trim();
   }
   return map;
 }
 
-export async function handleClaudeConfigCommand(argv: string[], deps: RuntimeApiDeps = {}): Promise<number> {
+export async function handleClaudeConfigCommand(
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number> {
   return runCliAction(async () => {
     const args = [...argv];
     const action = (args.shift() ?? "status").toLowerCase();
@@ -49,7 +56,11 @@ export async function handleClaudeConfigCommand(argv: string[], deps: RuntimeApi
       printData(result, wantsJson, summaryLines(result));
       return;
     }
-    if (action !== "set") throw new CliUsageError(`unknown Claude config command ${action}`, CLAUDE_USAGE);
+    if (action !== "set")
+      throw new CliUsageError(
+        `unknown Claude config command ${action}`,
+        CLAUDE_USAGE,
+      );
     const body: Record<string, unknown> = {};
     const enabled = takeBooleanOption(args, "--enabled");
     const authMode = takeOption(args, "--auth-mode");
@@ -72,37 +83,59 @@ export async function handleClaudeConfigCommand(argv: string[], deps: RuntimeApi
     if (fastMode !== undefined) body.fastMode = fastMode;
     if (autoContext !== undefined) body.autoContext = autoContext;
     if (compact !== undefined) {
-      if (compact === "default" || compact === "-") body.autoCompactWindow = null;
+      if (compact === "default" || compact === "-")
+        body.autoCompactWindow = null;
       else {
         const value = Number(compact.replace(/[_,]/g, ""));
-        if (!Number.isInteger(value) || value <= 0) throw new CliUsageError("--compact-window must be a positive integer or default", CLAUDE_USAGE);
+        if (!Number.isInteger(value) || value <= 0)
+          throw new CliUsageError(
+            "--compact-window must be a positive integer or default",
+            CLAUDE_USAGE,
+          );
         body.autoCompactWindow = value;
       }
     }
     if (injectAgents !== undefined) body.injectAgents = injectAgents;
-    if (smallFastModel !== undefined) body.smallFastModel = smallFastModel === "-" ? "" : smallFastModel;
+    if (smallFastModel !== undefined)
+      body.smallFastModel = smallFastModel === "-" ? "" : smallFastModel;
     if (modelMap !== undefined) body.modelMap = parseMap(modelMap);
-    if (blockedSkills !== undefined) body.blockedSkills = blockedSkills === "-" ? null : csv(blockedSkills);
-    const sidecar = (model: string | undefined, backend: string | undefined): Record<string, unknown> | undefined => {
+    if (blockedSkills !== undefined)
+      body.blockedSkills = blockedSkills === "-" ? null : csv(blockedSkills);
+    const sidecar = (
+      model: string | undefined,
+      backend: string | undefined,
+    ): Record<string, unknown> | undefined => {
       if (model === undefined && backend === undefined) return undefined;
       const result: Record<string, unknown> = {};
       if (model !== undefined) result.model = model === "-" ? "" : model;
-      if (backend !== undefined) result.backend = backend === "-" ? null : backend;
+      if (backend !== undefined)
+        result.backend = backend === "-" ? null : backend;
       return result;
     };
     const web = sidecar(webModel, webBackend);
     const vision = sidecar(visionModel, visionBackend);
     if (web) body.webSearchSidecar = web;
     if (vision) body.visionSidecar = vision;
-    if (Object.keys(body).length === 0) throw new CliUsageError("at least one Claude setting is required", CLAUDE_USAGE);
-    const result = await runtimeRequest("/api/claude-code", { method: "PUT", body: JSON.stringify(body) }, deps);
+    if (Object.keys(body).length === 0)
+      throw new CliUsageError(
+        "at least one Claude setting is required",
+        CLAUDE_USAGE,
+      );
+    const result = await runtimeRequest(
+      "/api/claude-code",
+      { method: "PUT", body: JSON.stringify(body) },
+      deps,
+    );
     printData(result, wantsJson, ["Claude Code settings updated."]);
   });
 }
 
 type GrokState = Record<string, unknown> & { excluded?: string[] };
 
-export async function handleGrokCommand(argv: string[], deps: RuntimeApiDeps = {}): Promise<number> {
+export async function handleGrokCommand(
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number> {
   return runCliAction(async () => {
     const args = [...argv];
     const action = (args.shift() ?? "status").toLowerCase();
@@ -115,27 +148,50 @@ export async function handleGrokCommand(argv: string[], deps: RuntimeApiDeps = {
     }
     if (action === "apply") {
       rejectArgs(args, GROK_USAGE);
-      const result = await runtimeRequest("/api/grok/apply", { method: "POST" }, deps);
-      printData(result, wantsJson, [String((result as Record<string, unknown>).message ?? "Grok configuration applied.")]);
+      const result = await runtimeRequest(
+        "/api/grok/apply",
+        { method: "POST" },
+        deps,
+      );
+      printData(result, wantsJson, [
+        String(
+          (result as Record<string, unknown>).message ??
+            "Grok configuration applied.",
+        ),
+      ]);
       return;
     }
     let excluded: string[];
     if (action === "clear") excluded = [];
     else if (["exclude", "include", "set"].includes(action)) {
       const raw = args.shift();
-      if (!raw) throw new CliUsageError("comma-separated models are required", GROK_USAGE);
+      if (!raw)
+        throw new CliUsageError(
+          "comma-separated models are required",
+          GROK_USAGE,
+        );
       const requested = csv(raw) ?? [];
       if (action === "set") excluded = requested;
       else {
         const state = await runtimeRequest<GrokState>("/api/grok", {}, deps);
         const current = new Set(state.excluded ?? []);
-        for (const model of requested) action === "exclude" ? current.add(model) : current.delete(model);
+        for (const model of requested) {
+          if (action === "exclude") current.add(model);
+          else current.delete(model);
+        }
         excluded = [...current].sort();
       }
-    } else throw new CliUsageError(`unknown Grok command ${action}`, GROK_USAGE);
+    } else
+      throw new CliUsageError(`unknown Grok command ${action}`, GROK_USAGE);
     rejectArgs(args, GROK_USAGE);
-    const result = await runtimeRequest("/api/grok/selection", { method: "PUT", body: JSON.stringify({ excluded }) }, deps);
-    printData(result, wantsJson, [`Grok exclusions: ${excluded.join(", ") || "none"}`]);
+    const result = await runtimeRequest(
+      "/api/grok/selection",
+      { method: "PUT", body: JSON.stringify({ excluded }) },
+      deps,
+    );
+    printData(result, wantsJson, [
+      `Grok exclusions: ${excluded.join(", ") || "none"}`,
+    ]);
   });
 }
 

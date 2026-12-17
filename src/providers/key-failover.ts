@@ -13,7 +13,10 @@ import type { AdapterRateLimitInfo } from "../adapters/base";
 import type { OcxConfig, OcxProviderConfig } from "../types";
 import { hasKeyPoolFailover } from "./api-keys";
 import { isHardCapMessage, parseResetsInMs } from "./cap-cooldown";
-import { resolveProviderTransport, type OcxProviderTransport } from "./xai-transport";
+import {
+  resolveProviderTransport,
+  type OcxProviderTransport,
+} from "./xai-transport";
 import { noteProviderAccountUsed } from "./account-runtime-state";
 
 export { hasKeyPoolFailover } from "./api-keys";
@@ -36,7 +39,10 @@ function cooldownKey(providerName: string, keyId: string): string {
   return `${providerName}\0${keyId}`;
 }
 
-function parseRetryAfterMs(value: string | null | undefined, now = Date.now()): number | undefined {
+function parseRetryAfterMs(
+  value: string | null | undefined,
+  now = Date.now(),
+): number | undefined {
   const text = value?.trim();
   if (!text) return undefined;
   if (/^\d+(?:\.\d+)?$/.test(text)) {
@@ -67,7 +73,10 @@ function cooldownMsForFailure(
       return HARD_CAP_DEFAULT_COOLDOWN_MS;
     }
     if (rateLimit.retryAfterSec != null) {
-      return Math.min(Math.max(rateLimit.retryAfterSec * 1000, 1), MAX_COOLDOWN_MS);
+      return Math.min(
+        Math.max(rateLimit.retryAfterSec * 1000, 1),
+        MAX_COOLDOWN_MS,
+      );
     }
   }
   if (isHardCapMessage(status, message)) {
@@ -80,7 +89,11 @@ function cooldownMsForFailure(
   return parseRetryAfterMs(retryAfterHeader, now) ?? DEFAULT_COOLDOWN_MS;
 }
 
-function isKeyInCooldown(providerName: string, keyId: string, now = Date.now()): boolean {
+function isKeyInCooldown(
+  providerName: string,
+  keyId: string,
+  now = Date.now(),
+): boolean {
   const entry = keyCooldowns.get(cooldownKey(providerName, keyId));
   if (!entry) return false;
   if (entry.cooldownUntil <= now) {
@@ -101,9 +114,9 @@ function poolEntryForKey(
   liveKey: string | undefined,
 ): NonNullable<OcxProviderConfig["apiKeyPool"]>[number] | undefined {
   if (!liveKey) return undefined;
-  const direct = pool.find(entry => entry.key === liveKey);
+  const direct = pool.find((entry) => entry.key === liveKey);
   if (direct) return direct;
-  return pool.find(entry => {
+  return pool.find((entry) => {
     const resolved = resolveEnvValue(entry.key);
     return Boolean(resolved) && resolved === liveKey;
   });
@@ -150,20 +163,31 @@ function applyFailedKeyCooldown(
   status: number,
   now: number,
   rateLimit?: AdapterRateLimitInfo | null,
-): { currentEntry: NonNullable<OcxProviderConfig["apiKeyPool"]>[number] | undefined; persistedHardCap: boolean } {
+): {
+  currentEntry:
+    NonNullable<OcxProviderConfig["apiKeyPool"]>[number] | undefined;
+  isPersistedHardCap: boolean;
+} {
   const currentEntry = poolEntryForKey(pool, failedKey);
-  if (!currentEntry) return { currentEntry: undefined, persistedHardCap: false };
-  const cooldownMs = cooldownMsForFailure(status, retryAfterHeader, message, now, rateLimit);
+  if (!currentEntry)
+    return { currentEntry: undefined, isPersistedHardCap: false };
+  const cooldownMs = cooldownMsForFailure(
+    status,
+    retryAfterHeader,
+    message,
+    now,
+    rateLimit,
+  );
   const until = now + cooldownMs;
   keyCooldowns.set(cooldownKey(providerName, currentEntry.id), {
     cooldownUntil: until,
   });
-  const persistedHardCap = cooldownMs > MAX_COOLDOWN_MS;
+  const isPersistedHardCap = cooldownMs > MAX_COOLDOWN_MS;
   // Persist EVERY cooldown (not just hard-cap ones) so a proxy restart mid-rate-limit
   // respects the in-flight cooldowns instead of re-hitting an already-exhausted key.
   // The config save is already triggered by the caller's `needsSave` path.
   persistHardCapKeyCooldown(config, providerName, currentEntry.id, until);
-  return { currentEntry, persistedHardCap };
+  return { currentEntry, isPersistedHardCap };
 }
 
 function poolAllKeysCooling(
@@ -171,7 +195,7 @@ function poolAllKeysCooling(
   pool: NonNullable<OcxProviderConfig["apiKeyPool"]>,
   now: number,
 ): boolean {
-  return pool.every(entry => isKeyInCooldown(providerName, entry.id, now));
+  return pool.every((entry) => isKeyInCooldown(providerName, entry.id, now));
 }
 
 function earliestCooldownRetryAfterSeconds(
@@ -212,7 +236,8 @@ export function rotateKeyOn429(
 ): OcxProviderConfig | null {
   const provider = config.providers[providerName];
   if (!provider) return null;
-  if (provider.authMode === "oauth" || provider.authMode === "forward") return null;
+  if (provider.authMode === "oauth" || provider.authMode === "forward")
+    return null;
 
   const pool = provider.apiKeyPool;
   if (!pool || pool.length < 2) return null;
@@ -221,7 +246,7 @@ export function rotateKeyOn429(
   // rotated provider.apiKey — cooling the live key would punish an innocent replacement and can
   // exhaust a 2-key pool from a single bad key. CAS semantics: callers pass the key they used.
   const failedKey = attemptedKey ?? provider.apiKey;
-  const { currentEntry, persistedHardCap } = applyFailedKeyCooldown(
+  const { currentEntry } = applyFailedKeyCooldown(
     config,
     providerName,
     pool,
@@ -260,7 +285,9 @@ export function rotateKeyOn429(
   }
 
   if (needsSave) saveConfigRoot(config, persistConfig);
-  console.warn(`[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client`);
+  process.stderr.write(
+    `[key-failover] ${providerName}: all ${pool.length} keys in cooldown; returning 429 to client\n`,
+  );
   return null;
 }
 
@@ -278,7 +305,7 @@ export function coolAttemptedKey(
   if (!provider || !hasKeyPoolFailover(provider)) return false;
   const pool = provider.apiKeyPool!;
   const now = options.now ?? Date.now();
-  const { persistedHardCap } = applyFailedKeyCooldown(
+  applyFailedKeyCooldown(
     config,
     providerName,
     pool,
@@ -367,14 +394,20 @@ export function pickUncooledApiKey(
   if (!provider || !hasKeyPoolFailover(provider)) return { kind: "noop" };
   const pool = provider.apiKeyPool!;
   const liveKey = attemptedKey ?? provider.apiKey;
-  const current = poolEntryForKey(pool, liveKey) ?? poolEntryForKey(pool, provider.apiKey);
-  if (current && !isKeyInCooldown(providerName, current.id, now)) return { kind: "noop" };
+  const current =
+    poolEntryForKey(pool, liveKey) ?? poolEntryForKey(pool, provider.apiKey);
+  if (current && !isKeyInCooldown(providerName, current.id, now))
+    return { kind: "noop" };
   const fromIndex = current ? pool.indexOf(current) : -1;
   const candidate = pickUncooledKey(providerName, pool, fromIndex, now);
   if (!candidate) {
     return {
       kind: "all-cooled",
-      retryAfterSeconds: earliestCooldownRetryAfterSeconds(providerName, pool, now),
+      retryAfterSeconds: earliestCooldownRetryAfterSeconds(
+        providerName,
+        pool,
+        now,
+      ),
     };
   }
   if (candidate.key === provider.apiKey) return { kind: "noop" };
@@ -396,7 +429,10 @@ export function activateUncooledApiKey(
 }
 
 /** Clear cooldown state for a provider (e.g. after manual key management). */
-export function clearKeyCooldowns(providerName?: string, config?: OcxConfig): boolean {
+export function clearKeyCooldowns(
+  providerName?: string,
+  config?: OcxConfig,
+): boolean {
   let persistedChanged = false;
   if (!providerName) {
     keyCooldowns.clear();
@@ -410,30 +446,47 @@ export function clearKeyCooldowns(providerName?: string, config?: OcxConfig): bo
   for (const key of keyCooldowns.keys()) {
     if (key.startsWith(prefix)) keyCooldowns.delete(key);
   }
-  if (config?.keyPoolCooldowns && Object.hasOwn(config.keyPoolCooldowns, providerName)) {
+  if (
+    config?.keyPoolCooldowns &&
+    Object.hasOwn(config.keyPoolCooldowns, providerName)
+  ) {
     delete config.keyPoolCooldowns[providerName];
-    if (Object.keys(config.keyPoolCooldowns).length === 0) delete config.keyPoolCooldowns;
+    if (Object.keys(config.keyPoolCooldowns).length === 0)
+      delete config.keyPoolCooldowns;
     persistedChanged = true;
   }
   return persistedChanged;
 }
 
 /** Load persisted hard-cap key windows into the in-memory map (startup). */
-export function hydrateKeyPoolCooldowns(config: OcxConfig, now = Date.now()): void {
+export function hydrateKeyPoolCooldowns(
+  config: OcxConfig,
+  now = Date.now(),
+): void {
   const bag = config.keyPoolCooldowns;
   if (!bag) return;
   for (const [providerName, keys] of Object.entries(bag)) {
     if (!keys || typeof keys !== "object") continue;
     for (const [keyId, entry] of Object.entries(keys)) {
-      if (!entry || typeof entry.until !== "number" || !Number.isFinite(entry.until)) continue;
+      if (
+        !entry ||
+        typeof entry.until !== "number" ||
+        !Number.isFinite(entry.until)
+      )
+        continue;
       if (entry.until <= now) continue;
-      keyCooldowns.set(cooldownKey(providerName, keyId), { cooldownUntil: entry.until });
+      keyCooldowns.set(cooldownKey(providerName, keyId), {
+        cooldownUntil: entry.until,
+      });
     }
   }
 }
 
 /** Drop expired persisted key windows. Returns true when config was mutated. */
-export function expireKeyPoolCooldowns(config: OcxConfig, now = Date.now()): boolean {
+export function expireKeyPoolCooldowns(
+  config: OcxConfig,
+  now = Date.now(),
+): boolean {
   const bag = config.keyPoolCooldowns;
   if (!bag) return false;
   let changed = false;
@@ -462,7 +515,11 @@ export function expireKeyPoolCooldowns(config: OcxConfig, now = Date.now()): boo
 }
 
 /** Visible-for-testing: get the cooldown-until timestamp for a key. */
-export function getKeyCooldownUntil(providerName: string, keyId: string, now = Date.now()): number | null {
+export function getKeyCooldownUntil(
+  providerName: string,
+  keyId: string,
+  now = Date.now(),
+): number | null {
   const entry = keyCooldowns.get(cooldownKey(providerName, keyId));
   if (!entry) return null;
   return entry.cooldownUntil > now ? entry.cooldownUntil : null;

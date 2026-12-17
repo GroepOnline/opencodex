@@ -8,7 +8,6 @@ import {
   summaryLines,
   takeBooleanOption,
   takeFlag,
-  takeIntegerOption,
   takeOption,
   type RuntimeApiDeps,
 } from "./runtime-api";
@@ -40,11 +39,21 @@ async function live(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const provider = takeOption(args, "--provider");
   rejectArgs(args, USAGE);
   const rows = await runtimeRequest<ModelRow[]>("/api/models", {}, deps);
-  const filtered = provider ? rows.filter(row => row.provider === provider) : rows;
-  printData(filtered, wantsJson, filtered.map(row => {
-    const flags = [row.native ? "native" : "routed", row.custom ? "custom" : "", row.disabled ? "disabled" : "enabled"].filter(Boolean);
-    return `${row.namespaced ?? `${row.provider}/${row.id}`}  [${flags.join(", ")}]`;
-  }));
+  const filtered = provider
+    ? rows.filter((row) => row.provider === provider)
+    : rows;
+  printData(
+    filtered,
+    wantsJson,
+    filtered.map((row) => {
+      const flags = [
+        row.native ? "native" : "routed",
+        row.custom ? "custom" : "",
+        row.disabled ? "disabled" : "enabled",
+      ].filter(Boolean);
+      return `${row.namespaced ?? `${row.provider}/${row.id}`}  [${flags.join(", ")}]`;
+    }),
+  );
 }
 
 async function edit(argv: string[], deps: RuntimeApiDeps): Promise<void> {
@@ -59,31 +68,54 @@ async function edit(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const modalitiesRaw = takeOption(args, "--modalities");
   rejectArgs(args, USAGE);
   if (modelId !== undefined) patch.modelId = modelId;
-  if (displayName !== undefined) patch.displayName = displayName === "-" ? "" : displayName;
+  if (displayName !== undefined)
+    patch.displayName = displayName === "-" ? "" : displayName;
   if (contextRaw !== undefined) {
     const value = Number(contextRaw.replace(/[_,]/g, ""));
-    if (!Number.isInteger(value) || value < 0) throw new CliUsageError("--context-window must be an integer >= 0", USAGE);
+    if (!Number.isInteger(value) || value < 0)
+      throw new CliUsageError(
+        "--context-window must be an integer >= 0",
+        USAGE,
+      );
     patch.contextWindow = value === 0 ? null : value;
   }
-  if (modalitiesRaw !== undefined) patch.inputModalities = modalitiesRaw === "-" ? [] : csv(modalitiesRaw);
-  if (Object.keys(patch).length === 0) throw new CliUsageError("at least one edit option is required", USAGE);
-  const result = await runtimeRequest(`/api/custom-models/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify(patch),
-  }, deps);
+  if (modalitiesRaw !== undefined)
+    patch.inputModalities = modalitiesRaw === "-" ? [] : csv(modalitiesRaw);
+  if (Object.keys(patch).length === 0)
+    throw new CliUsageError("at least one edit option is required", USAGE);
+  const result = await runtimeRequest(
+    `/api/custom-models/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`Updated custom model ${id}.`]);
 }
 
-function parseSelector(selector: string, forceNative: boolean): { provider: string; id: string; native: boolean } {
-  if (forceNative || !selector.includes("/")) return { provider: "openai", id: selector, native: true };
+function parseSelector(
+  selector: string,
+  forceNative: boolean,
+): { provider: string; id: string; isNative: boolean } {
+  if (forceNative || !selector.includes("/"))
+    return { provider: "openai", id: selector, isNative: true };
   const slash = selector.indexOf("/");
   const provider = selector.slice(0, slash);
   const id = selector.slice(slash + 1);
-  if (!provider || !id) throw new CliUsageError("model selector must be provider/model or a native model id", USAGE);
-  return { provider, id, native: false };
+  if (!provider || !id)
+    throw new CliUsageError(
+      "model selector must be provider/model or a native model id",
+      USAGE,
+    );
+  return { provider, id, isNative: false };
 }
 
-async function visibility(enabled: boolean, argv: string[], deps: RuntimeApiDeps): Promise<void> {
+async function visibility(
+  enabled: boolean,
+  argv: string[],
+  deps: RuntimeApiDeps,
+): Promise<void> {
   const args = [...argv];
   const selector = args.shift()?.trim();
   const wantsJson = takeFlag(args, "--json");
@@ -91,28 +123,54 @@ async function visibility(enabled: boolean, argv: string[], deps: RuntimeApiDeps
   if (!selector) throw new CliUsageError("model selector is required", USAGE);
   rejectArgs(args, USAGE);
   const target = parseSelector(selector, native);
-  const result = await runtimeRequest("/api/model-visibility", {
-    method: "PUT",
-    body: JSON.stringify({ scope: "models", provider: target.provider, enabled, targets: [{ id: target.id, native: target.native }] }),
-  }, deps);
-  printData(result, wantsJson, [`${enabled ? "Enabled" : "Disabled"} ${selector}.`]);
+  const result = await runtimeRequest(
+    "/api/model-visibility",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        scope: "models",
+        provider: target.provider,
+        enabled,
+        targets: [{ id: target.id, native: target.isNative }],
+      }),
+    },
+    deps,
+  );
+  printData(result, wantsJson, [
+    `${enabled ? "Enabled" : "Disabled"} ${selector}.`,
+  ]);
 }
 
-async function providerVisibility(argv: string[], deps: RuntimeApiDeps): Promise<void> {
+async function providerVisibility(
+  argv: string[],
+  deps: RuntimeApiDeps,
+): Promise<void> {
   const args = [...argv];
   const provider = args.shift()?.trim();
   const state = args.shift()?.toLowerCase();
   const wantsJson = takeFlag(args, "--json");
-  if (!provider || (state !== "on" && state !== "off")) throw new CliUsageError("provider and on|off are required", USAGE);
+  if (!provider || (state !== "on" && state !== "off"))
+    throw new CliUsageError("provider and on|off are required", USAGE);
   rejectArgs(args, USAGE);
   const rows = await runtimeRequest<ModelRow[]>("/api/models", {}, deps);
-  const targets = rows.filter(row => row.provider === provider && typeof row.id === "string")
-    .map(row => ({ id: row.id!, native: row.native === true }));
-  if (targets.length === 0) throw new CliUsageError(`no models are available for provider ${provider}`);
-  const result = await runtimeRequest("/api/model-visibility", {
-    method: "PUT",
-    body: JSON.stringify({ scope: "provider", provider, enabled: state === "on", targets }),
-  }, deps);
+  const targets = rows
+    .filter((row) => row.provider === provider && typeof row.id === "string")
+    .map((row) => ({ id: row.id!, native: row.native === true }));
+  if (targets.length === 0)
+    throw new CliUsageError(`no models are available for provider ${provider}`);
+  const result = await runtimeRequest(
+    "/api/model-visibility",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        scope: "provider",
+        provider,
+        enabled: state === "on",
+        targets,
+      }),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`${provider}: ${state}`]);
 }
 
@@ -123,22 +181,39 @@ async function selected(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const selectedModels = csv(takeOption(args, "--set"));
   const clear = takeFlag(args, "--clear");
   if (!provider) throw new CliUsageError("provider is required", USAGE);
-  if (selectedModels !== undefined && clear) throw new CliUsageError("--set and --clear cannot be combined", USAGE);
+  if (selectedModels !== undefined && clear)
+    throw new CliUsageError("--set and --clear cannot be combined", USAGE);
   rejectArgs(args, USAGE);
   if (selectedModels === undefined && !clear) {
-    const result = await runtimeRequest<Record<string, unknown>>("/api/selected-models", {}, deps);
+    const result = await runtimeRequest<Record<string, unknown>>(
+      "/api/selected-models",
+      {},
+      deps,
+    );
     const map = result.selected as Record<string, string[]> | undefined;
     const available = result.available as Record<string, string[]> | undefined;
-    const view = { provider, selected: map?.[provider] ?? [], available: available?.[provider] ?? [] };
-    printData(view, wantsJson, [`${provider}: ${view.selected.join(", ") || "all models"}`]);
+    const view = {
+      provider,
+      selected: map?.[provider] ?? [],
+      available: available?.[provider] ?? [],
+    };
+    printData(view, wantsJson, [
+      `${provider}: ${view.selected.join(", ") || "all models"}`,
+    ]);
     return;
   }
   const models = clear ? [] : selectedModels!;
-  const result = await runtimeRequest("/api/selected-models", {
-    method: "PUT",
-    body: JSON.stringify({ provider, models }),
-  }, deps);
-  printData(result, wantsJson, [`${provider}: ${models.length ? models.join(", ") : "all models"}`]);
+  const result = await runtimeRequest(
+    "/api/selected-models",
+    {
+      method: "PUT",
+      body: JSON.stringify({ provider, models }),
+    },
+    deps,
+  );
+  printData(result, wantsJson, [
+    `${provider}: ${models.length ? models.join(", ") : "all models"}`,
+  ]);
 }
 
 async function context(argv: string[], deps: RuntimeApiDeps): Promise<void> {
@@ -156,20 +231,30 @@ async function context(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     const raw = args.shift();
     if (!raw) throw new CliUsageError("context value is required", USAGE);
     const value = Number(raw.replace(/[_,]/g, ""));
-    if (!Number.isInteger(value) || value <= 0) throw new CliUsageError("context value must be a positive integer", USAGE);
+    if (!Number.isInteger(value) || value <= 0)
+      throw new CliUsageError(
+        "context value must be a positive integer",
+        USAGE,
+      );
     body = { value };
   } else if (action === "provider") {
     const provider = args.shift()?.trim();
     const state = args.shift()?.toLowerCase();
-    if (!provider || (state !== "on" && state !== "off")) throw new CliUsageError("provider and on|off are required", USAGE);
+    if (!provider || (state !== "on" && state !== "off"))
+      throw new CliUsageError("provider and on|off are required", USAGE);
     body = { provider, enabled: state === "on" };
   } else if (action === "all") {
     const state = args.shift()?.toLowerCase();
-    if (state !== "on" && state !== "off") throw new CliUsageError("all requires on|off", USAGE);
+    if (state !== "on" && state !== "off")
+      throw new CliUsageError("all requires on|off", USAGE);
     body = { setAll: state === "on" };
   } else throw new CliUsageError(`unknown context action ${action}`, USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest("/api/provider-context-caps", { method: "PUT", body: JSON.stringify(body) }, deps);
+  const result = await runtimeRequest(
+    "/api/provider-context-caps",
+    { method: "PUT", body: JSON.stringify(body) },
+    deps,
+  );
   printData(result, wantsJson, ["Context cap settings updated."]);
 }
 
@@ -183,19 +268,30 @@ async function shadow(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     printData(result, wantsJson);
     return;
   }
-  if (action !== "set") throw new CliUsageError(`unknown shadow action ${action}`, USAGE);
-  const modelRaw = args[0] && !args[0].startsWith("--") ? args.shift() : undefined;
+  if (action !== "set")
+    throw new CliUsageError(`unknown shadow action ${action}`, USAGE);
+  const modelRaw =
+    args[0] && !args[0].startsWith("--") ? args.shift() : undefined;
   const enabled = takeBooleanOption(args, "--enabled");
   rejectArgs(args, USAGE);
   const body: Record<string, unknown> = {};
   if (modelRaw !== undefined) body.model = modelRaw === "-" ? "" : modelRaw;
   if (enabled !== undefined) body.enabled = enabled;
-  if (Object.keys(body).length === 0) throw new CliUsageError("model and/or --enabled is required", USAGE);
-  const result = await runtimeRequest("/api/shadow-call-settings", { method: "PUT", body: JSON.stringify(body) }, deps);
+  if (Object.keys(body).length === 0)
+    throw new CliUsageError("model and/or --enabled is required", USAGE);
+  const result = await runtimeRequest(
+    "/api/shadow-call-settings",
+    { method: "PUT", body: JSON.stringify(body) },
+    deps,
+  );
   printData(result, wantsJson, ["Shadow-call settings updated."]);
 }
 
-export async function handleModelsRuntimeCommand(sub: string, argv: string[], deps: RuntimeApiDeps = {}): Promise<number | null> {
+export async function handleModelsRuntimeCommand(
+  sub: string,
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number | null> {
   let action: (() => Promise<void>) | undefined;
   if (sub === "live") action = () => live(argv, deps);
   else if (sub === "edit") action = () => edit(argv, deps);

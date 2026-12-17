@@ -226,7 +226,7 @@ async function applyProfile(
     mode,
     state.profile,
   );
-  return { ok: result.written, path: result.path, reason: result.reason };
+  return { ok: result.isWritten, path: result.path, reason: result.reason };
 }
 
 export async function handleClaudeDesktopCommand(

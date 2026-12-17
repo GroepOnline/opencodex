@@ -920,7 +920,7 @@ export function materializeStaging(
     if (existsSync(join(legacyDir, "auth.json"))) {
       auth = mergeAuth(
         auth,
-        readJsonValue(join(legacyDir, "auth.json")),
+        normalizeAuthStore(readJsonValue(join(legacyDir, "auth.json"))),
         prefer,
       );
     }
