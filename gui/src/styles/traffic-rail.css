@@ -79,13 +79,13 @@
   color: var(--muted);
 }
 .traffic-status--ok {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .traffic-status--hold {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 .traffic-status--err {
-  color: var(--red);
+  color: var(--red-ink);
 }
 
 .traffic-entry-head--grid .traffic-col--status {

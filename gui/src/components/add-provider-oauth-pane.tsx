@@ -48,7 +48,8 @@ export function AddProviderOAuthPane({
     <div
       className="text-label"
       style={{
-        color: oauthMsgTone === "warn" ? "var(--amber)" : "var(--accent-hover)",
+        color:
+          oauthMsgTone === "warn" ? "var(--amber-ink)" : "var(--accent-hover)",
       }}
     >
       {oauthMsg}
@@ -118,7 +119,7 @@ export function AddProviderOAuthPane({
         <div
           className="text-control"
           style={{
-            color: "var(--amber)",
+            color: "var(--amber-ink)",
             background: "var(--amber-soft)",
             border: "1px solid var(--amber)",
             borderRadius: "var(--radius-sm)",
