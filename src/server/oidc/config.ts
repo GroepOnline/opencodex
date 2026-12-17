@@ -16,7 +16,12 @@ export type OidcIdentity = {
 export type OidcVerificationResult =
   | { status: "authenticated"; identity: OidcIdentity }
   | { status: "unauthenticated" }
-  | { status: "upstream_unavailable"; retryAfterSeconds: number };
+  | {
+      status: "upstream_unavailable";
+      retryAfterSeconds: number;
+      reason?: "client_auth_error";
+      httpStatus?: 401 | 403;
+    };
 
 export type Jwk = JsonWebKey & {
   kid?: string;
@@ -71,12 +76,14 @@ export type SessionValidationCacheEntry = {
 export type SessionActiveCheckResult =
   | { status: "active" }
   | { status: "revoked" }
-  | { status: "transient_error"; retryAfterSeconds?: number };
+  | { status: "transient_error"; retryAfterSeconds?: number }
+  | { status: "client_auth_error"; httpStatus: 401 | 403 };
 
 export type RefreshResult =
   | { status: "refreshed"; session: OidcSessionRecord }
   | { status: "revoked" }
-  | { status: "transient_error"; retryAfterSeconds?: number };
+  | { status: "transient_error"; retryAfterSeconds?: number }
+  | { status: "client_auth_error"; httpStatus: 401 | 403 };
 
 export type OidcTokenAuthMode = "client_secret_basic" | "none";
 

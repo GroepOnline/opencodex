@@ -205,7 +205,7 @@ async function runComboAttempt(args: {
       ...options,
       comboAttempt: true,
       providerFallbackAttempt: providerFallbackChain,
-      attemptBudget: createUpstreamAttemptBudget(),
+      attemptBudget: options.attemptBudget ?? createUpstreamAttemptBudget(),
       deferCodexResetDerivedCooldown,
       onFirstOutput: () => {
         if (attempt.firstOutputMs === undefined) {
@@ -446,17 +446,23 @@ export async function runComboResponses(
     );
   }
 
+  const attemptBudget = options.attemptBudget ?? createUpstreamAttemptBudget();
+  const comboOptions =
+    options.attemptBudget === attemptBudget
+      ? options
+      : { ...options, attemptBudget };
+
   let pick: ReturnType<typeof pickComboTarget> = initial.pick;
   let recoveryLease = initial.recoveryLease;
   let lastFailure: Response | null = null;
   while (pick) {
     const attemptRecoveryLease = recoveryLease;
     recoveryLease = undefined;
-    if (options.abortSignal?.aborted) {
+    if (comboOptions.abortSignal?.aborted) {
       settleProviderFamilyRecovery(attemptRecoveryLease, false);
       return clientCancelledResponse();
     }
-    if (options.attemptBudget?.remaining === 0) {
+    if (attemptBudget.remaining === 0) {
       settleProviderFamilyRecovery(attemptRecoveryLease, false);
       return (
         lastFailure ??
@@ -474,7 +480,7 @@ export async function runComboResponses(
       combo,
       config,
       logCtx,
-      options,
+      options: comboOptions,
       providerFallbackChain,
       comboIdentity,
       adoptFailedChildLog,

@@ -360,6 +360,29 @@ function oidcUpstreamUnavailableResponse(retryAfterSeconds: number): Response {
   );
 }
 
+function oidcMisconfiguredResponse(): Response {
+  return Response.json(
+    {
+      error: "OIDC client credentials rejected by identity provider",
+      code: "oidc_client_misconfigured",
+      auth: "oidc",
+    },
+    { status: 502 },
+  );
+}
+
+function oidcVerificationFailureResponse(
+  verification: OidcVerificationResult,
+): Response | null {
+  if (verification.status === "upstream_unavailable") {
+    if (verification.reason === "client_auth_error") {
+      return oidcMisconfiguredResponse();
+    }
+    return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
+  }
+  return null;
+}
+
 export interface ManagementAuthContext {
   oidcIdentity?: OidcIdentity | null;
 }
@@ -392,11 +415,8 @@ export async function requireManagementAuth(
       if (session.oidcSubject) {
         const verification = await verifyOidcRequestDetailed(req);
         reusableOidcVerification = verification;
-        if (verification.status === "upstream_unavailable") {
-          return oidcUpstreamUnavailableResponse(
-            verification.retryAfterSeconds,
-          );
-        }
+        const failureResponse = oidcVerificationFailureResponse(verification);
+        if (failureResponse) return failureResponse;
         if (
           verification.status !== "authenticated" ||
           verification.identity.sub !== session.oidcSubject
@@ -448,9 +468,8 @@ export async function requireManagementAuth(
         if (authOut) authOut.oidcIdentity = verification.identity;
         return null;
       }
-      if (verification.status === "upstream_unavailable") {
-        return oidcUpstreamUnavailableResponse(verification.retryAfterSeconds);
-      }
+      const failureResponse = oidcVerificationFailureResponse(verification);
+      if (failureResponse) return failureResponse;
       if (
         !isLoopbackHostname(host.hostname) ||
         oidcBrowserSessionPresent(req)

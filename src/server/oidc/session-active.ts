@@ -54,9 +54,12 @@ async function introspectAccessToken(
       (error.status === 401 || error.status === 403)
     ) {
       // Introspection authenticates this client rather than the end-user token.
-      // Client authentication/configuration failure is an upstream problem and
-      // must not be treated as proof that every user session was revoked.
-      return { status: "transient_error" };
+      // HTTP 401/403 indicates permanent client credential or policy misconfiguration
+      // rather than a transient IdP outage or end-user session revocation.
+      console.error(
+        `[oidc] Introspection endpoint rejected client credentials (HTTP ${error.status}); verify OIDC_CLIENT_ID and OIDC_CLIENT_SECRET configuration`,
+      );
+      return { status: "client_auth_error", httpStatus: error.status };
     }
     return { status: "revoked" };
   }
@@ -106,6 +109,7 @@ function combineParallelActiveChecks(
   if (introspect.status === "revoked" || userinfo.status === "revoked") {
     return { status: "revoked" };
   }
+  if (introspect.status === "client_auth_error") return introspect;
   if (introspect.status === "transient_error") return introspect;
   if (userinfo.status === "transient_error") return userinfo;
   return { status: "active" };

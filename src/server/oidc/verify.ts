@@ -62,6 +62,14 @@ function refreshResultToVerification(
   if (refreshed.status === "refreshed" && refreshed.session.expiresAt > now) {
     return { status: "authenticated", identity: refreshed.session.identity };
   }
+  if (refreshed.status === "client_auth_error") {
+    return {
+      status: "upstream_unavailable",
+      retryAfterSeconds: DEFAULT_RETRY_AFTER_SECONDS,
+      reason: "client_auth_error",
+      httpStatus: refreshed.httpStatus,
+    };
+  }
   if (refreshed.status === "transient_error") {
     return {
       status: "upstream_unavailable",
@@ -111,6 +119,14 @@ async function lookupSession(
   );
   if (activeCheck.status === "active") {
     return { status: "authenticated", identity: session.identity };
+  }
+  if (activeCheck.status === "client_auth_error") {
+    return {
+      status: "upstream_unavailable",
+      retryAfterSeconds: DEFAULT_RETRY_AFTER_SECONDS,
+      reason: "client_auth_error",
+      httpStatus: activeCheck.httpStatus,
+    };
   }
   if (activeCheck.status === "transient_error") {
     return {

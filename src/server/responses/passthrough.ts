@@ -350,6 +350,7 @@ export async function handlePassthroughResponse(
         abortSignal: upstream.signal,
         label: safeHostLabel(request.url),
         attemptBudget: options.attemptBudget,
+        ...(options.comboAttempt ? { attempts: 1 } : {}),
       },
     );
   } catch (err) {

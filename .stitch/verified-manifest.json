@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
-  "headSha": "631691c3caf769ca23235d4e6ff609c535383f63",
-  "treeSha": "347f12f42024d0b5a35792ab2d1ac0e16dd396d5",
+  "headSha": "d5647d1ee5be67467584043513b24f2bc84b2fa9",
+  "treeSha": "9696f3834fe999b4a5cb5b685717165ea6e2a229",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -169,6 +169,12 @@
       "sizeBytes": 12789
     },
     {
+      "path": "src/server/management-auth.ts",
+      "status": "modified",
+      "sha256": "b5e48e821eaf7064195431178c0ebec31c51310c491e3048d2b08290f99c1555",
+      "sizeBytes": 14955
+    },
+    {
       "path": "src/server/oidc-auth.ts",
       "status": "modified",
       "sha256": "45b0a75a6bb4b11590d4a624178b4f6c4a51abe9090aa778a9c888e5618c297d",
@@ -183,8 +189,8 @@
     {
       "path": "src/server/oidc/config.ts",
       "status": "added",
-      "sha256": "5a7abd77196251f770c054d17d65c21b6716eb2c8fc31d09169461d1375e888c",
-      "sizeBytes": 10962
+      "sha256": "995d504f70efeb444c50198d7e9c7a2f7ab2778743744b9ca3924e44789bb4ae",
+      "sizeBytes": 11163
     },
     {
       "path": "src/server/oidc/discovery.ts",
@@ -213,20 +219,20 @@
     {
       "path": "src/server/oidc/session-active.ts",
       "status": "added",
-      "sha256": "2e8f63bb176a2a425e90739e599b8cb5fe673b174b2c77d6a4c661e9feea7804",
-      "sizeBytes": 5583
+      "sha256": "2bcec0c83bae656713a62a88e52302d4d965ed862ce47ac51964fc6a4137e9d1",
+      "sizeBytes": 5869
     },
     {
       "path": "src/server/oidc/session-refresh.ts",
       "status": "added",
-      "sha256": "a1ed1148536e15724b95b83015dfc377594aea79bd6629d1ca1709ac241c10d7",
-      "sizeBytes": 10845
+      "sha256": "b5d376acded4fb4b75e8c5e6fe6eb8967f60eace1295f809ad3ebbc57dd8b9e2",
+      "sizeBytes": 10998
     },
     {
       "path": "src/server/oidc/verify.ts",
       "status": "added",
-      "sha256": "fd75611bba7c8388e647cdef7be1b93d3c4b691efa9911db5fa3dc80e198d203",
-      "sizeBytes": 4909
+      "sha256": "97589df3b63fcc72bffb249445f26f29636b3d9415fa0850c6b54f582a23d025",
+      "sizeBytes": 5395
     },
     {
       "path": "src/server/responses/candidate-routing.ts",
@@ -237,8 +243,8 @@
     {
       "path": "src/server/responses/combo-handler.ts",
       "status": "added",
-      "sha256": "d1b9a54d964670d161f05a1c7d5e5a4b427f1f50fad324bea9dfcb56d4aaed03",
-      "sizeBytes": 15291
+      "sha256": "f7d50d4109350a28528cbba56cc6a8b39a89d73d22d43920d159afe62393b910",
+      "sizeBytes": 15529
     },
     {
       "path": "src/server/responses/core.ts",
@@ -267,8 +273,8 @@
     {
       "path": "src/server/responses/passthrough.ts",
       "status": "added",
-      "sha256": "f70322257498778ccab7a2f1683ff6594930fc28f64562cb82c2f8877f404b13",
-      "sizeBytes": 13186
+      "sha256": "a967cb3e9210f060cbddd10dd236d8297ddc349a7e20a62fbf4c3cf54c76b35b",
+      "sizeBytes": 13244
     },
     {
       "path": "src/server/responses/recovery-loop.ts",
@@ -323,6 +329,18 @@
       "status": "added",
       "sha256": "ec505b5d916b73c9b264240b3ec3f72f39bf93eddbc0b7ab959d4da85d87b0e8",
       "sizeBytes": 6618
+    },
+    {
+      "path": "tests/combo-attempt-budget.test.ts",
+      "status": "added",
+      "sha256": "cad63d424b6e415dde725a06f5924f1c2a7a2eb08b33f41c782c8cacf49bfcc2",
+      "sizeBytes": 4203
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "d1fd9f7f56e274537f30ea10d57e33559edfc1afc787fc40e98ef75d1f6c527e",
+      "sizeBytes": 137774
     }
   ],
   "proofArtifacts": [

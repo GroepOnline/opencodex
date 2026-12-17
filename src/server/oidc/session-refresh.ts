@@ -253,6 +253,12 @@ async function performSessionRefresh(
   if (!updated) return { status: "revoked" };
 
   const activeCheck = await sessionStillActive(updated);
+  if (activeCheck.status === "client_auth_error") {
+    return {
+      status: "client_auth_error",
+      httpStatus: activeCheck.httpStatus,
+    };
+  }
   if (activeCheck.status === "transient_error") {
     recordOidcSessionTransientError(token, now);
     return {
