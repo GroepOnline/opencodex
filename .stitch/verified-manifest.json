@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
-  "headSha": "05a70e65997c64740b197b3369410703060450b0",
-  "treeSha": "3307018d41e4daa7eb7ea0f111247567df1ad64b",
+  "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
+  "headSha": "c80532af718abaf0e939a52c5b37e1f537de19c2",
+  "treeSha": "338e69dde6c23de7685d980e2477964df7fa1244",
   "changedFiles": [
     {
       "path": "src/cli/help.ts",
@@ -15,8 +15,8 @@
     {
       "path": "src/cli/index.ts",
       "status": "modified",
-      "sha256": "f11293b59cd2232d43fa90e99aeeb6f4b13f9409eb5f62d5950dd24140bee4cd",
-      "sizeBytes": 61960
+      "sha256": "75160db17f428034f9d19dfd358b9f44e6d728f7e77efaf2ae084b13cace2d51",
+      "sizeBytes": 62004
     },
     {
       "path": "src/cli/init.ts",
@@ -39,8 +39,8 @@
     {
       "path": "src/server/management/provider-routes.ts",
       "status": "modified",
-      "sha256": "b49672002d4c1db0952868f9b0518837cea11edc39c98aea058e59c6bd1845d1",
-      "sizeBytes": 30519
+      "sha256": "d719cce99f2577e9f107330f3cee15aeb8d5e5144707b229cb706c9118709f5d",
+      "sizeBytes": 30461
     },
     {
       "path": "tests/cli-account.test.ts",
