@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "61f8f00726c9229ad8750bf80ed62109c9b69b78",
-  "headSha": "365ceddfe7722bd7fcc55de765fc3244f93f6984",
-  "treeSha": "9da1a6fae8ec63dc27d982ff407d9aaa3c0378d4",
+  "headSha": "dcdef23e5560667cfffab9cf1149de392c277681",
+  "treeSha": "3c396b1b5fb4e99a13212350034ea83851a87263",
   "changedFiles": [
     {
       "path": ".env.example",
@@ -57,8 +57,8 @@
     {
       "path": "src/server/oidc-auth.ts",
       "status": "modified",
-      "sha256": "4da9914acd05df835d8d73805bd2e0ea40d7bdb953bfc5bd5257e61aa458fd6d",
-      "sizeBytes": 80397
+      "sha256": "c87b9a18a9a0937c351f6b9e45d6f17e1289dad5c981193684b085b324857617",
+      "sizeBytes": 80392
     },
     {
       "path": "src/server/oidc-session-store.ts",
@@ -75,8 +75,8 @@
     {
       "path": "tests/management-rbac.test.ts",
       "status": "added",
-      "sha256": "34cfe576523188a4f0c3bd06929afe9ba1163c1ffe1e8da92a502549dfc3afed",
-      "sizeBytes": 20552
+      "sha256": "c670508d1a0f6a7f820a32af6ca4dc249af32fa16b7ead39f43705beab241026",
+      "sizeBytes": 20569
     },
     {
       "path": "tests/oidc-auth.test.ts",
@@ -121,6 +121,12 @@
     {
       "name": "typecheck",
       "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "root-lint",
+      "command": "bun run lint:root",
       "exitCode": 0,
       "skipped": 0
     },
