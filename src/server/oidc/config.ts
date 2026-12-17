@@ -7,14 +7,18 @@ import {
   type StoredOidcSession,
 } from "../oidc-session-store";
 
+import { oidcAllowedGroups, type ManagementRole } from "../management-rbac";
+
 export type OidcIdentity = {
   email: string;
   sub: string;
   groups?: string[];
+  role?: ManagementRole;
 };
 
 export type OidcVerificationResult =
-  | { status: "authenticated"; identity: OidcIdentity }
+  | { status: "authenticated"; identity: OidcIdentity; role: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "unauthenticated" }
   | {
       status: "upstream_unavailable";
@@ -74,13 +78,15 @@ export type SessionValidationCacheEntry = {
 };
 
 export type SessionActiveCheckResult =
-  | { status: "active" }
+  | { status: "active"; groups?: string[]; role?: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "revoked" }
   | { status: "transient_error"; retryAfterSeconds?: number }
   | { status: "client_auth_error"; httpStatus: 401 | 403 };
 
 export type RefreshResult =
-  | { status: "refreshed"; session: OidcSessionRecord }
+  | { status: "refreshed"; session: OidcSessionRecord; role: ManagementRole }
+  | { status: "forbidden"; reason: string }
   | { status: "revoked" }
   | { status: "transient_error"; retryAfterSeconds?: number }
   | { status: "client_auth_error"; httpStatus: 401 | 403 };
@@ -325,22 +331,15 @@ export function oidcCodeFlowConfigured(): boolean {
   return oidcConfigured() && !!oidcRedirectUri();
 }
 
-export function oidcRequiredGroups(): Set<string> | null {
-  const raw = Bun.env.OIDC_REQUIRED_GROUPS;
-  if (raw === undefined) return null;
-  const groups = raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  return new Set(groups);
+export function oidcRequiredGroups(): Set<string> {
+  return oidcAllowedGroups();
 }
 
 export function groupsSatisfyRequirement(
   groups: readonly string[] | undefined,
   required: Set<string> | null,
 ): boolean {
-  if (!required) return true;
-  if (required.size === 0 || !groups?.length) return false;
+  if (!required || required.size === 0 || !groups?.length) return false;
   return groups.some((group) => required.has(group));
 }
 

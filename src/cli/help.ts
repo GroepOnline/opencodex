@@ -12,15 +12,23 @@ type HelpEntry = {
   details?: string[];
 };
 
+const INIT_HELP_DETAILS = [
+  "Merges the configured provider into an existing ~/.opencodex/config.json by default.",
+  "--reset overwrites the existing config after confirmation and creates a .bak backup.",
+  "--skip-test skips the pre-save upstream connectivity check for API-key and local providers.",
+];
+
 const helpEntries: Record<string, HelpEntry> = {
   init: {
-    usage: "ocx init",
+    usage: "ocx init [--reset] [--skip-test]",
     summary: "Interactive setup for providers and Codex config injection.",
+    details: INIT_HELP_DETAILS,
   },
   setup: {
-    usage: "ocx setup",
+    usage: "ocx setup [--reset] [--skip-test]",
     summary:
       "Interactive setup for providers and Codex config injection (alias of init).",
+    details: INIT_HELP_DETAILS,
   },
   start: {
     usage: "ocx start [--port <port>] [--proxy-only]",

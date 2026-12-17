@@ -48,6 +48,7 @@ import {
 } from "../management-auth";
 import { startMemoryWatchdog } from "../memory-watchdog";
 import { oidcConfigured } from "../oidc-auth";
+import { oidcGroupPolicyConfigured } from "../management-rbac";
 import {
   createServerAdmissionControl,
   type ServerAdmissionControl,
@@ -182,6 +183,11 @@ export function runPostListenTasks(
       : []),
   ];
   process.stdout.write(`${bannerLines.join("\n")}\n`);
+  if (oidcConfigured() && !oidcGroupPolicyConfigured()) {
+    process.stderr.write(
+      "WARNING: OIDC is configured without a group or role policy (set OIDC_OWNER_GROUPS, OIDC_OPERATOR_GROUPS, OIDC_VIEWER_GROUPS, or OIDC_REQUIRED_GROUPS). OIDC logins and management requests will fail closed until at least one allowed group is configured.\n",
+    );
+  }
 
   const openAiProvider = config.providers.openai;
   if (

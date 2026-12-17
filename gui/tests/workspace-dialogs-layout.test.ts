@@ -31,12 +31,6 @@ test("workspace dialogs compose from modal primitives", async () => {
       import.meta.url,
     ),
   ).text();
-  const waitingStep = await Bun.file(
-    new URL(
-      "../src/components/add-codex-account-waiting-step.tsx",
-      import.meta.url,
-    ),
-  ).text();
   const modal = await Bun.file(
     new URL("../src/components/primitives/modal.tsx", import.meta.url),
   ).text();
@@ -49,8 +43,13 @@ test("workspace dialogs compose from modal primitives", async () => {
 
   expect(addCodex).toContain("<ModalDialog");
   expect(addCodex).toContain("<ModalCard");
+  expect(addCodex).toContain("<ModalHead");
+  expect(addCodex).toContain("<ModalDesc");
+  expect(addCodex).toContain("<ModalActions");
+  expect(addCodex).toContain("<OAuthLoginSessionPanel");
   expect(addCodex).not.toContain("<dialog");
   expect(addCodex).not.toContain('className="modal-overlay"');
+  expect(addCodex).not.toContain('className="modal-desc"');
 
   expect(oauthTos).toContain("<ModalDialog");
   expect(oauthTos).toContain("<ModalBackdrop");
@@ -87,8 +86,6 @@ test("workspace dialogs compose from modal primitives", async () => {
 
   expect(pickStep).toContain("<ModalDesc");
   expect(pickStep).not.toContain('className="modal-desc"');
-  expect(waitingStep).toContain("<ModalDesc");
-  expect(waitingStep).not.toContain('className="modal-desc"');
 
   expect(modal).toContain("ref?: Ref<HTMLDivElement>");
 });

@@ -1,4 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import {
+  oidcAllowedGroups,
+  readOidcRolePolicy,
+  resolveOidcRoleFromGroups,
+} from "../management-rbac";
 import { deleteOidcSession } from "../oidc-session-store";
 import {
   callbackSessionRedirect,
@@ -8,6 +13,7 @@ import {
   readCallbackQuery,
   readPendingFlow,
   resolveCallbackGroups,
+  verifyCallbackAccessTokenResource,
 } from "./callback-helpers";
 import {
   FLOW_COOKIE,
@@ -17,12 +23,14 @@ import {
   oidcConfigured,
   oidcIssuer,
   oidcRedirectUri,
-  oidcRequiredGroups,
   oidcResource,
   oidcState,
   PENDING_LIMIT,
   PENDING_TTL_MS,
   type OidcDiscovery,
+  type OidcIdentity,
+  type PendingFlow,
+  type TokenExchangeResult,
 } from "./config";
 import {
   isTransientOidcError,
@@ -119,6 +127,73 @@ export async function handleOidcAuthorize(req: Request): Promise<Response> {
   }
 }
 
+async function authorizeCallbackIdentity(params: {
+  req: Request;
+  state: string;
+  pending: PendingFlow;
+  identity: OidcIdentity;
+  tokens: TokenExchangeResult;
+  clientId: string;
+  discovery: OidcDiscovery;
+}): Promise<Response | null> {
+  const { req, state, pending, identity, tokens, clientId, discovery } = params;
+  const policy = readOidcRolePolicy();
+  if (!policy.isConfigured) {
+    consumePendingFlow(state);
+    return clearFlowErrorResponse(
+      req,
+      403,
+      "OIDC authorization policy is not configured",
+    );
+  }
+  const resourceCheck = await verifyCallbackAccessTokenResource({
+    accessToken: tokens.accessToken,
+    expectedSub: identity.sub,
+    clientId,
+    discovery,
+  });
+  if (resourceCheck.status === "transient_error") {
+    pending.completionStarted = false;
+    return oidcErrorResponse(
+      req,
+      503,
+      "OIDC token verification is temporarily unavailable",
+      { retryAfterSeconds: resourceCheck.retryAfterSeconds },
+    );
+  }
+  if (resourceCheck.status !== "active") {
+    consumePendingFlow(state);
+    return clearFlowErrorResponse(req, 403, "OIDC token resource mismatch");
+  }
+  let groups: string[] | undefined;
+  try {
+    groups = await resolveCallbackGroups(
+      identity,
+      tokens.accessToken,
+      discovery,
+    );
+  } catch (error) {
+    if (isTransientOidcError(error)) {
+      pending.completionStarted = false;
+      return oidcErrorResponse(
+        req,
+        503,
+        "OIDC group verification is temporarily unavailable",
+        { retryAfterSeconds: error.retryAfterSeconds },
+      );
+    }
+    throw error;
+  }
+  const role = resolveOidcRoleFromGroups(groups, policy);
+  if (!role || !groupsSatisfyRequirement(groups, oidcAllowedGroups(policy))) {
+    consumePendingFlow(state);
+    return clearFlowErrorResponse(req, 403, "OIDC group membership required");
+  }
+  if (groups !== undefined) identity.groups = groups;
+  identity.role = role;
+  return null;
+}
+
 export async function handleOidcCallback(req: Request): Promise<Response> {
   const gated = requireOidcCodeFlow(
     req,
@@ -198,37 +273,16 @@ export async function handleOidcCallback(req: Request): Promise<Response> {
     }
     pending.completionStarted = true;
     const identity = verified.identity;
-    const requiredGroups = oidcRequiredGroups();
-    if (requiredGroups) {
-      let groups: string[] | undefined;
-      try {
-        groups = await resolveCallbackGroups(
-          identity,
-          tokens.accessToken,
-          discovery,
-        );
-      } catch (error) {
-        if (isTransientOidcError(error)) {
-          pending.completionStarted = false;
-          return oidcErrorResponse(
-            req,
-            503,
-            "OIDC group verification is temporarily unavailable",
-            { retryAfterSeconds: error.retryAfterSeconds },
-          );
-        }
-        throw error;
-      }
-      if (!groupsSatisfyRequirement(groups, requiredGroups)) {
-        consumePendingFlow(query.state);
-        return clearFlowErrorResponse(
-          req,
-          403,
-          "OIDC group membership required",
-        );
-      }
-      if (groups !== undefined) identity.groups = groups;
-    }
+    const authError = await authorizeCallbackIdentity({
+      req,
+      state: query.state,
+      pending,
+      identity,
+      tokens,
+      clientId,
+      discovery,
+    });
+    if (authError) return authError;
     consumePendingFlow(query.state);
     return callbackSessionRedirect(req, pending, identity, tokens);
   } catch (error) {

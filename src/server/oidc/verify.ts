@@ -1,4 +1,8 @@
 import {
+  readOidcRolePolicy,
+  resolveOidcRoleFromGroups,
+} from "../management-rbac";
+import {
   deleteOidcSession,
   getOidcSession,
   hashOidcSessionToken,
@@ -60,7 +64,14 @@ function refreshResultToVerification(
   now: number,
 ): OidcVerificationResult {
   if (refreshed.status === "refreshed" && refreshed.session.expiresAt > now) {
-    return { status: "authenticated", identity: refreshed.session.identity };
+    return {
+      status: "authenticated",
+      identity: { ...refreshed.session.identity, role: refreshed.role },
+      role: refreshed.role,
+    };
+  }
+  if (refreshed.status === "forbidden") {
+    return { status: "forbidden", reason: refreshed.reason };
   }
   if (refreshed.status === "client_auth_error") {
     return {
@@ -84,6 +95,13 @@ async function lookupSession(
   token: string,
   now = currentNow(),
 ): Promise<OidcVerificationResult> {
+  const policy = readOidcRolePolicy();
+  if (!policy.isConfigured) {
+    return {
+      status: "forbidden",
+      reason: "OIDC authorization policy is not configured",
+    };
+  }
   const key = hashOidcSessionToken(token);
   const inFlight = oidcState.inFlightRefreshes.get(key);
   if (inFlight) {
@@ -108,7 +126,20 @@ async function lookupSession(
   }
 
   if (hasFreshRevalidation(key, session, now)) {
-    return { status: "authenticated", identity: session.identity };
+    const cachedRole = resolveOidcRoleFromGroups(
+      session.identity.groups,
+      policy,
+    );
+    if (!cachedRole) {
+      evictSessionValidation(key);
+      deleteOidcSession(token);
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    return {
+      status: "authenticated",
+      identity: { ...session.identity, role: cachedRole },
+      role: cachedRole,
+    };
   }
 
   const activeCheck = await validateSessionSingleFlight(
@@ -118,7 +149,24 @@ async function lookupSession(
     now,
   );
   if (activeCheck.status === "active") {
-    return { status: "authenticated", identity: session.identity };
+    const refreshedGroups = activeCheck.groups ?? session.identity.groups;
+    const role =
+      activeCheck.role ?? resolveOidcRoleFromGroups(refreshedGroups, policy);
+    if (!role) {
+      deleteOidcSession(token);
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    const updatedIdentity: OidcIdentity = {
+      email: session.identity.email,
+      sub: session.identity.sub,
+      ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+      role,
+    };
+    return { status: "authenticated", identity: updatedIdentity, role };
+  }
+  if (activeCheck.status === "forbidden") {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: activeCheck.reason };
   }
   if (activeCheck.status === "client_auth_error") {
     return {
@@ -150,9 +198,13 @@ export async function verifyOidcRequestDetailed(
 ): Promise<OidcVerificationResult> {
   if (oidcState.verifyOverrideForTests) {
     const identity = await oidcState.verifyOverrideForTests(req);
-    return identity
-      ? { status: "authenticated", identity }
-      : { status: "unauthenticated" };
+    if (!identity) return { status: "unauthenticated" };
+    const role = identity.role ?? "owner";
+    return {
+      status: "authenticated",
+      identity: { ...identity, role },
+      role,
+    };
   }
   if (!oidcConfigured() || !isOidcTrustedHost(requestHostname(req))) {
     return { status: "unauthenticated" };

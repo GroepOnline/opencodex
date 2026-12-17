@@ -60,6 +60,7 @@ describe("OIDC introspection client auth error handling", () => {
       "https://ocx.chefgroep.online/oauth/callback";
     process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
     process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+    process.env.OIDC_REQUIRED_GROUPS = "ocx-admins";
     resetOidcStateForTests();
     clearOidcSessionStore();
   });
@@ -86,7 +87,11 @@ describe("OIDC introspection client auth error handling", () => {
       putOidcSession(
         token,
         {
-          identity: { email: "operator@example.test", sub: "user-1" },
+          identity: {
+            email: "operator@example.test",
+            sub: "user-1",
+            groups: ["ocx-admins"],
+          },
           accessToken: `access-misconfig-${status}`,
           expiresAt: now + 120_000,
         },
@@ -102,10 +107,17 @@ describe("OIDC introspection client auth error handling", () => {
             token_endpoint: `${ISSUER}token/`,
             jwks_uri: `${ISSUER}jwks/`,
             introspection_endpoint: INTROSPECT,
+            userinfo_endpoint: `${ISSUER}userinfo/`,
           });
         }
         if (url === INTROSPECT) {
           return Response.json({ error: "invalid_client" }, { status });
+        }
+        if (url === `${ISSUER}userinfo/`) {
+          return Response.json({
+            sub: "user-1",
+            groups: ["ocx-admins"],
+          });
         }
         return new Response("missing", { status: 404 });
       });

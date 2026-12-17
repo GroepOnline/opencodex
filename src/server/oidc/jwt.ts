@@ -1,15 +1,20 @@
 import {
+  oidcAllowedGroups,
+  readOidcRolePolicy,
+  resolveOidcRoleFromGroups,
+} from "../management-rbac";
+import {
   DEFAULT_RETRY_AFTER_SECONDS,
   groupsSatisfyRequirement,
   issuerEquals,
   oidcClientId,
   oidcIssuer,
-  oidcRequiredGroups,
-  parseGroupsClaim,
+  oidcResource,
   type OidcIdentity,
   type OidcVerificationResult,
 } from "./config";
 import { isTransientOidcError, loadDiscovery, loadJwks } from "./discovery";
+import { jwtResourceValid, parseGroupsFromPayload } from "./resource";
 
 export function decodeJwtPart(part: string): unknown {
   return JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
@@ -63,6 +68,7 @@ function identityFromPayload(payload: {
   preferred_username?: unknown;
   sub?: unknown;
   groups?: unknown;
+  cg_groups?: unknown;
 }): OidcIdentity | null {
   const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!sub) return null;
@@ -72,7 +78,7 @@ function identityFromPayload(payload: {
       payload.preferred_username.trim()) ||
     "";
   if (!emailRaw) return null;
-  const groups = parseGroupsClaim(payload.groups);
+  const groups = parseGroupsFromPayload(payload);
   if (groups === null) return null;
   return {
     email: emailRaw.toLowerCase(),
@@ -84,6 +90,8 @@ function identityFromPayload(payload: {
 type OidcJwtHeader = { alg?: string; kid?: string };
 type OidcJwtPayload = {
   aud?: unknown;
+  resource?: unknown;
+  cg_plane?: unknown;
   iss?: string;
   exp?: number;
   iat?: number;
@@ -94,6 +102,7 @@ type OidcJwtPayload = {
   preferred_username?: unknown;
   sub?: unknown;
   groups?: unknown;
+  cg_groups?: unknown;
 };
 
 function parseOidcJwt(token: string): {
@@ -157,6 +166,7 @@ function oidcClaimsMatch(
   }
   if (!issuerEquals(payload.iss, issuer)) return false;
   if (!audMatches(payload.aud, clientId)) return false;
+  if (!jwtResourceValid(payload, oidcResource(), clientId)) return false;
   if (expectedNonce && payload.nonce !== expectedNonce) return false;
   return true;
 }
@@ -225,12 +235,6 @@ export async function verifyOidcIdTokenDetailed(
   }
   const identity = identityFromPayload(parsed.payload);
   if (!identity) return { status: "unauthenticated" };
-  if (
-    !options?.isGroupCheckSkipped &&
-    !groupsSatisfyRequirement(identity.groups, oidcRequiredGroups())
-  ) {
-    return { status: "unauthenticated" };
-  }
 
   try {
     const discovery = await loadDiscovery();
@@ -245,9 +249,34 @@ export async function verifyOidcIdTokenDetailed(
       parsed.header.kid,
       alg,
     );
-    return ok
-      ? { status: "authenticated", identity }
-      : { status: "unauthenticated" };
+    if (!ok) return { status: "unauthenticated" };
+    if (options?.isGroupCheckSkipped) {
+      const resolved = resolveOidcRoleFromGroups(identity.groups);
+      return {
+        status: "authenticated",
+        identity: resolved ? { ...identity, role: resolved } : identity,
+        role: resolved ?? "viewer",
+      };
+    }
+    const policy = readOidcRolePolicy();
+    if (!policy.isConfigured) {
+      return {
+        status: "forbidden",
+        reason: "OIDC authorization policy is not configured",
+      };
+    }
+    const role = resolveOidcRoleFromGroups(identity.groups, policy);
+    if (
+      !role ||
+      !groupsSatisfyRequirement(identity.groups, oidcAllowedGroups(policy))
+    ) {
+      return { status: "forbidden", reason: "OIDC group membership required" };
+    }
+    return {
+      status: "authenticated",
+      identity: { ...identity, role },
+      role,
+    };
   } catch (error) {
     process.stderr.write(
       `OIDC verification failed: ${error instanceof Error ? error.message : "unknown error"}\n`,

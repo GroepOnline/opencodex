@@ -23,11 +23,13 @@ import { Database } from "bun:sqlite";
 import { getConfigDir } from "../config";
 import { withFileLock } from "../lib/file-lock";
 import { hardenSecretDir, hardenSecretPath } from "../lib/windows-secret-acl";
+import { isManagementRole, type ManagementRole } from "./management-rbac";
 
 export type StoredOidcIdentity = {
   email: string;
   sub: string;
   groups?: string[];
+  role?: ManagementRole;
 };
 
 export type StoredOidcSession = {
@@ -412,10 +414,14 @@ function parseStoredIdentity(raw: string): StoredOidcIdentity | null {
     ) {
       return null;
     }
+    if (parsed.role !== undefined && !isManagementRole(parsed.role)) {
+      return null;
+    }
     return {
       email: parsed.email,
       sub: parsed.sub,
       ...(parsed.groups !== undefined ? { groups: parsed.groups } : {}),
+      ...(parsed.role !== undefined ? { role: parsed.role } : {}),
     };
   } catch {
     return null;

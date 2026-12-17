@@ -5,14 +5,15 @@ import {
   issuerEquals,
   oidcResource,
   oidcState,
-  parseGroupsClaim,
   PENDING_LIMIT,
+  readClientSecret,
   REFRESH_SESSION_TTL_MS,
   SESSION_LIMIT,
   SESSION_TTL_CAP_MS,
   type OidcDiscovery,
   type OidcIdentity,
   type PendingFlow,
+  type SessionActiveCheckResult,
   type TokenExchangeResult,
 } from "./config";
 import {
@@ -27,6 +28,12 @@ import {
   sessionCookie,
 } from "./error-page";
 import { idTokenExpSeconds, parseAccessTokenExpiresAt } from "./jwt";
+import {
+  cgPlaneValid,
+  checkAccessTokenResourceLocally,
+  parseGroupsFromPayload,
+} from "./resource";
+import { introspectAccessToken } from "./session-active";
 import { extractOidcCookie } from "./verify";
 
 export function pruneMaps(
@@ -233,16 +240,58 @@ export async function resolveCallbackGroups(
   if (!accessToken || !discovery.userinfo_endpoint) return undefined;
   const info = (await fetchJson(discovery.userinfo_endpoint, {
     headers: { Authorization: `Bearer ${accessToken}` },
-  })) as { sub?: unknown; groups?: unknown; error?: unknown };
+  })) as {
+    sub?: unknown;
+    groups?: unknown;
+    cg_groups?: unknown;
+    cg_plane?: unknown;
+    error?: unknown;
+  };
   if (
     !info ||
     typeof info !== "object" ||
     Array.isArray(info) ||
     "error" in info ||
-    info.sub !== identity.sub
+    info.sub !== identity.sub ||
+    !cgPlaneValid(info.cg_plane)
   ) {
     return undefined;
   }
-  const parsed = parseGroupsClaim(info.groups);
+  const parsed = parseGroupsFromPayload(info);
   return parsed ?? undefined;
+}
+
+export async function verifyCallbackAccessTokenResource(params: {
+  accessToken: string | undefined;
+  expectedSub: string;
+  clientId: string;
+  discovery: OidcDiscovery;
+}): Promise<SessionActiveCheckResult> {
+  const expectedResource = oidcResource();
+  if (!expectedResource) return { status: "active" };
+  if (!params.accessToken) return { status: "revoked" };
+  const localCheck = checkAccessTokenResourceLocally(
+    params.accessToken,
+    expectedResource,
+  );
+  if (localCheck === "mismatch") {
+    return { status: "revoked" };
+  }
+  const secret = readClientSecret();
+  if (params.discovery.introspection_endpoint && secret) {
+    return introspectAccessToken({
+      endpoint: params.discovery.introspection_endpoint,
+      clientId: params.clientId,
+      secret,
+      accessToken: params.accessToken,
+      expectedSub: params.expectedSub,
+      expectedResource,
+    });
+  }
+  if (localCheck === "needs_introspection") {
+    // Fail closed: opaque access tokens (or JWTs without resource/aud claims)
+    // cannot confirm OIDC_RESOURCE binding when introspection is unavailable.
+    return { status: "revoked" };
+  }
+  return { status: "active" };
 }

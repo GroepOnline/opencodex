@@ -1,3 +1,4 @@
+import { resolveOidcRoleFromGroups } from "../management-rbac";
 import {
   deleteOidcSession,
   getOidcSession,
@@ -16,6 +17,7 @@ import {
   oidcState,
   REFRESH_SESSION_TTL_MS,
   SESSION_LIMIT,
+  type OidcIdentity,
   type OidcSessionRecord,
   type RefreshResult,
   type SessionActiveCheckResult,
@@ -266,20 +268,46 @@ async function performSessionRefresh(
       retryAfterSeconds: activeCheck.retryAfterSeconds,
     };
   }
+  if (activeCheck.status === "forbidden") {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: activeCheck.reason };
+  }
   if (activeCheck.status !== "active") {
     deleteOidcSession(token);
     return { status: "revoked" };
   }
 
+  const refreshedGroups = activeCheck.groups ?? updated.identity.groups;
+  const resolvedRole =
+    activeCheck.role ?? resolveOidcRoleFromGroups(refreshedGroups);
+  if (!resolvedRole) {
+    deleteOidcSession(token);
+    return { status: "forbidden", reason: "OIDC group membership required" };
+  }
+  const verifiedIdentity: OidcIdentity = {
+    email: updated.identity.email,
+    sub: updated.identity.sub,
+    ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+    role: resolvedRole,
+  };
+  const persisted = updateOidcSessionTokens(
+    token,
+    {
+      identity: verifiedIdentity,
+      lastVerifiedAt: now,
+      transientErrorCount: 0,
+    },
+    now,
+  );
   const key = hashOidcSessionToken(token);
-  const verifiedSession: OidcSessionRecord = {
+  const verifiedSession: OidcSessionRecord = persisted ?? {
     ...updated,
+    identity: verifiedIdentity,
     lastVerifiedAt: now,
     transientErrorCount: 0,
   };
-  touchOidcSessionVerified(token, now);
   cacheSessionValidation(key, verifiedSession, now);
-  return { status: "refreshed", session: verifiedSession };
+  return { status: "refreshed", session: verifiedSession, role: resolvedRole };
 }
 
 function sameSessionValidationState(
@@ -318,8 +346,37 @@ export function validateSessionSingleFlight(
           return result;
         }
         const verifiedAt = currentNow();
-        touchOidcSessionVerified(token, verifiedAt);
-        cacheSessionValidation(key, session, verifiedAt);
+        const refreshedGroups = result.groups ?? session.identity.groups;
+        const refreshedRole =
+          result.role ??
+          resolveOidcRoleFromGroups(refreshedGroups) ??
+          undefined;
+        const updatedIdentity: OidcIdentity = {
+          email: session.identity.email,
+          sub: session.identity.sub,
+          ...(refreshedGroups !== undefined ? { groups: refreshedGroups } : {}),
+          ...(refreshedRole !== undefined ? { role: refreshedRole } : {}),
+        };
+        const identityChanged =
+          JSON.stringify(updatedIdentity) !== JSON.stringify(session.identity);
+        if (identityChanged) {
+          updateOidcSessionTokens(
+            token,
+            {
+              identity: updatedIdentity,
+              lastVerifiedAt: verifiedAt,
+              transientErrorCount: 0,
+            },
+            verifiedAt,
+          );
+        } else {
+          touchOidcSessionVerified(token, verifiedAt);
+        }
+        cacheSessionValidation(
+          key,
+          { ...session, identity: updatedIdentity },
+          verifiedAt,
+        );
         return result;
       }
       oidcState.sessionValidationCache.delete(key);

@@ -59,7 +59,9 @@ export async function handleMetricsRoute(
   const apiAuthError = await requireManagementAuth(req, managementAuth, config);
   if (apiAuthError) {
     return withManagementCors(
-      metricsGate.authFailed(apiAuthError) ?? apiAuthError,
+      apiAuthError.status === 403
+        ? apiAuthError
+        : (metricsGate.authFailed(apiAuthError) ?? apiAuthError),
       req,
       config,
     );
@@ -134,7 +136,11 @@ export async function handleApiRoute(
     authContext,
   );
   if (apiAuthError) {
-    return wrapManagement(mgmtGate.authFailed(apiAuthError) ?? apiAuthError);
+    return wrapManagement(
+      apiAuthError.status === 403
+        ? apiAuthError
+        : (mgmtGate.authFailed(apiAuthError) ?? apiAuthError),
+    );
   }
   if (!isAllowedManagementOrigin(req, config)) {
     return wrapManagement(
@@ -153,6 +159,7 @@ export async function handleApiRoute(
       managementAuthAvailable: managementAuth.available,
       provenanceAuthenticated: true,
       oidcIdentity: authContext.oidcIdentity,
+      principal: authContext.principal,
     },
   );
   if (mgmtResponse) return wrapManagement(mgmtResponse);
