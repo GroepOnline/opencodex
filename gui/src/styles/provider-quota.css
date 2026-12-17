@@ -5,11 +5,11 @@
 }
 
 .quota-row--warn .quota-label {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 .quota-val--warn {
-  color: var(--amber);
+  color: var(--amber-ink);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -65,14 +65,14 @@
 }
 
 .quota-stacked-used--warn {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 .quota-stacked-limit-reached {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--amber);
+  color: var(--amber-ink);
   font-size: var(--text-caption);
 }
 

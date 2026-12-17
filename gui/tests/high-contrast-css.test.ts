@@ -24,4 +24,7 @@ test("explicit high-contrast tokens do not override forced colors", () => {
   expect(explicitRule).toBeGreaterThan(explicitMedia);
   expect(strakRule).toBeGreaterThan(explicitRule);
   expect(osDetectedMedia).toBeGreaterThan(strakRule);
+
+  const explicitBlock = css.slice(explicitMedia, osDetectedMedia);
+  expect(explicitBlock).not.toContain("--red:");
 });

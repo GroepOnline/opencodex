@@ -316,16 +316,16 @@
 }
 .pwi-settings-msg--ok {
   background: var(--green-soft);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .pwi-settings-msg--err {
   background: var(--red-soft);
-  color: var(--red);
+  color: var(--red-ink);
 }
 
 .pwi-settings-dirty {
   font-size: var(--text-caption);
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 /* ── ProviderJsonEditor ────────────────────────────────────── */
