@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3d25773b6240295ba351de594d4a6b8cc8f7d583",
-  "headSha": "ea7f50b62a532e8c2892fd009b91bd8fc31a0094",
-  "treeSha": "0dd1dcd7282232d2138b988002f27e6fbca71fc0",
+  "headSha": "1124733573a9ecc92c03daf4bc370114f99a64ea",
+  "treeSha": "5fb83e65f900dee0ecf9f93545b913fca771e91d",
   "changedFiles": [
     {
       "path": "scripts/release-pr.ts",
@@ -17,6 +17,12 @@
       "status": "modified",
       "sha256": "eb5905608d5f16c56930d76130c71175694a8d1e80f10dd09f832e2c7d10d879",
       "sizeBytes": 24479
+    },
+    {
+      "path": "tests/port-reclaim.test.ts",
+      "status": "modified",
+      "sha256": "b644b528c6c31160d41025e8fafbb1ce499decba1cea13ed7ee5145b991d5ef6",
+      "sizeBytes": 15691
     },
     {
       "path": "tests/release-pr.test.ts",
