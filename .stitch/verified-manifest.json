@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "199e89ae05cfe65f0ce8b7582662b73dbdfd387c",
-  "treeSha": "05b3cc97aa2c0170522314c3779b1e63bcd807f8",
+  "headSha": "99db80464b464dee73f7408da15dbeddb4ccb308",
+  "treeSha": "ec68ffd90e1681afc08c2d08a5a396f2d92afd94",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/providers.md",
@@ -27,8 +27,8 @@
     {
       "path": "src/oauth/sqlite-lock.ts",
       "status": "modified",
-      "sha256": "b82e434c7985365adf7bb14d59165e6015eb7ca2cc589763a6198594114fc7e6",
-      "sizeBytes": 4286
+      "sha256": "ffac4ee94554504c32999703a39dfd24f403666146b9fe2c91edef1a29c029ee",
+      "sizeBytes": 4500
     },
     {
       "path": "tests/cli-independent-clients.test.ts",
@@ -39,14 +39,14 @@
     {
       "path": "tests/client-artifact.test.ts",
       "status": "modified",
-      "sha256": "e70a90c82ca155c7285c79adbebd6008dc13474acf0f8ca57cee135cf6398768",
-      "sizeBytes": 25414
+      "sha256": "dab87edb6171f185084278e51093580c310fe27a2be6732d39296268c8ca13fc",
+      "sizeBytes": 25450
     },
     {
       "path": "tests/oauth-reauth-bind.test.ts",
       "status": "modified",
-      "sha256": "a51d44d6a8a6810bc34c06ec2aa437a84200b53e30eb7dc72cc9214b4ac54034",
-      "sizeBytes": 22972
+      "sha256": "ac7b5104b1742ed6c285e1454c7d736579fd2e07dd8d9402c390887a5960bc3c",
+      "sizeBytes": 24014
     },
     {
       "path": "tests/oidc-auth.test.ts",

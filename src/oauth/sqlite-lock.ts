@@ -66,10 +66,17 @@ export function createOAuthSqliteTransactionLock(
       // Create the lock database with private permissions atomically instead of
       // letting SQLite create it with the process umask and tightening it later.
       closeSync(openSync(options.path, "a", 0o600));
-      await hardenSecretPathAsync(options.path, {
-        required: true,
-        timeoutMemoKey: options.path,
-      });
+      try {
+        await hardenSecretPathAsync(options.path, {
+          required: true,
+          timeoutMemoKey: options.path,
+        });
+      } catch (error) {
+        throw new OAuthSqliteTransactionLockError(
+          "Could not harden OAuth SQLite transaction lock permissions",
+          { cause: error },
+        );
+      }
       const db = new Database(options.path);
       try {
         chmodSync(options.path, 0o600);

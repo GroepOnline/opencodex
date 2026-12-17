@@ -311,6 +311,34 @@ describe("OAuth account-scoped reauth", () => {
     }
   });
 
+  test("Kiro CLI transaction lock wraps genuine Windows ACL failures", async () => {
+    const previousUsername = process.env.USERNAME;
+    const previousUserDomain = process.env.USERDOMAIN;
+    process.env.USERNAME = "fixture-user";
+    delete process.env.USERDOMAIN;
+    resetHardenedStateForTests();
+    setPlatformForTests("win32");
+    setAsyncIcaclsRunnerForTests(async () => ({
+      success: false,
+      exitCode: 1,
+      timedOut: false,
+      stdout: "",
+    }));
+    try {
+      await expect(
+        createKiroCliSessionTransactionLock({ waitTimeoutMs: 0 }).acquire(),
+      ).rejects.toBeInstanceOf(OAuthSqliteTransactionLockError);
+    } finally {
+      setPlatformForTests(null);
+      setAsyncIcaclsRunnerForTests(null);
+      resetHardenedStateForTests();
+      if (previousUsername === undefined) delete process.env.USERNAME;
+      else process.env.USERNAME = previousUsername;
+      if (previousUserDomain === undefined) delete process.env.USERDOMAIN;
+      else process.env.USERDOMAIN = previousUserDomain;
+    }
+  });
+
   test("Kiro CLI kernel lock is released when its owner process dies", async () => {
     const lockPath = getKiroCliSessionTransactionLockPath();
     const sentinel = join(TEST_DIR, "child-lock-acquired");
