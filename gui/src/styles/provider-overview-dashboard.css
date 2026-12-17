@@ -75,7 +75,7 @@
 }
 
 .pws-dashboard-stat-count--warn {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 
 .pws-dashboard-stat-label {
@@ -112,7 +112,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  color: var(--amber);
+  color: var(--amber-ink);
   text-transform: none;
   font-size: var(--text-label);
   letter-spacing: var(--tracking-normal);
@@ -152,10 +152,10 @@
   color: var(--muted);
 }
 .pws-dashboard-status--warn {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 .pws-dashboard-status--cool {
-  color: var(--amber);
+  color: var(--amber-ink);
 }
 .pws-dashboard-status--off {
   color: var(--faint);
