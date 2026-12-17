@@ -2,135 +2,57 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "a89c676b84bbda88f4da18931e2e8c8b8b5215e0",
-  "headSha": "bb36c0fce49afe54615775c0a3d228233d19f1cb",
-  "treeSha": "dbcd4062e4da34bdae18ab36f0611fc40094cccb",
+  "baseSha": "77301b0b144fef91f856f89f31ceb18b581cebfc",
+  "headSha": "05a70e65997c64740b197b3369410703060450b0",
+  "treeSha": "3307018d41e4daa7eb7ea0f111247567df1ad64b",
   "changedFiles": [
     {
-      "path": ".github/workflows/ci.yml",
+      "path": "src/cli/help.ts",
       "status": "modified",
-      "sha256": "46484eec2fe4bc73b846851d8703b70cd2ec80bf1c9cd7ce9328870a55e3a710",
-      "sizeBytes": 14923
+      "sha256": "da71cd99045e03f9831e19d7ebda8a21c97d4e0ec4b3c36b9b0f466457d3e6f3",
+      "sizeBytes": 21720
     },
     {
-      "path": "package.json",
+      "path": "src/cli/index.ts",
       "status": "modified",
-      "sha256": "6106d0056864f1f0d45ff0857bc45953b80793ea6f06de8897b2614e47092dd2",
-      "sizeBytes": 3623
+      "sha256": "f11293b59cd2232d43fa90e99aeeb6f4b13f9409eb5f62d5950dd24140bee4cd",
+      "sizeBytes": 61960
     },
     {
-      "path": "scripts/check-unused-imports.ts",
+      "path": "src/cli/init.ts",
+      "status": "modified",
+      "sha256": "e8805cfbf16d09548f14b9fb6eda5053771e3c056655b0b54f44071c2c51a166",
+      "sizeBytes": 22572
+    },
+    {
+      "path": "src/cli/runtime-api.ts",
+      "status": "modified",
+      "sha256": "16a23cea47d255d96f3b1b6cf382595f8763431bce0d8a1be47e8896db7e47df",
+      "sizeBytes": 22007
+    },
+    {
+      "path": "src/providers/connectivity.ts",
       "status": "added",
-      "sha256": "db3067340c1361d284cf1a921e370862042405fff2136337d61c930a82d72d39",
-      "sizeBytes": 14655
-    },
-    {
-      "path": "scripts/verify-gate.sh",
-      "status": "modified",
-      "sha256": "a054523761475fd436667782cdd98d39918b5022db7cfcdef12bc2d366c70ae5",
-      "sizeBytes": 5260
-    },
-    {
-      "path": "src/codex/catalog/aggregation.ts",
-      "status": "modified",
-      "sha256": "83034ef3895b26e955510b7cf4fb7e3ce1b8d07af30037d116f379818d08ddf0",
-      "sizeBytes": 12931
-    },
-    {
-      "path": "src/codex/catalog/bundled.ts",
-      "status": "modified",
-      "sha256": "b3e20464652318d51c7ae466d955f292f492f12ff702c87f2c6ce04b46acd814",
-      "sizeBytes": 11283
-    },
-    {
-      "path": "src/codex/catalog/effort.ts",
-      "status": "modified",
-      "sha256": "0daae1586442830af9dc17a18a55fcbf04485e18fc9407812f837f6c7d813771",
-      "sizeBytes": 15805
-    },
-    {
-      "path": "src/codex/catalog/metadata.ts",
-      "status": "modified",
-      "sha256": "65a74ad8d83534fb906e21b53fd50cd3310ca03303bcf2ead7e1fdfbf780bdd7",
-      "sizeBytes": 7051
-    },
-    {
-      "path": "src/codex/catalog/parsing.ts",
-      "status": "modified",
-      "sha256": "090358af9ecd964abc0cca748e2616006ff3ef6774b0a5bf71c402fb54876713",
-      "sizeBytes": 18277
-    },
-    {
-      "path": "src/codex/catalog/provider-fetch.ts",
-      "status": "modified",
-      "sha256": "3341e8baf0d2785a3f39e6cb4c839872bf7cd8e9fb3cee9a246a7ae66e0f63bd",
-      "sizeBytes": 50764
-    },
-    {
-      "path": "src/codex/catalog/sync.ts",
-      "status": "modified",
-      "sha256": "405f11e2c2156e1ca602ce503b09648e16b55326b7e079b00c126db047c6b6c9",
-      "sizeBytes": 34239
-    },
-    {
-      "path": "src/server/management-api.ts",
-      "status": "modified",
-      "sha256": "e0c48fc5a76e5050953273abf2245fe32327c02fecc1f41e952ae337489229bd",
-      "sizeBytes": 8187
-    },
-    {
-      "path": "src/server/management/agent-settings-routes.ts",
-      "status": "modified",
-      "sha256": "19acdfe882990fd4a099ffde13ec03f6132108a485f2bd4fce456b803a6315e6",
-      "sizeBytes": 20999
-    },
-    {
-      "path": "src/server/management/model-routes.ts",
-      "status": "modified",
-      "sha256": "b9774925348493ab8df2954c92a43fdf35b5e2e7248250a505f23b6efb59f119",
-      "sizeBytes": 21741
+      "sha256": "027a206cef21f75278749882833a90b45fa4de8e279f69b8cdc688638debb700",
+      "sizeBytes": 4878
     },
     {
       "path": "src/server/management/provider-routes.ts",
       "status": "modified",
-      "sha256": "30e48cb063558d7e3c7cccc92ed410c97d7b26b8eca4b8e57b67421bb48cc859",
-      "sizeBytes": 34766
+      "sha256": "b49672002d4c1db0952868f9b0518837cea11edc39c98aea058e59c6bd1845d1",
+      "sizeBytes": 30519
     },
     {
-      "path": "src/server/management/shared.ts",
+      "path": "tests/cli-account.test.ts",
       "status": "modified",
-      "sha256": "bbd007523250315fe9292eac24b595d939b39d5d8f2d105486e19d88a9481d8c",
-      "sizeBytes": 11929
+      "sha256": "9b48a09c5dcf6cc0246007239d6f6714d19f0c830d8c60685f72a5323518f0ad",
+      "sizeBytes": 56131
     },
     {
-      "path": "src/server/responses/compact.ts",
-      "status": "modified",
-      "sha256": "c2f393383e9870a2d7d14a7cf4cb49a1785ecc4760aa79acabcc646f415de169",
-      "sizeBytes": 18552
-    },
-    {
-      "path": "tests/catalog-graphify-regressions.test.ts",
+      "path": "tests/init-safe-merge.test.ts",
       "status": "added",
-      "sha256": "947fe7e0770e9d981638470db08cd44b527be523faf5972dc35bf7e868aa4197",
-      "sizeBytes": 13941
-    },
-    {
-      "path": "tests/check-unused-imports.test.ts",
-      "status": "added",
-      "sha256": "1c9c86201017cda519d0a45171361fdf9a7c08c4edd9662b463e887e15df2788",
-      "sizeBytes": 4930
-    },
-    {
-      "path": "tests/codex-catalog.test.ts",
-      "status": "modified",
-      "sha256": "25ca4e7bffd26cec6f3f4aa051a2843424c3f8a7c48ac3272e96eec44bfd4051",
-      "sizeBytes": 122102
-    },
-    {
-      "path": "tests/native-model-toggle.test.ts",
-      "status": "modified",
-      "sha256": "729f098f80419023d61f109086cf92d1f04017bca7e4fecab904be8143977ed1",
-      "sizeBytes": 6763
+      "sha256": "cdd7c97fd49071ce1857c335584c28c2d2c3bdcb57afe96a6a30fc2e72c0462d",
+      "sizeBytes": 29731
     }
   ],
   "proofArtifacts": [
