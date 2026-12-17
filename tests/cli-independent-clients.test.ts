@@ -384,6 +384,142 @@ test(
 );
 
 if (process.platform !== "win32") {
+  test("proxy-only restart ignores a mismatched pid file and does not stop another proxy", async () => {
+    const f = fixture();
+    const other = fixture();
+    f.env.CODEX_HOME = join(f.home, "missing-codex");
+    const configPath = join(f.codex, "config.toml");
+    writeFileSync(configPath, 'model = "unchanged"\n');
+    const reserve = () => {
+      const server = Bun.serve({ port: 0, fetch: () => new Response() });
+      const port = server.port!;
+      server.stop(true);
+      return port;
+    };
+    const port = reserve();
+    const otherPort = reserve();
+    const child = Bun.spawn(
+      [process.execPath, cli, "start", "--proxy-only", "--port", String(port)],
+      { env: f.env, stdout: "pipe", stderr: "pipe" },
+    );
+    const otherChild = Bun.spawn(
+      [process.execPath, cli, "start", "--port", String(otherPort)],
+      { env: other.env, stdout: "pipe", stderr: "pipe" },
+    );
+    const output = Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    const otherOutput = Promise.all([
+      new Response(otherChild.stdout).text(),
+      new Response(otherChild.stderr).text(),
+    ]);
+    try {
+      const [first, second] = await Promise.all([
+        waitForFixtureProxy(port),
+        waitForFixtureProxy(otherPort),
+      ]);
+      writeFileSync(join(f.home, "ocx.pid"), `${second.pid}\n`);
+      const restarted = await run(["restart"], f.env);
+      if (restarted.status !== 0)
+        throw new Error(
+          `Fixture restart failed (${restarted.status}): ${restarted.stdout}\n${restarted.stderr}`,
+        );
+      const next = await waitForFixtureProxy(port, first.pid);
+      expect(next.pid).not.toBe(first.pid);
+      expect(next.pid).not.toBe(second.pid);
+      const otherLive = await fetch(`http://127.0.0.1:${otherPort}/healthz`);
+      expect(((await otherLive.json()) as { pid: number }).pid).toBe(
+        second.pid,
+      );
+      const runtime = JSON.parse(
+        readFileSync(join(f.home, "runtime-port.json"), "utf8"),
+      );
+      expect(runtime).toMatchObject({ pid: next.pid, port, proxyOnly: true });
+      expect(readFileSync(configPath, "utf8")).toBe('model = "unchanged"\n');
+    } finally {
+      for (const stopPort of [port, otherPort])
+        await fetch(`http://127.0.0.1:${stopPort}/api/stop`, {
+          method: "POST",
+          headers: { "x-opencodex-api-key": "fixture-admin" },
+        }).catch(() => {});
+      child.kill("SIGTERM");
+      otherChild.kill("SIGTERM");
+      await Promise.all([child.exited, otherChild.exited]);
+      await Promise.all([output, otherOutput]);
+    }
+  }, 30_000);
+
+  test("restart fails closed when a mismatched runtime endpoint cannot be verified", async () => {
+    const f = fixture();
+    const other = fixture();
+    f.env.CODEX_HOME = join(f.home, "missing-codex");
+    const configPath = join(f.codex, "config.toml");
+    writeFileSync(configPath, 'model = "unchanged"\n');
+    const reserve = () => {
+      const server = Bun.serve({ port: 0, fetch: () => new Response() });
+      const port = server.port!;
+      server.stop(true);
+      return port;
+    };
+    const port = reserve();
+    const otherPort = reserve();
+    const child = Bun.spawn(
+      [process.execPath, cli, "start", "--proxy-only", "--port", String(port)],
+      { env: f.env, stdout: "pipe", stderr: "pipe" },
+    );
+    const otherChild = Bun.spawn(
+      [process.execPath, cli, "start", "--port", String(otherPort)],
+      { env: other.env, stdout: "pipe", stderr: "pipe" },
+    );
+    const output = Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    const otherOutput = Promise.all([
+      new Response(otherChild.stdout).text(),
+      new Response(otherChild.stderr).text(),
+    ]);
+    try {
+      const [first, second] = await Promise.all([
+        waitForFixtureProxy(port),
+        waitForFixtureProxy(otherPort),
+      ]);
+      writeFileSync(join(f.home, "ocx.pid"), `${second.pid}\n`);
+      const fakeBin = join(f.home, "fake-bin");
+      mkdirSync(fakeBin);
+      writeFileSync(
+        join(fakeBin, "ps"),
+        `#!/bin/sh\nif [ "$2" = "${first.pid}" ]; then exit 1; fi\nif [ "$2" = "${second.pid}" ]; then echo "bun src/cli/index.ts start"; exit 0; fi\nexit 1\n`,
+      );
+      chmodSync(join(fakeBin, "ps"), 0o755);
+      const restarted = await run(["restart"], {
+        ...f.env,
+        PATH: `${fakeBin}${delimiter}${f.env.PATH ?? ""}`,
+      });
+      expect(restarted.status).not.toBe(0);
+      expect(restarted.stderr).toContain("PID/runtime state disagree");
+      expect(restarted.stderr).toContain("Restart aborted");
+      const firstLive = await fetch(`http://127.0.0.1:${port}/healthz`);
+      expect(((await firstLive.json()) as { pid: number }).pid).toBe(first.pid);
+      const otherLive = await fetch(`http://127.0.0.1:${otherPort}/healthz`);
+      expect(((await otherLive.json()) as { pid: number }).pid).toBe(
+        second.pid,
+      );
+      expect(readFileSync(configPath, "utf8")).toBe('model = "unchanged"\n');
+    } finally {
+      for (const stopPort of [port, otherPort])
+        await fetch(`http://127.0.0.1:${stopPort}/api/stop`, {
+          method: "POST",
+          headers: { "x-opencodex-api-key": "fixture-admin" },
+        }).catch(() => {});
+      child.kill("SIGTERM");
+      otherChild.kill("SIGTERM");
+      await Promise.all([child.exited, otherChild.exited]);
+      await Promise.all([output, otherOutput]);
+    }
+  }, 30_000);
+
   test("restart fails closed when a live endpoint PID cannot be locally verified", async () => {
     const f = fixture();
     f.env.CODEX_HOME = join(f.home, "missing-codex");

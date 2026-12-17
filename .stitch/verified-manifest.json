@@ -2,45 +2,75 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "11867099f3e26b471dc5423f437c946093db9b84",
-  "headSha": "de6f576cc77064b6eb801499a39405f17c3c9ef3",
-  "treeSha": "b23f32ce275ca30636c96646d0695299b631b178",
+  "baseSha": "e4af72812963eaa371e473351712495248f06555",
+  "headSha": "e4af72812963eaa371e473351712495248f06555",
+  "treeSha": "cd9dcb878ee7d087bed22450c1f9a992a9e4f8f9",
   "changedFiles": [
     {
-      "path": "package.json",
+      "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "e58c54eff421f0f7809bd038ee3fc6a7813b47953cb2dbedf5bd9475b0963022",
-      "sizeBytes": 4074
+      "sha256": "c12a6bc2596c8478cdc27e326d15036b1f25862c6934c74319c06e2ef693a67a",
+      "sizeBytes": 7848
     },
     {
       "path": "src/cli/index.ts",
       "status": "modified",
-      "sha256": "8a1e048d0e14e11c5c9cf86a7a5a72000a2ea1cf258babf17264a235b4901eea",
-      "sizeBytes": 61976
+      "sha256": "d05bd2bc07198d062c84e5e918676d263345e04e9976daf24cbf9b00ef31954d",
+      "sizeBytes": 60693
     },
     {
-      "path": "src/lib/file-lock.ts",
-      "status": "modified",
-      "sha256": "6021ac33f6ff38ee5896677cf660ae3c96a1fc448e34b6f974e9e6b269ac2879",
-      "sizeBytes": 7060
+      "path": "src/cli/proxy-stop.ts",
+      "status": "added",
+      "sha256": "d5398855313acd2dc3edf1ee3fa5e6f000596e3dbe523b0a08a831e7ec760641",
+      "sizeBytes": 629
     },
     {
-      "path": "tests/ci-workflows.test.ts",
+      "path": "src/cli/restart-mode.ts",
+      "status": "added",
+      "sha256": "1ee860c8d03e49990a961a98c1eba5f424fd8a03f9611eaadf289b68cf6583ca",
+      "sizeBytes": 1813
+    },
+    {
+      "path": "src/config.ts",
       "status": "modified",
-      "sha256": "7cf70bd2c7b2a78608884df8e00b304bfa0be8d64ddbe2cdd7934e80a13b3a9d",
-      "sizeBytes": 188758
+      "sha256": "6c3b1c412bba909b7f47314fb5341ddf37c5850aa92a5f67beed3ad3c784c454",
+      "sizeBytes": 6902
+    },
+    {
+      "path": "src/config/pid.ts",
+      "status": "modified",
+      "sha256": "c2d601bb5c947ff7b22c94ee61db4bdd46915d3e9347657b0b2585dad3e9686b",
+      "sizeBytes": 9245
     },
     {
       "path": "tests/cli-independent-clients.test.ts",
       "status": "modified",
-      "sha256": "304e1c5a8cabbccad452ed2fdefabd7196e3e10fde37ace97e2b99324e1c28f4",
-      "sizeBytes": 21738
+      "sha256": "0fa8a65e4a6e05f26bf56a635202a3c5faf7d2f49913b28608db45cf25ea53f1",
+      "sizeBytes": 27240
     },
     {
-      "path": "tests/file-lock.test.ts",
+      "path": "tests/config.test.ts",
+      "status": "modified",
+      "sha256": "486d81fccfdd52269c47721480710f56f65cdfd5754985bdb134f30bb8a7d70f",
+      "sizeBytes": 62260
+    },
+    {
+      "path": "tests/grok-lifecycle.test.ts",
+      "status": "modified",
+      "sha256": "41be3bb0c1406a31468615d8c172ddd6de0e4d3de9cfaa6cfef51e4af27d83a2",
+      "sizeBytes": 10742
+    },
+    {
+      "path": "tests/restart-mode.test.ts",
       "status": "added",
-      "sha256": "80e3af8720dd090742146832eb1271310a16305168ce41ab70ffea981d3bea82",
-      "sizeBytes": 5310
+      "sha256": "3dfd07d8e1a00e8eb862debd7622aa9f3fe11184e013d955864817b5610e5054",
+      "sizeBytes": 3584
+    },
+    {
+      "path": "tests/stale-state-purge.test.ts",
+      "status": "modified",
+      "sha256": "70a9131103b5bf6de2097f0432ddc6379b93e3b318a96baff2ad2b48bee0ec18",
+      "sizeBytes": 5283
     }
   ],
   "proofArtifacts": [

@@ -84,11 +84,16 @@ describe("snapshot-guarded stale-state purge", () => {
     expect(stopFn.indexOf("} else if (live)")).toBeLessThan(
       stopFn.indexOf("if (!stopFailed)"),
     );
-    const systemEnvBlock = stopFn.slice(
-      stopFn.indexOf("// Client-integrated safety net"),
-      stopFn.indexOf("// Same safety net for the Grok"),
+    const teardownGateAt = stopFn.indexOf(
+      "if (!ownershipBlocked && !proxyOnly)",
     );
-    expect(systemEnvBlock).toContain("if (!ownershipBlocked && !proxyOnly)");
+    const restoreAt = stopFn.indexOf("restoreNativeCodex()");
+    const revertAt = stopFn.indexOf("revertSystemEnv();");
+    const stripAt = stopFn.indexOf("stripGrokConfig()");
+    expect(teardownGateAt).toBeGreaterThan(-1);
+    expect(restoreAt).toBeGreaterThan(teardownGateAt);
+    expect(revertAt).toBeGreaterThan(restoreAt);
+    expect(stripAt).toBeGreaterThan(revertAt);
 
     const restartCase = cliSource.slice(
       cliSource.indexOf('case "restart":'),

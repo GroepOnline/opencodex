@@ -111,6 +111,7 @@ export {
   removePidIfValueIs,
   removeRuntimePort,
   removeRuntimePortIfPidIs,
+  sameRuntimePortState,
   verifyPidIdentity,
   writePid,
   writeRuntimePort,

@@ -72,6 +72,19 @@ export function readPid(): number | null {
   }
 }
 
+export function sameRuntimePortState(
+  left: RuntimePortState | null,
+  right: RuntimePortState | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    left.pid === right.pid &&
+    left.port === right.port &&
+    (left.hostname ?? "") === (right.hostname ?? "") &&
+    (left.proxyOnly === true) === (right.proxyOnly === true)
+  );
+}
+
 export function readRuntimePort(expectedPid?: number): RuntimePortState | null {
   try {
     const parsed = JSON.parse(readFileSync(getRuntimePortPath(), "utf-8"));
@@ -156,10 +169,28 @@ export function isOcxStartCommandLine(commandLine: string): boolean {
 /** Per-process memo: waitForProxy/findLiveProxy used to spawn powershell on every 150ms poll. */
 const ocxStartProcessCache = new Map<number, boolean>();
 
+export function probeProcessCommandLineWithRetry(
+  read: () => string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const attempts = platform === "win32" ? 2 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const commandLine = read();
+    if (commandLine !== undefined) return commandLine;
+  }
+  return undefined;
+}
+
 function isLikelyOcxStartProcess(pid: number): boolean {
   const cached = ocxStartProcessCache.get(pid);
   if (cached !== undefined) return cached;
-  const commandLine = readProcessCommandLine(pid);
+  // Windows process identity depends on WMIC/PowerShell. A cold provider can
+  // miss its timeout once and then answer immediately; probe ownership twice
+  // there before failing closed. Undefined results are deliberately not cached,
+  // so later stop/restart calls can still retry after the provider warms up.
+  const commandLine = probeProcessCommandLineWithRetry(() =>
+    readProcessCommandLine(pid),
+  );
   if (commandLine === undefined) return false;
   const ok = isOcxStartCommandLine(commandLine);
   ocxStartProcessCache.set(pid, ok);
