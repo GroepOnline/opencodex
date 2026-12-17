@@ -23,6 +23,10 @@ export function createIsolatedTestEnvironment(
     baseEnv.USERPROFILE?.trim() ||
     homedir();
 
+  const bunInstallCacheDir =
+    baseEnv.BUN_INSTALL_CACHE_DIR?.trim() ||
+    join(realHome, ".bun", "install", "cache");
+
   return {
     root,
     env: {
@@ -32,6 +36,7 @@ export function createIsolatedTestEnvironment(
       OPENCODEX_REAL_HOME: realHome,
       OPENCODEX_HOME: opencodexHome,
       CODEX_HOME: codexHome,
+      BUN_INSTALL_CACHE_DIR: bunInstallCacheDir,
     },
     cleanup() {
       rmSync(root, { recursive: true, force: true });

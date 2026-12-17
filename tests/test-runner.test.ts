@@ -28,6 +28,7 @@ describe("test runner isolation", () => {
         OPENCODEX_REAL_HOME: "/real/home",
         OPENCODEX_HOME: join(isolated.root, ".opencodex"),
         CODEX_HOME: join(isolated.root, ".codex"),
+        BUN_INSTALL_CACHE_DIR: join("/real/home", ".bun", "install", "cache"),
       });
       expect(existsSync(isolated.env.OPENCODEX_HOME!)).toBe(true);
       expect(existsSync(isolated.env.CODEX_HOME!)).toBe(true);
