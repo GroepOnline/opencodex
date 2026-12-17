@@ -420,13 +420,15 @@ describe("SettingsSheet real Base UI behavior", () => {
     expect(readStoredContrast()).toBe("high");
   });
 
-  test("contrast control reports when persistence fails", async () => {
+  test("contrast control keeps current setting and reports when persistence fails", async () => {
+    const { readStoredContrast } = await import("../src/app/contrast");
     await mount();
     await until(() => dialog() !== null);
     const group = dialog()!.querySelector(
       '[role="group"][aria-label="Contrast"]',
     )!;
-    const high = [...group.querySelectorAll<HTMLButtonElement>("button")][2];
+    const controls = [...group.querySelectorAll<HTMLButtonElement>("button")];
+    const high = controls[2];
     const realStorage = globalThis.localStorage;
     Object.defineProperty(globalThis, "localStorage", {
       configurable: true,
@@ -443,11 +445,13 @@ describe("SettingsSheet real Base UI behavior", () => {
       await act(async () => {
         high.click();
       });
-      expect(document.documentElement.getAttribute("data-contrast")).toBe(
-        "high",
-      );
+      expect(document.documentElement.getAttribute("data-contrast")).toBeNull();
+      expect(readStoredContrast()).toBe("system");
+      expect(
+        controls.map((button) => button.getAttribute("aria-pressed")),
+      ).toEqual(["true", "false", "false"]);
       expect(dialog()!.textContent).toContain(
-        "Contrast changed for this page, but the preference could not be saved for future visits.",
+        "Could not save the contrast preference; keeping the current setting.",
       );
     } finally {
       Object.defineProperty(globalThis, "localStorage", {
@@ -456,6 +460,51 @@ describe("SettingsSheet real Base UI behavior", () => {
         value: realStorage,
       });
     }
+  });
+
+  test("contrast reads reflect cross-tab storage changes after applyContrast and URL overrides", async () => {
+    const {
+      applyContrast,
+      bootstrapContrast,
+      CONTRAST_KEY,
+      readStoredContrast,
+    } = await import("../src/app/contrast");
+    await mount();
+    await until(() => dialog() !== null);
+
+    expect(applyContrast("high")).toBe(true);
+    expect(readStoredContrast()).toBe("high");
+
+    // Another tab updates localStorage directly: readStoredContrast must not return a stale cache.
+    testWindow.localStorage.setItem(CONTRAST_KEY, "standard");
+    expect(readStoredContrast()).toBe("standard");
+
+    // A storage event syncs the DOM attribute and open SettingsSheet controls, even over a URL preview.
+    bootstrapContrast("?contrast=high");
+    expect(readStoredContrast()).toBe("high");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe("high");
+
+    testWindow.localStorage.setItem(CONTRAST_KEY, "standard");
+    await act(async () => {
+      testWindow.dispatchEvent(
+        new testWindow.StorageEvent("storage", {
+          key: CONTRAST_KEY,
+          newValue: "standard",
+        }) as unknown as StorageEvent,
+      );
+    });
+    expect(readStoredContrast()).toBe("standard");
+    expect(document.documentElement.getAttribute("data-contrast")).toBe(
+      "standard",
+    );
+    const controls = [
+      ...dialog()!
+        .querySelector('[role="group"][aria-label="Contrast"]')!
+        .querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    expect(
+      controls.map((button) => button.getAttribute("aria-pressed")),
+    ).toEqual(["false", "true", "false"]);
   });
 
   test("contrast controls render Dutch labels when locale is nl", async () => {

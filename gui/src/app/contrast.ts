@@ -3,6 +3,8 @@ export type Contrast = "system" | "standard" | "high";
 export const CONTRAST_KEY = "ocx-contrast";
 
 let bootstrapOverride: Contrast | null = null;
+const attachedStorageWindows = new WeakSet<EventTarget>();
+const contrastListeners = new Set<(next: Contrast) => void>();
 
 function validContrast(value: string | null): value is Contrast {
   return value === "system" || value === "standard" || value === "high";
@@ -26,7 +28,43 @@ function persistContrast(next: Contrast): boolean {
   }
 }
 
+function handleStorageEvent(event: StorageEvent): void {
+  if (event.key !== null && event.key !== CONTRAST_KEY) return;
+  bootstrapOverride = null;
+  const next: Contrast =
+    event.key === CONTRAST_KEY && validContrast(event.newValue)
+      ? event.newValue
+      : "system";
+  renderContrast(next);
+  for (const listener of contrastListeners) {
+    listener(next);
+  }
+}
+
+function ensureStorageSync(): void {
+  if (
+    typeof window === "undefined" ||
+    typeof window.addEventListener !== "function"
+  ) {
+    return;
+  }
+  if (attachedStorageWindows.has(window)) return;
+  attachedStorageWindows.add(window);
+  window.addEventListener("storage", handleStorageEvent);
+}
+
+export function subscribeContrast(
+  listener: (next: Contrast) => void,
+): () => void {
+  ensureStorageSync();
+  contrastListeners.add(listener);
+  return () => {
+    contrastListeners.delete(listener);
+  };
+}
+
 export function readStoredContrast(): Contrast {
+  ensureStorageSync();
   if (bootstrapOverride !== null) return bootstrapOverride;
   try {
     const stored = localStorage.getItem(CONTRAST_KEY);
@@ -40,12 +78,15 @@ export function readStoredContrast(): Contrast {
 }
 
 export function applyContrast(next: Contrast): boolean {
-  bootstrapOverride = next;
+  ensureStorageSync();
+  if (!persistContrast(next)) return false;
+  bootstrapOverride = null;
   renderContrast(next);
-  return persistContrast(next);
+  return true;
 }
 
 export function bootstrapContrast(search: string): void {
+  ensureStorageSync();
   bootstrapOverride = null;
   try {
     const params = new URLSearchParams(search);

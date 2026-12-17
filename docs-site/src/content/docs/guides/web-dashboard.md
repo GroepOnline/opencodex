@@ -70,8 +70,8 @@ A valid `?contrast=system`, `?contrast=standard`, or `?contrast=high` URL parame
 previews that mode only for the current page load and does not overwrite the saved
 preference. An invalid value is ignored and the saved preference is used. Choosing a
 contrast in the settings sheet saves it for future visits when browser storage is
-available; if storage rejects the write, the dashboard still applies the choice to the
-current page and reports that it could not be saved.
+available; if storage rejects the write, the dashboard keeps the current setting
+and reports that the preference could not be saved.
 
 ## What you can do
 

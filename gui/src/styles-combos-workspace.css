@@ -573,13 +573,15 @@
 .pwi-remove-confirm-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--red) 88%, var(--text)) !important;
 }
-:root[data-contrast="high"] .pwi-remove-confirm-danger {
-  background: light-dark(#a81924, #b62324) !important;
-  color: #ffffff !important;
-}
-:root[data-contrast="high"] .pwi-remove-confirm-danger:hover:not(:disabled) {
-  background: light-dark(#8b141d, #9b1c1c) !important;
-  color: #ffffff !important;
+@media (forced-colors: none) {
+  :root[data-contrast="high"] .pwi-remove-confirm-danger {
+    background: light-dark(#a81924, #b62324) !important;
+    color: #ffffff !important;
+  }
+  :root[data-contrast="high"] .pwi-remove-confirm-danger:hover:not(:disabled) {
+    background: light-dark(#8b141d, #9b1c1c) !important;
+    color: #ffffff !important;
+  }
 }
 @media (prefers-contrast: more) and (forced-colors: none) {
   :root:not([data-contrast="standard"]) .pwi-remove-confirm-danger {

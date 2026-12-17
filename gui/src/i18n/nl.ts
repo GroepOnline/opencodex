@@ -69,7 +69,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "settings.title": "Instellingen",
   "settings.skin": "Stijl",
   "settings.contrastPersistFailed":
-    "Het contrast is voor deze pagina aangepast, maar de voorkeur kon niet worden opgeslagen voor volgende bezoeken.",
+    "De contrastvoorkeur kon niet worden opgeslagen; de huidige instelling blijft actief.",
   "skin.devin": "Devin",
   "skin.strak": "Strak",
   "settings.contrast": "Contrast",

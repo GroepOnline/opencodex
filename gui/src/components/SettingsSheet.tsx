@@ -1,8 +1,9 @@
 /* Application preferences; destructive actions remain in System. */
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   applyContrast,
   readStoredContrast,
+  subscribeContrast,
   type Contrast,
 } from "../app/contrast";
 import { IconGithub, IconMonitor, IconMoon, IconSun, IconX } from "../icons";
@@ -76,6 +77,15 @@ export default function SettingsSheet({
   const [skin, setSkin] = useState<Skin>(readStoredSkin);
   const [contrast, setContrast] = useState<Contrast>(readStoredContrast);
   const [contrastPersistFailed, setContrastPersistFailed] = useState(false);
+
+  useEffect(
+    () =>
+      subscribeContrast((next) => {
+        setContrast(next);
+        setContrastPersistFailed(false);
+      }),
+    [],
+  );
 
   return (
     <Sheet
@@ -171,8 +181,12 @@ export default function SettingsSheet({
                   next === "standard" ||
                   next === "high"
                 ) {
-                  setContrast(next);
-                  setContrastPersistFailed(!applyContrast(next));
+                  if (applyContrast(next)) {
+                    setContrast(next);
+                    setContrastPersistFailed(false);
+                  } else {
+                    setContrastPersistFailed(true);
+                  }
                 }
               }}
             >

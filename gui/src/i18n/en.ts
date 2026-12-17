@@ -34,7 +34,7 @@ export const en = {
   "skin.strak": "Strak",
   "settings.contrast": "Contrast",
   "settings.contrastPersistFailed":
-    "Contrast changed for this page, but the preference could not be saved for future visits.",
+    "Could not save the contrast preference; keeping the current setting.",
   "contrast.system": "System",
   "contrast.standard": "Standard",
   "contrast.high": "High",
