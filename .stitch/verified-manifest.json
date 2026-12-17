@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "fc128618ee63d4947ca28abd25d770f86bcd520b",
-  "headSha": "6a4bc0ccecb29227bf0e2e6f8f840688326efc0a",
-  "treeSha": "03960eb5bed23b723574453cf9b72edd02c70aff",
+  "baseSha": "d5e9e7c7aba7714a35a2293215130e6a5a8e4b61",
+  "headSha": "5e0c03ef5dc32329b83e79215ebee3adadbbb6fd",
+  "treeSha": "6ea6e6ca37a0a112877ee476b1b24e9f5afcc129",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -15,7 +15,7 @@
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "c76fbd42d0ede00bdef47f588806f0b8cf4524689d69fdea95b72b02a138b2ee",
+      "sha256": "6106d0056864f1f0d45ff0857bc45953b80793ea6f06de8897b2614e47092dd2",
       "sizeBytes": 3623
     },
     {
@@ -137,8 +137,38 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof",
+      "command": "bun scripts/domain-proof.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "unused-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "pr-and-merge-tests",
+      "command": "bun test --isolate tests/check-unused-imports.test.ts tests/catalog-graphify-regressions.test.ts tests/codex-pacer-wiring.test.ts tests/ci-workflows.test.ts tests/src-module-reachability.test.ts tests/sidecar-bridge-http.test.ts tests/images/loop.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
