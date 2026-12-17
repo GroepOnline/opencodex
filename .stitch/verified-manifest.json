@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "0b604c2c1ef311cf1e1edf139d3bd2194a8e7aef",
-  "headSha": "dd4fefb0c23443ce2dc101acf39187204db37a0b",
-  "treeSha": "7e0068d5e45a224b6f7e9ce4253cfce6ea79073a",
+  "baseSha": "ba2eb64ba8e1822bdf6b7b1c5ce89b69f90c96a4",
+  "headSha": "eb8c537658bbfb3ce4fc0b7844576678eb58b2f1",
+  "treeSha": "cd18d8510483989a1e495568a088608030fc178f",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -165,8 +165,8 @@
     {
       "path": "scripts/test.ts",
       "status": "modified",
-      "sha256": "5b885e6e6ad5e1cdb99dc6689bcc1cebbf26fea4d2c68515f64c8de8934baac1",
-      "sizeBytes": 9546
+      "sha256": "702e752c5d19d4e45421bc40cbbd8c8d6d768810449779b23dd44fc80e5f4dc5",
+      "sizeBytes": 9718
     },
     {
       "path": "scripts/verify-gate.sh",
@@ -537,14 +537,20 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "bc4b71fee8d10bcb702a467ff5622b0f9d219ba1fac1d1433e552a273ac1cc59",
-      "sizeBytes": 134881
+      "sha256": "78b4066980df7e68cce38a644d64fb69e38fca9ac088da8f6beea948a9272728",
+      "sizeBytes": 134907
     },
     {
       "path": "tests/root-quality-gates.test.ts",
       "status": "added",
       "sha256": "ab3e33ed0e624a046a4f05ad5bc4ccd000b7920b32fef63fad9fce1cfbe0f207",
       "sizeBytes": 5471
+    },
+    {
+      "path": "tests/test-runner.test.ts",
+      "status": "modified",
+      "sha256": "f2a297e6c1c721a5a9fe109f7d772ace560dfd1d9fea452eafa0d71ec49c4d28",
+      "sizeBytes": 9790
     },
     {
       "path": "tsconfig.check.json",
