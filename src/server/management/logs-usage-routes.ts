@@ -27,21 +27,9 @@ import {
   requestStorageCleanupPolicyRun,
 } from "../../storage/policy-job";
 import { resolveCodexHomeDir } from "../../codex/home";
-import {
-  currentUsageLogRevision,
-  readUsageSnapshotForManagement,
-  usageLogRevisionKey,
-  type PersistedUsageEntry,
-} from "../../usage/log";
+import { readUsageSummaryForManagement } from "../../usage/log";
 import { getUsageDebugLogEntries } from "../../usage/debug";
-import {
-  parseRange,
-  parseUsageSurface,
-  summarizeUsage,
-  type UsageRange,
-  type UsageSummary,
-  type UsageSurface,
-} from "../../usage/summary";
+import { parseRange, parseUsageSurface } from "../../usage/summary";
 import { getDebugLogEntries } from "../../lib/debug-log-buffer";
 import { getInjectionDebugLogEntries } from "../../lib/injection-debug-log";
 import {
@@ -59,69 +47,6 @@ import { filterRequestLogs, getRequestLogEntries } from "../request-log";
 import { jsonResponse } from "../auth-cors";
 import { parseDebugLogQuery, requestLogDto } from "./shared";
 import type { ManagementContext } from "./context";
-const USAGE_DAY_MS = 86_400_000;
-const usageSummaryCache = new Map<
-  string,
-  {
-    revisionKey: string;
-    expiresAt: number;
-    summary: UsageSummary;
-  }
->();
-
-function usageEntryMatchesSurface(
-  entry: PersistedUsageEntry,
-  surface: UsageSurface,
-): boolean {
-  if (surface === "claude")
-    return entry.surface === "claude" || entry.surface === "claude-desktop";
-  if (surface === "grok") return entry.surface === "grok";
-  if (surface === "codex")
-    return entry.surface === undefined || entry.surface === "codex";
-  return true;
-}
-
-function nextLocalMidnight(now: number): number {
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 0);
-  return next.getTime();
-}
-
-function usageSummaryExpiresAt(
-  entries: PersistedUsageEntry[],
-  range: UsageRange,
-  surface: UsageSurface,
-  now: number,
-): number {
-  let expiresAt = nextLocalMidnight(now);
-  const windowMs =
-    range === "7d"
-      ? 7 * USAGE_DAY_MS
-      : range === "30d"
-        ? 30 * USAGE_DAY_MS
-        : null;
-  if (windowMs === null) return expiresAt;
-  for (const entry of entries) {
-    if (!usageEntryMatchesSurface(entry, surface)) continue;
-    const expiry = entry.timestamp + windowMs;
-    if (expiry > now && expiry < expiresAt) expiresAt = expiry;
-  }
-  return expiresAt;
-}
-
-function refreshedUsageSummary(
-  summary: UsageSummary,
-  range: UsageRange,
-  now: number,
-): UsageSummary {
-  const since =
-    range === "7d"
-      ? now - 7 * USAGE_DAY_MS
-      : range === "30d"
-        ? now - 30 * USAGE_DAY_MS
-        : null;
-  return { ...summary, since, generatedAt: now };
-}
 
 function parseBudgetPutBody(
   raw: unknown,
@@ -272,25 +197,7 @@ export async function handleLogsUsageRoutes(
     const surface = parseUsageSurface(url.searchParams.get("surface"));
     const now = Date.now();
     try {
-      const cacheKey = `${range}:${surface}`;
-      const observedRevisionKey = usageLogRevisionKey(
-        currentUsageLogRevision(),
-      );
-      const cached = usageSummaryCache.get(cacheKey);
-      if (
-        cached &&
-        cached.revisionKey === observedRevisionKey &&
-        now < cached.expiresAt
-      ) {
-        return jsonResponse(refreshedUsageSummary(cached.summary, range, now));
-      }
-      const snapshot = await readUsageSnapshotForManagement();
-      const summary = summarizeUsage(snapshot.entries, range, now, surface);
-      usageSummaryCache.set(cacheKey, {
-        revisionKey: usageLogRevisionKey(snapshot.revision),
-        expiresAt: usageSummaryExpiresAt(snapshot.entries, range, surface, now),
-        summary,
-      });
+      const summary = await readUsageSummaryForManagement(range, now, surface);
       return jsonResponse(summary);
     } catch {
       return jsonResponse({

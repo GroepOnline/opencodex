@@ -2,7 +2,11 @@ import { baseProviderLabel } from "../providers/label";
 import { canonicalAntigravityUsageModel } from "../providers/antigravity-models";
 import { usageDisplayTotalTokens } from "./totals";
 import type { PersistedUsageEntry, UsageStatus } from "./log";
-import { estimateComboCost, estimateRequestCost, effectiveServiceTier } from "./cost";
+import {
+  estimateComboCost,
+  estimateRequestCost,
+  effectiveServiceTier,
+} from "./cost";
 import { computeLatencyStats } from "./percentiles";
 
 export type UsageRange = "7d" | "30d" | "all";
@@ -112,18 +116,23 @@ export function parseRange(input: string | null | undefined): UsageRange {
   return "30d";
 }
 
-export function parseUsageSurface(input: string | null | undefined): UsageSurface {
+export function parseUsageSurface(
+  input: string | null | undefined,
+): UsageSurface {
   if (input === "codex" || input === "claude" || input === "grok") return input;
   return "all";
 }
 
-function rangeWindow(range: UsageRange, now: number): { since: number | null; days: number } {
+export function rangeWindow(
+  range: UsageRange,
+  now: number,
+): { since: number | null; days: number } {
   if (range === "7d") return { since: now - 7 * DAY_MS, days: 7 };
   if (range === "30d") return { since: now - 30 * DAY_MS, days: 30 };
   return { since: null, days: 0 };
 }
 
-function localDateKey(ts: number): string {
+export function localDateKey(ts: number): string {
   const d = new Date(ts);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -131,14 +140,42 @@ function localDateKey(ts: number): string {
   return `${y}-${m}-${day}`;
 }
 
-function dayCountForAllRange(entries: PersistedUsageEntry[], now: number): number {
+/**
+ * Local YYYY-MM-DD key `daysAgo` calendar days before `now`.
+ * Anchors at local noon so 23-hour/25-hour DST transitions never collapse or
+ * skip adjacent calendar days.
+ */
+export function localDateKeyDaysAgo(now: number, daysAgo: number): string {
+  const d = new Date(now);
+  const shifted = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() - daysAgo,
+    12,
+    0,
+    0,
+    0,
+  );
+  const y = shifted.getFullYear();
+  const m = String(shifted.getMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function dayCountForAllRange(
+  entries: PersistedUsageEntry[],
+  now: number,
+): number {
   if (entries.length === 0) return 1;
-  const oldest = entries.reduce((min, e) => Math.min(min, e.timestamp), entries[0].timestamp);
+  const oldest = entries.reduce(
+    (min, e) => Math.min(min, e.timestamp),
+    entries[0].timestamp,
+  );
   const days = Math.ceil((now - oldest) / DAY_MS) + 1;
   return Math.max(1, days);
 }
 
-function blankTotals(): UsageSummaryTotals {
+export function blankTotals(): UsageSummaryTotals {
   return {
     requests: 0,
     attemptCount: 0,
@@ -169,11 +206,11 @@ function blankTotals(): UsageSummaryTotals {
   };
 }
 
-function isMeasuredStatus(status: UsageStatus): boolean {
+export function isMeasuredStatus(status: UsageStatus): boolean {
   return status === "reported" || status === "estimated";
 }
 
-interface UsageAttribution {
+export interface UsageAttribution {
   requestId: string;
   provider: string;
   model: string;
@@ -183,13 +220,12 @@ interface UsageAttribution {
   totalTokens?: number;
 }
 
-
 /**
  * Usage row identity for model breakdowns.
  * Google Antigravity collapses wire/compat/suffix ids to picker/call base models so
  * historical effort-variant logs merge with current base-model invocations.
  */
-function usageModelIdentity(
+export function usageModelIdentity(
   provider: string,
   model: string,
   resolvedModel?: string,
@@ -203,54 +239,77 @@ function usageModelIdentity(
     : undefined;
   // Prefer an explicit base mapping from model; if model is unknown but resolved maps
   // to a known base, use that (covers base call + upstream wire resolvedModel pairs).
-  const canonical = fromModel !== model
-    ? fromModel
-    : (fromResolved && fromResolved !== resolvedModel ? fromResolved : fromModel);
+  const canonical =
+    fromModel !== model
+      ? fromModel
+      : fromResolved && fromResolved !== resolvedModel
+        ? fromResolved
+        : fromModel;
   return { model: canonical };
 }
 
-function usageModelKey(providerKey: string, model: string): string {
+export function usageModelKey(providerKey: string, model: string): string {
   return `${providerKey}/${model}`;
 }
 
-function antigravityUsageModel(provider: string, model: string): string {
+export function antigravityUsageModel(provider: string, model: string): string {
   if (baseProviderLabel(provider) !== "google-antigravity") return model;
   return canonicalAntigravityUsageModel(model);
 }
 
-function usageAttributions(entry: PersistedUsageEntry): UsageAttribution[] {
+export function usageAttributions(
+  entry: PersistedUsageEntry,
+): UsageAttribution[] {
   if (!entry.attempts?.length) {
-    return [{
-      requestId: entry.requestId,
-      provider: entry.provider,
-      ...usageModelIdentity(entry.provider, entry.model, entry.resolvedModel),
-      usageStatus: entry.usageStatus,
-      ...(entry.usage ? { usage: entry.usage } : {}),
-      ...(entry.totalTokens !== undefined ? { totalTokens: entry.totalTokens } : {}),
-    }];
+    return [
+      {
+        requestId: entry.requestId,
+        provider: entry.provider,
+        ...usageModelIdentity(entry.provider, entry.model, entry.resolvedModel),
+        usageStatus: entry.usageStatus,
+        ...(entry.usage ? { usage: entry.usage } : {}),
+        ...(entry.totalTokens !== undefined
+          ? { totalTokens: entry.totalTokens }
+          : {}),
+      },
+    ];
   }
-  return entry.attempts.map(attempt => ({
+  return entry.attempts.map((attempt) => ({
     requestId: entry.requestId,
     provider: attempt.provider,
     ...usageModelIdentity(attempt.provider, attempt.model),
     usageStatus: attempt.usageStatus,
     ...(attempt.usage ? { usage: attempt.usage } : {}),
-    ...(attempt.totalTokens !== undefined ? { totalTokens: attempt.totalTokens } : {}),
+    ...(attempt.totalTokens !== undefined
+      ? { totalTokens: attempt.totalTokens }
+      : {}),
   }));
 }
 
-function foldAttributionStatuses(statuses: readonly UsageStatus[]): UsageStatus {
-  if (statuses.length > 0 && statuses.every(status => status === "unsupported")) {
+export function foldAttributionStatuses(
+  statuses: readonly UsageStatus[],
+): UsageStatus {
+  if (
+    statuses.length > 0 &&
+    statuses.every((status) => status === "unsupported")
+  ) {
     return "unsupported";
   }
-  if (statuses.some(status => status === "unreported" || status === "unsupported")) {
+  if (
+    statuses.some(
+      (status) => status === "unreported" || status === "unsupported",
+    )
+  ) {
     return "unreported";
   }
-  if (statuses.some(status => status === "estimated")) return "estimated";
+  if (statuses.some((status) => status === "estimated")) return "estimated";
   return statuses.length > 0 ? "reported" : "unreported";
 }
 
-function bumpStatus(totals: UsageSummaryTotals, status: UsageStatus): void {
+export function bumpStatus(
+  totals: UsageSummaryTotals,
+  status: UsageStatus,
+): void {
   totals.requests += 1;
   if (isMeasuredStatus(status)) totals.measuredRequests += 1;
   if (status === "reported") totals.reportedRequests += 1;
@@ -259,7 +318,7 @@ function bumpStatus(totals: UsageSummaryTotals, status: UsageStatus): void {
   else if (status === "estimated") totals.estimatedRequests += 1;
 }
 
-function addTokens(
+export function addTokens(
   totals: UsageSummaryTotals,
   entry: Pick<PersistedUsageEntry, "usage" | "totalTokens">,
 ): void {
@@ -270,22 +329,27 @@ function addTokens(
   // combined in cachedInputTokens with only the creation split present (devlog 070),
   // so recover reads by subtracting the write share for those rows.
   const creation = entry.usage.cacheCreationInputTokens;
-  const read = typeof entry.usage.cacheReadInputTokens === "number"
-    ? entry.usage.cacheReadInputTokens
-    : typeof entry.usage.cachedInputTokens === "number" && typeof creation === "number"
-      ? Math.max(0, entry.usage.cachedInputTokens - creation)
-      : entry.usage.cachedInputTokens;
+  const read =
+    typeof entry.usage.cacheReadInputTokens === "number"
+      ? entry.usage.cacheReadInputTokens
+      : typeof entry.usage.cachedInputTokens === "number" &&
+          typeof creation === "number"
+        ? Math.max(0, entry.usage.cachedInputTokens - creation)
+        : entry.usage.cachedInputTokens;
   if (typeof read === "number") {
     totals.cachedInputTokens += read;
     totals.cacheReadInputTokens += read;
   }
   if (typeof creation === "number") totals.cacheCreationInputTokens += creation;
-  if (typeof entry.usage.reasoningOutputTokens === "number") totals.reasoningOutputTokens += entry.usage.reasoningOutputTokens;
-  totals.totalTokens += usageDisplayTotalTokens(entry.usage, entry.totalTokens) ?? 0;
+  if (typeof entry.usage.reasoningOutputTokens === "number")
+    totals.reasoningOutputTokens += entry.usage.reasoningOutputTokens;
+  totals.totalTokens +=
+    usageDisplayTotalTokens(entry.usage, entry.totalTokens) ?? 0;
 }
 
-function finalizeCoverage(totals: UsageSummaryTotals): void {
-  totals.coverageRatio = totals.requests === 0 ? 0 : totals.measuredRequests / totals.requests;
+export function finalizeCoverage(totals: UsageSummaryTotals): void {
+  totals.coverageRatio =
+    totals.requests === 0 ? 0 : totals.measuredRequests / totals.requests;
 }
 
 function finalizeQualityMetrics(
@@ -297,10 +361,18 @@ function finalizeQualityMetrics(
   let status429 = 0;
   let status502 = 0;
   for (const entry of entries) {
-    if (typeof entry.durationMs === "number" && Number.isFinite(entry.durationMs) && entry.durationMs >= 0) {
+    if (
+      typeof entry.durationMs === "number" &&
+      Number.isFinite(entry.durationMs) &&
+      entry.durationMs >= 0
+    ) {
       durations.push(entry.durationMs);
     }
-    if (typeof entry.firstOutputMs === "number" && Number.isFinite(entry.firstOutputMs) && entry.firstOutputMs >= 0) {
+    if (
+      typeof entry.firstOutputMs === "number" &&
+      Number.isFinite(entry.firstOutputMs) &&
+      entry.firstOutputMs >= 0
+    ) {
       ttfts.push(entry.firstOutputMs);
     }
     if (entry.status === 429) status429 += 1;
@@ -310,26 +382,46 @@ function finalizeQualityMetrics(
   totals.ttftSampleCount = ttfts.length;
   totals.p95LatencyMs = computeLatencyStats(durations).p95;
   totals.p95TtftMs = computeLatencyStats(ttfts).p95;
-  totals.cacheReadRatio = totals.inputTokens === 0
-    ? 0
-    : totals.cacheReadInputTokens / totals.inputTokens;
+  totals.cacheReadRatio =
+    totals.inputTokens === 0
+      ? 0
+      : totals.cacheReadInputTokens / totals.inputTokens;
   totals.ratio429 = totals.requests === 0 ? 0 : status429 / totals.requests;
   totals.ratio502 = totals.requests === 0 ? 0 : status502 / totals.requests;
 }
 
-function addEstimatedCost(
+export function addEstimatedCost(
   totals: UsageSummaryTotals,
-  entry: Pick<PersistedUsageEntry, "provider" | "model" | "usageStatus" | "usage" | "attempts" | "responseServiceTier" | "requestedServiceTier" | "configuredServiceTier">,
+  entry: Pick<
+    PersistedUsageEntry,
+    | "provider"
+    | "model"
+    | "usageStatus"
+    | "usage"
+    | "attempts"
+    | "responseServiceTier"
+    | "requestedServiceTier"
+    | "configuredServiceTier"
+  >,
 ): void {
-  if (entry.usageStatus === "unreported" || entry.usageStatus === "unsupported"
-    || (!entry.usage && !entry.attempts?.length)) {
+  if (
+    entry.usageStatus === "unreported" ||
+    entry.usageStatus === "unsupported" ||
+    (!entry.usage && !entry.attempts?.length)
+  ) {
     totals.unmeteredRequests += 1;
     return;
   }
   const tier = effectiveServiceTier(entry);
   const estimate = entry.attempts?.length
     ? estimateComboCost(entry.attempts, undefined, tier)
-    : estimateRequestCost({ provider: entry.provider, model: entry.model, usage: entry.usage, usageStatus: entry.usageStatus, serviceTier: tier });
+    : estimateRequestCost({
+        provider: entry.provider,
+        model: entry.model,
+        usage: entry.usage,
+        usageStatus: entry.usageStatus,
+        serviceTier: tier,
+      });
   if (!estimate) {
     totals.unpricedRequests += 1;
     return;
@@ -338,59 +430,101 @@ function addEstimatedCost(
   totals.estimatedCostUsd += estimate.cost.total;
 }
 
-function buildDayGrid(range: UsageRange, since: number | null, now: number, entries: PersistedUsageEntry[]): UsageDay[] {
+function buildDayGrid(
+  range: UsageRange,
+  since: number | null,
+  now: number,
+  entries: PersistedUsageEntry[],
+): UsageDay[] {
   const window = rangeWindow(range, now);
-  const days = range === "all" ? dayCountForAllRange(entries, now) : window.days;
+  const days =
+    range === "all" ? dayCountForAllRange(entries, now) : window.days;
   const grid = new Map<string, UsageDay>();
   // Per-day model breakdown accumulator, keyed by day then provider/model, so the 7d bar chart can
   // render a per-model stacked bar with a hover tooltip without a second pass over the entries.
   const dayModels = new Map<string, Map<string, UsageDayModel>>();
   const dayModelRequests = new Map<string, Set<string>>();
-  const bumpDayModel = (dayKey: string, attribution: UsageAttribution): void => {
+  const bumpDayModel = (
+    dayKey: string,
+    attribution: UsageAttribution,
+  ): void => {
     let models = dayModels.get(dayKey);
-    if (!models) { models = new Map(); dayModels.set(dayKey, models); }
+    if (!models) {
+      models = new Map();
+      dayModels.set(dayKey, models);
+    }
     const providerKey = baseProviderLabel(attribution.provider);
     const mKey = usageModelKey(providerKey, attribution.model);
     let m = models.get(mKey);
     if (!m) {
-      m = { model: attribution.model, provider: providerKey, requests: 0, attemptCount: 0, totalTokens: 0 };
+      m = {
+        model: attribution.model,
+        provider: providerKey,
+        requests: 0,
+        attemptCount: 0,
+        totalTokens: 0,
+      };
       models.set(mKey, m);
     }
     const requestKey = `${dayKey}\0${mKey}`;
     let requests = dayModelRequests.get(requestKey);
-    if (!requests) { requests = new Set(); dayModelRequests.set(requestKey, requests); }
+    if (!requests) {
+      requests = new Set();
+      dayModelRequests.set(requestKey, requests);
+    }
     requests.add(attribution.requestId);
     m.requests = requests.size;
     m.attemptCount += 1;
-    m.totalTokens += usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ?? 0;
+    m.totalTokens +=
+      usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ?? 0;
   };
   for (let i = days - 1; i >= 0; i--) {
-    const key = localDateKey(now - i * DAY_MS);
-    grid.set(key, { date: key, requests: 0, measuredRequests: 0, reportedRequests: 0, totalTokens: 0, models: [] });
+    const key = localDateKeyDaysAgo(now, i);
+    grid.set(key, {
+      date: key,
+      requests: 0,
+      measuredRequests: 0,
+      reportedRequests: 0,
+      totalTokens: 0,
+      models: [],
+    });
   }
   for (const entry of entries) {
     const key = localDateKey(entry.timestamp);
     let day = grid.get(key);
     if (!day) {
-      day = { date: key, requests: 0, measuredRequests: 0, reportedRequests: 0, totalTokens: 0, models: [] };
+      day = {
+        date: key,
+        requests: 0,
+        measuredRequests: 0,
+        reportedRequests: 0,
+        totalTokens: 0,
+        models: [],
+      };
       grid.set(key, day);
     }
     day.requests += 1;
     if (isMeasuredStatus(entry.usageStatus)) day.measuredRequests += 1;
     if (entry.usageStatus === "reported") day.reportedRequests += 1;
-    day.totalTokens += usageDisplayTotalTokens(entry.usage, entry.totalTokens) ?? 0;
-    for (const attribution of usageAttributions(entry)) bumpDayModel(key, attribution);
+    day.totalTokens +=
+      usageDisplayTotalTokens(entry.usage, entry.totalTokens) ?? 0;
+    for (const attribution of usageAttributions(entry))
+      bumpDayModel(key, attribution);
   }
   void since;
   const out = [...grid.values()].sort((a, b) => a.date.localeCompare(b.date));
   for (const day of out) {
     const models = dayModels.get(day.date);
-    if (models) day.models = [...models.values()].sort((a, b) => b.requests - a.requests);
+    if (models)
+      day.models = [...models.values()].sort((a, b) => b.requests - a.requests);
   }
   return out;
 }
 
-function buildModels(entries: PersistedUsageEntry[], totalTokens: number): UsageModel[] {
+function buildModels(
+  entries: PersistedUsageEntry[],
+  totalTokens: number,
+): UsageModel[] {
   const byKey = new Map<string, UsageModel>();
   const statusesByKey = new Map<string, Map<string, UsageStatus[]>>();
   for (const entry of entries) {
@@ -403,7 +537,9 @@ function buildModels(entries: PersistedUsageEntry[], totalTokens: number): Usage
         model = {
           provider: providerKey,
           model: attribution.model,
-          ...(attribution.resolvedModel ? { resolvedModel: attribution.resolvedModel } : {}),
+          ...(attribution.resolvedModel
+            ? { resolvedModel: attribution.resolvedModel }
+            : {}),
           requests: 0,
           attemptCount: 0,
           measuredRequests: 0,
@@ -418,14 +554,19 @@ function buildModels(entries: PersistedUsageEntry[], totalTokens: number): Usage
       }
       model.attemptCount += 1;
       let requests = statusesByKey.get(key);
-      if (!requests) { requests = new Map(); statusesByKey.set(key, requests); }
+      if (!requests) {
+        requests = new Map();
+        statusesByKey.set(key, requests);
+      }
       const statuses = requests.get(attribution.requestId) ?? [];
       statuses.push(attribution.usageStatus);
       requests.set(attribution.requestId, statuses);
       if (attribution.usage) {
         model.inputTokens += attribution.usage.inputTokens;
         model.outputTokens += attribution.usage.outputTokens;
-        model.totalTokens += usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ?? 0;
+        model.totalTokens +=
+          usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ??
+          0;
       }
     }
   }
@@ -444,31 +585,52 @@ function buildModels(entries: PersistedUsageEntry[], totalTokens: number): Usage
     const tier = effectiveServiceTier(entry);
     const estimate = entry.attempts?.length
       ? estimateComboCost(entry.attempts, undefined, tier)
-      : estimateRequestCost({ provider: entry.provider, model: entry.model, usage: entry.usage, usageStatus: entry.usageStatus, serviceTier: tier });
+      : estimateRequestCost({
+          provider: entry.provider,
+          model: entry.model,
+          usage: entry.usage,
+          usageStatus: entry.usageStatus,
+          serviceTier: tier,
+        });
     if (!estimate) continue;
 
     if (entry.attempts?.length && estimate.attempts) {
       // Combo: attribute each attempt's cost to its own model
       for (const attemptEst of estimate.attempts) {
         const aProviderKey = baseProviderLabel(attemptEst.provider);
-        const aKey = usageModelKey(aProviderKey, antigravityUsageModel(attemptEst.provider, attemptEst.model));
+        const aKey = usageModelKey(
+          aProviderKey,
+          antigravityUsageModel(attemptEst.provider, attemptEst.model),
+        );
         const m = byKey.get(aKey);
-        if (m) m.estimatedCostUsd = (m.estimatedCostUsd ?? 0) + attemptEst.cost.total;
+        if (m)
+          m.estimatedCostUsd =
+            (m.estimatedCostUsd ?? 0) + attemptEst.cost.total;
       }
     } else {
-      // Single-target: attribute to the entry's model
+      // Single-target: attribute to the entry's model using the same resolvedModel-aware
+      // identity as model rows so Antigravity resolvedModel fallbacks never drop cost.
       const providerKey = baseProviderLabel(entry.provider);
-      const key = usageModelKey(providerKey, antigravityUsageModel(entry.provider, entry.model));
+      const key = usageModelKey(
+        providerKey,
+        usageModelIdentity(entry.provider, entry.model, entry.resolvedModel)
+          .model,
+      );
       const m = byKey.get(key);
-      if (m) m.estimatedCostUsd = (m.estimatedCostUsd ?? 0) + estimate.cost.total;
+      if (m)
+        m.estimatedCostUsd = (m.estimatedCostUsd ?? 0) + estimate.cost.total;
     }
   }
   const models = [...byKey.values()];
-  for (const m of models) m.shareRatio = totalTokens === 0 ? 0 : m.totalTokens / totalTokens;
+  for (const m of models)
+    m.shareRatio = totalTokens === 0 ? 0 : m.totalTokens / totalTokens;
   return models.sort((a, b) => b.requests - a.requests);
 }
 
-function buildProviders(entries: PersistedUsageEntry[], totalTokens: number): UsageProvider[] {
+function buildProviders(
+  entries: PersistedUsageEntry[],
+  totalTokens: number,
+): UsageProvider[] {
   const byKey = new Map<string, UsageProvider>();
   const statusesByKey = new Map<string, Map<string, UsageStatus[]>>();
   for (const entry of entries) {
@@ -490,12 +652,17 @@ function buildProviders(entries: PersistedUsageEntry[], totalTokens: number): Us
       }
       provider.attemptCount += 1;
       let requests = statusesByKey.get(providerKey);
-      if (!requests) { requests = new Map(); statusesByKey.set(providerKey, requests); }
+      if (!requests) {
+        requests = new Map();
+        statusesByKey.set(providerKey, requests);
+      }
       const statuses = requests.get(attribution.requestId) ?? [];
       statuses.push(attribution.usageStatus);
       requests.set(attribution.requestId, statuses);
       if (attribution.usage) {
-        provider.totalTokens += usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ?? 0;
+        provider.totalTokens +=
+          usageDisplayTotalTokens(attribution.usage, attribution.totalTokens) ??
+          0;
       }
     }
   }
@@ -513,23 +680,33 @@ function buildProviders(entries: PersistedUsageEntry[], totalTokens: number): Us
     const tier = effectiveServiceTier(entry);
     const estimate = entry.attempts?.length
       ? estimateComboCost(entry.attempts, undefined, tier)
-      : estimateRequestCost({ provider: entry.provider, model: entry.model, usage: entry.usage, usageStatus: entry.usageStatus, serviceTier: tier });
+      : estimateRequestCost({
+          provider: entry.provider,
+          model: entry.model,
+          usage: entry.usage,
+          usageStatus: entry.usageStatus,
+          serviceTier: tier,
+        });
     if (!estimate) continue;
 
     if (entry.attempts?.length && estimate.attempts) {
       for (const attemptEst of estimate.attempts) {
         const aProviderKey = baseProviderLabel(attemptEst.provider);
         const p = byKey.get(aProviderKey);
-        if (p) p.estimatedCostUsd = (p.estimatedCostUsd ?? 0) + attemptEst.cost.total;
+        if (p)
+          p.estimatedCostUsd =
+            (p.estimatedCostUsd ?? 0) + attemptEst.cost.total;
       }
     } else {
       const providerKey = baseProviderLabel(entry.provider);
       const p = byKey.get(providerKey);
-      if (p) p.estimatedCostUsd = (p.estimatedCostUsd ?? 0) + estimate.cost.total;
+      if (p)
+        p.estimatedCostUsd = (p.estimatedCostUsd ?? 0) + estimate.cost.total;
     }
   }
   const providers = [...byKey.values()];
-  for (const p of providers) p.shareRatio = totalTokens === 0 ? 0 : p.totalTokens / totalTokens;
+  for (const p of providers)
+    p.shareRatio = totalTokens === 0 ? 0 : p.totalTokens / totalTokens;
   return providers.sort((a, b) => b.requests - a.requests);
 }
 
@@ -540,14 +717,16 @@ export function summarizeUsage(
   surface: UsageSurface = "all",
 ): UsageSummary {
   const { since } = rangeWindow(range, now);
-  const filteredEntries = entries.filter(entry => {
+  const filteredEntries = entries.filter((entry) => {
     if (since !== null && entry.timestamp < since) return false;
-    if (surface === "claude") return entry.surface === "claude" || entry.surface === "claude-desktop";
+    if (surface === "claude")
+      return entry.surface === "claude" || entry.surface === "claude-desktop";
     if (surface === "grok") return entry.surface === "grok";
     // Codex = the historical unlabelled bucket. Before the grok tag existed every
     // non-Claude turn landed here, and `surface !== "claude"` also swallowed
     // claude-desktop — disjoint predicates fix both.
-    if (surface === "codex") return entry.surface === undefined || entry.surface === "codex";
+    if (surface === "codex")
+      return entry.surface === undefined || entry.surface === "codex";
     return true;
   });
   const totals = blankTotals();
