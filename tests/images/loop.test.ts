@@ -332,7 +332,7 @@ describe("runWithImageBridge", () => {
   });
 
   test("forced-final strips image aliases from plan.toolNames, not only imageGeneration flag", async () => {
-    const seenTools: Array<unknown[] | undefined> = [];
+    const seenTools: (unknown[] | undefined)[] = [];
     const capturingAdapter: ProviderAdapter = {
       ...mockAdapter,
       buildRequest: async (parsed) => {
@@ -419,10 +419,10 @@ describe("runWithImageBridge", () => {
     });
     await response.text();
     // Second iteration messages should include exactly one assistant turn with thinking + 2 toolCalls.
-    const second = seenMessages[1] as Array<{
+    const second = seenMessages[1] as {
       role: string;
       contentTypes: string[];
-    }>;
+    }[];
     const assistants = second.filter((m) => m.role === "assistant");
     expect(assistants.length).toBe(1);
     expect(assistants[0]!.contentTypes).toEqual([
@@ -904,7 +904,7 @@ describe("runWithImageBridge — runTurn adapter", () => {
   });
 
   test("runTurn adapter → preserves _cursorConversationId across iterations", async () => {
-    const seenIds: Array<string | undefined> = [];
+    const seenIds: (string | undefined)[] = [];
     const cursorAdapter: ProviderAdapter = {
       ...mockAdapter,
       runTurn: async (parsed, _incoming, emit) => {

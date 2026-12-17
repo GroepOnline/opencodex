@@ -40,10 +40,10 @@ const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function makeScriptedPrompt(answers: string[]): {
   prompt: InitPrompt;
-  asked: Array<{ kind: "ask" | "secret"; question: string }>;
+  asked: { kind: "ask" | "secret"; question: string }[];
 } {
   const queue = [...answers];
-  const asked: Array<{ kind: "ask" | "secret"; question: string }> = [];
+  const asked: { kind: "ask" | "secret"; question: string }[] = [];
   const prompt: InitPrompt = {
     async ask(question: string) {
       asked.push({ kind: "ask", question });
@@ -215,7 +215,7 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     ]);
 
     const optionalActions: string[] = [];
-    const probed: Array<{ name: string; provider: OcxProviderConfig }> = [];
+    const probed: { name: string; provider: OcxProviderConfig }[] = [];
     await runInit([], {
       prompt,
       runClaude: async () => {

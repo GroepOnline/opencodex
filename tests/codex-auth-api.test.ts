@@ -325,11 +325,11 @@ describe("codex-auth API", () => {
     );
     const resp = await handleCodexAuthAPI(req, new URL(req.url), makeConfig());
     const data = (await resp!.json()) as {
-      accounts: Array<{
+      accounts: {
         id: string;
         hasCredential: boolean;
         needsReauth?: boolean;
-      }>;
+      }[];
     };
     const main = data.accounts.find(
       (account) => account.id === MAIN_CODEX_ACCOUNT_ID,
@@ -361,7 +361,7 @@ describe("codex-auth API", () => {
       makeConfig(),
     );
     const terminalData = (await terminalResp!.json()) as {
-      accounts: Array<{ id: string; needsReauth?: boolean }>;
+      accounts: { id: string; needsReauth?: boolean }[];
     };
     expect(
       terminalData.accounts.find(
@@ -384,7 +384,7 @@ describe("codex-auth API", () => {
       makeConfig(),
     );
     const genericData = (await genericResp!.json()) as {
-      accounts: Array<{ id: string; needsReauth?: boolean }>;
+      accounts: { id: string; needsReauth?: boolean }[];
     };
 
     expect(
@@ -417,7 +417,7 @@ describe("codex-auth API", () => {
     );
     const resp = await handleCodexAuthAPI(req, new URL(req.url), makeConfig());
     const data = (await resp!.json()) as {
-      accounts: Array<{ id: string; needsReauth?: boolean }>;
+      accounts: { id: string; needsReauth?: boolean }[];
     };
 
     expect(
@@ -462,7 +462,7 @@ describe("codex-auth API", () => {
         makeConfig(),
       );
       const data = (await resp!.json()) as {
-        accounts: Array<{ id: string; needsReauth: boolean }>;
+        accounts: { id: string; needsReauth: boolean }[];
       };
       return data.accounts.find((account) => account.id === "__main__")!;
     };
@@ -536,7 +536,7 @@ describe("codex-auth API", () => {
     });
     const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
     const data = (await resp!.json()) as {
-      accounts: Array<{ id: string; quota?: Record<string, unknown> }>;
+      accounts: { id: string; quota?: Record<string, unknown> }[];
     };
 
     for (const id of ["pool-go", "pool-free"]) {
@@ -588,7 +588,7 @@ describe("codex-auth API", () => {
       );
       const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
       const data = (await resp!.json()) as {
-        accounts: Array<{ id: string; quota?: Record<string, unknown> }>;
+        accounts: { id: string; quota?: Record<string, unknown> }[];
       };
       const quota = data.accounts.find(
         (a) => a.id === "pool-go-primary",
@@ -630,7 +630,7 @@ describe("codex-auth API", () => {
     });
     const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
     const data = (await resp!.json()) as {
-      accounts: Array<Record<string, unknown>>;
+      accounts: Record<string, unknown>[];
     };
     const pool = data.accounts.find((a) => a.id === "pool-safe")!;
 
@@ -992,7 +992,7 @@ describe("codex-auth API", () => {
       const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
       expect(resp!.status).toBe(200);
       const data = (await resp!.json()) as {
-        accounts: Array<{ id: string; quota?: Record<string, unknown> }>;
+        accounts: { id: string; quota?: Record<string, unknown> }[];
       };
       const quota = data.accounts.find((a) => a.id === "monthly-A")?.quota;
       expect(quota).toMatchObject({
@@ -2556,7 +2556,7 @@ describe("codex-auth API", () => {
     const req = new Request("http://localhost/api/codex-auth/accounts");
     const resp = await handleCodexAuthAPI(req, new URL(req.url), config);
     const data = (await resp!.json()) as {
-      accounts: Array<{ id: string; paused: boolean }>;
+      accounts: { id: string; paused: boolean }[];
     };
 
     expect(

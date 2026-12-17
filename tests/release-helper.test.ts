@@ -51,7 +51,7 @@ interface ReleaseScenario {
   linearIssue?: string;
   remoteHeadSha?: string;
   remoteHeadShaAfterCi?: string;
-  initialPullStates?: Array<"open" | "closed">;
+  initialPullStates?: ("open" | "closed")[];
   privacyExitCode?: number;
   testExitCode?: number;
   typecheckExitCode?: number;

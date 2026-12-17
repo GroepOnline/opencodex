@@ -12,13 +12,13 @@ import {
 
 /** Final enforcer comment body after pending/draft checkpoints. */
 function lastEnforcerCommentBody(result: HarnessResult): string {
-  const updates = callsTo(result, "issues.updateComment") as Array<{
+  const updates = callsTo(result, "issues.updateComment") as {
     body: string;
-  }>;
+  }[];
   if (updates.length > 0) return updates[updates.length - 1]!.body;
-  const creates = callsTo(result, "issues.createComment") as Array<{
+  const creates = callsTo(result, "issues.createComment") as {
     body: string;
-  }>;
+  }[];
   return creates[creates.length - 1]!.body;
 }
 
@@ -211,7 +211,7 @@ describe("GitHub Actions hardening", () => {
             job.strategy.matrix.include,
             event,
             ref,
-          ) as Array<{ name?: string; platform?: string; runner: string }>;
+          ) as { name?: string; platform?: string; runner: string }[];
           const labels = rows.map((row) => JSON.parse(row.runner));
           const expectedLabels =
             id === "desktop-clients"
@@ -249,11 +249,11 @@ describe("GitHub Actions hardening", () => {
           if?: string;
           needs?: string[];
           "timeout-minutes"?: number;
-          steps?: Array<{
+          steps?: {
             run?: string;
             uses?: string;
             env?: Record<string, string>;
-          }>;
+          }[];
         }
       >;
     };
@@ -317,11 +317,11 @@ describe("GitHub Actions hardening", () => {
     ) as RunnerWorkflow;
     const job = workflow.jobs["desktop-clients"] as RunnerJob & {
       "timeout-minutes": number;
-      steps: Array<{
+      steps: {
         run?: string;
         uses?: string;
         with?: Record<string, unknown>;
-      }>;
+      }[];
     };
     expect(
       job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))
@@ -502,7 +502,7 @@ describe("GitHub Actions hardening", () => {
     ) as {
       jobs: {
         test: {
-          steps: Array<{
+          steps: {
             name: string;
             id?: string;
             if?: string;
@@ -511,7 +511,7 @@ describe("GitHub Actions hardening", () => {
             run?: string;
             uses?: string;
             with?: Record<string, unknown>;
-          }>;
+          }[];
         };
       };
     };
@@ -742,11 +742,11 @@ describe("GitHub Actions hardening", () => {
       jobs?: Record<
         string,
         {
-          steps?: Array<{
+          steps?: {
             name?: string;
             uses?: string;
             with?: Record<string, unknown>;
-          }>;
+          }[];
         }
       >;
     };
@@ -880,7 +880,7 @@ describe("GitHub Actions hardening", () => {
           "timeout-minutes"?: number;
           environment?: string;
           outputs?: Record<string, string>;
-          steps?: Array<{
+          steps?: {
             name?: string;
             id?: string;
             uses?: string;
@@ -888,7 +888,7 @@ describe("GitHub Actions hardening", () => {
             with?: Record<string, unknown>;
             env?: Record<string, string>;
             run?: string;
-          }>;
+          }[];
         }
       >;
     };
@@ -1165,11 +1165,11 @@ describe("GitHub Actions hardening", () => {
       jobs: {
         publish: {
           "timeout-minutes": number;
-          steps: Array<{
+          steps: {
             name?: string;
             env?: Record<string, string>;
             run?: string;
-          }>;
+          }[];
         };
       };
     };
@@ -3701,11 +3701,11 @@ describe("GitHub Actions hardening", () => {
         {
           "runs-on"?: string;
           permissions?: Record<string, string>;
-          steps?: Array<{
+          steps?: {
             id?: string;
             uses?: string;
             with?: Record<string, unknown>;
-          }>;
+          }[];
         }
       >;
     };
@@ -3786,12 +3786,12 @@ describe("GitHub Actions hardening", () => {
       jobs?: Record<
         string,
         {
-          steps?: Array<{
+          steps?: {
             name?: string;
             uses?: string;
             if?: string;
             with?: Record<string, unknown>;
-          }>;
+          }[];
         }
       >;
     };
@@ -4221,7 +4221,7 @@ describe("GitHub Actions hardening", () => {
           "runs-on"?: string;
           "timeout-minutes"?: number;
           permissions?: Record<string, string>;
-          steps?: Array<{
+          steps?: {
             name?: string;
             id?: string;
             uses?: string;
@@ -4229,7 +4229,7 @@ describe("GitHub Actions hardening", () => {
             with?: Record<string, unknown>;
             env?: Record<string, string>;
             run?: string;
-          }>;
+          }[];
         }
       >;
     };

@@ -8,14 +8,17 @@ const provider: OcxProviderConfig = {
   apiKey: "local",
 };
 
-function buildMessages(context: OcxParsedRequest["context"]): Array<Record<string, unknown>> {
+function buildMessages(
+  context: OcxParsedRequest["context"],
+): Record<string, unknown>[] {
   const request = createOpenAIChatAdapter(provider).buildRequest({
     modelId: "local-model",
     context,
     stream: false,
     options: {},
   });
-  return (JSON.parse(request.body) as { messages: Array<Record<string, unknown>> }).messages;
+  return (JSON.parse(request.body) as { messages: Record<string, unknown>[] })
+    .messages;
 }
 
 describe("openai-chat system message ordering", () => {
@@ -44,8 +47,14 @@ describe("openai-chat system message ordering", () => {
       role: "system",
       content: "base instructions\n\nfirst reminder\n\nsecond reminder",
     });
-    expect(messages.slice(1).map(message => message.role)).toEqual(["user", "assistant", "user"]);
-    expect(messages.slice(1).some(message => message.role === "system")).toBe(false);
+    expect(messages.slice(1).map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(messages.slice(1).some((message) => message.role === "system")).toBe(
+      false,
+    );
   });
 
   test("keeps tool calls and results adjacent when a developer reminder follows the call", () => {
@@ -54,7 +63,14 @@ describe("openai-chat system message ordering", () => {
         { role: "user", content: "inspect", timestamp: 0 },
         {
           role: "assistant",
-          content: [{ type: "toolCall", id: "call_1", name: "read_file", arguments: {} }],
+          content: [
+            {
+              type: "toolCall",
+              id: "call_1",
+              name: "read_file",
+              arguments: {},
+            },
+          ],
           model: "local-model",
           timestamp: 0,
         },
@@ -70,8 +86,16 @@ describe("openai-chat system message ordering", () => {
       ],
     });
 
-    expect(messages[0]).toEqual({ role: "system", content: "remember the policy" });
-    expect(messages.map(message => message.role)).toEqual(["system", "user", "assistant", "tool"]);
+    expect(messages[0]).toEqual({
+      role: "system",
+      content: "remember the policy",
+    });
+    expect(messages.map((message) => message.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "tool",
+    ]);
     expect(messages[3]).toMatchObject({ role: "tool", tool_call_id: "call_1" });
   });
 
@@ -83,7 +107,11 @@ describe("openai-chat system message ordering", () => {
           role: "developer",
           content: [
             { type: "text", text: "inspect this" },
-            { type: "image", imageUrl: "data:image/png;base64,AA==", detail: "low" },
+            {
+              type: "image",
+              imageUrl: "data:image/png;base64,AA==",
+              detail: "low",
+            },
           ],
           timestamp: 0,
         },
@@ -91,12 +119,19 @@ describe("openai-chat system message ordering", () => {
       ],
     });
 
-    expect(messages.map(message => message.role)).toEqual(["user", "user", "user"]);
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "user",
+      "user",
+    ]);
     expect(messages[1]).toEqual({
       role: "user",
       content: [
         { type: "text", text: "inspect this" },
-        { type: "image_url", image_url: { url: "data:image/png;base64,AA==", detail: "low" } },
+        {
+          type: "image_url",
+          image_url: { url: "data:image/png;base64,AA==", detail: "low" },
+        },
       ],
     });
   });

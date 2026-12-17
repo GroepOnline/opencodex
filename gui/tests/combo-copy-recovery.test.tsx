@@ -28,7 +28,7 @@ let saved: Map<string, PropertyDescriptor | undefined>;
 let win: Window;
 let host: HTMLDivElement;
 let root: Root;
-let writes: Array<{ text: string; resolve: () => void; reject: () => void }>;
+let writes: { text: string; resolve: () => void; reject: () => void }[];
 
 beforeEach(async () => {
   saved = new Map(

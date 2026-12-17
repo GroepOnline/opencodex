@@ -39,6 +39,8 @@ export default defineConfig([
     },
     rules: {
       "@typescript-eslint/no-unused-vars": unusedVarsRule,
+      "@typescript-eslint/array-type": ["error", { default: "array" }],
+      "no-unneeded-ternary": "error",
       // Proxy/CLI sanitization regexes intentionally match ASCII control ranges (\x00-\x1f).
       "no-control-regex": "off",
       // ESLint 10 newly-recommended rules: warn for now to avoid behavior-changing churn in existing code.
@@ -58,6 +60,8 @@ export default defineConfig([
     },
     rules: {
       "@typescript-eslint/no-unused-vars": unusedVarsRule,
+      "@typescript-eslint/array-type": ["error", { default: "array" }],
+      "no-unneeded-ternary": "error",
       "no-control-regex": "off",
       "preserve-caught-error": "warn",
       "no-useless-assignment": "warn",
@@ -80,12 +84,34 @@ export default defineConfig([
       "@typescript-eslint/no-unsafe-function-type": "off",
       "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/no-unused-vars": "warn",
+      "@typescript-eslint/array-type": ["error", { default: "array" }],
+      "no-unneeded-ternary": "error",
       "no-control-regex": "off",
       "no-empty": "off",
       "no-useless-escape": "warn",
       "preserve-caught-error": "warn",
       "no-useless-assignment": "warn",
       "require-yield": "off",
+    },
+  },
+  {
+    // Pre-existing oversized files whose Prettier reformatting would exceed
+    // ci/source-quality.json line ceilings; keep as warn until refactored.
+    files: [
+      "src/adapters/openai-responses.ts",
+      "src/codex/app-server-processes.ts",
+      "src/codex/subagent-defaults.ts",
+      "src/grok/inject.ts",
+      "src/images/artifacts.ts",
+      "src/lib/windows-elevation.ts",
+      "src/oauth/kiro-credentials.ts",
+      "src/observability/metrics.ts",
+      "src/providers/derive.ts",
+      "src/responses/parser.ts",
+      "src/router.ts",
+    ],
+    rules: {
+      "@typescript-eslint/array-type": ["warn", { default: "array" }],
     },
   },
 ]);

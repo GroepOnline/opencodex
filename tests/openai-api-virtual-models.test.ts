@@ -279,11 +279,11 @@ describe("OpenAI API compact transport", () => {
     let mode: UpstreamMode = "ok";
     let cancelled = 0;
     let signalUpstreamStarted: (() => void) | undefined;
-    const captures: Array<{
+    const captures: {
       url: string;
       authorization: string | null;
       body: Record<string, unknown>;
-    }> = [];
+    }[] = [];
     globalThis.fetch = async (input, init) => {
       const url =
         typeof input === "string"
@@ -379,9 +379,9 @@ describe("OpenAI API compact transport", () => {
       originalFetch(new URL("/api/logs", server.url), {
         headers: managementHeaders(),
       }).then((response) => response.json()) as Promise<
-        Array<Record<string, unknown>>
+        Record<string, unknown>[]
       >;
-    const readUsage = (): Array<Record<string, unknown>> => {
+    const readUsage = (): Record<string, unknown>[] => {
       flushUsageLog();
       return existsSync(usageLogPath())
         ? readFileSync(usageLogPath(), "utf8")
@@ -637,8 +637,7 @@ describe("OpenAI API Pro transport identities", () => {
         },
       },
     });
-    const captures: Array<{ body: Record<string, unknown>; headers: Headers }> =
-      [];
+    const captures: { body: Record<string, unknown>; headers: Headers }[] = [];
     globalThis.fetch = async (input, init) => {
       const url =
         typeof input === "string"
@@ -672,7 +671,7 @@ describe("OpenAI API Pro transport identities", () => {
     };
 
     const server = startServer(0);
-    const readUsage = (): Array<Record<string, unknown>> => {
+    const readUsage = (): Record<string, unknown>[] => {
       flushUsageLog();
       return existsSync(usageLogPath())
         ? readFileSync(usageLogPath(), "utf8")
@@ -686,7 +685,7 @@ describe("OpenAI API Pro transport identities", () => {
       originalFetch(new URL("/api/logs", server.url), {
         headers: managementHeaders(),
       }).then((response) => response.json()) as Promise<
-        Array<Record<string, unknown>>
+        Record<string, unknown>[]
       >;
     const expectOnePersisted = async (
       beforeLogs: number,

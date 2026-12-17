@@ -20,7 +20,7 @@ export interface McpToolHandle {
 /** Normalized MCP tool-call result (SDK-shape-agnostic). */
 export interface McpCallResult {
   isError: boolean;
-  content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  content: { type: string; text?: string; data?: string; mimeType?: string }[];
 }
 
 export interface McpResourceListing {
@@ -67,13 +67,17 @@ export class CursorMcpManager {
   private connected?: Promise<void>;
   private readonly servers = new Map<string, ConnectedServer>();
   /** advertisedName -> { serverName, original toolName } */
-  private readonly toolIndex = new Map<string, { serverName: string; toolName: string; handle: McpToolHandle }>();
+  private readonly toolIndex = new Map<
+    string,
+    { serverName: string; toolName: string; handle: McpToolHandle }
+  >();
 
   constructor(
     private readonly resolved: ResolvedMcpServer[],
     private readonly options: CursorMcpManagerOptions = {},
   ) {
-    this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    this.connectTimeoutMs =
+      options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     this.callTimeoutMs = options.callTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   }
 
@@ -84,7 +88,7 @@ export class CursorMcpManager {
   }
 
   private async connectAll(): Promise<void> {
-    await Promise.all(this.resolved.map(server => this.connectOne(server)));
+    await Promise.all(this.resolved.map((server) => this.connectOne(server)));
   }
 
   private async connectOne(server: ResolvedMcpServer): Promise<void> {
@@ -93,11 +97,17 @@ export class CursorMcpManager {
         ? this.options.transportFactory(server)
         : this.createTransport(server);
       const client = new Client({ name: "opencodex", version: "1.0.0" });
-      await this.withTimeout(client.connect(transport), this.connectTimeoutMs, `connect ${server.serverName}`);
+      await this.withTimeout(
+        client.connect(transport),
+        this.connectTimeoutMs,
+        `connect ${server.serverName}`,
+      );
       this.servers.set(server.serverName, { server, client });
       await this.indexTools(server, client);
     } catch (err) {
-      this.options.log?.(`[cursor-mcp] server "${server.serverName}" failed to connect: ${errText(err)}`);
+      this.options.log?.(
+        `[cursor-mcp] server "${server.serverName}" failed to connect: ${errText(err)}`,
+      );
     }
   }
 
@@ -115,12 +125,21 @@ export class CursorMcpManager {
         requestInit: server.headers ? { headers: server.headers } : undefined,
       });
     }
-    throw new Error(`MCP server "${server.serverName}" has neither command nor url`);
+    throw new Error(
+      `MCP server "${server.serverName}" has neither command nor url`,
+    );
   }
 
-  private async indexTools(server: ResolvedMcpServer, client: Client): Promise<void> {
+  private async indexTools(
+    server: ResolvedMcpServer,
+    client: Client,
+  ): Promise<void> {
     const prefix = server.toolPrefix ?? "";
-    const { tools } = await this.withTimeout(client.listTools(), this.connectTimeoutMs, `listTools ${server.serverName}`);
+    const { tools } = await this.withTimeout(
+      client.listTools(),
+      this.connectTimeoutMs,
+      `listTools ${server.serverName}`,
+    );
     for (const tool of tools ?? []) {
       const advertisedName = `${prefix}${tool.name}`;
       const handle: McpToolHandle = {
@@ -130,16 +149,22 @@ export class CursorMcpManager {
         description: tool.description ?? "",
         inputSchema: tool.inputSchema ?? {},
       };
-      this.toolIndex.set(advertisedName, { serverName: server.serverName, toolName: tool.name, handle });
+      this.toolIndex.set(advertisedName, {
+        serverName: server.serverName,
+        toolName: tool.name,
+        handle,
+      });
     }
   }
 
   async listToolHandles(): Promise<McpToolHandle[]> {
     await this.ensureConnected();
-    return [...this.toolIndex.values()].map(entry => entry.handle);
+    return [...this.toolIndex.values()].map((entry) => entry.handle);
   }
 
-  async resolveTool(advertisedName: string): Promise<McpToolHandle | undefined> {
+  async resolveTool(
+    advertisedName: string,
+  ): Promise<McpToolHandle | undefined> {
     await this.ensureConnected();
     return this.toolIndex.get(advertisedName)?.handle;
   }
@@ -150,7 +175,10 @@ export class CursorMcpManager {
   }
 
   /** Throws only on protocol/transport failure or unknown tool; tool-level errors resolve. */
-  async callTool(advertisedName: string, args: Record<string, unknown>): Promise<McpCallResult> {
+  async callTool(
+    advertisedName: string,
+    args: Record<string, unknown>,
+  ): Promise<McpCallResult> {
     await this.ensureConnected();
     const entry = this.toolIndex.get(advertisedName);
     if (!entry) throw new Error(`MCP tool not found: ${advertisedName}`);
@@ -169,12 +197,24 @@ export class CursorMcpManager {
 
   async listResources(server?: string): Promise<McpResourceListing[]> {
     await this.ensureConnected();
-    const targets = server ? [this.servers.get(server)].filter(Boolean) as ConnectedServer[] : [...this.servers.values()];
+    const targets = server
+      ? ([this.servers.get(server)].filter(Boolean) as ConnectedServer[])
+      : [...this.servers.values()];
     const out: McpResourceListing[] = [];
     for (const conn of targets) {
-      const { resources } = await this.withTimeout(conn.client.listResources(), this.callTimeoutMs, `listResources ${conn.server.serverName}`);
+      const { resources } = await this.withTimeout(
+        conn.client.listResources(),
+        this.callTimeoutMs,
+        `listResources ${conn.server.serverName}`,
+      );
       for (const r of resources ?? []) {
-        out.push({ uri: r.uri, name: r.name, description: r.description, mimeType: r.mimeType, server: conn.server.serverName });
+        out.push({
+          uri: r.uri,
+          name: r.name,
+          description: r.description,
+          mimeType: r.mimeType,
+          server: conn.server.serverName,
+        });
       }
     }
     return out;
@@ -184,14 +224,23 @@ export class CursorMcpManager {
     await this.ensureConnected();
     const conn = this.servers.get(server);
     if (!conn) throw new Error(`MCP server not connected: ${server}`);
-    const result = await this.withTimeout(conn.client.readResource({ uri }), this.callTimeoutMs, `readResource ${uri}`);
-    const first = (result.contents ?? [])[0] as { uri?: string; mimeType?: string; text?: string; blob?: string } | undefined;
+    const result = await this.withTimeout(
+      conn.client.readResource({ uri }),
+      this.callTimeoutMs,
+      `readResource ${uri}`,
+    );
+    const first = (result.contents ?? [])[0] as
+      | { uri?: string; mimeType?: string; text?: string; blob?: string }
+      | undefined;
     if (!first) return { uri, mimeType: undefined, text: "" };
     return {
       uri: first.uri ?? uri,
       mimeType: first.mimeType,
       text: typeof first.text === "string" ? first.text : undefined,
-      blob: typeof first.blob === "string" ? Uint8Array.from(Buffer.from(first.blob, "base64")) : undefined,
+      blob:
+        typeof first.blob === "string"
+          ? Uint8Array.from(Buffer.from(first.blob, "base64"))
+          : undefined,
     };
   }
 
@@ -199,22 +248,33 @@ export class CursorMcpManager {
     const conns = [...this.servers.values()];
     this.servers.clear();
     this.toolIndex.clear();
-    await Promise.all(conns.map(async conn => {
-      try {
-        await conn.client.close();
-      } catch (err) {
-        this.options.log?.(`[cursor-mcp] dispose "${conn.server.serverName}": ${errText(err)}`);
-      }
-    }));
+    await Promise.all(
+      conns.map(async (conn) => {
+        try {
+          await conn.client.close();
+        } catch (err) {
+          this.options.log?.(
+            `[cursor-mcp] dispose "${conn.server.serverName}": ${errText(err)}`,
+          );
+        }
+      }),
+    );
   }
 
-  private async withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  private async withTimeout<T>(
+    promise: Promise<T>,
+    ms: number,
+    label: string,
+  ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
         promise,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`MCP ${label} timed out after ${ms}ms`)), ms);
+          timer = setTimeout(
+            () => reject(new Error(`MCP ${label} timed out after ${ms}ms`)),
+            ms,
+          );
         }),
       ]);
     } finally {
@@ -223,11 +283,23 @@ export class CursorMcpManager {
   }
 }
 
-function normalizeContent(content: unknown[] | undefined): McpCallResult["content"] {
+function normalizeContent(
+  content: unknown[] | undefined,
+): McpCallResult["content"] {
   if (!Array.isArray(content)) return [];
-  return content.map(item => {
-    const block = item as { type?: string; text?: string; data?: string; mimeType?: string };
-    return { type: block.type ?? "text", text: block.text, data: block.data, mimeType: block.mimeType };
+  return content.map((item) => {
+    const block = item as {
+      type?: string;
+      text?: string;
+      data?: string;
+      mimeType?: string;
+    };
+    return {
+      type: block.type ?? "text",
+      text: block.text,
+      data: block.data,
+      mimeType: block.mimeType,
+    };
   });
 }
 

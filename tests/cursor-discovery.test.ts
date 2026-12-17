@@ -76,7 +76,7 @@ describe("Cursor discovery metadata", () => {
     // Table-driven guard for the static seeds added with the `-thinking` catalog expansion:
     // exact wire id, exact context window, and an empty reasoning-effort list (no tier picker
     // until effort-suffixed variants are verified in GetUsableModels).
-    const expectations: ReadonlyArray<{ id: string; contextWindow: number }> = [
+    const expectations: readonly { id: string; contextWindow: number }[] = [
       { id: "claude-opus-5-thinking", contextWindow: 200_000 },
       { id: "claude-opus-4-8-thinking", contextWindow: 200_000 },
       { id: "claude-opus-4-7-thinking", contextWindow: 200_000 },

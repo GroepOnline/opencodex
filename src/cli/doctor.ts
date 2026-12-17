@@ -624,7 +624,7 @@ function observedMemory(data: {
   bytes: number;
   metric: MemoryMetric;
 } {
-  const values: Array<{ metric: MemoryMetric; bytes: number }> = [
+  const values: { metric: MemoryMetric; bytes: number }[] = [
     { metric: "rss", bytes: data.rss },
     { metric: "external", bytes: data.external ?? 0 },
     { metric: "arrayBuffers", bytes: data.arrayBuffers ?? 0 },

@@ -127,7 +127,7 @@ test("prompted API tokens stay memory-only and are not written to sessionStorage
 test("cross-origin /api/* requests do not receive the API key or token prompt", async () => {
   let promptCalls = 0;
   let phase: "seed" | "cross" = "seed";
-  const seenHeaders: Array<string | null> = [];
+  const seenHeaders: (string | null)[] = [];
   const stateful = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     seenHeaders.push(headers.get("X-OpenCodex-API-Key"));
@@ -162,7 +162,7 @@ test("concurrent 401s share one token prompt and all retry with the stored token
   // Delivering 401s one-by-one after each auth cycle finishes verifies each continuation
   // reuses the in-memory token from an earlier request instead of opening another dialog.
   let promptCalls = 0;
-  const release401: Array<() => void> = [];
+  const release401: (() => void)[] = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     // Session re-bootstrap probe: this fixture never mints sessions, so fail it fast
@@ -237,7 +237,7 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
   let promptCalls = 0;
   let acceptV1 = true;
   let nextToken = "token-v1";
-  const release401: Array<() => void> = [];
+  const release401: (() => void)[] = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     const key = headers.get("X-OpenCodex-API-Key");
@@ -294,7 +294,7 @@ test("stale concurrent 401 does not clear a token refreshed by another request",
 test("canceling the token dialog suppresses the current 401 burst and allows reopening without page reload", async () => {
   let promptCalls = 0;
   const dialogAnswer: string | null = null;
-  const release401: Array<() => void> = [];
+  const release401: (() => void)[] = [];
   const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     const pathname = new URL(
@@ -392,7 +392,7 @@ test("canceling the token dialog suppresses the current 401 burst and allows reo
 test("data-plane requests never receive the management token or prompt", async () => {
   let promptCalls = 0;
   let phase: "seed" | "cross" = "seed";
-  const seenHeaders: Array<string | null> = [];
+  const seenHeaders: (string | null)[] = [];
   const stateful = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     seenHeaders.push(headers.get("X-OpenCodex-API-Key"));
@@ -459,8 +459,8 @@ test("expired session silently re-bootstraps from the served document without pr
 
   let promptCalls = 0;
   let bootstrapFetches = 0;
-  const seenApiKeys: Array<string | null> = [];
-  const seenGuiOrigins: Array<string | null> = [];
+  const seenApiKeys: (string | null)[] = [];
+  const seenGuiOrigins: (string | null)[] = [];
   const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = input instanceof Request ? input.url : String(input);
     const url = new URL(raw, "http://localhost/");

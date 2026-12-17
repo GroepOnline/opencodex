@@ -459,6 +459,7 @@ export function formatFailClosedMessage(evaluation: PrePushEvaluation): string {
     "  2. Generate/verify manifest: bun run preflight && bun run verify:receipt",
     "  3. Run full local CI parity gate on a clean commit: bun run verify:gate",
     '  4. Record independent pre-push review for the exact tree: bun scripts/verify-receipt.ts write-review --reviewer <reviewer> --summary "<summary>"',
+    "  5. PR hygiene (see REVIEW.md): never check off PR body gates while merge conflicts or unresolved review findings exist, and include unit tests for security/URL parsing edge cases and UI state resets when props/lists change.",
   ].join("\n");
 }
 

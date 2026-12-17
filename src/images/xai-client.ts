@@ -18,7 +18,7 @@ export interface XaiImageRequest {
 }
 
 export interface XaiImageResult {
-  images: Array<{ b64_json?: string; url?: string }>;
+  images: { b64_json?: string; url?: string }[];
 }
 
 const XAI_IMAGES_TIMEOUT_MS = 60_000;
@@ -28,7 +28,7 @@ const XAI_DEFAULT_MODEL = "grok-imagine-image-quality";
 // OpenAI's "WxH" size to the closest standard ratio (log-space distance) and
 // OpenAI quality buckets onto xAI's 1k/2k resolution. Unknown values are
 // dropped rather than forwarded, to avoid sending parameters xAI rejects.
-const XAI_ASPECT_RATIOS: ReadonlyArray<readonly [string, number]> = [
+const XAI_ASPECT_RATIOS: readonly (readonly [string, number])[] = [
   ["1:1", 1],
   ["3:4", 0.75],
   ["4:3", 4 / 3],
@@ -83,9 +83,10 @@ export async function callXaiImages(
     body.image = { url: req.imageUrl as string, type: "image_url" };
   }
 
-  const deadlineMs = Number.isFinite(timeoutMs) && timeoutMs > 0
-    ? Math.floor(timeoutMs)
-    : XAI_IMAGES_TIMEOUT_MS;
+  const deadlineMs =
+    Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? Math.floor(timeoutMs)
+      : XAI_IMAGES_TIMEOUT_MS;
   const timeout = AbortSignal.timeout(deadlineMs);
   const linkedSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
@@ -93,7 +94,7 @@ export async function callXaiImages(
   const resp = await fetch(`${baseUrl}${endpoint}`, {
     method: "POST",
     headers: {
-      "Authorization": `Bearer ${auth.token}`,
+      Authorization: `Bearer ${auth.token}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -101,8 +102,14 @@ export async function callXaiImages(
   });
 
   if (!resp.ok) {
-    try { await resp.body?.cancel(); } catch { /* ignore */ }
-    const err = new Error("xAI images API returned " + resp.status) as Error & { status: number };
+    try {
+      await resp.body?.cancel();
+    } catch {
+      /* ignore */
+    }
+    const err = new Error("xAI images API returned " + resp.status) as Error & {
+      status: number;
+    };
     err.status = resp.status;
     throw err;
   }
@@ -121,16 +128,23 @@ export async function callXaiImages(
       const { value, done } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
-      if (totalBytes > MAX_RESPONSE_BYTES) throw new Error("xAI images API response exceeds size cap");
+      if (totalBytes > MAX_RESPONSE_BYTES)
+        throw new Error("xAI images API response exceeds size cap");
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
   } finally {
-    try { await reader.cancel(); } catch { /* ignore cancel errors */ }
+    try {
+      await reader.cancel();
+    } catch {
+      /* ignore cancel errors */
+    }
     reader.releaseLock();
   }
 
-  const json = JSON.parse(text) as { data?: Array<{ b64_json?: string; url?: string }> };
+  const json = JSON.parse(text) as {
+    data?: { b64_json?: string; url?: string }[];
+  };
 
   const images = (json.data ?? []).map((entry) => ({
     b64_json: entry.b64_json,

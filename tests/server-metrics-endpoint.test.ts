@@ -155,7 +155,7 @@ describe("GET /metrics management boundary", () => {
       });
       expect(json.status).toBe(200);
       const snapshot = (await json.json()) as {
-        requests: Array<{ count: number }>;
+        requests: { count: number }[];
       };
       expect(snapshot.requests).toEqual([
         {
@@ -234,12 +234,12 @@ describe("GET /metrics management boundary", () => {
       const snapshot = (await json.json()) as {
         rateLimit?: {
           enabled: boolean;
-          requests: Array<{
+          requests: {
             surface: string;
             source: string;
             result: string;
             count: number;
-          }>;
+          }[];
         };
       };
       expect(snapshot.rateLimit?.enabled).toBe(true);

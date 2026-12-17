@@ -48,14 +48,14 @@ interface UsageSummary {
     ratio429?: number;
     ratio502?: number;
   };
-  providers?: Array<{
+  providers?: {
     provider: string;
     requests: number;
     totalTokens: number;
     estimatedCostUsd?: number;
     cacheReadRatio?: number;
-  }>;
-  models?: Array<{
+  }[];
+  models?: {
     provider: string;
     model: string;
     requests: number;
@@ -64,8 +64,8 @@ interface UsageSummary {
     outputTokens?: number;
     shareRatio?: number;
     estimatedCostUsd?: number;
-  }>;
-  days: Array<{ date: string; requests: number; totalTokens?: number }>;
+  }[];
+  days: { date: string; requests: number; totalTokens?: number }[];
 }
 
 /** Soft poll — CF edge used to 1015 at 100/min on /api/*; keep headroom for other tabs. */

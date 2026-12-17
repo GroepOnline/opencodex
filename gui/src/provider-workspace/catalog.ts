@@ -50,7 +50,7 @@ export interface WorkspaceProvider {
    * Ordered failover targets for plain (non-combo) requests to this provider.
    * Empty/omitted = no hop; failures return to the caller.
    */
-  fallback?: Array<{ provider: string; model: string }>;
+  fallback?: { provider: string; model: string }[];
   /** Count of API keys in the pool (from /api/config; never the secrets). */
   keyPoolCount?: number;
 }

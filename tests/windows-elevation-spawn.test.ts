@@ -72,7 +72,11 @@ describe("runWindowsElevated spawn contract", () => {
         if (opts.hang) return;
         if (opts.stdout) child.stdout.emit("data", opts.stdout);
         if (opts.stderr) child.stderr.emit("data", opts.stderr);
-        child.emit("close", "code" in opts ? opts.code! : 0, opts.signal ?? null);
+        child.emit(
+          "close",
+          "code" in opts ? opts.code! : 0,
+          opts.signal ?? null,
+        );
       });
       return child as never;
     }) as never);
@@ -81,14 +85,16 @@ describe("runWindowsElevated spawn contract", () => {
 
   test("returns exit code 0", async () => {
     fakeChild({ code: 0 });
-    await expect(runWindowsElevated("schtasks.exe", ["/query"])).resolves.toBe(0);
+    await expect(runWindowsElevated("schtasks.exe", ["/query"])).resolves.toBe(
+      0,
+    );
   });
 
   test("PowerShell script treats a missing ExitCode as protocol failure", async () => {
     let commandScript = "";
     setWindowsElevationSpawnForTests(((
       _cmd: string,
-      args: ReadonlyArray<string>,
+      args: readonly string[],
     ) => {
       commandScript = String(args[args.length - 1] ?? "");
       const child = new EventEmitter() as EventEmitter & {
@@ -106,27 +112,38 @@ describe("runWindowsElevated spawn contract", () => {
     }) as never);
 
     await runWindowsElevated("schtasks.exe", ["/create"]);
-    expect(commandScript).toContain(`if ($null -eq $p.ExitCode) { exit ${OCX_ELEVATED_PROTOCOL_FAILED} }`);
+    expect(commandScript).toContain(
+      `if ($null -eq $p.ExitCode) { exit ${OCX_ELEVATED_PROTOCOL_FAILED} }`,
+    );
     expect(commandScript).toContain("$null = $p.Handle;");
     expect(commandScript).not.toContain("$p.Handleif");
-    expect(commandScript).toMatch(/\$null = \$p\.Handle;\s*if \(\$null -eq \$p\.ExitCode\)/);
+    expect(commandScript).toMatch(
+      /\$null = \$p\.Handle;\s*if \(\$null -eq \$p\.ExitCode\)/,
+    );
   });
 
   test("returns non-zero exit codes from completed elevated processes", async () => {
     fakeChild({ code: 1, stderr: "failed" });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(1);
+    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(
+      1,
+    );
   });
 
   test("maps exit 1223 to cancelled", async () => {
     fakeChild({ code: OCX_ELEVATED_UAC_CANCELLED });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).rejects.toMatchObject({
+    await expect(
+      runWindowsElevated("schtasks.exe", ["/create"]),
+    ).rejects.toMatchObject({
       name: "WindowsElevationError",
       reason: "cancelled",
     });
   });
 
   test("maps PowerShell cancellation text to cancelled", async () => {
-    fakeChild({ code: 1, stderr: "Start-Process : The operation was canceled by the user." });
+    fakeChild({
+      code: 1,
+      stderr: "Start-Process : The operation was canceled by the user.",
+    });
     try {
       await runWindowsElevated("schtasks.exe", ["/create"]);
       throw new Error("expected cancellation");
@@ -138,20 +155,33 @@ describe("runWindowsElevated spawn contract", () => {
   });
 
   test("does not treat UAC-cancel text as cancelled when exit code is 0", async () => {
-    fakeChild({ code: 0, stderr: "Start-Process : The operation was canceled by the user." });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(0);
+    fakeChild({
+      code: 0,
+      stderr: "Start-Process : The operation was canceled by the user.",
+    });
+    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(
+      0,
+    );
   });
 
   test("maps ENOENT launch failure", async () => {
-    fakeChild({ emitError: Object.assign(new Error("spawn powershell ENOENT"), { code: "ENOENT" }) });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).rejects.toMatchObject({
+    fakeChild({
+      emitError: Object.assign(new Error("spawn powershell ENOENT"), {
+        code: "ENOENT",
+      }),
+    });
+    await expect(
+      runWindowsElevated("schtasks.exe", ["/create"]),
+    ).rejects.toMatchObject({
       reason: "launch-failed",
     });
   });
 
   test("maps signal termination", async () => {
     fakeChild({ code: null, signal: "SIGTERM" });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).rejects.toMatchObject({
+    await expect(
+      runWindowsElevated("schtasks.exe", ["/create"]),
+    ).rejects.toMatchObject({
       reason: "terminated",
     });
   });
@@ -164,25 +194,37 @@ describe("runWindowsElevated spawn contract", () => {
     expect(child.kill).not.toHaveBeenCalled();
 
     let late: { exitCode: number } | null = null;
-    const lateWait = started.completion.then(value => { late = value; });
+    const lateWait = started.completion.then((value) => {
+      late = value;
+    });
     child.emit("close", OCX_ELEVATED_SUCCESS, null);
     await lateWait;
-    expect(late).toEqual({ exitCode: OCX_ELEVATED_SUCCESS, stdout: "", stderr: "" });
+    expect(late).toEqual({
+      exitCode: OCX_ELEVATED_SUCCESS,
+      stdout: "",
+      stderr: "",
+    });
     child.emit("close", 1, null); // second close must not double-settle
     await Promise.resolve();
     expect(late?.exitCode).toBe(OCX_ELEVATED_SUCCESS);
   });
 
   test("launcher error before elevation settles as launch-failed without hang", async () => {
-    fakeChild({ emitError: Object.assign(new Error("spawn failed"), { code: "EACCES" }) });
+    fakeChild({
+      emitError: Object.assign(new Error("spawn failed"), { code: "EACCES" }),
+    });
     const started = startPowerShellCommand("Start-Process -Verb RunAs");
-    await expect(started.completion).rejects.toMatchObject({ reason: "launch-failed" });
+    await expect(started.completion).rejects.toMatchObject({
+      reason: "launch-failed",
+    });
   });
 
   test("bounds captured stdout and stderr", async () => {
     const huge = "x".repeat(300_000);
     fakeChild({ code: 1, stdout: huge, stderr: huge });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(1);
+    await expect(runWindowsElevated("schtasks.exe", ["/create"])).resolves.toBe(
+      1,
+    );
   });
 
   test("startElevatedSchtasksCreateAndRun exposes completion after request race timeout", async () => {
@@ -205,7 +247,9 @@ describe("runWindowsElevated spawn contract", () => {
 
   test("rejects on non-Windows platforms", async () => {
     Object.defineProperty(process, "platform", { value: "linux" });
-    await expect(runWindowsElevated("schtasks.exe", ["/create"])).rejects.toMatchObject({
+    await expect(
+      runWindowsElevated("schtasks.exe", ["/create"]),
+    ).rejects.toMatchObject({
       reason: "launch-failed",
     });
   });
@@ -216,15 +260,29 @@ describe("elevated scheduler protocol codes", () => {
     const set = new Set<number>(OCX_ELEVATED_PROTOCOL_CODES);
     expect(set.size).toBe(OCX_ELEVATED_PROTOCOL_CODES.length);
     expect(set.has(OCX_ELEVATED_UAC_CANCELLED)).toBe(false);
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_SUCCESS)).toBe("success");
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_CREATE_FAILED)).toBe("create-failed");
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_RUN_FAILED_ROLLED_BACK)).toBe("run-failed-rolled-back");
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_RUN_FAILED_ROLLBACK_FAILED)).toBe("run-failed-rollback-failed");
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_PROTOCOL_FAILED)).toBe("protocol-failed");
+    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_SUCCESS)).toBe(
+      "success",
+    );
+    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_CREATE_FAILED)).toBe(
+      "create-failed",
+    );
+    expect(
+      classifyElevatedSchedulerExitCode(OCX_ELEVATED_RUN_FAILED_ROLLED_BACK),
+    ).toBe("run-failed-rolled-back");
+    expect(
+      classifyElevatedSchedulerExitCode(
+        OCX_ELEVATED_RUN_FAILED_ROLLBACK_FAILED,
+      ),
+    ).toBe("run-failed-rollback-failed");
+    expect(
+      classifyElevatedSchedulerExitCode(OCX_ELEVATED_PROTOCOL_FAILED),
+    ).toBe("protocol-failed");
     expect(classifyElevatedSchedulerExitCode(1)).toBe("protocol-failed");
     expect(classifyElevatedSchedulerExitCode(-1)).toBe("protocol-failed");
     expect(classifyElevatedSchedulerExitCode(99999)).toBe("protocol-failed");
-    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_UAC_CANCELLED)).toBe("protocol-failed");
+    expect(classifyElevatedSchedulerExitCode(OCX_ELEVATED_UAC_CANCELLED)).toBe(
+      "protocol-failed",
+    );
   });
 });
 
@@ -232,7 +290,14 @@ describe("one-UAC create/run/rollback elevated script", () => {
   test("embeds create, run, and delete rollback without a second RunAs or temp file writes", () => {
     const script = buildElevatedSchtasksCreateAndRunScript(
       "C:\\Windows\\System32\\schtasks.exe",
-      ["/create", "/tn", "opencodex-proxy", "/xml", "C:\\Users\\Jane Doe\\task.xml", "/f"],
+      [
+        "/create",
+        "/tn",
+        "opencodex-proxy",
+        "/xml",
+        "C:\\Users\\Jane Doe\\task.xml",
+        "/f",
+      ],
       ["/run", "/tn", "opencodex-proxy"],
       ["/delete", "/tn", "opencodex-proxy", "/f"],
     );
@@ -306,13 +371,22 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "success", exitCode: OCX_ELEVATED_SUCCESS, stdout: "", stderr: "" };
+        return {
+          outcome: "success",
+          exitCode: OCX_ELEVATED_SUCCESS,
+          stdout: "",
+          stderr: "",
+        };
       },
       verify: okVerify,
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    const result = await finalizeWindowsSchedulerServiceRegistration("C:\\Users\\x\\.opencodex\\opencodex-service.cmd");
+    const result = await finalizeWindowsSchedulerServiceRegistration(
+      "C:\\Users\\x\\.opencodex\\opencodex-service.cmd",
+    );
     expect(result).toEqual({ kind: "done" });
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(1);
@@ -323,12 +397,21 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "create-failed", exitCode: OCX_ELEVATED_CREATE_FAILED, stdout: "", stderr: "" };
+        return {
+          outcome: "create-failed",
+          exitCode: OCX_ELEVATED_CREATE_FAILED,
+          stdout: "",
+          stderr: "",
+        };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/\/create failed/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /\/create failed/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
   });
@@ -344,10 +427,14 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
           stderr: "",
         };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/rolled the task back/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /rolled the task back/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
     expect(parentRollbackLaunches).toBe(0);
@@ -364,10 +451,14 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
           stderr: "",
         };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/partial Task Scheduler/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /partial Task Scheduler/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
   });
@@ -381,10 +472,14 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
           "Windows administrator approval was required, but the UAC prompt was cancelled or denied.",
         );
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toMatchObject({ reason: "cancelled" });
+    await expect(
+      finalizeWindowsSchedulerServiceRegistration(),
+    ).rejects.toMatchObject({ reason: "cancelled" });
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
   });
@@ -401,7 +496,9 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => {
@@ -409,7 +506,9 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
         return { completion, launcherPid: 4242 };
       },
       verify: okVerify,
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       requestTimeoutMs: 25,
     });
 
@@ -425,7 +524,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("released");
     expect(writeCount).toBe(1);
     expect(elevateLaunches).toBe(1);
@@ -443,14 +543,18 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => {
         elevateLaunches += 1;
         return { completion, launcherPid: 1 };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => false,
       requestTimeoutMs: 20,
     });
@@ -463,7 +567,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("released");
     expect(writeCount).toBe(0);
   });
@@ -480,11 +585,15 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => ({ completion, launcherPid: 1 }),
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       requestTimeoutMs: 20,
     });
 
@@ -495,7 +604,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("released");
     expect(writeCount).toBe(0);
   });
@@ -512,11 +622,15 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => ({ completion, launcherPid: 1 }),
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       requestTimeoutMs: 20,
     });
 
@@ -527,7 +641,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("blocked-partial");
     expect(writeCount).toBe(0);
   });
@@ -544,11 +659,15 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => ({ completion, launcherPid: 1 }),
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       probeTask: () => ({ status: "unknown", detail: "Access is denied…" }),
       requestTimeoutMs: 20,
     });
@@ -561,7 +680,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("blocked-partial");
     expect(writeCount).toBe(0);
   });
@@ -578,14 +698,18 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       exitCode: number;
       stdout: string;
       stderr: string;
-    }>(resolve => { resolveCompletion = resolve; });
+    }>((resolve) => {
+      resolveCompletion = resolve;
+    });
     const owned = new Set<string>(["attempt-a"]);
 
     setFinalizeWindowsSchedulerHooksForTests({
       startElevateCreateAndRun: () => ({ completion, launcherPid: 1 }),
       verify: okVerify,
-      writeInstallState: () => { writeCount += 1; },
-      stillOwnsAttempt: id => owned.has(id),
+      writeInstallState: () => {
+        writeCount += 1;
+      },
+      stillOwnsAttempt: (id) => owned.has(id),
       requestTimeoutMs: 20,
     });
 
@@ -601,7 +725,8 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
       stdout: "",
       stderr: "",
     });
-    if (result.kind !== "indeterminate") throw new Error("expected indeterminate");
+    if (result.kind !== "indeterminate")
+      throw new Error("expected indeterminate");
     await expect(result.reconciliation).resolves.toBe("released");
     expect(writeCount).toBe(0);
   });
@@ -610,12 +735,19 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        throw new WindowsElevationError("launch-failed", "Windows PowerShell was not found for elevation.");
+        throw new WindowsElevationError(
+          "launch-failed",
+          "Windows PowerShell was not found for elevation.",
+        );
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toMatchObject({ reason: "launch-failed" });
+    await expect(
+      finalizeWindowsSchedulerServiceRegistration(),
+    ).rejects.toMatchObject({ reason: "launch-failed" });
     expect(writeCount).toBe(0);
   });
 
@@ -623,13 +755,20 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        throw new WindowsElevationError("terminated", "Windows elevation terminated by SIGTERM.");
+        throw new WindowsElevationError(
+          "terminated",
+          "Windows elevation terminated by SIGTERM.",
+        );
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => false,
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/unknown result/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /unknown result/,
+    );
     expect(writeCount).toBe(0);
   });
 
@@ -639,16 +778,23 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        throw new WindowsElevationError("terminated", "Windows elevation terminated by SIGTERM.");
+        throw new WindowsElevationError(
+          "terminated",
+          "Windows elevation terminated by SIGTERM.",
+        );
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => {
         calls += 1;
         return calls === 1;
       },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/unknown result|Cleanup/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /unknown result|Cleanup/,
+    );
     expect(writeCount).toBe(0);
     expect(parentRollbackLaunches).toBe(1);
   });
@@ -657,13 +803,22 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "protocol-failed", exitCode: 99, stdout: "", stderr: "" };
+        return {
+          outcome: "protocol-failed",
+          exitCode: 99,
+          stdout: "",
+          stderr: "",
+        };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => false,
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/unknown result/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /unknown result/,
+    );
     expect(writeCount).toBe(0);
   });
 
@@ -673,16 +828,25 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "protocol-failed", exitCode: OCX_ELEVATED_PROTOCOL_FAILED, stdout: "", stderr: "" };
+        return {
+          outcome: "protocol-failed",
+          exitCode: OCX_ELEVATED_PROTOCOL_FAILED,
+          stdout: "",
+          stderr: "",
+        };
       },
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => {
         calls += 1;
         return calls === 1; // present before cleanup, absent after
       },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/unknown result/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /unknown result/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(parentRollbackLaunches).toBe(1);
     expect(writeCount).toBe(0);
@@ -693,7 +857,12 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "success", exitCode: OCX_ELEVATED_SUCCESS, stdout: "", stderr: "" };
+        return {
+          outcome: "success",
+          exitCode: OCX_ELEVATED_SUCCESS,
+          stdout: "",
+          stderr: "",
+        };
       },
       verify: () => ({
         taskInstalled: true,
@@ -705,11 +874,15 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
         ok: false,
         detail: "CONFLICT: Task Scheduler and native WinSW are both present.",
       }),
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
       taskInstalled: () => false,
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/CONFLICT/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /CONFLICT/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
     expect(parentRollbackLaunches).toBe(1);
@@ -719,7 +892,12 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
     setFinalizeWindowsSchedulerHooksForTests({
       elevateCreateAndRun: async () => {
         elevateLaunches += 1;
-        return { outcome: "success", exitCode: OCX_ELEVATED_SUCCESS, stdout: "", stderr: "" };
+        return {
+          outcome: "success",
+          exitCode: OCX_ELEVATED_SUCCESS,
+          stdout: "",
+          stderr: "",
+        };
       },
       verify: () => ({
         taskInstalled: true,
@@ -729,12 +907,17 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
         nativeStatusUnknown: true,
         conflict: false,
         ok: false,
-        detail: "The Task Scheduler task was created, but OpenCodex could not verify that the native WinSW service is absent.",
+        detail:
+          "The Task Scheduler task was created, but OpenCodex could not verify that the native WinSW service is absent.",
       }),
-      writeInstallState: () => { writeCount += 1; },
+      writeInstallState: () => {
+        writeCount += 1;
+      },
     });
 
-    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(/could not verify/);
+    await expect(finalizeWindowsSchedulerServiceRegistration()).rejects.toThrow(
+      /could not verify/,
+    );
     expect(elevateLaunches).toBe(1);
     expect(writeCount).toBe(0);
     expect(parentRollbackLaunches).toBe(0);
@@ -772,69 +955,83 @@ describe("finalizeWindowsSchedulerServiceRegistration", () => {
 
 describe("evaluateSchedulerInstallRestartReconciliation", () => {
   test("reports orphan task when scheduler task exists without install state", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: true,
-      assetsHealthy: true,
-      nativeStatus: "nonexistent",
-      installStateBackend: null,
-    }).status).toBe("orphan-task");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: true,
+        assetsHealthy: true,
+        nativeStatus: "nonexistent",
+        installStateBackend: null,
+      }).status,
+    ).toBe("orphan-task");
   });
 
   test("reports stale install state when task is absent", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: false,
-      registrationHealthy: false,
-      assetsHealthy: true,
-      nativeStatus: "nonexistent",
-      installStateBackend: "scheduler",
-    }).status).toBe("stale-install-state");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: false,
+        registrationHealthy: false,
+        assetsHealthy: true,
+        nativeStatus: "nonexistent",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("stale-install-state");
   });
 
   test("reports conflict when task and WinSW are both present", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: true,
-      assetsHealthy: true,
-      nativeStatus: "stopped",
-      installStateBackend: "scheduler",
-    }).status).toBe("conflict");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: true,
+        assetsHealthy: true,
+        nativeStatus: "stopped",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("conflict");
   });
 
   test("reports healthy for verified scheduler-only install", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: true,
-      assetsHealthy: true,
-      nativeStatus: "nonexistent",
-      installStateBackend: "scheduler",
-    }).status).toBe("healthy");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: true,
+        assetsHealthy: true,
+        nativeStatus: "nonexistent",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("healthy");
   });
 
   test("reports unverified when WinSW status is unknown", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: true,
-      assetsHealthy: true,
-      nativeStatus: "unknown",
-      installStateBackend: "scheduler",
-    }).status).toBe("unverified");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: true,
+        assetsHealthy: true,
+        nativeStatus: "unknown",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("unverified");
   });
 
   test("reports unhealthy for bad XML or missing assets", () => {
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: false,
-      assetsHealthy: true,
-      nativeStatus: "nonexistent",
-      installStateBackend: "scheduler",
-    }).status).toBe("unhealthy");
-    expect(evaluateSchedulerInstallRestartReconciliation({
-      taskInstalled: true,
-      registrationHealthy: true,
-      assetsHealthy: false,
-      nativeStatus: "nonexistent",
-      installStateBackend: "scheduler",
-    }).status).toBe("unhealthy");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: false,
+        assetsHealthy: true,
+        nativeStatus: "nonexistent",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("unhealthy");
+    expect(
+      evaluateSchedulerInstallRestartReconciliation({
+        taskInstalled: true,
+        registrationHealthy: true,
+        assetsHealthy: false,
+        nativeStatus: "nonexistent",
+        installStateBackend: "scheduler",
+      }).status,
+    ).toBe("unhealthy");
   });
 });

@@ -15,23 +15,35 @@ await seedDicts();
  * overwrites the newer click's result and expires the wrong feedback.
  */
 
-const globals = ["document", "window", "navigator", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
 let root: Root | null = null;
 
 /** Each write parks until the test releases it, so ordering is explicit. */
-let pending: Array<{ text: string; settle: (ok: boolean) => void }> = [];
+let pending: { text: string; settle: (ok: boolean) => void }[] = [];
 
 function installDeferredClipboard() {
   pending = [];
   Object.defineProperty(win.navigator, "clipboard", {
     configurable: true,
     value: {
-      writeText: (text: string) => new Promise<void>((resolve, reject) => {
-        pending.push({ text, settle: (ok) => { if (ok) resolve(); else reject(new Error("denied")); } });
-      }),
+      writeText: (text: string) =>
+        new Promise<void>((resolve, reject) => {
+          pending.push({
+            text,
+            settle: (ok) => {
+              if (ok) resolve();
+              else reject(new Error("denied"));
+            },
+          });
+        }),
     },
   });
 }
@@ -42,25 +54,43 @@ function Probe() {
     <div>
       <span data-testid="a">{outcomeFor("a") ?? "idle"}</span>
       <span data-testid="b">{outcomeFor("b") ?? "idle"}</span>
-      <button type="button" data-testid="copy-a" onClick={() => copy("a", "a")} />
-      <button type="button" data-testid="copy-b" onClick={() => copy("b", "b")} />
+      <button
+        type="button"
+        data-testid="copy-a"
+        onClick={() => copy("a", "a")}
+      />
+      <button
+        type="button"
+        data-testid="copy-b"
+        onClick={() => copy("b", "b")}
+      />
     </div>
   );
 }
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   installDeferredClipboard();
   // No legacy path: a rejected write must not silently succeed through execCommand.
-  Object.defineProperty(win.document, "execCommand", { configurable: true, value: undefined });
+  Object.defineProperty(win.document, "execCommand", {
+    configurable: true,
+    value: undefined,
+  });
   host = win.document.createElement("div") as unknown as HTMLElement;
   win.document.body.appendChild(host as never);
 });
@@ -69,11 +99,16 @@ afterEach(async () => {
   jest.useRealTimers();
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
   }
   await win.happyDOM?.close?.();
 });
@@ -82,7 +117,11 @@ async function mount() {
   const { createRoot } = await import("react-dom/client");
   await act(async () => {
     root = createRoot(host);
-    root.render(<LanguageProvider><Probe /></LanguageProvider>);
+    root.render(
+      <LanguageProvider>
+        <Probe />
+      </LanguageProvider>,
+    );
   });
 }
 
@@ -92,7 +131,8 @@ function text(id: string): string {
 
 async function click(id: string) {
   await act(async () => {
-    host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+    host
+      .querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
       ?.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 0));
   });
@@ -112,10 +152,10 @@ test("a stale completion never overwrites the newer click", async () => {
   await click("copy-b");
   expect(pending.map((p) => p.text)).toEqual(["a", "b"]);
 
-  await settle(1, true);   // the newer click lands first
+  await settle(1, true); // the newer click lands first
   expect(text("b")).toBe("copied");
 
-  await settle(0, true);   // the older one arrives late
+  await settle(0, true); // the older one arrives late
   expect(text("b")).toBe("copied");
   expect(text("a")).toBe("idle");
 });
@@ -127,7 +167,7 @@ test("a late failure does not downgrade a newer success", async () => {
   await click("copy-b");
 
   await settle(1, true);
-  await settle(0, false);  // A was denied, but B already succeeded
+  await settle(0, false); // A was denied, but B already succeeded
 
   expect(text("b")).toBe("copied");
   expect(text("a")).toBe("idle");

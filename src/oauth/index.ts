@@ -1480,11 +1480,11 @@ export function getLoginStatus(provider: string): {
 }
 
 /** Token-safe per-provider login state for the CLI `ocx status` logins section (no tokens, masked email). */
-export function oauthLoginSummary(): Array<{
+export function oauthLoginSummary(): {
   provider: string;
   loggedIn: boolean;
   email?: string;
-}> {
+}[] {
   return listOAuthProviders().map((provider) => {
     const status = getLoginStatus(provider);
     return {

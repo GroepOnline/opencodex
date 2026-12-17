@@ -28,16 +28,28 @@ export interface AutoRouterWeights {
   quality: number;
 }
 
-export const DEFAULT_AUTO_ROUTER_WEIGHTS: AutoRouterWeights = { cost: 1, latency: 1, quality: 1 };
+export const DEFAULT_AUTO_ROUTER_WEIGHTS: AutoRouterWeights = {
+  cost: 1,
+  latency: 1,
+  quality: 1,
+};
 export const DEFAULT_LATENCY_WINDOW_MS = 7 * 86_400_000;
 const MAX_WEIGHT = 10;
 
 /** Static capability tiers, 0 (frontier) .. 3 (small/fast). Unknown models: 2. */
-const QUALITY_TIER_RULES: Array<{ pattern: RegExp; tier: number }> = [
+const QUALITY_TIER_RULES: { pattern: RegExp; tier: number }[] = [
   // Frontier / flagship (prefix-anchored so "x-sonnet-custom" cannot ride along)
-  { pattern: /^(claude-opus-|gpt-5(?!.*mini)|gpt-4o$|gemini-2\.5-pro|grok-4|deepseek-v4-pro|kimi-k3)/i, tier: 0 },
+  {
+    pattern:
+      /^(claude-opus-|gpt-5(?!.*mini)|gpt-4o$|gemini-2\.5-pro|grok-4|deepseek-v4-pro|kimi-k3)/i,
+    tier: 0,
+  },
   // Strong mid-tier
-  { pattern: /^(claude-sonnet-|[a-z0-9-]*haiku-4$|gpt-4o-mini$|gemini-2\.5-flash$|deepseek-v4-flash$|kimi-k2)/i, tier: 1 },
+  {
+    pattern:
+      /^(claude-sonnet-|[a-z0-9-]*haiku-4$|gpt-4o-mini$|gemini-2\.5-flash$|deepseek-v4-flash$|kimi-k2)/i,
+    tier: 1,
+  },
   // Small / fast (substring keywords)
   { pattern: /(mini|flash|nano|lite|small|8b|7b|-fast)/i, tier: 2 },
 ];
@@ -100,20 +112,31 @@ export function scoreRouterCandidates(
   weights: AutoRouterWeights,
 ): RouterTargetScore[] {
   if (candidates.length === 0) return [];
-  const maxCost = Math.max(...candidates.map(c => c.costPer1k), 0);
-  const maxLatency = Math.max(...candidates.map(c => c.p50DurationMs ?? 0), 0);
-  return candidates.map(candidate => {
-    const cost = maxCost > 0 ? candidate.costPer1k / maxCost : 0;
-    const latency = candidate.p50DurationMs === null
-      ? 0.5
-      : maxLatency > 0 ? candidate.p50DurationMs / maxLatency : 0;
-    const quality = qualityTierForModel(candidate.model) / 3;
-    return {
-      target: { provider: candidate.provider, model: candidate.model },
-      score: weights.cost * cost + weights.latency * latency + weights.quality * quality,
-      components: { cost, latency, quality },
-    };
-  }).toSorted((a, b) => a.score - b.score || 0);
+  const maxCost = Math.max(...candidates.map((c) => c.costPer1k), 0);
+  const maxLatency = Math.max(
+    ...candidates.map((c) => c.p50DurationMs ?? 0),
+    0,
+  );
+  return candidates
+    .map((candidate) => {
+      const cost = maxCost > 0 ? candidate.costPer1k / maxCost : 0;
+      const latency =
+        candidate.p50DurationMs === null
+          ? 0.5
+          : maxLatency > 0
+            ? candidate.p50DurationMs / maxLatency
+            : 0;
+      const quality = qualityTierForModel(candidate.model) / 3;
+      return {
+        target: { provider: candidate.provider, model: candidate.model },
+        score:
+          weights.cost * cost +
+          weights.latency * latency +
+          weights.quality * quality,
+        components: { cost, latency, quality },
+      };
+    })
+    .toSorted((a, b) => a.score - b.score || 0);
 }
 
 /**
@@ -127,15 +150,20 @@ export function reorderChainTargets(
   now = Date.now(),
 ): RouterTargetScore[] {
   const weights = autoRouterWeights(config);
-  const windowMs = typeof config.router?.latencyWindowMs === "number"
-    && Number.isFinite(config.router.latencyWindowMs)
-    ? Math.max(config.router.latencyWindowMs, 60_000)
-    : DEFAULT_LATENCY_WINDOW_MS;
-  const inputs = targets.map(target => ({
+  const windowMs =
+    typeof config.router?.latencyWindowMs === "number" &&
+    Number.isFinite(config.router.latencyWindowMs)
+      ? Math.max(config.router.latencyWindowMs, 60_000)
+      : DEFAULT_LATENCY_WINDOW_MS;
+  const inputs = targets.map((target) => ({
     provider: target.provider,
     model: target.model,
     costPer1k: blendedCostPer1k(target.provider, target.model),
-    p50DurationMs: history.p50DurationMs(target.provider, target.model, now - windowMs),
+    p50DurationMs: history.p50DurationMs(
+      target.provider,
+      target.model,
+      now - windowMs,
+    ),
   }));
   return scoreRouterCandidates(inputs, weights);
 }
@@ -143,5 +171,9 @@ export function reorderChainTargets(
 /** Latency-history lookup seam (kept injectable so tests need no usage log). */
 export interface ProviderLatencyHistory {
   /** p50 duration in ms for this provider/model since `sinceMs` (epoch), or null without data. */
-  p50DurationMs(provider: string, model: string, sinceMs: number): number | null;
+  p50DurationMs(
+    provider: string,
+    model: string,
+    sinceMs: number,
+  ): number | null;
 }

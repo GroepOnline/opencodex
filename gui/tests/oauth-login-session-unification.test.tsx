@@ -170,13 +170,13 @@ function installStatefulOAuthFetch(options: {
 }) {
   const activeProviders = new Set<string>();
   const cancelCalls: string[] = [];
-  const loginCalls: Array<{
+  const loginCalls: {
     provider?: string;
     addAccount?: boolean;
     accountId?: string;
     reauth?: boolean;
-  }> = [];
-  const codeCalls: Array<{ provider?: string; input?: string }> = [];
+  }[] = [];
+  const codeCalls: { provider?: string; input?: string }[] = [];
 
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
@@ -640,7 +640,7 @@ test("useProvidersOAuth preserves multi-account add, reauth identity checks, and
     return realSetTimeout(callback, delay, ...args);
   }) as typeof setTimeout);
 
-  const notifications: Array<{ msg: string; ok: boolean }> = [];
+  const notifications: { msg: string; ok: boolean }[] = [];
   let configRefreshes = 0;
   let quotaRefreshes = 0;
   let modelRefreshes = 0;
@@ -1040,8 +1040,8 @@ test("useOAuthLoginSession reports malformed successful start JSON as a start er
 });
 
 test("useOAuthLoginSession best-effort cancels a start whose response is lost", async () => {
-  const startBodies: Array<{ provider?: string; flowId?: string }> = [];
-  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const startBodies: { provider?: string; flowId?: string }[] = [];
+  const cancelBodies: { provider?: string; flowId?: string }[] = [];
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
     value: async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1145,8 +1145,8 @@ test("useOAuthLoginSession does not submit manual code without a matching active
 
 test("useOAuthLoginSession suppresses stale onCancelled after same-provider restart", async () => {
   let resolveCancel: ((res: Response) => void) | null = null;
-  const loginBodies: Array<{ provider?: string; flowId?: string }> = [];
-  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
+  const loginBodies: { provider?: string; flowId?: string }[] = [];
+  const cancelBodies: { provider?: string; flowId?: string }[] = [];
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
     value: async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1677,13 +1677,13 @@ test("useOAuthLoginSession fences manual code and cancellation with the client f
     },
   });
   let resolveStart: ((res: Response) => void) | null = null;
-  const startBodies: Array<{ provider?: string; flowId?: string }> = [];
-  const cancelBodies: Array<{ provider?: string; flowId?: string }> = [];
-  const codeBodies: Array<{
+  const startBodies: { provider?: string; flowId?: string }[] = [];
+  const cancelBodies: { provider?: string; flowId?: string }[] = [];
+  const codeBodies: {
     provider?: string;
     input?: string;
     flowId?: string;
-  }> = [];
+  }[] = [];
   Object.defineProperty(globalThis, "fetch", {
     configurable: true,
     value: async (input: RequestInfo | URL, init?: RequestInit) => {

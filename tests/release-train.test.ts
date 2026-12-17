@@ -277,7 +277,7 @@ describe("OpenCodex automated release train", () => {
     ).toBe(false);
 
     const ci = Bun.YAML.parse(await read(".github/workflows/ci.yml")) as {
-      jobs: { test: { steps: Array<{ name: string; run?: string }> } };
+      jobs: { test: { steps: { name: string; run?: string }[] } };
     };
     expect(
       ci.jobs.test.steps.find(

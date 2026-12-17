@@ -10,7 +10,10 @@ import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const UPSTREAM = "https://vaulted.example.test/v1/chat/completions";
 const VAULT = "http://vault.test";
@@ -37,9 +40,11 @@ beforeEach(() => {
 afterEach(() => {
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
-  if (previousVaultUrl === undefined) delete process.env.CHEF_PROVIDER_SECURITY_URL;
+  if (previousVaultUrl === undefined)
+    delete process.env.CHEF_PROVIDER_SECURITY_URL;
   else process.env.CHEF_PROVIDER_SECURITY_URL = previousVaultUrl;
-  if (previousVaultToken === undefined) delete process.env.CHEF_PROVIDER_SECURITY_TOKEN;
+  if (previousVaultToken === undefined)
+    delete process.env.CHEF_PROVIDER_SECURITY_TOKEN;
   else process.env.CHEF_PROVIDER_SECURITY_TOKEN = previousVaultToken;
   isolatedCodexHome?.restore();
   isolatedCodexHome = null;
@@ -65,14 +70,20 @@ function vaultedConfig(ref: string): OcxConfig {
 test("a credentialRef-only provider forwards with the leased ChefVault secret", async () => {
   const ref = "chefvault://providers/forwarding/ok";
   const originalFetch = globalThis.fetch;
-  const seen: Array<string | null> = [];
+  const seen: (string | null)[] = [];
   globalThis.fetch = (async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === `${VAULT}/v1/credentials/resolve`) {
       // The proxy must authenticate to ChefVault with the configured workload bearer;
       // an unauthenticated resolve must not mint a lease.
-      if (new Headers(init?.headers).get("authorization") !== `Bearer ${VAULT_TOKEN}`) {
-        return Response.json({ code: "auth_invalid", message: "credential is not recognised" }, { status: 401 });
+      if (
+        new Headers(init?.headers).get("authorization") !==
+        `Bearer ${VAULT_TOKEN}`
+      ) {
+        return Response.json(
+          { code: "auth_invalid", message: "credential is not recognised" },
+          { status: 401 },
+        );
       }
       return Response.json({
         leaseId: "lease-fwd",
@@ -86,7 +97,13 @@ test("a credentialRef-only provider forwards with the leased ChefVault secret", 
       return Response.json({
         id: "chatcmpl-vaulted",
         object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+        choices: [
+          {
+            index: 0,
+            message: { role: "assistant", content: "ok" },
+            finish_reason: "stop",
+          },
+        ],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       });
     }
@@ -100,7 +117,11 @@ test("a credentialRef-only provider forwards with the leased ChefVault secret", 
     const res = await originalFetch(new URL("/v1/responses", server.url), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "vaulted/some-model", input: "hello", stream: false }),
+      body: JSON.stringify({
+        model: "vaulted/some-model",
+        input: "hello",
+        stream: false,
+      }),
     });
 
     expect(res.status).toBe(200);
@@ -118,11 +139,18 @@ test("an unresolvable credentialRef fails closed instead of forwarding unauthent
   globalThis.fetch = (async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === `${VAULT}/v1/credentials/resolve`) {
-      return Response.json({ code: "ref_not_found", message: "unknown ref" }, { status: 404 });
+      return Response.json(
+        { code: "ref_not_found", message: "unknown ref" },
+        { status: 404 },
+      );
     }
     if (url === UPSTREAM) {
       upstreamCalls += 1;
-      return Response.json({ id: "chatcmpl-should-not-happen", object: "chat.completion", choices: [] });
+      return Response.json({
+        id: "chatcmpl-should-not-happen",
+        object: "chat.completion",
+        choices: [],
+      });
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -134,7 +162,11 @@ test("an unresolvable credentialRef fails closed instead of forwarding unauthent
     const res = await originalFetch(new URL("/v1/responses", server.url), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "vaulted/some-model", input: "hello", stream: false }),
+      body: JSON.stringify({
+        model: "vaulted/some-model",
+        input: "hello",
+        stream: false,
+      }),
     });
 
     expect(res.status).toBe(401);

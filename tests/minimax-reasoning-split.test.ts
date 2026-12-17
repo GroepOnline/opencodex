@@ -2,11 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import { enrichProviderFromRegistry } from "../src/providers/derive";
 import { routeModel } from "../src/router";
-import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
 type ReasoningEffort = OcxParsedRequest["options"]["reasoning"];
 
-function parsed(modelId: string, reasoning?: ReasoningEffort): OcxParsedRequest {
+function parsed(
+  modelId: string,
+  reasoning?: ReasoningEffort,
+): OcxParsedRequest {
   return {
     modelId,
     context: { messages: [{ role: "user", content: "ping", timestamp: 0 }] },
@@ -15,12 +22,21 @@ function parsed(modelId: string, reasoning?: ReasoningEffort): OcxParsedRequest 
   };
 }
 
-function body(provider: OcxProviderConfig, modelId: string, reasoning?: ReasoningEffort): Record<string, unknown> {
-  const request = createOpenAIChatAdapter(provider).buildRequest(parsed(modelId, reasoning));
+function body(
+  provider: OcxProviderConfig,
+  modelId: string,
+  reasoning?: ReasoningEffort,
+): Record<string, unknown> {
+  const request = createOpenAIChatAdapter(provider).buildRequest(
+    parsed(modelId, reasoning),
+  );
   return JSON.parse(request.body as string) as Record<string, unknown>;
 }
 
-function minimaxRoute(modelId = "MiniMax-M3", provider: Partial<OcxProviderConfig> = {}) {
+function minimaxRoute(
+  modelId = "MiniMax-M3",
+  provider: Partial<OcxProviderConfig> = {},
+) {
   const config: OcxConfig = {
     port: 10100,
     defaultProvider: "minimax",
@@ -54,7 +70,9 @@ describe("MiniMax split reasoning", () => {
       reasoning_split: true,
       thinking: { type: "adaptive" },
     });
-    expect(body(route.provider, route.modelId, "high")).not.toHaveProperty("reasoning_effort");
+    expect(body(route.provider, route.modelId, "high")).not.toHaveProperty(
+      "reasoning_effort",
+    );
   });
 
   test("all MiniMax M-series models request split reasoning and preserve it in history", () => {
@@ -80,7 +98,7 @@ describe("MiniMax split reasoning", () => {
     });
     const requestBody = JSON.parse(request.body as string) as {
       reasoning_split?: boolean;
-      messages: Array<Record<string, unknown>>;
+      messages: Record<string, unknown>[];
     };
 
     expect(requestBody.reasoning_split).toBe(true);
@@ -93,8 +111,12 @@ describe("MiniMax split reasoning", () => {
       modelReasoningEffortMap: { "MiniMax-M3": { medium: "disabled" } },
     });
 
-    expect(route.provider.reasoningSplitModels).toEqual(expect.arrayContaining(["MiniMax-M3", "user-split-model"]));
-    expect(route.provider.modelReasoningEffortMap?.["MiniMax-M3"]).toMatchObject({
+    expect(route.provider.reasoningSplitModels).toEqual(
+      expect.arrayContaining(["MiniMax-M3", "user-split-model"]),
+    );
+    expect(
+      route.provider.modelReasoningEffortMap?.["MiniMax-M3"],
+    ).toMatchObject({
       medium: "disabled",
       high: "adaptive",
     });
@@ -111,7 +133,9 @@ describe("MiniMax split reasoning", () => {
     enrichProviderFromRegistry("minimax", provider);
 
     expect(provider.reasoningSplitModels).toEqual(["only-user-model"]);
-    expect(provider.modelReasoningEffortMap).toEqual({ "MiniMax-M3": { medium: "disabled" } });
+    expect(provider.modelReasoningEffortMap).toEqual({
+      "MiniMax-M3": { medium: "disabled" },
+    });
   });
 
   test("unconfigured OpenAI-compatible providers remain unchanged", () => {
@@ -120,6 +144,8 @@ describe("MiniMax split reasoning", () => {
       baseUrl: "https://example.test/v1",
     };
 
-    expect(body(provider, "example-model", "high")).not.toHaveProperty("reasoning_split");
+    expect(body(provider, "example-model", "high")).not.toHaveProperty(
+      "reasoning_split",
+    );
   });
 });

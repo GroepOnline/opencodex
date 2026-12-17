@@ -353,11 +353,11 @@ function shimCandidates(deps: ResolveCodexRuntimeDeps): string[] {
       wrapperPath?: unknown;
       originalPath?: unknown;
       backupPath?: unknown;
-      wrappers?: Array<{
+      wrappers?: {
         wrapperPath?: unknown;
         originalPath?: unknown;
         backupPath?: unknown;
-      }>;
+      }[];
     };
     const files =
       Array.isArray(state.wrappers) && state.wrappers.length > 0

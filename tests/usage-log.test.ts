@@ -756,7 +756,7 @@ describe("usage log", () => {
       usage: { inputTokens: ordinal, outputTokens: 1 },
       totalTokens: ordinal + 1,
     });
-    const malformed: Array<Record<string, unknown>> = [
+    const malformed: Record<string, unknown>[] = [
       { ...valid(2), status: 99 },
       { ...valid(2), status: 600 },
       { ...valid(2), status: 200.5 },

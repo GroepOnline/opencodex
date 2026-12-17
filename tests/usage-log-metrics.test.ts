@@ -19,7 +19,7 @@ import {
 
 const previousHome = process.env.OPENCODEX_HOME;
 let testHome = "";
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 
 function subscribe(
   observer: (observation: UsageAppendObservation) => void,
@@ -221,7 +221,7 @@ describe("usage append observers", () => {
   });
 
   test("unsubscribe is idempotent and the registration cap is enforced", () => {
-    const unsubscribes: Array<() => void> = [];
+    const unsubscribes: (() => void)[] = [];
     let rejected: unknown = null;
     try {
       for (let index = 0; index < 32; index += 1) {

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { createGoogleAdapter } from "../src/adapters/google";
-import { compileGoogleWireBody, repairGoogleInvalidRequestBody } from "../src/adapters/google-wire-compiler";
+import {
+  compileGoogleWireBody,
+  repairGoogleInvalidRequestBody,
+} from "../src/adapters/google-wire-compiler";
 import type { OcxParsedRequest } from "../src/types";
 
 describe("Google wire compiler", () => {
@@ -8,23 +11,40 @@ describe("Google wire compiler", () => {
     const originalName = `9 bad.tool name ${"x".repeat(80)}`;
     const compiled = compileGoogleWireBody({
       contents: [
-        { role: "model", parts: [{ functionCall: { name: originalName, args: {} } }] },
-        { role: "user", parts: [{ functionResponse: { name: originalName, response: { result: "ok" } } }] },
-      ],
-      tools: [{
-        functionDeclarations: [{
-          name: originalName,
-          description: "A hostile MCP tool",
-          parameters: {
-            type: "object",
-            properties: {
-              token: { type: "string", "x-mcp-header": "Authorization" },
+        {
+          role: "model",
+          parts: [{ functionCall: { name: originalName, args: {} } }],
+        },
+        {
+          role: "user",
+          parts: [
+            {
+              functionResponse: {
+                name: originalName,
+                response: { result: "ok" },
+              },
             },
-          },
-          futureDeclarationField: true,
-        }],
-        futureToolField: true,
-      }],
+          ],
+        },
+      ],
+      tools: [
+        {
+          functionDeclarations: [
+            {
+              name: originalName,
+              description: "A hostile MCP tool",
+              parameters: {
+                type: "object",
+                properties: {
+                  token: { type: "string", "x-mcp-header": "Authorization" },
+                },
+              },
+              futureDeclarationField: true,
+            },
+          ],
+          futureToolField: true,
+        },
+      ],
       generationConfig: {
         maxOutputTokens: -2,
         temperature: 99,
@@ -36,16 +56,21 @@ describe("Google wire compiler", () => {
     });
 
     const body = compiled.body;
-    const declaration = (body.tools as Array<{ functionDeclarations: Array<Record<string, unknown>> }>)[0]
-      .functionDeclarations[0];
+    const declaration = (
+      body.tools as { functionDeclarations: Record<string, unknown>[] }[]
+    )[0].functionDeclarations[0];
     const wireName = declaration.name as string;
     expect(wireName).toMatch(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
     expect(compiled.restoreToolName(wireName)).toBe(originalName);
-    expect(JSON.stringify(declaration.parameters)).not.toContain("x-mcp-header");
+    expect(JSON.stringify(declaration.parameters)).not.toContain(
+      "x-mcp-header",
+    );
     expect(declaration.futureDeclarationField).toBeUndefined();
-    expect((body.tools as Array<Record<string, unknown>>)[0].futureToolField).toBeUndefined();
+    expect(
+      (body.tools as Record<string, unknown>[])[0].futureToolField,
+    ).toBeUndefined();
 
-    const contents = body.contents as Array<{ parts: Array<Record<string, any>> }>;
+    const contents = body.contents as { parts: Record<string, any>[] }[];
     expect(contents[0].parts[0].functionCall.name).toBe(wireName);
     expect(contents[1].parts[0].functionResponse.name).toBe(wireName);
     expect(body.generationConfig).toEqual({
@@ -68,7 +93,13 @@ describe("Google wire compiler", () => {
       options: {},
       context: {
         messages: [{ role: "user", content: "Use the tool" }],
-        tools: [{ name: originalName, description: "Test", parameters: { type: "object" } }],
+        tools: [
+          {
+            name: originalName,
+            description: "Test",
+            parameters: { type: "object" },
+          },
+        ],
       },
     } as OcxParsedRequest);
     const body = JSON.parse(request.body);
@@ -77,10 +108,22 @@ describe("Google wire compiler", () => {
     expect(wireName).not.toBe(originalName);
     expect(wireName).toMatch(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
 
-    const events = await adapter.parseResponse!(new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ functionCall: { name: wireName, args: {} } }] } }],
-    })));
-    expect(events.find(event => event.type === "tool_call_start")).toMatchObject({
+    const events = await adapter.parseResponse!(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ functionCall: { name: wireName, args: {} } }],
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(
+      events.find((event) => event.type === "tool_call_start"),
+    ).toMatchObject({
       type: "tool_call_start",
       name: originalName,
     });
@@ -91,10 +134,28 @@ describe("Google wire compiler", () => {
       model: "claude-sonnet-4-6",
       request: {
         contents: [{ role: "user", parts: [{ text: "hi" }] }],
-        tools: [{ functionDeclarations: [
-          { name: "safe", parameters: { type: "object", properties: { value: { type: "string" } } } },
-          { name: "rejected", parameters: { type: "object", properties: { ids: { type: "array", items: { type: "string" } } } } },
-        ] }],
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: "safe",
+                parameters: {
+                  type: "object",
+                  properties: { value: { type: "string" } },
+                },
+              },
+              {
+                name: "rejected",
+                parameters: {
+                  type: "object",
+                  properties: {
+                    ids: { type: "array", items: { type: "string" } },
+                  },
+                },
+              },
+            ],
+          },
+        ],
       },
     });
     const error = JSON.stringify({
@@ -110,7 +171,10 @@ describe("Google wire compiler", () => {
       type: "object",
       properties: { value: { type: "string" } },
     });
-    expect(declarations[1].parameters).toEqual({ type: "object", properties: {} });
+    expect(declarations[1].parameters).toEqual({
+      type: "object",
+      properties: {},
+    });
   });
 
   test("repairs an unsupported thinking level without discarding other generation config", () => {
@@ -123,9 +187,12 @@ describe("Google wire compiler", () => {
         },
       },
     });
-    const error = "Invalid value at 'request.generation_config.thinking_config.thinking_level'";
+    const error =
+      "Invalid value at 'request.generation_config.thinking_config.thinking_level'";
 
     const repaired = JSON.parse(repairGoogleInvalidRequestBody(body, error)!);
-    expect(repaired.request.generationConfig).toEqual({ maxOutputTokens: 4096 });
+    expect(repaired.request.generationConfig).toEqual({
+      maxOutputTokens: 4096,
+    });
   });
 });

@@ -292,12 +292,10 @@ export interface AiGenerationTelemetryInput {
   errorCode?: string;
   usageStatus: UsageStatus;
   usage?: OcxUsage;
-  attempts?: Array<
-    Pick<
-      PersistedUsageAttempt,
-      "ordinal" | "provider" | "model" | "usage" | "usageStatus"
-    >
-  >;
+  attempts?: Pick<
+    PersistedUsageAttempt,
+    "ordinal" | "provider" | "model" | "usage" | "usageStatus"
+  >[];
   stream?: boolean;
   requestedServiceTier?: string;
   configuredServiceTier?: string;

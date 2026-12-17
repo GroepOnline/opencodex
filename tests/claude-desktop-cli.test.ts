@@ -20,7 +20,13 @@ beforeEach(() => {
     port: 10100,
     defaultProvider: "mock",
     providers: {
-      mock: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:1/v1", apiKey: "k", allowPrivateNetwork: true, models: ["test-model"] },
+      mock: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+        models: ["test-model"],
+      },
     },
   } as OcxConfig);
 });
@@ -28,7 +34,8 @@ beforeEach(() => {
 afterEach(() => {
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
-  if (previousDesktopDir === undefined) delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
+  if (previousDesktopDir === undefined)
+    delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
   else process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = previousDesktopDir;
   rmSync(dir, { recursive: true, force: true });
 });
@@ -41,8 +48,17 @@ test("show --json, move, default and export use the same persisted profile", asy
     const state = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
     expect(state.profile.assignments["mock/test-model"].family).toBe("opus");
 
-    expect(await handleClaudeDesktopCommand(["move", "mock/test-model", "sonnet", "--default"])).toBe(0);
-    expect(loadConfig().claudeCode?.desktopProfile?.defaults.sonnet).toBe("mock/test-model");
+    expect(
+      await handleClaudeDesktopCommand([
+        "move",
+        "mock/test-model",
+        "sonnet",
+        "--default",
+      ]),
+    ).toBe(0);
+    expect(loadConfig().claudeCode?.desktopProfile?.defaults.sonnet).toBe(
+      "mock/test-model",
+    );
 
     const target = join(dir, "profile.json");
     expect(await handleClaudeDesktopCommand(["export", target])).toBe(0);
@@ -58,10 +74,22 @@ test("show --json, move, default and export use the same persisted profile", asy
 test("import rejects invalid profiles without replacing saved state", async () => {
   const error = spyOn(console, "error").mockImplementation(() => {});
   try {
-    await handleClaudeDesktopCommand(["move", "mock/test-model", "haiku", "--default"]);
+    await handleClaudeDesktopCommand([
+      "move",
+      "mock/test-model",
+      "haiku",
+      "--default",
+    ]);
     const before = structuredClone(loadConfig().claudeCode?.desktopProfile);
     const source = join(dir, "bad.json");
-    writeFileSync(source, JSON.stringify({ version: 1, assignments: {}, defaults: { opus: "missing", fable: null, sonnet: null, haiku: null } }));
+    writeFileSync(
+      source,
+      JSON.stringify({
+        version: 1,
+        assignments: {},
+        defaults: { opus: "missing", fable: null, sonnet: null, haiku: null },
+      }),
+    );
     expect(await handleClaudeDesktopCommand(["import", source])).toBe(1);
     expect(loadConfig().claudeCode?.desktopProfile).toEqual(before);
     expect(error).toHaveBeenCalled();
@@ -76,14 +104,18 @@ test("no-arg and legacy mode flags apply Desktop config", async () => {
   try {
     expect(await handleClaudeDesktopCommand([])).toBe(0);
     expect(await handleClaudeDesktopCommand(["--static"])).toBe(0);
-    expect(readFileSync(join(process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR!, "_meta.json"), "utf8")).toContain("opencodex");
+    expect(
+      readFileSync(
+        join(process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR!, "_meta.json"),
+        "utf8",
+      ),
+    ).toContain("opencodex");
     expect(error).not.toHaveBeenCalled();
   } finally {
     log.mockRestore();
     error.mockRestore();
   }
 });
-
 
 test("doctor does not invent profile drift for a discovery-only Desktop library", async () => {
   const log = spyOn(console, "log").mockImplementation(() => {});
@@ -92,10 +124,14 @@ test("doctor does not invent profile drift for a discovery-only Desktop library"
     expect(await handleClaudeDesktopCommand(["--discovery-only"])).toBe(0);
     await handleClaudeDesktopCommand(["doctor", "--json"]);
     const report = JSON.parse(String(log.mock.calls.at(-1)?.[0])) as {
-      checks: Array<{ name: string; status: string; detail: string }>;
+      checks: { name: string; status: string; detail: string }[];
     };
-    expect(report.checks.find(check => check.name === "library")?.status).toBe("ok");
-    expect(report.checks.find(check => check.name === "profile drift")).toBeUndefined();
+    expect(
+      report.checks.find((check) => check.name === "library")?.status,
+    ).toBe("ok");
+    expect(
+      report.checks.find((check) => check.name === "profile drift"),
+    ).toBeUndefined();
   } finally {
     log.mockRestore();
     error.mockRestore();

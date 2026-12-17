@@ -19,7 +19,10 @@ let tempHome: string | null = null;
 afterEach(() => {
   if (savedHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = savedHome;
-  if (tempHome) { rmSync(tempHome, { recursive: true, force: true }); tempHome = null; }
+  if (tempHome) {
+    rmSync(tempHome, { recursive: true, force: true });
+    tempHome = null;
+  }
 });
 
 function isolatedHome(): void {
@@ -28,7 +31,12 @@ function isolatedHome(): void {
 }
 
 function makeConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
-  return { port: 10100, providers: {}, defaultProvider: "openai", ...overrides } as OcxConfig;
+  return {
+    port: 10100,
+    providers: {},
+    defaultProvider: "openai",
+    ...overrides,
+  } as OcxConfig;
 }
 
 async function put(config: OcxConfig, body: unknown): Promise<Response> {
@@ -46,24 +54,45 @@ describe("/api/injection-model reasoning effort", () => {
   test("PUT model+effort roundtrips; GET surfaces effort + ladder", async () => {
     isolatedHome();
     const config = makeConfig();
-    const putRes = await put(config, { model: "openai/gpt-5.6-sol", effort: "xhigh" });
-    expect(await putRes.json()).toEqual({ ok: true, multiAgentGuidanceEnabled: true, syncCodexSubagentDefaults: false, model: "openai/gpt-5.6-sol", effort: "xhigh", prompt: null });
+    const putRes = await put(config, {
+      model: "openai/gpt-5.6-sol",
+      effort: "xhigh",
+    });
+    expect(await putRes.json()).toEqual({
+      ok: true,
+      multiAgentGuidanceEnabled: true,
+      syncCodexSubagentDefaults: false,
+      model: "openai/gpt-5.6-sol",
+      effort: "xhigh",
+      prompt: null,
+    });
     expect(config.injectionEffort).toBe("xhigh");
 
     const getRes = await handleManagementAPI(
-      new Request("http://localhost/api/injection-model"), new URL("http://localhost/api/injection-model"), config,
+      new Request("http://localhost/api/injection-model"),
+      new URL("http://localhost/api/injection-model"),
+      config,
     );
-    const data = await getRes!.json() as { model: string | null; effort: string | null; efforts: string[] };
+    const data = (await getRes!.json()) as {
+      model: string | null;
+      effort: string | null;
+      efforts: string[];
+    };
     expect(data.model).toBe("openai/gpt-5.6-sol");
     expect(data.effort).toBe("xhigh");
-    expect(data.efforts).toEqual(CODEX_REASONING_LEVELS.map(l => l.effort));
+    expect(data.efforts).toEqual(CODEX_REASONING_LEVELS.map((l) => l.effort));
   });
 
   test("prompt key: set, keep-when-absent, clear, reject non-string", async () => {
     isolatedHome();
     const config = makeConfig();
-    const setRes = await put(config, { model: "openai/gpt-5.6-sol", prompt: "RULES {{model}} {{roster}}" });
-    expect(((await setRes.json()) as { prompt: string | null }).prompt).toBe("RULES {{model}} {{roster}}");
+    const setRes = await put(config, {
+      model: "openai/gpt-5.6-sol",
+      prompt: "RULES {{model}} {{roster}}",
+    });
+    expect(((await setRes.json()) as { prompt: string | null }).prompt).toBe(
+      "RULES {{model}} {{roster}}",
+    );
     expect(config.injectionPrompt).toBe("RULES {{model}} {{roster}}");
     // absent key leaves it unchanged
     await put(config, { model: "openai/gpt-5.6-sol", effort: "xhigh" });
@@ -78,8 +107,14 @@ describe("/api/injection-model reasoning effort", () => {
 
   test("invalid effort is rejected with 400 and leaves config untouched", async () => {
     isolatedHome();
-    const config = makeConfig({ injectionModel: "openai/gpt-5.6-sol", injectionEffort: "high" });
-    const res = await put(config, { model: "anthropic/claude-sonnet-5", effort: "turbo" });
+    const config = makeConfig({
+      injectionModel: "openai/gpt-5.6-sol",
+      injectionEffort: "high",
+    });
+    const res = await put(config, {
+      model: "anthropic/claude-sonnet-5",
+      effort: "turbo",
+    });
     expect(res.status).toBe(400);
     expect(config.injectionModel).toBe("openai/gpt-5.6-sol");
     expect(config.injectionEffort).toBe("high");
@@ -87,26 +122,59 @@ describe("/api/injection-model reasoning effort", () => {
 
   test("clearing the effort alone keeps the model", async () => {
     isolatedHome();
-    const config = makeConfig({ injectionModel: "openai/gpt-5.6-sol", injectionEffort: "max" });
-    const res = await put(config, { model: "openai/gpt-5.6-sol", effort: null });
-    expect(await res.json()).toEqual({ ok: true, multiAgentGuidanceEnabled: true, syncCodexSubagentDefaults: false, model: "openai/gpt-5.6-sol", effort: null, prompt: null });
+    const config = makeConfig({
+      injectionModel: "openai/gpt-5.6-sol",
+      injectionEffort: "max",
+    });
+    const res = await put(config, {
+      model: "openai/gpt-5.6-sol",
+      effort: null,
+    });
+    expect(await res.json()).toEqual({
+      ok: true,
+      multiAgentGuidanceEnabled: true,
+      syncCodexSubagentDefaults: false,
+      model: "openai/gpt-5.6-sol",
+      effort: null,
+      prompt: null,
+    });
     expect(config.injectionEffort).toBeUndefined();
   });
 
   test("clearing the model clears the effort too", async () => {
     isolatedHome();
-    const config = makeConfig({ injectionModel: "openai/gpt-5.6-sol", injectionEffort: "max" });
+    const config = makeConfig({
+      injectionModel: "openai/gpt-5.6-sol",
+      injectionEffort: "max",
+    });
     const res = await put(config, { model: null });
-    expect(await res.json()).toEqual({ ok: true, multiAgentGuidanceEnabled: true, syncCodexSubagentDefaults: false, model: null, effort: null, prompt: null });
+    expect(await res.json()).toEqual({
+      ok: true,
+      multiAgentGuidanceEnabled: true,
+      syncCodexSubagentDefaults: false,
+      model: null,
+      effort: null,
+      prompt: null,
+    });
     expect(config.injectionModel).toBeUndefined();
     expect(config.injectionEffort).toBeUndefined();
   });
 
   test("effort key absent leaves a stored effort unchanged while the model stays", async () => {
     isolatedHome();
-    const config = makeConfig({ injectionModel: "openai/gpt-5.6-sol", injectionEffort: "ultra" });
+    const config = makeConfig({
+      injectionModel: "openai/gpt-5.6-sol",
+      injectionEffort: "ultra",
+    });
     const res = await put(config, { model: "anthropic/claude-sonnet-5" });
-    expect(await res.json()).toEqual({ ok: true, multiAgentGuidanceEnabled: true, syncCodexSubagentDefaults: false, model: "anthropic/claude-sonnet-5", effort: "ultra", prompt: null });
+    expect(await res.json()).toEqual({
+      ok: true,
+      multiAgentGuidanceEnabled: true,
+      syncCodexSubagentDefaults: false,
+      model: "anthropic/claude-sonnet-5",
+      effort: "ultra",
+      prompt: null,
+    });
   });
 
   test("GET round-trips combo aliases and excludes an alias-disabled combo", async () => {
@@ -129,22 +197,34 @@ describe("/api/injection-model reasoning effort", () => {
     });
 
     let response = await handleManagementAPI(
-      new Request("http://localhost/api/injection-model"), new URL("http://localhost/api/injection-model"), config,
+      new Request("http://localhost/api/injection-model"),
+      new URL("http://localhost/api/injection-model"),
+      config,
     );
-    let data = await response!.json() as {
+    let data = (await response!.json()) as {
       model: string | null;
-      available: Array<{ provider: string; model: string; namespaced: string }>;
+      available: { provider: string; model: string; namespaced: string }[];
     };
     expect(data.model).toBe(alias);
-    expect(data.available).toContainEqual({ provider: "combo", model: "free", namespaced: alias });
-    expect(data.available.some(model => model.namespaced === "combo/free")).toBe(false);
+    expect(data.available).toContainEqual({
+      provider: "combo",
+      model: "free",
+      namespaced: alias,
+    });
+    expect(
+      data.available.some((model) => model.namespaced === "combo/free"),
+    ).toBe(false);
 
     config.disabledModels = [alias];
     response = await handleManagementAPI(
-      new Request("http://localhost/api/injection-model"), new URL("http://localhost/api/injection-model"), config,
+      new Request("http://localhost/api/injection-model"),
+      new URL("http://localhost/api/injection-model"),
+      config,
     );
-    data = await response!.json() as typeof data;
-    expect(data.available.some(model => model.namespaced === alias)).toBe(false);
+    data = (await response!.json()) as typeof data;
+    expect(data.available.some((model) => model.namespaced === alias)).toBe(
+      false,
+    );
   }, 15_000);
 });
 
@@ -174,7 +254,9 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
       injectionEffort: "max",
       injectionPrompt: "RULES {{model}} {{roster}}",
     });
-    const persisted = JSON.parse(readFileSync(getConfigPath(), "utf8")) as OcxConfig;
+    const persisted = JSON.parse(
+      readFileSync(getConfigPath(), "utf8"),
+    ) as OcxConfig;
     expect(persisted).toMatchObject({
       multiAgentGuidanceEnabled: false,
       injectionModel: "gpt-5.6-terra",
@@ -223,13 +305,17 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
 
     response = await put(config, { syncCodexSubagentDefaults: true });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "syncCodexSubagentDefaults requires an injection model" });
+    expect(await response.json()).toEqual({
+      error: "syncCodexSubagentDefaults requires an injection model",
+    });
     expect(config.syncCodexSubagentDefaults).toBeUndefined();
     expect(existsSync(getConfigPath())).toBe(false);
 
     response = await put(config, { syncCodexSubagentDefaults: "true" });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "syncCodexSubagentDefaults must be a boolean" });
+    expect(await response.json()).toEqual({
+      error: "syncCodexSubagentDefaults must be a boolean",
+    });
 
     response = await put(config, {
       model: "gpt-5.6-terra",
@@ -244,13 +330,21 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
     expect(config.syncCodexSubagentDefaults).toBe(true);
 
     response = await put(config, { effort: "high" });
-    expect(await response.json()).toMatchObject({ syncCodexSubagentDefaults: true, effort: "high" });
+    expect(await response.json()).toMatchObject({
+      syncCodexSubagentDefaults: true,
+      effort: "high",
+    });
     expect(config.syncCodexSubagentDefaults).toBe(true);
 
     response = await put(config, { syncCodexSubagentDefaults: false });
-    expect(await response.json()).toMatchObject({ syncCodexSubagentDefaults: false, model: "gpt-5.6-terra" });
+    expect(await response.json()).toMatchObject({
+      syncCodexSubagentDefaults: false,
+      model: "gpt-5.6-terra",
+    });
     expect(config.syncCodexSubagentDefaults).toBeUndefined();
-    expect(JSON.parse(readFileSync(getConfigPath(), "utf8"))).not.toHaveProperty("syncCodexSubagentDefaults");
+    expect(
+      JSON.parse(readFileSync(getConfigPath(), "utf8")),
+    ).not.toHaveProperty("syncCodexSubagentDefaults");
   });
 
   test("clearing the injection model also clears subagent-default sync", async () => {
@@ -270,7 +364,9 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
     expect(config.injectionModel).toBeUndefined();
     expect(config.injectionEffort).toBeUndefined();
     expect(config.syncCodexSubagentDefaults).toBeUndefined();
-    expect(JSON.parse(readFileSync(getConfigPath(), "utf8"))).not.toHaveProperty("syncCodexSubagentDefaults");
+    expect(
+      JSON.parse(readFileSync(getConfigPath(), "utf8")),
+    ).not.toHaveProperty("syncCodexSubagentDefaults");
   });
 
   test("clearing model with sync on and unsupported inherited effort returns 200 and clears all", async () => {
@@ -313,7 +409,9 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
       model: "gpt-5.6-terra",
     });
     expect(config.syncCodexSubagentDefaults).toBeUndefined();
-    expect(JSON.parse(readFileSync(getConfigPath(), "utf8"))).not.toHaveProperty("syncCodexSubagentDefaults");
+    expect(
+      JSON.parse(readFileSync(getConfigPath(), "utf8")),
+    ).not.toHaveProperty("syncCodexSubagentDefaults");
   });
 
   test("rejects a whitespace-only model without mutating existing settings", async () => {
@@ -327,7 +425,9 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
 
     const response = await put(config, { model: "   " });
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "model must be a nonblank string or null" });
+    expect(await response.json()).toEqual({
+      error: "model must be a nonblank string or null",
+    });
     expect(config).toEqual(before);
     expect(existsSync(getConfigPath())).toBe(false);
   });
@@ -343,7 +443,8 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
     const response = await put(config, { syncCodexSubagentDefaults: true });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      error: "syncCodexSubagentDefaults requires a supported Codex reasoning effort",
+      error:
+        "syncCodexSubagentDefaults requires a supported Codex reasoning effort",
     });
     expect(config).toEqual(before);
     expect(existsSync(getConfigPath())).toBe(false);
@@ -353,22 +454,27 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
     ["null", null],
     ["array", []],
     ["scalar", "text"],
-  ] as const)("rejects top-level %s before any partial-update key check", async (_label, body) => {
-    isolatedHome();
-    const config = makeConfig({
-      multiAgentGuidanceEnabled: true,
-      injectionModel: "gpt-5.6-terra",
-      injectionEffort: "high",
-      injectionPrompt: "RULES",
-    });
-    const before = structuredClone(config);
+  ] as const)(
+    "rejects top-level %s before any partial-update key check",
+    async (_label, body) => {
+      isolatedHome();
+      const config = makeConfig({
+        multiAgentGuidanceEnabled: true,
+        injectionModel: "gpt-5.6-terra",
+        injectionEffort: "high",
+        injectionPrompt: "RULES",
+      });
+      const before = structuredClone(config);
 
-    const response = await put(config, body);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "body must be a JSON object" });
-    expect(config).toEqual(before);
-    expect(existsSync(getConfigPath())).toBe(false);
-  });
+      const response = await put(config, body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "body must be a JSON object",
+      });
+      expect(config).toEqual(before);
+      expect(existsSync(getConfigPath())).toBe(false);
+    },
+  );
 
   test("guidance flag and injection settings survive save, catalog sync, and reload", async () => {
     isolatedHome();
@@ -391,9 +497,14 @@ describe("/api/injection-model guidance kill switch + partial update", () => {
 
     let flagSeenBySync: boolean | undefined;
     await refreshCodexModelCatalog(config, {
-      syncCatalogModels: async syncedConfig => {
+      syncCatalogModels: async (syncedConfig) => {
         flagSeenBySync = syncedConfig.multiAgentGuidanceEnabled;
-        return { added: 0, path: join(tempHome!, "missing-catalog.json"), catalogWritten: false, comboOmissions: [] };
+        return {
+          added: 0,
+          path: join(tempHome!, "missing-catalog.json"),
+          catalogWritten: false,
+          comboOmissions: [],
+        };
       },
       invalidateCodexModelsCache: () => false,
       existsSync: () => false,

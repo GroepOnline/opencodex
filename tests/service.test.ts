@@ -184,7 +184,9 @@ describe("service environment records the gateway role", () => {
       expect(buildUnit()).not.toContain("OCX_GATEWAY_MODE");
       expect(buildPlist()).not.toContain("OCX_GATEWAY_MODE");
       // The wrapper's trusted-env allowlist mentions the name; no assignment may be baked.
-      expect(buildWindowsServiceScript()).not.toContain('set "OCX_GATEWAY_MODE=');
+      expect(buildWindowsServiceScript()).not.toContain(
+        'set "OCX_GATEWAY_MODE=',
+      );
     });
   });
 
@@ -838,11 +840,21 @@ describe("Windows service task", () => {
       bun: "C:\\\\OpenCodex\\\\bun.exe",
       cli: "C:\\\\OpenCodex\\\\cli.ts",
     });
-    expect(script).toContain('set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,PATH,OCX_API_TOKEN_FILE"');
-    for (const name of ["CODEX_HOME", "OPENCODEX_HOME", "OPENCODEX_API_AUTH_TOKEN"]) {
-      expect(script).toContain(`if defined ${name} set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,${name}"`);
+    expect(script).toContain(
+      'set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,PATH,OCX_API_TOKEN_FILE"',
+    );
+    for (const name of [
+      "CODEX_HOME",
+      "OPENCODEX_HOME",
+      "OPENCODEX_API_AUTH_TOKEN",
+    ]) {
+      expect(script).toContain(
+        `if defined ${name} set "OCX_PRE_BUN_TRUSTED_ENV=%OCX_PRE_BUN_TRUSTED_ENV%,${name}"`,
+      );
     }
-    expect(script).not.toContain("PATH,CODEX_HOME,OPENCODEX_HOME,OCX_API_TOKEN_FILE,OPENCODEX_API_AUTH_TOKEN");
+    expect(script).not.toContain(
+      "PATH,CODEX_HOME,OPENCODEX_HOME,OCX_API_TOKEN_FILE,OPENCODEX_API_AUTH_TOKEN",
+    );
   });
 
   test("switches the wrapper console to UTF-8 and sleeps via ping (timeout dies without console stdin)", () => {
@@ -1524,7 +1536,7 @@ describe("service manager commands run without a shell", () => {
     `o'brien "home" $(touch marker) \`id\`; x`,
     "com.opencodex.proxy.plist",
   );
-  let calls: Array<[string, string[]]> = [];
+  let calls: [string, string[]][] = [];
 
   function recordExec(output = "", fail = false): void {
     setServiceCommandExecForTests((file, args) => {

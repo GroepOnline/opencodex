@@ -28,11 +28,15 @@ describe("isShadowSourceModel", () => {
 
   test("hard-excludes slash-prefixed routed ids, even for configured overrides", () => {
     expect(isShadowSourceModel("openai/gpt-5.6-luna")).toBe(false);
-    expect(isShadowSourceModel("openai/gpt-5.6-luna", ["openai/gpt-5.6-luna"])).toBe(false);
+    expect(
+      isShadowSourceModel("openai/gpt-5.6-luna", ["openai/gpt-5.6-luna"]),
+    ).toBe(false);
   });
 
   test("configured sourceModels replace the defaults", () => {
-    expect(isShadowSourceModel("custom-helper-v2", ["custom-helper"])).toBe(true);
+    expect(isShadowSourceModel("custom-helper-v2", ["custom-helper"])).toBe(
+      true,
+    );
     expect(isShadowSourceModel("gpt-5.6-luna", ["custom-helper"])).toBe(false);
   });
 
@@ -64,27 +68,47 @@ function interceptConfig(): OcxConfig {
 }
 
 async function post(config: OcxConfig, model: string): Promise<Response> {
-  return handleResponses(new Request("http://localhost/v1/responses", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      model,
-      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] }],
-      stream: false,
-      reasoning: { effort: "high" },
+  return handleResponses(
+    new Request("http://localhost/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "hi" }],
+          },
+        ],
+        stream: false,
+        reasoning: { effort: "high" },
+      }),
     }),
-  }), config, { model: "", provider: "" });
+    config,
+    { model: "", provider: "" },
+  );
 }
 
 describe("shadow call intercept request path (issue #311)", () => {
   test("rewrites a gpt-5.6-luna helper call to the configured model with low effort", async () => {
-    const bodies: Array<Record<string, unknown>> = [];
+    const bodies: Record<string, unknown>[] = [];
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-      return new Response(JSON.stringify({
-        choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 1, completion_tokens: 1 },
-      }), { status: 200, headers: { "content-type": "application/json" } });
+      bodies.push(
+        JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      );
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: { role: "assistant", content: "ok" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     }) as typeof fetch;
 
     await post(interceptConfig(), "gpt-5.6-luna");
@@ -92,8 +116,9 @@ describe("shadow call intercept request path (issue #311)", () => {
     expect(bodies.length).toBe(1);
     // Routed through xai openai-chat: upstream model is the decoded routed id, not the helper id
     expect(String(bodies[0]?.model ?? "")).toContain("grok-4.5");
-    const effort = (bodies[0]?.reasoning as { effort?: string } | undefined)?.effort
-      ?? bodies[0]?.reasoning_effort;
+    const effort =
+      (bodies[0]?.reasoning as { effort?: string } | undefined)?.effort ??
+      bodies[0]?.reasoning_effort;
     expect(effort).toBe("low");
   });
 
@@ -101,7 +126,10 @@ describe("shadow call intercept request path (issue #311)", () => {
     let sawFetch = false;
     globalThis.fetch = (async () => {
       sawFetch = true;
-      return new Response(JSON.stringify({ error: { message: "unreachable" } }), { status: 500 });
+      return new Response(
+        JSON.stringify({ error: { message: "unreachable" } }),
+        { status: 500 },
+      );
     }) as typeof fetch;
 
     const response = await post(interceptConfig(), "gpt-5.6-terra");

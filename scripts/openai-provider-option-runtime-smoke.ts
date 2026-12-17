@@ -35,7 +35,7 @@ type Capture = {
 
 type ListenerIdentity = {
   present: boolean;
-  listeners: Array<{ pid: number; command: string; endpoint: string }>;
+  listeners: { pid: number; command: string; endpoint: string }[];
 };
 
 function argValue(name: string): string | undefined {

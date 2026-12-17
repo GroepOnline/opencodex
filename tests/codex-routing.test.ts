@@ -30,7 +30,10 @@ import {
   resolveCodexAccountForThreadDetailed,
   tryAcquireCodexQuotaProbeLease,
 } from "../src/codex/routing";
-import { removeCodexAccountCredential, saveCodexAccountCredential } from "../src/codex/account-store";
+import {
+  removeCodexAccountCredential,
+  saveCodexAccountCredential,
+} from "../src/codex/account-store";
 import {
   clearAccountNeedsReauth,
   clearAccountQuota,
@@ -39,7 +42,10 @@ import {
   parseUsageQuota,
   updateAccountQuota,
 } from "../src/codex/auth-api";
-import { CODEX_UNKNOWN_USAGE_SCORE, isCodexQuotaExhausted } from "../src/codex/quota";
+import {
+  CODEX_UNKNOWN_USAGE_SCORE,
+  isCodexQuotaExhausted,
+} from "../src/codex/quota";
 import { MAIN_CODEX_ACCOUNT_ID } from "../src/codex/main-account";
 import { routeModel } from "../src/router";
 import { consumeForInspection } from "../src/server/relay";
@@ -72,7 +78,7 @@ function saveTestCredential(id: string): void {
   });
 }
 
-const inspectionTick = () => new Promise(resolve => setTimeout(resolve, 5));
+const inspectionTick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 function pendingInspectionStream(): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({ start() {}, pull() {} });
@@ -114,15 +120,29 @@ describe("codex routing", () => {
 
   test("usage score uses the hottest known quota window", () => {
     expect(computeCodexUsageScore({ weeklyPercent: 81 })).toBe(81);
-    expect(computeCodexUsageScore({ fiveHourPercent: 94, weeklyPercent: 15, monthlyPercent: 91 })).toBe(94);
-    expect(computeCodexUsageScore({ weeklyPercent: 15, monthlyPercent: 91 })).toBe(91);
+    expect(
+      computeCodexUsageScore({
+        fiveHourPercent: 94,
+        weeklyPercent: 15,
+        monthlyPercent: 91,
+      }),
+    ).toBe(94);
+    expect(
+      computeCodexUsageScore({ weeklyPercent: 15, monthlyPercent: 91 }),
+    ).toBe(91);
     expect(computeCodexUsageScore({ weeklyPercent: 15 })).toBe(15);
   });
 
   test("go and free plans use only the 30d quota window", () => {
-    expect(computeCodexUsageScore({ weeklyPercent: 99, monthlyPercent: 12 }, "go")).toBe(12);
-    expect(computeCodexUsageScore({ weeklyPercent: 99, monthlyPercent: 13 }, "free")).toBe(13);
-    expect(computeCodexUsageScore({ weeklyPercent: 1 }, "go")).toBe(CODEX_UNKNOWN_USAGE_SCORE);
+    expect(
+      computeCodexUsageScore({ weeklyPercent: 99, monthlyPercent: 12 }, "go"),
+    ).toBe(12);
+    expect(
+      computeCodexUsageScore({ weeklyPercent: 99, monthlyPercent: 13 }, "free"),
+    ).toBe(13);
+    expect(computeCodexUsageScore({ weeklyPercent: 1 }, "go")).toBe(
+      CODEX_UNKNOWN_USAGE_SCORE,
+    );
   });
 
   test("usage score treats unknown quota conservatively", () => {
@@ -136,8 +156,12 @@ describe("codex routing", () => {
     expect(isCodexQuotaExhausted({ weeklyPercent: 99.9 }, "plus")).toBe(false);
     expect(isCodexQuotaExhausted({ weeklyPercent: 100 }, "plus")).toBe(true);
     expect(isCodexQuotaExhausted({ monthlyPercent: 100 }, "plus")).toBe(true);
-    expect(isCodexQuotaExhausted({ weeklyPercent: 100, monthlyPercent: 20 }, "free")).toBe(false);
-    expect(isCodexQuotaExhausted({ weeklyPercent: 20, monthlyPercent: 100 }, "go")).toBe(true);
+    expect(
+      isCodexQuotaExhausted({ weeklyPercent: 100, monthlyPercent: 20 }, "free"),
+    ).toBe(false);
+    expect(
+      isCodexQuotaExhausted({ weeklyPercent: 20, monthlyPercent: 100 }, "go"),
+    ).toBe(true);
   });
 
   test("weekly threshold breach switches new threads", () => {
@@ -148,9 +172,12 @@ describe("codex routing", () => {
   });
 
   test("missing OpenAI mode defaults to pool and rotates from hot main to a cool added account", () => {
-    writeFileSync(join(TEST_DIR, "auth.json"), JSON.stringify({
-      tokens: { access_token: "main-access", account_id: "main-chatgpt-id" },
-    }));
+    writeFileSync(
+      join(TEST_DIR, "auth.json"),
+      JSON.stringify({
+        tokens: { access_token: "main-access", account_id: "main-chatgpt-id" },
+      }),
+    );
     const config = makeConfig({
       providers: {
         openai: {
@@ -174,9 +201,12 @@ describe("codex routing", () => {
   });
 
   test("paused main account is excluded even when it is the active and lowest-usage candidate", () => {
-    writeFileSync(join(TEST_DIR, "auth.json"), JSON.stringify({
-      tokens: { access_token: "main-access", account_id: "main-chatgpt-id" },
-    }));
+    writeFileSync(
+      join(TEST_DIR, "auth.json"),
+      JSON.stringify({
+        tokens: { access_token: "main-access", account_id: "main-chatgpt-id" },
+      }),
+    );
     const config = makeConfig({
       codexAccounts: [{ id: "a", email: "a@test", isMain: false }],
       activeCodexAccountId: MAIN_CODEX_ACCOUNT_ID,
@@ -281,13 +311,20 @@ describe("codex routing", () => {
     const config = makeConfig();
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 20);
-    expect(resolveCodexAccountForThread("credential-existing", config)).toBe("a");
+    expect(resolveCodexAccountForThread("credential-existing", config)).toBe(
+      "a",
+    );
 
     recordCodexUpstreamOutcome(config, "a", 401);
 
     expect(isAccountNeedsReauth("a")).toBe(true);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 1, lastFailureStatus: 401 });
-    expect(resolveCodexAccountForThread("credential-existing", config)).toBe("b");
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 1,
+      lastFailureStatus: 401,
+    });
+    expect(resolveCodexAccountForThread("credential-existing", config)).toBe(
+      "b",
+    );
     expect(resolveCodexAccountForThread("credential-next", config)).toBe("b");
   });
 
@@ -299,8 +336,13 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 403);
 
     expect(isAccountNeedsReauth("a")).toBe(true);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 1, lastFailureStatus: 403 });
-    expect(resolveCodexAccountForThread("credential-403-next", config)).toBe("b");
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 1,
+      lastFailureStatus: 403,
+    });
+    expect(resolveCodexAccountForThread("credential-403-next", config)).toBe(
+      "b",
+    );
   });
 
   test("connect failures contribute to transient failover", () => {
@@ -310,7 +352,10 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", "connect_error");
     recordCodexUpstreamOutcome(config, "a", "timeout");
     recordCodexUpstreamOutcome(config, "a", "connect_error");
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 3, lastFailureStatus: 0 });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 3,
+      lastFailureStatus: 0,
+    });
     expect(resolveCodexAccountForThread("connect-next", config)).toBe("b");
   });
 
@@ -338,10 +383,7 @@ describe("codex routing", () => {
 
     recordCodexUpstreamOutcome(config, "a", 429, {
       now,
-      resetAt: [
-        String((now + 90_000) / 1000),
-        String((now + 240_000) / 1000),
-      ],
+      resetAt: [String((now + 90_000) / 1000), String((now + 240_000) / 1000)],
     });
 
     expect(getCodexAccountCooldownUntil("a", now)).toBe(now + 90_000);
@@ -366,7 +408,9 @@ describe("codex routing", () => {
     const now = 1_800_000_000_000;
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 20);
-    expect(resolveCodexAccountForThread("shared-quota-existing", config, now)).toBe("a");
+    expect(
+      resolveCodexAccountForThread("shared-quota-existing", config, now),
+    ).toBe("a");
 
     recordCodexUpstreamOutcome(config, "a", 429, {
       now,
@@ -375,7 +419,9 @@ describe("codex routing", () => {
     });
 
     expect(config.activeCodexAccountId).toBe("b");
-    expect(resolveCodexAccountForThread("shared-quota-existing", config, now + 1)).toBe("b");
+    expect(
+      resolveCodexAccountForThread("shared-quota-existing", config, now + 1),
+    ).toBe("b");
   });
 
   test("independent native quota scopes keep separate thread affinities", () => {
@@ -385,7 +431,9 @@ describe("codex routing", () => {
     updateAccountQuota("b", 20);
 
     // A known shared-model request binds A for this thread.
-    expect(resolveCodexAccountForThread("scoped-thread", config, now, "shared")).toBe("a");
+    expect(
+      resolveCodexAccountForThread("scoped-thread", config, now, "shared"),
+    ).toBe("a");
 
     recordCodexUpstreamOutcome(config, "a", 429, {
       now: now + 1,
@@ -395,11 +443,17 @@ describe("codex routing", () => {
 
     // Spark sees its scoped cooldown and binds B without moving the global
     // active account or the same thread's shared-scope affinity.
-    expect(resolveCodexAccountForThread("scoped-thread", config, now + 2, "spark")).toBe("b");
+    expect(
+      resolveCodexAccountForThread("scoped-thread", config, now + 2, "spark"),
+    ).toBe("b");
     expect(config.activeCodexAccountId).toBe("a");
     expect(getEffectiveActiveCodexAccountId(config)).toBe("a");
-    expect(resolveCodexAccountForThread("scoped-thread", config, now + 3, "shared")).toBe("a");
-    expect(resolveCodexAccountForThread("scoped-thread", config, now + 4, "spark")).toBe("b");
+    expect(
+      resolveCodexAccountForThread("scoped-thread", config, now + 3, "shared"),
+    ).toBe("a");
+    expect(
+      resolveCodexAccountForThread("scoped-thread", config, now + 4, "spark"),
+    ).toBe("b");
   });
 
   test("429 fallback skips paused candidates", () => {
@@ -430,7 +484,10 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 200, { now: now + 1_000 });
 
     expect(getCodexAccountCooldownUntil("a", now + 1_000)).toBe(now + 120_000);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 0, cooldownUntil: now + 120_000 });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 0,
+      cooldownUntil: now + 120_000,
+    });
   });
 
   // --- #433: quota cooldown must not pin a recovered account -------------------
@@ -445,7 +502,9 @@ describe("codex routing", () => {
     const cooldownUntil = getCodexAccountCooldownUntil("a", now)!;
     // Before the fix this clamped to the 24h Retry-After ceiling.
     expect(cooldownUntil - now).toBeLessThanOrEqual(15 * 60_000);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ cooldownSource: "reset-derived" });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      cooldownSource: "reset-derived",
+    });
   });
 
   test("Retry-After keeps honoring long explicit delays", () => {
@@ -455,7 +514,9 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 429, { retryAfter: "7200", now });
 
     expect(getCodexAccountCooldownUntil("a", now)).toBe(now + 7_200_000);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ cooldownSource: "retry-after" });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      cooldownSource: "retry-after",
+    });
   });
 
   test("retry-after cooldown is never probed", () => {
@@ -464,7 +525,12 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 429, { retryAfter: "7200", now });
 
     // An explicit Retry-After is a literal retry directive, not a window hint.
-    expect(tryAcquireCodexQuotaProbeLease("a", now + CODEX_QUOTA_PROBE_INTERVAL_MS + 1)).toBeNull();
+    expect(
+      tryAcquireCodexQuotaProbeLease(
+        "a",
+        now + CODEX_QUOTA_PROBE_INTERVAL_MS + 1,
+      ),
+    ).toBeNull();
     expect(tryAcquireCodexQuotaProbeLease("a", now + 60 * 60_000)).toBeNull();
   });
 
@@ -475,10 +541,15 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 429, { resetAt, now });
 
     expect(tryAcquireCodexQuotaProbeLease("a", now)).toBeNull();
-    const lease = tryAcquireCodexQuotaProbeLease("a", now + CODEX_QUOTA_PROBE_INTERVAL_MS);
+    const lease = tryAcquireCodexQuotaProbeLease(
+      "a",
+      now + CODEX_QUOTA_PROBE_INTERVAL_MS,
+    );
     expect(lease).toBeTruthy();
     // Only one probe may be in flight at a time.
-    expect(tryAcquireCodexQuotaProbeLease("a", now + CODEX_QUOTA_PROBE_INTERVAL_MS)).toBeNull();
+    expect(
+      tryAcquireCodexQuotaProbeLease("a", now + CODEX_QUOTA_PROBE_INTERVAL_MS),
+    ).toBeNull();
   });
 
   test("leased probe success clears the hard cooldown", () => {
@@ -489,7 +560,10 @@ describe("codex routing", () => {
     const probeAt = now + CODEX_QUOTA_PROBE_INTERVAL_MS;
     const probeLeaseId = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
-    recordCodexUpstreamOutcome(config, "a", 200, { now: probeAt + 500, probeLeaseId });
+    recordCodexUpstreamOutcome(config, "a", 200, {
+      now: probeAt + 500,
+      probeLeaseId,
+    });
 
     expect(getCodexUpstreamHealth("a")).toBeNull();
     expect(isCodexAccountInCooldown("a", probeAt + 500)).toBe(false);
@@ -516,7 +590,10 @@ describe("codex routing", () => {
     const probeLeaseId = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
     // Another in-flight request fails; it must not kill the live probe.
-    recordCodexUpstreamOutcome(config, "a", 503, { now: probeAt + 100, probeLeaseId: "someone-else" });
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: probeAt + 100,
+      probeLeaseId: "someone-else",
+    });
 
     expect(getCodexUpstreamHealth("a")).toMatchObject({ probeLeaseId });
   });
@@ -529,11 +606,20 @@ describe("codex routing", () => {
     const probeAt = now + CODEX_QUOTA_PROBE_INTERVAL_MS;
     const probeLeaseId = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
-    recordCodexUpstreamOutcome(config, "a", 429, { resetAt, now: probeAt + 100, probeLeaseId });
+    recordCodexUpstreamOutcome(config, "a", 429, {
+      resetAt,
+      now: probeAt + 100,
+      probeLeaseId,
+    });
 
     expect(getCodexUpstreamHealth("a")?.probeLeaseId).toBeUndefined();
     expect(tryAcquireCodexQuotaProbeLease("a", probeAt + 200)).toBeNull();
-    expect(tryAcquireCodexQuotaProbeLease("a", probeAt + 100 + CODEX_QUOTA_PROBE_INTERVAL_MS)).toBeTruthy();
+    expect(
+      tryAcquireCodexQuotaProbeLease(
+        "a",
+        probeAt + 100 + CODEX_QUOTA_PROBE_INTERVAL_MS,
+      ),
+    ).toBeTruthy();
   });
 
   test("stale-generation lease cannot clear a newer cooldown", () => {
@@ -545,9 +631,15 @@ describe("codex routing", () => {
     const probeLeaseId = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
     // A different in-flight request receives an explicit Retry-After.
-    recordCodexUpstreamOutcome(config, "a", 429, { retryAfter: "7200", now: probeAt + 50 });
+    recordCodexUpstreamOutcome(config, "a", 429, {
+      retryAfter: "7200",
+      now: probeAt + 50,
+    });
     // Now the original probe finally succeeds. It must NOT erase the new directive.
-    recordCodexUpstreamOutcome(config, "a", 200, { now: probeAt + 100, probeLeaseId });
+    recordCodexUpstreamOutcome(config, "a", 200, {
+      now: probeAt + 100,
+      probeLeaseId,
+    });
 
     const health = getCodexUpstreamHealth("a");
     expect(isCodexAccountInCooldown("a", probeAt + 100)).toBe(true);
@@ -555,7 +647,12 @@ describe("codex routing", () => {
     // The finished probe still hands its lease back (it is no longer in flight).
     expect(health?.probeLeaseId).toBeUndefined();
     // ...but a retry-after cooldown is never probed again.
-    expect(tryAcquireCodexQuotaProbeLease("a", probeAt + 100 + CODEX_QUOTA_PROBE_INTERVAL_MS)).toBeNull();
+    expect(
+      tryAcquireCodexQuotaProbeLease(
+        "a",
+        probeAt + 100 + CODEX_QUOTA_PROBE_INTERVAL_MS,
+      ),
+    ).toBeNull();
   });
 
   // --- manual cooldown escape (260726 lockout hardening) ----------------------
@@ -623,12 +720,20 @@ describe("codex routing", () => {
     expect(getCodexUpstreamHealth("a")?.probeLeaseId).toBeUndefined();
 
     // Upstream is still exhausted, so the next request re-cools the account.
-    recordCodexUpstreamOutcome(config, "a", 429, { retryAfter: "7200", now: probeAt + 20 });
+    recordCodexUpstreamOutcome(config, "a", 429, {
+      retryAfter: "7200",
+      now: probeAt + 20,
+    });
     // The stale probe finally returns 200. It must not void the new limit.
-    recordCodexUpstreamOutcome(config, "a", 200, { now: probeAt + 30, probeLeaseId: staleLease });
+    recordCodexUpstreamOutcome(config, "a", 200, {
+      now: probeAt + 30,
+      probeLeaseId: staleLease,
+    });
 
     expect(isCodexAccountInCooldown("a", probeAt + 30)).toBe(true);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ cooldownSource: "retry-after" });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      cooldownSource: "retry-after",
+    });
   });
 
   test("a stale probe cannot void a later cooldown even while a fresh probe is live", () => {
@@ -640,7 +745,10 @@ describe("codex routing", () => {
     const staleLease = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
     expect(clearCodexAccountCooldown("a", probeAt + 10)).toBe(true);
-    recordCodexUpstreamOutcome(config, "a", 429, { resetAt, now: probeAt + 20 });
+    recordCodexUpstreamOutcome(config, "a", 429, {
+      resetAt,
+      now: probeAt + 20,
+    });
     // A fresh probe is granted against the NEW cooldown, so the account holds a lease again.
     const freshAt = probeAt + 20 + CODEX_QUOTA_PROBE_INTERVAL_MS;
     const freshLease = tryAcquireCodexQuotaProbeLease("a", freshAt)!;
@@ -649,7 +757,10 @@ describe("codex routing", () => {
     // The STALE probe reports success. Lease-id mismatch is what must hold here (the
     // generation guard is redundant defence): otherwise manual clearing would become a
     // way to void a later limit.
-    recordCodexUpstreamOutcome(config, "a", 200, { now: freshAt + 100, probeLeaseId: staleLease });
+    recordCodexUpstreamOutcome(config, "a", 200, {
+      now: freshAt + 100,
+      probeLeaseId: staleLease,
+    });
 
     expect(isCodexAccountInCooldown("a", freshAt + 100)).toBe(true);
     // The live probe is untouched by an unrelated outcome.
@@ -665,7 +776,10 @@ describe("codex routing", () => {
     const probeLeaseId = tryAcquireCodexQuotaProbeLease("a", probeAt)!;
 
     // Reauth quarantine supersedes quota state entirely.
-    recordCodexUpstreamOutcome(config, "a", 401, { now: probeAt + 100, probeLeaseId });
+    recordCodexUpstreamOutcome(config, "a", 401, {
+      now: probeAt + 100,
+      probeLeaseId,
+    });
 
     const health = getCodexUpstreamHealth("a");
     expect(health?.probeLeaseId).toBeUndefined();
@@ -680,7 +794,9 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 200, { now: now + 1_000 });
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2_000 });
 
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ cooldownSource: "retry-after" });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      cooldownSource: "retry-after",
+    });
     expect(tryAcquireCodexQuotaProbeLease("a", now + 60 * 60_000)).toBeNull();
   });
 
@@ -694,7 +810,12 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 200, { now: now + 1_000 });
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2_000 });
 
-    expect(tryAcquireCodexQuotaProbeLease("a", now + CODEX_QUOTA_PROBE_INTERVAL_MS + 1)).toBeTruthy();
+    expect(
+      tryAcquireCodexQuotaProbeLease(
+        "a",
+        now + CODEX_QUOTA_PROBE_INTERVAL_MS + 1,
+      ),
+    ).toBeTruthy();
   });
 
   test("in-flight lease survives an unowned outcome", () => {
@@ -721,12 +842,20 @@ describe("codex routing", () => {
     const now = 1_800_000_000_000;
 
     recordCodexUpstreamOutcome(config, "a", 503, { now });
-    recordCodexUpstreamOutcome(config, "a", 503, { now: now + CODEX_FAILURE_WINDOW_MS + 1 });
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: now + CODEX_FAILURE_WINDOW_MS + 1,
+    });
 
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 1, lastFailureStatus: 503 });
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 1,
+      lastFailureStatus: 503,
+    });
     // Resolve after both the failure window AND the soft-avoid window have expired.
-    const afterBoth = now + CODEX_FAILURE_WINDOW_MS + CODEX_TRANSIENT_SOFT_AVOID_MS + 2;
-    expect(resolveCodexAccountForThread("stale-failure-next", config, afterBoth)).toBe("a");
+    const afterBoth =
+      now + CODEX_FAILURE_WINDOW_MS + CODEX_TRANSIENT_SOFT_AVOID_MS + 2;
+    expect(
+      resolveCodexAccountForThread("stale-failure-next", config, afterBoth),
+    ).toBe("a");
   });
 
   test("2xx responses reset the failure streak", () => {
@@ -741,7 +870,9 @@ describe("codex routing", () => {
     // The success reset the old streak, so the next two failures form escalation
     // level 2 (still below failover threshold 3) and avoid the account for 2m.
     const afterSoftAvoid = now + 3 + 2 * 60_000 + 1;
-    expect(resolveCodexAccountForThread("next", config, afterSoftAvoid)).toBe("a");
+    expect(resolveCodexAccountForThread("next", config, afterSoftAvoid)).toBe(
+      "a",
+    );
   });
 
   test("failure failover can be disabled independently from quota switching", () => {
@@ -756,8 +887,15 @@ describe("codex routing", () => {
 
   test("inspection client cancellation records no terminal outcome or account penalty", async () => {
     const config = makeConfig();
-    const record = (status: "completed" | "failed" | "incomplete", override?: number) => {
-      recordCodexUpstreamOutcome(config, "a", status === "failed" ? (override ?? 502) : 200);
+    const record = (
+      status: "completed" | "failed" | "incomplete",
+      override?: number,
+    ) => {
+      recordCodexUpstreamOutcome(
+        config,
+        "a",
+        status === "failed" ? (override ?? 502) : 200,
+      );
     };
 
     const preAborted = new AbortController();
@@ -778,7 +916,7 @@ describe("codex routing", () => {
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 20);
     expect(resolveCodexAccountForThread("reset-thread", config, now)).toBe("a");
-    const terminals: Array<[string, number | undefined]> = [];
+    const terminals: [string, number | undefined][] = [];
     const resetStream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.error(new Error("socket reset"));
@@ -787,23 +925,39 @@ describe("codex routing", () => {
 
     consumeForInspection(resetStream, (status, override) => {
       terminals.push([status, override]);
-      recordCodexUpstreamOutcome(config, "a", override ?? 200, { now: now + 1, threadId: "reset-thread" });
+      recordCodexUpstreamOutcome(config, "a", override ?? 200, {
+        now: now + 1,
+        threadId: "reset-thread",
+      });
     });
     await inspectionTick();
 
     expect(terminals).toEqual([["failed", 502]]);
-    expect(getCodexUpstreamHealth("a")).toMatchObject({ consecutiveFailures: 1, lastFailureStatus: 502 });
-    expect(resolveCodexAccountForThread("reset-thread", config, now + 2)).toBe("a");
+    expect(getCodexUpstreamHealth("a")).toMatchObject({
+      consecutiveFailures: 1,
+      lastFailureStatus: 502,
+    });
+    expect(resolveCodexAccountForThread("reset-thread", config, now + 2)).toBe(
+      "a",
+    );
   });
 
   test("inspection clean EOF remains incomplete and success-like", async () => {
     const config = makeConfig();
-    const terminals: Array<[string, number | undefined]> = [];
-    const cleanEof = new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } });
+    const terminals: [string, number | undefined][] = [];
+    const cleanEof = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.close();
+      },
+    });
 
     consumeForInspection(cleanEof, (status, override) => {
       terminals.push([status, override]);
-      recordCodexUpstreamOutcome(config, "a", status === "failed" ? (override ?? 502) : 200);
+      recordCodexUpstreamOutcome(
+        config,
+        "a",
+        status === "failed" ? (override ?? 502) : 200,
+      );
     });
     await inspectionTick();
 
@@ -821,11 +975,17 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2 });
     expect(getCodexAccountSoftAvoidUntil("a", now + 2)).toBe(now + 2 + 30_000);
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 3 });
-    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(now + 3 + 2 * 60_000);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(
+      now + 3 + 2 * 60_000,
+    );
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 4 });
-    expect(getCodexAccountSoftAvoidUntil("a", now + 4)).toBe(now + 4 + 10 * 60_000);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 4)).toBe(
+      now + 4 + 10 * 60_000,
+    );
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 5 });
-    expect(getCodexAccountSoftAvoidUntil("a", now + 5)).toBe(now + 5 + 30 * 60_000);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 5)).toBe(
+      now + 5 + 30 * 60_000,
+    );
   });
 
   test("escalation level 2 requires two consecutive healthy terminals to clear", () => {
@@ -851,7 +1011,9 @@ describe("codex routing", () => {
     updateAccountQuota("b", 10);
     expect(resolveCodexAccountForThread("stale-thread", config)).toBe("a");
 
-    config.codexAccounts = config.codexAccounts?.filter(account => account.id !== "a");
+    config.codexAccounts = config.codexAccounts?.filter(
+      (account) => account.id !== "a",
+    );
     removeCodexAccountCredential("a");
 
     expect(resolveCodexAccountForThread("stale-thread", config)).toBe("b");
@@ -862,13 +1024,17 @@ describe("codex routing", () => {
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     const now = 1_800_000_000_000;
-    expect(resolveCodexAccountForThread("expired-thread", config, now)).toBe("a");
+    expect(resolveCodexAccountForThread("expired-thread", config, now)).toBe(
+      "a",
+    );
 
-    expect(resolveCodexAccountForThread(
-      "expired-thread",
-      config,
-      now + CODEX_THREAD_AFFINITY_IDLE_TTL_MS + 1,
-    )).toBeNull();
+    expect(
+      resolveCodexAccountForThread(
+        "expired-thread",
+        config,
+        now + CODEX_THREAD_AFFINITY_IDLE_TTL_MS + 1,
+      ),
+    ).toBeNull();
   });
 
   test("detailed resolver reports expired thread affinity", () => {
@@ -876,14 +1042,17 @@ describe("codex routing", () => {
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     const now = 1_800_000_000_000;
-    expect(resolveCodexAccountForThreadDetailed("expired-detailed", config, now))
-      .toEqual({ status: "selected", accountId: "a" });
+    expect(
+      resolveCodexAccountForThreadDetailed("expired-detailed", config, now),
+    ).toEqual({ status: "selected", accountId: "a" });
 
-    expect(resolveCodexAccountForThreadDetailed(
-      "expired-detailed",
-      config,
-      now + CODEX_THREAD_AFFINITY_IDLE_TTL_MS + 1,
-    )).toEqual({ status: "expired", accountId: "a" });
+    expect(
+      resolveCodexAccountForThreadDetailed(
+        "expired-detailed",
+        config,
+        now + CODEX_THREAD_AFFINITY_IDLE_TTL_MS + 1,
+      ),
+    ).toEqual({ status: "expired", accountId: "a" });
   });
 
   test("thread affinity LRU cap evicts the oldest mapping", () => {
@@ -892,13 +1061,27 @@ describe("codex routing", () => {
     updateAccountQuota("b", 10);
     const now = 1_800_000_000_000;
     for (let i = 0; i < CODEX_THREAD_AFFINITY_MAX_ENTRIES + 1; i += 1) {
-      expect(resolveCodexAccountForThread(`lru-${i}`, config, now + i)).toBe("a");
+      expect(resolveCodexAccountForThread(`lru-${i}`, config, now + i)).toBe(
+        "a",
+      );
     }
 
     config.activeCodexAccountId = "b";
 
-    expect(resolveCodexAccountForThread("lru-1", config, now + CODEX_THREAD_AFFINITY_MAX_ENTRIES + 1)).toBe("a");
-    expect(resolveCodexAccountForThread("lru-0", config, now + CODEX_THREAD_AFFINITY_MAX_ENTRIES + 2)).toBe("b");
+    expect(
+      resolveCodexAccountForThread(
+        "lru-1",
+        config,
+        now + CODEX_THREAD_AFFINITY_MAX_ENTRIES + 1,
+      ),
+    ).toBe("a");
+    expect(
+      resolveCodexAccountForThread(
+        "lru-0",
+        config,
+        now + CODEX_THREAD_AFFINITY_MAX_ENTRIES + 2,
+      ),
+    ).toBe("b");
   });
 
   test("thread affinity LRU cap includes legacy and native quota scopes", () => {
@@ -908,18 +1091,40 @@ describe("codex routing", () => {
 
     for (let i = 0; i < threads; i++) {
       const threadId = `scoped-lru-${i}`;
-      expect(resolveCodexAccountForThread(threadId, config, now + i * 3)).toBe("a");
-      expect(resolveCodexAccountForThread(threadId, config, now + i * 3 + 1, "shared")).toBe("a");
-      expect(resolveCodexAccountForThread(threadId, config, now + i * 3 + 2, "spark")).toBe("a");
+      expect(resolveCodexAccountForThread(threadId, config, now + i * 3)).toBe(
+        "a",
+      );
+      expect(
+        resolveCodexAccountForThread(
+          threadId,
+          config,
+          now + i * 3 + 1,
+          "shared",
+        ),
+      ).toBe("a");
+      expect(
+        resolveCodexAccountForThread(
+          threadId,
+          config,
+          now + i * 3 + 2,
+          "spark",
+        ),
+      ).toBe("a");
     }
 
     // The oldest legacy entry was evicted, while the same thread's later
     // shared and Spark entries remain independently affined to A.
     config.activeCodexAccountId = "b";
     const after = now + threads * 3;
-    expect(resolveCodexAccountForThread("scoped-lru-0", config, after, "shared")).toBe("a");
-    expect(resolveCodexAccountForThread("scoped-lru-0", config, after + 1, "spark")).toBe("a");
-    expect(resolveCodexAccountForThread("scoped-lru-0", config, after + 2)).toBe("b");
+    expect(
+      resolveCodexAccountForThread("scoped-lru-0", config, after, "shared"),
+    ).toBe("a");
+    expect(
+      resolveCodexAccountForThread("scoped-lru-0", config, after + 1, "spark"),
+    ).toBe("a");
+    expect(
+      resolveCodexAccountForThread("scoped-lru-0", config, after + 2),
+    ).toBe("b");
   });
 
   test("generation mismatch invalidates a mapped thread before reuse", () => {
@@ -927,7 +1132,9 @@ describe("codex routing", () => {
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 10);
     const now = 1_800_000_000_000;
-    expect(resolveCodexAccountForThread("generation-thread", config, now)).toBe("a");
+    expect(resolveCodexAccountForThread("generation-thread", config, now)).toBe(
+      "a",
+    );
 
     saveCodexAccountCredential("a", {
       accessToken: "replacement-a",
@@ -937,7 +1144,9 @@ describe("codex routing", () => {
     });
     config.activeCodexAccountId = "b";
 
-    expect(resolveCodexAccountForThread("generation-thread", config, now + 1)).toBe("b");
+    expect(
+      resolveCodexAccountForThread("generation-thread", config, now + 1),
+    ).toBe("b");
   });
 
   test("account-specific cleanup clears affinity and upstream health", () => {
@@ -961,7 +1170,9 @@ describe("codex routing", () => {
     const now = 1_800_000_000_000;
     updateAccountQuota("a", 10);
     updateAccountQuota("b", 20);
-    expect(resolveCodexAccountForThread("manual-thread", config, now)).toBe("a");
+    expect(resolveCodexAccountForThread("manual-thread", config, now)).toBe(
+      "a",
+    );
 
     recordCodexUpstreamOutcome(config, "b", 429, { retryAfter: "120", now });
     recordCodexUpstreamOutcome(config, "b", 503, { now: now + 1 });
@@ -975,7 +1186,9 @@ describe("codex routing", () => {
     expect(isCodexAccountInCooldown("b", now + 4)).toBe(true);
     expect(getCodexUpstreamHealth("b")?.consecutiveFailures).toBe(0);
     expect(clearCodexAccountCooldown("b", now + 4)).toBe(true);
-    expect(resolveCodexAccountForThread("manual-thread", config, now + 4)).toBe("b");
+    expect(resolveCodexAccountForThread("manual-thread", config, now + 4)).toBe(
+      "b",
+    );
   });
 
   test("failover threshold API validates and mutates runtime config", async () => {
@@ -984,12 +1197,16 @@ describe("codex routing", () => {
       method: "PUT",
       body: JSON.stringify({ threshold: 21 }),
     });
-    expect((await handleCodexAuthAPI(badReq, new URL(badReq.url), config))!.status).toBe(400);
+    expect(
+      (await handleCodexAuthAPI(badReq, new URL(badReq.url), config))!.status,
+    ).toBe(400);
     const req = new Request("http://localhost/api/codex-auth/failover", {
       method: "PUT",
       body: JSON.stringify({ threshold: 4 }),
     });
-    expect((await handleCodexAuthAPI(req, new URL(req.url), config))!.status).toBe(200);
+    expect(
+      (await handleCodexAuthAPI(req, new URL(req.url), config))!.status,
+    ).toBe(200);
     expect(config.upstreamFailoverThreshold).toBe(4);
   });
 
@@ -999,48 +1216,77 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 429, { retryAfter: "7200", now });
     expect(isCodexAccountInCooldown("a", now + 1_000)).toBe(true);
 
-    const req = new Request("http://localhost/api/codex-auth/accounts/clear-cooldown", {
-      method: "POST",
-      body: JSON.stringify({ id: "a" }),
-    });
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "a" }),
+      },
+    );
     const res = (await handleCodexAuthAPI(req, new URL(req.url), config))!;
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, id: "a", cleared: true });
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      id: "a",
+      cleared: true,
+    });
     expect(isCodexAccountInCooldown("a", now + 1_000)).toBe(false);
   });
 
   test("clear-cooldown works for the main login, which is the single-account lockout case", async () => {
     const config = makeConfig();
     const now = Date.now();
-    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "7200", now });
-
-    const req = new Request("http://localhost/api/codex-auth/accounts/clear-cooldown", {
-      method: "POST",
-      body: JSON.stringify({ id: MAIN_CODEX_ACCOUNT_ID }),
+    recordCodexUpstreamOutcome(config, MAIN_CODEX_ACCOUNT_ID, 429, {
+      retryAfter: "7200",
+      now,
     });
+
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: MAIN_CODEX_ACCOUNT_ID }),
+      },
+    );
     const res = (await handleCodexAuthAPI(req, new URL(req.url), config))!;
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ cleared: true });
-    expect(isCodexAccountInCooldown(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBe(false);
+    expect(isCodexAccountInCooldown(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBe(
+      false,
+    );
   });
 
   test("clear-cooldown does not disclose whether an account exists", async () => {
     const config = makeConfig();
     // Known account with no cooldown, and an id that is not configured at all: both must
     // answer identically so the route cannot be used to enumerate accounts.
-    const known = new Request("http://localhost/api/codex-auth/accounts/clear-cooldown", {
-      method: "POST",
-      body: JSON.stringify({ id: "a" }),
-    });
-    const unknown = new Request("http://localhost/api/codex-auth/accounts/clear-cooldown", {
-      method: "POST",
-      body: JSON.stringify({ id: "nope-not-configured" }),
-    });
+    const known = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "a" }),
+      },
+    );
+    const unknown = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "nope-not-configured" }),
+      },
+    );
 
-    const knownRes = (await handleCodexAuthAPI(known, new URL(known.url), config))!;
-    const unknownRes = (await handleCodexAuthAPI(unknown, new URL(unknown.url), config))!;
+    const knownRes = (await handleCodexAuthAPI(
+      known,
+      new URL(known.url),
+      config,
+    ))!;
+    const unknownRes = (await handleCodexAuthAPI(
+      unknown,
+      new URL(unknown.url),
+      config,
+    ))!;
 
     expect(knownRes.status).toBe(unknownRes.status);
     expect(knownRes.status).toBe(200);
@@ -1050,12 +1296,17 @@ describe("codex routing", () => {
 
   test("clear-cooldown rejects a malformed account id", async () => {
     const config = makeConfig();
-    const req = new Request("http://localhost/api/codex-auth/accounts/clear-cooldown", {
-      method: "POST",
-      body: JSON.stringify({ id: "../../etc/passwd" }),
-    });
+    const req = new Request(
+      "http://localhost/api/codex-auth/accounts/clear-cooldown",
+      {
+        method: "POST",
+        body: JSON.stringify({ id: "../../etc/passwd" }),
+      },
+    );
 
-    expect((await handleCodexAuthAPI(req, new URL(req.url), config))!.status).toBe(400);
+    expect(
+      (await handleCodexAuthAPI(req, new URL(req.url), config))!.status,
+    ).toBe(400);
   });
 
   test("WHAM tertiary window parses as optional 30d quota", () => {
@@ -1074,29 +1325,51 @@ describe("codex routing", () => {
   });
 
   test("WHAM primary window uses its explicit duration to distinguish weekly and monthly quotas", () => {
-    expect(parseUsageQuota({
-      plan_type: "team",
-      rate_limit: {
-        primary_window: { used_percent: 20, reset_at: 2, limit_window_seconds: 604_800 },
-      },
-    })).toEqual({ weeklyPercent: 20, weeklyResetAt: 2 });
+    expect(
+      parseUsageQuota({
+        plan_type: "team",
+        rate_limit: {
+          primary_window: {
+            used_percent: 20,
+            reset_at: 2,
+            limit_window_seconds: 604_800,
+          },
+        },
+      }),
+    ).toEqual({ weeklyPercent: 20, weeklyResetAt: 2 });
 
-    expect(parseUsageQuota({
-      plan_type: "team",
-      rate_limit: {
-        primary_window: { used_percent: 39, reset_at: 3, limit_window_seconds: 2_628_000 },
-      },
-    })).toEqual({ monthlyPercent: 39, monthlyResetAt: 3 });
+    expect(
+      parseUsageQuota({
+        plan_type: "team",
+        rate_limit: {
+          primary_window: {
+            used_percent: 39,
+            reset_at: 3,
+            limit_window_seconds: 2_628_000,
+          },
+        },
+      }),
+    ).toEqual({ monthlyPercent: 39, monthlyResetAt: 3 });
   });
 
   test("WHAM monthly primary preserves a legacy secondary weekly window", () => {
-    expect(parseUsageQuota({
-      plan_type: "team",
-      rate_limit: {
-        primary_window: { used_percent: 39, reset_at: 30, limit_window_seconds: 2_628_000 },
-        secondary_window: { used_percent: 12, reset_at: 7, limit_window_seconds: 604_800 },
-      },
-    })).toEqual({
+    expect(
+      parseUsageQuota({
+        plan_type: "team",
+        rate_limit: {
+          primary_window: {
+            used_percent: 39,
+            reset_at: 30,
+            limit_window_seconds: 2_628_000,
+          },
+          secondary_window: {
+            used_percent: 12,
+            reset_at: 7,
+            limit_window_seconds: 604_800,
+          },
+        },
+      }),
+    ).toEqual({
       weeklyPercent: 12,
       weeklyResetAt: 7,
       monthlyPercent: 39,
@@ -1105,21 +1378,25 @@ describe("codex routing", () => {
   });
 
   test("WHAM primary window without duration keeps the legacy weekly fallback", () => {
-    expect(parseUsageQuota({
-      plan_type: "team",
-      rate_limit: {
-        primary_window: { used_percent: 6, reset_at: 7 },
-      },
-    })).toEqual({ weeklyPercent: 6, weeklyResetAt: 7 });
+    expect(
+      parseUsageQuota({
+        plan_type: "team",
+        rate_limit: {
+          primary_window: { used_percent: 6, reset_at: 7 },
+        },
+      }),
+    ).toEqual({ weeklyPercent: 6, weeklyResetAt: 7 });
   });
 
   test("WHAM parser returns null when no valid quota window is present", () => {
     expect(parseUsageQuota({ rate_limit: {} })).toBeNull();
-    expect(parseUsageQuota({
-      rate_limit: {
-        secondary_window: { used_percent: Number.POSITIVE_INFINITY },
-      },
-    })).toBeNull();
+    expect(
+      parseUsageQuota({
+        rate_limit: {
+          secondary_window: { used_percent: Number.POSITIVE_INFINITY },
+        },
+      }),
+    ).toBeNull();
   });
 
   test("WHAM parser does not fabricate missing windows as zero", () => {
@@ -1148,7 +1425,9 @@ describe("codex routing", () => {
   test("all-unknown pool preserves the active account until quota is known", () => {
     const config = makeConfig();
     // No updateAccountQuota calls: both a and b score the unknown sentinel.
-    expect(resolveCodexAccountForThread("all-unknown-rotate", config)).toBe("a");
+    expect(resolveCodexAccountForThread("all-unknown-rotate", config)).toBe(
+      "a",
+    );
     expect(config.activeCodexAccountId).toBe("a");
   });
 
@@ -1157,7 +1436,9 @@ describe("codex routing", () => {
       codexAccounts: [{ id: "a", email: "a@test", isMain: false }],
       activeCodexAccountId: "a",
     });
-    expect(resolveCodexAccountForThread("all-unknown-no-target", config)).toBe("a");
+    expect(resolveCodexAccountForThread("all-unknown-no-target", config)).toBe(
+      "a",
+    );
     expect(config.activeCodexAccountId).toBe("a");
   });
 
@@ -1188,7 +1469,9 @@ describe("codex routing", () => {
 
   test("threshold=0 disables auto-switch even when all quotas are unknown", () => {
     const config = makeConfig({ autoSwitchThreshold: 0 });
-    expect(resolveCodexAccountForThread("threshold-disabled", config)).toBe("a");
+    expect(resolveCodexAccountForThread("threshold-disabled", config)).toBe(
+      "a",
+    );
     expect(config.activeCodexAccountId).toBe("a");
   });
 
@@ -1205,7 +1488,9 @@ describe("codex routing", () => {
     // Put b into cooldown via a 429 quota outcome; c remains a usable unknown.
     recordCodexUpstreamOutcome(config, "b", 429);
     expect(isCodexAccountInCooldown("b")).toBe(true);
-    expect(resolveCodexAccountForThread("rotate-skip-cooldown", config)).toBe("a");
+    expect(resolveCodexAccountForThread("rotate-skip-cooldown", config)).toBe(
+      "a",
+    );
     expect(config.activeCodexAccountId).toBe("a");
   });
 
@@ -1317,14 +1602,25 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 503, { now });
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 1 });
     expect(isCodexAccountSoftAvoided("a", now + 1)).toBe(false);
-    expect(resolveCodexAccountForThread("soft-before", config, now + 1)).toBe("a");
+    expect(resolveCodexAccountForThread("soft-before", config, now + 1)).toBe(
+      "a",
+    );
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2 });
     expect(isCodexAccountSoftAvoided("a", now + 3)).toBe(true);
-    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(
+      now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS,
+    );
     // New threads skip the soft-avoided account.
-    expect(resolveCodexAccountForThread("soft-next", config, now + 3)).toBe("b");
+    expect(resolveCodexAccountForThread("soft-next", config, now + 3)).toBe(
+      "b",
+    );
     // After the window expires, the account is selectable again.
-    expect(isCodexAccountSoftAvoided("a", now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS + 1)).toBe(false);
+    expect(
+      isCodexAccountSoftAvoided(
+        "a",
+        now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS + 1,
+      ),
+    ).toBe(false);
   });
 
   test("2xx clears soft-avoid but preserves hard quota cooldown", () => {
@@ -1351,9 +1647,13 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", "connect_error", { now });
     recordCodexUpstreamOutcome(config, "a", "timeout", { now: now + 1 });
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2 });
-    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 3)).toBe(
+      now + 2 + CODEX_TRANSIENT_SOFT_AVOID_MS,
+    );
     recordCodexUpstreamOutcome(config, "a", "timeout", { now: now + 10_000 });
-    expect(getCodexAccountSoftAvoidUntil("a", now + 10_001)).toBe(now + 10_000 + 2 * 60_000);
+    expect(getCodexAccountSoftAvoidUntil("a", now + 10_001)).toBe(
+      now + 10_000 + 2 * 60_000,
+    );
   });
 
   test("soft-avoid is not applied when failover threshold is 0", () => {
@@ -1367,7 +1667,9 @@ describe("codex routing", () => {
     recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2 });
 
     expect(isCodexAccountSoftAvoided("a", now + 3)).toBe(false);
-    expect(resolveCodexAccountForThread("disabled-next", config, now + 3)).toBe("a");
+    expect(resolveCodexAccountForThread("disabled-next", config, now + 3)).toBe(
+      "a",
+    );
   });
 
   // Race-safe affinity: late failures must not delete a newer healthy binding.
@@ -1381,15 +1683,31 @@ describe("codex routing", () => {
     expect(resolveCodexAccountForThread("race-thread", config, now)).toBe("a");
 
     // The configured third failure rebinds to B.
-    recordCodexUpstreamOutcome(config, "a", 503, { now: now + 1, threadId: "race-thread" });
-    recordCodexUpstreamOutcome(config, "a", 503, { now: now + 2, threadId: "race-thread" });
-    recordCodexUpstreamOutcome(config, "a", 503, { now: now + 3, threadId: "race-thread" });
-    expect(resolveCodexAccountForThread("race-thread", config, now + 4)).toBe("b");
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: now + 1,
+      threadId: "race-thread",
+    });
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: now + 2,
+      threadId: "race-thread",
+    });
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: now + 3,
+      threadId: "race-thread",
+    });
+    expect(resolveCodexAccountForThread("race-thread", config, now + 4)).toBe(
+      "b",
+    );
 
     // Late failure from A arrives AFTER the thread is already on B.
     // Must NOT delete B's healthy mapping.
-    recordCodexUpstreamOutcome(config, "a", 503, { now: now + 5, threadId: "race-thread" });
-    expect(resolveCodexAccountForThread("race-thread", config, now + 6)).toBe("b");
+    recordCodexUpstreamOutcome(config, "a", 503, {
+      now: now + 5,
+      threadId: "race-thread",
+    });
+    expect(resolveCodexAccountForThread("race-thread", config, now + 6)).toBe(
+      "b",
+    );
   });
 
   test("threadId meta clears affinity only for the failing account", () => {
@@ -1399,12 +1717,27 @@ describe("codex routing", () => {
     updateAccountQuota("b", 20);
 
     // Bind to A; only the configured third transient clears the pin.
-    expect(resolveCodexAccountForThread("unbind-thread", config, now)).toBe("a");
-    recordCodexUpstreamOutcome(config, "a", "connect_error", { now: now + 1, threadId: "unbind-thread" });
-    recordCodexUpstreamOutcome(config, "a", "connect_error", { now: now + 2, threadId: "unbind-thread" });
-    expect(resolveCodexAccountForThread("unbind-thread", config, now + 2)).toBe("a");
-    recordCodexUpstreamOutcome(config, "a", "connect_error", { now: now + 3, threadId: "unbind-thread" });
-    expect(resolveCodexAccountForThread("unbind-thread", config, now + 4)).toBe("b");
+    expect(resolveCodexAccountForThread("unbind-thread", config, now)).toBe(
+      "a",
+    );
+    recordCodexUpstreamOutcome(config, "a", "connect_error", {
+      now: now + 1,
+      threadId: "unbind-thread",
+    });
+    recordCodexUpstreamOutcome(config, "a", "connect_error", {
+      now: now + 2,
+      threadId: "unbind-thread",
+    });
+    expect(resolveCodexAccountForThread("unbind-thread", config, now + 2)).toBe(
+      "a",
+    );
+    recordCodexUpstreamOutcome(config, "a", "connect_error", {
+      now: now + 3,
+      threadId: "unbind-thread",
+    });
+    expect(resolveCodexAccountForThread("unbind-thread", config, now + 4)).toBe(
+      "b",
+    );
   });
 
   test("failover streak clears all affinities for the failing account", () => {

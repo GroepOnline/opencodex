@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
 import { getTrackedCodexWebSocketCountForAccount } from "../src/codex/websocket-registry";
-import { clearAccountNeedsReauth, clearAccountQuota, getAccountQuota, isAccountNeedsReauth, markAccountNeedsReauth, updateAccountQuota } from "../src/codex/auth-api";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+  getAccountQuota,
+  isAccountNeedsReauth,
+  markAccountNeedsReauth,
+  updateAccountQuota,
+} from "../src/codex/auth-api";
 import {
   CODEX_THREAD_AFFINITY_IDLE_TTL_MS,
   clearCodexUpstreamHealth,
@@ -33,7 +47,10 @@ import { handleManagementAPI } from "../src/server/management-api";
 import { isDataPlaneAdmissionSecret } from "../src/server/auth-cors";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 import { configuredAdminToken } from "../src/lib/admin-secrets";
 
 const previousApiToken = process.env.OPENCODEX_API_AUTH_TOKEN;
@@ -92,11 +109,19 @@ function poolProviders(): OcxConfig["providers"] {
 
 function redirectCanonicalCodexTo(baseUrl: string): void {
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-      const target = new URL(`${url.pathname.slice(prefix.length)}${url.search}`, baseUrl);
+      const target = new URL(
+        `${url.pathname.slice(prefix.length)}${url.search}`,
+        baseUrl,
+      );
       return originalGlobalFetch(target, init);
     }
     return originalGlobalFetch(input, init);
@@ -106,7 +131,12 @@ function redirectCanonicalCodexTo(baseUrl: string): void {
 function stubModelDiscoveryFor(...origins: string[]): void {
   const allowed = new Set(origins);
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     if (allowed.has(url.origin) && url.pathname.endsWith("/models")) {
       return Promise.resolve(Response.json({ data: [] }));
@@ -121,7 +151,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalGlobalFetch;
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
@@ -148,7 +179,10 @@ function unsupportedModelBody(model = POOL_RETRY_MODEL): string {
 type PoolRetryHarness = {
   config: OcxConfig;
   dispatches: string[];
-  request: (init?: { stream?: boolean; signal?: AbortSignal }) => Promise<Response>;
+  request: (init?: {
+    stream?: boolean;
+    signal?: AbortSignal;
+  }) => Promise<Response>;
   restoreFetch: () => void;
   server: ReturnType<typeof startServer>;
   upstream: ReturnType<typeof Bun.serve>;
@@ -156,7 +190,10 @@ type PoolRetryHarness = {
 
 async function startPoolRetryHarness(
   reply: (accountId: string, request: Request) => Response | Promise<Response>,
-  options: { secondAccount?: boolean; streamMode?: "legacy-tee" | "eager-relay" } = {},
+  options: {
+    secondAccount?: boolean;
+    streamMode?: "legacy-tee" | "eager-relay";
+  } = {},
 ): Promise<PoolRetryHarness> {
   if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
   mkdirSync(TEST_DIR, { recursive: true });
@@ -190,9 +227,21 @@ async function startPoolRetryHarness(
     providers: poolProviders(),
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool-a@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+      {
+        id: "pool-a",
+        email: "pool-a@example.test",
+        isMain: false,
+        chatgptAccountId: "acct-pool-a",
+      },
       ...(secondAccount
-        ? [{ id: "pool-b", email: "pool-b@example.test", isMain: false, chatgptAccountId: "acct-pool-b" }]
+        ? [
+            {
+              id: "pool-b",
+              email: "pool-b@example.test",
+              isMain: false,
+              chatgptAccountId: "acct-pool-b",
+            },
+          ]
         : []),
     ],
     activeCodexAccountId: "pool-a",
@@ -221,19 +270,25 @@ async function startPoolRetryHarness(
     config,
     dispatches,
     restoreFetch: () => {
-      if (globalThis.fetch === redirectedFetch) globalThis.fetch = originalGlobalFetch;
+      if (globalThis.fetch === redirectedFetch)
+        globalThis.fetch = originalGlobalFetch;
     },
     server,
     upstream,
-    request: ({ stream = false, signal } = {}) => originalGlobalFetch(
-      new URL("/v1/responses", server.url),
-      {
+    request: ({ stream = false, signal } = {}) =>
+      originalGlobalFetch(new URL("/v1/responses", server.url), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
-        body: JSON.stringify({ model: POOL_RETRY_MODEL, input: "hello", stream }),
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer inbound-token",
+        },
+        body: JSON.stringify({
+          model: POOL_RETRY_MODEL,
+          input: "hello",
+          stream,
+        }),
         signal,
-      },
-    ),
+      }),
   };
 }
 
@@ -243,15 +298,25 @@ async function stopPoolRetryHarness(harness: PoolRetryHarness): Promise<void> {
   await harness.upstream.stop(true);
 }
 
-function rejectionResponse(body: BodyInit, headers: Record<string, string> = {}): Response {
+function rejectionResponse(
+  body: BodyInit,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(body, {
     status: 400,
     statusText: "Account Model Rejected",
-    headers: { "content-type": "application/json", "x-pool-retry-test": "original", ...headers },
+    headers: {
+      "content-type": "application/json",
+      "x-pool-retry-test": "original",
+      ...headers,
+    },
   });
 }
 
-async function expectOriginal400(response: Response, body: string): Promise<void> {
+async function expectOriginal400(
+  response: Response,
+  body: string,
+): Promise<void> {
   expect(response.status).toBe(400);
   expect(response.headers.get("x-pool-retry-test")).toBe("original");
   expect(await response.text()).toBe(body);
@@ -259,8 +324,10 @@ async function expectOriginal400(response: Response, body: string): Promise<void
 
 describe("server local API auth", () => {
   test("responses timeout helper disables Bun request timeout when available", () => {
-    const req = new Request("http://localhost/v1/responses", { method: "POST" });
-    const calls: Array<[Request, number]> = [];
+    const req = new Request("http://localhost/v1/responses", {
+      method: "POST",
+    });
+    const calls: [Request, number][] = [];
     const server = {
       timeout(request: Request, seconds: number) {
         calls.push([request, seconds]);
@@ -272,14 +339,18 @@ describe("server local API auth", () => {
   });
 
   test("responses timeout helper is safe when the runtime hook is unavailable", () => {
-    const req = new Request("http://localhost/v1/responses", { method: "POST" });
+    const req = new Request("http://localhost/v1/responses", {
+      method: "POST",
+    });
 
     expect(disableResponsesRequestTimeout(req, undefined)).toBe(false);
-    expect(disableResponsesRequestTimeout(req, {
-      timeout() {
-        throw new Error("unsupported");
-      },
-    })).toBe(false);
+    expect(
+      disableResponsesRequestTimeout(req, {
+        timeout() {
+          throw new Error("unsupported");
+        },
+      }),
+    ).toBe(false);
   });
 
   test("loopback hostnames do not require opencodex API auth", () => {
@@ -295,7 +366,9 @@ describe("server local API auth", () => {
   test("non-loopback binding requires env token before startup", () => {
     delete process.env.OPENCODEX_API_AUTH_TOKEN;
     expect(isApiAuthRequired(config("0.0.0.0"))).toBe(true);
-    expect(() => assertServerAuthConfig(config("0.0.0.0"))).toThrow("OPENCODEX_API_AUTH_TOKEN");
+    expect(() => assertServerAuthConfig(config("0.0.0.0"))).toThrow(
+      "OPENCODEX_API_AUTH_TOKEN",
+    );
 
     process.env.OPENCODEX_API_AUTH_TOKEN = "local-secret";
     expect(() => assertServerAuthConfig(config("0.0.0.0"))).not.toThrow();
@@ -312,7 +385,9 @@ describe("server local API auth", () => {
     expect(loaded.hostname).toBeUndefined();
     expect(effectiveBindHostname(loaded)).toBe("0.0.0.0");
     expect(isApiAuthRequired(loaded)).toBe(true);
-    expect(() => assertServerAuthConfig(loaded)).toThrow("OPENCODEX_API_AUTH_TOKEN");
+    expect(() => assertServerAuthConfig(loaded)).toThrow(
+      "OPENCODEX_API_AUTH_TOKEN",
+    );
     expect(() => startServer(0)).toThrow("OPENCODEX_API_AUTH_TOKEN");
   });
 
@@ -324,7 +399,9 @@ describe("server local API auth", () => {
     process.env.OPENCODEX_BIND_HOST = "0.0.0.0";
     saveConfig(loadConfig());
 
-    const raw = JSON.parse(readFileSync(join(TEST_DIR, "config.json"), "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(
+      readFileSync(join(TEST_DIR, "config.json"), "utf-8"),
+    ) as Record<string, unknown>;
     expect(raw.hostname).toBeUndefined();
 
     const reloaded = loadConfig();
@@ -355,10 +432,17 @@ describe("server local API auth", () => {
     expect(loaded.hostname).toBeUndefined();
     expect(effectiveBindHostname(loaded)).toBe("0.0.0.0");
     expect(isApiAuthRequired(loaded)).toBe(true);
-    expect(hasValidApiAuth(new Request("http://127.0.0.1/v1/models"), loaded)).toBe(false);
-    expect(hasValidApiAuth(new Request("http://127.0.0.1/v1/models", {
-      headers: { "x-opencodex-api-key": "local-secret" },
-    }), loaded)).toBe(true);
+    expect(
+      hasValidApiAuth(new Request("http://127.0.0.1/v1/models"), loaded),
+    ).toBe(false);
+    expect(
+      hasValidApiAuth(
+        new Request("http://127.0.0.1/v1/models", {
+          headers: { "x-opencodex-api-key": "local-secret" },
+        }),
+        loaded,
+      ),
+    ).toBe(true);
 
     const server = startServer(0);
     const modelsUrl = `http://127.0.0.1:${server.port}/v1/models`;
@@ -393,27 +477,51 @@ describe("server local API auth", () => {
     delete process.env.OPENCODEX_API_AUTH_TOKEN;
 
     expect(isApiAuthRequired(config("127.0.0.1"))).toBe(true);
-    expect(() => assertServerAuthConfig(config("127.0.0.1"))).toThrow("OPENCODEX_API_AUTH_TOKEN");
+    expect(() => assertServerAuthConfig(config("127.0.0.1"))).toThrow(
+      "OPENCODEX_API_AUTH_TOKEN",
+    );
 
     process.env.OPENCODEX_API_AUTH_TOKEN = "container-secret";
     expect(() => assertServerAuthConfig(config("127.0.0.1"))).not.toThrow();
-    expect(hasValidApiAuth(new Request("http://localhost/api/config"), config("127.0.0.1"))).toBe(false);
-    expect(hasValidApiAuth(new Request("http://localhost/api/config", {
-      headers: { "x-opencodex-api-key": "container-secret" },
-    }), config("127.0.0.1"))).toBe(true);
+    expect(
+      hasValidApiAuth(
+        new Request("http://localhost/api/config"),
+        config("127.0.0.1"),
+      ),
+    ).toBe(false);
+    expect(
+      hasValidApiAuth(
+        new Request("http://localhost/api/config", {
+          headers: { "x-opencodex-api-key": "container-secret" },
+        }),
+        config("127.0.0.1"),
+      ),
+    ).toBe(true);
   });
 
   test("auth header must match env token when non-loopback auth is required", () => {
     process.env.OPENCODEX_API_AUTH_TOKEN = "local-secret";
     const cfg = config("0.0.0.0");
 
-    expect(hasValidApiAuth(new Request("http://localhost/api/config"), cfg)).toBe(false);
-    expect(hasValidApiAuth(new Request("http://localhost/api/config", {
-      headers: { "x-opencodex-api-key": "wrong" },
-    }), cfg)).toBe(false);
-    expect(hasValidApiAuth(new Request("http://localhost/api/config", {
-      headers: { "x-opencodex-api-key": "local-secret" },
-    }), cfg)).toBe(true);
+    expect(
+      hasValidApiAuth(new Request("http://localhost/api/config"), cfg),
+    ).toBe(false);
+    expect(
+      hasValidApiAuth(
+        new Request("http://localhost/api/config", {
+          headers: { "x-opencodex-api-key": "wrong" },
+        }),
+        cfg,
+      ),
+    ).toBe(false);
+    expect(
+      hasValidApiAuth(
+        new Request("http://localhost/api/config", {
+          headers: { "x-opencodex-api-key": "local-secret" },
+        }),
+        cfg,
+      ),
+    ).toBe(true);
   });
 
   test("data admission preserves exact UTF-8 matching and rejects empty credentials", () => {
@@ -423,12 +531,25 @@ describe("server local API auth", () => {
       for (const actual of [expected, ` ${expected} `]) {
         expect(isDataPlaneAdmissionSecret(actual, cfg)).toBe(true);
       }
-      for (const actual of ["", "   ", `${expected.slice(0, -1)}x`, `${expected}x`, expected.slice(1)]) {
+      for (const actual of [
+        "",
+        "   ",
+        `${expected.slice(0, -1)}x`,
+        `${expected}x`,
+        expected.slice(1),
+      ]) {
         expect(isDataPlaneAdmissionSecret(actual, cfg)).toBe(false);
       }
 
       delete process.env.OPENCODEX_API_AUTH_TOKEN;
-      cfg.apiKeys = [{ id: "test", name: "Test", key: expected, createdAt: "2026-07-28T00:00:00.000Z" }];
+      cfg.apiKeys = [
+        {
+          id: "test",
+          name: "Test",
+          key: expected,
+          createdAt: "2026-07-28T00:00:00.000Z",
+        },
+      ];
       expect(isDataPlaneAdmissionSecret(expected, cfg)).toBe(true);
       expect(isDataPlaneAdmissionSecret(`${expected}x`, cfg)).toBe(false);
       cfg.apiKeys = [];
@@ -437,7 +558,14 @@ describe("server local API auth", () => {
     for (const expected of [undefined, ""]) {
       if (expected === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
       else process.env.OPENCODEX_API_AUTH_TOKEN = expected;
-      cfg.apiKeys = [{ id: "empty", name: "Empty", key: "", createdAt: "2026-07-28T00:00:00.000Z" }];
+      cfg.apiKeys = [
+        {
+          id: "empty",
+          name: "Empty",
+          key: "",
+          createdAt: "2026-07-28T00:00:00.000Z",
+        },
+      ];
       expect(isDataPlaneAdmissionSecret("", cfg)).toBe(false);
       expect(isDataPlaneAdmissionSecret("nonempty", cfg)).toBe(false);
     }
@@ -445,7 +573,12 @@ describe("server local API auth", () => {
 
   test("loopback remains allowed even when env token exists", () => {
     process.env.OPENCODEX_API_AUTH_TOKEN = "local-secret";
-    expect(hasValidApiAuth(new Request("http://localhost/api/config"), config("127.0.0.1"))).toBe(true);
+    expect(
+      hasValidApiAuth(
+        new Request("http://localhost/api/config"),
+        config("127.0.0.1"),
+      ),
+    ).toBe(true);
   });
 
   test("CORS preflight permits the opencodex API key header", () => {
@@ -458,29 +591,49 @@ describe("server local API auth", () => {
     const unsafe = config("127.0.0.1");
     unsafe.openaiProviderTierVersion = 1;
     unsafe.codexAccountNamespaces = { side: "private-account-id" };
-    Object.assign(unsafe.providers.openai as unknown as Record<string, unknown>, {
-      apiKeyPool: [{ id: "pool-id", key: "pool-secret", label: "private-pool-label" }],
-      modelMaxInputTokens: { "gpt-test": 1000 },
-      codexAccountMode: "pool",
-      virtualModels: { "gpt-test-pro": { wireModelId: "gpt-test", reasoningMode: "pro" } },
-      codexAuthContext: { accessToken: "runtime-token" },
-      selectedForwardHeaders: { authorization: "Bearer runtime-token" },
-      sidecarOutcomeRecorder: "recorder-runtime",
-      _codexAccountOverride: { accessToken: "override-token" },
-      _codexAccountRequired: true,
-    });
+    Object.assign(
+      unsafe.providers.openai as unknown as Record<string, unknown>,
+      {
+        apiKeyPool: [
+          { id: "pool-id", key: "pool-secret", label: "private-pool-label" },
+        ],
+        modelMaxInputTokens: { "gpt-test": 1000 },
+        codexAccountMode: "pool",
+        virtualModels: {
+          "gpt-test-pro": { wireModelId: "gpt-test", reasoningMode: "pro" },
+        },
+        codexAuthContext: { accessToken: "runtime-token" },
+        selectedForwardHeaders: { authorization: "Bearer runtime-token" },
+        sidecarOutcomeRecorder: "recorder-runtime",
+        _codexAccountOverride: { accessToken: "override-token" },
+        _codexAccountRequired: true,
+      },
+    );
     const dto = safeConfigDTO(unsafe) as {
       providers: Record<string, Record<string, unknown>>;
     };
     const serialized = JSON.stringify(dto);
     for (const forbidden of [
-      "sk-secret-value", "provider-secret", "openaiProviderTierVersion",
-      "apiKeyPool", "pool-secret", "private-pool-label", "modelMaxInputTokens",
-      "virtualModels", "codexAuthContext", "selectedForwardHeaders",
-      "sidecarOutcomeRecorder", "recorder-runtime", "_codexAccountOverride",
-      "_codexAccountRequired", "runtime-token", "override-token",
-      "codexAccountNamespaces", "private-account-id",
-    ]) expect(serialized).not.toContain(forbidden);
+      "sk-secret-value",
+      "provider-secret",
+      "openaiProviderTierVersion",
+      "apiKeyPool",
+      "pool-secret",
+      "private-pool-label",
+      "modelMaxInputTokens",
+      "virtualModels",
+      "codexAuthContext",
+      "selectedForwardHeaders",
+      "sidecarOutcomeRecorder",
+      "recorder-runtime",
+      "_codexAccountOverride",
+      "_codexAccountRequired",
+      "runtime-token",
+      "override-token",
+      "codexAccountNamespaces",
+      "private-account-id",
+    ])
+      expect(serialized).not.toContain(forbidden);
     expect(dto.providers.openai).toMatchObject({
       adapter: "openai-chat",
       baseUrl: "https://api.example.test/v1",
@@ -588,7 +741,9 @@ describe("server local API auth", () => {
     const root = join(TEST_DIR, "gui", "dist");
 
     expect(resolveGuiFilePath(root, "/")).toBe(join(root, "index.html"));
-    expect(resolveGuiFilePath(root, "/assets/app.js")).toBe(join(root, "assets", "app.js"));
+    expect(resolveGuiFilePath(root, "/assets/app.js")).toBe(
+      join(root, "assets", "app.js"),
+    );
     expect(resolveGuiFilePath(root, "/../config.json")).toBeNull();
     expect(resolveGuiFilePath(root, "/%2e%2e/config.json")).toBeNull();
     expect(resolveGuiFilePath(root, "/..%2fconfig.json")).toBeNull();
@@ -620,7 +775,10 @@ describe("server local API auth", () => {
       expect(missingAuth.status).toBe(401);
 
       const badOrigin = await fetch(modelsUrl, {
-        headers: { "x-opencodex-api-key": "local-secret", origin: "https://attacker.test" },
+        headers: {
+          "x-opencodex-api-key": "local-secret",
+          origin: "https://attacker.test",
+        },
       });
       expect(badOrigin.status).toBe(403);
 
@@ -631,7 +789,10 @@ describe("server local API auth", () => {
       expect(await ok.json()).toHaveProperty("data");
 
       const sameOrigin = await fetch(modelsUrl, {
-        headers: { "x-opencodex-api-key": "local-secret", origin: new URL(modelsUrl).origin },
+        headers: {
+          "x-opencodex-api-key": "local-secret",
+          origin: new URL(modelsUrl).origin,
+        },
       });
       expect(sameOrigin.status).toBe(200);
     } finally {
@@ -645,8 +806,15 @@ describe("server local API auth", () => {
       port: 0,
       defaultProvider: "nvidia",
       providers: {
-        nvidia: { adapter: "openai-chat", baseUrl: "https://integrate.api.nvidia.com/v1", freeTier: true },
-        venice: { adapter: "openai-chat", baseUrl: "https://api.venice.ai/api/v1" },
+        nvidia: {
+          adapter: "openai-chat",
+          baseUrl: "https://integrate.api.nvidia.com/v1",
+          freeTier: true,
+        },
+        venice: {
+          adapter: "openai-chat",
+          baseUrl: "https://api.venice.ai/api/v1",
+        },
       },
     } as OcxConfig) as { providers: Record<string, { freeTier?: boolean }> };
     expect(dto.providers.nvidia.freeTier).toBe(true);
@@ -664,14 +832,21 @@ describe("server local API auth", () => {
 
     const server = startServer(0);
     try {
-      const response = await fetch(`http://127.0.0.1:${server.port}/api/config`, {
-        headers: managementHeaders({ origin: "https://attacker.test" }),
-      });
+      const response = await fetch(
+        `http://127.0.0.1:${server.port}/api/config`,
+        {
+          headers: managementHeaders({ origin: "https://attacker.test" }),
+        },
+      );
       expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ error: "cross-origin request blocked" });
+      expect(await response.json()).toMatchObject({
+        error: "cross-origin request blocked",
+      });
 
       const ok = await fetch(`http://127.0.0.1:${server.port}/api/config`, {
-        headers: managementHeaders({ origin: `http://127.0.0.1:${server.port}` }),
+        headers: managementHeaders({
+          origin: `http://127.0.0.1:${server.port}`,
+        }),
       });
       expect(ok.status).toBe(200);
     } finally {
@@ -691,22 +866,36 @@ describe("server local API auth", () => {
 
     const server = startServer(0);
     try {
-      const missing = await fetch(`http://127.0.0.1:${server.port}/api/system/memory`);
+      const missing = await fetch(
+        `http://127.0.0.1:${server.port}/api/system/memory`,
+      );
       expect(missing.status).toBe(401);
 
-      const ok = await fetch(`http://127.0.0.1:${server.port}/api/system/memory`, {
-        headers: managementHeaders(),
-      });
+      const ok = await fetch(
+        `http://127.0.0.1:${server.port}/api/system/memory`,
+        {
+          headers: managementHeaders(),
+        },
+      );
       expect(ok.status).toBe(200);
-      const body = await ok.json() as { rss?: number; bunVersion?: string };
+      const body = (await ok.json()) as { rss?: number; bunVersion?: string };
       expect(body.rss).toBeGreaterThan(0);
       expect(body.bunVersion).toBe(Bun.version);
 
       // /healthz must NOT gain memory/runtime introspection — it is unauthenticated.
       const health = await fetch(`http://127.0.0.1:${server.port}/healthz`);
       expect(health.status).toBe(200);
-      const healthBody = await health.json() as Record<string, unknown>;
-      expect(Object.keys(healthBody).sort()).toEqual(["gitSha", "pid", "port", "providerCooldowns", "service", "status", "uptime", "version"]);
+      const healthBody = (await health.json()) as Record<string, unknown>;
+      expect(Object.keys(healthBody).sort()).toEqual([
+        "gitSha",
+        "pid",
+        "port",
+        "providerCooldowns",
+        "service",
+        "status",
+        "uptime",
+        "version",
+      ]);
       expect("rss" in healthBody).toBe(false);
     } finally {
       await server.stop(true);
@@ -739,7 +928,9 @@ describe("server local API auth", () => {
         },
       });
       expect(accepted.status).toBe(204);
-      expect(accepted.headers.get("access-control-allow-origin")).toBe(loopbackOrigin);
+      expect(accepted.headers.get("access-control-allow-origin")).toBe(
+        loopbackOrigin,
+      );
     } finally {
       await server.stop(true);
     }
@@ -754,15 +945,21 @@ describe("server local API auth", () => {
     const server = startServer(0);
     try {
       const attackerOrigin = `http://attacker.test:${server.port}`;
-      const response = await fetch(`http://127.0.0.1:${server.port}/api/config`, {
-        headers: {
-          host: `attacker.test:${server.port}`,
-          origin: attackerOrigin,
-          "x-opencodex-api-key": configuredAdminToken() ?? "missing-admin-token",
+      const response = await fetch(
+        `http://127.0.0.1:${server.port}/api/config`,
+        {
+          headers: {
+            host: `attacker.test:${server.port}`,
+            origin: attackerOrigin,
+            "x-opencodex-api-key":
+              configuredAdminToken() ?? "missing-admin-token",
+          },
         },
-      });
+      );
       expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ error: "cross-origin request blocked" });
+      expect(await response.json()).toMatchObject({
+        error: "cross-origin request blocked",
+      });
     } finally {
       await server.stop(true);
     }
@@ -784,9 +981,12 @@ describe("server local API auth", () => {
       expect(settings.headers.get("access-control-allow-origin")).toBe(origin);
       expect(settings.headers.get("vary")).toContain("Origin");
 
-      const active = await fetch(new URL("/api/codex-auth/active", server.url), {
-        headers: managementHeaders({ origin }),
-      });
+      const active = await fetch(
+        new URL("/api/codex-auth/active", server.url),
+        {
+          headers: managementHeaders({ origin }),
+        },
+      );
       expect(active.status).toBe(200);
       expect(active.headers.get("access-control-allow-origin")).toBe(origin);
     } finally {
@@ -807,12 +1007,15 @@ describe("server local API auth", () => {
     const server = startServer(0);
     const origin = `http://lan.example.test:${server.port}`;
     try {
-      const missing = await fetch(`http://127.0.0.1:${server.port}/api/settings`, {
-        headers: {
-          host: `lan.example.test:${server.port}`,
-          origin,
+      const missing = await fetch(
+        `http://127.0.0.1:${server.port}/api/settings`,
+        {
+          headers: {
+            host: `lan.example.test:${server.port}`,
+            origin,
+          },
         },
-      });
+      );
       expect(missing.status).toBe(401);
 
       const ok = await fetch(`http://127.0.0.1:${server.port}/api/settings`, {
@@ -871,41 +1074,46 @@ describe("server local API auth", () => {
 
     const server = startServer(0);
     try {
-      const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-        const req = httpRequest({
-          hostname: "127.0.0.1",
-          port: server.port,
-          path: "/v1/responses",
-          method: "GET",
-          headers: {
-            authorization: "Bearer inbound-main-token",
-            connection: "Upgrade",
-            upgrade: "websocket",
-            origin: "https://attacker.test",
-            "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "sec-websocket-version": "13",
-            "x-opencodex-api-key": "local-secret",
-          },
-        }, incoming => {
-          let body = "";
-          incoming.setEncoding("utf8");
-          incoming.on("data", chunk => {
-            body += chunk;
+      const response = await new Promise<{ status: number; body: string }>(
+        (resolve, reject) => {
+          const req = httpRequest(
+            {
+              hostname: "127.0.0.1",
+              port: server.port,
+              path: "/v1/responses",
+              method: "GET",
+              headers: {
+                authorization: "Bearer inbound-main-token",
+                connection: "Upgrade",
+                upgrade: "websocket",
+                origin: "https://attacker.test",
+                "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+                "sec-websocket-version": "13",
+                "x-opencodex-api-key": "local-secret",
+              },
+            },
+            (incoming) => {
+              let body = "";
+              incoming.setEncoding("utf8");
+              incoming.on("data", (chunk) => {
+                body += chunk;
+              });
+              incoming.on("end", () => {
+                resolve({ status: incoming.statusCode ?? 0, body });
+              });
+            },
+          );
+          req.setTimeout(5_000, () => {
+            req.destroy(new Error("hostile websocket handshake timed out"));
           });
-          incoming.on("end", () => {
-            resolve({ status: incoming.statusCode ?? 0, body });
+          req.on("upgrade", (incoming, socket) => {
+            socket.destroy();
+            resolve({ status: incoming.statusCode ?? 0, body: "" });
           });
-        });
-        req.setTimeout(5_000, () => {
-          req.destroy(new Error("hostile websocket handshake timed out"));
-        });
-        req.on("upgrade", (incoming, socket) => {
-          socket.destroy();
-          resolve({ status: incoming.statusCode ?? 0, body: "" });
-        });
-        req.on("error", reject);
-        req.end();
-      });
+          req.on("error", reject);
+          req.end();
+        },
+      );
       expect(response.status).toBe(403);
       expect(JSON.parse(response.body)).toMatchObject({
         error: { code: "origin_rejected" },
@@ -952,16 +1160,30 @@ describe("server local API auth", () => {
       port: 0,
       fetch() {
         return Response.json({
-          id: "chatcmpl-fb", object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: "http fallback ok" }, finish_reason: "stop" }],
+          id: "chatcmpl-fb",
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "http fallback ok" },
+              finish_reason: "stop",
+            },
+          ],
           usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
         });
       },
     });
     saveConfig({
-      port: 0, websockets: false, defaultProvider: "routed-fb",
+      port: 0,
+      websockets: false,
+      defaultProvider: "routed-fb",
       providers: {
-        "routed-fb": { adapter: "openai-chat", baseUrl: `http://127.0.0.1:${upstream.port}/v1`, allowPrivateNetwork: true, apiKey: "key-fb-000111222333" },
+        "routed-fb": {
+          adapter: "openai-chat",
+          baseUrl: `http://127.0.0.1:${upstream.port}/v1`,
+          allowPrivateNetwork: true,
+          apiKey: "key-fb-000111222333",
+        },
       },
     } as never);
 
@@ -976,11 +1198,19 @@ describe("server local API auth", () => {
       const post = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "routed-fb/some-model", input: "hello", stream: false }),
+        body: JSON.stringify({
+          model: "routed-fb/some-model",
+          input: "hello",
+          stream: false,
+        }),
       });
       expect(post.status).toBe(200);
-      const json = await post.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      expect(json.output?.find(o => o.type === "message")?.content?.[0]?.text).toBe("http fallback ok");
+      const json = (await post.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      expect(
+        json.output?.find((o) => o.type === "message")?.content?.[0]?.text,
+      ).toBe("http fallback ok");
     } finally {
       await server.stop(true);
       upstream.stop(true);
@@ -996,30 +1226,49 @@ describe("server local API auth", () => {
     const upstream = Bun.serve({
       port: 0,
       fetch() {
-        return new Response(JSON.stringify({ error: { message: "summarizer exploded" } }), {
-          status: 500, headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: { message: "summarizer exploded" } }),
+          {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          },
+        );
       },
     });
     saveConfig({
-      port: 0, defaultProvider: "routed-cmp",
+      port: 0,
+      defaultProvider: "routed-cmp",
       providers: {
-        "routed-cmp": { adapter: "openai-chat", baseUrl: `http://127.0.0.1:${upstream.port}/v1`, allowPrivateNetwork: true, apiKey: "key-cmp-000111222333" },
+        "routed-cmp": {
+          adapter: "openai-chat",
+          baseUrl: `http://127.0.0.1:${upstream.port}/v1`,
+          allowPrivateNetwork: true,
+          apiKey: "key-cmp-000111222333",
+        },
       },
     } as never);
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL("/v1/responses/compact", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "routed-cmp/some-model",
-          input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "long history" }] }],
-        }),
-      });
+      const response = await fetch(
+        new URL("/v1/responses/compact", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "routed-cmp/some-model",
+            input: [
+              {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: "long history" }],
+              },
+            ],
+          }),
+        },
+      );
       expect(response.ok).toBe(false);
-      const body = await response.json() as { error?: { message?: string } };
+      const body = (await response.json()) as { error?: { message?: string } };
       expect(body.error?.message ?? "").toContain("500");
     } finally {
       await server.stop(true);
@@ -1039,10 +1288,17 @@ describe("server local API auth", () => {
       // Unsupported codex-rs endpoint clients (memories/*, realtime/*) must get a clean 404
       // instead of a 200 HTML page that fails serde with a confusing decode error.
       // (/v1/images/* and /v1/alpha/search are real relay routes covered by dedicated tests.)
-      for (const path of ["/v1/realtime/sessions", "/v1/memories/trace_summarize"]) {
-        const response = await fetch(new URL(path, server.url), { method: "POST" });
+      for (const path of [
+        "/v1/realtime/sessions",
+        "/v1/memories/trace_summarize",
+      ]) {
+        const response = await fetch(new URL(path, server.url), {
+          method: "POST",
+        });
         expect(response.status).toBe(404);
-        expect(response.headers.get("content-type")).toContain("application/json");
+        expect(response.headers.get("content-type")).toContain(
+          "application/json",
+        );
       }
     } finally {
       await server.stop(true);
@@ -1081,20 +1337,33 @@ describe("server local API auth", () => {
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL("/v1/responses/compact", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: "anthropic-test/claude-fable-5",
-          input: [
-            { type: "message", role: "user", content: [{ type: "input_text", text: "original ask" }] },
-            { type: "message", role: "assistant", content: [{ type: "output_text", text: "work done" }] },
-          ],
-          instructions: "base instructions",
-        }),
-      });
+      const response = await fetch(
+        new URL("/v1/responses/compact", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            model: "anthropic-test/claude-fable-5",
+            input: [
+              {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_text", text: "original ask" }],
+              },
+              {
+                type: "message",
+                role: "assistant",
+                content: [{ type: "output_text", text: "work done" }],
+              },
+            ],
+            instructions: "base instructions",
+          }),
+        },
+      );
       expect(response.status).toBe(200);
-      const json = await response.json() as { output: { type: string; role?: string; content?: { text: string }[] }[] };
+      const json = (await response.json()) as {
+        output: { type: string; role?: string; content?: { text: string }[] }[];
+      };
       expect(Array.isArray(json.output)).toBe(true);
       // Retained real user message + summary user message; codex-rs installs this as history.
       expect(json.output[0]).toMatchObject({ type: "message", role: "user" });
@@ -1113,364 +1382,560 @@ describe("server local API auth", () => {
   // Windows CI under the full suite can spend >1s opening WS turns and >5s on this
   // multi-server matrix; tight budgets flake as "tier websocket timeout" and cascade
   // into the next test via a late fetch restore (502 instead of the mocked 500).
-  test("OpenAI option auth matrix keeps direct, pool, and API credentials independent", async () => {
-    if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
-    mkdirSync(TEST_DIR, { recursive: true });
-    process.env.OPENCODEX_HOME = TEST_DIR;
-    clearThreadAccountMap();
-    clearCodexUpstreamHealth();
-    process.env.OPENCODEX_API_AUTH_TOKEN = "local-secret";
+  test(
+    "OpenAI option auth matrix keeps direct, pool, and API credentials independent",
+    async () => {
+      if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
+      mkdirSync(TEST_DIR, { recursive: true });
+      process.env.OPENCODEX_HOME = TEST_DIR;
+      clearThreadAccountMap();
+      clearCodexUpstreamHealth();
+      process.env.OPENCODEX_API_AUTH_TOKEN = "local-secret";
 
-    const seen: Array<{ host: string; authorization: string | null; chatgptAccountId: string | null }> = [];
-    const upstream = Bun.serve({
-      port: 0,
-      fetch(req) {
-        // Only requests routed through matrixFetch carry x-test-original-host; ambient
-        // loopback probes (no marker header) must not pollute the seen assertions.
-        const originalHost = req.headers.get("x-test-original-host");
-        if (originalHost) {
-          seen.push({
-            host: originalHost,
-            authorization: req.headers.get("authorization"),
-            chatgptAccountId: req.headers.get("chatgpt-account-id"),
+      const seen: {
+        host: string;
+        authorization: string | null;
+        chatgptAccountId: string | null;
+      }[] = [];
+      const upstream = Bun.serve({
+        port: 0,
+        fetch(req) {
+          // Only requests routed through matrixFetch carry x-test-original-host; ambient
+          // loopback probes (no marker header) must not pollute the seen assertions.
+          const originalHost = req.headers.get("x-test-original-host");
+          if (originalHost) {
+            seen.push({
+              host: originalHost,
+              authorization: req.headers.get("authorization"),
+              chatgptAccountId: req.headers.get("chatgpt-account-id"),
+            });
+          }
+          return Response.json({
+            id: "resp_tier",
+            object: "response",
+            status: "completed",
+            output: [],
           });
+        },
+      });
+      let whamRequests = 0;
+      const matrixFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const requestUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const url = new URL(requestUrl);
+        if (
+          url.hostname === "chatgpt.com" &&
+          url.pathname.startsWith("/backend-api/wham/")
+        ) {
+          whamRequests += 1;
+          return Promise.resolve(
+            Response.json({
+              rate_limit: { primary_window: { used_percent: 10 } },
+            }),
+          );
         }
-        return Response.json({ id: "resp_tier", object: "response", status: "completed", output: [] });
-      },
-    });
-    let whamRequests = 0;
-    const matrixFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const url = new URL(requestUrl);
-      if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/wham/")) {
-        whamRequests += 1;
-        return Promise.resolve(Response.json({ rate_limit: { primary_window: { used_percent: 10 } } }));
-      }
-      if (url.hostname === "chatgpt.com" || url.hostname === "api.openai.com") {
-        const headers = new Headers(init?.headers);
-        headers.set("x-test-original-host", url.hostname);
-        const prefix = url.hostname === "chatgpt.com" ? "/backend-api/codex" : "";
-        return originalGlobalFetch(new URL(`${url.pathname.slice(prefix.length)}${url.search}`, upstream.url), { ...init, headers });
-      }
-      return originalGlobalFetch(input, init);
-    }) as typeof fetch;
-    globalThis.fetch = matrixFetch;
+        if (
+          url.hostname === "chatgpt.com" ||
+          url.hostname === "api.openai.com"
+        ) {
+          const headers = new Headers(init?.headers);
+          headers.set("x-test-original-host", url.hostname);
+          const prefix =
+            url.hostname === "chatgpt.com" ? "/backend-api/codex" : "";
+          return originalGlobalFetch(
+            new URL(
+              `${url.pathname.slice(prefix.length)}${url.search}`,
+              upstream.url,
+            ),
+            { ...init, headers },
+          );
+        }
+        return originalGlobalFetch(input, init);
+      }) as typeof fetch;
+      globalThis.fetch = matrixFetch;
 
-    const request = (server: ReturnType<typeof startServer>, headers?: HeadersInit, model = "gpt-test") => {
-      const requestHeaders = new Headers(headers);
-      requestHeaders.set("content-type", "application/json");
-      requestHeaders.set("x-opencodex-api-key", "local-secret");
-      return fetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: requestHeaders,
-        body: JSON.stringify({ model, input: "hello", stream: false }),
-      });
-    };
-    const compact = (server: ReturnType<typeof startServer>, headers?: HeadersInit, model = "gpt-test") => {
-      const requestHeaders = new Headers(headers);
-      requestHeaders.set("content-type", "application/json");
-      requestHeaders.set("x-opencodex-api-key", "local-secret");
-      return fetch(new URL("/v1/responses/compact", server.url), {
-        method: "POST",
-        headers: requestHeaders,
-        body: JSON.stringify({ model, input: [] }),
-      });
-    };
-    const wsTurn = (server: ReturnType<typeof startServer>, headers?: Record<string, string>, model = "gpt-test") => {
-      const url = new URL("/v1/responses", server.url);
-      url.protocol = "ws:";
-      const ws = new WebSocket(url, { headers: { "x-opencodex-api-key": "local-secret", ...(headers ?? {}) } } as unknown as string[]);
-      return new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("tier websocket timeout")), 5_000);
-        ws.addEventListener("open", () => {
-          ws.send(JSON.stringify({ type: "response.create", model, input: "hello" }));
-        }, { once: true });
-        ws.addEventListener("message", event => {
-          clearTimeout(timer);
-          const text = typeof event.data === "string" ? event.data : "";
-          ws.close();
-          resolve(text);
-        }, { once: true });
-        ws.addEventListener("error", () => reject(new Error("tier websocket failed")), { once: true });
-      });
-    };
-
-    try {
-      const directConfig = {
-        port: 0,
-        hostname: "0.0.0.0",
-        websockets: true,
-        defaultProvider: "openai",
-        openaiProviderTierVersion: 2,
-        providers: { openai: canonicalDirect },
-        codexAccounts: [{ id: "direct-unusable", email: "pool@example.test", isMain: false }],
-        activeCodexAccountId: "direct-unusable",
-      } as OcxConfig;
-      saveCodexAccountCredential("direct-unusable", {
-        accessToken: "unusable-pool-token",
-        refreshToken: "unusable-pool-refresh",
-        expiresAt: Date.now() + 300_000,
-        chatgptAccountId: "unusable-pool-account",
-      });
-      updateAccountQuota("direct-unusable", 99);
-      markAccountNeedsReauth("direct-unusable");
-      recordCodexUpstreamOutcome(directConfig, "direct-unusable", 429, { retryAfter: "60" });
-      saveConfig(directConfig);
-      const direct = startServer(0);
-      const directBaseline = {
-        config: readFileSync(join(TEST_DIR, "config.json"), "utf8"),
-        accounts: readFileSync(join(TEST_DIR, "codex-accounts.json"), "utf8"),
-        quota: structuredClone(getAccountQuota("direct-unusable")),
-        health: structuredClone(getCodexUpstreamHealth("direct-unusable")),
-        reauth: isAccountNeedsReauth("direct-unusable"),
-        active: loadConfig().activeCodexAccountId,
-        whamRequests,
+      const request = (
+        server: ReturnType<typeof startServer>,
+        headers?: HeadersInit,
+        model = "gpt-test",
+      ) => {
+        const requestHeaders = new Headers(headers);
+        requestHeaders.set("content-type", "application/json");
+        requestHeaders.set("x-opencodex-api-key", "local-secret");
+        return fetch(new URL("/v1/responses", server.url), {
+          method: "POST",
+          headers: requestHeaders,
+          body: JSON.stringify({ model, input: "hello", stream: false }),
+        });
       };
-      try {
-        expect((await request(direct)).status).toBe(401);
-        expect((await compact(direct)).status).toBe(401);
-        expect(await wsTurn(direct)).toContain("401");
-        expect(seen).toHaveLength(0);
-        const directSeenStart = seen.length;
-        expect((await request(direct, { authorization: "Bearer caller-codex" })).status).toBe(200);
-        expect((await compact(direct, { authorization: "Bearer caller-codex" })).status).toBe(200);
-        expect(await wsTurn(direct, { authorization: "Bearer caller-codex" })).toContain("resp_tier");
-        expect(seen.slice(directSeenStart)).toEqual(Array.from({ length: 3 }, () => ({
-          host: "chatgpt.com",
-          authorization: "Bearer caller-codex",
-          chatgptAccountId: null,
-        })));
-        expect(readFileSync(join(TEST_DIR, "config.json"), "utf8")).toBe(directBaseline.config);
-        expect(readFileSync(join(TEST_DIR, "codex-accounts.json"), "utf8")).toBe(directBaseline.accounts);
-        expect(getAccountQuota("direct-unusable")).toEqual(directBaseline.quota);
-        expect(getCodexUpstreamHealth("direct-unusable")).toEqual(directBaseline.health);
-        expect(isAccountNeedsReauth("direct-unusable")).toBe(directBaseline.reauth);
-        expect(loadConfig().activeCodexAccountId).toBe(directBaseline.active);
-        expect(whamRequests).toBe(directBaseline.whamRequests);
-      } finally {
-        await direct.stop(true);
-      }
+      const compact = (
+        server: ReturnType<typeof startServer>,
+        headers?: HeadersInit,
+        model = "gpt-test",
+      ) => {
+        const requestHeaders = new Headers(headers);
+        requestHeaders.set("content-type", "application/json");
+        requestHeaders.set("x-opencodex-api-key", "local-secret");
+        return fetch(new URL("/v1/responses/compact", server.url), {
+          method: "POST",
+          headers: requestHeaders,
+          body: JSON.stringify({ model, input: [] }),
+        });
+      };
+      const wsTurn = (
+        server: ReturnType<typeof startServer>,
+        headers?: Record<string, string>,
+        model = "gpt-test",
+      ) => {
+        const url = new URL("/v1/responses", server.url);
+        url.protocol = "ws:";
+        const ws = new WebSocket(url, {
+          headers: {
+            "x-opencodex-api-key": "local-secret",
+            ...(headers ?? {}),
+          },
+        } as unknown as string[]);
+        return new Promise<string>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("tier websocket timeout")),
+            5_000,
+          );
+          ws.addEventListener(
+            "open",
+            () => {
+              ws.send(
+                JSON.stringify({
+                  type: "response.create",
+                  model,
+                  input: "hello",
+                }),
+              );
+            },
+            { once: true },
+          );
+          ws.addEventListener(
+            "message",
+            (event) => {
+              clearTimeout(timer);
+              const text = typeof event.data === "string" ? event.data : "";
+              ws.close();
+              resolve(text);
+            },
+            { once: true },
+          );
+          ws.addEventListener(
+            "error",
+            () => reject(new Error("tier websocket failed")),
+            { once: true },
+          );
+        });
+      };
 
-      const mainOnlyConfig = (): OcxConfig => ({
-        port: 0,
-        websockets: true,
-        defaultProvider: "openai",
-        openaiProviderTierVersion: 2,
-        providers: poolProviders(),
-        codexAccounts: [],
-        autoSwitchThreshold: 0,
-      });
-      const writeMainToken = (accessToken: string) => writeFileSync(
-        join(isolatedCodexHome!.path, "auth.json"),
-        JSON.stringify({ tokens: { access_token: accessToken, account_id: "main-account" } }),
-      );
-      const expiredPayload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 })).toString("base64url");
-      for (const state of ["expired", "reauth", "cooldown"] as const) {
+      try {
+        const directConfig = {
+          port: 0,
+          hostname: "0.0.0.0",
+          websockets: true,
+          defaultProvider: "openai",
+          openaiProviderTierVersion: 2,
+          providers: { openai: canonicalDirect },
+          codexAccounts: [
+            {
+              id: "direct-unusable",
+              email: "pool@example.test",
+              isMain: false,
+            },
+          ],
+          activeCodexAccountId: "direct-unusable",
+        } as OcxConfig;
+        saveCodexAccountCredential("direct-unusable", {
+          accessToken: "unusable-pool-token",
+          refreshToken: "unusable-pool-refresh",
+          expiresAt: Date.now() + 300_000,
+          chatgptAccountId: "unusable-pool-account",
+        });
+        updateAccountQuota("direct-unusable", 99);
+        markAccountNeedsReauth("direct-unusable");
+        recordCodexUpstreamOutcome(directConfig, "direct-unusable", 429, {
+          retryAfter: "60",
+        });
+        saveConfig(directConfig);
+        const direct = startServer(0);
+        const directBaseline = {
+          config: readFileSync(join(TEST_DIR, "config.json"), "utf8"),
+          accounts: readFileSync(join(TEST_DIR, "codex-accounts.json"), "utf8"),
+          quota: structuredClone(getAccountQuota("direct-unusable")),
+          health: structuredClone(getCodexUpstreamHealth("direct-unusable")),
+          reauth: isAccountNeedsReauth("direct-unusable"),
+          active: loadConfig().activeCodexAccountId,
+          whamRequests,
+        };
+        try {
+          expect((await request(direct)).status).toBe(401);
+          expect((await compact(direct)).status).toBe(401);
+          expect(await wsTurn(direct)).toContain("401");
+          expect(seen).toHaveLength(0);
+          const directSeenStart = seen.length;
+          expect(
+            (await request(direct, { authorization: "Bearer caller-codex" }))
+              .status,
+          ).toBe(200);
+          expect(
+            (await compact(direct, { authorization: "Bearer caller-codex" }))
+              .status,
+          ).toBe(200);
+          expect(
+            await wsTurn(direct, { authorization: "Bearer caller-codex" }),
+          ).toContain("resp_tier");
+          expect(seen.slice(directSeenStart)).toEqual(
+            Array.from({ length: 3 }, () => ({
+              host: "chatgpt.com",
+              authorization: "Bearer caller-codex",
+              chatgptAccountId: null,
+            })),
+          );
+          expect(readFileSync(join(TEST_DIR, "config.json"), "utf8")).toBe(
+            directBaseline.config,
+          );
+          expect(
+            readFileSync(join(TEST_DIR, "codex-accounts.json"), "utf8"),
+          ).toBe(directBaseline.accounts);
+          expect(getAccountQuota("direct-unusable")).toEqual(
+            directBaseline.quota,
+          );
+          expect(getCodexUpstreamHealth("direct-unusable")).toEqual(
+            directBaseline.health,
+          );
+          expect(isAccountNeedsReauth("direct-unusable")).toBe(
+            directBaseline.reauth,
+          );
+          expect(loadConfig().activeCodexAccountId).toBe(directBaseline.active);
+          expect(whamRequests).toBe(directBaseline.whamRequests);
+        } finally {
+          await direct.stop(true);
+        }
+
+        const mainOnlyConfig = (): OcxConfig => ({
+          port: 0,
+          websockets: true,
+          defaultProvider: "openai",
+          openaiProviderTierVersion: 2,
+          providers: poolProviders(),
+          codexAccounts: [],
+          autoSwitchThreshold: 0,
+        });
+        const writeMainToken = (accessToken: string) =>
+          writeFileSync(
+            join(isolatedCodexHome!.path, "auth.json"),
+            JSON.stringify({
+              tokens: { access_token: accessToken, account_id: "main-account" },
+            }),
+          );
+        const expiredPayload = Buffer.from(
+          JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 }),
+        ).toString("base64url");
+        for (const state of ["expired", "reauth", "cooldown"] as const) {
+          clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
+          clearCodexUpstreamHealth();
+          const cfg = mainOnlyConfig();
+          writeMainToken(
+            state === "expired"
+              ? `header.${expiredPayload}.signature`
+              : "opaque-live-main-token",
+          );
+          if (state === "reauth") markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
+          if (state === "cooldown")
+            recordCodexUpstreamOutcome(cfg, MAIN_CODEX_ACCOUNT_ID, 429, {
+              retryAfter: "60",
+            });
+          saveConfig(cfg);
+          const before = seen.length;
+          const unusableMain = startServer(0);
+          try {
+            expect((await request(unusableMain)).status).toBe(401);
+            expect((await compact(unusableMain)).status).toBe(401);
+            expect(await wsTurn(unusableMain)).toContain("401");
+            expect(seen).toHaveLength(before);
+          } finally {
+            await unusableMain.stop(true);
+          }
+        }
         clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
         clearCodexUpstreamHealth();
-        const cfg = mainOnlyConfig();
-        writeMainToken(state === "expired" ? `header.${expiredPayload}.signature` : "opaque-live-main-token");
-        if (state === "reauth") markAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
-        if (state === "cooldown") recordCodexUpstreamOutcome(cfg, MAIN_CODEX_ACCOUNT_ID, 429, { retryAfter: "60" });
-        saveConfig(cfg);
-        const before = seen.length;
-        const unusableMain = startServer(0);
-        try {
-          expect((await request(unusableMain)).status).toBe(401);
-          expect((await compact(unusableMain)).status).toBe(401);
-          expect(await wsTurn(unusableMain)).toContain("401");
-          expect(seen).toHaveLength(before);
-        } finally {
-          await unusableMain.stop(true);
-        }
-      }
-      clearAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID);
-      clearCodexUpstreamHealth();
-      rmSync(join(isolatedCodexHome!.path, "auth.json"), { force: true });
+        rmSync(join(isolatedCodexHome!.path, "auth.json"), { force: true });
 
-      saveConfig({
-        port: 0,
-        hostname: "0.0.0.0",
-        websockets: true,
-        defaultProvider: "openai",
-        openaiProviderTierVersion: 2,
-        providers: poolProviders(),
-        codexAccounts: [{ id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" }],
-        activeCodexAccountId: "pool-a",
-        autoSwitchThreshold: 0,
-      } as OcxConfig);
-      const beforeMissingPool = seen.length;
-      const missingPool = startServer(0);
-      try {
-        expect((await request(missingPool)).status).toBe(401);
-        expect((await compact(missingPool)).status).toBe(401);
-        expect(await wsTurn(missingPool)).toContain("401");
-        expect(seen).toHaveLength(beforeMissingPool);
-      } finally {
-        await missingPool.stop(true);
-      }
-      clearAccountNeedsReauth("pool-a");
-      saveCodexAccountCredential("pool-a", {
-        accessToken: "pool-access-token",
-        refreshToken: "pool-refresh-token",
-        expiresAt: Date.now() + 300_000,
-        chatgptAccountId: "acct-pool-a",
-      });
-      const cooldownCfg = {
-        ...poolProviders(),
-      };
-      recordCodexUpstreamOutcome({
-        port: 0,
-        defaultProvider: "openai",
-        providers: cooldownCfg,
-      } as OcxConfig, "pool-a", 429, { retryAfter: "60" });
-      const beforeCooldown = seen.length;
-      const cooledMulti = startServer(0);
-      try {
-        expect((await compact(cooledMulti)).status).toBe(429);
-        expect(seen).toHaveLength(beforeCooldown);
-      } finally {
-        await cooledMulti.stop(true);
-      }
-      clearCodexUpstreamHealth();
-      const multi = startServer(0);
-      try {
-        expect((await request(multi, { authorization: "Bearer local-secret" })).status).toBe(200);
-        expect((await compact(multi, { authorization: "Bearer local-secret" })).status).toBe(200);
-        expect(await wsTurn(multi, { authorization: "Bearer local-secret" })).toContain("resp_tier");
-        expect(seen.at(-1)).toEqual({
-          host: "chatgpt.com",
-          authorization: "Bearer pool-access-token",
+        saveConfig({
+          port: 0,
+          hostname: "0.0.0.0",
+          websockets: true,
+          defaultProvider: "openai",
+          openaiProviderTierVersion: 2,
+          providers: poolProviders(),
+          codexAccounts: [
+            {
+              id: "pool-a",
+              email: "pool@example.test",
+              isMain: false,
+              chatgptAccountId: "acct-pool-a",
+            },
+          ],
+          activeCodexAccountId: "pool-a",
+          autoSwitchThreshold: 0,
+        } as OcxConfig);
+        const beforeMissingPool = seen.length;
+        const missingPool = startServer(0);
+        try {
+          expect((await request(missingPool)).status).toBe(401);
+          expect((await compact(missingPool)).status).toBe(401);
+          expect(await wsTurn(missingPool)).toContain("401");
+          expect(seen).toHaveLength(beforeMissingPool);
+        } finally {
+          await missingPool.stop(true);
+        }
+        clearAccountNeedsReauth("pool-a");
+        saveCodexAccountCredential("pool-a", {
+          accessToken: "pool-access-token",
+          refreshToken: "pool-refresh-token",
+          expiresAt: Date.now() + 300_000,
           chatgptAccountId: "acct-pool-a",
         });
-      } finally {
-        await multi.stop(true);
-      }
+        const cooldownCfg = {
+          ...poolProviders(),
+        };
+        recordCodexUpstreamOutcome(
+          {
+            port: 0,
+            defaultProvider: "openai",
+            providers: cooldownCfg,
+          } as OcxConfig,
+          "pool-a",
+          429,
+          { retryAfter: "60" },
+        );
+        const beforeCooldown = seen.length;
+        const cooledMulti = startServer(0);
+        try {
+          expect((await compact(cooledMulti)).status).toBe(429);
+          expect(seen).toHaveLength(beforeCooldown);
+        } finally {
+          await cooledMulti.stop(true);
+        }
+        clearCodexUpstreamHealth();
+        const multi = startServer(0);
+        try {
+          expect(
+            (await request(multi, { authorization: "Bearer local-secret" }))
+              .status,
+          ).toBe(200);
+          expect(
+            (await compact(multi, { authorization: "Bearer local-secret" }))
+              .status,
+          ).toBe(200);
+          expect(
+            await wsTurn(multi, { authorization: "Bearer local-secret" }),
+          ).toContain("resp_tier");
+          expect(seen.at(-1)).toEqual({
+            host: "chatgpt.com",
+            authorization: "Bearer pool-access-token",
+            chatgptAccountId: "acct-pool-a",
+          });
+        } finally {
+          await multi.stop(true);
+        }
 
-      saveConfig({
-        port: 0,
-        hostname: "0.0.0.0",
-        websockets: true,
-        defaultProvider: "openai-apikey",
-        openaiProviderTierVersion: 2,
-        providers: {
-          openai: { ...canonicalDirect, disabled: true },
-          "openai-apikey": { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1", apiKey: "sk-platform" },
-        },
-      } as OcxConfig);
-      const api = startServer(0);
-      try {
-        expect((await request(api, { authorization: "Bearer local-secret" }, "openai-apikey/gpt-test")).status).toBe(200);
-        expect((await compact(api, { authorization: "Bearer local-secret" }, "openai-apikey/gpt-test")).status).toBe(200);
-        expect(await wsTurn(api, { authorization: "Bearer local-secret" }, "openai-apikey/gpt-test")).toContain("resp_tier");
-        expect(seen.at(-1)).toEqual({
-          host: "api.openai.com",
-          authorization: "Bearer sk-platform",
-          chatgptAccountId: null,
+        saveConfig({
+          port: 0,
+          hostname: "0.0.0.0",
+          websockets: true,
+          defaultProvider: "openai-apikey",
+          openaiProviderTierVersion: 2,
+          providers: {
+            openai: { ...canonicalDirect, disabled: true },
+            "openai-apikey": {
+              adapter: "openai-responses",
+              baseUrl: "https://api.openai.com/v1",
+              apiKey: "sk-platform",
+            },
+          },
+        } as OcxConfig);
+        const api = startServer(0);
+        try {
+          expect(
+            (
+              await request(
+                api,
+                { authorization: "Bearer local-secret" },
+                "openai-apikey/gpt-test",
+              )
+            ).status,
+          ).toBe(200);
+          expect(
+            (
+              await compact(
+                api,
+                { authorization: "Bearer local-secret" },
+                "openai-apikey/gpt-test",
+              )
+            ).status,
+          ).toBe(200);
+          expect(
+            await wsTurn(
+              api,
+              { authorization: "Bearer local-secret" },
+              "openai-apikey/gpt-test",
+            ),
+          ).toContain("resp_tier");
+          expect(seen.at(-1)).toEqual({
+            host: "api.openai.com",
+            authorization: "Bearer sk-platform",
+            chatgptAccountId: null,
+          });
+        } finally {
+          await api.stop(true);
+        }
+
+        saveCodexAccountCredential("pool-b", {
+          accessToken: "pool-b-access-token",
+          refreshToken: "pool-b-refresh-token",
+          expiresAt: Date.now() + 300_000,
+          chatgptAccountId: "acct-pool-b",
         });
-      } finally {
-        await api.stop(true);
-      }
-
-      saveCodexAccountCredential("pool-b", {
-        accessToken: "pool-b-access-token",
-        refreshToken: "pool-b-refresh-token",
-        expiresAt: Date.now() + 300_000,
-        chatgptAccountId: "acct-pool-b",
-      });
-      saveConfig({
-        port: 0,
-        hostname: "0.0.0.0",
-        websockets: true,
-        defaultProvider: "openai",
-        openaiProviderTierVersion: 2,
-        providers: {
-          openai: { ...canonicalDirect, codexAccountMode: "pool" },
-          "openai-apikey": { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1", apiKey: "sk-platform" },
-        },
-        codexAccounts: [
-          { id: "pool-a", email: "a@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
-          { id: "pool-b", email: "b@example.test", isMain: false, chatgptAccountId: "acct-pool-b" },
-        ],
-        activeCodexAccountId: "pool-a",
-        autoSwitchThreshold: 0,
-      } as OcxConfig);
-      clearAccountNeedsReauth("pool-a");
-      clearAccountNeedsReauth("pool-b");
-      const sequential = startServer(0);
-      const wsUrl = new URL("/v1/responses", sequential.url);
-      wsUrl.protocol = "ws:";
-      const beforeHandshake = seen.length;
-      const ws = new WebSocket(wsUrl, {
-        headers: {
-          "x-opencodex-api-key": "local-secret",
-          authorization: "Bearer caller-codex",
-        },
-      } as unknown as string[]);
-      const opened = new Promise<void>((resolve, reject) => {
-        ws.addEventListener("open", () => resolve(), { once: true });
-        ws.addEventListener("error", () => reject(new Error("sequential websocket failed to open")), { once: true });
-      });
-      const sendFrame = async (model: string) => {
-        const before = seen.length;
-        const message = new Promise<string>((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error(`sequential websocket timeout: ${model}`)), 5_000);
-          const onMessage = (event: MessageEvent) => {
-            const value = typeof event.data === "string" ? event.data : "";
-            if (!value.includes('"type":"response.completed"')) return;
-            clearTimeout(timer);
-            ws.removeEventListener("message", onMessage);
-            resolve(value);
-          };
-          ws.addEventListener("message", onMessage);
+        saveConfig({
+          port: 0,
+          hostname: "0.0.0.0",
+          websockets: true,
+          defaultProvider: "openai",
+          openaiProviderTierVersion: 2,
+          providers: {
+            openai: { ...canonicalDirect, codexAccountMode: "pool" },
+            "openai-apikey": {
+              adapter: "openai-responses",
+              baseUrl: "https://api.openai.com/v1",
+              apiKey: "sk-platform",
+            },
+          },
+          codexAccounts: [
+            {
+              id: "pool-a",
+              email: "a@example.test",
+              isMain: false,
+              chatgptAccountId: "acct-pool-a",
+            },
+            {
+              id: "pool-b",
+              email: "b@example.test",
+              isMain: false,
+              chatgptAccountId: "acct-pool-b",
+            },
+          ],
+          activeCodexAccountId: "pool-a",
+          autoSwitchThreshold: 0,
+        } as OcxConfig);
+        clearAccountNeedsReauth("pool-a");
+        clearAccountNeedsReauth("pool-b");
+        const sequential = startServer(0);
+        const wsUrl = new URL("/v1/responses", sequential.url);
+        wsUrl.protocol = "ws:";
+        const beforeHandshake = seen.length;
+        const ws = new WebSocket(wsUrl, {
+          headers: {
+            "x-opencodex-api-key": "local-secret",
+            authorization: "Bearer caller-codex",
+          },
+        } as unknown as string[]);
+        const opened = new Promise<void>((resolve, reject) => {
+          ws.addEventListener("open", () => resolve(), { once: true });
+          ws.addEventListener(
+            "error",
+            () => reject(new Error("sequential websocket failed to open")),
+            { once: true },
+          );
         });
-        ws.send(JSON.stringify({ type: "response.create", model, input: "hello" }));
-        expect(await message).toContain("resp_tier");
-        expect(seen).toHaveLength(before + 1);
-      };
-      try {
-        await opened;
-        expect(seen).toHaveLength(beforeHandshake); // handshake performs no upstream request
+        const sendFrame = async (model: string) => {
+          const before = seen.length;
+          const message = new Promise<string>((resolve, reject) => {
+            const timer = setTimeout(
+              () => reject(new Error(`sequential websocket timeout: ${model}`)),
+              5_000,
+            );
+            const onMessage = (event: MessageEvent) => {
+              const value = typeof event.data === "string" ? event.data : "";
+              if (!value.includes('"type":"response.completed"')) return;
+              clearTimeout(timer);
+              ws.removeEventListener("message", onMessage);
+              resolve(value);
+            };
+            ws.addEventListener("message", onMessage);
+          });
+          ws.send(
+            JSON.stringify({ type: "response.create", model, input: "hello" }),
+          );
+          expect(await message).toContain("resp_tier");
+          expect(seen).toHaveLength(before + 1);
+        };
+        try {
+          await opened;
+          expect(seen).toHaveLength(beforeHandshake); // handshake performs no upstream request
 
-        await sendFrame("openai/gpt-test");
-        expect(seen.at(-1)?.authorization).toBe("Bearer pool-access-token");
-        expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(1);
-        await sendFrame("openai-apikey/gpt-test");
-        expect(seen.at(-1)?.authorization).toBe("Bearer sk-platform");
-        expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(0);
-        await sendFrame("openai/gpt-test");
-        expect(seen.at(-1)?.authorization).toBe("Bearer pool-access-token");
+          await sendFrame("openai/gpt-test");
+          expect(seen.at(-1)?.authorization).toBe("Bearer pool-access-token");
+          expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(1);
+          await sendFrame("openai-apikey/gpt-test");
+          expect(seen.at(-1)?.authorization).toBe("Bearer sk-platform");
+          expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(0);
+          await sendFrame("openai/gpt-test");
+          expect(seen.at(-1)?.authorization).toBe("Bearer pool-access-token");
 
-        const switched = await fetch(new URL("/api/codex-auth/active", sequential.url), {
-          method: "PUT",
-          headers: managementHeaders({ "content-type": "application/json" }),
-          body: JSON.stringify({ accountId: "pool-b" }),
-        });
-        expect(switched.status).toBe(200);
-        await sendFrame("openai/gpt-test");
-        expect(seen.at(-1)?.authorization).toBe("Bearer pool-b-access-token");
-        expect(getTrackedCodexWebSocketCountForAccount("pool-b")).toBe(1);
+          const switched = await fetch(
+            new URL("/api/codex-auth/active", sequential.url),
+            {
+              method: "PUT",
+              headers: managementHeaders({
+                "content-type": "application/json",
+              }),
+              body: JSON.stringify({ accountId: "pool-b" }),
+            },
+          );
+          expect(switched.status).toBe(200);
+          await sendFrame("openai/gpt-test");
+          expect(seen.at(-1)?.authorization).toBe("Bearer pool-b-access-token");
+          expect(getTrackedCodexWebSocketCountForAccount("pool-b")).toBe(1);
+        } finally {
+          ws.close();
+          await sequential.stop(true);
+        }
       } finally {
-        ws.close();
-        await sequential.stop(true);
+        // Only clear our mock if a later/timeout race has not already replaced it.
+        // afterEach always restores originalGlobalFetch once this test settles.
+        if (globalThis.fetch === matrixFetch)
+          globalThis.fetch = originalGlobalFetch;
+        await upstream.stop(true);
       }
-    } finally {
-      // Only clear our mock if a later/timeout race has not already replaced it.
-      // afterEach always restores originalGlobalFetch once this test settles.
-      if (globalThis.fetch === matrixFetch) globalThis.fetch = originalGlobalFetch;
-      await upstream.stop(true);
-    }
-  }, { timeout: 30_000 });
+    },
+    { timeout: 30_000 },
+  );
 
   test("internal web-search and vision never forward a non-ChatGPT bearer as Direct sidecar auth", async () => {
     if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
     mkdirSync(TEST_DIR, { recursive: true });
     process.env.OPENCODEX_HOME = TEST_DIR;
     process.env.OPENCODEX_API_AUTH_TOKEN = "dedicated-x-key";
-    const outbound: Array<{ url: string; authorization: string | null }> = [];
+    const outbound: { url: string; authorization: string | null }[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      outbound.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      outbound.push({
+        url,
+        authorization: new Headers(init?.headers).get("authorization"),
+      });
       return new Response("unexpected", { status: 500 });
     }) as typeof fetch;
     saveConfig({
@@ -1478,7 +1943,14 @@ describe("server local API auth", () => {
       hostname: "0.0.0.0",
       defaultProvider: "routed",
       openaiProviderTierVersion: 2,
-      apiKeys: [{ id: "bearer", name: "Bearer admission", key: "bearer-admission-secret", createdAt: "2026-07-17" }],
+      apiKeys: [
+        {
+          id: "bearer",
+          name: "Bearer admission",
+          key: "bearer-admission-secret",
+          createdAt: "2026-07-17",
+        },
+      ],
       providers: {
         routed: {
           adapter: "openai-chat",
@@ -1496,28 +1968,50 @@ describe("server local API auth", () => {
         "Bearer sk-provider-secret",
       ]) {
         for (const body of [
-          { model: "routed/text-model", input: "search", tools: [{ type: "web_search" }] },
           {
             model: "routed/text-model",
-            input: [{ type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,aGk=" }] }],
+            input: "search",
+            tools: [{ type: "web_search" }],
+          },
+          {
+            model: "routed/text-model",
+            input: [
+              {
+                type: "message",
+                role: "user",
+                content: [
+                  {
+                    type: "input_image",
+                    image_url: "data:image/png;base64,aGk=",
+                  },
+                ],
+              },
+            ],
           },
         ]) {
-          const response = await originalGlobalFetch(`http://127.0.0.1:${server.port}/v1/responses`, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-opencodex-api-key": "dedicated-x-key",
-              authorization,
-              "chatgpt-account-id": "acct-forged",
+          const response = await originalGlobalFetch(
+            `http://127.0.0.1:${server.port}/v1/responses`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-opencodex-api-key": "dedicated-x-key",
+                authorization,
+                "chatgpt-account-id": "acct-forged",
+              },
+              body: JSON.stringify(body),
             },
-            body: JSON.stringify(body),
-          });
+          );
           expect(response.status).toBe(500);
         }
       }
       expect(outbound).toHaveLength(4);
-      expect(outbound.every(row => row.url.startsWith("https://routed.example/"))).toBe(true);
-      expect(outbound.every(row => row.authorization === "Bearer routed-key")).toBe(true);
+      expect(
+        outbound.every((row) => row.url.startsWith("https://routed.example/")),
+      ).toBe(true);
+      expect(
+        outbound.every((row) => row.authorization === "Bearer routed-key"),
+      ).toBe(true);
     } finally {
       globalThis.fetch = originalGlobalFetch;
       await server.stop(true);
@@ -1529,29 +2023,50 @@ describe("server local API auth", () => {
     mkdirSync(TEST_DIR, { recursive: true });
     process.env.OPENCODEX_HOME = TEST_DIR;
     process.env.OPENCODEX_API_AUTH_TOKEN = "dedicated-x-key";
-    const outbound: Array<{ url: string; authorization: string | null; accountId: string | null }> = [];
+    const outbound: {
+      url: string;
+      authorization: string | null;
+      accountId: string | null;
+    }[] = [];
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       outbound.push({
         url,
         authorization: new Headers(init?.headers).get("authorization"),
         accountId: new Headers(init?.headers).get("chatgpt-account-id"),
       });
       if (url.startsWith("https://chatgpt.com/backend-api/codex")) {
-        return new Response([
-          `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "caption" })}`,
-          "",
-          "data: [DONE]",
-          "",
-          "",
-        ].join("\n"), { headers: { "content-type": "text/event-stream" } });
+        return new Response(
+          [
+            `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "caption" })}`,
+            "",
+            "data: [DONE]",
+            "",
+            "",
+          ].join("\n"),
+          { headers: { "content-type": "text/event-stream" } },
+        );
       }
-      return new Response(JSON.stringify({
-        id: "chatcmpl-sidecar",
-        object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content: "done" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }), { headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-sidecar",
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "done" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
     }) as typeof fetch;
     saveConfig({
       port: 0,
@@ -1571,24 +2086,44 @@ describe("server local API auth", () => {
     const server = startServer(0);
     try {
       const token = fakeChatGptJwt({ chatgpt_account_id: "acct-direct" });
-      const response = await originalGlobalFetch(`http://127.0.0.1:${server.port}/v1/responses`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-opencodex-api-key": "dedicated-x-key",
-          authorization: `Bearer ${token}`,
-          "chatgpt-account-id": "acct-direct",
+      const response = await originalGlobalFetch(
+        `http://127.0.0.1:${server.port}/v1/responses`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-opencodex-api-key": "dedicated-x-key",
+            authorization: `Bearer ${token}`,
+            "chatgpt-account-id": "acct-direct",
+          },
+          body: JSON.stringify({
+            model: "routed/text-model",
+            input: [
+              {
+                type: "message",
+                role: "user",
+                content: [
+                  {
+                    type: "input_image",
+                    image_url: "data:image/png;base64,aGk=",
+                  },
+                ],
+              },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: "routed/text-model",
-          input: [{ type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,aGk=" }] }],
-        }),
-      });
+      );
       expect(response.status).toBe(200);
-      const chatgptCalls = outbound.filter(row => row.url.startsWith("https://chatgpt.com/backend-api/codex"));
+      const chatgptCalls = outbound.filter((row) =>
+        row.url.startsWith("https://chatgpt.com/backend-api/codex"),
+      );
       expect(chatgptCalls).toHaveLength(1);
-      expect(chatgptCalls.every(row => row.authorization === `Bearer ${token}`)).toBe(true);
-      expect(chatgptCalls.every(row => row.accountId === "acct-direct")).toBe(true);
+      expect(
+        chatgptCalls.every((row) => row.authorization === `Bearer ${token}`),
+      ).toBe(true);
+      expect(chatgptCalls.every((row) => row.accountId === "acct-direct")).toBe(
+        true,
+      );
     } finally {
       globalThis.fetch = originalGlobalFetch;
       await server.stop(true);
@@ -1609,7 +2144,12 @@ describe("server local API auth", () => {
       port: 0,
       fetch() {
         upstreamRequests += 1;
-        return Response.json({ id: "resp_test", object: "response", status: "completed", output: [] });
+        return Response.json({
+          id: "resp_test",
+          object: "response",
+          status: "completed",
+          output: [],
+        });
       },
     });
     redirectCanonicalCodexTo(upstream.url.toString());
@@ -1622,7 +2162,12 @@ describe("server local API auth", () => {
       providers: poolProviders(),
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "acct-pool-a",
+        },
       ],
       activeCodexAccountId: "pool-a",
     } as OcxConfig);
@@ -1638,7 +2183,11 @@ describe("server local API auth", () => {
     const server = startServer(0);
     try {
       Date.now = () => now;
-      for (const threadId of ["expired-http", "expired-compact", "expired-ws"]) {
+      for (const threadId of [
+        "expired-http",
+        "expired-compact",
+        "expired-ws",
+      ]) {
         const response = await fetch(new URL("/v1/responses", server.url), {
           method: "POST",
           headers: {
@@ -1646,7 +2195,11 @@ describe("server local API auth", () => {
             authorization: "Bearer inbound-main-token",
             "x-codex-parent-thread-id": threadId,
           },
-          body: JSON.stringify({ model: "gpt-test", input: "hello", stream: false }),
+          body: JSON.stringify({
+            model: "gpt-test",
+            input: "hello",
+            stream: false,
+          }),
         });
         expect(response.status).toBe(200);
       }
@@ -1660,19 +2213,26 @@ describe("server local API auth", () => {
           authorization: "Bearer inbound-main-token",
           "x-codex-parent-thread-id": "expired-compact",
         },
-        body: JSON.stringify({ model: "gpt-test", input: "hello", stream: false }),
+        body: JSON.stringify({
+          model: "gpt-test",
+          input: "hello",
+          stream: false,
+        }),
       });
       expect(httpResponse.status).toBe(409);
 
-      const compactResponse = await fetch(new URL("/v1/responses/compact", server.url), {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: "Bearer inbound-main-token",
-          "x-codex-parent-thread-id": "expired-http",
+      const compactResponse = await fetch(
+        new URL("/v1/responses/compact", server.url),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer inbound-main-token",
+            "x-codex-parent-thread-id": "expired-http",
+          },
+          body: JSON.stringify({ model: "gpt-test", input: [] }),
         },
-        body: JSON.stringify({ model: "gpt-test", input: [] }),
-      });
+      );
       expect(compactResponse.status).toBe(409);
 
       const wsUrl = new URL("/v1/responses", server.url);
@@ -1684,18 +2244,35 @@ describe("server local API auth", () => {
         },
       } as unknown as string[]);
       const wsFailure = new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("websocket affinity timeout")), 1000);
-        ws.addEventListener("open", () => {
-          ws.send(JSON.stringify({ type: "response.create", model: "gpt-test", input: "hello" }));
-        }, { once: true });
-        ws.addEventListener("message", event => {
+        const timer = setTimeout(
+          () => reject(new Error("websocket affinity timeout")),
+          1000,
+        );
+        ws.addEventListener(
+          "open",
+          () => {
+            ws.send(
+              JSON.stringify({
+                type: "response.create",
+                model: "gpt-test",
+                input: "hello",
+              }),
+            );
+          },
+          { once: true },
+        );
+        ws.addEventListener("message", (event) => {
           const text = typeof event.data === "string" ? event.data : "";
           if (!text.includes("409") && !text.includes("affinity")) return;
           clearTimeout(timer);
           resolve(text);
           ws.close();
         });
-        ws.addEventListener("error", () => reject(new Error("websocket failed to open")), { once: true });
+        ws.addEventListener(
+          "error",
+          () => reject(new Error("websocket failed to open")),
+          { once: true },
+        );
       });
       expect(await wsFailure).toContain("409");
       expect(upstreamRequests).toBe(3);
@@ -1714,7 +2291,7 @@ describe("server local API auth", () => {
     clearThreadAccountMap();
     clearAccountNeedsReauth("pool-a");
 
-    const seenAuth: Array<string | null> = [];
+    const seenAuth: (string | null)[] = [];
     const upstream = Bun.serve({
       port: 0,
       fetch(req) {
@@ -1735,7 +2312,12 @@ describe("server local API auth", () => {
       providers: poolProviders(),
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "acct-pool-a",
+        },
       ],
       activeCodexAccountId: "pool-a",
     } as OcxConfig);
@@ -1755,13 +2337,21 @@ describe("server local API auth", () => {
     try {
       Date.now = () => now;
       globalThis.fetch = (async (input, init) => {
-        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
         if (url === "https://auth.openai.com/oauth/token") {
-          return new Response(JSON.stringify({
-            access_token: "new-access-token",
-            refresh_token: "new-refresh-token",
-            expires_in: 3600,
-          }), { status: 200 });
+          return new Response(
+            JSON.stringify({
+              access_token: "new-access-token",
+              refresh_token: "new-refresh-token",
+              expires_in: 3600,
+            }),
+            { status: 200 },
+          );
         }
         return originalFetch(input, init);
       }) as typeof fetch;
@@ -1769,32 +2359,57 @@ describe("server local API auth", () => {
       const ws = new WebSocket(wsUrl);
       const waitForOpen = new Promise<void>((resolve, reject) => {
         ws.addEventListener("open", () => resolve(), { once: true });
-        ws.addEventListener("error", () => reject(new Error("websocket failed to open")), { once: true });
+        ws.addEventListener(
+          "error",
+          () => reject(new Error("websocket failed to open")),
+          { once: true },
+        );
       });
-      const waitForTerminal = () => new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("websocket terminal timeout")), 1000);
-        const onMessage = (event: MessageEvent) => {
-          const text = typeof event.data === "string" ? event.data : "";
-          if (text.includes('"type":"response.completed"')) {
-            clearTimeout(timer);
-            ws.removeEventListener("message", onMessage);
-            resolve();
-          }
-        };
-        ws.addEventListener("message", onMessage);
-      });
+      const waitForTerminal = () =>
+        new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("websocket terminal timeout")),
+            1000,
+          );
+          const onMessage = (event: MessageEvent) => {
+            const text = typeof event.data === "string" ? event.data : "";
+            if (text.includes('"type":"response.completed"')) {
+              clearTimeout(timer);
+              ws.removeEventListener("message", onMessage);
+              resolve();
+            }
+          };
+          ws.addEventListener("message", onMessage);
+        });
 
       await waitForOpen;
-      ws.send(JSON.stringify({ type: "response.create", model: "gpt-test", input: "hello" }));
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-test",
+          input: "hello",
+        }),
+      );
       await waitForTerminal();
       Date.now = () => now + 180_000;
-      ws.send(JSON.stringify({ type: "response.create", model: "gpt-test", input: "again" }));
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "gpt-test",
+          input: "again",
+        }),
+      );
       await waitForTerminal();
       ws.close();
 
-      expect(seenAuth).toEqual(["Bearer old-access-token", "Bearer new-access-token"]);
-      const logs = await fetch(new URL("/api/logs?tail=2", server.url), { headers: managementHeaders() }).then(r => r.json()) as Array<{ status: number }>;
-      expect(logs.map(entry => entry.status)).toEqual([200, 200]);
+      expect(seenAuth).toEqual([
+        "Bearer old-access-token",
+        "Bearer new-access-token",
+      ]);
+      const logs = (await fetch(new URL("/api/logs?tail=2", server.url), {
+        headers: managementHeaders(),
+      }).then((r) => r.json())) as { status: number }[];
+      expect(logs.map((entry) => entry.status)).toEqual([200, 200]);
     } finally {
       Date.now = originalNow;
       globalThis.fetch = originalFetch;
@@ -1811,16 +2426,19 @@ describe("server local API auth", () => {
     const upstream = Bun.serve({
       port: 0,
       fetch() {
-        return new Response([
-          'event: message_start\n',
-          'data: {"type":"message_start","message":{"usage":{"input_tokens":20,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}}\n\n',
-          'event: content_block_delta\n',
-          'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}\n\n',
-          'event: message_delta\n',
-          'data: {"type":"message_delta","usage":{"output_tokens":4}}\n\n',
-          'event: message_stop\n',
-          'data: {"type":"message_stop"}\n\n',
-        ].join(""), { headers: { "content-type": "text/event-stream" } });
+        return new Response(
+          [
+            "event: message_start\n",
+            'data: {"type":"message_start","message":{"usage":{"input_tokens":20,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}}\n\n',
+            "event: content_block_delta\n",
+            'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}\n\n',
+            "event: message_delta\n",
+            'data: {"type":"message_delta","usage":{"output_tokens":4}}\n\n',
+            "event: message_stop\n",
+            'data: {"type":"message_stop"}\n\n',
+          ].join(""),
+          { headers: { "content-type": "text/event-stream" } },
+        );
       },
     });
     saveConfig({
@@ -1845,34 +2463,54 @@ describe("server local API auth", () => {
       const ws = new WebSocket(wsUrl);
       const waitForOpen = new Promise<void>((resolve, reject) => {
         ws.addEventListener("open", () => resolve(), { once: true });
-        ws.addEventListener("error", () => reject(new Error("websocket failed to open")), { once: true });
+        ws.addEventListener(
+          "error",
+          () => reject(new Error("websocket failed to open")),
+          { once: true },
+        );
       });
-      const waitForTerminal = () => new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("websocket terminal timeout")), 1000);
-        const onMessage = (event: MessageEvent) => {
-          const text = typeof event.data === "string" ? event.data : "";
-          if (text.includes('"type":"response.completed"')) {
-            clearTimeout(timer);
-            ws.removeEventListener("message", onMessage);
-            resolve();
-          }
-        };
-        ws.addEventListener("message", onMessage);
-      });
+      const waitForTerminal = () =>
+        new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("websocket terminal timeout")),
+            1000,
+          );
+          const onMessage = (event: MessageEvent) => {
+            const text = typeof event.data === "string" ? event.data : "";
+            if (text.includes('"type":"response.completed"')) {
+              clearTimeout(timer);
+              ws.removeEventListener("message", onMessage);
+              resolve();
+            }
+          };
+          ws.addEventListener("message", onMessage);
+        });
 
       await waitForOpen;
-      ws.send(JSON.stringify({ type: "response.create", model: "anthropic-test/claude-fable-5", input: "hello" }));
+      ws.send(
+        JSON.stringify({
+          type: "response.create",
+          model: "anthropic-test/claude-fable-5",
+          input: "hello",
+        }),
+      );
       await waitForTerminal();
       ws.close();
 
-      const logs = await fetch(new URL("/api/logs?tail=1", server.url), { headers: managementHeaders() }).then(r => r.json()) as Array<{
+      const logs = (await fetch(new URL("/api/logs?tail=1", server.url), {
+        headers: managementHeaders(),
+      }).then((r) => r.json())) as {
         status: number;
         terminalStatus?: string;
         closeReason?: string;
         usageStatus?: string;
         totalTokens?: number;
-        usage?: { inputTokens: number; outputTokens: number; cachedInputTokens?: number };
-      }>;
+        usage?: {
+          inputTokens: number;
+          outputTokens: number;
+          cachedInputTokens?: number;
+        };
+      }[];
       expect(logs.at(-1)).toMatchObject({
         status: 200,
         terminalStatus: "completed",
@@ -1894,13 +2532,21 @@ describe("server local API auth", () => {
   });
 
   test("Activation A: allow-listed 400 retries once on another eligible pool account", async () => {
-    const harness = await startPoolRetryHarness(accountId => accountId === "acct-pool-a"
-      ? rejectionResponse(unsupportedModelBody())
-      : Response.json({ id: "retry-success", status: "completed", output: [] }));
+    const harness = await startPoolRetryHarness((accountId) =>
+      accountId === "acct-pool-a"
+        ? rejectionResponse(unsupportedModelBody())
+        : Response.json({
+            id: "retry-success",
+            status: "completed",
+            output: [],
+          }),
+    );
     try {
       const response = await harness.request();
       expect(response.status).toBe(200);
-      expect((await response.json() as { id: string }).id).toBe("retry-success");
+      expect(((await response.json()) as { id: string }).id).toBe(
+        "retry-success",
+      );
       expect(harness.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
       expect(getCodexUpstreamHealth("pool-a")).toBeNull();
       expect(getCodexUpstreamHealth("pool-b")).toBeNull();
@@ -1911,18 +2557,31 @@ describe("server local API auth", () => {
   });
 
   test("#584: pre-stream 429 retries once on another eligible pool account", async () => {
-    const harness = await startPoolRetryHarness(accountId => accountId === "acct-pool-a"
-      ? new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-        status: 429,
-        headers: { "content-type": "application/json", "retry-after": "60" },
-      })
-      : Response.json({ id: "quota-failover-success", status: "completed", output: [] }));
+    const harness = await startPoolRetryHarness((accountId) =>
+      accountId === "acct-pool-a"
+        ? new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "60",
+            },
+          })
+        : Response.json({
+            id: "quota-failover-success",
+            status: "completed",
+            output: [],
+          }),
+    );
     try {
       const response = await harness.request();
       expect(response.status).toBe(200);
-      expect((await response.json() as { id: string }).id).toBe("quota-failover-success");
+      expect(((await response.json()) as { id: string }).id).toBe(
+        "quota-failover-success",
+      );
       expect(harness.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
-      expect(getCodexUpstreamHealth("pool-a")).toMatchObject({ cooldownUntil: expect.any(Number) });
+      expect(getCodexUpstreamHealth("pool-a")).toMatchObject({
+        cooldownUntil: expect.any(Number),
+      });
       // Server persists the rotated active account; the harness snapshot may be stale.
       expect(loadConfig().activeCodexAccountId).toBe("pool-b");
     } finally {
@@ -1933,10 +2592,15 @@ describe("server local API auth", () => {
   test("#584: pre-stream 429 with one eligible account preserves the original 429", async () => {
     const body = JSON.stringify({ error: { message: "rate limited" } });
     const harness = await startPoolRetryHarness(
-      () => new Response(body, {
-        status: 429,
-        headers: { "content-type": "application/json", "retry-after": "60", "x-pool-retry-test": "original" },
-      }),
+      () =>
+        new Response(body, {
+          status: 429,
+          headers: {
+            "content-type": "application/json",
+            "retry-after": "60",
+            "x-pool-retry-test": "original",
+          },
+        }),
       { secondAccount: false },
     );
     try {
@@ -1951,15 +2615,20 @@ describe("server local API auth", () => {
   });
 
   test("#584: streamed pre-stream 429 retries before SSE relay", async () => {
-    const harness = await startPoolRetryHarness(accountId => accountId === "acct-pool-a"
-      ? new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-        status: 429,
-        headers: { "content-type": "application/json", "retry-after": "30" },
-      })
-      : new Response(
-        'event: response.completed\ndata: {"type":"response.completed","response":{"id":"from-b","status":"completed","output":[]}}\n\n',
-        { headers: { "content-type": "text/event-stream" } },
-      ));
+    const harness = await startPoolRetryHarness((accountId) =>
+      accountId === "acct-pool-a"
+        ? new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+            status: 429,
+            headers: {
+              "content-type": "application/json",
+              "retry-after": "30",
+            },
+          })
+        : new Response(
+            'event: response.completed\ndata: {"type":"response.completed","response":{"id":"from-b","status":"completed","output":[]}}\n\n',
+            { headers: { "content-type": "text/event-stream" } },
+          ),
+    );
     try {
       const text = await (await harness.request({ stream: true })).text();
       expect(harness.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
@@ -1972,7 +2641,9 @@ describe("server local API auth", () => {
 
   test("Activation B: allow-listed 400 with one eligible account preserves the original response", async () => {
     const body = unsupportedModelBody();
-    const harness = await startPoolRetryHarness(() => rejectionResponse(body), { secondAccount: false });
+    const harness = await startPoolRetryHarness(() => rejectionResponse(body), {
+      secondAccount: false,
+    });
     try {
       await expectOriginal400(await harness.request(), body);
       expect(harness.dispatches).toEqual(["acct-pool-a"]);
@@ -1984,7 +2655,9 @@ describe("server local API auth", () => {
   });
 
   test("Activation C: malformed-input 400 never authorizes a pool retry", async () => {
-    const body = JSON.stringify({ detail: "Invalid request: malformed tool schema" });
+    const body = JSON.stringify({
+      detail: "Invalid request: malformed tool schema",
+    });
     const harness = await startPoolRetryHarness(() => rejectionResponse(body));
     try {
       await expectOriginal400(await harness.request(), body);
@@ -2001,10 +2674,11 @@ describe("server local API auth", () => {
   test("Activation D: second allow-listed 400 is returned without a third dispatch", async () => {
     const bodyA = unsupportedModelBody();
     const bodyB = `${unsupportedModelBody()}\n`;
-    const harness = await startPoolRetryHarness(accountId => rejectionResponse(
-      accountId === "acct-pool-a" ? bodyA : bodyB,
-      { "x-pool-retry-test": accountId },
-    ));
+    const harness = await startPoolRetryHarness((accountId) =>
+      rejectionResponse(accountId === "acct-pool-a" ? bodyA : bodyB, {
+        "x-pool-retry-test": accountId,
+      }),
+    );
     try {
       const response = await harness.request();
       expect(response.status).toBe(400);
@@ -2019,16 +2693,26 @@ describe("server local API auth", () => {
   });
 
   test("Activation E: both stream modes retry only before response relay construction", async () => {
-    const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    const platformDescriptor = Object.getOwnPropertyDescriptor(
+      process,
+      "platform",
+    );
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
       for (const streamMode of ["legacy-tee", "eager-relay"] as const) {
-        const positive = await startPoolRetryHarness(accountId => accountId === "acct-pool-a"
-          ? rejectionResponse(unsupportedModelBody())
-          : new Response(
-              'event: response.completed\ndata: {"type":"response.completed","response":{"id":"from-b","status":"completed","output":[]}}\n\n',
-              { headers: { "content-type": "text/event-stream" } },
-            ), { streamMode });
+        const positive = await startPoolRetryHarness(
+          (accountId) =>
+            accountId === "acct-pool-a"
+              ? rejectionResponse(unsupportedModelBody())
+              : new Response(
+                  'event: response.completed\ndata: {"type":"response.completed","response":{"id":"from-b","status":"completed","output":[]}}\n\n',
+                  { headers: { "content-type": "text/event-stream" } },
+                ),
+          { streamMode },
+        );
         try {
           const text = await (await positive.request({ stream: true })).text();
           expect(positive.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
@@ -2038,10 +2722,14 @@ describe("server local API auth", () => {
         }
 
         const failedDetail = unsupportedModelBody().slice(10, -1);
-        const negative = await startPoolRetryHarness(() => new Response(
-          `event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed","error":{"message":${JSON.stringify(failedDetail)}}}}\n\n`,
-          { headers: { "content-type": "text/event-stream" } },
-        ), { streamMode });
+        const negative = await startPoolRetryHarness(
+          () =>
+            new Response(
+              `event: response.failed\ndata: {"type":"response.failed","response":{"status":"failed","error":{"message":${JSON.stringify(failedDetail)}}}}\n\n`,
+              { headers: { "content-type": "text/event-stream" } },
+            ),
+          { streamMode },
+        );
         try {
           const text = await (await negative.request({ stream: true })).text();
           expect(negative.dispatches).toEqual(["acct-pool-a"]);
@@ -2052,7 +2740,8 @@ describe("server local API auth", () => {
         }
       }
     } finally {
-      if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
+      if (platformDescriptor)
+        Object.defineProperty(process, "platform", platformDescriptor);
     }
   });
 
@@ -2073,15 +2762,19 @@ describe("server local API auth", () => {
     const prefix = unsupportedModelBody().slice(0, -1);
     const suffix = "}";
     const body = prefix + suffix;
-    const harness = await startPoolRetryHarness(() => rejectionResponse(new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(prefix));
-        setTimeout(() => {
-          controller.enqueue(new TextEncoder().encode(suffix));
-          controller.close();
-        }, 5_100);
-      },
-    })));
+    const harness = await startPoolRetryHarness(() =>
+      rejectionResponse(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(prefix));
+            setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode(suffix));
+              controller.close();
+            }, 5_100);
+          },
+        }),
+      ),
+    );
     try {
       const response = await harness.request();
       expect(response.status).toBe(400);
@@ -2095,14 +2788,20 @@ describe("server local API auth", () => {
 
   test("aborted 400 inspection never authorizes a pool retry", async () => {
     let releaseDispatch!: () => void;
-    const dispatched = new Promise<void>(resolve => { releaseDispatch = resolve; });
+    const dispatched = new Promise<void>((resolve) => {
+      releaseDispatch = resolve;
+    });
     const harness = await startPoolRetryHarness(() => {
       releaseDispatch();
-      return rejectionResponse(new ReadableStream({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode(unsupportedModelBody().slice(0, -1)));
-        },
-      }));
+      return rejectionResponse(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(unsupportedModelBody().slice(0, -1)),
+            );
+          },
+        }),
+      );
     });
     const controller = new AbortController();
     try {
@@ -2128,8 +2827,15 @@ describe("server local API auth", () => {
   });
 
   test("missing or non-string detail never authorizes a pool retry", async () => {
-    for (const body of ["{}", '{"detail":null}', '{"detail":400}', '{"detail":{"message":"unsupported"}}']) {
-      const harness = await startPoolRetryHarness(() => rejectionResponse(body));
+    for (const body of [
+      "{}",
+      '{"detail":null}',
+      '{"detail":400}',
+      '{"detail":{"message":"unsupported"}}',
+    ]) {
+      const harness = await startPoolRetryHarness(() =>
+        rejectionResponse(body),
+      );
       try {
         await expectOriginal400(await harness.request(), body);
         expect(harness.dispatches).toEqual(["acct-pool-a"]);
@@ -2161,7 +2867,9 @@ describe("server local API auth", () => {
     ];
     for (const detail of cases) {
       const body = JSON.stringify({ detail });
-      const harness = await startPoolRetryHarness(() => rejectionResponse(body));
+      const harness = await startPoolRetryHarness(() =>
+        rejectionResponse(body),
+      );
       try {
         await expectOriginal400(await harness.request(), body);
         expect(harness.dispatches).toEqual(["acct-pool-a"]);
@@ -2169,11 +2877,19 @@ describe("server local API auth", () => {
         await stopPoolRetryHarness(harness);
       }
     }
-    const positive = await startPoolRetryHarness(accountId => accountId === "acct-pool-a"
-      ? rejectionResponse(JSON.stringify({ detail: `  THE   '${POOL_RETRY_MODEL}' MODEL IS NOT SUPPORTED\nWHEN USING CODEX WITH A CHATGPT ACCOUNT.  ` }))
-      : Response.json({ id: "normalized", status: "completed", output: [] }));
+    const positive = await startPoolRetryHarness((accountId) =>
+      accountId === "acct-pool-a"
+        ? rejectionResponse(
+            JSON.stringify({
+              detail: `  THE   '${POOL_RETRY_MODEL}' MODEL IS NOT SUPPORTED\nWHEN USING CODEX WITH A CHATGPT ACCOUNT.  `,
+            }),
+          )
+        : Response.json({ id: "normalized", status: "completed", output: [] }),
+    );
     try {
-      expect((await (await positive.request()).json() as { id: string }).id).toBe("normalized");
+      expect(
+        ((await (await positive.request()).json()) as { id: string }).id,
+      ).toBe("normalized");
       expect(positive.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
     } finally {
       await stopPoolRetryHarness(positive);
@@ -2182,7 +2898,9 @@ describe("server local API auth", () => {
 
   test("valid JSON wrong top-level shape never authorizes a pool retry", async () => {
     for (const body of ['"string"', "42", "true", "null", '["detail"]']) {
-      const harness = await startPoolRetryHarness(() => rejectionResponse(body));
+      const harness = await startPoolRetryHarness(() =>
+        rejectionResponse(body),
+      );
       try {
         await expectOriginal400(await harness.request(), body);
         expect(harness.dispatches).toEqual(["acct-pool-a"]);
@@ -2206,7 +2924,9 @@ describe("server local API auth", () => {
   });
 
   test("retry-dispatch transport failure records only B and never triple-dispatches", async () => {
-    const harness = await startPoolRetryHarness(() => rejectionResponse(unsupportedModelBody()));
+    const harness = await startPoolRetryHarness(() =>
+      rejectionResponse(unsupportedModelBody()),
+    );
     const redirectedFetch = globalThis.fetch;
     globalThis.fetch = (async (input, init) => {
       const accountId = new Headers(init?.headers).get("chatgpt-account-id");
@@ -2231,8 +2951,8 @@ describe("server local API auth", () => {
   });
 
   test("WS-REBIND-01: successful retry migrates the WebSocket registry from A to B", async () => {
-    const registrySnapshots: Array<[number, number]> = [];
-    const harness = await startPoolRetryHarness(accountId => {
+    const registrySnapshots: [number, number][] = [];
+    const harness = await startPoolRetryHarness((accountId) => {
       registrySnapshots.push([
         getTrackedCodexWebSocketCountForAccount("pool-a"),
         getTrackedCodexWebSocketCountForAccount("pool-b"),
@@ -2253,17 +2973,34 @@ describe("server local API auth", () => {
     const ws = new WebSocket(wsUrl);
     try {
       await new Promise<void>((resolve, reject) => {
-        ws.addEventListener("open", () => {
-          ws.send(JSON.stringify({ type: "response.create", model: POOL_RETRY_MODEL, input: "hello" }));
-        }, { once: true });
-        ws.addEventListener("message", event => {
+        ws.addEventListener(
+          "open",
+          () => {
+            ws.send(
+              JSON.stringify({
+                type: "response.create",
+                model: POOL_RETRY_MODEL,
+                input: "hello",
+              }),
+            );
+          },
+          { once: true },
+        );
+        ws.addEventListener("message", (event) => {
           if (String(event.data).includes("response.completed")) resolve();
         });
-        ws.addEventListener("error", () => reject(new Error("websocket retry failed")), { once: true });
+        ws.addEventListener(
+          "error",
+          () => reject(new Error("websocket retry failed")),
+          { once: true },
+        );
         setTimeout(() => reject(new Error("websocket retry timed out")), 1_000);
       });
       expect(harness.dispatches).toEqual(["acct-pool-a", "acct-pool-b"]);
-      expect(registrySnapshots).toEqual([[1, 0], [0, 1]]);
+      expect(registrySnapshots).toEqual([
+        [1, 0],
+        [0, 1],
+      ]);
       expect(getTrackedCodexWebSocketCountForAccount("pool-a")).toBe(0);
       expect(getTrackedCodexWebSocketCountForAccount("pool-b")).toBe(1);
     } finally {
@@ -2288,7 +3025,12 @@ describe("server local API auth", () => {
       providers: poolProviders(),
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "acct-pool-a",
+        },
       ],
       activeCodexAccountId: "pool-a",
       upstreamFailoverThreshold: 3,
@@ -2312,7 +3054,11 @@ describe("server local API auth", () => {
           "content-type": "application/json",
           authorization: "Bearer inbound-main-token",
         },
-        body: JSON.stringify({ model: "gpt-test", input: "hello", stream: false }),
+        body: JSON.stringify({
+          model: "gpt-test",
+          input: "hello",
+          stream: false,
+        }),
       });
 
       expect(response.status).toBe(502);
@@ -2350,7 +3096,12 @@ describe("server local API auth", () => {
       providers: poolProviders(),
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "acct-pool-a",
+        },
       ],
       activeCodexAccountId: "pool-a",
       upstreamFailoverThreshold: 3,
@@ -2374,7 +3125,11 @@ describe("server local API auth", () => {
           "content-type": "application/json",
           authorization: "Bearer inbound-main-token",
         },
-        body: JSON.stringify({ model: "gpt-test", input: "hello", stream: true }),
+        body: JSON.stringify({
+          model: "gpt-test",
+          input: "hello",
+          stream: true,
+        }),
       });
 
       expect(response.status).toBe(200);
@@ -2383,7 +3138,14 @@ describe("server local API auth", () => {
         consecutiveFailures: 3,
         lastFailureStatus: 502,
       });
-      const logs = await fetch(new URL("/api/logs?tail=1", server.url), { headers: managementHeaders() }).then(r => r.json()) as Array<{ status: number; errorCode?: string; terminalStatus?: string; closeReason?: string }>;
+      const logs = (await fetch(new URL("/api/logs?tail=1", server.url), {
+        headers: managementHeaders(),
+      }).then((r) => r.json())) as {
+        status: number;
+        errorCode?: string;
+        terminalStatus?: string;
+        closeReason?: string;
+      }[];
       expect(logs.at(-1)).toMatchObject({
         status: 502,
         errorCode: "upstream_server_error",
@@ -2434,19 +3196,30 @@ describe("server local API auth", () => {
       const response = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "test-openai/gpt-5.5", input: "hello", stream: true }),
+        body: JSON.stringify({
+          model: "test-openai/gpt-5.5",
+          input: "hello",
+          stream: true,
+        }),
       });
 
       expect(response.status).toBe(200);
       await response.text();
-      const logs = await fetch(new URL("/api/logs?tail=1", server.url), { headers: managementHeaders() }).then(r => r.json()) as Array<{
+      const logs = (await fetch(new URL("/api/logs?tail=1", server.url), {
+        headers: managementHeaders(),
+      }).then((r) => r.json())) as {
         status: number;
         terminalStatus?: string;
         closeReason?: string;
         usageStatus?: string;
         totalTokens?: number;
-        usage?: { inputTokens: number; outputTokens: number; cachedInputTokens?: number; reasoningOutputTokens?: number };
-      }>;
+        usage?: {
+          inputTokens: number;
+          outputTokens: number;
+          cachedInputTokens?: number;
+          reasoningOutputTokens?: number;
+        };
+      }[];
       expect(logs.at(-1)).toMatchObject({
         status: 200,
         terminalStatus: "completed",
@@ -2461,13 +3234,29 @@ describe("server local API auth", () => {
         },
       });
 
-      const usage = await fetch(new URL("/api/usage?range=all&surface=codex", server.url), { headers: managementHeaders() }).then(r => r.json()) as {
+      const usage = (await fetch(
+        new URL("/api/usage?range=all&surface=codex", server.url),
+        { headers: managementHeaders() },
+      ).then((r) => r.json())) as {
         surface: string;
-        summary: { requests: number; reportedRequests: number; totalTokens: number };
-        models: Array<{ provider: string; model: string; reportedRequests: number; totalTokens: number }>;
+        summary: {
+          requests: number;
+          reportedRequests: number;
+          totalTokens: number;
+        };
+        models: {
+          provider: string;
+          model: string;
+          reportedRequests: number;
+          totalTokens: number;
+        }[];
       };
       expect(usage.surface).toBe("codex");
-      expect(usage.summary).toMatchObject({ requests: 1, reportedRequests: 1, totalTokens: 18 });
+      expect(usage.summary).toMatchObject({
+        requests: 1,
+        reportedRequests: 1,
+        totalTokens: 18,
+      });
       expect(usage.models.at(-1)).toMatchObject({
         provider: "test-openai",
         model: "gpt-5.5",
@@ -2475,7 +3264,10 @@ describe("server local API auth", () => {
         totalTokens: 18,
       });
 
-      const claudeUsage = await fetch(new URL("/api/usage?range=all&surface=claude", server.url), { headers: managementHeaders() }).then(r => r.json()) as {
+      const claudeUsage = (await fetch(
+        new URL("/api/usage?range=all&surface=claude", server.url),
+        { headers: managementHeaders() },
+      ).then((r) => r.json())) as {
         surface: string;
         summary: { requests: number };
       };
@@ -2493,11 +3285,18 @@ describe("server local API auth", () => {
     process.env.OPENCODEX_HOME = TEST_DIR;
 
     let releaseAbort!: () => void;
-    const upstreamAborted = new Promise<void>(resolve => { releaseAbort = resolve; });
+    const upstreamAborted = new Promise<void>((resolve) => {
+      releaseAbort = resolve;
+    });
     const originalFetch = globalThis.fetch;
     const enc = new TextEncoder();
     globalThis.fetch = (async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
       if (url === "https://upstream.example/backend-api/codex/v1/responses") {
         init?.signal?.addEventListener("abort", releaseAbort, { once: true });
         let sent = false;
@@ -2506,7 +3305,11 @@ describe("server local API auth", () => {
             pull(controller) {
               if (!sent) {
                 sent = true;
-                controller.enqueue(enc.encode('event: response.created\ndata: {"type":"response.created"}\n\n'));
+                controller.enqueue(
+                  enc.encode(
+                    'event: response.created\ndata: {"type":"response.created"}\n\n',
+                  ),
+                );
                 return;
               }
               return new Promise<void>(() => {});
@@ -2539,7 +3342,11 @@ describe("server local API auth", () => {
       const response = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "test-openai/gpt-test", input: "hello", stream: true }),
+        body: JSON.stringify({
+          model: "test-openai/gpt-test",
+          input: "hello",
+          stream: true,
+        }),
         signal: clientAbort.signal,
       });
       expect(response.status).toBe(200);
@@ -2551,7 +3358,9 @@ describe("server local API auth", () => {
 
       await Promise.race([
         upstreamAborted,
-        new Promise((_, reject) => setTimeout(() => reject(new Error("upstream was not aborted")), 500)),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("upstream was not aborted")), 500),
+        ),
       ]);
     } finally {
       globalThis.fetch = originalFetch;
@@ -2593,7 +3402,12 @@ describe("server local API auth", () => {
       },
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "acct-pool-a",
+        },
       ],
       activeCodexAccountId: "pool-a",
       upstreamFailoverThreshold: 3,
@@ -2613,7 +3427,11 @@ describe("server local API auth", () => {
           "content-type": "application/json",
           authorization: "Bearer inbound-main-token",
         },
-        body: JSON.stringify({ model: "test-openai/gpt-test", input: "hello", stream: true }),
+        body: JSON.stringify({
+          model: "test-openai/gpt-test",
+          input: "hello",
+          stream: true,
+        }),
       });
 
       expect(response.status).toBe(200);

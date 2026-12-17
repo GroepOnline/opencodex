@@ -139,7 +139,7 @@ test("identical non-streaming request hits the cache on the second call", async 
     expect(getRequestLogEntries().at(-2)?.clientAddress).toBeTruthy();
     const apiLogs = (await (
       await managementFetch(new URL("/api/logs", server.url))
-    ).json()) as Array<{ clientAddress?: string; clientUserAgent?: string }>;
+    ).json()) as { clientAddress?: string; clientUserAgent?: string }[];
     expect(apiLogs.at(-1)?.clientAddress).toBeTruthy();
     expect(apiLogs.at(-1)?.clientUserAgent).toBe("mystery-cli/9.9");
     expect(JSON.stringify(apiLogs)).not.toContain("fixture-secret-never-log");
@@ -149,7 +149,7 @@ test("identical non-streaming request hits the cache on the second call", async 
     );
     const replayed = (await second.json()) as {
       object: string;
-      choices: Array<{ message: { content: string } }>;
+      choices: { message: { content: string } }[];
     };
     expect(replayed.object).toBe("chat.completion");
     expect(replayed.choices[0]?.message.content).toBe("pong");

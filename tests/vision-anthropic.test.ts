@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as oauthModule from "../src/oauth";
 
-mock.module("../src/oauth", () => ({ ...oauthModule, getValidAccessToken: async () => "anthropic-vision-token" }));
+mock.module("../src/oauth", () => ({
+  ...oauthModule,
+  getValidAccessToken: async () => "anthropic-vision-token",
+}));
 
 import { CLAUDE_CODE_SYSTEM_INSTRUCTION } from "../src/oauth/anthropic";
 import { parseRequest } from "../src/responses/parser";
@@ -25,30 +28,45 @@ const anthropicProvider: OcxProviderConfig = {
 const settings = { model: "claude-sonnet-5", timeoutMs: 5000 };
 
 function sseResponse(
-  frames: Array<Record<string, unknown> | string>,
+  frames: (Record<string, unknown> | string)[],
   options: { crlf?: boolean; unterminated?: boolean; chunkSize?: number } = {},
 ): Response {
   const newline = options.crlf ? "\r\n" : "\n";
-  let body = frames.map(frame => typeof frame === "string"
-    ? `data: ${frame}${newline}${newline}`
-    : `event: ${String(frame.type ?? "message")}${newline}data: ${JSON.stringify(frame)}${newline}${newline}`).join("");
+  let body = frames
+    .map((frame) =>
+      typeof frame === "string"
+        ? `data: ${frame}${newline}${newline}`
+        : `event: ${String(frame.type ?? "message")}${newline}data: ${JSON.stringify(frame)}${newline}${newline}`,
+    )
+    .join("");
   if (options.unterminated) body = body.replace(/(\r\n\r\n|\n\n)$/, "");
-  return new Response(new ReadableStream({
-    start(controller) {
-      const bytes = new TextEncoder().encode(body);
-      const chunkSize = options.chunkSize ?? bytes.length;
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        controller.enqueue(bytes.slice(offset, offset + chunkSize));
-      }
-      controller.close();
-    },
-  }), { headers: { "content-type": "text/event-stream" } });
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        const bytes = new TextEncoder().encode(body);
+        const chunkSize = options.chunkSize ?? bytes.length;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          controller.enqueue(bytes.slice(offset, offset + chunkSize));
+        }
+        controller.close();
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
 }
 
 function successSse(text = "A clear description"): Response {
   return sseResponse([
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text },
+    },
     { type: "content_block_stop", index: 0 },
     { type: "message_stop" },
   ]);
@@ -56,13 +74,26 @@ function successSse(text = "A clear description"): Response {
 
 describe("Anthropic vision executor", () => {
   const originalFetch = globalThis.fetch;
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("a terminal stream error after partial text returns an error (never cacheable — review F1)", async () => {
     const res = sseResponse([
-      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "partial" } },
-      { type: "error", error: { type: "overloaded_error", message: "overloaded" } },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "text_delta", text: "partial" },
+      },
+      {
+        type: "error",
+        error: { type: "overloaded_error", message: "overloaded" },
+      },
     ]);
     const out = await parseAnthropicVisionSSE(res);
     expect(out.text).toBe("");
@@ -70,7 +101,9 @@ describe("Anthropic vision executor", () => {
   });
 
   test("POSTs /v1/messages with the Claude Code OAuth fingerprint and a base64 image block", async () => {
-    let captured: { url: string; headers: Headers; body: Record<string, unknown> } | undefined;
+    let captured:
+      | { url: string; headers: Headers; body: Record<string, unknown> }
+      | undefined;
     globalThis.fetch = (async (url, init) => {
       captured = {
         url: String(url),
@@ -91,22 +124,34 @@ describe("Anthropic vision executor", () => {
 
     expect(result).toEqual({ text: "base64 description" });
     expect(captured?.url).toBe("https://api.anthropic.test/v1/messages");
-    expect(captured?.headers.get("authorization")).toBe("Bearer anthropic-vision-token");
+    expect(captured?.headers.get("authorization")).toBe(
+      "Bearer anthropic-vision-token",
+    );
     expect(captured?.headers.get("anthropic-beta")).toContain("oauth");
     expect(captured?.headers.get("anthropic-version")).toBe("2023-06-01");
     expect(captured?.headers.get("x-app")).toBe("cli");
     expect(captured?.headers.get("x-claude-code-session-id")).toBeTruthy();
     expect(captured?.headers.get("x-client-request-id")).toBeTruthy();
-    expect(captured?.headers.get("user-agent")).toBe("@anthropic-ai/sdk/0.74.0");
+    expect(captured?.headers.get("user-agent")).toBe(
+      "@anthropic-ai/sdk/0.74.0",
+    );
 
     expect(captured?.body.model).toBe("claude-sonnet-5");
     expect(captured?.body.max_tokens).toBe(1024);
     expect(captured?.body.thinking).toEqual({ type: "disabled" });
     expect(captured?.body.stream).toBe(true);
-    const system = captured?.body.system as Array<{ type: string; text: string }>;
-    expect(system[0]).toEqual({ type: "text", text: CLAUDE_CODE_SYSTEM_INSTRUCTION });
-    const messages = captured?.body.messages as Array<{ content: Array<Record<string, unknown>> }>;
-    expect(messages[0].content[0]).toEqual({ type: "text", text: "The user's request about this image: read the screenshot" });
+    const system = captured?.body.system as { type: string; text: string }[];
+    expect(system[0]).toEqual({
+      type: "text",
+      text: CLAUDE_CODE_SYSTEM_INSTRUCTION,
+    });
+    const messages = captured?.body.messages as {
+      content: Record<string, unknown>[];
+    }[];
+    expect(messages[0].content[0]).toEqual({
+      type: "text",
+      text: "The user's request about this image: read the screenshot",
+    });
     expect(messages[0].content[1]).toEqual({
       type: "image",
       source: { type: "base64", media_type: "image/png", data: "aGVsbG8=" },
@@ -129,54 +174,89 @@ describe("Anthropic vision executor", () => {
       settings,
     );
 
-    const messages = body?.messages as Array<{ content: Array<Record<string, unknown>> }>;
-    expect(messages[0].content).toEqual([{
-      type: "image",
-      source: { type: "url", url: "https://images.example/screenshot.png" },
-    }]);
+    const messages = body?.messages as { content: Record<string, unknown>[] }[];
+    expect(messages[0].content).toEqual([
+      {
+        type: "image",
+        source: { type: "url", url: "https://images.example/screenshot.png" },
+      },
+    ]);
   });
 
   test("extracts text deltas across CRLF chunks and an unterminated final frame", async () => {
-    const result = await parseAnthropicVisionSSE(sseResponse([
-      { type: "content_block_delta", delta: { type: "text_delta", text: "first " } },
-      { type: "content_block_delta", delta: { type: "text_delta", text: "second" } },
-    ], { crlf: true, unterminated: true, chunkSize: 1 }));
+    const result = await parseAnthropicVisionSSE(
+      sseResponse(
+        [
+          {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "first " },
+          },
+          {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "second" },
+          },
+        ],
+        { crlf: true, unterminated: true, chunkSize: 1 },
+      ),
+    );
     expect(result).toEqual({ text: "first second" });
   });
 
   test("malformed and terminal-error streams degrade to explicit errors", async () => {
-    const malformed = await parseAnthropicVisionSSE(sseResponse(["{not-json", { type: "message_stop" }]));
+    const malformed = await parseAnthropicVisionSSE(
+      sseResponse(["{not-json", { type: "message_stop" }]),
+    );
     expect(malformed.text).toBe("");
     expect(malformed.error).toContain("produced no description");
 
-    const terminal = await parseAnthropicVisionSSE(sseResponse([
-      { type: "error", error: { type: "overloaded_error", message: "overloaded" } },
-    ], { unterminated: true }));
+    const terminal = await parseAnthropicVisionSSE(
+      sseResponse(
+        [
+          {
+            type: "error",
+            error: { type: "overloaded_error", message: "overloaded" },
+          },
+        ],
+        { unterminated: true },
+      ),
+    );
     expect(terminal).toEqual({ text: "", error: "overloaded" });
   });
 
   test("returns graceful errors for aborts and timeouts and cancels the pending fetch", async () => {
     let aborts = 0;
-    globalThis.fetch = ((_url, init) => new Promise((_resolve, reject) => {
-      const signal = init?.signal;
-      const onAbort = () => {
-        aborts += 1;
-        reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
-      };
-      if (signal?.aborted) onAbort();
-      else signal?.addEventListener("abort", onAbort, { once: true });
-    })) as typeof fetch;
+    globalThis.fetch = ((_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        const onAbort = () => {
+          aborts += 1;
+          reject(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+        };
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener("abort", onAbort, { once: true });
+      })) as typeof fetch;
 
     const controller = new AbortController();
     const abortedPromise = describeImageAnthropic(
-      DATA_IMAGE, "high", "", "anthropic-vision-test", anthropicProvider, settings, controller.signal,
+      DATA_IMAGE,
+      "high",
+      "",
+      "anthropic-vision-test",
+      anthropicProvider,
+      settings,
+      controller.signal,
     );
     controller.abort(new DOMException("caller stopped", "AbortError"));
     const aborted = await abortedPromise;
     expect(aborted.error).toBeTruthy();
 
     const timedOut = await describeImageAnthropic(
-      DATA_IMAGE, "high", "", "anthropic-vision-test", anthropicProvider, { ...settings, timeoutMs: 1 },
+      DATA_IMAGE,
+      "high",
+      "",
+      "anthropic-vision-test",
+      anthropicProvider,
+      { ...settings, timeoutMs: 1 },
     );
     expect(timedOut.error).toBeTruthy();
     expect(aborts).toBeGreaterThanOrEqual(1);
@@ -184,15 +264,32 @@ describe("Anthropic vision executor", () => {
 
   test("matches vision input validation for base64 data and https-only remote images", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => { calls += 1; return successSse(); }) as typeof fetch;
-    const invoke = (imageUrl: string) => describeImageAnthropic(
-      imageUrl, "high", "", "anthropic-vision-test", anthropicProvider, settings,
-    );
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return successSse();
+    }) as typeof fetch;
+    const invoke = (imageUrl: string) =>
+      describeImageAnthropic(
+        imageUrl,
+        "high",
+        "",
+        "anthropic-vision-test",
+        anthropicProvider,
+        settings,
+      );
 
-    expect((await invoke("data:text/plain;base64,aGVsbG8=")).error).toContain("unsupported image type");
-    expect((await invoke("data:image/png,aGVsbG8=")).error).toContain("malformed data URL");
-    expect((await invoke("http://images.example/a.png")).error).toContain("unsupported image URL scheme");
-    expect((await invoke("file:///tmp/a.png")).error).toContain("unsupported image URL scheme");
+    expect((await invoke("data:text/plain;base64,aGVsbG8=")).error).toContain(
+      "unsupported image type",
+    );
+    expect((await invoke("data:image/png,aGVsbG8=")).error).toContain(
+      "malformed data URL",
+    );
+    expect((await invoke("http://images.example/a.png")).error).toContain(
+      "unsupported image URL scheme",
+    );
+    expect((await invoke("file:///tmp/a.png")).error).toContain(
+      "unsupported image URL scheme",
+    );
     expect(calls).toBe(0);
   });
 });
@@ -215,25 +312,51 @@ describe("Anthropic vision planning and management config", () => {
     };
     const request = parseRequest({
       model: "routed/blind",
-      input: [{ type: "message", role: "user", content: [{ type: "input_image", image_url: DATA_IMAGE }] }],
+      input: [
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_image", image_url: DATA_IMAGE }],
+        },
+      ],
     });
 
-    expect(planVisionSidecar(config, routed, "blind", request, new Headers({ authorization: "Bearer chatgpt" }))).toBeUndefined();
+    expect(
+      planVisionSidecar(
+        config,
+        routed,
+        "blind",
+        request,
+        new Headers({ authorization: "Bearer chatgpt" }),
+      ),
+    ).toBeUndefined();
   });
 
   test("GET/PUT persists valid vision backend and cap and rejects invalid values", async () => {
     const previousHome = process.env.OPENCODEX_HOME;
     const isolatedHome = mkdtempSync(join(tmpdir(), "ocx-vision-management-"));
     process.env.OPENCODEX_HOME = isolatedHome;
-    const config: OcxConfig = { port: 10100, defaultProvider: "none", providers: {} };
+    const config: OcxConfig = {
+      port: 10100,
+      defaultProvider: "none",
+      providers: {},
+    };
     try {
       const put = await handleManagementAPI(
         new Request("http://localhost/api/sidecar-settings", {
           method: "PUT",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            webSearch: { model: "claude-search", backend: "anthropic", reasoning: "high" },
-            vision: { model: "claude-sonnet-5", backend: "anthropic", maxDescriptionsPerTurn: 4 },
+            webSearch: {
+              model: "claude-search",
+              backend: "anthropic",
+              reasoning: "high",
+            },
+            vision: {
+              model: "claude-sonnet-5",
+              backend: "anthropic",
+              maxDescriptionsPerTurn: 4,
+            },
           }),
         }),
         new URL("http://localhost/api/sidecar-settings"),
@@ -245,15 +368,22 @@ describe("Anthropic vision planning and management config", () => {
         backend: "anthropic",
         maxDescriptionsPerTurn: 4,
       });
-      expect(config.webSearchSidecar).toEqual({ model: "claude-search", backend: "anthropic", reasoning: "high" });
+      expect(config.webSearchSidecar).toEqual({
+        model: "claude-search",
+        backend: "anthropic",
+        reasoning: "high",
+      });
 
       const get = await handleManagementAPI(
         new Request("http://localhost/api/sidecar-settings"),
         new URL("http://localhost/api/sidecar-settings"),
         config,
       );
-      const getBody = await get!.json() as Record<string, any>;
-      expect(getBody.webSearch).toEqual({ model: "claude-search", backend: "anthropic" });
+      const getBody = (await get!.json()) as Record<string, any>;
+      expect(getBody.webSearch).toEqual({
+        model: "claude-search",
+        backend: "anthropic",
+      });
       expect(getBody.vision).toEqual({
         model: "claude-sonnet-5",
         backend: "anthropic",
@@ -273,9 +403,12 @@ describe("Anthropic vision planning and management config", () => {
         config,
       );
       expect(clear.status).toBe(200);
-      const clearBody = await clear.json() as Record<string, any>;
+      const clearBody = (await clear.json()) as Record<string, any>;
       expect(clearBody.webSearch).toEqual({ model: "gpt-5.6-luna" });
-      expect(clearBody.vision).toEqual({ model: "gpt-5.6-luna", maxDescriptionsPerTurn: 4 });
+      expect(clearBody.vision).toEqual({
+        model: "gpt-5.6-luna",
+        maxDescriptionsPerTurn: 4,
+      });
       expect(config.webSearchSidecar).toEqual({ reasoning: "high" });
       expect(config.visionSidecar).toEqual({ maxDescriptionsPerTurn: 4 });
 
@@ -317,13 +450,26 @@ describe("Anthropic vision planning and management config", () => {
 
   test("PUT rejects malformed body shapes with 400 and never persists them (review F2)", async () => {
     const previousHome = process.env.OPENCODEX_HOME;
-    const isolatedHome = mkdtempSync(join(tmpdir(), "ocx-vision-management-malformed-"));
+    const isolatedHome = mkdtempSync(
+      join(tmpdir(), "ocx-vision-management-malformed-"),
+    );
     process.env.OPENCODEX_HOME = isolatedHome;
-    const config: OcxConfig = { port: 10100, defaultProvider: "none", providers: {} };
+    const config: OcxConfig = {
+      port: 10100,
+      defaultProvider: "none",
+      providers: {},
+    };
     try {
-      for (const raw of ["null", "[]", "\"str\"", "123",
-        JSON.stringify({ vision: [] }), JSON.stringify({ vision: "bad" }),
-        JSON.stringify({ vision: null }), JSON.stringify({ webSearch: 7 })]) {
+      for (const raw of [
+        "null",
+        "[]",
+        '"str"',
+        "123",
+        JSON.stringify({ vision: [] }),
+        JSON.stringify({ vision: "bad" }),
+        JSON.stringify({ vision: null }),
+        JSON.stringify({ webSearch: 7 }),
+      ]) {
         const resp = await handleManagementAPI(
           new Request("http://localhost/api/sidecar-settings", {
             method: "PUT",

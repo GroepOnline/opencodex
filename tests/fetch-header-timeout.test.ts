@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { fetchWithHeaderTimeout } from "../src/server/responses";
 
-const servers: Array<ReturnType<typeof Bun.serve>> = [];
+const servers: ReturnType<typeof Bun.serve>[] = [];
 
 afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true);
@@ -18,7 +18,10 @@ function startHeaderEchoServer(): ReturnType<typeof Bun.serve> {
   return server;
 }
 
-async function observedEncoding(headers: HeadersInit | undefined, streaming: boolean): Promise<string> {
+async function observedEncoding(
+  headers: HeadersInit | undefined,
+  streaming: boolean,
+): Promise<string> {
   const server = startHeaderEchoServer();
   const response = await fetchWithHeaderTimeout(
     server.url.toString(),
@@ -55,7 +58,8 @@ function startCompressionAwareSseServer(): ReturnType<typeof Bun.serve> {
   const server = Bun.serve({
     port: 0,
     fetch(req) {
-      const acceptsGzip = req.headers.get("accept-encoding")?.includes("gzip") === true;
+      const acceptsGzip =
+        req.headers.get("accept-encoding")?.includes("gzip") === true;
       const body = acceptsGzip
         ? delayedSseStream().pipeThrough(new CompressionStream("gzip"))
         : delayedSseStream();
@@ -71,7 +75,9 @@ function startCompressionAwareSseServer(): ReturnType<typeof Bun.serve> {
   return server;
 }
 
-async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
+async function readChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<string> {
   const chunk = await reader.read();
   return new TextDecoder().decode(chunk.value);
 }
@@ -85,9 +91,18 @@ describe("fetchWithHeaderTimeout content-encoding policy", () => {
   });
 
   test("explicit caller encoding wins for every HeadersInit shape", async () => {
-    expect(await observedEncoding({ "Accept-Encoding": "gzip" }, true)).toBe("gzip");
-    expect(await observedEncoding([["aCcEpT-EnCoDiNg", "br"]], true)).toBe("br");
-    expect(await observedEncoding(new Headers({ "ACCEPT-ENCODING": "deflate" }), true)).toBe("deflate");
+    expect(await observedEncoding({ "Accept-Encoding": "gzip" }, true)).toBe(
+      "gzip",
+    );
+    expect(await observedEncoding([["aCcEpT-EnCoDiNg", "br"]], true)).toBe(
+      "br",
+    );
+    expect(
+      await observedEncoding(
+        new Headers({ "ACCEPT-ENCODING": "deflate" }),
+        true,
+      ),
+    ).toBe("deflate");
   });
 
   test("cancelling an SSE reader clears its delayed fixture enqueue", async () => {
@@ -112,7 +127,9 @@ describe("fetchWithHeaderTimeout content-encoding policy", () => {
       false,
     );
     const compressedReader = compressed.body!.getReader();
-    expect(await readChunk(compressedReader)).toBe("data: first\n\ndata: second\n\n");
+    expect(await readChunk(compressedReader)).toBe(
+      "data: first\n\ndata: second\n\n",
+    );
 
     const identity = await fetchWithHeaderTimeout(
       server.url.toString(),

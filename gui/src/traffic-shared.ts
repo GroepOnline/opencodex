@@ -112,7 +112,7 @@ export function countRequestsOnDay(
  */
 export function requestsTodayCount(
   logs: readonly TrafficLogEntry[],
-  summaryDays?: Array<{ date: string; requests: number }>,
+  summaryDays?: { date: string; requests: number }[],
 ): number {
   const key = localCalendarDayKey();
   const liveCount = countRequestsOnDay(logs, key);

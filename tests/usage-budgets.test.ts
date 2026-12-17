@@ -304,7 +304,7 @@ describe("BudgetWebhookDispatcher security, signing, retries, and shutdown", () 
   });
 
   it("attaches valid HMAC-SHA256 signatures and retries transient 5xx failures up to 3 times", async () => {
-    const receivedHeaders: Array<Record<string, string>> = [];
+    const receivedHeaders: Record<string, string>[] = [];
     const receivedBodies: string[] = [];
     let attemptCount = 0;
 
@@ -584,7 +584,7 @@ describe("Budget config validation, secret redaction, management API, and HTTP 4
       });
       expect(deliveriesRes.status).toBe(200);
       const deliveriesJson = (await deliveriesRes.json()) as {
-        deliveries: Array<{ status: string; eventType: string }>;
+        deliveries: { status: string; eventType: string }[];
       };
       expect(deliveriesJson.deliveries.length).toBeGreaterThanOrEqual(1);
       expect(deliveriesJson.deliveries[0]?.eventType).toBe("test");

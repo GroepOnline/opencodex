@@ -324,9 +324,10 @@ describe("combo management API", () => {
       const listed = await responseJson(
         await comboApi(config, "GET", "/api/combos"),
       );
-      expect(
-        (listed.combos as Array<{ id: string }>).map((row) => row.id),
-      ).toEqual(["alpha", "zeta"]);
+      expect((listed.combos as { id: string }[]).map((row) => row.id)).toEqual([
+        "alpha",
+        "zeta",
+      ]);
       expect(listComboIds(config)).toEqual(["alpha", "zeta"]);
     });
   });
@@ -676,12 +677,12 @@ describe("combo management API", () => {
 
     const response = await comboApi(config, "GET", "/api/models");
     expect(response?.status).toBe(200);
-    const rows = (await response!.json()) as Array<{
+    const rows = (await response!.json()) as {
       provider: string;
       id: string;
       namespaced: string;
       disabled: boolean;
-    }>;
+    }[];
     expect(
       rows.find((row) => row.provider === "combo" && row.id === "free"),
     ).toMatchObject({
@@ -703,12 +704,12 @@ describe("combo management API", () => {
       "GET",
       "/api/models",
     );
-    const collisionRows = (await collisionResponse!.json()) as Array<{
+    const collisionRows = (await collisionResponse!.json()) as {
       provider: string;
       id: string;
       namespaced: string;
       disabled: boolean;
-    }>;
+    }[];
     expect(collisionRows.filter((row) => row.namespaced === "a/m1")).toEqual([
       expect.objectContaining({
         provider: "combo",
@@ -738,14 +739,13 @@ describe("combo management API", () => {
       "GET",
       "/api/models",
     );
-    const customCollisionRows =
-      (await customCollisionResponse!.json()) as Array<{
-        provider: string;
-        id: string;
-        namespaced: string;
-        disabled: boolean;
-        custom?: boolean;
-      }>;
+    const customCollisionRows = (await customCollisionResponse!.json()) as {
+      provider: string;
+      id: string;
+      namespaced: string;
+      disabled: boolean;
+      custom?: boolean;
+    }[];
     expect(
       customCollisionRows.filter((row) => row.namespaced === "a/m1"),
     ).toEqual([
@@ -944,7 +944,7 @@ describe("combo management API", () => {
         );
         expect(deleted?.status).toBe(200);
         const catalog = JSON.parse(readFileSync(catalogPath, "utf8")) as {
-          models: Array<{ slug?: string }>;
+          models: { slug?: string }[];
         };
         expect(
           catalog.models.some((model) => model.slug === "combo/free"),

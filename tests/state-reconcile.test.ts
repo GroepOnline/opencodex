@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -56,20 +64,45 @@ function currentConfig(overrides: Record<string, unknown> = {}) {
     defaultProvider: "deepseek",
     openaiProviderTierVersion: 2,
     providers: {
-      ...provider("deepseek", { apiKey: "sk-test-11111111111111111111", apiKeyPool: [{ id: "aaaa1111", key: "sk-test-11111111111111111111" }] }),
-      ...provider("google-antigravity", { adapter: "google", authMode: "oauth", baseUrl: "https://daily-cloudcode-pa.googleapis.com" }),
+      ...provider("deepseek", {
+        apiKey: "sk-test-11111111111111111111",
+        apiKeyPool: [{ id: "aaaa1111", key: "sk-test-11111111111111111111" }],
+      }),
+      ...provider("google-antigravity", {
+        adapter: "google",
+        authMode: "oauth",
+        baseUrl: "https://daily-cloudcode-pa.googleapis.com",
+      }),
     },
-    apiKeys: [{ id: "e224fe64-19e2-4cce-a9c3-3d32dbae2904", name: "default", key: "ocx_test_admission_key_value_xxxx", createdAt: "2026-07-31T12:45:45.608Z" }],
-    combos: { "google-combo": { targets: [{ provider: "deepseek", model: "deepseek-v4-flash" }], strategy: "failover" } },
+    apiKeys: [
+      {
+        id: "e224fe64-19e2-4cce-a9c3-3d32dbae2904",
+        name: "default",
+        key: "ocx_test_admission_key_value_xxxx",
+        createdAt: "2026-07-31T12:45:45.608Z",
+      },
+    ],
+    combos: {
+      "google-combo": {
+        targets: [{ provider: "deepseek", model: "deepseek-v4-flash" }],
+        strategy: "failover",
+      },
+    },
     disabledModels: ["hidden/one"],
     subagentModels: ["deepseek/deepseek-v4-flash"],
     ...overrides,
   };
 }
 
-function seedCurrent(dir: string, overrides: Record<string, unknown> = {}): void {
+function seedCurrent(
+  dir: string,
+  overrides: Record<string, unknown> = {},
+): void {
   writeJson(dir, "config.json", currentConfig(overrides));
-  writeFileSync(join(dir, "usage.jsonl"), `${JSON.stringify({ requestId: "live-1", timestamp: 1_700_000_000_000, provider: "deepseek", status: 200 })}\n`);
+  writeFileSync(
+    join(dir, "usage.jsonl"),
+    `${JSON.stringify({ requestId: "live-1", timestamp: 1_700_000_000_000, provider: "deepseek", status: 200 })}\n`,
+  );
 }
 
 describe("state reconcile inventory", () => {
@@ -79,22 +112,39 @@ describe("state reconcile inventory", () => {
     writeJson(dir, "auth.json", {
       "google-antigravity": {
         activeAccountId: "acct-1",
-        accounts: [{
-          id: "acct-1",
-          credential: { access: "aaaa".repeat(20), refresh: "bbbb".repeat(20), expires: 1 },
-        }],
+        accounts: [
+          {
+            id: "acct-1",
+            credential: {
+              access: "aaaa".repeat(20),
+              refresh: "bbbb".repeat(20),
+              expires: 1,
+            },
+          },
+        ],
       },
     });
     const inventory = inventoryStore(dir, "current");
-    expect(inventory.providers.map((row) => row.name).sort()).toEqual(["deepseek", "google-antigravity"]);
-    expect(inventory.apiKeys[0]?.id).toBe("e224fe64-19e2-4cce-a9c3-3d32dbae2904");
-    expect(inventory.apiKeys[0]?.key).toEqual({ present: true, length: 33, envRef: false });
-    expect(inventory.oauthAccounts).toEqual([expect.objectContaining({
-      provider: "google-antigravity",
-      id: "acct-1",
-      hasRefresh: true,
-      refreshLen: 80,
-    })]);
+    expect(inventory.providers.map((row) => row.name).sort()).toEqual([
+      "deepseek",
+      "google-antigravity",
+    ]);
+    expect(inventory.apiKeys[0]?.id).toBe(
+      "e224fe64-19e2-4cce-a9c3-3d32dbae2904",
+    );
+    expect(inventory.apiKeys[0]?.key).toEqual({
+      present: true,
+      length: 33,
+      envRef: false,
+    });
+    expect(inventory.oauthAccounts).toEqual([
+      expect.objectContaining({
+        provider: "google-antigravity",
+        id: "acct-1",
+        hasRefresh: true,
+        refreshLen: 80,
+      }),
+    ]);
     const dumped = JSON.stringify(inventory);
     expect(dumped).not.toContain("sk-test-11111111111111111111");
     expect(dumped).not.toContain("aaaa".repeat(20));
@@ -105,25 +155,64 @@ describe("state reconcile inventory", () => {
     const currentDir = scratch("ocx-reconcile-cur-");
     const legacyDir = scratch("ocx-reconcile-leg-");
     seedCurrent(currentDir);
-    writeJson(legacyDir, "config.json", currentConfig({
-      providers: {
-        ...currentConfig().providers,
-        ...provider("kilo"),
-      },
-      apiKeys: [
-        { id: "e224fe64-19e2-4cce-a9c3-3d32dbae2904", name: "default", key: "ocx_test_admission_key_value_xxxx", createdAt: "2026-07-31T12:45:45.608Z" },
-        { id: "legacy-only-key", name: "old", key: "ocx_test_old_key_value_yyyy", createdAt: "2026-07-01T00:00:00.000Z" },
-      ],
-    }));
+    writeJson(
+      legacyDir,
+      "config.json",
+      currentConfig({
+        providers: {
+          ...currentConfig().providers,
+          ...provider("kilo"),
+        },
+        apiKeys: [
+          {
+            id: "e224fe64-19e2-4cce-a9c3-3d32dbae2904",
+            name: "default",
+            key: "ocx_test_admission_key_value_xxxx",
+            createdAt: "2026-07-31T12:45:45.608Z",
+          },
+          {
+            id: "legacy-only-key",
+            name: "old",
+            key: "ocx_test_old_key_value_yyyy",
+            createdAt: "2026-07-01T00:00:00.000Z",
+          },
+        ],
+      }),
+    );
     writeJson(legacyDir, "auth.json", {
-      cursor: { activeAccountId: "cur-1", accounts: [{ id: "cur-1", credential: { access: "x".repeat(20), refresh: "y".repeat(20), expires: 1 } }] },
+      cursor: {
+        activeAccountId: "cur-1",
+        accounts: [
+          {
+            id: "cur-1",
+            credential: {
+              access: "x".repeat(20),
+              refresh: "y".repeat(20),
+              expires: 1,
+            },
+          },
+        ],
+      },
     });
-    writeFileSync(join(legacyDir, "usage.jsonl"), `${JSON.stringify({ requestId: "old-9", timestamp: 1, provider: "kilo", status: 200 })}\n`);
-    const domains = diffDomains(inventoryStore(currentDir, "current"), [inventoryStore(legacyDir, "legacy-0")]);
-    expect(domains.find((row) => row.domain === "providers")?.missingFromCurrent).toEqual(["kilo"]);
-    expect(domains.find((row) => row.domain === "apiKeys")?.missingFromCurrent).toEqual(["legacy-only-key"]);
-    expect(domains.find((row) => row.domain === "oauthAccounts")?.missingFromCurrent).toEqual(["cursor:cur-1"]);
-    expect(domains.find((row) => row.domain === "usage")?.missingFromCurrent).toEqual(["old-9"]);
+    writeFileSync(
+      join(legacyDir, "usage.jsonl"),
+      `${JSON.stringify({ requestId: "old-9", timestamp: 1, provider: "kilo", status: 200 })}\n`,
+    );
+    const domains = diffDomains(inventoryStore(currentDir, "current"), [
+      inventoryStore(legacyDir, "legacy-0"),
+    ]);
+    expect(
+      domains.find((row) => row.domain === "providers")?.missingFromCurrent,
+    ).toEqual(["kilo"]);
+    expect(
+      domains.find((row) => row.domain === "apiKeys")?.missingFromCurrent,
+    ).toEqual(["legacy-only-key"]);
+    expect(
+      domains.find((row) => row.domain === "oauthAccounts")?.missingFromCurrent,
+    ).toEqual(["cursor:cur-1"]);
+    expect(
+      domains.find((row) => row.domain === "usage")?.missingFromCurrent,
+    ).toEqual(["old-9"]);
   });
 });
 
@@ -134,7 +223,13 @@ describe("state reconcile pipeline", () => {
     const backupDir = scratch("ocx-reconcile-dry-b-");
     const stagingDir = join(scratch("ocx-reconcile-dry-s-"), "staging");
     seedCurrent(currentDir);
-    writeJson(legacyDir, "config.json", currentConfig({ providers: { ...currentConfig().providers, ...provider("kilo") } }));
+    writeJson(
+      legacyDir,
+      "config.json",
+      currentConfig({
+        providers: { ...currentConfig().providers, ...provider("kilo") },
+      }),
+    );
     const before = readdirSync(currentDir).sort();
     const report = runReconcile({
       currentDir,
@@ -146,7 +241,10 @@ describe("state reconcile pipeline", () => {
     });
     expect(report.mode).toBe("dry-run");
     expect(report.wrote).toEqual([]);
-    expect(report.domains.find((row) => row.domain === "providers")?.missingFromCurrent).toEqual(["kilo"]);
+    expect(
+      report.domains.find((row) => row.domain === "providers")
+        ?.missingFromCurrent,
+    ).toEqual(["kilo"]);
     expect(readdirSync(currentDir).sort()).toEqual(before);
     expect(existsSync(join(backupDir, BACKUP_MANIFEST_NAME))).toBe(false);
     expect(existsSync(join(stagingDir, "config.json"))).toBe(false);
@@ -157,13 +255,15 @@ describe("state reconcile pipeline", () => {
     const legacyDir = scratch("ocx-reconcile-nobak-l-");
     seedCurrent(currentDir);
     writeJson(legacyDir, "config.json", currentConfig());
-    expect(() => runReconcile({
-      currentDir,
-      legacyDirs: [legacyDir],
-      stagingDir: scratch("ocx-reconcile-nobak-s-"),
-      mode: "apply",
-      prefer: "current",
-    })).toThrow(ReconcileError);
+    expect(() =>
+      runReconcile({
+        currentDir,
+        legacyDirs: [legacyDir],
+        stagingDir: scratch("ocx-reconcile-nobak-s-"),
+        mode: "apply",
+        prefer: "current",
+      }),
+    ).toThrow(ReconcileError);
   });
 
   test("apply writes staging only and is idempotent", () => {
@@ -172,11 +272,20 @@ describe("state reconcile pipeline", () => {
     const backupDir = scratch("ocx-reconcile-app-b-");
     const stagingDir = scratch("ocx-reconcile-app-s-");
     seedCurrent(currentDir);
-    writeJson(legacyDir, "config.json", currentConfig({
-      providers: { ...currentConfig().providers, ...provider("kilo") },
-    }));
+    writeJson(
+      legacyDir,
+      "config.json",
+      currentConfig({
+        providers: { ...currentConfig().providers, ...provider("kilo") },
+      }),
+    );
     writeJson(legacyDir, "auth.json", {
-      cursor: { access: "x".repeat(24), refresh: "y".repeat(24), expires: 9, accountId: "legacy-cursor" },
+      cursor: {
+        access: "x".repeat(24),
+        refresh: "y".repeat(24),
+        expires: 9,
+        accountId: "legacy-cursor",
+      },
     });
     const first = runReconcile({
       currentDir,
@@ -189,7 +298,9 @@ describe("state reconcile pipeline", () => {
     expect(first.backup.verified).toBe(true);
     expect(first.wrote.some((path) => path.startsWith("live:"))).toBe(false);
     expect(existsSync(join(stagingDir, "config.json"))).toBe(true);
-    const staged = JSON.parse(readFileSync(join(stagingDir, "config.json"), "utf8")) as {
+    const staged = JSON.parse(
+      readFileSync(join(stagingDir, "config.json"), "utf8"),
+    ) as {
       schemaVersion?: number;
       providers?: Record<string, { apiKey?: string }>;
     };
@@ -206,9 +317,13 @@ describe("state reconcile pipeline", () => {
       prefer: "current",
     });
     expect(second.stagingDigest).toBe(first.stagingDigest);
-    expect(readFileSync(join(currentDir, "config.json"), "utf8")).toBe(liveBefore);
-    const auth = JSON.parse(readFileSync(join(stagingDir, "auth.json"), "utf8")) as {
-      cursor?: { accounts?: Array<{ id?: string }> };
+    expect(readFileSync(join(currentDir, "config.json"), "utf8")).toBe(
+      liveBefore,
+    );
+    const auth = JSON.parse(
+      readFileSync(join(stagingDir, "auth.json"), "utf8"),
+    ) as {
+      cursor?: { accounts?: { id?: string }[] };
     };
     expect(auth.cursor?.accounts?.[0]?.id).toBe("legacy-cursor");
   });
@@ -220,9 +335,13 @@ describe("state reconcile pipeline", () => {
     const stagingDir = scratch("ocx-reconcile-pro-s-");
     seedCurrent(currentDir);
     const original = readFileSync(join(currentDir, "config.json"), "utf8");
-    writeJson(legacyDir, "config.json", currentConfig({
-      providers: { ...currentConfig().providers, ...provider("kilo") },
-    }));
+    writeJson(
+      legacyDir,
+      "config.json",
+      currentConfig({
+        providers: { ...currentConfig().providers, ...provider("kilo") },
+      }),
+    );
     runReconcile({
       currentDir,
       legacyDirs: [legacyDir],
@@ -231,7 +350,9 @@ describe("state reconcile pipeline", () => {
       mode: "promote",
       prefer: "current",
     });
-    const promoted = JSON.parse(readFileSync(join(currentDir, "config.json"), "utf8")) as {
+    const promoted = JSON.parse(
+      readFileSync(join(currentDir, "config.json"), "utf8"),
+    ) as {
       providers?: Record<string, unknown>;
       schemaVersion?: number;
     };
@@ -245,12 +366,23 @@ describe("state reconcile pipeline", () => {
       prefer: "current",
     });
     expect(rolled.wrote.length).toBeGreaterThan(0);
-    expect(readFileSync(join(currentDir, "config.json"), "utf8")).toBe(original);
+    expect(readFileSync(join(currentDir, "config.json"), "utf8")).toBe(
+      original,
+    );
   });
 
   test("report and redaction never echo secret values", () => {
-    expect(secretShape("${NVIDIA_API_KEY}")).toEqual({ present: true, length: 17, envRef: true });
-    expect(redactForLog({ apiKey: "sk-test-11111111111111111111", name: "deepseek" })).toEqual({
+    expect(secretShape("${NVIDIA_API_KEY}")).toEqual({
+      present: true,
+      length: 17,
+      envRef: true,
+    });
+    expect(
+      redactForLog({
+        apiKey: "sk-test-11111111111111111111",
+        name: "deepseek",
+      }),
+    ).toEqual({
       apiKey: "<redacted len=28 envRef=false>",
       name: "deepseek",
     });
@@ -258,12 +390,14 @@ describe("state reconcile pipeline", () => {
     const legacyDir = scratch("ocx-reconcile-red-l-");
     seedCurrent(currentDir);
     writeJson(legacyDir, "config.json", currentConfig());
-    const text = formatReport(runReconcile({
-      currentDir,
-      legacyDirs: [legacyDir],
-      mode: "dry-run",
-      prefer: "current",
-    }));
+    const text = formatReport(
+      runReconcile({
+        currentDir,
+        legacyDirs: [legacyDir],
+        mode: "dry-run",
+        prefer: "current",
+      }),
+    );
     expect(text).toContain("providers: current=2");
     expect(text).not.toContain("sk-test-11111111111111111111");
     expect(text).not.toContain("ocx_test_admission_key_value_xxxx");
@@ -272,21 +406,57 @@ describe("state reconcile pipeline", () => {
 
 describe("state reconcile helpers", () => {
   test("parse args default to dry-run and require legacy", () => {
-    expect(parseReconcileArgs(["--current", "/tmp/a", "--legacy", "/tmp/b"]).mode).toBe("dry-run");
-    expect(() => parseReconcileArgs(["--current", "/tmp/a"])).toThrow(ReconcileError);
-    expect(parseReconcileArgs(["--current", "/tmp/a", "--legacy", "/tmp/b", "--apply", "--promote"]).mode).toBe("promote");
+    expect(
+      parseReconcileArgs(["--current", "/tmp/a", "--legacy", "/tmp/b"]).mode,
+    ).toBe("dry-run");
+    expect(() => parseReconcileArgs(["--current", "/tmp/a"])).toThrow(
+      ReconcileError,
+    );
+    expect(
+      parseReconcileArgs([
+        "--current",
+        "/tmp/a",
+        "--legacy",
+        "/tmp/b",
+        "--apply",
+        "--promote",
+      ]).mode,
+    ).toBe("promote");
   });
 
   test("normalize seeds schemaVersion and multiauth shape", () => {
-    const config = normalizeConfig({ providers: { x: { adapter: "openai-chat", baseUrl: "https://x.test", apiKey: "sk-test-22222222222222222222" } } });
+    const config = normalizeConfig({
+      providers: {
+        x: {
+          adapter: "openai-chat",
+          baseUrl: "https://x.test",
+          apiKey: "sk-test-22222222222222222222",
+        },
+      },
+    });
     expect(config.schemaVersion).toBe(1);
-    const pool = (config.providers as Record<string, { apiKeyPool?: Array<{ id: string }> }>).x.apiKeyPool;
+    const pool = (
+      config.providers as Record<string, { apiKeyPool?: { id: string }[] }>
+    ).x.apiKeyPool;
     expect(pool?.[0]?.id).toHaveLength(8);
     const auth = normalizeAuthStore({
-      cursor: { access: "a".repeat(20), refresh: "b".repeat(20), expires: 1, accountId: "c1" },
+      cursor: {
+        access: "a".repeat(20),
+        refresh: "b".repeat(20),
+        expires: 1,
+        accountId: "c1",
+      },
     });
     expect(auth).toEqual({
-      cursor: { activeAccountId: "c1", accounts: [{ id: "c1", credential: expect.objectContaining({ accountId: "c1" }) }] },
+      cursor: {
+        activeAccountId: "c1",
+        accounts: [
+          {
+            id: "c1",
+            credential: expect.objectContaining({ accountId: "c1" }),
+          },
+        ],
+      },
     });
   });
 
@@ -296,7 +466,7 @@ describe("state reconcile helpers", () => {
     seedCurrent(currentDir);
     createBackup(currentDir, backupDir);
     expect(verifyBackup(currentDir, backupDir).ok).toBe(true);
-    writeFileSync(join(backupDir, "config.json"), "{\"tampered\":true}\n");
+    writeFileSync(join(backupDir, "config.json"), '{"tampered":true}\n');
     expect(verifyBackup(currentDir, backupDir).ok).toBe(false);
   });
 });

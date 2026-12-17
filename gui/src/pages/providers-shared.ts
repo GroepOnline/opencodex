@@ -1,23 +1,26 @@
 export interface ProvidersConfig {
   port: number;
   defaultProvider: string;
-  providers: Record<string, {
-    adapter: string;
-    baseUrl: string;
-    hasApiKey?: boolean;
-    credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault";
-    hasHeaders?: boolean;
-    defaultModel?: string;
-    models?: string[];
-    liveModels?: boolean;
-    authMode?: string;
-    keyOptional?: boolean;
-    disabled?: boolean;
-    note?: string;
-    codexAccountMode?: "direct" | "pool";
-    fallback?: Array<{ provider: string; model: string }>;
-    keyPoolCount?: number;
-  }>;
+  providers: Record<
+    string,
+    {
+      adapter: string;
+      baseUrl: string;
+      hasApiKey?: boolean;
+      credentialSource?: "inline" | "env" | "oauth" | "forward" | "vault";
+      hasHeaders?: boolean;
+      defaultModel?: string;
+      models?: string[];
+      liveModels?: boolean;
+      authMode?: string;
+      keyOptional?: boolean;
+      disabled?: boolean;
+      note?: string;
+      codexAccountMode?: "direct" | "pool";
+      fallback?: { provider: string; model: string }[];
+      keyPoolCount?: number;
+    }
+  >;
   /** Active weekly/inference-cap cooldowns from /api/config (until > now). */
   providerCooldowns?: Record<string, ProviderCapCooldown>;
 }

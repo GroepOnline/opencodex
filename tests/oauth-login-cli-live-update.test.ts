@@ -8,7 +8,10 @@ import { upsertOAuthProvider } from "../src/oauth";
 import { notifyRunningProxyAfterOAuthLogin } from "../src/oauth/login-cli";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 /**
  * Regression: CLI OAuth login used to POST the bare OAuth preset into a running proxy.
@@ -70,26 +73,36 @@ describe("CLI OAuth live-update credential preservation", () => {
 
       await notifyRunningProxyAfterOAuthLogin("xai");
 
-      const listed = await fetch(new URL("/api/providers", server.url)).then(r => r.json()) as Array<{
+      const listed = (await fetch(new URL("/api/providers", server.url)).then(
+        (r) => r.json(),
+      )) as {
         name: string;
         authMode?: string;
         hasApiKey?: boolean;
-      }>;
-      const live = listed.find(entry => entry.name === "xai");
+      }[];
+      const live = listed.find((entry) => entry.name === "xai");
       expect(live?.authMode).toBe("key");
       expect(live?.hasApiKey).toBe(true);
 
-      const pool = await fetch(new URL("/api/providers/keys?name=xai", server.url)).then(r => r.json()) as {
+      const pool = (await fetch(
+        new URL("/api/providers/keys?name=xai", server.url),
+      ).then((r) => r.json())) as {
         activeId: string | null;
-        keys: Array<{ id: string; active: boolean }>;
+        keys: { id: string; active: boolean }[];
       };
       expect(pool.activeId).toBeTruthy();
-      expect(pool.keys.some(entry => entry.active)).toBe(true);
+      expect(pool.keys.some((entry) => entry.active)).toBe(true);
 
-      const disk = JSON.parse(readFileSync(join(testDir, "config.json"), "utf-8")) as OcxConfig;
+      const disk = JSON.parse(
+        readFileSync(join(testDir, "config.json"), "utf-8"),
+      ) as OcxConfig;
       expect(disk.providers.xai!.authMode).toBe("key");
       expect(disk.providers.xai!.apiKey).toBe("live-update-sentinel-key");
-      expect(disk.providers.xai!.apiKeyPool?.some(entry => entry.key === "live-update-sentinel-key")).toBe(true);
+      expect(
+        disk.providers.xai!.apiKeyPool?.some(
+          (entry) => entry.key === "live-update-sentinel-key",
+        ),
+      ).toBe(true);
     } finally {
       await server.stop(true);
     }

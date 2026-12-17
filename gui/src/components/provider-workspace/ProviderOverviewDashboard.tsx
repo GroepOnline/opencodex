@@ -132,7 +132,7 @@ export default function ProviderOverviewDashboard({
   }, [providerCooldowns, t, locale]);
 
   const cappedProviders = useMemo(() => {
-    const result: Array<{ name: string; entry: ProviderCapCooldown }> = [];
+    const result: { name: string; entry: ProviderCapCooldown }[] = [];
     for (const [name, entry] of Object.entries(providerCooldowns ?? {})) {
       if (!entry || typeof entry.until !== "number") continue;
       result.push({ name, entry });
@@ -165,12 +165,12 @@ export default function ProviderOverviewDashboard({
 
   /* Rate-limit rows: per-provider card state (ready/stale/error/loading), urgency first. */
   const quotaProviders = useMemo(() => {
-    const result: Array<{
+    const result: {
       item: WorkspaceItem;
       report?: ProviderQuotaReportView;
       card: QuotaCardState;
       urgency: number;
-    }> = [];
+    }[] = [];
     for (const item of allItems) {
       const card = quotaCards[item.name];
       if (!card || card.status === "unsupported") continue; // no quota API: no row here

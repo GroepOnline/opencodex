@@ -3,11 +3,11 @@ export interface CleanupPreview {
   count: number;
   bytes: number;
   digest: string;
-  candidates: Array<{
+  candidates: {
     relPath: string;
     bytes: number;
     physicalRelPaths?: string[];
-  }>;
+  }[];
 }
 
 export interface CleanupResult {

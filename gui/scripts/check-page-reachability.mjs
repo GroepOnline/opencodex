@@ -78,7 +78,7 @@ function resolveCandidate(basePath) {
 }
 
 function resolveModuleSpecifier(fromFile, specifier) {
-  let targetBase = null;
+  let targetBase;
   if (specifier.startsWith("@/")) {
     targetBase = resolve(SRC_ROOT, specifier.slice(2));
   } else if (specifier.startsWith(".")) {

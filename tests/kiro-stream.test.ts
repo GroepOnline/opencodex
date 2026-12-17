@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createKiroAdapter, isRetryableKiroStreamCatchError } from "../src/adapters/kiro";
+import {
+  createKiroAdapter,
+  isRetryableKiroStreamCatchError,
+} from "../src/adapters/kiro";
 import {
   KIRO_COMPLETION_RETRY_MESSAGE,
   KIRO_COMPLETION_TOOL_NAME,
@@ -12,7 +15,11 @@ import { parseKiroEvent } from "../src/adapters/kiro-events";
 import { resetKiroThrottleStateForTests } from "../src/adapters/kiro-retry";
 import { encodeMessage } from "../src/lib/eventstream-decoder";
 import { estimateTokens } from "../src/lib/token-estimate";
-import type { OcxParsedRequest, OcxProviderConfig, OcxUsage } from "../src/types";
+import type {
+  OcxParsedRequest,
+  OcxProviderConfig,
+  OcxUsage,
+} from "../src/types";
 
 const enc = new TextEncoder();
 const origHome = process.env.HOME;
@@ -38,33 +45,70 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = realFetch;
   resetKiroThrottleStateForTests();
-  if (origHome === undefined) delete process.env.HOME; else process.env.HOME = origHome;
-  if (origRegion === undefined) delete process.env.KIRO_REGION; else process.env.KIRO_REGION = origRegion;
-  if (origApiRegion === undefined) delete process.env.KIRO_API_REGION; else process.env.KIRO_API_REGION = origApiRegion;
-  if (origArn === undefined) delete process.env.KIRO_PROFILE_ARN; else process.env.KIRO_PROFILE_ARN = origArn;
-  if (origCredsFile === undefined) delete process.env.KIRO_CREDS_FILE; else process.env.KIRO_CREDS_FILE = origCredsFile;
-  if (origCredentialsFile === undefined) delete process.env.KIRO_CREDENTIALS_FILE; else process.env.KIRO_CREDENTIALS_FILE = origCredentialsFile;
-  if (origDebugFrames === undefined) delete process.env.OCX_DEBUG_FRAMES; else process.env.OCX_DEBUG_FRAMES = origDebugFrames;
+  if (origHome === undefined) delete process.env.HOME;
+  else process.env.HOME = origHome;
+  if (origRegion === undefined) delete process.env.KIRO_REGION;
+  else process.env.KIRO_REGION = origRegion;
+  if (origApiRegion === undefined) delete process.env.KIRO_API_REGION;
+  else process.env.KIRO_API_REGION = origApiRegion;
+  if (origArn === undefined) delete process.env.KIRO_PROFILE_ARN;
+  else process.env.KIRO_PROFILE_ARN = origArn;
+  if (origCredsFile === undefined) delete process.env.KIRO_CREDS_FILE;
+  else process.env.KIRO_CREDS_FILE = origCredsFile;
+  if (origCredentialsFile === undefined)
+    delete process.env.KIRO_CREDENTIALS_FILE;
+  else process.env.KIRO_CREDENTIALS_FILE = origCredentialsFile;
+  if (origDebugFrames === undefined) delete process.env.OCX_DEBUG_FRAMES;
+  else process.env.OCX_DEBUG_FRAMES = origDebugFrames;
   rmSync(tmp, { recursive: true, force: true });
 });
 
-const provider = { adapter: "kiro", baseUrl: "https://runtime.us-east-1.kiro.dev", authMode: "oauth", apiKey: "tok-123" } as unknown as OcxProviderConfig;
-const bashTool = { name: "bash", description: "Run a shell command", parameters: { type: "object" } };
+const provider = {
+  adapter: "kiro",
+  baseUrl: "https://runtime.us-east-1.kiro.dev",
+  authMode: "oauth",
+  apiKey: "tok-123",
+} as unknown as OcxProviderConfig;
+const bashTool = {
+  name: "bash",
+  description: "Run a shell command",
+  parameters: { type: "object" },
+};
 
-function parsedWith(messages: unknown[], tools?: unknown[], modelId = "claude-sonnet-4.5"): OcxParsedRequest {
-  return { modelId, stream: true, options: {}, context: { messages, tools } } as unknown as OcxParsedRequest;
+function parsedWith(
+  messages: unknown[],
+  tools?: unknown[],
+  modelId = "claude-sonnet-4.5",
+): OcxParsedRequest {
+  return {
+    modelId,
+    stream: true,
+    options: {},
+    context: { messages, tools },
+  } as unknown as OcxParsedRequest;
 }
 
 function inferredEventType(obj: unknown): string {
   const event = obj as Record<string, unknown>;
   if ("content" in event) return "assistantResponseEvent";
-  if ("conversationId" in event || "utteranceId" in event) return "messageMetadataEvent";
-  if ("tokenUsage" in event || "contextUsagePercentage" in event) return "metadataEvent";
-  if ("name" in event || "toolUseId" in event || "input" in event || "stop" in event) return "toolUseEvent";
+  if ("conversationId" in event || "utteranceId" in event)
+    return "messageMetadataEvent";
+  if ("tokenUsage" in event || "contextUsagePercentage" in event)
+    return "metadataEvent";
+  if (
+    "name" in event ||
+    "toolUseId" in event ||
+    "input" in event ||
+    "stop" in event
+  )
+    return "toolUseEvent";
   return "assistantResponseEvent";
 }
 const eventFrame = (obj: unknown, eventType = inferredEventType(obj)) =>
-  encodeMessage({ ":message-type": "event", ":event-type": eventType }, enc.encode(JSON.stringify(obj)));
+  encodeMessage(
+    { ":message-type": "event", ":event-type": eventType },
+    enc.encode(JSON.stringify(obj)),
+  );
 function streamOf(...frames: Uint8Array[]): ReadableStream<Uint8Array> {
   let i = 0;
   return new ReadableStream<Uint8Array>({
@@ -75,7 +119,9 @@ function streamOf(...frames: Uint8Array[]): ReadableStream<Uint8Array> {
   });
 }
 
-async function collectAdapterEvents(events: AsyncGenerator<import("../src/types").AdapterEvent>) {
+async function collectAdapterEvents(
+  events: AsyncGenerator<import("../src/types").AdapterEvent>,
+) {
   const out: import("../src/types").AdapterEvent[] = [];
   for await (const event of events) out.push(event);
   return out;
@@ -86,15 +132,28 @@ function completionFrames(answer: string, id = "complete-1"): Uint8Array[] {
   const split = Math.max(1, Math.floor(encoded.length / 2));
   return [
     eventFrame({ name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id }),
-    eventFrame({ input: encoded.slice(0, split), name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id }),
-    eventFrame({ input: encoded.slice(split), name: KIRO_COMPLETION_TOOL_NAME, toolUseId: id }),
+    eventFrame({
+      input: encoded.slice(0, split),
+      name: KIRO_COMPLETION_TOOL_NAME,
+      toolUseId: id,
+    }),
+    eventFrame({
+      input: encoded.slice(split),
+      name: KIRO_COMPLETION_TOOL_NAME,
+      toolUseId: id,
+    }),
     eventFrame({ name: KIRO_COMPLETION_TOOL_NAME, stop: true, toolUseId: id }),
   ];
 }
 
-async function doneUsage(adapter: ReturnType<typeof createKiroAdapter>, ...frames: Uint8Array[]): Promise<OcxUsage> {
+async function doneUsage(
+  adapter: ReturnType<typeof createKiroAdapter>,
+  ...frames: Uint8Array[]
+): Promise<OcxUsage> {
   let done: OcxUsage | undefined;
-  for await (const e of adapter.parseStream(new Response(streamOf(...frames)))) {
+  for await (const e of adapter.parseStream(
+    new Response(streamOf(...frames)),
+  )) {
     if (e.type === "done") done = e.usage;
   }
   expect(done).toBeDefined();
@@ -103,22 +162,44 @@ async function doneUsage(adapter: ReturnType<typeof createKiroAdapter>, ...frame
 
 describe("kiro adapter — parseStream", () => {
   test("Kiro event parser preserves usage and context usage frames", async () => {
-    expect(parseKiroEvent("metadataEvent", enc.encode(JSON.stringify({ contextUsagePercentage: 25.5 })))).toEqual({
+    expect(
+      parseKiroEvent(
+        "metadataEvent",
+        enc.encode(JSON.stringify({ contextUsagePercentage: 25.5 })),
+      ),
+    ).toEqual({
       type: "metadata",
       contextUsagePercentage: 25.5,
     });
-    expect(parseKiroEvent("messageMetadataEvent", enc.encode(JSON.stringify({ conversationId: "returned-conversation-1" })))).toEqual({
+    expect(
+      parseKiroEvent(
+        "messageMetadataEvent",
+        enc.encode(
+          JSON.stringify({ conversationId: "returned-conversation-1" }),
+        ),
+      ),
+    ).toEqual({
       type: "message_metadata",
       conversationId: "returned-conversation-1",
     });
   });
 
   test("Kiro event parser surfaces the native stop reason and rejects a non-string one", async () => {
-    expect(parseKiroEvent("metadataEvent", enc.encode(JSON.stringify({ stopReason: "END_TURN" })))).toEqual({
+    expect(
+      parseKiroEvent(
+        "metadataEvent",
+        enc.encode(JSON.stringify({ stopReason: "END_TURN" })),
+      ),
+    ).toEqual({
       type: "metadata",
       stopReason: "END_TURN",
     });
-    expect(() => parseKiroEvent("metadataEvent", enc.encode(JSON.stringify({ stopReason: 7 })))).toThrow(
+    expect(() =>
+      parseKiroEvent(
+        "metadataEvent",
+        enc.encode(JSON.stringify({ stopReason: 7 })),
+      ),
+    ).toThrow(
       "invalid Kiro metadataEvent payload: stopReason must be a string",
     );
   });
@@ -128,10 +209,11 @@ describe("kiro adapter — parseStream", () => {
       { ":message-type": "event", ":event-type": "futureEvent" },
       enc.encode("not-json and must not enter diagnostics"),
     );
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(
-      unknown,
-      eventFrame({ content: "ok" }),
-    ))));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(
+        new Response(streamOf(unknown, eventFrame({ content: "ok" }))),
+      ),
+    );
     expect(events).toEqual([
       { type: "text_delta", text: "ok" },
       expect.objectContaining({ type: "done", endTurn: true }),
@@ -140,7 +222,10 @@ describe("kiro adapter — parseStream", () => {
 
   test("unsupported Smithy message types and malformed known events fail closed", async () => {
     const unsupported = encodeMessage(
-      { ":message-type": "unexpected", ":event-type": "assistantResponseEvent" },
+      {
+        ":message-type": "unexpected",
+        ":event-type": "assistantResponseEvent",
+      },
       enc.encode(JSON.stringify({ content: "must not leak" })),
     );
     const malformed = eventFrame({ text: 42 }, "reasoningContentEvent");
@@ -148,18 +233,26 @@ describe("kiro adapter — parseStream", () => {
       [unsupported, "unsupported Smithy message type"],
       [malformed, "invalid Kiro reasoningContentEvent payload"],
     ] as const) {
-      const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(frame))));
+      const events = await collectAdapterEvents(
+        createKiroAdapter(provider).parseStream(new Response(streamOf(frame))),
+      );
       expect(events).toHaveLength(1);
-      expect(events[0]).toMatchObject({ type: "error", code: "kiro_stream_protocol_error", retryable: false });
+      expect(events[0]).toMatchObject({
+        type: "error",
+        code: "kiro_stream_protocol_error",
+        retryable: false,
+      });
       expect((events[0] as { message: string }).message).toContain(expected);
       expect(JSON.stringify(events)).not.toContain("must not leak");
     }
   });
 
   test("a new tool event without its Smithy identity fails closed", async () => {
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(
-      eventFrame({ input: "{}" }, "toolUseEvent"),
-    ))));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(
+        new Response(streamOf(eventFrame({ input: "{}" }, "toolUseEvent"))),
+      ),
+    );
     expect(events).toEqual([
       expect.objectContaining({
         type: "error",
@@ -167,31 +260,45 @@ describe("kiro adapter — parseStream", () => {
         retryable: false,
       }),
     ]);
-    expect((events[0] as { message: string }).message).toContain("missing toolUseId or name");
+    expect((events[0] as { message: string }).message).toContain(
+      "missing toolUseId or name",
+    );
   });
 
   test("valid returned message metadata replaces the generated continuation id", async () => {
     const adapter = createKiroAdapter(provider);
     await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }]));
     let providerState: unknown;
-    for await (const event of adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "done" }),
-      eventFrame({ conversationId: "returned-conversation-1" }),
-    )))) {
+    for await (const event of adapter.parseStream(
+      new Response(
+        streamOf(
+          eventFrame({ content: "done" }),
+          eventFrame({ conversationId: "returned-conversation-1" }),
+        ),
+      ),
+    )) {
       if (event.type === "done") providerState = event.providerState;
     }
-    expect(providerState).toEqual({ kiro: { conversationId: "returned-conversation-1" } });
+    expect(providerState).toEqual({
+      kiro: { conversationId: "returned-conversation-1" },
+    });
   });
 
   test("invalid returned message metadata cannot poison continuation state", async () => {
     const adapter = createKiroAdapter(provider);
-    const request = await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }]));
+    const request = await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "hi" }]),
+    );
     const generated = JSON.parse(request.body).conversationState.conversationId;
     let providerState: unknown;
-    for await (const event of adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "done" }),
-      eventFrame({ conversationId: "bad id with spaces" }),
-    )))) {
+    for await (const event of adapter.parseStream(
+      new Response(
+        streamOf(
+          eventFrame({ content: "done" }),
+          eventFrame({ conversationId: "bad id with spaces" }),
+        ),
+      ),
+    )) {
       if (event.type === "done") providerState = event.providerState;
     }
     expect(providerState).toEqual({ kiro: { conversationId: generated } });
@@ -208,13 +315,29 @@ describe("kiro adapter — parseStream", () => {
     ];
     const events: string[] = [];
     let args = "";
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "text_delta") events.push(`text:${e.text}`);
-      else if (e.type === "tool_call_start") events.push(`start:${e.id}:${e.name}`);
-      else if (e.type === "tool_call_delta") { args += e.arguments; events.push("delta"); }
-      else events.push(e.type);
+      else if (e.type === "tool_call_start")
+        events.push(`start:${e.id}:${e.name}`);
+      else if (e.type === "tool_call_delta") {
+        args += e.arguments;
+        events.push("delta");
+      } else events.push(e.type);
     }
-    expect(events).toEqual(["text:Hi ", "text:there", "heartbeat", "heartbeat", "heartbeat", "start:t1:bash", "delta", "delta", "tool_call_end", "done"]);
+    expect(events).toEqual([
+      "text:Hi ",
+      "text:there",
+      "heartbeat",
+      "heartbeat",
+      "heartbeat",
+      "start:t1:bash",
+      "delta",
+      "delta",
+      "tool_call_end",
+      "done",
+    ]);
     expect(JSON.parse(args)).toEqual({ command: "echo hi" });
   });
 
@@ -228,9 +351,14 @@ describe("kiro adapter — parseStream", () => {
       description: "create",
       parameters: { type: "object" },
     };
-    const { body } = await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }], [tool]));
-    const sentName = JSON.parse(body).conversationState.currentMessage.userInputMessage.userInputMessageContext.tools[0].toolSpecification.name;
-    const wireName = "mcp__codex_apps__workspace_agents__workspace agents_create_agent";
+    const { body } = await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "hi" }], [tool]),
+    );
+    const sentName =
+      JSON.parse(body).conversationState.currentMessage.userInputMessage
+        .userInputMessageContext.tools[0].toolSpecification.name;
+    const wireName =
+      "mcp__codex_apps__workspace_agents__workspace agents_create_agent";
     expect(sentName).not.toBe(wireName);
     expect(sentName).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
 
@@ -241,7 +369,9 @@ describe("kiro adapter — parseStream", () => {
       eventFrame({ name: sentName, stop: true, toolUseId: "t1" }),
     ];
     let restored: string | undefined;
-    for await (const e of adapter.parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of adapter.parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "tool_call_start") restored = e.name;
     }
     expect(restored).toBe(wireName);
@@ -249,18 +379,31 @@ describe("kiro adapter — parseStream", () => {
 
   test("tool-enabled commentary can finish only through a fragmented private completion call", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Checking the result." }),
-      ...completionFrames("Task complete."),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "Checking the result." }),
+            ...completionFrames("Task complete."),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Checking the result.", phase: "commentary" },
       { type: "text_delta", text: "Task complete.", phase: "final_answer" },
     ]);
-    expect(events.some(event => event.type === "tool_call_start" || event.type === "tool_call_delta")).toBe(false);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "tool_call_start" || event.type === "tool_call_delta",
+      ),
+    ).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: true });
     expect(JSON.stringify(events)).not.toContain(KIRO_COMPLETION_TOOL_NAME);
   });
@@ -269,23 +412,64 @@ describe("kiro adapter — parseStream", () => {
     const histories = [
       [
         { role: "user", content: "run it" },
-        { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "pwd" } }] },
-        { role: "toolResult", toolCallId: "call-1", toolName: "bash", content: "/tmp", isError: false },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "toolCall",
+              id: "call-1",
+              name: "bash",
+              arguments: { command: "pwd" },
+            },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "bash",
+          content: "/tmp",
+          isError: false,
+        },
       ],
       [
         { role: "user", content: "run it" },
-        { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "pwd" } }] },
-        { role: "toolResult", toolCallId: "call-1", toolName: "bash", content: "/tmp", isError: false },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "toolCall",
+              id: "call-1",
+              name: "bash",
+              arguments: { command: "pwd" },
+            },
+          ],
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call-1",
+          toolName: "bash",
+          content: "/tmp",
+          isError: false,
+        },
         { role: "user", content: "summarize that" },
       ],
     ];
     for (const history of histories) {
       const adapter = createKiroAdapter(provider);
-      const request = await adapter.buildRequest(parsedWith(history, [bashTool]));
-      const tools = JSON.parse(request.body).conversationState.currentMessage.userInputMessage.userInputMessageContext.tools;
-      expect(tools.at(-1).toolSpecification.name).toBe(KIRO_COMPLETION_TOOL_NAME);
-      const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(...completionFrames("Done.")))));
-      expect(events.filter(event => event.type === "text_delta")).toEqual([
+      const request = await adapter.buildRequest(
+        parsedWith(history, [bashTool]),
+      );
+      const tools = JSON.parse(request.body).conversationState.currentMessage
+        .userInputMessage.userInputMessageContext.tools;
+      expect(tools.at(-1).toolSpecification.name).toBe(
+        KIRO_COMPLETION_TOOL_NAME,
+      );
+      const events = await collectAdapterEvents(
+        adapter.parseStream(
+          new Response(streamOf(...completionFrames("Done."))),
+        ),
+      );
+      expect(events.filter((event) => event.type === "text_delta")).toEqual([
         { type: "text_delta", text: "Done.", phase: "final_answer" },
       ]);
       expect(events.at(-1)).toMatchObject({ type: "done", endTurn: true });
@@ -296,27 +480,48 @@ describe("kiro adapter — parseStream", () => {
     const requests: Record<string, any>[] = [];
     globalThis.fetch = (async (_input, init) => {
       requests.push(JSON.parse(String(init?.body)));
-      return new Response(streamOf(eventFrame({ content: "Final from fallback." })));
+      return new Response(
+        streamOf(eventFrame({ content: "Final from fallback." })),
+      );
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "I am checking." }),
-      eventFrame({ conversationId: "returned-conversation-42" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "I am checking." }),
+            eventFrame({ conversationId: "returned-conversation-42" }),
+          ),
+        ),
+      ),
+    );
 
     expect(requests).toHaveLength(1);
     const retry = requests[0].conversationState;
     expect(retry.conversationId).toBe("returned-conversation-42");
-    expect(retry.history.at(-1).assistantResponseMessage).toEqual({ content: "I am checking." });
-    expect(retry.currentMessage.userInputMessage.content).toBe(KIRO_COMPLETION_RETRY_MESSAGE);
-    expect(retry.currentMessage.userInputMessage.userInputMessageContext.tools.map(
-      (tool: { toolSpecification: { name: string } }) => tool.toolSpecification.name,
-    )).toEqual(["bash", KIRO_COMPLETION_TOOL_NAME]);
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(retry.history.at(-1).assistantResponseMessage).toEqual({
+      content: "I am checking.",
+    });
+    expect(retry.currentMessage.userInputMessage.content).toBe(
+      KIRO_COMPLETION_RETRY_MESSAGE,
+    );
+    expect(
+      retry.currentMessage.userInputMessage.userInputMessageContext.tools.map(
+        (tool: { toolSpecification: { name: string } }) =>
+          tool.toolSpecification.name,
+      ),
+    ).toEqual(["bash", KIRO_COMPLETION_TOOL_NAME]);
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "I am checking.", phase: "commentary" },
-      { type: "text_delta", text: "Final from fallback.", phase: "final_answer" },
+      {
+        type: "text_delta",
+        text: "Final from fallback.",
+        phase: "final_answer",
+      },
     ]);
     expect(events.at(-1)).toMatchObject({
       type: "done",
@@ -328,23 +533,34 @@ describe("kiro adapter — parseStream", () => {
   test("bounded fallback uses its rebuilt context estimate for the final absolute checkpoint", async () => {
     const firstText = "p".repeat(7000);
     const finalText = "f".repeat(3500);
-    globalThis.fetch = (async () => new Response(streamOf(eventFrame({ content: finalText })))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        streamOf(eventFrame({ content: finalText })),
+      )) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    const request = await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    const request = await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
     const initialContextEstimate = request.usageLog?.inputTokens ?? 0;
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: firstText }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(streamOf(eventFrame({ content: firstText }))),
+      ),
+    );
     const done = events.at(-1);
     expect(done?.type).toBe("done");
     const usage = done?.type === "done" ? done.usage : undefined;
-    expect(usage?.outputTokens).toBe(estimateTokens(firstText, "claude-sonnet-4.5") + estimateTokens(finalText, "claude-sonnet-4.5"));
-    expect(usage?.contextTotalTokens).toBeGreaterThan(
-      initialContextEstimate + Math.max(
-        estimateTokens(firstText, "claude-sonnet-4.5"),
+    expect(usage?.outputTokens).toBe(
+      estimateTokens(firstText, "claude-sonnet-4.5") +
         estimateTokens(finalText, "claude-sonnet-4.5"),
-      ),
+    );
+    expect(usage?.contextTotalTokens).toBeGreaterThan(
+      initialContextEstimate +
+        Math.max(
+          estimateTokens(firstText, "claude-sonnet-4.5"),
+          estimateTokens(finalText, "claude-sonnet-4.5"),
+        ),
     );
   });
 
@@ -357,12 +573,19 @@ describe("kiro adapter — parseStream", () => {
   test("a larger first-attempt progress produces a larger rebuilt fallback checkpoint", async () => {
     const finalText = "f".repeat(500);
     const checkpointFor = async (progress: string): Promise<number> => {
-      globalThis.fetch = (async () => new Response(streamOf(eventFrame({ content: finalText })))) as typeof fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          streamOf(eventFrame({ content: finalText })),
+        )) as typeof fetch;
       const adapter = createKiroAdapter(provider);
-      await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
-      const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-        eventFrame({ content: progress }),
-      ))));
+      await adapter.buildRequest(
+        parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+      );
+      const events = await collectAdapterEvents(
+        adapter.parseStream(
+          new Response(streamOf(eventFrame({ content: progress }))),
+        ),
+      );
       const done = events.at(-1);
       expect(done?.type).toBe("done");
       const usage = done?.type === "done" ? done.usage : undefined;
@@ -383,30 +606,51 @@ describe("kiro adapter — parseStream", () => {
   test("bounded fallback preserves definite growth after an upstream context checkpoint", async () => {
     const finalText = "f".repeat(3500);
     const finalOutputTokens = estimateTokens(finalText, "claude-sonnet-4.5");
-    globalThis.fetch = (async () => new Response(streamOf(eventFrame({ content: finalText })))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        streamOf(eventFrame({ content: finalText })),
+      )) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "I am checking." }),
-      eventFrame({ contextUsagePercentage: 25 }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "I am checking." }),
+            eventFrame({ contextUsagePercentage: 25 }),
+          ),
+        ),
+      ),
+    );
     const done = events.at(-1);
 
     expect(done?.type).toBe("done");
-    if (done?.type === "done") expect(done.usage?.contextTotalTokens).toBe(50_000 + finalOutputTokens);
+    if (done?.type === "done")
+      expect(done.usage?.contextTotalTokens).toBe(50_000 + finalOutputTokens);
   });
 
   test("keeps a private-completion fallback after reasoning-only output as the final answer", async () => {
-    globalThis.fetch = (async () => new Response(streamOf(...completionFrames("Done.")))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(streamOf(...completionFrames("Done.")))) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "<thinking>I am checking.</thinking>" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "<thinking>I am checking.</thinking>" }),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Done.", phase: "final_answer" },
     ]);
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: true });
@@ -418,22 +662,42 @@ describe("kiro adapter — parseStream", () => {
     globalThis.fetch = (async (_input, init) => {
       fetches++;
       fallbackState = JSON.parse(String(init?.body)).conversationState;
-      return new Response(streamOf(eventFrame({ content: "Reasoning checked; done." })));
+      return new Response(
+        streamOf(eventFrame({ content: "Reasoning checked; done." })),
+      );
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "solve" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "solve" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "<thinking>private plan</thinking>" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "<thinking>private plan</thinking>" }),
+          ),
+        ),
+      ),
+    );
 
     expect(fetches).toBe(1);
-    expect(fallbackState?.history ?? []).not.toContainEqual({ assistantResponseMessage: { content: "" } });
-    expect(fallbackState?.currentMessage.userInputMessage.content).toContain("solve");
-    expect(fallbackState?.currentMessage.userInputMessage.content).toContain(KIRO_COMPLETION_RETRY_MESSAGE);
-    expect(events.some(event => event.type === "reasoning_raw_delta")).toBe(true);
-    expect(events.find(event => event.type === "text_delta")).toEqual({
-      type: "text_delta", text: "Reasoning checked; done.", phase: "final_answer",
+    expect(fallbackState?.history ?? []).not.toContainEqual({
+      assistantResponseMessage: { content: "" },
+    });
+    expect(fallbackState?.currentMessage.userInputMessage.content).toContain(
+      "solve",
+    );
+    expect(fallbackState?.currentMessage.userInputMessage.content).toContain(
+      KIRO_COMPLETION_RETRY_MESSAGE,
+    );
+    expect(events.some((event) => event.type === "reasoning_raw_delta")).toBe(
+      true,
+    );
+    expect(events.find((event) => event.type === "text_delta")).toEqual({
+      type: "text_delta",
+      text: "Reasoning checked; done.",
+      phase: "final_answer",
     });
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: true });
   });
@@ -441,18 +705,31 @@ describe("kiro adapter — parseStream", () => {
   test("reasoning-only fallback keeps absolute context above combined output", async () => {
     const reasoning = "r".repeat(14_000);
     const finalText = "f".repeat(14_000);
-    globalThis.fetch = (async () => new Response(streamOf(eventFrame({ content: finalText })))) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        streamOf(eventFrame({ content: finalText })),
+      )) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "solve" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "solve" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: `<thinking>${reasoning}</thinking>` }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: `<thinking>${reasoning}</thinking>` }),
+          ),
+        ),
+      ),
+    );
     const done = events.at(-1);
 
     expect(done?.type).toBe("done");
     if (done?.type === "done") {
-      expect(done.usage?.contextTotalTokens).toBeGreaterThanOrEqual(done.usage?.outputTokens ?? 0);
+      expect(done.usage?.contextTotalTokens).toBeGreaterThanOrEqual(
+        done.usage?.outputTokens ?? 0,
+      );
     }
   });
 
@@ -460,34 +737,59 @@ describe("kiro adapter — parseStream", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches++;
-      return new Response(streamOf(...completionFrames("The file has three lines.")));
+      return new Response(
+        streamOf(...completionFrames("The file has three lines.")),
+      );
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "The file has " }),
-      eventFrame({ content: "three lines." }),
-      eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "The file has " }),
+            eventFrame({ content: "three lines." }),
+            eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
+          ),
+        ),
+      ),
+    );
 
     expect(fetches).toBe(1);
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "The file has ", phase: "commentary" },
       { type: "text_delta", text: "three lines.", phase: "commentary" },
-      { type: "text_delta", text: "The file has three lines.", phase: "final_answer" },
+      {
+        type: "text_delta",
+        text: "The file has three lines.",
+        phase: "final_answer",
+      },
     ]);
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: true });
   });
 
   /** Drives one metadataEvent stopReason through a tool-enabled (mode=required) turn. */
-  async function terminalForStopReason(stopReason: string, content = "Partial.") {
+  async function terminalForStopReason(
+    stopReason: string,
+    content = "Partial.",
+  ) {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      ...(content ? [eventFrame({ content })] : []),
-      eventFrame({ stopReason }, "metadataEvent"),
-    ))));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            ...(content ? [eventFrame({ content })] : []),
+            eventFrame({ stopReason }, "metadataEvent"),
+          ),
+        ),
+      ),
+    );
     return events.at(-1);
   }
 
@@ -498,16 +800,24 @@ describe("kiro adapter — parseStream", () => {
       return new Response(streamOf(...completionFrames("must not run")));
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Partial report." }),
-      eventFrame({ stopReason: "MAX_TOKENS" }, "metadataEvent"),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "Partial report." }),
+            eventFrame({ stopReason: "MAX_TOKENS" }, "metadataEvent"),
+          ),
+        ),
+      ),
+    );
 
     // The whole point: an already-terminated inference must not be billed a second time.
     expect(fetches).toBe(0);
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Partial report.", phase: "commentary" },
     ]);
     expect(events.at(-1)).toMatchObject({
@@ -522,7 +832,9 @@ describe("kiro adapter — parseStream", () => {
     // Reuses the kiro-errors.ts contract rather than an invented incomplete reason: an
     // unrecognized incomplete becomes a retryable 529 downstream, and max_output_tokens would
     // cache this partial for continuation replay.
-    expect(await terminalForStopReason("MODEL_CONTEXT_WINDOW_EXCEEDED")).toMatchObject({
+    expect(
+      await terminalForStopReason("MODEL_CONTEXT_WINDOW_EXCEEDED"),
+    ).toMatchObject({
       type: "error",
       status: 400,
       errorType: "invalid_request_error",
@@ -538,13 +850,21 @@ describe("kiro adapter — parseStream", () => {
       return new Response(streamOf(...completionFrames("Done.")));
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Done." }),
-      eventFrame({ stopReason: "STOP_SEQUENCE" }, "metadataEvent"),
-    ))));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "Done." }),
+            eventFrame({ stopReason: "STOP_SEQUENCE" }, "metadataEvent"),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Done.", phase: "commentary" },
       { type: "text_delta", text: "Done.", phase: "final_answer" },
     ]);
@@ -585,53 +905,89 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("metadataEvent stopReason bypasses the generic truncation sniffer", () => {
-    const event = parseKiroEvent("metadataEvent", enc.encode(JSON.stringify({ stopReason: "MAX_TOKENS" })));
+    const event = parseKiroEvent(
+      "metadataEvent",
+      enc.encode(JSON.stringify({ stopReason: "MAX_TOKENS" })),
+    );
     expect(event).toMatchObject({ type: "metadata", stopReason: "MAX_TOKENS" });
   });
 
   test("the truncation bypass is positional, not value-based", () => {
     // LENGTH_LIMIT genuinely matches TRUNCATION_PATTERN, so a value allowlist would still
     // swallow it. Only a positional gate lets a native stop reason through.
-    const event = parseKiroEvent("metadataEvent", enc.encode(JSON.stringify({ stopReason: "LENGTH_LIMIT" })));
-    expect(event).toMatchObject({ type: "metadata", stopReason: "LENGTH_LIMIT" });
+    const event = parseKiroEvent(
+      "metadataEvent",
+      enc.encode(JSON.stringify({ stopReason: "LENGTH_LIMIT" })),
+    );
+    expect(event).toMatchObject({
+      type: "metadata",
+      stopReason: "LENGTH_LIMIT",
+    });
   });
 
   test("legacy finish_reason truncation detection is unchanged", () => {
-    const event = parseKiroEvent("assistantResponseEvent", enc.encode(JSON.stringify({ finish_reason: "max_tokens" })));
+    const event = parseKiroEvent(
+      "assistantResponseEvent",
+      enc.encode(JSON.stringify({ finish_reason: "max_tokens" })),
+    );
     expect(event).toMatchObject({ type: "truncation" });
   });
 
   test("held commentary is released as commentary the moment a real tool call starts", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
     const ordered: string[] = [];
-    for await (const event of adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Let me look." }),
-      eventFrame({ name: "bash", toolUseId: "t1" }),
-      eventFrame({ input: '{"command":"pwd"}', name: "bash", toolUseId: "t1" }),
-      eventFrame({ name: "bash", stop: true, toolUseId: "t1" }),
-      eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
-    )))) {
+    for await (const event of adapter.parseStream(
+      new Response(
+        streamOf(
+          eventFrame({ content: "Let me look." }),
+          eventFrame({ name: "bash", toolUseId: "t1" }),
+          eventFrame({
+            input: '{"command":"pwd"}',
+            name: "bash",
+            toolUseId: "t1",
+          }),
+          eventFrame({ name: "bash", stop: true, toolUseId: "t1" }),
+          eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
+        ),
+      ),
+    )) {
       if (event.type === "text_delta") ordered.push(`text:${event.phase}`);
       else if (event.type !== "heartbeat") ordered.push(event.type);
     }
 
     // END_TURN alongside a real tool call is not authoritative: the tool result must come back.
-    expect(ordered).toEqual(["text:commentary", "tool_call_start", "tool_call_delta", "tool_call_end", "done"]);
+    expect(ordered).toEqual([
+      "text:commentary",
+      "tool_call_start",
+      "tool_call_delta",
+      "tool_call_end",
+      "done",
+    ]);
   });
 
   test("END_TURN does not promote a private completion answer's commentary", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Checking the result." }),
-      ...completionFrames("Task complete."),
-      eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "Checking the result." }),
+            ...completionFrames("Task complete."),
+            eventFrame({ stopReason: "END_TURN" }, "metadataEvent"),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Checking the result.", phase: "commentary" },
       { type: "text_delta", text: "Task complete.", phase: "final_answer" },
     ]);
@@ -640,17 +996,28 @@ describe("kiro adapter — parseStream", () => {
 
   test("held commentary is still delivered when the stream fails before its terminal event", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "Partial progress." }),
-      encodeMessage(
-        { ":message-type": "exception", ":exception-type": "ThrottlingException" },
-        enc.encode(JSON.stringify({ message: "Too many requests." })),
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "Partial progress." }),
+            encodeMessage(
+              {
+                ":message-type": "exception",
+                ":exception-type": "ThrottlingException",
+              },
+              enc.encode(JSON.stringify({ message: "Too many requests." })),
+            ),
+          ),
+        ),
       ),
-    ))));
+    );
 
-    expect(events.filter(event => event.type === "text_delta")).toEqual([
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
       { type: "text_delta", text: "Partial progress.", phase: "commentary" },
     ]);
     // Commentary was already flushed; keep status/code but block replay (#520).
@@ -663,13 +1030,22 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("zero-output throttling exception remains retryable (#520)", async () => {
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(
-      encodeMessage(
-        { ":message-type": "exception", ":exception-type": "ThrottlingException" },
-        enc.encode(JSON.stringify({ message: "Too many requests." })),
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(
+        new Response(
+          streamOf(
+            encodeMessage(
+              {
+                ":message-type": "exception",
+                ":exception-type": "ThrottlingException",
+              },
+              enc.encode(JSON.stringify({ message: "Too many requests." })),
+            ),
+          ),
+        ),
       ),
-    ))));
-    expect(events.some(event => event.type === "text_delta")).toBe(false);
+    );
+    expect(events.some((event) => event.type === "text_delta")).toBe(false);
     expect(events.at(-1)).toMatchObject({
       type: "error",
       status: 429,
@@ -683,24 +1059,41 @@ describe("kiro adapter — parseStream", () => {
     let fetches = 0;
     let fallbackSignal: AbortSignal | undefined;
     let markFallbackStarted!: () => void;
-    const fallbackStarted = new Promise<void>(resolve => { markFallbackStarted = resolve; });
+    const fallbackStarted = new Promise<void>((resolve) => {
+      markFallbackStarted = resolve;
+    });
     globalThis.fetch = (async (_input, init) => {
       fetches++;
       if (fetches === 1) {
-        return new Response(streamOf(eventFrame({ content: "<thinking>Still working.</thinking>" })));
+        return new Response(
+          streamOf(
+            eventFrame({ content: "<thinking>Still working.</thinking>" }),
+          ),
+        );
       }
       fallbackSignal = init?.signal ?? undefined;
       markFallbackStarted();
       return new Promise<Response>((_resolve, reject) => {
-        const rejectAbort = () => reject(fallbackSignal?.reason ?? new DOMException("aborted", "AbortError"));
+        const rejectAbort = () =>
+          reject(
+            fallbackSignal?.reason ?? new DOMException("aborted", "AbortError"),
+          );
         if (fallbackSignal?.aborted) rejectAbort();
-        else fallbackSignal?.addEventListener("abort", rejectAbort, { once: true });
+        else
+          fallbackSignal?.addEventListener("abort", rejectAbort, {
+            once: true,
+          });
       });
     }) as typeof fetch;
 
     const adapter = createKiroAdapter(provider);
-    const request = await adapter.buildRequest(parsedWith([{ role: "user", content: "work" }], [bashTool]));
-    const firstResponse = await adapter.fetchResponse!(request, { abortSignal: abort.signal, stream: true });
+    const request = await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "work" }], [bashTool]),
+    );
+    const firstResponse = await adapter.fetchResponse!(request, {
+      abortSignal: abort.signal,
+      stream: true,
+    });
     const collecting = collectAdapterEvents(adapter.parseStream(firstResponse));
     await fallbackStarted;
     abort.abort(new DOMException("client closed", "AbortError"));
@@ -719,14 +1112,28 @@ describe("kiro adapter — parseStream", () => {
       throw new Error("unexpected fallback");
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "run" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ name: "bash", toolUseId: "call-1" }),
-      eventFrame({ input: "{\"command\":\"pwd\"}", name: "bash", toolUseId: "call-1" }),
-      eventFrame({ name: "bash", stop: true, toolUseId: "call-1" }),
-    ))));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "run" }], [bashTool]),
+    );
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ name: "bash", toolUseId: "call-1" }),
+            eventFrame({
+              input: '{"command":"pwd"}',
+              name: "bash",
+              toolUseId: "call-1",
+            }),
+            eventFrame({ name: "bash", stop: true, toolUseId: "call-1" }),
+          ),
+        ),
+      ),
+    );
     expect(fetches).toBe(0);
-    expect(events.find(event => event.type === "tool_call_start")).toMatchObject({ name: "bash" });
+    expect(
+      events.find((event) => event.type === "tool_call_start"),
+    ).toMatchObject({ name: "bash" });
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: false });
   });
 
@@ -734,40 +1141,76 @@ describe("kiro adapter — parseStream", () => {
     let fetches = 0;
     globalThis.fetch = (async () => {
       fetches++;
-      return new Response(streamOf(
-        eventFrame({ name: "bash", toolUseId: "call-2" }),
-        eventFrame({ input: "{\"command\":\"pwd\"}", name: "bash", toolUseId: "call-2" }),
-        eventFrame({ name: "bash", stop: true, toolUseId: "call-2" }),
-      ));
+      return new Response(
+        streamOf(
+          eventFrame({ name: "bash", toolUseId: "call-2" }),
+          eventFrame({
+            input: '{"command":"pwd"}',
+            name: "bash",
+            toolUseId: "call-2",
+          }),
+          eventFrame({ name: "bash", stop: true, toolUseId: "call-2" }),
+        ),
+      );
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "run" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "<thinking>I need one more check.</thinking>" }),
-    ))));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "run" }], [bashTool]),
+    );
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({
+              content: "<thinking>I need one more check.</thinking>",
+            }),
+          ),
+        ),
+      ),
+    );
     expect(fetches).toBe(1);
-    expect(events.find(event => event.type === "tool_call_start")).toMatchObject({ name: "bash" });
+    expect(
+      events.find((event) => event.type === "tool_call_start"),
+    ).toMatchObject({ name: "bash" });
     expect(events.at(-1)).toMatchObject({ type: "done", endTurn: false });
   });
 
   test.each([
     ["empty", [] as Uint8Array[], "empty_kiro_fallback"],
-    ["reasoning-only", [eventFrame({ content: "<thinking>still working</thinking>" })], "reasoning_only_kiro_fallback"],
-  ])("%s fallback is non-retryable incomplete after first-attempt output (#520)", async (_label, fallbackFrames, reason) => {
-    let fetches = 0;
-    globalThis.fetch = (async () => {
-      fetches++;
-      return new Response(streamOf(...fallbackFrames));
-    }) as typeof fetch;
-    const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "work" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "<thinking>Working.</thinking>" }),
-    ))));
-    expect(fetches).toBe(1);
-    expect(events.at(-1)).toMatchObject({ type: "incomplete", reason, retryable: false, endTurn: false });
-    expect(events.some(event => event.type === "done")).toBe(false);
-  });
+    [
+      "reasoning-only",
+      [eventFrame({ content: "<thinking>still working</thinking>" })],
+      "reasoning_only_kiro_fallback",
+    ],
+  ])(
+    "%s fallback is non-retryable incomplete after first-attempt output (#520)",
+    async (_label, fallbackFrames, reason) => {
+      let fetches = 0;
+      globalThis.fetch = (async () => {
+        fetches++;
+        return new Response(streamOf(...fallbackFrames));
+      }) as typeof fetch;
+      const adapter = createKiroAdapter(provider);
+      await adapter.buildRequest(
+        parsedWith([{ role: "user", content: "work" }], [bashTool]),
+      );
+      const events = await collectAdapterEvents(
+        adapter.parseStream(
+          new Response(
+            streamOf(eventFrame({ content: "<thinking>Working.</thinking>" })),
+          ),
+        ),
+      );
+      expect(fetches).toBe(1);
+      expect(events.at(-1)).toMatchObject({
+        type: "incomplete",
+        reason,
+        retryable: false,
+        endTurn: false,
+      });
+      expect(events.some((event) => event.type === "done")).toBe(false);
+    },
+  );
 
   test("empty successful required stream is retryable incomplete without an internal replay", async () => {
     let fetches = 0;
@@ -776,38 +1219,73 @@ describe("kiro adapter — parseStream", () => {
       throw new Error("unexpected fallback");
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "work" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf())));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "work" }], [bashTool]),
+    );
+    const events = await collectAdapterEvents(
+      adapter.parseStream(new Response(streamOf())),
+    );
     expect(fetches).toBe(0);
-    expect(events.at(-1)).toMatchObject({ type: "incomplete", reason: "empty_kiro_stream", retryable: true, endTurn: false });
+    expect(events.at(-1)).toMatchObject({
+      type: "incomplete",
+      reason: "empty_kiro_stream",
+      retryable: true,
+      endTurn: false,
+    });
   });
 
   test.each([
     ["empty answer", JSON.stringify({ answer: "   " })],
-    ["malformed JSON", "{\"answer\":"],
-  ])("fallback rejects %s completion as non-retryable incomplete after first-attempt output (#520)", async (_label, input) => {
-    globalThis.fetch = (async () => new Response(streamOf(
-      eventFrame({ name: KIRO_COMPLETION_TOOL_NAME, toolUseId: "complete-bad" }),
-      eventFrame({ input, name: KIRO_COMPLETION_TOOL_NAME, toolUseId: "complete-bad" }),
-      eventFrame({ name: KIRO_COMPLETION_TOOL_NAME, stop: true, toolUseId: "complete-bad" }),
-    ))) as typeof fetch;
-    const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "work" }], [bashTool]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "<thinking>Working.</thinking>" }),
-    ))));
-    expect(events.at(-1)).toMatchObject({
-      type: "incomplete",
-      reason: "malformed_kiro_completion",
-      retryable: false,
-      endTurn: false,
-    });
-    expect(JSON.stringify(events)).not.toContain(KIRO_COMPLETION_TOOL_NAME);
-  });
+    ["malformed JSON", '{"answer":'],
+  ])(
+    "fallback rejects %s completion as non-retryable incomplete after first-attempt output (#520)",
+    async (_label, input) => {
+      globalThis.fetch = (async () =>
+        new Response(
+          streamOf(
+            eventFrame({
+              name: KIRO_COMPLETION_TOOL_NAME,
+              toolUseId: "complete-bad",
+            }),
+            eventFrame({
+              input,
+              name: KIRO_COMPLETION_TOOL_NAME,
+              toolUseId: "complete-bad",
+            }),
+            eventFrame({
+              name: KIRO_COMPLETION_TOOL_NAME,
+              stop: true,
+              toolUseId: "complete-bad",
+            }),
+          ),
+        )) as typeof fetch;
+      const adapter = createKiroAdapter(provider);
+      await adapter.buildRequest(
+        parsedWith([{ role: "user", content: "work" }], [bashTool]),
+      );
+      const events = await collectAdapterEvents(
+        adapter.parseStream(
+          new Response(
+            streamOf(eventFrame({ content: "<thinking>Working.</thinking>" })),
+          ),
+        ),
+      );
+      expect(events.at(-1)).toMatchObject({
+        type: "incomplete",
+        reason: "malformed_kiro_completion",
+        retryable: false,
+        endTurn: false,
+      });
+      expect(JSON.stringify(events)).not.toContain(KIRO_COMPLETION_TOOL_NAME);
+    },
+  );
 
   test("duplicate completion and completion mixed with real tools fail closed", async () => {
     const cases: Uint8Array[][] = [
-      [...completionFrames("one", "complete-1"), ...completionFrames("two", "complete-2")],
+      [
+        ...completionFrames("one", "complete-1"),
+        ...completionFrames("two", "complete-2"),
+      ],
       [
         eventFrame({ name: "bash", toolUseId: "call-1" }),
         eventFrame({ input: "{}", name: "bash", toolUseId: "call-1" }),
@@ -823,52 +1301,96 @@ describe("kiro adapter — parseStream", () => {
     ];
     for (const frames of cases) {
       const adapter = createKiroAdapter(provider);
-      await adapter.buildRequest(parsedWith([{ role: "user", content: "work" }], [bashTool]));
-      const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(...frames))));
+      await adapter.buildRequest(
+        parsedWith([{ role: "user", content: "work" }], [bashTool]),
+      );
+      const events = await collectAdapterEvents(
+        adapter.parseStream(new Response(streamOf(...frames))),
+      );
       expect(events.at(-1)?.type).toBe("error");
-      expect(events.some(event => event.type === "done")).toBe(false);
+      expect(events.some((event) => event.type === "done")).toBe(false);
     }
   });
 
   test("reserved private completion name never leaks as a client tool in disabled mode", async () => {
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(
-      eventFrame({ input: JSON.stringify({ answer: "hallucinated" }), name: KIRO_COMPLETION_TOOL_NAME, toolUseId: "bad" }),
-    ))));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(
+        new Response(
+          streamOf(
+            eventFrame({
+              input: JSON.stringify({ answer: "hallucinated" }),
+              name: KIRO_COMPLETION_TOOL_NAME,
+              toolUseId: "bad",
+            }),
+          ),
+        ),
+      ),
+    );
     expect(events.at(-1)?.type).toBe("error");
-    expect(events.some(event => event.type === "tool_call_start")).toBe(false);
+    expect(events.some((event) => event.type === "tool_call_start")).toBe(
+      false,
+    );
     expect(JSON.stringify(events)).not.toContain('"type":"tool_call_start"');
   });
 
   test("emits error for an exception frame", async () => {
-    const frame = encodeMessage({ ":message-type": "exception", ":exception-type": "ThrottlingException" }, enc.encode("rate limited"));
+    const frame = encodeMessage(
+      {
+        ":message-type": "exception",
+        ":exception-type": "ThrottlingException",
+      },
+      enc.encode("rate limited"),
+    );
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(frame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(frame)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out[0]).toBe("error:Kiro rate limit exceeded: ThrottlingException: rate limited");
+    expect(out[0]).toBe(
+      "error:Kiro rate limit exceeded: ThrottlingException: rate limited",
+    );
   });
 
   test("exception frame is terminal: no trailing done", async () => {
-    const errFrame = encodeMessage({ ":message-type": "exception", ":exception-type": "ThrottlingException" }, enc.encode("rate limited"));
+    const errFrame = encodeMessage(
+      {
+        ":message-type": "exception",
+        ":exception-type": "ThrottlingException",
+      },
+      enc.encode("rate limited"),
+    );
     const contentFrame = eventFrame({ content: "leaked text" });
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(errFrame, contentFrame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(errFrame, contentFrame)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out).toEqual(["error:Kiro rate limit exceeded: ThrottlingException: rate limited"]);
+    expect(out).toEqual([
+      "error:Kiro rate limit exceeded: ThrottlingException: rate limited",
+    ]);
     expect(out).not.toContain("done");
     expect(out).not.toContain("text_delta");
   });
 
   test("exception mid-stream closes an open tool call then stops", async () => {
     const start = eventFrame({ name: "shell", toolUseId: "tu_1" });
-    const errFrame = encodeMessage({ ":message-type": "error", ":error-type": "InternalServerException" }, enc.encode("boom"));
+    const errFrame = encodeMessage(
+      { ":message-type": "error", ":error-type": "InternalServerException" },
+      enc.encode("boom"),
+    );
     const tail = eventFrame({ content: "should not appear" });
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(start, errFrame, tail)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(start, errFrame, tail)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out).toEqual(["heartbeat", "error:Kiro upstream error: InternalServerException: boom"]);
+    expect(out).toEqual([
+      "heartbeat",
+      "error:Kiro upstream error: InternalServerException: boom",
+    ]);
     expect(out).not.toContain("tool_call_start");
     expect(out).not.toContain("tool_call_end");
     expect(out).not.toContain("done");
@@ -880,13 +1402,19 @@ describe("kiro adapter — parseStream", () => {
       eventFrame({ input: '{"command":"ec', name: "bash", toolUseId: "t1" }),
     ];
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "error") out.push(`error:${e.message}`);
       else if (e.type === "tool_call_delta") out.push(`delta:${e.arguments}`);
       else out.push(e.type);
     }
-    expect(out).toEqual(["heartbeat", "heartbeat", "error:Kiro response truncated upstream before the tool call completed (stream ended before tool stop)"]);
-    expect(out.some(item => item.startsWith("delta:"))).toBe(false);
+    expect(out).toEqual([
+      "heartbeat",
+      "heartbeat",
+      "error:Kiro response truncated upstream before the tool call completed (stream ended before tool stop)",
+    ]);
+    expect(out.some((item) => item.startsWith("delta:"))).toBe(false);
     expect(out).not.toContain("done");
   });
 
@@ -897,11 +1425,22 @@ describe("kiro adapter — parseStream", () => {
     ];
     const out: string[] = [];
     let args = "";
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
-      if (e.type === "tool_call_delta") { args += e.arguments; out.push("delta"); }
-      else out.push(e.type === "error" ? `error:${e.message}` : e.type);
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
+      if (e.type === "tool_call_delta") {
+        args += e.arguments;
+        out.push("delta");
+      } else out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out).toEqual(["heartbeat", "heartbeat", "tool_call_start", "delta", "tool_call_end", "done"]);
+    expect(out).toEqual([
+      "heartbeat",
+      "heartbeat",
+      "tool_call_start",
+      "delta",
+      "tool_call_end",
+      "done",
+    ]);
     expect(JSON.parse(args)).toEqual({ command: "pwd" });
   });
 
@@ -909,7 +1448,9 @@ describe("kiro adapter — parseStream", () => {
     const frame = eventFrame({ name: "bash", stop: true, toolUseId: "t1" });
     const out: string[] = [];
 
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(frame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(frame)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
 
@@ -920,12 +1461,19 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("explicit Kiro truncation marker fails without done", async () => {
-    const frame = eventFrame({ finish_reason: "max_tokens" }, "assistantResponseEvent");
+    const frame = eventFrame(
+      { finish_reason: "max_tokens" },
+      "assistantResponseEvent",
+    );
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(frame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(frame)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out).toEqual(["error:Kiro response truncated upstream before the tool call completed (max_tokens)"]);
+    expect(out).toEqual([
+      "error:Kiro response truncated upstream before the tool call completed (max_tokens)",
+    ]);
     expect(out).not.toContain("done");
   });
 
@@ -938,12 +1486,22 @@ describe("kiro adapter — parseStream", () => {
     ];
     const starts: string[] = [];
     const events: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "tool_call_start") starts.push(e.name);
       events.push(e.type);
     }
     expect(starts).toEqual(["bash"]);
-    expect(events).toEqual(["heartbeat", "heartbeat", "heartbeat", "tool_call_start", "tool_call_delta", "tool_call_end", "done"]);
+    expect(events).toEqual([
+      "heartbeat",
+      "heartbeat",
+      "heartbeat",
+      "tool_call_start",
+      "tool_call_delta",
+      "tool_call_end",
+      "done",
+    ]);
   });
 
   test("tool input for a different toolUseId before stop fails closed (no merged args)", async () => {
@@ -954,10 +1512,12 @@ describe("kiro adapter — parseStream", () => {
       eventFrame({ input: '{"pattern":"b"}', name: "grep", toolUseId: "t2" }),
     ];
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       out.push(e.type === "error" ? `error:${e.message}` : e.type);
     }
-    expect(out.some(s => s.startsWith("error:"))).toBe(true);
+    expect(out.some((s) => s.startsWith("error:"))).toBe(true);
     expect(out).not.toContain("tool_call_end");
     expect(out).not.toContain("done");
   });
@@ -965,15 +1525,24 @@ describe("kiro adapter — parseStream", () => {
   test("exception payload errors redact secrets, profile ARNs, raw JSON, and local paths", async () => {
     const secretPayload = JSON.stringify({
       __type: "ValidationException",
-      message: "accessToken=aoa-secret refreshToken=rt-secret clientSecret=client-secret profile arn:aws:codewhisperer:us-east-1:123456789012:profile/demo path /Users/example/private/file.json",
+      message:
+        "accessToken=aoa-secret refreshToken=rt-secret clientSecret=client-secret profile arn:aws:codewhisperer:us-east-1:123456789012:profile/demo path /Users/example/private/file.json",
       accessToken: "aoa-secret",
       refreshToken: "rt-secret",
       clientSecret: "client-secret",
       profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/demo",
     });
-    const frame = encodeMessage({ ":message-type": "exception", ":exception-type": "ValidationException" }, enc.encode(secretPayload));
+    const frame = encodeMessage(
+      {
+        ":message-type": "exception",
+        ":exception-type": "ValidationException",
+      },
+      enc.encode(secretPayload),
+    );
     const errors: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(frame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(frame)),
+    )) {
       if (e.type === "error") errors.push(e.message);
     }
     expect(errors).toHaveLength(1);
@@ -988,21 +1557,38 @@ describe("kiro adapter — parseStream", () => {
 
   test("auth and model exceptions become actionable Kiro errors", async () => {
     const authFrame = encodeMessage(
-      { ":message-type": "exception", ":exception-type": "AccessDeniedException" },
-      enc.encode(JSON.stringify({ message: "expired token for profileArn=arn:aws:codewhisperer:us-east-1:123456789012:profile/demo" })),
+      {
+        ":message-type": "exception",
+        ":exception-type": "AccessDeniedException",
+      },
+      enc.encode(
+        JSON.stringify({
+          message:
+            "expired token for profileArn=arn:aws:codewhisperer:us-east-1:123456789012:profile/demo",
+        }),
+      ),
     );
     const modelFrame = encodeMessage(
-      { ":message-type": "exception", ":exception-type": "ValidationException" },
+      {
+        ":message-type": "exception",
+        ":exception-type": "ValidationException",
+      },
       enc.encode(JSON.stringify({ message: "model not found in this region" })),
     );
     const messages: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(authFrame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(authFrame)),
+    )) {
       if (e.type === "error") messages.push(e.message);
     }
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(modelFrame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(modelFrame)),
+    )) {
       if (e.type === "error") messages.push(e.message);
     }
-    expect(messages[0]).toContain("Kiro authentication failed: AccessDeniedException");
+    expect(messages[0]).toContain(
+      "Kiro authentication failed: AccessDeniedException",
+    );
     expect(messages[0]).not.toContain("arn:aws");
     expect(messages[1]).toContain("Kiro invalid request: ValidationException");
     expect(messages[1]).toContain("model not found");
@@ -1011,12 +1597,17 @@ describe("kiro adapter — parseStream", () => {
   test("stream parser catch path redacts thrown error details", async () => {
     const broken = new ReadableStream<Uint8Array>({
       pull() {
-        throw new Error("decoder failed refreshToken=rt-secret clientSecret=client-secret /Users/example/private/file.json");
+        throw new Error(
+          "decoder failed refreshToken=rt-secret clientSecret=client-secret /Users/example/private/file.json",
+        );
       },
     });
-    const errors: Array<{ message: string; retryable?: boolean }> = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(broken))) {
-      if (e.type === "error") errors.push({ message: e.message, retryable: e.retryable });
+    const errors: { message: string; retryable?: boolean }[] = [];
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(broken),
+    )) {
+      if (e.type === "error")
+        errors.push({ message: e.message, retryable: e.retryable });
     }
     expect(errors).toHaveLength(1);
     expect(errors[0]?.message).toContain("Kiro upstream error");
@@ -1030,13 +1621,19 @@ describe("kiro adapter — parseStream", () => {
   test("socket close after heartbeats-only / zero output is retryable (#519)", async () => {
     const broken = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(eventFrame({ conversationId: "kiro-conv-heartbeat-only" }));
+        controller.enqueue(
+          eventFrame({ conversationId: "kiro-conv-heartbeat-only" }),
+        );
       },
       pull() {
-        throw new Error("The socket connection was closed unexpectedly. For more information, pass verbose: true in the second argument to fetch()");
+        throw new Error(
+          "The socket connection was closed unexpectedly. For more information, pass verbose: true in the second argument to fetch()",
+        );
       },
     });
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(broken)));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(new Response(broken)),
+    );
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "kiro_stream_protocol_error",
@@ -1058,8 +1655,10 @@ describe("kiro adapter — parseStream", () => {
         throw new Error("The socket connection was closed unexpectedly");
       },
     });
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(broken)));
-    expect(events.some(event => event.type === "text_delta")).toBe(true);
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(new Response(broken)),
+    );
+    expect(events.some((event) => event.type === "text_delta")).toBe(true);
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "kiro_stream_protocol_error",
@@ -1068,21 +1667,27 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("eventstream truncated EOF with zero output is retryable (#520)", async () => {
-    expect(isRetryableKiroStreamCatchError(
-      new Error("eventstream: truncated message at end of stream"),
-      false,
-    )).toBe(true);
-    expect(isRetryableKiroStreamCatchError(
-      new Error("eventstream: truncated message at end of stream"),
-      true,
-    )).toBe(false);
+    expect(
+      isRetryableKiroStreamCatchError(
+        new Error("eventstream: truncated message at end of stream"),
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      isRetryableKiroStreamCatchError(
+        new Error("eventstream: truncated message at end of stream"),
+        true,
+      ),
+    ).toBe(false);
 
     const broken = new ReadableStream<Uint8Array>({
       pull() {
         throw new Error("eventstream: truncated message at end of stream");
       },
     });
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(broken)));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(new Response(broken)),
+    );
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "kiro_stream_protocol_error",
@@ -1101,16 +1706,29 @@ describe("kiro adapter — parseStream", () => {
       return new Response(broken);
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "I am checking." }),
-      eventFrame({ conversationId: "returned-conversation-fallback-close" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "I am checking." }),
+            eventFrame({
+              conversationId: "returned-conversation-fallback-close",
+            }),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.some(event =>
-      event.type === "text_delta" && event.text === "I am checking.",
-    )).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "text_delta" && event.text === "I am checking.",
+      ),
+    ).toBe(true);
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "kiro_stream_protocol_error",
@@ -1123,16 +1741,29 @@ describe("kiro adapter — parseStream", () => {
       throw new Error("fetch failed refreshToken=rt-secret-fallback");
     }) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "I am checking." }),
-      eventFrame({ conversationId: "returned-conversation-fallback-throw" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "I am checking." }),
+            eventFrame({
+              conversationId: "returned-conversation-fallback-throw",
+            }),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.some(event =>
-      event.type === "text_delta" && event.text === "I am checking.",
-    )).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "text_delta" && event.text === "I am checking.",
+      ),
+    ).toBe(true);
     const terminal = events.at(-1);
     expect(terminal).toMatchObject({
       type: "error",
@@ -1148,21 +1779,35 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("retryable fallback HTTP after first-attempt commentary stays non-retryable (#520)", async () => {
-    globalThis.fetch = (async () => new Response("{\"message\":\"temporarily unavailable\"}", {
-      status: 503,
-      headers: { "content-type": "application/json" },
-    })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response('{"message":"temporarily unavailable"}', {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "do it" }], [bashTool]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "do it" }], [bashTool]),
+    );
 
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(
-      eventFrame({ content: "I am checking." }),
-      eventFrame({ conversationId: "returned-conversation-fallback-http" }),
-    ))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ content: "I am checking." }),
+            eventFrame({
+              conversationId: "returned-conversation-fallback-http",
+            }),
+          ),
+        ),
+      ),
+    );
 
-    expect(events.some(event =>
-      event.type === "text_delta" && event.text === "I am checking.",
-    )).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.type === "text_delta" && event.text === "I am checking.",
+      ),
+    ).toBe(true);
     expect(events.at(-1)).toMatchObject({
       type: "error",
       status: 503,
@@ -1173,9 +1818,15 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("leading thinking block is emitted as raw reasoning, not visible text", async () => {
-    const frames = [eventFrame({ content: "<thinking>private plan</thinking>visible answer" })];
+    const frames = [
+      eventFrame({
+        content: "<thinking>private plan</thinking>visible answer",
+      }),
+    ];
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "reasoning_raw_delta") out.push(`reason:${e.text}`);
       else if (e.type === "text_delta") out.push(`text:${e.text}`);
       else out.push(e.type);
@@ -1185,10 +1836,16 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("native reasoningContentEvent is emitted as reasoning, not assistant text", async () => {
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(
-      eventFrame({ text: "private plan" }, "reasoningContentEvent"),
-      eventFrame({ content: "visible answer" }),
-    ))));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(
+        new Response(
+          streamOf(
+            eventFrame({ text: "private plan" }, "reasoningContentEvent"),
+            eventFrame({ content: "visible answer" }),
+          ),
+        ),
+      ),
+    );
     expect(events).toEqual([
       { type: "reasoning_raw_delta", text: "private plan" },
       { type: "text_delta", text: "visible answer" },
@@ -1203,7 +1860,9 @@ describe("kiro adapter — parseStream", () => {
       eventFrame({ content: " thought</thinking>\nanswer" }),
     ];
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "reasoning_raw_delta") out.push(`reason:${e.text}`);
       else if (e.type === "text_delta") out.push(`text:${e.text}`);
       else out.push(e.type);
@@ -1212,9 +1871,13 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("non-leading thinking tag remains visible text", async () => {
-    const frame = eventFrame({ content: "answer <thinking>literal</thinking>" });
+    const frame = eventFrame({
+      content: "answer <thinking>literal</thinking>",
+    });
     const out: string[] = [];
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(frame)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(frame)),
+    )) {
       if (e.type === "text_delta") out.push(e.text);
     }
     expect(out.join("")).toBe("answer <thinking>literal</thinking>");
@@ -1224,7 +1887,9 @@ describe("kiro adapter — parseStream", () => {
     const frames = [eventFrame({ content: "<reasoning>still private" })];
     const out: string[] = [];
     let reasoning = "";
-    for await (const e of createKiroAdapter(provider).parseStream(new Response(streamOf(...frames)))) {
+    for await (const e of createKiroAdapter(provider).parseStream(
+      new Response(streamOf(...frames)),
+    )) {
       if (e.type === "reasoning_raw_delta") reasoning += e.text;
       else if (e.type === "text_delta") out.push(`text:${e.text}`);
       else out.push(e.type);
@@ -1235,8 +1900,13 @@ describe("kiro adapter — parseStream", () => {
 
   test("done carries heuristic usage (input from current turn, output from streamed text)", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(700) }]));
-    const done = await doneUsage(adapter, eventFrame({ content: "y".repeat(350) }));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "x".repeat(700) }]),
+    );
+    const done = await doneUsage(
+      adapter,
+      eventFrame({ content: "y".repeat(350) }),
+    );
     expect(done.inputTokens).toBe(200);
     expect(done.outputTokens).toBe(100);
     expect(done.estimated).toBe(true);
@@ -1249,7 +1919,9 @@ describe("kiro adapter — parseStream", () => {
     // numbers therefore stay small estimates, and contextTotalTokens is the ONLY signal of
     // real context occupancy. It must be present so Logs can show cumulative growth.
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(4_000) }]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "x".repeat(4_000) }]),
+    );
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "answer" }),
@@ -1260,24 +1932,31 @@ describe("kiro adapter — parseStream", () => {
     expect("cacheReadInputTokens" in done).toBe(false);
     expect("cacheCreationInputTokens" in done).toBe(false);
     // The checkpoint exceeds the small per-turn total, which is the whole point.
-    expect(done.contextTotalTokens).toBeGreaterThan(done.inputTokens + done.outputTokens);
+    expect(done.contextTotalTokens).toBeGreaterThan(
+      done.inputTokens + done.outputTokens,
+    );
   });
 
   test("authoritative metadata token usage overrides estimates and preserves cache splits", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(700) }]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "x".repeat(700) }]),
+    );
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "answer" }),
-      eventFrame({
-        tokenUsage: {
-          uncachedInputTokens: 10,
-          cacheReadInputTokens: 3,
-          cacheWriteInputTokens: 2,
-          outputTokens: 4,
-          totalTokens: 19,
+      eventFrame(
+        {
+          tokenUsage: {
+            uncachedInputTokens: 10,
+            cacheReadInputTokens: 3,
+            cacheWriteInputTokens: 2,
+            outputTokens: 4,
+            totalTokens: 19,
+          },
         },
-      }, "metadataEvent"),
+        "metadataEvent",
+      ),
     );
     expect(done).toEqual({
       inputTokens: 15,
@@ -1296,13 +1975,16 @@ describe("kiro adapter — parseStream", () => {
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "answer" }),
-      eventFrame({
-        tokenUsage: {
-          uncachedInputTokens: 500,
-          outputTokens: 4,
-          totalTokens: 504,
+      eventFrame(
+        {
+          tokenUsage: {
+            uncachedInputTokens: 500,
+            outputTokens: 4,
+            totalTokens: 504,
+          },
         },
-      }, "metadataEvent"),
+        "metadataEvent",
+      ),
     );
 
     expect(done.inputTokens).toBe(500);
@@ -1313,13 +1995,24 @@ describe("kiro adapter — parseStream", () => {
   test("invalid provider token usage is rejected instead of replacing estimates", async () => {
     const adapter = createKiroAdapter(provider);
     await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }]));
-    const events = await collectAdapterEvents(adapter.parseStream(new Response(streamOf(eventFrame({
-      tokenUsage: {
-        uncachedInputTokens: -1,
-        outputTokens: 4,
-        totalTokens: 3,
-      },
-    }, "metadataEvent")))));
+    const events = await collectAdapterEvents(
+      adapter.parseStream(
+        new Response(
+          streamOf(
+            eventFrame(
+              {
+                tokenUsage: {
+                  uncachedInputTokens: -1,
+                  outputTokens: 4,
+                  totalTokens: 3,
+                },
+              },
+              "metadataEvent",
+            ),
+          ),
+        ),
+      ),
+    );
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "kiro_stream_protocol_error",
@@ -1329,13 +2022,20 @@ describe("kiro adapter — parseStream", () => {
 
   test("CONTENT_LENGTH_EXCEEDS_THRESHOLD is a permanent structured context error", async () => {
     const frame = encodeMessage(
-      { ":message-type": "exception", ":exception-type": "ValidationException" },
-      enc.encode(JSON.stringify({
-        message: "Input content length exceeds threshold.",
-        reason: "CONTENT_LENGTH_EXCEEDS_THRESHOLD",
-      })),
+      {
+        ":message-type": "exception",
+        ":exception-type": "ValidationException",
+      },
+      enc.encode(
+        JSON.stringify({
+          message: "Input content length exceeds threshold.",
+          reason: "CONTENT_LENGTH_EXCEEDS_THRESHOLD",
+        }),
+      ),
     );
-    const events = await collectAdapterEvents(createKiroAdapter(provider).parseStream(new Response(streamOf(frame))));
+    const events = await collectAdapterEvents(
+      createKiroAdapter(provider).parseStream(new Response(streamOf(frame))),
+    );
     expect(events).toEqual([
       expect.objectContaining({
         type: "error",
@@ -1345,12 +2045,16 @@ describe("kiro adapter — parseStream", () => {
         retryable: false,
       }),
     ]);
-    expect((events[0] as { message: string }).message).toContain("Compact or reduce the history");
+    expect((events[0] as { message: string }).message).toContain(
+      "Compact or reduce the history",
+    );
   });
 
   test("Kiro contextUsagePercentage drives context pressure without overriding turn totals", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(700) }]));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "x".repeat(700) }]),
+    );
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "y".repeat(350) }),
@@ -1365,16 +2069,35 @@ describe("kiro adapter — parseStream", () => {
   });
 
   test("Kiro context percentage uses the native model window instead of a configured client cap", async () => {
-    const adapter = createKiroAdapter({ ...provider, contextWindow: 1_000_000 });
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }], undefined, "claude-sonnet-4.5"));
-    const done = await doneUsage(adapter, eventFrame({ content: "ok" }), eventFrame({ contextUsagePercentage: 25 }));
+    const adapter = createKiroAdapter({
+      ...provider,
+      contextWindow: 1_000_000,
+    });
+    await adapter.buildRequest(
+      parsedWith(
+        [{ role: "user", content: "hi" }],
+        undefined,
+        "claude-sonnet-4.5",
+      ),
+    );
+    const done = await doneUsage(
+      adapter,
+      eventFrame({ content: "ok" }),
+      eventFrame({ contextUsagePercentage: 25 }),
+    );
 
     expect(done.contextTotalTokens).toBe(50_000);
   });
 
   test("Kiro auto ignores provider-level context window and falls back to heuristic totals", async () => {
     const adapter = createKiroAdapter({ ...provider, contextWindow: 200_000 });
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(700) }], undefined, "kiro-auto"));
+    await adapter.buildRequest(
+      parsedWith(
+        [{ role: "user", content: "x".repeat(700) }],
+        undefined,
+        "kiro-auto",
+      ),
+    );
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "y".repeat(350) }),
@@ -1389,7 +2112,9 @@ describe("kiro adapter — parseStream", () => {
 
   test("Kiro auto uses the concrete response model to decode context percentage", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "hi" }], undefined, "kiro-auto"));
+    await adapter.buildRequest(
+      parsedWith([{ role: "user", content: "hi" }], undefined, "kiro-auto"),
+    );
     const done = await doneUsage(
       adapter,
       eventFrame({ content: "ok", modelId: "claude-sonnet-4.5" }),
@@ -1401,8 +2126,17 @@ describe("kiro adapter — parseStream", () => {
 
   test("Kiro GPT routes use the Kiro token ratio without context percentage", async () => {
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{ role: "user", content: "x".repeat(3500) }], undefined, "gpt-5.6-sol"));
-    const done = await doneUsage(adapter, eventFrame({ content: "y".repeat(3500) }));
+    await adapter.buildRequest(
+      parsedWith(
+        [{ role: "user", content: "x".repeat(3500) }],
+        undefined,
+        "gpt-5.6-sol",
+      ),
+    );
+    const done = await doneUsage(
+      adapter,
+      eventFrame({ content: "y".repeat(3500) }),
+    );
 
     expect(done.inputTokens).toBe(1000);
     expect(done.outputTokens).toBe(1000);
@@ -1418,58 +2152,94 @@ describe("kiro adapter — parseStream", () => {
     ];
     const longMessages = [
       { role: "user", content: "u".repeat(8000) },
-      { role: "assistant", content: [{ type: "text", text: "a".repeat(8000) }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "a".repeat(8000) }],
+      },
       { role: "user", content: "another old question" },
-      { role: "assistant", content: [{ type: "text", text: "another old answer" }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "another old answer" }],
+      },
       { role: "user", content: latest },
     ];
     const shortAdapter = createKiroAdapter(provider);
-    const shortBody = (await shortAdapter.buildRequest(parsedWith(shortMessages))).body;
-    const shortUsage = await doneUsage(shortAdapter, eventFrame({ content: "ok" }));
+    const shortBody = (
+      await shortAdapter.buildRequest(parsedWith(shortMessages))
+    ).body;
+    const shortUsage = await doneUsage(
+      shortAdapter,
+      eventFrame({ content: "ok" }),
+    );
     const longAdapter = createKiroAdapter(provider);
-    const longBody = (await longAdapter.buildRequest(parsedWith(longMessages))).body;
-    const longUsage = await doneUsage(longAdapter, eventFrame({ content: "ok" }));
+    const longBody = (await longAdapter.buildRequest(parsedWith(longMessages)))
+      .body;
+    const longUsage = await doneUsage(
+      longAdapter,
+      eventFrame({ content: "ok" }),
+    );
     expect(longBody.length).toBeGreaterThan(shortBody.length + 10_000);
     expect(longUsage.inputTokens).toBe(shortUsage.inputTokens);
-    expect(longUsage.inputTokens).toBe(estimateTokens(latest, "claude-sonnet-4.5"));
-    expect(longUsage.contextTotalTokens).toBeGreaterThan(shortUsage.contextTotalTokens ?? 0);
+    expect(longUsage.inputTokens).toBe(
+      estimateTokens(latest, "claude-sonnet-4.5"),
+    );
+    expect(longUsage.contextTotalTokens).toBeGreaterThan(
+      shortUsage.contextTotalTokens ?? 0,
+    );
   });
 
   test("context pressure follows the normalized Kiro payload while logs retain dropped reasoning", async () => {
     const privateReasoning = "private-plan-".repeat(1000);
     const adapter = createKiroAdapter(provider);
-    const request = await adapter.buildRequest(parsedWith([
-      { role: "user", content: "old question" },
-      { role: "assistant", content: [{ type: "thinking", thinking: privateReasoning }] },
-      { role: "user", content: "latest question" },
-    ]));
+    const request = await adapter.buildRequest(
+      parsedWith([
+        { role: "user", content: "old question" },
+        {
+          role: "assistant",
+          content: [{ type: "thinking", thinking: privateReasoning }],
+        },
+        { role: "user", content: "latest question" },
+      ]),
+    );
     const usage = await doneUsage(adapter, eventFrame({ content: "ok" }));
 
     expect(request.body).not.toContain(privateReasoning);
-    expect(request.usageLog?.inputTokens).toBeGreaterThan((usage.contextTotalTokens ?? 0) + 1000);
+    expect(request.usageLog?.inputTokens).toBeGreaterThan(
+      (usage.contextTotalTokens ?? 0) + 1000,
+    );
     expect(usage.contextTotalTokens).toBeLessThan(1000);
   });
 
   test("normalized images contribute conservative context tokens", async () => {
-    const onePixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const onePixelPng =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest(parsedWith([{
-      role: "user",
-      content: [
-        { type: "text", text: "inspect" },
-        { type: "image", imageUrl: `data:image/png;base64,${onePixelPng}` },
-      ],
-    }]));
+    await adapter.buildRequest(
+      parsedWith([
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "inspect" },
+            { type: "image", imageUrl: `data:image/png;base64,${onePixelPng}` },
+          ],
+        },
+      ]),
+    );
     const usage = await doneUsage(adapter, eventFrame({ content: "ok" }));
 
-    expect(usage.contextTotalTokens).toBeGreaterThanOrEqual(256 + usage.outputTokens);
+    expect(usage.contextTotalTokens).toBeGreaterThanOrEqual(
+      256 + usage.outputTokens,
+    );
   });
 
   test("request log usage estimates the full Codex context while SSE usage stays current-turn", async () => {
     const latest = "please summarize recent commits";
     const messages = [
       { role: "user", content: "u".repeat(8000) },
-      { role: "assistant", content: [{ type: "text", text: "a".repeat(8000) }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "a".repeat(8000) }],
+      },
       { role: "user", content: latest },
     ];
     const adapter = createKiroAdapter(provider);
@@ -1478,38 +2248,70 @@ describe("kiro adapter — parseStream", () => {
 
     expect(usage.inputTokens).toBe(estimateTokens(latest, "claude-sonnet-4.5"));
     expect(request.usageLog?.estimated).toBe(true);
-    expect(request.usageLog?.inputTokens).toBeGreaterThan(usage.inputTokens + 4000);
-    expect(usage.contextTotalTokens).toBe((request.usageLog?.inputTokens ?? 0) + usage.outputTokens);
+    expect(request.usageLog?.inputTokens).toBeGreaterThan(
+      usage.inputTokens + 4000,
+    );
+    expect(usage.contextTotalTokens).toBe(
+      (request.usageLog?.inputTokens ?? 0) + usage.outputTokens,
+    );
   });
 
   test("resumed payload preserves the complete locally expanded history", async () => {
     const latest = "please summarize recent commits";
     const oldHistory = [
       { role: "user", content: "u".repeat(8000) },
-      { role: "assistant", content: [{ type: "text", text: "a".repeat(8000) }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "a".repeat(8000) }],
+      },
       { role: "user", content: "another old question" },
-      { role: "assistant", content: [{ type: "text", text: "another old answer" }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "another old answer" }],
+      },
     ];
-    const freshBody = (await createKiroAdapter(provider).buildRequest(parsedWith([...oldHistory, { role: "user", content: latest }]))).body;
+    const freshBody = (
+      await createKiroAdapter(provider).buildRequest(
+        parsedWith([...oldHistory, { role: "user", content: latest }]),
+      )
+    ).body;
     const resumedAdapter = createKiroAdapter(provider);
-    const resumedBody = (await resumedAdapter.buildRequest({
-      ...parsedWith([...oldHistory, { role: "user", content: latest }]),
-      previousResponseId: "kiro-prev-1",
-    })).body;
-    const resumedUsage = await doneUsage(resumedAdapter, eventFrame({ content: "ok" }));
+    const resumedBody = (
+      await resumedAdapter.buildRequest({
+        ...parsedWith([...oldHistory, { role: "user", content: latest }]),
+        previousResponseId: "kiro-prev-1",
+      })
+    ).body;
+    const resumedUsage = await doneUsage(
+      resumedAdapter,
+      eventFrame({ content: "ok" }),
+    );
     const cs = JSON.parse(resumedBody).conversationState;
     expect(resumedBody.length).toBe(freshBody.length);
     expect(cs.history).toHaveLength(4);
     expect(cs.currentMessage.userInputMessage.content).toBe(latest);
-    expect(resumedUsage.inputTokens).toBe(estimateTokens(latest, "claude-sonnet-4.5"));
+    expect(resumedUsage.inputTokens).toBe(
+      estimateTokens(latest, "claude-sonnet-4.5"),
+    );
   });
 
   test("tool-result follow-up counts new tool output without re-counting prior assistant tool args", async () => {
     const hugeArgs = { command: "x".repeat(8000) };
     const messages = [
       { role: "user", content: "run a command" },
-      { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: hugeArgs }] },
-      { role: "toolResult", toolCallId: "call-1", toolName: "bash", content: "done", isError: false },
+      {
+        role: "assistant",
+        content: [
+          { type: "toolCall", id: "call-1", name: "bash", arguments: hugeArgs },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "bash",
+        content: "done",
+        isError: false,
+      },
     ];
     const adapter = createKiroAdapter(provider);
     const body = (await adapter.buildRequest(parsedWith(messages))).body;
@@ -1522,18 +2324,41 @@ describe("kiro adapter — parseStream", () => {
   test("resumed tool-result payload preserves the matching assistant toolUse context", async () => {
     const messages = [
       { role: "user", content: "run a command" },
-      { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "pwd" } }] },
-      { role: "toolResult", toolCallId: "call-1", toolName: "bash", content: "/tmp", isError: false },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id: "call-1",
+            name: "bash",
+            arguments: { command: "pwd" },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "bash",
+        content: "/tmp",
+        isError: false,
+      },
     ];
-    const { body } = await createKiroAdapter(provider).buildRequest({ ...parsedWith(messages, [bashTool]), previousResponseId: "kiro-prev-1" });
+    const { body } = await createKiroAdapter(provider).buildRequest({
+      ...parsedWith(messages, [bashTool]),
+      previousResponseId: "kiro-prev-1",
+    });
     const cs = JSON.parse(body).conversationState;
     expect(cs.history).toHaveLength(2);
     expect(cs.history[0].userInputMessage.content).toContain("run a command");
     expect(cs.history[1].assistantResponseMessage.toolUses).toEqual([
       { name: "bash", input: { command: "pwd" }, toolUseId: "call-1" },
     ]);
-    expect(cs.currentMessage.userInputMessage.content).toBe(KIRO_TOOL_RESULT_CARRIER_MESSAGE);
-    expect(cs.currentMessage.userInputMessage.userInputMessageContext.toolResults).toEqual([
+    expect(cs.currentMessage.userInputMessage.content).toBe(
+      KIRO_TOOL_RESULT_CARRIER_MESSAGE,
+    );
+    expect(
+      cs.currentMessage.userInputMessage.userInputMessageContext.toolResults,
+    ).toEqual([
       { content: [{ text: "/tmp" }], status: "success", toolUseId: "call-1" },
     ]);
   });
@@ -1541,11 +2366,30 @@ describe("kiro adapter — parseStream", () => {
   test("resumed tool-result usage remains current-turn only after payload repair", async () => {
     const messages = [
       { role: "user", content: "u".repeat(8000) },
-      { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "x".repeat(8000) } }] },
-      { role: "toolResult", toolCallId: "call-1", toolName: "bash", content: "done", isError: false },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id: "call-1",
+            name: "bash",
+            arguments: { command: "x".repeat(8000) },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "bash",
+        content: "done",
+        isError: false,
+      },
     ];
     const adapter = createKiroAdapter(provider);
-    await adapter.buildRequest({ ...parsedWith(messages), previousResponseId: "kiro-prev-1" });
+    await adapter.buildRequest({
+      ...parsedWith(messages),
+      previousResponseId: "kiro-prev-1",
+    });
     const usage = await doneUsage(adapter, eventFrame({ content: "ok" }));
     expect(usage.inputTokens).toBeLessThan(50);
     expect(usage.inputTokens).toBeGreaterThan(0);
@@ -1553,15 +2397,21 @@ describe("kiro adapter — parseStream", () => {
 
   test("buildRequest emits only redacted Kiro diagnostic breadcrumbs when enabled", async () => {
     process.env.OCX_DEBUG_FRAMES = "1";
-    process.env.KIRO_PROFILE_ARN = "arn:aws:codewhisperer:us-east-1:123456789012:profile/demo";
+    process.env.KIRO_PROFILE_ARN =
+      "arn:aws:codewhisperer:us-east-1:123456789012:profile/demo";
     const error = spyOn(console, "error").mockImplementation(() => {});
     try {
-      await createKiroAdapter(provider).buildRequest(parsedWith([{ role: "user", content: "secret prompt body" }], [bashTool]));
+      await createKiroAdapter(provider).buildRequest(
+        parsedWith(
+          [{ role: "user", content: "secret prompt body" }],
+          [bashTool],
+        ),
+      );
       expect(error).toHaveBeenCalledTimes(1);
       const line = String(error.mock.calls[0]?.[0] ?? "");
       expect(line).toContain("[ocx:kiro:request]");
-      expect(line).toContain("\"region\":\"us-east-1\"");
-      expect(line).toContain("\"hasProfileArn\":true");
+      expect(line).toContain('"region":"us-east-1"');
+      expect(line).toContain('"hasProfileArn":true');
       expect(line).not.toContain("secret prompt body");
       expect(line).not.toContain("tok-123");
       expect(line).not.toContain("arn:aws:codewhisperer");
@@ -1584,11 +2434,23 @@ describe("kiro adapter — parseResponse (web-search sidecar non-streaming path)
       eventFrame({ input: '{"q":1}', name: "bash", toolUseId: "t1" }),
       eventFrame({ name: "bash", stop: true, toolUseId: "t1" }),
     ];
-    const events = await createKiroAdapter(provider).parseResponse!(new Response(streamOf(...frames)));
-    expect(events.map(e => e.type)).toEqual([
-      "text_delta", "text_delta", "heartbeat", "heartbeat", "tool_call_start", "tool_call_delta", "tool_call_end", "done",
+    const events = await createKiroAdapter(provider).parseResponse!(
+      new Response(streamOf(...frames)),
+    );
+    expect(events.map((e) => e.type)).toEqual([
+      "text_delta",
+      "text_delta",
+      "heartbeat",
+      "heartbeat",
+      "tool_call_start",
+      "tool_call_delta",
+      "tool_call_end",
+      "done",
     ]);
-    const start = events.find(e => e.type === "tool_call_start") as { id: string; name: string };
+    const start = events.find((e) => e.type === "tool_call_start") as {
+      id: string;
+      name: string;
+    };
     expect(start).toMatchObject({ id: "t1", name: "bash" });
   });
 
@@ -1600,7 +2462,10 @@ describe("kiro adapter — parseResponse (web-search sidecar non-streaming path)
     const adapter = createKiroAdapter(provider);
     const longHistory = [
       { role: "user" as const, content: "h".repeat(60000) },
-      { role: "assistant" as const, content: [{ type: "text" as const, text: "ack" }] },
+      {
+        role: "assistant" as const,
+        content: [{ type: "text" as const, text: "ack" }],
+      },
       { role: "user" as const, content: "continue" },
     ];
     // No tools: a text-only reply must not trigger the structural fallback fetch here.
@@ -1608,7 +2473,9 @@ describe("kiro adapter — parseResponse (web-search sidecar non-streaming path)
     const builtEstimate = request.usageLog?.inputTokens ?? 0;
     expect(builtEstimate).toBeGreaterThan(0);
 
-    const events = await adapter.parseResponse!(new Response(streamOf(eventFrame({ content: "ok" }))));
+    const events = await adapter.parseResponse!(
+      new Response(streamOf(eventFrame({ content: "ok" }))),
+    );
     const done = events.at(-1);
     expect(done?.type).toBe("done");
     const usage = done?.type === "done" ? done.usage : undefined;

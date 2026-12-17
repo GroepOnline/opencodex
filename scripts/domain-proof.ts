@@ -79,7 +79,7 @@ async function verifyPackageAndApiSurface(
     return null;
   }
 
-  const requiredFiles: Array<[string, string | undefined]> = [
+  const requiredFiles: [string, string | undefined][] = [
     ["package.json main", pkg.main],
     ["package.json exports['.'].bun", pkg.exports?.["."]?.bun],
     ["package.json exports['.'].default", pkg.exports?.["."]?.default],
@@ -274,7 +274,7 @@ async function verifyGeneratedMetadataSelfTest(
   try {
     const generated = (await import(pathToFileURL(generatedPath).href)) as {
       resolveJawcodeProvider?: (provider: string) => string | undefined;
-      listJawcodeModelMetadata?: (provider: string) => Array<{
+      listJawcodeModelMetadata?: (provider: string) => {
         provider: string;
         id: string;
         contextWindow?: number;
@@ -284,7 +284,7 @@ async function verifyGeneratedMetadataSelfTest(
           cacheRead: number;
           cacheWrite: number;
         };
-      }>;
+      }[];
       getJawcodeModelMetadata?: (
         provider: string,
         modelId: string,

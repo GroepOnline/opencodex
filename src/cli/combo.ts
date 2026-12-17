@@ -21,25 +21,47 @@ const USAGE = `Usage:
 
 type ComboRow = Record<string, unknown> & { id?: string; model?: string };
 
-function parseTargets(value: string): Array<{ provider: string; model: string; weight?: number }> {
-  const targets = value.split(",").map(part => part.trim()).filter(Boolean).map(part => {
-    const colon = part.lastIndexOf(":");
-    let selector = part;
-    let weight: number | undefined;
-    if (colon > part.indexOf("/")) {
-      const maybeWeight = Number(part.slice(colon + 1));
-      if (Number.isInteger(maybeWeight)) {
-        selector = part.slice(0, colon);
-        weight = maybeWeight;
+function parseTargets(
+  value: string,
+): { provider: string; model: string; weight?: number }[] {
+  const targets = value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const colon = part.lastIndexOf(":");
+      let selector = part;
+      let weight: number | undefined;
+      if (colon > part.indexOf("/")) {
+        const maybeWeight = Number(part.slice(colon + 1));
+        if (Number.isInteger(maybeWeight)) {
+          selector = part.slice(0, colon);
+          weight = maybeWeight;
+        }
       }
-    }
-    const slash = selector.indexOf("/");
-    if (slash <= 0 || slash === selector.length - 1) throw new CliUsageError(`invalid target "${part}"; use provider/model[:weight]`, USAGE);
-    const target = { provider: selector.slice(0, slash), model: selector.slice(slash + 1), ...(weight !== undefined ? { weight } : {}) };
-    if (weight !== undefined && (weight < 1 || weight > 10_000)) throw new CliUsageError(`target weight must be 1-10000: ${part}`, USAGE);
-    return target;
-  });
-  if (targets.length === 0) throw new CliUsageError("--targets requires at least one provider/model", USAGE);
+      const slash = selector.indexOf("/");
+      if (slash <= 0 || slash === selector.length - 1)
+        throw new CliUsageError(
+          `invalid target "${part}"; use provider/model[:weight]`,
+          USAGE,
+        );
+      const target = {
+        provider: selector.slice(0, slash),
+        model: selector.slice(slash + 1),
+        ...(weight !== undefined ? { weight } : {}),
+      };
+      if (weight !== undefined && (weight < 1 || weight > 10_000))
+        throw new CliUsageError(
+          `target weight must be 1-10000: ${part}`,
+          USAGE,
+        );
+      return target;
+    });
+  if (targets.length === 0)
+    throw new CliUsageError(
+      "--targets requires at least one provider/model",
+      USAGE,
+    );
   return targets;
 }
 
@@ -47,9 +69,22 @@ async function list(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const args = [...argv];
   const wantsJson = takeFlag(args, "--json");
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest<{ combos?: ComboRow[] }>("/api/combos", {}, deps);
+  const result = await runtimeRequest<{ combos?: ComboRow[] }>(
+    "/api/combos",
+    {},
+    deps,
+  );
   const rows = result.combos ?? [];
-  printData(result, wantsJson, rows.length ? rows.map(row => `${String(row.id)}  ${String(row.model ?? `combo/${row.id}`)}`) : ["No combos configured."]);
+  printData(
+    result,
+    wantsJson,
+    rows.length
+      ? rows.map(
+          (row) =>
+            `${String(row.id)}  ${String(row.model ?? `combo/${row.id}`)}`,
+        )
+      : ["No combos configured."],
+  );
 }
 
 async function show(argv: string[], deps: RuntimeApiDeps): Promise<void> {
@@ -58,8 +93,12 @@ async function show(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const wantsJson = takeFlag(args, "--json");
   if (!id) throw new CliUsageError("combo id is required", USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest<{ combos?: ComboRow[] }>("/api/combos", {}, deps);
-  const combo = (result.combos ?? []).find(row => row.id === id);
+  const result = await runtimeRequest<{ combos?: ComboRow[] }>(
+    "/api/combos",
+    {},
+    deps,
+  );
+  const combo = (result.combos ?? []).find((row) => row.id === id);
   if (!combo) throw new CliUsageError(`unknown combo ${id}`);
   printData(combo, wantsJson);
 }
@@ -72,9 +111,14 @@ async function set(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const targetsRaw = takeOption(args, "--targets");
   if (!targetsRaw) throw new CliUsageError("--targets is required", USAGE);
   const strategy = takeOption(args, "--strategy") ?? "failover";
-  if (strategy !== "failover" && strategy !== "round-robin") throw new CliUsageError("--strategy must be failover or round-robin", USAGE);
+  if (strategy !== "failover" && strategy !== "round-robin")
+    throw new CliUsageError(
+      "--strategy must be failover or round-robin",
+      USAGE,
+    );
   const stickyLimit = takeIntegerOption(args, "--sticky", { min: 1 }) ?? 1;
-  if (stickyLimit > 100) throw new CliUsageError("--sticky must be <= 100", USAGE);
+  if (stickyLimit > 100)
+    throw new CliUsageError("--sticky must be <= 100", USAGE);
   const effort = takeOption(args, "--effort");
   const alias = takeOption(args, "--alias");
   const renameFrom = takeOption(args, "--rename-from");
@@ -84,12 +128,21 @@ async function set(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     stickyLimit,
     targets: parseTargets(targetsRaw),
   };
-  if (effort !== undefined) combo.defaultEffort = effort === "-" ? null : effort;
+  if (effort !== undefined)
+    combo.defaultEffort = effort === "-" ? null : effort;
   if (alias !== undefined) combo.alias = alias === "-" ? "" : alias;
-  const result = await runtimeRequest("/api/combos", {
-    method: "PUT",
-    body: JSON.stringify({ id, combo, ...(renameFrom ? { renameFrom } : {}) }),
-  }, deps);
+  const result = await runtimeRequest(
+    "/api/combos",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        id,
+        combo,
+        ...(renameFrom ? { renameFrom } : {}),
+      }),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`Saved combo ${id}.`]);
 }
 
@@ -101,16 +154,24 @@ async function remove(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   if (!id) throw new CliUsageError("combo id is required", USAGE);
   if (!yes) throw new CliUsageError("remove requires --yes", USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest(`/api/combos?id=${encodeURIComponent(id)}`, { method: "DELETE" }, deps);
+  const result = await runtimeRequest(
+    `/api/combos?id=${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    deps,
+  );
   printData(result, wantsJson, [`Removed combo ${id}.`]);
 }
 
-export async function handleComboCommand(argv: string[], deps: RuntimeApiDeps = {}): Promise<number> {
+export async function handleComboCommand(
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number> {
   return runCliAction(async () => {
     const [sub = "list", ...rest] = argv;
     if (sub === "list") await list(rest, deps);
     else if (sub === "show") await show(rest, deps);
-    else if (sub === "set" || sub === "create" || sub === "update") await set(rest, deps);
+    else if (sub === "set" || sub === "create" || sub === "update")
+      await set(rest, deps);
     else if (sub === "remove" || sub === "delete") await remove(rest, deps);
     else throw new CliUsageError(`unknown combo command ${sub}`, USAGE);
   });

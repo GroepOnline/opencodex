@@ -17,7 +17,9 @@ async function* replay(events: AdapterEvent[]): AsyncGenerator<AdapterEvent> {
   for (const event of events) yield event;
 }
 
-async function collectFrames(stream: ReadableStream<Uint8Array>): Promise<Array<{ event: string; data: Record<string, unknown> }>> {
+async function collectFrames(
+  stream: ReadableStream<Uint8Array>,
+): Promise<{ event: string; data: Record<string, unknown> }[]> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -26,21 +28,34 @@ async function collectFrames(stream: ReadableStream<Uint8Array>): Promise<Array<
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
-  return text.split("\n\n")
-    .map(f => f.trim())
-    .filter(f => f.length > 0 && f !== "data: [DONE]")
-    .map(f => {
-      const event = f.split("\n").find(l => l.startsWith("event: "))?.slice(7) ?? "";
-      const dataLine = f.split("\n").find(l => l.startsWith("data: "))?.slice(6) ?? "{}";
+  return text
+    .split("\n\n")
+    .map((f) => f.trim())
+    .filter((f) => f.length > 0 && f !== "data: [DONE]")
+    .map((f) => {
+      const event =
+        f
+          .split("\n")
+          .find((l) => l.startsWith("event: "))
+          ?.slice(7) ?? "";
+      const dataLine =
+        f
+          .split("\n")
+          .find((l) => l.startsWith("data: "))
+          ?.slice(6) ?? "{}";
       return { event, data: JSON.parse(dataLine) as Record<string, unknown> };
     });
 }
 
 describe("compaction envelope", () => {
   test("round-trips a summary", () => {
-    const enc = encodeCompactionSummary("progress: fixed the bug\nnext: run tests");
+    const enc = encodeCompactionSummary(
+      "progress: fixed the bug\nnext: run tests",
+    );
     expect(enc.startsWith("ocx1:")).toBe(true);
-    expect(decodeCompactionSummary(enc)).toBe("progress: fixed the bug\nnext: run tests");
+    expect(decodeCompactionSummary(enc)).toBe(
+      "progress: fixed the bug\nnext: run tests",
+    );
   });
   test("rejects real (OpenAI-encrypted) blobs", () => {
     expect(decodeCompactionSummary("gAAAAABm-openai-encrypted")).toBeNull();
@@ -61,7 +76,10 @@ describe("parser compaction handling", () => {
   });
 
   test("absent trigger leaves the flag unset", () => {
-    const parsed = parseRequest({ model: "m", input: [{ type: "message", role: "user", content: "hi" }] });
+    const parsed = parseRequest({
+      model: "m",
+      input: [{ type: "message", role: "user", content: "hi" }],
+    });
     expect(parsed._compactionRequest).toBeUndefined();
   });
 
@@ -69,7 +87,10 @@ describe("parser compaction handling", () => {
     const parsed = parseRequest({
       model: "anthropic/claude-sonnet-4-6",
       input: [
-        { type: "compaction", encrypted_content: encodeCompactionSummary("did X, next Y") },
+        {
+          type: "compaction",
+          encrypted_content: encodeCompactionSummary("did X, next Y"),
+        },
         { type: "message", role: "user", content: "continue" },
       ],
     });
@@ -90,7 +111,12 @@ describe("parser compaction handling", () => {
   test("compaction_summary alias is handled too", () => {
     const parsed = parseRequest({
       model: "m",
-      input: [{ type: "compaction_summary", encrypted_content: encodeCompactionSummary("alias path") }],
+      input: [
+        {
+          type: "compaction_summary",
+          encrypted_content: encodeCompactionSummary("alias path"),
+        },
+      ],
     });
     expect(parsed.context.messages[0].content).toContain("alias path");
   });
@@ -98,43 +124,82 @@ describe("parser compaction handling", () => {
 
 describe("bridge compaction mode (streaming)", () => {
   test("emits exactly one compaction output item and no assistant message", async () => {
-    const frames = await collectFrames(bridgeToResponsesSSE(replay([
-      { type: "thinking_delta", thinking: "let me summarize" },
-      { type: "text_delta", text: "summary part 1. " },
-      { type: "text_delta", text: "summary part 2." },
-      { type: "done" },
-    ]), "anthropic/claude-sonnet-4-6", undefined, undefined, undefined, undefined, 2_000, { compaction: true }));
+    const frames = await collectFrames(
+      bridgeToResponsesSSE(
+        replay([
+          { type: "thinking_delta", thinking: "let me summarize" },
+          { type: "text_delta", text: "summary part 1. " },
+          { type: "text_delta", text: "summary part 2." },
+          { type: "done" },
+        ]),
+        "anthropic/claude-sonnet-4-6",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        { compaction: true },
+      ),
+    );
 
-    const doneItems = frames.filter(f => f.event === "response.output_item.done")
-      .map(f => (f.data as { item: { type: string; encrypted_content?: string } }).item);
+    const doneItems = frames
+      .filter((f) => f.event === "response.output_item.done")
+      .map(
+        (f) =>
+          (f.data as { item: { type: string; encrypted_content?: string } })
+            .item,
+      );
     expect(doneItems).toHaveLength(1);
     expect(doneItems[0].type).toBe("compaction");
-    expect(decodeCompactionSummary(doneItems[0].encrypted_content ?? "")).toBe("summary part 1. summary part 2.");
+    expect(decodeCompactionSummary(doneItems[0].encrypted_content ?? "")).toBe(
+      "summary part 1. summary part 2.",
+    );
 
-    const completed = frames.find(f => f.event === "response.completed");
+    const completed = frames.find((f) => f.event === "response.completed");
     expect(completed).toBeDefined();
-    const output = (completed!.data as { response: { output: Array<{ type: string }> } }).response.output;
+    const output = (
+      completed!.data as { response: { output: { type: string }[] } }
+    ).response.output;
     expect(output).toHaveLength(1);
     expect(output[0].type).toBe("compaction");
   });
 
   test("error path emits response.failed without a compaction item", async () => {
-    const frames = await collectFrames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "partial" },
-      { type: "error", message: "upstream broke" },
-    ]), "m", undefined, undefined, undefined, undefined, 2_000, { compaction: true }));
+    const frames = await collectFrames(
+      bridgeToResponsesSSE(
+        replay([
+          { type: "text_delta", text: "partial" },
+          { type: "error", message: "upstream broke" },
+        ]),
+        "m",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        2_000,
+        { compaction: true },
+      ),
+    );
 
-    expect(frames.some(f => f.event === "response.failed")).toBe(true);
-    expect(frames.some(f => f.event === "response.output_item.done")).toBe(false);
+    expect(frames.some((f) => f.event === "response.failed")).toBe(true);
+    expect(frames.some((f) => f.event === "response.output_item.done")).toBe(
+      false,
+    );
   });
 
   test("without the flag nothing changes", async () => {
-    const frames = await collectFrames(bridgeToResponsesSSE(replay([
-      { type: "text_delta", text: "normal answer" },
-      { type: "done" },
-    ]), "m"));
-    const doneItems = frames.filter(f => f.event === "response.output_item.done")
-      .map(f => (f.data as { item: { type: string } }).item);
+    const frames = await collectFrames(
+      bridgeToResponsesSSE(
+        replay([
+          { type: "text_delta", text: "normal answer" },
+          { type: "done" },
+        ]),
+        "m",
+      ),
+    );
+    const doneItems = frames
+      .filter((f) => f.event === "response.output_item.done")
+      .map((f) => (f.data as { item: { type: string } }).item);
     expect(doneItems).toHaveLength(1);
     expect(doneItems[0].type).toBe("message");
   });
@@ -142,19 +207,22 @@ describe("bridge compaction mode (streaming)", () => {
 
 describe("buildResponseJSON compaction mode", () => {
   test("output carries only the compaction item", () => {
-    const json = buildResponseJSON([
-      { type: "text_delta", text: "the summary" },
-      { type: "done" },
-    ], "m", { compaction: true }) as { output: Array<{ type: string; encrypted_content?: string }> };
+    const json = buildResponseJSON(
+      [{ type: "text_delta", text: "the summary" }, { type: "done" }],
+      "m",
+      { compaction: true },
+    ) as { output: { type: string; encrypted_content?: string }[] };
     expect(json.output).toHaveLength(1);
     expect(json.output[0].type).toBe("compaction");
-    expect(decodeCompactionSummary(json.output[0].encrypted_content ?? "")).toBe("the summary");
+    expect(
+      decodeCompactionSummary(json.output[0].encrypted_content ?? ""),
+    ).toBe("the summary");
   });
 
   test("failed turn produces no compaction item", () => {
-    const json = buildResponseJSON([
-      { type: "error", message: "boom" },
-    ], "m", { compaction: true }) as { output: unknown[]; status: string };
+    const json = buildResponseJSON([{ type: "error", message: "boom" }], "m", {
+      compaction: true,
+    }) as { output: unknown[]; status: string };
     expect(json.status).toBe("failed");
     expect(json.output).toHaveLength(0);
   });
@@ -174,24 +242,42 @@ describe("forward-path ocx1 compaction scrub", () => {
     authMode: "forward" as const,
   };
 
-  function forwardedBody(rawBody: Record<string, unknown>): { input: Array<Record<string, unknown>> } {
+  function forwardedBody(rawBody: Record<string, unknown>): {
+    input: Record<string, unknown>[];
+  } {
     const adapter = createResponsesPassthroughAdapter(provider as never);
-    const request = adapter.buildRequest({
-      modelId: "gpt-5.5", context: { messages: [] }, stream: true, options: {}, _rawBody: rawBody,
-    }, { headers: new Headers() });
-    return JSON.parse(request.body as string) as { input: Array<Record<string, unknown>> };
+    const request = adapter.buildRequest(
+      {
+        modelId: "gpt-5.5",
+        context: { messages: [] },
+        stream: true,
+        options: {},
+        _rawBody: rawBody,
+      },
+      { headers: new Headers() },
+    );
+    return JSON.parse(request.body as string) as {
+      input: Record<string, unknown>[];
+    };
   }
 
   test("ocx1 compaction items become plain user messages before ChatGPT forwarding", () => {
     const body = forwardedBody({
       model: "gpt-5.5",
       input: [
-        { type: "compaction", encrypted_content: encodeCompactionSummary("routed summary") },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "next" }] },
+        {
+          type: "compaction",
+          encrypted_content: encodeCompactionSummary("routed summary"),
+        },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "next" }],
+        },
       ],
     });
     expect(body.input[0].type).toBe("message");
-    const content = body.input[0].content as Array<{ text: string }>;
+    const content = body.input[0].content as { text: string }[];
     expect(content[0].text).toContain("routed summary");
     expect(JSON.stringify(body)).not.toContain("ocx1:");
   });
@@ -200,12 +286,19 @@ describe("forward-path ocx1 compaction scrub", () => {
     const body = forwardedBody({
       model: "gpt-5.5",
       input: [
-        { type: "context_compaction", encrypted_content: encodeCompactionSummary("ctx summary") },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "next" }] },
+        {
+          type: "context_compaction",
+          encrypted_content: encodeCompactionSummary("ctx summary"),
+        },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "next" }],
+        },
       ],
     });
     expect(body.input[0].type).toBe("message");
-    const content = body.input[0].content as Array<{ text: string }>;
+    const content = body.input[0].content as { text: string }[];
     expect(content[0].text).toContain("ctx summary");
     expect(JSON.stringify(body)).not.toContain("ocx1:");
   });
@@ -213,7 +306,9 @@ describe("forward-path ocx1 compaction scrub", () => {
   test("real OpenAI-encrypted compaction items are forwarded untouched", () => {
     const body = forwardedBody({
       model: "gpt-5.5",
-      input: [{ type: "compaction", encrypted_content: "gAAAAA-real-openai-blob" }],
+      input: [
+        { type: "compaction", encrypted_content: "gAAAAA-real-openai-blob" },
+      ],
     });
     expect(body.input[0].type).toBe("compaction");
     expect(body.input[0].encrypted_content).toBe("gAAAAA-real-openai-blob");
@@ -223,12 +318,28 @@ describe("forward-path ocx1 compaction scrub", () => {
 describe("remote compaction v1 helpers (260707 Design-B sweep)", () => {
   test("extractCompactUserMessages keeps real user text and drops other items", () => {
     const messages = extractCompactUserMessages([
-      { type: "message", role: "user", content: [{ type: "input_text", text: "first ask" }] },
-      { type: "message", role: "developer", content: [{ type: "input_text", text: "dev ctx" }] },
-      { type: "message", role: "assistant", content: [{ type: "output_text", text: "answer" }] },
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "first ask" }],
+      },
+      {
+        type: "message",
+        role: "developer",
+        content: [{ type: "input_text", text: "dev ctx" }],
+      },
+      {
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "answer" }],
+      },
       { type: "function_call", call_id: "c1", name: "shell", arguments: "{}" },
       { type: "message", role: "user", content: "plain second ask" },
-      { type: "message", role: "user", content: [{ type: "input_text", text: "   " }] },
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: "   " }],
+      },
     ]);
     expect(messages).toEqual(["first ask", "plain second ask"]);
   });
@@ -236,8 +347,16 @@ describe("remote compaction v1 helpers (260707 Design-B sweep)", () => {
   test("buildCompactV1Output appends SUMMARY_PREFIX summary after retained user messages", () => {
     const output = buildCompactV1Output(["ask one", "ask two"], "the summary");
     expect(output).toHaveLength(3);
-    expect(output[0]).toMatchObject({ type: "message", role: "user", content: [{ type: "input_text", text: "ask one" }] });
-    expect(output[1]).toMatchObject({ type: "message", role: "user", content: [{ type: "input_text", text: "ask two" }] });
+    expect(output[0]).toMatchObject({
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text: "ask one" }],
+    });
+    expect(output[1]).toMatchObject({
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text: "ask two" }],
+    });
     const last = output[2] as { content: { text: string }[] };
     expect(last.content[0].text.startsWith(`${SUMMARY_PREFIX}\n`)).toBe(true);
     expect(last.content[0].text).toContain("the summary");

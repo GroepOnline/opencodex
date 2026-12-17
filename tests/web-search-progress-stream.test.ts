@@ -10,37 +10,50 @@ import type { AdapterEvent } from "../src/types";
 type ParseStream = ProviderAdapter["parseStream"];
 
 const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
-const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitFor(predicate: () => boolean, timeoutMs = 100): Promise<void> {
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs = 100,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!predicate() && Date.now() < deadline) await sleep(1);
 }
 
-async function collect(stream: AsyncIterable<AdapterEvent>): Promise<AdapterEvent[]> {
+async function collect(
+  stream: AsyncIterable<AdapterEvent>,
+): Promise<AdapterEvent[]> {
   const result: AdapterEvent[] = [];
   for await (const event of stream) result.push(event);
   return result;
 }
 
-function chunkStream(chunks: Array<{ after?: number; value: string }>): ReadableStream<Uint8Array> {
+function chunkStream(
+  chunks: { after?: number; value: string }[],
+): ReadableStream<Uint8Array> {
   let index = 0;
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const chunk = chunks[index++];
-      if (!chunk) {
-        controller.close();
-        return;
-      }
-      if (chunk.after) await sleep(chunk.after);
-      controller.enqueue(bytes(chunk.value));
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const chunk = chunks[index++];
+        if (!chunk) {
+          controller.close();
+          return;
+        }
+        if (chunk.after) await sleep(chunk.after);
+        controller.enqueue(bytes(chunk.value));
+      },
     },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 }
 
 const drainThenDone: ParseStream = async function* (response) {
   const reader = response.body!.getReader();
-  while (!(await reader.read()).done) { /* drain */ }
+  while (!(await reader.read()).done) {
+    /* drain */
+  }
   yield { type: "done" };
 };
 
@@ -50,16 +63,22 @@ describe("web-search streamed-body progress collector", () => {
     const reason = new DOMException("already gone", "AbortError");
     parent.abort(reason);
     let parseCalls = 0;
-    const adapter = async function* (_response: Response): AsyncGenerator<AdapterEvent> {
+    const adapter = async function* (
+      _response: Response,
+    ): AsyncGenerator<AdapterEvent> {
       parseCalls++;
       yield { type: "done" };
     };
 
-    const iterator = parseStreamWithProgress(new Response(chunkStream([{ value: "unused" }])), adapter, {
-      signal: parent.signal,
-      inactivityTimeoutMs: 10,
-      postTerminalDrainTimeoutMs: 10_000,
-    });
+    const iterator = parseStreamWithProgress(
+      new Response(chunkStream([{ value: "unused" }])),
+      adapter,
+      {
+        signal: parent.signal,
+        inactivityTimeoutMs: 10,
+        postTerminalDrainTimeoutMs: 10_000,
+      },
+    );
     try {
       await iterator.next();
       expect.unreachable("collector should reject");
@@ -74,15 +93,24 @@ describe("web-search streamed-body progress collector", () => {
     const parent = new AbortController();
     const reason = { kind: "already-aborted" };
     parent.abort(reason);
-    const response = new Response(new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }));
+    const response = new Response(
+      new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
+    );
     const reader = response.body!.getReader();
-    reader.cancel = (() => { throw new Error("synchronous cancel failure"); }) as typeof reader.cancel;
+    reader.cancel = (() => {
+      throw new Error("synchronous cancel failure");
+    }) as typeof reader.cancel;
     response.body!.getReader = (() => reader) as typeof response.body.getReader;
 
-    const error = await collect(parseStreamWithProgress(response, drainThenDone, {
-      signal: parent.signal,
-      inactivityTimeoutMs: 1_000,
-    })).then(() => undefined, failure => failure);
+    const error = await collect(
+      parseStreamWithProgress(response, drainThenDone, {
+        signal: parent.signal,
+        inactivityTimeoutMs: 1_000,
+      }),
+    ).then(
+      () => undefined,
+      (failure) => failure,
+    );
     expect(error).toBe(reason);
   });
 
@@ -94,21 +122,32 @@ describe("web-search streamed-body progress collector", () => {
     const gapMs = 80; // 12.5× under the window — tolerates multi-100ms scheduler stalls
     const target = 16; // ~1.2s total >> 1s
     let resolveGate!: () => void;
-    let gate = new Promise<void>(resolve => { resolveGate = resolve; });
+    let gate = new Promise<void>((resolve) => {
+      resolveGate = resolve;
+    });
     let sent = 0;
-    const body = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        if (sent >= target) {
-          controller.close();
-          return;
-        }
-        await gate;
-        gate = new Promise<void>(resolve => { resolveGate = resolve; });
-        controller.enqueue(bytes(String.fromCharCode(97 + (sent++ % 26))));
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          if (sent >= target) {
+            controller.close();
+            return;
+          }
+          await gate;
+          gate = new Promise<void>((resolve) => {
+            resolveGate = resolve;
+          });
+          controller.enqueue(bytes(String.fromCharCode(97 + (sent++ % 26))));
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
 
-    const pending = collect(parseStreamWithProgress(new Response(body), drainThenDone, { inactivityTimeoutMs }));
+    const pending = collect(
+      parseStreamWithProgress(new Response(body), drainThenDone, {
+        inactivityTimeoutMs,
+      }),
+    );
     const started = Date.now();
     resolveGate(); // first byte immediately — inactivity is already armed at collector start
     for (let i = 1; i < target; i++) {
@@ -118,13 +157,28 @@ describe("web-search streamed-body progress collector", () => {
     const events = await pending;
     expect(Date.now() - started).toBeGreaterThan(inactivityTimeoutMs);
     expect(events.at(-1)).toEqual({ type: "done" });
-    expect(events.some(event => event.type === "heartbeat")).toBe(true);
+    expect(events.some((event) => event.type === "heartbeat")).toBe(true);
   });
 
   test("continuous raw-byte silence raises the exact typed inactivity error", async () => {
-    const response = new Response(new ReadableStream<Uint8Array>({ pull() { /* never resolves */ } }, { highWaterMark: 0 }));
-    const error = await collect(parseStreamWithProgress(response, drainThenDone, { inactivityTimeoutMs: 20 }))
-      .then(() => undefined, reason => reason);
+    const response = new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          pull() {
+            /* never resolves */
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
+    const error = await collect(
+      parseStreamWithProgress(response, drainThenDone, {
+        inactivityTimeoutMs: 20,
+      }),
+    ).then(
+      () => undefined,
+      (reason) => reason,
+    );
     expect(error).toBeInstanceOf(RoutedModelInactivityError);
     expect(error.message).toBe(
       "Routed model generation timeout after 20ms without response bytes during web-search",
@@ -134,32 +188,48 @@ describe("web-search streamed-body progress collector", () => {
   test("parent abort rejects with the exact reason object", async () => {
     const controller = new AbortController();
     const reason = { kind: "client-left" };
-    const response = new Response(new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }));
-    const pending = collect(parseStreamWithProgress(response, drainThenDone, {
-      inactivityTimeoutMs: 1_000,
-      signal: controller.signal,
-    }));
+    const response = new Response(
+      new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
+    );
+    const pending = collect(
+      parseStreamWithProgress(response, drainThenDone, {
+        inactivityTimeoutMs: 1_000,
+        signal: controller.signal,
+      }),
+    );
     controller.abort(reason);
-    expect(await pending.then(() => undefined, error => error)).toBe(reason);
+    expect(
+      await pending.then(
+        () => undefined,
+        (error) => error,
+      ),
+    ).toBe(reason);
   });
 
   test("the tapped HWM-zero body does not read the original before adapter demand", async () => {
     let pulls = 0;
     let allowRead!: () => void;
-    const gate = new Promise<void>(resolve => { allowRead = resolve; });
-    const original = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pulls++;
-        controller.enqueue(bytes("x"));
-        controller.close();
+    const gate = new Promise<void>((resolve) => {
+      allowRead = resolve;
+    });
+    const original = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls++;
+          controller.enqueue(bytes("x"));
+          controller.close();
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const parser: ParseStream = async function* (response) {
       await gate;
       await response.body!.getReader().read();
       yield { type: "done" };
     };
-    const iterator = parseStreamWithProgress(new Response(original), parser, { inactivityTimeoutMs: 200 });
+    const iterator = parseStreamWithProgress(new Response(original), parser, {
+      inactivityTimeoutMs: 200,
+    });
     const pending = iterator.next();
     await sleep(10);
     expect(pulls).toBe(0);
@@ -177,12 +247,25 @@ describe("web-search streamed-body progress collector", () => {
       marks.push("requested-done");
       yield { type: "done" };
     };
-    const iterator = parseStreamWithProgress(new Response(chunkStream([])), parser, { inactivityTimeoutMs: 200 });
-    expect(await iterator.next()).toEqual({ done: false, value: { type: "text_delta", text: "a" } });
+    const iterator = parseStreamWithProgress(
+      new Response(chunkStream([])),
+      parser,
+      { inactivityTimeoutMs: 200 },
+    );
+    expect(await iterator.next()).toEqual({
+      done: false,
+      value: { type: "text_delta", text: "a" },
+    });
     expect(marks).toEqual(["requested-second"]);
-    expect(await iterator.next()).toEqual({ done: false, value: { type: "text_delta", text: "b" } });
+    expect(await iterator.next()).toEqual({
+      done: false,
+      value: { type: "text_delta", text: "b" },
+    });
     expect(marks).toEqual(["requested-second", "requested-done"]);
-    expect(await iterator.next()).toEqual({ done: false, value: { type: "done" } });
+    expect(await iterator.next()).toEqual({
+      done: false,
+      value: { type: "done" },
+    });
     expect(marks).toEqual(["requested-second", "requested-done"]);
     expect(await iterator.next()).toEqual({ done: true, value: undefined });
   });
@@ -197,7 +280,9 @@ describe("web-search streamed-body progress collector", () => {
       yield { type: "done" };
     };
     const iterator = parseStreamWithProgress(
-      new Response(chunkStream([{ value: "1" }, { value: "2" }, { value: "3" }])),
+      new Response(
+        chunkStream([{ value: "1" }, { value: "2" }, { value: "3" }]),
+      ),
       parser,
       { inactivityTimeoutMs: 200 },
     );
@@ -205,9 +290,14 @@ describe("web-search streamed-body progress collector", () => {
     expect(first.value).toEqual({ type: "heartbeat" });
     await sleep(10); // parser consumes the remaining chunks while foreground is paused
     const events: AdapterEvent[] = [];
-    for await (const event of { [Symbol.asyncIterator]: () => iterator }) events.push(event);
-    expect(events.filter(event => event.type === "heartbeat")).toEqual([{ type: "heartbeat" }]);
-    expect(events.filter(event => event.type === "text_delta")).toEqual([{ type: "text_delta", text: "semantic" }]);
+    for await (const event of { [Symbol.asyncIterator]: () => iterator })
+      events.push(event);
+    expect(events.filter((event) => event.type === "heartbeat")).toEqual([
+      { type: "heartbeat" },
+    ]);
+    expect(events.filter((event) => event.type === "text_delta")).toEqual([
+      { type: "text_delta", text: "semantic" },
+    ]);
     expect(events.at(-1)).toEqual({ type: "done" });
   });
 
@@ -218,36 +308,85 @@ describe("web-search streamed-body progress collector", () => {
       await sleep(20);
       returned = true;
     };
-    const iterator = parseStreamWithProgress(new Response(chunkStream([])), parser, { inactivityTimeoutMs: 100 });
+    const iterator = parseStreamWithProgress(
+      new Response(chunkStream([])),
+      parser,
+      { inactivityTimeoutMs: 100 },
+    );
     const next = await iterator.next();
     expect(returned).toBe(true);
-    expect(next.value).toEqual({ type: "done", usage: { inputTokens: 1, outputTokens: 2 } });
+    expect(next.value).toEqual({
+      type: "done",
+      usage: { inputTokens: 1, outputTokens: 2 },
+    });
   });
 
   test("holds and forwards an explicit incomplete terminal", async () => {
     let returned = false;
     const parser: ParseStream = async function* () {
-      yield { type: "incomplete", reason: "empty_kiro_fallback", retryable: true, endTurn: false };
+      yield {
+        type: "incomplete",
+        reason: "empty_kiro_fallback",
+        retryable: true,
+        endTurn: false,
+      };
       returned = true;
     };
-    const iterator = parseStreamWithProgress(new Response(chunkStream([])), parser, { inactivityTimeoutMs: 100 });
+    const iterator = parseStreamWithProgress(
+      new Response(chunkStream([])),
+      parser,
+      { inactivityTimeoutMs: 100 },
+    );
     const next = await iterator.next();
     expect(returned).toBe(true);
-    expect(next.value).toEqual({ type: "incomplete", reason: "empty_kiro_fallback", retryable: true, endTurn: false });
+    expect(next.value).toEqual({
+      type: "incomplete",
+      reason: "empty_kiro_fallback",
+      retryable: true,
+      endTurn: false,
+    });
     expect((await iterator.next()).done).toBe(true);
   });
 
   test.each([
-    ["missing terminal", async function* () { yield { type: "text_delta", text: "x" } as AdapterEvent; }],
-    ["duplicate terminal", async function* () { yield { type: "done" } as AdapterEvent; yield { type: "done" } as AdapterEvent; }],
-    ["post-terminal event", async function* () { yield { type: "done" } as AdapterEvent; yield { type: "text_delta", text: "late" } as AdapterEvent; }],
-    ["post-terminal throw", async function* () { yield { type: "done" } as AdapterEvent; throw new Error("late throw"); }],
+    [
+      "missing terminal",
+      async function* () {
+        yield { type: "text_delta", text: "x" } as AdapterEvent;
+      },
+    ],
+    [
+      "duplicate terminal",
+      async function* () {
+        yield { type: "done" } as AdapterEvent;
+        yield { type: "done" } as AdapterEvent;
+      },
+    ],
+    [
+      "post-terminal event",
+      async function* () {
+        yield { type: "done" } as AdapterEvent;
+        yield { type: "text_delta", text: "late" } as AdapterEvent;
+      },
+    ],
+    [
+      "post-terminal throw",
+      async function* () {
+        yield { type: "done" } as AdapterEvent;
+        throw new Error("late throw");
+      },
+    ],
   ])("rejects %s", async (_name, parser) => {
-    const error = await collect(parseStreamWithProgress(
-      new Response(chunkStream([])),
-      parser as ParseStream,
-      { inactivityTimeoutMs: 200 },
-    )).then(() => undefined, reason => reason);
+    const error = await collect(
+      parseStreamWithProgress(
+        new Response(chunkStream([])),
+        parser as ParseStream,
+        { inactivityTimeoutMs: 200 },
+      ),
+    ).then(
+      () => undefined,
+      (reason) => reason,
+    );
     expect(error).toBeInstanceOf(Error);
     expect(error).toBeInstanceOf(WebSearchStreamProtocolError);
   });
@@ -263,9 +402,13 @@ describe("web-search streamed-body progress collector", () => {
         finalized = true;
       }
     };
-    await expect(collect(parseStreamWithProgress(new Response(chunkStream([])), parser, {
-      inactivityTimeoutMs: 200,
-    }))).rejects.toThrow("provider exploded");
+    await expect(
+      collect(
+        parseStreamWithProgress(new Response(chunkStream([])), parser, {
+          inactivityTimeoutMs: 200,
+        }),
+      ),
+    ).rejects.toThrow("provider exploded");
     await waitFor(() => finalized);
     expect(finalized).toBe(true);
   });
@@ -280,9 +423,14 @@ describe("web-search streamed-body progress collector", () => {
         finalized = true;
       }
     };
-    const error = await collect(parseStreamWithProgress(new Response(chunkStream([])), parser, {
-      inactivityTimeoutMs: 200,
-    })).then(() => undefined, reason => reason);
+    const error = await collect(
+      parseStreamWithProgress(new Response(chunkStream([])), parser, {
+        inactivityTimeoutMs: 200,
+      }),
+    ).then(
+      () => undefined,
+      (reason) => reason,
+    );
     expect(error).toBeInstanceOf(WebSearchStreamProtocolError);
     await waitFor(() => finalized);
     expect(finalized).toBe(true);
@@ -298,12 +446,21 @@ describe("web-search streamed-body progress collector", () => {
         finalized = true;
       }
     };
-    const error = await collect(parseStreamWithProgress(new Response(
-      new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
-    ), parser, {
-      inactivityTimeoutMs: 200,
-      postTerminalDrainTimeoutMs: 20,
-    })).then(() => undefined, reason => reason);
+    const error = await collect(
+      parseStreamWithProgress(
+        new Response(
+          new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
+        ),
+        parser,
+        {
+          inactivityTimeoutMs: 200,
+          postTerminalDrainTimeoutMs: 20,
+        },
+      ),
+    ).then(
+      () => undefined,
+      (reason) => reason,
+    );
     expect(error).toBeInstanceOf(WebSearchStreamProtocolError);
     expect(error.message).toContain("did not return within 20ms after done");
     await waitFor(() => finalized);
@@ -321,7 +478,11 @@ describe("web-search streamed-body progress collector", () => {
       unhandled.push(event.reason);
       event.preventDefault();
     };
-    globalThis.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+    globalThis.setTimeout = ((
+      handler: TimerHandler,
+      delay?: number,
+      ...args: unknown[]
+    ) => {
       const timer = originalSetTimeout(handler, delay, ...args);
       if (delay === drainMs) drainTimer = timer;
       return timer;
@@ -334,7 +495,9 @@ describe("web-search streamed-body progress collector", () => {
 
     let finalized = false;
     let enteredDrain!: () => void;
-    const draining = new Promise<void>(resolve => { enteredDrain = resolve; });
+    const draining = new Promise<void>((resolve) => {
+      enteredDrain = resolve;
+    });
     const controller = new AbortController();
     const reason = { kind: "abort-during-provisional-done" };
     const parser: ParseStream = async function* (response) {
@@ -347,17 +510,28 @@ describe("web-search streamed-body progress collector", () => {
       }
     };
     try {
-      const pending = collect(parseStreamWithProgress(new Response(
-        new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
-      ), parser, {
-        inactivityTimeoutMs: 2_000,
-        postTerminalDrainTimeoutMs: drainMs,
-        signal: controller.signal,
-      }));
+      const pending = collect(
+        parseStreamWithProgress(
+          new Response(
+            new ReadableStream<Uint8Array>({ pull() {} }, { highWaterMark: 0 }),
+          ),
+          parser,
+          {
+            inactivityTimeoutMs: 2_000,
+            postTerminalDrainTimeoutMs: drainMs,
+            signal: controller.signal,
+          },
+        ),
+      );
       await draining;
       expect(drainTimer).toBeDefined();
       controller.abort(reason);
-      expect(await pending.then(() => undefined, error => error)).toBe(reason);
+      expect(
+        await pending.then(
+          () => undefined,
+          (error) => error,
+        ),
+      ).toBe(reason);
       await waitFor(() => finalized && drainTimerCleared);
       expect(finalized).toBe(true);
       expect(drainTimerCleared).toBe(true);
@@ -373,16 +547,27 @@ describe("web-search streamed-body progress collector", () => {
 
   test("consumer return cancels the original reader and does not hang", async () => {
     let cancellation: unknown;
-    const response = new Response(new ReadableStream<Uint8Array>({
-      pull(controller) { controller.enqueue(bytes("x")); },
-      cancel(reason) { cancellation = reason; },
-    }, { highWaterMark: 0 }));
+    const response = new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            controller.enqueue(bytes("x"));
+          },
+          cancel(reason) {
+            cancellation = reason;
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
     const parser: ParseStream = async function* (tapped) {
       await tapped.body!.getReader().read();
       yield { type: "text_delta", text: "x" };
       await new Promise<void>(() => {});
     };
-    const iterator = parseStreamWithProgress(response, parser, { inactivityTimeoutMs: 200 });
+    const iterator = parseStreamWithProgress(response, parser, {
+      inactivityTimeoutMs: 200,
+    });
     await iterator.next(); // heartbeat
     await iterator.next(); // semantic event
     await iterator.return(undefined);
@@ -391,21 +576,35 @@ describe("web-search streamed-body progress collector", () => {
   });
 
   test("consumer return is not rejected by a synchronous original-reader cancel throw", async () => {
-    const response = new Response(new ReadableStream<Uint8Array>({
-      pull(controller) { controller.enqueue(bytes("x")); },
-    }, { highWaterMark: 0 }));
+    const response = new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            controller.enqueue(bytes("x"));
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    );
     const reader = response.body!.getReader();
-    reader.cancel = (() => { throw new Error("synchronous cancel failure"); }) as typeof reader.cancel;
+    reader.cancel = (() => {
+      throw new Error("synchronous cancel failure");
+    }) as typeof reader.cancel;
     response.body!.getReader = (() => reader) as typeof response.body.getReader;
     const parser: ParseStream = async function* (tapped) {
       await tapped.body!.getReader().read();
       yield { type: "text_delta", text: "x" };
       await new Promise<void>(() => {});
     };
-    const iterator = parseStreamWithProgress(response, parser, { inactivityTimeoutMs: 200 });
+    const iterator = parseStreamWithProgress(response, parser, {
+      inactivityTimeoutMs: 200,
+    });
     await iterator.next(); // heartbeat
     await iterator.next(); // semantic event
-    expect(await iterator.return(undefined)).toEqual({ done: true, value: undefined });
+    expect(await iterator.return(undefined)).toEqual({
+      done: true,
+      value: undefined,
+    });
   });
 
   test("caught parser failures produce no unhandled rejection", async () => {
@@ -416,10 +615,17 @@ describe("web-search streamed-body progress collector", () => {
     };
     globalThis.addEventListener?.("unhandledrejection", listener);
     try {
-      const parser: ParseStream = async function* () { throw new Error("caught pump failure"); };
-      const error = await collect(parseStreamWithProgress(new Response(chunkStream([])), parser, {
-        inactivityTimeoutMs: 100,
-      })).then(() => undefined, reason => reason);
+      const parser: ParseStream = async function* () {
+        throw new Error("caught pump failure");
+      };
+      const error = await collect(
+        parseStreamWithProgress(new Response(chunkStream([])), parser, {
+          inactivityTimeoutMs: 100,
+        }),
+      ).then(
+        () => undefined,
+        (reason) => reason,
+      );
       expect(error).toBeInstanceOf(WebSearchStreamProtocolError);
       await sleep(10);
       expect(unhandled).toEqual([]);

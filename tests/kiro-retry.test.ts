@@ -16,15 +16,24 @@ afterEach(() => {
 const request: AdapterRequest = {
   url: "https://runtime.us-east-1.kiro.dev/",
   method: "POST",
-  headers: { authorization: "Bearer tok", accept: "application/vnd.amazon.eventstream" },
+  headers: {
+    authorization: "Bearer tok",
+    accept: "application/vnd.amazon.eventstream",
+  },
   body: "{}",
 };
 
-function mockFetch(responses: Array<Response | Error>): { calls: RequestInit[]; urls: string[] } {
+function mockFetch(responses: (Response | Error)[]): {
+  calls: RequestInit[];
+  urls: string[];
+} {
   const calls: RequestInit[] = [];
   const urls: string[] = [];
   let i = 0;
-  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = (async (
+    url: string | URL | Request,
+    init?: RequestInit,
+  ) => {
     calls.push(init ?? {});
     urls.push(url instanceof Request ? url.url : String(url));
     const next = responses[i++] ?? responses[responses.length - 1];
@@ -37,7 +46,9 @@ function mockFetch(responses: Array<Response | Error>): { calls: RequestInit[]; 
 describe("kiro retry fetch", () => {
   test("retries connection resets and broken pipes", async () => {
     for (const code of ["ECONNRESET", "EPIPE"]) {
-      const error = Object.assign(new Error(`network failure: ${code}`), { code });
+      const error = Object.assign(new Error(`network failure: ${code}`), {
+        code,
+      });
       const mock = mockFetch([error, new Response("ok", { status: 200 })]);
 
       const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
@@ -50,7 +61,10 @@ describe("kiro retry fetch", () => {
   test("does not replay a per-attempt TimeoutError", async () => {
     let calls = 0;
     const timeoutReasons: unknown[] = [];
-    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      _url: string | URL | Request,
+      init?: RequestInit,
+    ) => {
       calls += 1;
       if (calls > 1) return new Response("ok", { status: 200 });
       const signal = init?.signal;
@@ -64,14 +78,20 @@ describe("kiro retry fetch", () => {
         throw signal.reason;
       }
       return new Promise<Response>((_resolve, reject) => {
-        signal.addEventListener("abort", () => {
-          timeoutReasons.push(signal.reason);
-          reject(signal.reason);
-        }, { once: true });
+        signal.addEventListener(
+          "abort",
+          () => {
+            timeoutReasons.push(signal.reason);
+            reject(signal.reason);
+          },
+          { once: true },
+        );
       });
     }) as typeof fetch;
 
-    await expect(fetchKiroWithRetry(request, { timeoutMs: 1 })).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(
+      fetchKiroWithRetry(request, { timeoutMs: 1 }),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
     expect(calls).toBe(1);
     expect(timeoutReasons).toHaveLength(1);
     expect((timeoutReasons[0] as Error).name).toBe("TimeoutError");
@@ -83,9 +103,14 @@ describe("kiro retry fetch", () => {
       new TypeError("Invalid URL"),
       new Error("TLS configuration rejected"),
     ]) {
-      const mock = mockFetch([error, new Response("unexpected retry", { status: 200 })]);
+      const mock = mockFetch([
+        error,
+        new Response("unexpected retry", { status: 200 }),
+      ]);
 
-      await expect(fetchKiroWithRetry(request, { timeoutMs: 5_000 })).rejects.toThrow(error.message);
+      await expect(
+        fetchKiroWithRetry(request, { timeoutMs: 5_000 }),
+      ).rejects.toThrow(error.message);
       expect(mock.calls).toHaveLength(1);
     }
   });
@@ -103,10 +128,14 @@ describe("kiro retry fetch", () => {
 
   test("retries a transient USER_REQUEST_RATE_EXCEEDED response inside the adapter", async () => {
     const mock = mockFetch([
-      new Response(JSON.stringify({
-        __type: "ThrottlingException",
-        message: "USER_REQUEST_RATE_EXCEEDED: Too many requests, please wait before trying again.",
-      }), { status: 429, headers: { "Retry-After": "0" } }),
+      new Response(
+        JSON.stringify({
+          __type: "ThrottlingException",
+          message:
+            "USER_REQUEST_RATE_EXCEEDED: Too many requests, please wait before trying again.",
+        }),
+        { status: 429, headers: { "Retry-After": "0" } },
+      ),
       new Response("ok", { status: 200 }),
     ]);
 
@@ -121,10 +150,16 @@ describe("kiro retry fetch", () => {
     let initialCalls = 0;
     let releaseInitial!: () => void;
     let releaseProbe!: () => void;
-    const initialBarrier = new Promise<void>(resolve => { releaseInitial = resolve; });
-    const probeBarrier = new Promise<void>(resolve => { releaseProbe = resolve; });
+    const initialBarrier = new Promise<void>((resolve) => {
+      releaseInitial = resolve;
+    });
+    const probeBarrier = new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
     let markProbeStarted!: () => void;
-    const probeStarted = new Promise<void>(resolve => { markProbeStarted = resolve; });
+    const probeStarted = new Promise<void>((resolve) => {
+      markProbeStarted = resolve;
+    });
 
     globalThis.fetch = (async () => {
       calls += 1;
@@ -132,10 +167,13 @@ describe("kiro retry fetch", () => {
         initialCalls += 1;
         if (initialCalls === 2) releaseInitial();
         await initialBarrier;
-        return new Response(JSON.stringify({
-          __type: "ThrottlingException",
-          message: "USER_REQUEST_RATE_EXCEEDED: please wait",
-        }), { status: 429, headers: { "Retry-After": "0" } });
+        return new Response(
+          JSON.stringify({
+            __type: "ThrottlingException",
+            message: "USER_REQUEST_RATE_EXCEEDED: please wait",
+          }),
+          { status: 429, headers: { "Retry-After": "0" } },
+        );
       }
       if (calls === 3) {
         markProbeStarted();
@@ -152,7 +190,7 @@ describe("kiro retry fetch", () => {
 
     releaseProbe();
     const responses = await Promise.all([first, second]);
-    expect(responses.map(response => response.status)).toEqual([200, 200]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(calls).toBe(4);
   });
 
@@ -160,7 +198,9 @@ describe("kiro retry fetch", () => {
     let calls = 0;
     let initialCalls = 0;
     let releaseInitial!: () => void;
-    const initialBarrier = new Promise<void>(resolve => { releaseInitial = resolve; });
+    const initialBarrier = new Promise<void>((resolve) => {
+      releaseInitial = resolve;
+    });
     const startedAt = Date.now();
 
     globalThis.fetch = (async () => {
@@ -183,7 +223,7 @@ describe("kiro retry fetch", () => {
       fetchKiroWithRetry(request, { timeoutMs: 5_000 }),
     ]);
 
-    expect(responses.map(response => response.status)).toEqual([200, 200]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(calls).toBe(4);
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(60);
   });
@@ -192,9 +232,13 @@ describe("kiro retry fetch", () => {
     noteKiroTransientThrottle(20);
     let calls = 0;
     let releaseProbe!: () => void;
-    const probeBarrier = new Promise<void>(resolve => { releaseProbe = resolve; });
+    const probeBarrier = new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
     let markProbeStarted!: () => void;
-    const probeStarted = new Promise<void>(resolve => { markProbeStarted = resolve; });
+    const probeStarted = new Promise<void>((resolve) => {
+      markProbeStarted = resolve;
+    });
     globalThis.fetch = (async () => {
       calls += 1;
       markProbeStarted();
@@ -205,7 +249,10 @@ describe("kiro retry fetch", () => {
     const leader = fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     await probeStarted;
     const abort = new AbortController();
-    const follower = fetchKiroWithRetry(request, { timeoutMs: 5_000, abortSignal: abort.signal });
+    const follower = fetchKiroWithRetry(request, {
+      timeoutMs: 5_000,
+      abortSignal: abort.signal,
+    });
     abort.abort(new DOMException("client closed", "AbortError"));
 
     await expect(follower).rejects.toThrow();
@@ -217,7 +264,10 @@ describe("kiro retry fetch", () => {
   test("an aborted cooldown owner releases the gate for the next request", async () => {
     noteKiroTransientThrottle(40);
     const ownerAbort = new AbortController();
-    const owner = fetchKiroWithRetry(request, { timeoutMs: 5_000, abortSignal: ownerAbort.signal });
+    const owner = fetchKiroWithRetry(request, {
+      timeoutMs: 5_000,
+      abortSignal: ownerAbort.signal,
+    });
     await Bun.sleep(5);
     ownerAbort.abort(new DOMException("owner cancelled", "AbortError"));
     await expect(owner).rejects.toThrow();
@@ -226,7 +276,9 @@ describe("kiro retry fetch", () => {
     const next = fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     const response = await Promise.race([
       next,
-      Bun.sleep(150).then(() => { throw new Error("Kiro throttle gate stayed locked after owner abort"); }),
+      Bun.sleep(150).then(() => {
+        throw new Error("Kiro throttle gate stayed locked after owner abort");
+      }),
     ]);
     expect(response.status).toBe(200);
     expect(mock.calls).toHaveLength(1);
@@ -234,7 +286,10 @@ describe("kiro retry fetch", () => {
 
   test("does not replay ordinary 5xx responses", async () => {
     const mock = mockFetch([
-      new Response("temporarily unavailable", { status: 503, headers: { "Retry-After": "0" } }),
+      new Response("temporarily unavailable", {
+        status: 503,
+        headers: { "Retry-After": "0" },
+      }),
       new Response("ok", { status: 200 }),
     ]);
     const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
@@ -243,7 +298,10 @@ describe("kiro retry fetch", () => {
   });
 
   test("falls back once from canonical runtime to the legacy endpoint for 404", async () => {
-    const mock = mockFetch([new Response("missing", { status: 404 }), new Response("ok", { status: 200 })]);
+    const mock = mockFetch([
+      new Response("missing", { status: 404 }),
+      new Response("ok", { status: 200 }),
+    ]);
     const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     expect(res.status).toBe(200);
     expect(mock.calls).toHaveLength(2);
@@ -258,12 +316,18 @@ describe("kiro retry fetch", () => {
       new Response("InvalidSignatureException", { status: 403 }),
       new Response("ok", { status: 200 }),
     ]);
-    expect((await fetchKiroWithRetry(request, { timeoutMs: 5_000 })).status).toBe(200);
+    expect(
+      (await fetchKiroWithRetry(request, { timeoutMs: 5_000 })).status,
+    ).toBe(200);
     expect(signature.urls.at(-1)).toBe("https://q.us-east-1.amazonaws.com/");
 
-    const refused = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    const refused = Object.assign(new Error("connect ECONNREFUSED"), {
+      code: "ECONNREFUSED",
+    });
     const connected = mockFetch([refused, new Response("ok", { status: 200 })]);
-    expect((await fetchKiroWithRetry(request, { timeoutMs: 5_000 })).status).toBe(200);
+    expect(
+      (await fetchKiroWithRetry(request, { timeoutMs: 5_000 })).status,
+    ).toBe(200);
     expect(connected.urls).toEqual([
       "https://runtime.us-east-1.kiro.dev/",
       "https://q.us-east-1.amazonaws.com/",
@@ -271,15 +335,29 @@ describe("kiro retry fetch", () => {
   });
 
   test("a custom base URL disables legacy fallback", async () => {
-    const custom = { ...request, url: "https://kiro.internal.example/generate" };
-    const mock = mockFetch([new Response("missing", { status: 404 }), new Response("unexpected", { status: 200 })]);
+    const custom = {
+      ...request,
+      url: "https://kiro.internal.example/generate",
+    };
+    const mock = mockFetch([
+      new Response("missing", { status: 404 }),
+      new Response("unexpected", { status: 200 }),
+    ]);
     const res = await fetchKiroWithRetry(custom, { timeoutMs: 5_000 });
     expect(res.status).toBe(404);
     expect(mock.urls).toEqual([custom.url]);
 
-    const customPath = { ...request, url: "https://runtime.us-east-1.kiro.dev/custom/generate" };
-    const pathMock = mockFetch([new Response("missing", { status: 404 }), new Response("unexpected", { status: 200 })]);
-    const pathResponse = await fetchKiroWithRetry(customPath, { timeoutMs: 5_000 });
+    const customPath = {
+      ...request,
+      url: "https://runtime.us-east-1.kiro.dev/custom/generate",
+    };
+    const pathMock = mockFetch([
+      new Response("missing", { status: 404 }),
+      new Response("unexpected", { status: 200 }),
+    ]);
+    const pathResponse = await fetchKiroWithRetry(customPath, {
+      timeoutMs: 5_000,
+    });
     expect(pathResponse.status).toBe(404);
     expect(pathMock.urls).toEqual([customPath.url]);
   });
@@ -293,9 +371,20 @@ describe("kiro retry fetch", () => {
   });
 
   test("raw mode preserves final error body and headers without normalization", async () => {
-    const raw = JSON.stringify({ __type: "ValidationException", message: "provider-private-detail" });
-    const mock = mockFetch([new Response(raw, { status: 400, headers: { "x-provider-error": "raw" } })]);
-    const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000, returnRawErrors: true });
+    const raw = JSON.stringify({
+      __type: "ValidationException",
+      message: "provider-private-detail",
+    });
+    const mock = mockFetch([
+      new Response(raw, {
+        status: 400,
+        headers: { "x-provider-error": "raw" },
+      }),
+    ]);
+    const res = await fetchKiroWithRetry(request, {
+      timeoutMs: 5_000,
+      returnRawErrors: true,
+    });
     expect(res.headers.get("x-provider-error")).toBe("raw");
     expect(await res.text()).toBe(raw);
     expect(mock.calls).toHaveLength(1);
@@ -303,10 +392,14 @@ describe("kiro retry fetch", () => {
 
   test("normalizes final 403 response body into a redacted Kiro auth error", async () => {
     const mock = mockFetch([
-      new Response(JSON.stringify({
-        __type: "AccessDeniedException",
-        message: "expired token accessToken=aoa-secret path /Users/example/private.json",
-      }), { status: 403 }),
+      new Response(
+        JSON.stringify({
+          __type: "AccessDeniedException",
+          message:
+            "expired token accessToken=aoa-secret path /Users/example/private.json",
+        }),
+        { status: 403 },
+      ),
     ]);
     const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     const text = await res.text();
@@ -319,22 +412,36 @@ describe("kiro retry fetch", () => {
 
   test("normalizes final 400 validation/model body into an invalid request error", async () => {
     const mock = mockFetch([
-      new Response(JSON.stringify({
-        __type: "ValidationException",
-        message: "model not found in region us-east-1",
-      }), { status: 400 }),
+      new Response(
+        JSON.stringify({
+          __type: "ValidationException",
+          message: "model not found in region us-east-1",
+        }),
+        { status: 400 },
+      ),
     ]);
     const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain("Kiro invalid request: ValidationException");
+    expect(await res.text()).toContain(
+      "Kiro invalid request: ValidationException",
+    );
     expect(mock.calls).toHaveLength(1);
   });
 
   test("normalizes final transient 429 after bounded adapter retries", async () => {
     const mock = mockFetch([
-      new Response("rate limited", { status: 429, headers: { "Retry-After": "0" } }),
-      new Response("rate limited", { status: 429, headers: { "Retry-After": "0" } }),
-      new Response(JSON.stringify({ message: "too many requests" }), { status: 429, headers: { "Retry-After": "0" } }),
+      new Response("rate limited", {
+        status: 429,
+        headers: { "Retry-After": "0" },
+      }),
+      new Response("rate limited", {
+        status: 429,
+        headers: { "Retry-After": "0" },
+      }),
+      new Response(JSON.stringify({ message: "too many requests" }), {
+        status: 429,
+        headers: { "Retry-After": "0" },
+      }),
     ]);
     const res = await fetchKiroWithRetry(request, { timeoutMs: 5_000 });
     expect(res.status).toBe(429);
@@ -346,7 +453,9 @@ describe("kiro retry fetch", () => {
     const mock = mockFetch([new Response("ok", { status: 200 })]);
     const ac = new AbortController();
     ac.abort(new DOMException("client closed", "AbortError"));
-    await expect(fetchKiroWithRetry(request, { abortSignal: ac.signal, timeoutMs: 5_000 })).rejects.toThrow();
+    await expect(
+      fetchKiroWithRetry(request, { abortSignal: ac.signal, timeoutMs: 5_000 }),
+    ).rejects.toThrow();
     expect(mock.calls).toHaveLength(0);
   });
 });
@@ -354,10 +463,20 @@ describe("kiro retry fetch", () => {
 describe("kiro adapter error formatter", () => {
   test("is classified, redacted, and does not copy secret headers", async () => {
     const { createKiroAdapter } = await import("../src/adapters/kiro");
-    const adapter = createKiroAdapter({ adapter: "kiro", apiKey: "unused" } as never);
-    const text = adapter.formatErrorBody!(403, new Headers({
-      authorization: "Bearer header-secret",
-    }), JSON.stringify({ __type: "AccessDeniedException", message: "expired Bearer payload-secret at /Users/example/key.json" }));
+    const adapter = createKiroAdapter({
+      adapter: "kiro",
+      apiKey: "unused",
+    } as never);
+    const text = adapter.formatErrorBody!(
+      403,
+      new Headers({
+        authorization: "Bearer header-secret",
+      }),
+      JSON.stringify({
+        __type: "AccessDeniedException",
+        message: "expired Bearer payload-secret at /Users/example/key.json",
+      }),
+    );
     expect(text).toContain("Kiro authentication failed");
     expect(text).not.toContain("header-secret");
     expect(text).not.toContain("payload-secret");

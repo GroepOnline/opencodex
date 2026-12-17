@@ -42,16 +42,16 @@ let failVisibility: boolean;
 let failCatalogLoad: boolean;
 let deletionDelay: Promise<void> | undefined;
 let providerRefreshResponse: Promise<Response> | undefined;
-let polls: Array<() => void>;
-let writes: Array<{
+let polls: (() => void)[];
+let writes: {
   path: string;
   method: string;
   body: Record<string, unknown> | null;
-}>;
+}[];
 
 type VisibilityUpdate = {
   provider: string;
-  targets: Array<{ id: string }>;
+  targets: { id: string }[];
   enabled: boolean;
 };
 

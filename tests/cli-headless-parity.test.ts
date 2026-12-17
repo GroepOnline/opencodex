@@ -19,7 +19,7 @@ import { handleObserveCommand } from "../src/cli/observe";
 import { handleProviderRuntimeCommand } from "../src/cli/provider-runtime";
 
 type Recorded = { path: string; method: string; body: unknown };
-const servers: Array<ReturnType<typeof Bun.serve>> = [];
+const servers: ReturnType<typeof Bun.serve>[] = [];
 
 afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true);
@@ -69,7 +69,7 @@ describe("headless GUI parity CLI", () => {
         endpoints.add(match[0].replace(/\.+$/, "").replace(/\/$/, ""));
       }
     }
-    const coverage: Array<[string, string]> = [
+    const coverage: [string, string][] = [
       ["/api/claude-code", "ocx claude config"],
       ["/api/claude-desktop", "ocx claude desktop"],
       ["/api/claude/", "ocx observe"],

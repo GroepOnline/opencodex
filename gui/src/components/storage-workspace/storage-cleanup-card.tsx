@@ -33,11 +33,11 @@ export function StorageCleanupCard({
   const [tab, setTab] = useState<StorageCleanupTab>("policy");
   const policyTabRef = useRef<HTMLButtonElement>(null);
   const quarantineTabRef = useRef<HTMLButtonElement>(null);
-  const tabs: Array<{
+  const tabs: {
     id: StorageCleanupTab;
     label: string;
     ref: typeof policyTabRef;
-  }> = [
+  }[] = [
     {
       id: "policy",
       label: t("storage.cleanupCard.tab.policy"),
