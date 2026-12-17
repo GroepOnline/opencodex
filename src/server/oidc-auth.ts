@@ -406,7 +406,7 @@ function resourceClaimMatches(
 
 function explicitOidcExpectedPlane(): string | null {
   const raw = Bun.env.OIDC_EXPECTED_PLANE?.trim();
-  return raw ? raw : null;
+  return raw || null;
 }
 
 function cgPlaneValid(cgPlane: unknown): boolean {

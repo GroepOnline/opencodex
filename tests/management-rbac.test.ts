@@ -528,9 +528,9 @@ describe("management RBAC policy", () => {
     process.env.OIDC_ALLOWED_HOSTS = "ocx.chefgroep.online";
     process.env.OIDC_OWNER_GROUPS = "ocx-owner";
 
-    let onVerifyInFlight: (() => void) | undefined;
+    const hooks: { onVerifyInFlight?: () => void } = {};
     setVerifyOidcRequestForTests(async () => {
-      onVerifyInFlight?.();
+      hooks.onVerifyInFlight?.();
       return {
         email: "owner@example.test",
         sub: "sub-race",
@@ -558,7 +558,7 @@ describe("management RBAC policy", () => {
     expect(guiSession).not.toBeNull();
 
     // Simulate the GUI session being deleted/expired while OIDC verification is pending
-    onVerifyInFlight = () => {
+    hooks.onVerifyInFlight = () => {
       state.sessions.delete(guiSession!.token);
     };
 
