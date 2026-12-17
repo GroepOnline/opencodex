@@ -130,14 +130,56 @@ describe("root quality gates contract", () => {
     });
     expect(failed.isOk).toBe(false);
     expect(failed.errors.length).toBe(2);
+
+    // Regression: exact boundary where IEEE-754 `(29 / 100) * 100 === 28.999999999999996 < 29`.
+    const boundaryLcov = [
+      "SF:src/boundary.ts",
+      "FNF:100",
+      "FNH:29",
+      "LF:100",
+      "LH:29",
+      "end_of_record",
+    ].join("\n");
+    const boundarySummary = parseLcovSummary(boundaryLcov);
+    expect(boundarySummary.linePct).toBeLessThan(29);
+    expect(
+      evaluateCoverageThreshold(boundarySummary, { lines: 29, functions: 29 })
+        .isOk,
+    ).toBe(true);
+    expect(
+      evaluateCoverageThreshold(
+        parseLcovSummary(
+          "SF:src/a.ts\nFNF:100\nFNH:29\nLF:100\nLH:28\nend_of_record",
+        ),
+        { lines: 29, functions: 29 },
+      ).isOk,
+    ).toBe(false);
+    expect(
+      evaluateCoverageThreshold(
+        parseLcovSummary(
+          "SF:src/b.ts\nFNF:1000\nFNH:855\nLF:1000\nLH:855\nend_of_record",
+        ),
+        { lines: 85.5, functions: 85.5 },
+      ).isOk,
+    ).toBe(true);
   });
 
-  test("pre-commit filters only staged root JS/TS files and verify-gate runs root-lint", () => {
+  test("root eslint config and pre-commit filter include .mts and .cts extensions", () => {
+    const rootEslint = readText("eslint.config.mjs");
+    expect(rootEslint).toContain("src/**/*.{ts,tsx,mts,cts,js,mjs}");
+    expect(rootEslint).toContain("bin/**/*.{ts,tsx,mts,cts,js,mjs}");
+    expect(rootEslint).toContain("scripts/**/*.{ts,tsx,mts,cts,js,mjs}");
+    expect(rootEslint).toContain("tests/**/*.{ts,tsx,mts,cts,js,mjs}");
+
     expect(
       filterRootLintFiles([
         "src/index.ts",
+        "src/module.mts",
+        "src/compat.cts",
         "scripts/pre-commit.ts",
+        "scripts/helper.cts",
         "tests/root-quality-gates.test.ts",
+        "tests/unit.mts",
         "bin/ocx.mjs",
         "gui/src/App.tsx",
         "docs-site/src/index.ts",
@@ -147,8 +189,12 @@ describe("root quality gates contract", () => {
       ]),
     ).toEqual([
       "src/index.ts",
+      "src/module.mts",
+      "src/compat.cts",
       "scripts/pre-commit.ts",
+      "scripts/helper.cts",
       "tests/root-quality-gates.test.ts",
+      "tests/unit.mts",
       "bin/ocx.mjs",
     ]);
 

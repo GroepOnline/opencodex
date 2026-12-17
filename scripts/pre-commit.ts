@@ -33,7 +33,8 @@ export function listStagedFiles(repoRoot: string): string[] {
     .filter(Boolean);
 }
 
-const ROOT_LINT_FILE_RE = /^(?:src|scripts|tests|bin)\/.+\.(?:ts|tsx|js|mjs)$/;
+const ROOT_LINT_FILE_RE =
+  /^(?:src|scripts|tests|bin)\/.+\.(?:ts|tsx|mts|cts|js|mjs)$/;
 
 export function filterRootLintFiles(stagedFiles: string[]): string[] {
   return stagedFiles.filter((file) => ROOT_LINT_FILE_RE.test(file));

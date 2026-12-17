@@ -55,6 +55,34 @@ export function parseLcovSummary(lcovContent: string): CoverageSummary {
   };
 }
 
+function formatThresholdValue(value: unknown): string {
+  if (value === undefined) return "undefined";
+  if (value === null) return "null";
+  return String(value);
+}
+
+/**
+ * Compares `hit / found` against a percentage `floorPct` (0..100) using exact
+ * BigInt cross-multiplication so IEEE-754 rounding (e.g. `(29 / 100) * 100`
+ * producing `28.999999999999996`) never causes an exact floor match to fail.
+ */
+export function meetsCoverageFloor(
+  hit: number,
+  found: number,
+  floorPct: number,
+): boolean {
+  if (found <= 0) return floorPct <= 0;
+  const normalized = floorPct.toFixed(6).replace(/\.?0+$/, "");
+  const dotIdx = normalized.indexOf(".");
+  const decimals = dotIdx === -1 ? 0 : normalized.length - dotIdx - 1;
+  const scale = 10n ** BigInt(decimals);
+  const floorNumerator = BigInt(normalized.replace(".", ""));
+  return (
+    BigInt(Math.trunc(hit)) * 100n * scale >=
+    floorNumerator * BigInt(Math.trunc(found))
+  );
+}
+
 export function readCoverageRatchet(
   bunfigPath: string,
   env: Record<string, string | undefined> = process.env,
@@ -82,12 +110,12 @@ export function readCoverageRatchet(
 
   if (!Number.isFinite(lines) || lines < 0 || lines > 100) {
     throw new Error(
-      `[coverage] invalid line threshold (${JSON.stringify(linesRaw ?? cfg?.lines)}) in ${bunfigPath}`,
+      `[coverage] invalid lines threshold: ${formatThresholdValue(linesRaw ?? cfg?.lines)} in ${bunfigPath}`,
     );
   }
   if (!Number.isFinite(functions) || functions < 0 || functions > 100) {
     throw new Error(
-      `[coverage] invalid function threshold (${JSON.stringify(funcsRaw ?? cfg?.functions)}) in ${bunfigPath}`,
+      `[coverage] invalid functions threshold: ${formatThresholdValue(funcsRaw ?? cfg?.functions)} in ${bunfigPath}`,
     );
   }
 
@@ -102,12 +130,20 @@ export function evaluateCoverageThreshold(
   if (summary.linesFound === 0) {
     errors.push("lcov report contains 0 instrumented lines");
   }
-  if (summary.linePct < ratchet.lines) {
+  if (
+    !meetsCoverageFloor(summary.linesHit, summary.linesFound, ratchet.lines)
+  ) {
     errors.push(
       `line coverage ${summary.linePct.toFixed(2)}% is below ratchet floor ${ratchet.lines.toFixed(2)}% (${summary.linesHit}/${summary.linesFound})`,
     );
   }
-  if (summary.functionPct < ratchet.functions) {
+  if (
+    !meetsCoverageFloor(
+      summary.functionsHit,
+      summary.functionsFound,
+      ratchet.functions,
+    )
+  ) {
     errors.push(
       `function coverage ${summary.functionPct.toFixed(2)}% is below ratchet floor ${ratchet.functions.toFixed(2)}% (${summary.functionsHit}/${summary.functionsFound})`,
     );

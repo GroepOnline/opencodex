@@ -25,7 +25,10 @@ export default defineConfig([
     "coverage/**",
   ]),
   {
-    files: ["src/**/*.{ts,tsx,js,mjs}", "bin/**/*.{ts,tsx,js,mjs}"],
+    files: [
+      "src/**/*.{ts,tsx,mts,cts,js,mjs}",
+      "bin/**/*.{ts,tsx,mts,cts,js,mjs}",
+    ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: {
@@ -44,7 +47,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["scripts/**/*.{ts,tsx,js,mjs}"],
+    files: ["scripts/**/*.{ts,tsx,mts,cts,js,mjs}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: {
@@ -61,7 +64,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["tests/**/*.{ts,tsx,js,mjs}"],
+    files: ["tests/**/*.{ts,tsx,mts,cts,js,mjs}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       globals: {
