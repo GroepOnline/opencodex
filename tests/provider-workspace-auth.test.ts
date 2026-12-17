@@ -296,7 +296,7 @@ describe("workspace account integration seam", () => {
     expect(hook).toContain("}, [enabled, load]);");
     // Reauth OAuth payload lives in the Codex OAuth transport; StrictMode latch lives in modal.
     expect(codexTransport).toContain("reauth: true");
-    expect(codexTransport).toContain("&reauth=1");
+    expect(codexTransport).toContain('params.set("reauth", "1")');
     expect(modal).toContain("startedReauthRef");
     expect(modal).toContain("reauthAccountId");
     expect(cards).toContain("codexAuth.reauthenticate");

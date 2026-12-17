@@ -77,7 +77,7 @@ export default function AddCodexAccountModal({
       await startLogin({
         provider: CODEX_OAUTH_PROVIDER,
         accountId: targetAccountId,
-        reauth: Boolean(reauthAccountId),
+        isReauth: Boolean(reauthAccountId),
         onComplete: () => {
           onAddedRef.current();
           onCloseRef.current();
@@ -99,8 +99,14 @@ export default function AddCodexAccountModal({
     [reauthAccountId, startLogin, t],
   );
 
+  const startCodexLoginRef = useRef(startCodexLogin);
+  useEffect(() => {
+    startCodexLoginRef.current = startCodexLogin;
+  }, [startCodexLogin]);
+
   // Replay-safe under StrictMode: cleanup resets startedReauthRef so the
-  // remounted effect starts automatic re-authentication again.
+  // remounted effect starts automatic re-authentication again, while
+  // callback or locale identity changes do not restart an active flow.
   useEffect(() => {
     if (!reauthAccountId) {
       startedReauthRef.current = null;
@@ -108,11 +114,11 @@ export default function AddCodexAccountModal({
     }
     if (startedReauthRef.current === reauthAccountId) return;
     startedReauthRef.current = reauthAccountId;
-    void startCodexLogin(reauthAccountId);
+    void startCodexLoginRef.current(reauthAccountId);
     return () => {
       startedReauthRef.current = null;
     };
-  }, [reauthAccountId, startCodexLogin]);
+  }, [reauthAccountId]);
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
@@ -129,13 +135,7 @@ export default function AddCodexAccountModal({
 
   const handleClose = useCallback(() => {
     if (activeSession) {
-      void cancelLogin(CODEX_OAUTH_PROVIDER, {
-        silent: true,
-        onConfirmed: () => {
-          onCloseRef.current();
-        },
-      });
-      return;
+      void cancelLogin(CODEX_OAUTH_PROVIDER, { silent: true });
     }
     onCloseRef.current();
   }, [activeSession, cancelLogin]);
@@ -185,6 +185,7 @@ export default function AddCodexAccountModal({
               url={activeSession.url}
               instructions={activeSession.instructions}
               deviceCode={activeSession.deviceCode}
+              flowId={activeSession.flowId}
               manualCode={manualCode}
               manualCodeBusy={manualCodeBusy}
               manualCodeFeedback={manualCodeFeedback}

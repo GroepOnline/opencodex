@@ -12,13 +12,22 @@ describe("Codex auth modal status feedback", () => {
     expect(modal).toContain("useOAuthLoginSession");
     expect(modal).toContain("createCodexOAuthTransport");
     expect(modal).toContain("<OAuthLoginSessionPanel");
+    expect(modal).toContain("flowId={activeSession.flowId}");
     expect(modal).toContain('t("common.retry")');
     expect(sessionHook).toContain('t("prov.pasteOk")');
     expect(sessionHook).toContain('t("modal.networkError")');
     expect(codexTransport).toContain("/api/codex-auth/login/code");
-    expect(panel).toContain("disabled={manualCodeBusy || !manualCode.trim()}");
+    expect(panel).toContain(
+      "const isFlowMissing = flowId !== undefined && !flowId.trim();",
+    );
+    expect(panel).toContain(
+      "disabled={manualCodeBusy || !manualCode.trim() || isFlowMissing}",
+    );
     expect(panel).toContain(
       'role={manualCodeFeedback.ok ? "status" : "alert"}',
+    );
+    expect(panel).toContain(
+      'aria-live={manualCodeFeedback.ok ? "polite" : "assertive"}',
     );
   });
 

@@ -22,16 +22,16 @@ export type ManualCodeFeedback = {
 
 export type OAuthStatusResponse = OAuthStatus & {
   accounts?: OAuthAccount[];
-  cancelled?: boolean;
+  isCancelled?: boolean;
 };
 
 export interface OAuthTransportStartParams {
   apiBase: string;
   provider: string;
   flowId: string;
-  addAccount?: boolean;
+  isAddAccount?: boolean;
   accountId?: string;
-  reauth?: boolean;
+  isReauth?: boolean;
   signal: AbortSignal;
 }
 
@@ -46,7 +46,7 @@ export type OAuthTransportStartResult =
   | {
       ok: false;
       error?: string;
-      cancelAfterError?: boolean;
+      isCancelAfterError?: boolean;
     };
 
 export interface OAuthTransportPollParams {
@@ -54,7 +54,7 @@ export interface OAuthTransportPollParams {
   provider: string;
   flowId: string;
   accountId?: string;
-  reauth?: boolean;
+  isReauth?: boolean;
   signal: AbortSignal;
 }
 
@@ -76,7 +76,7 @@ export interface OAuthTransportCancelParams {
 
 export interface OAuthLoginTransport {
   /** When true, flowId is issued by the server in start() rather than generated client-side. */
-  serverIssuedFlowId?: boolean;
+  hasServerIssuedFlowId?: boolean;
   start: (
     params: OAuthTransportStartParams,
   ) => Promise<OAuthTransportStartResult>;
@@ -94,7 +94,7 @@ export interface StartOAuthLoginOptions {
   provider: string;
   addAccount?: boolean;
   accountId?: string;
-  reauth?: boolean;
+  isReauth?: boolean;
   maxPolls?: number;
   isComplete?: (status: OAuthStatusResponse) => boolean;
   onComplete?: (status: OAuthStatusResponse) => void;
@@ -114,7 +114,7 @@ type ActiveGeneration = {
   generation: number;
   flowId: string;
   accountId?: string;
-  reauth?: boolean;
+  isReauth?: boolean;
 };
 
 async function postCancelLogin({
@@ -136,9 +136,10 @@ async function postCancelLogin({
       );
       return false;
     }
-    const body = (await res.json().catch(() => null)) as {
-      cancelled?: boolean;
-    } | null;
+    const body = (await res.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
     return body?.cancelled === true;
   } catch (err: unknown) {
     console.debug("[oauth] cancel login request failed", provider, err);
@@ -151,7 +152,7 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
     apiBase,
     provider,
     flowId,
-    addAccount = false,
+    isAddAccount = false,
     accountId,
     signal,
   }) {
@@ -163,7 +164,7 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       body: JSON.stringify({
         provider,
         flowId,
-        ...(addAccount || reauthTargetId ? { addAccount: true } : {}),
+        ...(isAddAccount || reauthTargetId ? { addAccount: true } : {}),
         ...(reauthTargetId ? { accountId: reauthTargetId, reauth: true } : {}),
       }),
     });
@@ -179,7 +180,7 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       deviceCode?: string;
     } | null;
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-      return { ok: false, error: "", cancelAfterError: true };
+      return { ok: false, error: "", isCancelAfterError: true };
     }
     return {
       ok: true,
@@ -194,9 +195,16 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       `${apiBase}/api/oauth/status?provider=${encodeURIComponent(provider)}`,
       { signal },
     ).catch(() => null);
-    return statusRes
-      ? ((await readJsonIfOk<OAuthStatusResponse>(statusRes)) ?? null)
+    const raw = statusRes
+      ? ((await readJsonIfOk<OAuthStatusResponse & Record<string, unknown>>(
+          statusRes,
+        )) ?? null)
       : null;
+    if (!raw) return null;
+    if (raw.cancelled === true && raw.isCancelled !== true) {
+      return { ...raw, isCancelled: true };
+    }
+    return raw;
   },
 
   async submitCode({ apiBase, provider, input, flowId }) {
@@ -213,7 +221,10 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
       };
-      return { ok: false, error: data.error || res.statusText };
+      return {
+        ok: false,
+        error: data.error || res.statusText || `HTTP ${res.status}`,
+      };
     }
     return { ok: true };
   },
@@ -221,7 +232,11 @@ export const defaultOAuthLoginTransport: OAuthLoginTransport = {
   cancel: postCancelLogin,
 
   isTerminalCancelStatus(status) {
-    return status.error === "Login cancelled";
+    return (
+      status.isCancelled === true ||
+      Reflect.get(status, "cancelled") === true ||
+      status.error === "Login cancelled"
+    );
   },
 };
 
@@ -232,7 +247,11 @@ function isTerminalCancelForTransport(
   if (transport.isTerminalCancelStatus) {
     return transport.isTerminalCancelStatus(status);
   }
-  return status.error === "Login cancelled" || status.cancelled === true;
+  return (
+    status.error === "Login cancelled" ||
+    status.isCancelled === true ||
+    Reflect.get(status, "cancelled") === true
+  );
 }
 
 function waitForPollInterval(signal: AbortSignal): Promise<void> {
@@ -325,11 +344,13 @@ export function useOAuthLoginSession({
       if (active) {
         const next = (generations.get(active.provider) ?? 0) + 1;
         generations.set(active.provider, next);
-        void transportRef.current.cancel({
-          apiBase,
-          provider: active.provider,
-          flowId: active.flowId || undefined,
-        });
+        void Promise.resolve(
+          transportRef.current.cancel({
+            apiBase,
+            provider: active.provider,
+            flowId: active.flowId || undefined,
+          }),
+        ).catch(() => false);
       }
     };
   }, [apiBase]);
@@ -378,11 +399,13 @@ export function useOAuthLoginSession({
       cancelInFlightRef.current.set(target, cancelInFlight);
       let confirmed: boolean;
       try {
-        confirmed = await activeTransport.cancel({
-          apiBase,
-          provider: target,
-          flowId,
-        });
+        confirmed = await Promise.resolve(
+          activeTransport.cancel({
+            apiBase,
+            provider: target,
+            flowId,
+          }),
+        ).catch(() => false);
         const stillCurrent =
           aliveRef.current &&
           oauthLoginGenerationRef.current.get(target) === generationAtCancel;
@@ -394,7 +417,7 @@ export function useOAuthLoginSession({
               provider: target,
               flowId: flowId ?? "",
               accountId: matchingActive?.accountId,
-              reauth: matchingActive?.reauth,
+              isReauth: matchingActive?.isReauth,
               signal: checkController.signal,
             })
             .catch(() => null);
@@ -439,7 +462,7 @@ export function useOAuthLoginSession({
         provider,
         addAccount = false,
         accountId,
-        reauth,
+        isReauth: requestedReauth,
         maxPolls = DEFAULT_MAX_POLLS,
         isComplete,
         onComplete,
@@ -453,26 +476,28 @@ export function useOAuthLoginSession({
       sessionAbortRef.current?.abort();
       if (previousActive && previousActive.provider !== provider) {
         bumpGeneration(previousActive.provider);
-        void activeTransport.cancel({
-          apiBase,
-          provider: previousActive.provider,
-          flowId: previousActive.flowId || undefined,
-        });
+        void Promise.resolve(
+          activeTransport.cancel({
+            apiBase,
+            provider: previousActive.provider,
+            flowId: previousActive.flowId || undefined,
+          }),
+        ).catch(() => false);
       }
       const sessionController = new AbortController();
       sessionAbortRef.current = sessionController;
       const generation = bumpGeneration(provider);
-      const initialFlowId = activeTransport.serverIssuedFlowId
+      const initialFlowId = activeTransport.hasServerIssuedFlowId
         ? ""
         : newClientId();
       const normalizedAccountId = accountId?.trim() || undefined;
-      const isReauth = Boolean(reauth);
+      const isReauth = Boolean(requestedReauth);
       activeRef.current = {
         provider,
         generation,
         flowId: initialFlowId,
         accountId: normalizedAccountId,
-        reauth: isReauth,
+        isReauth,
       };
       sessionProviderRef.current = provider;
 
@@ -496,19 +521,21 @@ export function useOAuthLoginSession({
           apiBase,
           provider,
           flowId: initialFlowId,
-          addAccount,
+          isAddAccount: addAccount,
           accountId: normalizedAccountId,
-          reauth: isReauth,
+          isReauth,
           signal: sessionController.signal,
         });
         if (!isCurrent(provider, generation)) return;
         if (!startResult.ok) {
-          if (startResult.cancelAfterError) {
-            void activeTransport.cancel({
-              apiBase,
-              provider,
-              flowId: initialFlowId || undefined,
-            });
+          if (startResult.isCancelAfterError) {
+            void Promise.resolve(
+              activeTransport.cancel({
+                apiBase,
+                provider,
+                flowId: initialFlowId || undefined,
+              }),
+            ).catch(() => false);
           }
           activeRef.current = null;
           clearSessionState(provider);
@@ -539,7 +566,7 @@ export function useOAuthLoginSession({
               provider,
               flowId: resolvedFlowId,
               accountId: normalizedAccountId,
-              reauth: isReauth,
+              isReauth,
               signal: sessionController.signal,
             })
             .catch(() => null);
@@ -572,11 +599,13 @@ export function useOAuthLoginSession({
         if (isCurrent(provider, generation)) {
           activeRef.current = null;
           clearSessionState(provider);
-          await activeTransport.cancel({
-            apiBase,
-            provider,
-            flowId: resolvedFlowId || undefined,
-          });
+          void Promise.resolve(
+            activeTransport.cancel({
+              apiBase,
+              provider,
+              flowId: resolvedFlowId || undefined,
+            }),
+          ).catch(() => false);
           if (
             aliveRef.current &&
             oauthLoginGenerationRef.current.get(provider) === generation
@@ -589,11 +618,13 @@ export function useOAuthLoginSession({
           isCurrent(provider, generation) &&
           !sessionController.signal.aborted
         ) {
-          void activeTransport.cancel({
-            apiBase,
-            provider,
-            flowId: resolvedFlowId || undefined,
-          });
+          void Promise.resolve(
+            activeTransport.cancel({
+              apiBase,
+              provider,
+              flowId: resolvedFlowId || undefined,
+            }),
+          ).catch(() => false);
           activeRef.current = null;
           clearSessionState(provider);
           onNetworkError?.();

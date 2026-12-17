@@ -3,8 +3,18 @@ import { Window } from "happy-dom";
 import { act, StrictMode } from "react";
 import type { Root } from "react-dom/client";
 import AddCodexAccountModal from "../src/components/AddCodexAccountModal";
-import { OAUTH_LOGIN_POLL_INTERVAL_MS } from "../src/hooks/useOAuthLoginSession";
+import {
+  createCodexOAuthTransport,
+  POLL_TICK_TIMEOUT_MS,
+} from "../src/hooks/codexOAuthTransport";
+import {
+  defaultOAuthLoginTransport,
+  OAUTH_LOGIN_POLL_INTERVAL_MS,
+  useOAuthLoginSession,
+  type OAuthLoginTransport,
+} from "../src/hooks/useOAuthLoginSession";
 import { LanguageProvider } from "../src/i18n/provider";
+import { useI18n, type TFn } from "../src/i18n/shared";
 
 import { seedDicts } from "./helpers/locales";
 
@@ -31,7 +41,7 @@ type FetchCall = {
 };
 
 let calls: FetchCall[] = [];
-let statusHolders: Array<{ resolve: (value: Response) => void }> = [];
+let statusHolders: { resolve: (value: Response) => void }[] = [];
 let loginCount = 0;
 
 function parseBody(init?: RequestInit): unknown {
@@ -155,7 +165,7 @@ afterEach(async () => {
 });
 
 async function mountModal(opts?: {
-  strict?: boolean;
+  isStrict?: boolean;
   reauthAccountId?: string;
   onClose?: () => void;
   onAdded?: () => void;
@@ -168,17 +178,17 @@ async function mountModal(opts?: {
         <AddCodexAccountModal
           apiBase=""
           reauthAccountId={opts?.reauthAccountId}
-          onClose={opts?.onClose ?? (() => {})}
-          onAdded={opts?.onAdded ?? (() => {})}
+          onClose={opts?.onClose ?? (() => undefined)}
+          onAdded={opts?.onAdded ?? (() => undefined)}
         />
       </LanguageProvider>
     );
-    root.render(opts?.strict ? <StrictMode>{tree}</StrictMode> : tree);
+    root.render(opts?.isStrict ? <StrictMode>{tree}</StrictMode> : tree);
   });
 }
 
 test("StrictMode remount clears the reauth latch and starts OAuth again", async () => {
-  await mountModal({ strict: true, reauthAccountId: "acct-1" });
+  await mountModal({ isStrict: true, reauthAccountId: "acct-1" });
   await flush(60);
 
   const loginPosts = calls.filter(
@@ -192,7 +202,7 @@ test("StrictMode remount clears the reauth latch and starts OAuth again", async 
 
 test("slow login-status polls stay single-flight, pass reauth=1, and abort on unmount", async () => {
   const realSetTimeout = globalThis.setTimeout;
-  const pollCallbacks: Array<() => void> = [];
+  const pollCallbacks: (() => void)[] = [];
   const timeoutSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
     callback: (...args: unknown[]) => void,
     delay?: number,
@@ -329,7 +339,7 @@ test("re-auth error recovery hides spinner on start error and retries in place",
 });
 
 test("re-auth handles 409 cancel-and-retry handshake and shows recovery view on repeated 409", async () => {
-  const loginResponses: Array<Response> = [
+  const loginResponses: Response[] = [
     Response.json({ error: "already in progress" }, { status: 409 }),
     Response.json({ error: "already in progress" }, { status: 409 }),
     Response.json({ error: "already in progress" }, { status: 409 }),
@@ -717,4 +727,470 @@ test("adding a new Codex account transitions to OAuthLoginSessionPanel and retur
   expect(host.querySelector(".oauth-session-panel")).toBeNull();
   expect(host.querySelector("#codex-account-id-input")).toBeTruthy();
   expect(host.querySelector(".notice-err")?.textContent).toContain("cancelled");
+});
+
+test("codexOAuthTransport.start rejects replies missing url or flowId and scopes 409 cancel with error handling", async () => {
+  const t = ((key: string) => key) as TFn;
+  const transport = createCodexOAuthTransport(t);
+  const controller = new AbortController();
+
+  // 1. Missing url and flowId -> rejected with clear error and isCancelAfterError.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => Response.json({}),
+  });
+  const emptyReply = await transport.start({
+    apiBase: "",
+    provider: "codex",
+    flowId: "",
+    accountId: "acct-1",
+    isReauth: true,
+    signal: controller.signal,
+  });
+  expect(emptyReply).toEqual({
+    ok: false,
+    error: "codexAuth.loginFailed",
+    isCancelAfterError: true,
+  });
+
+  // 2. Missing flowId with url -> rejected instead of reporting success.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => Response.json({ url: "https://auth.example/no-flow" }),
+  });
+  const noFlowReply = await transport.start({
+    apiBase: "",
+    provider: "codex",
+    flowId: "",
+    signal: controller.signal,
+  });
+  expect(noFlowReply).toEqual({
+    ok: false,
+    error: "codexAuth.loginFailed",
+    isCancelAfterError: true,
+  });
+
+  // 3. 409 cancel-and-retry scopes cancel body with flowId & accountId.
+  const recorded: FetchCall[] = [];
+  let attempt = 0;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      recorded.push({
+        path: `${url.pathname}${url.search}`,
+        method: init?.method ?? "GET",
+        body: parseBody(init),
+      });
+      if (url.pathname === "/api/codex-auth/login") {
+        attempt += 1;
+        if (attempt === 1) {
+          return Response.json(
+            { error: "already in progress", flowId: "stale-flow-7" },
+            { status: 409 },
+          );
+        }
+        return Response.json({
+          url: "https://auth.example/scoped-ok",
+          flowId: "fresh-flow-8",
+        });
+      }
+      return Response.json({ ok: true, cancelled: true });
+    },
+  });
+  const retryOk = await transport.start({
+    apiBase: "",
+    provider: "codex",
+    flowId: "",
+    accountId: "acct-scoped",
+    isReauth: true,
+    signal: controller.signal,
+  });
+  expect(retryOk).toMatchObject({
+    ok: true,
+    url: "https://auth.example/scoped-ok",
+    flowId: "fresh-flow-8",
+  });
+  const cancelCall = recorded.find(
+    (c) => c.path === "/api/codex-auth/login/cancel",
+  );
+  expect(cancelCall?.body).toEqual({
+    flowId: "stale-flow-7",
+    accountId: "acct-scoped",
+  });
+
+  // 4. 409 cancel network failure returns structured error instead of throwing.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/codex-auth/login") {
+        return Response.json({ error: "conflict" }, { status: 409 });
+      }
+      throw new TypeError("offline");
+    },
+  });
+  const cancelFail = await transport.start({
+    apiBase: "",
+    provider: "codex",
+    flowId: "",
+    accountId: "acct-1",
+    isReauth: true,
+    signal: controller.signal,
+  });
+  expect(cancelFail).toEqual({ ok: false, error: "modal.networkError" });
+});
+
+test("codexOAuthTransport.pollStatus preserves scope without flowId, avoids substring/idle false cancels, handles network errors and timeout fallback", async () => {
+  const t = ((key: string) => key) as TFn;
+  const transport = createCodexOAuthTransport(t);
+  const controller = new AbortController();
+  const seenUrls: string[] = [];
+
+  // 1. No flowId still keeps accountId & reauth=1; empty accountId omits reauth=1.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL) => {
+      seenUrls.push(String(input));
+      return Response.json({ status: "pending" });
+    },
+  });
+  await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "",
+    accountId: "acct-scope",
+    isReauth: true,
+    signal: controller.signal,
+  });
+  await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "flow-only",
+    accountId: "",
+    isReauth: true,
+    signal: controller.signal,
+  });
+  expect(seenUrls[0]).toBe(
+    "/api/codex-auth/login-status?accountId=acct-scope&reauth=1",
+  );
+  expect(seenUrls[1]).toBe("/api/codex-auth/login-status?flowId=flow-only");
+
+  // 2. Error containing "cancel" is NOT treated as user cancellation; idle is NOT cancelled.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () =>
+      Response.json({
+        status: "error",
+        error: "token refresh cancelled by provider",
+      }),
+  });
+  const nonUserCancel = await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    signal: controller.signal,
+  });
+  expect(nonUserCancel?.isCancelled).toBe(false);
+  expect(transport.isTerminalCancelStatus?.(nonUserCancel!)).toBe(false);
+
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => Response.json({ status: "idle" }),
+  });
+  const idleStatus = await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    signal: controller.signal,
+  });
+  expect(idleStatus).toEqual({ loggedIn: false });
+  expect(transport.isTerminalCancelStatus?.(idleStatus!)).toBe(false);
+
+  // 3. Explicit cancelled status / code IS treated as cancellation.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () =>
+      Response.json({ status: "error", code: "cancelled", error: "Stopped" }),
+  });
+  const explicitCancel = await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    signal: controller.signal,
+  });
+  expect(explicitCancel?.isCancelled).toBe(true);
+  expect(transport.isTerminalCancelStatus?.(explicitCancel!)).toBe(true);
+
+  // 4. Network failure returns null instead of throwing.
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => {
+      throw new TypeError("network reset");
+    },
+  });
+  const netFail = await transport.pollStatus({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    signal: controller.signal,
+  });
+  expect(netFail).toBeNull();
+
+  // 5. Fallback per-tick timeout aborts fetch when AbortSignal.any is unavailable.
+  const originalAny = AbortSignal.any;
+  const realSetTimeout = globalThis.setTimeout;
+  const fallbackTimers: (() => void)[] = [];
+  const timeoutSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: (...args: unknown[]) => void,
+    delay?: number,
+    ...args: unknown[]
+  ) => {
+    if (delay === POLL_TICK_TIMEOUT_MS) {
+      fallbackTimers.push(() => callback(...args));
+      return 999 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return realSetTimeout(callback, delay, ...args);
+  }) as typeof setTimeout);
+  try {
+    Object.defineProperty(AbortSignal, "any", {
+      configurable: true,
+      value: undefined,
+    });
+    let observedSignal: AbortSignal | undefined;
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      value: async (_input: RequestInfo | URL, init?: RequestInit) => {
+        observedSignal = init?.signal ?? undefined;
+        return await new Promise<Response>((_resolve, reject) => {
+          observedSignal?.addEventListener("abort", () => {
+            reject(observedSignal?.reason ?? new Error("aborted"));
+          });
+        });
+      },
+    });
+    const pendingPoll = transport.pollStatus({
+      apiBase: "",
+      provider: "codex",
+      flowId: "f-timeout",
+      signal: controller.signal,
+    });
+    expect(fallbackTimers.length).toBe(1);
+    fallbackTimers.shift()?.();
+    const timedOut = await pendingPoll;
+    expect(observedSignal?.aborted).toBe(true);
+    expect(timedOut).toBeNull();
+  } finally {
+    timeoutSpy.mockRestore();
+    Object.defineProperty(AbortSignal, "any", {
+      configurable: true,
+      value: originalAny,
+    });
+  }
+});
+
+test("codexOAuthTransport.submitCode returns structured errors on empty statusText and network failure", async () => {
+  const t = ((key: string) => key) as TFn;
+  const transport = createCodexOAuthTransport(t);
+
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => new Response("", { status: 502, statusText: "" }),
+  });
+  const emptyStatusErr = await transport.submitCode({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    input: "code-123",
+  });
+  expect(emptyStatusErr).toEqual({
+    ok: false,
+    error: "codexAuth.loginFailed",
+  });
+
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async () => {
+      throw new TypeError("socket closed");
+    },
+  });
+  const netErr = await transport.submitCode({
+    apiBase: "",
+    provider: "codex",
+    flowId: "f1",
+    input: "code-123",
+  });
+  expect(netErr).toEqual({
+    ok: false,
+    error: "modal.networkError",
+  });
+});
+
+const IDENTITY_T = ((key: string) => key) as TFn;
+const REJECTING_CANCEL_TRANSPORT: OAuthLoginTransport = {
+  async start() {
+    return { ok: true, url: "https://auth.example/custom", flowId: "f-1" };
+  },
+  async pollStatus() {
+    return { loggedIn: false };
+  },
+  async submitCode() {
+    return { ok: true };
+  },
+  async cancel() {
+    throw new Error("cancel rejected");
+  },
+};
+
+test("defaultOAuthLoginTransport recognizes cancelled: true and startLogin timeout fires even if custom cancel hangs or rejects", async () => {
+  expect(
+    defaultOAuthLoginTransport.isTerminalCancelStatus?.({
+      loggedIn: false,
+      isCancelled: true,
+    }),
+  ).toBe(true);
+  expect(
+    defaultOAuthLoginTransport.isTerminalCancelStatus?.({
+      loggedIn: false,
+      cancelled: true,
+    } as never),
+  ).toBe(true);
+
+  const realSetTimeout = globalThis.setTimeout;
+  const timeoutSpy = spyOn(globalThis, "setTimeout").mockImplementation(((
+    callback: (...args: unknown[]) => void,
+    delay?: number,
+    ...args: unknown[]
+  ) => {
+    if (delay === OAUTH_LOGIN_POLL_INTERVAL_MS) {
+      queueMicrotask(() => callback(...args));
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return realSetTimeout(callback, delay, ...args);
+  }) as typeof setTimeout);
+
+  try {
+    let timedOutCount = 0;
+    let hookApi: ReturnType<typeof useOAuthLoginSession> | null = null;
+    function Harness() {
+      hookApi = useOAuthLoginSession({
+        apiBase: "",
+        t: IDENTITY_T,
+        transport: REJECTING_CANCEL_TRANSPORT,
+      });
+      return null;
+    }
+    const { createRoot } = await import("react-dom/client");
+    await act(async () => {
+      root = createRoot(host);
+      root.render(<Harness />);
+    });
+    await act(async () => {
+      await hookApi!.startLogin({
+        provider: "codex",
+        maxPolls: 1,
+        onTimeout: () => {
+          timedOutCount += 1;
+        },
+      });
+    });
+    expect(timedOutCount).toBe(1);
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});
+
+test("changing language mid-session does not restart active re-authentication", async () => {
+  let switchLang: ((lang: "en" | "nl") => void) | null = null;
+  function LangHarness() {
+    const { setLocale } = useI18n();
+    switchLang = (next) => setLocale(next);
+    return (
+      <AddCodexAccountModal
+        apiBase=""
+        reauthAccountId="acct-lang"
+        onClose={() => undefined}
+        onAdded={() => undefined}
+      />
+    );
+  }
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <LanguageProvider>
+        <LangHarness />
+      </LanguageProvider>,
+    );
+  });
+  await flush(40);
+  expect(loginCount).toBe(1);
+
+  await act(async () => {
+    switchLang?.("nl");
+  });
+  await flush(40);
+  expect(loginCount).toBe(1);
+});
+
+test("dialog Escape closes cleanly even when silent cancel is unconfirmed and Submit stays disabled without flowId", async () => {
+  let closed = 0;
+  let resolveStart: ((res: Response) => void) | null = null;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    value: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      if (url.pathname === "/api/codex-auth/login" && method === "POST") {
+        return await new Promise<Response>((resolve) => {
+          resolveStart = resolve;
+        });
+      }
+      if (url.pathname === "/api/codex-auth/login/cancel") {
+        throw new TypeError("cancel unreachable");
+      }
+      if (url.pathname === "/api/codex-auth/login-status") {
+        return Response.json({ status: "pending" });
+      }
+      return Response.json({});
+    },
+  });
+
+  await mountModal({
+    reauthAccountId: "acct-esc",
+    onClose: () => {
+      closed += 1;
+    },
+  });
+  await flush(20);
+
+  // Before start resolves (flowId === ""), Submit button stays disabled even with input text.
+  const input = host.querySelector(
+    ".oauth-session-manual-input",
+  ) as HTMLInputElement | null;
+  expect(input).toBeTruthy();
+  await act(async () => {
+    setInputValue(input!, "http://localhost:1455/auth/callback?code=early");
+  });
+  expect(findButton("Submit")?.disabled).toBe(true);
+
+  // Resolve start so flowId is populated, then trigger dialog cancel (Escape).
+  await act(async () => {
+    resolveStart?.(
+      Response.json({
+        url: "https://auth.example/esc",
+        flowId: "flow-esc-1",
+      }),
+    );
+  });
+  await flush(30);
+  expect(findButton("Submit")?.disabled).toBe(false);
+
+  const dialog = host.querySelector("dialog");
+  expect(dialog).toBeTruthy();
+  await act(async () => {
+    dialog!.dispatchEvent(new win.Event("cancel", { cancelable: true }));
+  });
+  await flush(30);
+  expect(closed).toBe(1);
 });
