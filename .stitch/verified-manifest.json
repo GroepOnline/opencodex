@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "ee4ba0b2aec634e37d6ef0d385fc8693f4a51028",
-  "headSha": "99d220ac26d85466d361c0af4302cdfa46489e32",
-  "treeSha": "6a0de404a25235502321215d59281a6ce1525c82",
+  "baseSha": "e2284c305d1f7631c83cf1c2dbcf4edee7615050",
+  "headSha": "0402f4fc4ae459d4d2fdbaaab9865faca360c61e",
+  "treeSha": "07a840fef3d440d2f15f0f3715243f1bc03d91b9",
   "changedFiles": [
     {
       "path": "bin/ocx.mjs",
@@ -111,7 +111,7 @@
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "e0c8c509a473d38e45ab2773a45a1d663266d52a39e4879fa66b37afbdffb301",
+      "sha256": "43721fb742cf738b29e4eba11510a37a94362c7036dee5b5148a431e155d78d8",
       "sizeBytes": 3806
     },
     {
