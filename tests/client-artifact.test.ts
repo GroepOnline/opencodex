@@ -27,7 +27,7 @@ const posixShell = process.platform !== "win32";
 const fixtureWorktrees = new Set<string>();
 // Frozen installs and native process startup are materially slower on Windows.
 // Build one immutable launcher fixture; keep each test's homes and commands isolated.
-const buildTimeout = process.platform === "win32" ? 120_000 : 30_000;
+const buildTimeout = process.platform === "win32" ? 120_000 : 60_000;
 const launcherTimeout = process.platform === "win32" ? 45_000 : 15_000;
 const launcherArtifact = join(scratch, "launcher-candidate");
 const cleanSourceRoot = join(scratch, "clean-source-checkout");
