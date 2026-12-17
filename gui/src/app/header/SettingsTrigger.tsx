@@ -15,7 +15,7 @@ export default function SettingsTrigger({
     <button
       ref={buttonRef}
       type="button"
-      className="gbtn"
+      className="gbtn settings-trigger"
       onClick={(event) => onOpen(event.detail === 0)}
       aria-label={t("settings.open")}
       title={t("settings.open")}
