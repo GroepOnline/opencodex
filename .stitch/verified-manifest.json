@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "14918f87c34596daacd145b3376ef8cd16fa95ae",
-  "headSha": "a58c9d5cca39551d3b7ba18fdafdb00f742d1e08",
-  "treeSha": "a323f248abb54a842bead053e25fb4e8f36cb881",
+  "baseSha": "4ebf8024628a580b59d67ea5b7d9b3a971593755",
+  "headSha": "13de22ce0fcdc9d5428fcca75af2fb11201a3575",
+  "treeSha": "ac6f34750e35c53ba32f3f07b1f05c12cdd7d111",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
@@ -25,6 +25,12 @@
       "sizeBytes": 5336
     },
     {
+      "path": "src/adapters/cursor/discovery.ts",
+      "status": "modified",
+      "sha256": "477b88d7751e02079a8d0f7a7003226e0b3298d740c10de17141184325311120",
+      "sizeBytes": 14742
+    },
+    {
       "path": "src/codex/quota.ts",
       "status": "modified",
       "sha256": "a968681617e5ae820d05165fb40e8413f4ba005e91173d2b370e8dc9d2b8559f",
@@ -35,6 +41,12 @@
       "status": "added",
       "sha256": "9ce467bc66888391376a390c5f58e1fa5ba6e7828eeeac9628256f8984cb896f",
       "sizeBytes": 1805
+    },
+    {
+      "path": "tests/cursor-discovery.test.ts",
+      "status": "modified",
+      "sha256": "0321d2029d04813fd239de6c5133d479f2e223d2ffebcf56effdd15d5ba88158",
+      "sizeBytes": 11907
     },
     {
       "path": "tests/rate-limit-reset-credits.test.ts",
