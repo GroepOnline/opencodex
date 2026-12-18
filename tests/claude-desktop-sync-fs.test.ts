@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -13,6 +15,7 @@ import {
   assertLibraryDirectory,
   pruneSyncBackups,
   readObject,
+  writeProtectedFile,
 } from "../src/claude/desktop-sync-fs";
 
 const tempDirs: string[] = [];
@@ -72,5 +75,44 @@ describe("claude desktop-sync-fs", () => {
     expect(existsSync(created[2])).toBe(true);
     expect(existsSync(created[3])).toBe(true);
     expect(existsSync(created[4])).toBe(true);
+  });
+
+  test("writeProtectedFile removes the file when close fails after a complete write", () => {
+    const dir = makeTempDir();
+    const target = join(dir, "close-failure-secret.json");
+
+    expect(() =>
+      writeProtectedFile(target, "secret", () => undefined, {
+        close: () => {
+          throw new Error("close failed");
+        },
+      }),
+    ).toThrow("close failed");
+    expect(existsSync(target)).toBe(false);
+  });
+
+  test("pruneSyncBackups unlinks hard-linked backups without truncating the shared inode", () => {
+    const dir = makeTempDir();
+    const target = join(dir, "_meta.json");
+    const victim = join(dir, "victim.json");
+    writeFileSync(target, "{}");
+    writeFileSync(victim, "victim-secret");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (let i = 0; i < 3; i++) {
+      const bak = join(dir, `_meta.json.before-sync-new-${i}.bak`);
+      writeFileSync(bak, `new-backup-${i}`);
+      const mtime = new Date((nowSec - i) * 1000);
+      utimesSync(bak, mtime, mtime);
+    }
+    const hardlinked = join(dir, "_meta.json.before-sync-old.bak");
+    linkSync(victim, hardlinked);
+    const oldTime = new Date((nowSec - 60) * 1000);
+    utimesSync(hardlinked, oldTime, oldTime);
+
+    pruneSyncBackups(target, "");
+
+    expect(existsSync(hardlinked)).toBe(false);
+    expect(readFileSync(victim, "utf8")).toBe("victim-secret");
   });
 });

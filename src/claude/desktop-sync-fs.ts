@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import {
   chmodSync,
   closeSync,
+  constants as fsConstants,
   existsSync,
+  fstatSync,
   ftruncateSync,
   lstatSync,
   openSync,
@@ -104,34 +107,49 @@ export function protectFile(path: string): void {
   }
 }
 
+export type ProtectedFileWriteDeps = {
+  close?: typeof closeSync;
+};
+
+function cleanupFailedProtectedWrite(fd: number, path: string): void {
+  try {
+    ftruncateSync(fd, 0);
+  } catch {
+    /* removal is attempted after closing the handle */
+  }
+  try {
+    closeSync(fd);
+  } catch {
+    /* best effort close before unlinking */
+  }
+  try {
+    unlinkSync(path);
+  } catch {
+    /* preserve the failure boundary without hiding the original error */
+  }
+}
+
 export function writeProtectedFile(
   path: string,
   content: string | Buffer,
   harden: (path: string) => void,
+  deps?: ProtectedFileWriteDeps,
 ): void {
   const fd = openSync(path, "wx", 0o600);
+  const closeFile = deps?.close ?? closeSync;
   try {
     harden(path);
     writeFileSync(fd, content);
   } catch (error) {
-    try {
-      ftruncateSync(fd, 0);
-    } catch {
-      /* removal is attempted after closing the handle */
-    }
-    try {
-      closeSync(fd);
-    } catch {
-      /* best effort close before unlinking */
-    }
-    try {
-      unlinkSync(path);
-    } catch {
-      /* hardening failed before any secret bytes were written */
-    }
+    cleanupFailedProtectedWrite(fd, path);
     throw error;
   }
-  closeSync(fd);
+  try {
+    closeFile(fd);
+  } catch (error) {
+    cleanupFailedProtectedWrite(fd, path);
+    throw error;
+  }
 }
 
 export function writeProtectedAtomic(
@@ -158,37 +176,64 @@ export function writeProtectedAtomic(
   }
 }
 
+/**
+ * Open and inspect the backup before truncating it. `O_NOFOLLOW` rejects a symlink
+ * swapped in after the initial lstat where the platform supports it, and the inode/ctime
+ * comparison keeps the fd bound to the exact directory entry that was selected. Hard-linked
+ * files are only unlinked, never truncated, because truncation would erase every link.
+ */
+function scrubAndUnlinkBackup(path: string, expected: Stats): void {
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW ?? 0));
+    const stat = fstatSync(fd);
+    const sameFile =
+      stat.dev === expected.dev &&
+      stat.ino === expected.ino &&
+      stat.ctimeMs === expected.ctimeMs;
+    if (sameFile && stat.isFile() && stat.nlink === 1) {
+      ftruncateSync(fd, 0);
+    }
+  } catch {
+    /* best effort scrub; unlink still removes the directory entry */
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* best effort close */
+      }
+    }
+  }
+  try {
+    unlinkSync(path);
+  } catch {
+    /* retention is best effort and must never fail a sync */
+  }
+}
+
 /** Keep the newest KEEP_SYNC_BACKUPS snapshots of one file; scrub before unlinking since they hold secrets. */
 export function pruneSyncBackups(path: string, keep: string): void {
   try {
     const dir = dirname(path);
     const prefix = `${path.slice(dir.length + 1)}.before-sync-`;
-    const backups: { path: string; mtimeMs: number }[] = [];
+    const backups: { path: string; stat: Stats }[] = [];
     for (const name of readdirSync(dir)) {
       if (!name.startsWith(prefix) || !name.endsWith(".bak")) continue;
       const candidatePath = join(dir, name);
       try {
         const stat = lstatSync(candidatePath);
         if (stat.isFile() && !stat.isSymbolicLink()) {
-          backups.push({ path: candidatePath, mtimeMs: stat.mtimeMs });
+          backups.push({ path: candidatePath, stat });
         }
       } catch {
         /* snapshot vanished concurrently; continue pruning remaining backups */
       }
     }
-    backups.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    backups.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
     for (const old of backups.slice(KEEP_SYNC_BACKUPS)) {
       if (old.path === keep) continue;
-      try {
-        truncateSync(old.path, 0);
-      } catch {
-        /* best effort scrub */
-      }
-      try {
-        unlinkSync(old.path);
-      } catch {
-        /* retention is best effort and must never fail a sync */
-      }
+      scrubAndUnlinkBackup(old.path, old.stat);
     }
   } catch {
     /* retention is best effort and must never fail a sync */

@@ -5,6 +5,7 @@ import {
   clearAntigravityReplay,
   DUMMY_THOUGHT_SIGNATURE,
   observeAntigravityReplay,
+  __antigravityReplayCacheSizeForTests,
   __resetAntigravityReplayCache,
 } from "../src/adapters/google-antigravity-replay";
 import { sanitizeAntigravityClaudeSignatures } from "../src/adapters/google-antigravity-wire";
@@ -286,6 +287,52 @@ describe("antigravity reasoning-replay cache", () => {
     } finally {
       Date.now = realDateNow;
     }
+  });
+
+  test("expired entries are not revived when a later response chunk arrives", () => {
+    const realDateNow = Date.now;
+    let fakeNow = 1_000_000;
+    Date.now = () => fakeNow;
+    try {
+      observeAntigravityReplay(MODEL, SESSION, [
+        fcPart("old_call", { i: 1 }, "sig-old-aaaaaaaaaaaa"),
+      ]);
+      fakeNow += 61 * 60_000;
+      observeAntigravityReplay(MODEL, SESSION, [
+        fcPart("new_call", { i: 2 }, "sig-new-bbbbbbbbbbbb"),
+      ]);
+
+      const contents = [
+        {
+          role: "model",
+          parts: [{ functionCall: { name: "old_call", args: { i: 1 } } }],
+        },
+        {
+          role: "model",
+          parts: [{ functionCall: { name: "new_call", args: { i: 2 } } }],
+        },
+      ];
+      applyAntigravityReplay(MODEL, SESSION, contents);
+      expect(
+        (contents[0].parts[0] as { thoughtSignature?: string })
+          .thoughtSignature,
+      ).toBe(DUMMY_THOUGHT_SIGNATURE);
+      expect(
+        (contents[1].parts[0] as { thoughtSignature?: string })
+          .thoughtSignature,
+      ).toBe("sig-new-bbbbbbbbbbbb");
+    } finally {
+      Date.now = realDateNow;
+    }
+  });
+
+  test("signature-less chunks do not create empty cache entries", () => {
+    observeAntigravityReplay(MODEL, SESSION, [
+      { functionCall: { name: "unsigned", args: {} } },
+      { text: "plain text" },
+    ]);
+
+    expect(__antigravityReplayCacheSizeForTests()).toBe(0);
   });
 
   test("claude models do not use the replay cache", () => {

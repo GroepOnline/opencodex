@@ -94,7 +94,12 @@ export function observeAntigravityReplay(
   )
     return;
   const key = replayKey(model, sessionId);
-  const entry = replayCache.get(key) ?? {
+  let entry = replayCache.get(key);
+  if (entry && entry.expiresAtMs <= Date.now()) {
+    replayCache.delete(key);
+    entry = undefined;
+  }
+  entry ??= {
     byCall: new Map<string, string>(),
     expiresAtMs: 0,
   };
@@ -115,10 +120,9 @@ export function observeAntigravityReplay(
       changed = true;
     }
   }
+  if (!observed) return;
   if (!changed && replayCache.has(key)) {
-    if (observed) {
-      entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
-    }
+    entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
     return;
   }
   entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
@@ -185,4 +189,9 @@ export function clearAntigravityReplay(model: string, sessionId: string): void {
 /** Test seam. */
 export function __resetAntigravityReplayCache(): void {
   replayCache.clear();
+}
+
+/** Test-only cache observability; production behavior stays keyed through the public helpers. */
+export function __antigravityReplayCacheSizeForTests(): number {
+  return replayCache.size;
 }

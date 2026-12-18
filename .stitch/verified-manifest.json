@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "6ab51bcf2889117ce6826646229a387eb83eb271",
-  "treeSha": "2f08d6c19fe4437f20636d521936222f4fd26b09",
+  "headSha": "d2864b5b7ab60ed1b4da460b97fd209d5f70c893",
+  "treeSha": "c1dc8bdfc399cbd0e86faddbd3051b8652c09878",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,20 +15,20 @@
     {
       "path": "src/adapters/google-antigravity-replay.ts",
       "status": "modified",
-      "sha256": "091f42691ce35aa38d7d747fcfb148a6d72854d061bd9338e7530c5069e17d90",
-      "sizeBytes": 7021
+      "sha256": "60874c587248e9ab1100e2836431f827ca45d37861848bfa63e389d685ff7393",
+      "sizeBytes": 7325
     },
     {
       "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "76f09ecfec3be4111ab756fdaae7d3b73b8d63265296e6719d9b1b2a23a82a3d",
-      "sizeBytes": 13753
+      "sha256": "dbace4fbdf4fd1d0a711f3033c47f1f90885cddfcfb0bb817d91b51c44eb41fd",
+      "sizeBytes": 13737
     },
     {
       "path": "src/claude/desktop-sync-fs.ts",
       "status": "added",
-      "sha256": "63daa1d72aa63d9172d39864913fcabf379d583207f137f3591de868ce8029ba",
-      "sizeBytes": 5358
+      "sha256": "c5561e9b2ac91d21322d69c038f6f8eaef736d1939e6be3a6776b2bff49159a9",
+      "sizeBytes": 6715
     },
     {
       "path": "src/claude/desktop-sync.ts",
@@ -75,14 +75,14 @@
     {
       "path": "tests/claude-desktop-sync-fs.test.ts",
       "status": "added",
-      "sha256": "992cd0a6c489d1502fa054f39aad67fccff3c97723b7eb6efc0e5a9e8f0d5015",
-      "sizeBytes": 2343
+      "sha256": "110bb40354ac3ef2613d0a0a2af4c49c435c3db9906430586c446bad38a5a970",
+      "sizeBytes": 3769
     },
     {
       "path": "tests/google-antigravity-replay.test.ts",
       "status": "modified",
-      "sha256": "e5aa34cb4b789b0a37d4d2c54c7df141f5cf6d33bdae3f6d264544893db74a05",
-      "sizeBytes": 12026
+      "sha256": "7c79cce40f57a926538d5914ae127fbebaa42968decac35e828dd61be501f678",
+      "sizeBytes": 13493
     }
   ],
   "proofArtifacts": [
@@ -96,7 +96,7 @@
   "checks": [
     {
       "name": "verify-gate",
-      "command": "bun run typecheck",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
