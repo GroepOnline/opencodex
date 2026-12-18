@@ -11,7 +11,7 @@
  * manifest fetch (Antigravity auto-updater) or a cryptographic billing signature (Claude cch) are
  * intentionally NOT modeled — those are brittle and a wrong guess does more harm than the gap.
  */
-import { createHash } from "node:crypto";
+import { scryptSync } from "node:crypto";
 
 // ── Claude Code CLI (matches Claude Code 2.1.63 / @anthropic-ai/sdk 0.74.0) ──
 export const CLAUDE_CODE_HEADERS: Record<string, string> = {
@@ -32,14 +32,24 @@ export const CLAUDE_CODE_HEADERS: Record<string, string> = {
  * OAuth token so it stays stable across a conversation's turns without persisting state. The token
  * itself never leaves this function (only its hash drives the id).
  */
+const SESSION_ID_SALT = "opencodex-claude-code-session-v1";
+const SESSION_ID_CACHE_MAX = 256;
+const sessionIdCache = new Map<string, string>();
+
 export function claudeCodeSessionId(token: string | undefined): string {
   const seed = token && token.length > 0 ? token : "opencodex-anon";
-  const h = createHash("sha256")
-    .update(`claude-code-session:${seed}`, "utf8")
-    .digest("hex");
-  // Shape the hash into a v4-looking UUID (version nibble 4, variant nibble 8-b).
+  const cached = sessionIdCache.get(seed);
+  if (cached) return cached;
+  const h = scryptSync(seed, SESSION_ID_SALT, 16).toString("hex");
+  // Shape the derived bytes into a v4-looking UUID (version nibble 4, variant nibble 8-b).
   const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  if (sessionIdCache.size >= SESSION_ID_CACHE_MAX) {
+    const oldest = sessionIdCache.keys().next().value;
+    if (oldest !== undefined) sessionIdCache.delete(oldest);
+  }
+  sessionIdCache.set(seed, id);
+  return id;
 }
 
 // ── Antigravity CLI ──

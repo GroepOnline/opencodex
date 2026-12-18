@@ -2,6 +2,7 @@ node_modules/
 dist/
 gui/dist/
 gui/node_modules/
+docs-site/.astro/
 docs-site/dist/
 docs-site/node_modules/
 coverage/
