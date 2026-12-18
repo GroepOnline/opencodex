@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "27e8346f38ea58443dd58c6c390c7fd9c5f19e62",
-  "treeSha": "a33896f1e3c2d470b15ff468efc2012e7cc851a3",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "e781880288cb71206b6bdf009455a091f4f3f25a",
+  "treeSha": "acd6fe6039229536e9e932140a63e2554cd016df",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -239,44 +239,8 @@
   ],
   "checks": [
     {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "lint-src",
-      "command": "bun run lint:src",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "lint-imports",
-      "command": "bun run lint:imports",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "source-quality",
-      "command": "bun run check:source-quality",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "virtual-key-and-auth-tests",
-      "command": "bun test tests/virtual-key-policies.test.ts tests/server-auth.test.ts tests/management-auth.test.ts tests/rate-limit.test.ts",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },
