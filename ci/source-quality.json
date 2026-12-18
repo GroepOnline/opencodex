@@ -65,7 +65,7 @@
     "src/providers/quota.ts": 1052,
     "src/providers/registry.ts": 2463,
     "src/responses/parser.ts": 652,
-    "src/server/auth-cors.ts": 728,
+    "src/server/auth-cors.ts": 722,
     "src/server/claude-messages.ts": 986,
     "src/server/images.ts": 765,
     "src/server/live.ts": 551,

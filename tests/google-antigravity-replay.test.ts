@@ -46,6 +46,62 @@ describe("antigravity reasoning-replay cache", () => {
     ).toBe(SIG);
   });
 
+  test("identical parallel calls keep occurrence-specific signatures", () => {
+    const sigA = "sig-parallel-aaaaaaa";
+    const sigB = "sig-parallel-bbbbbbb";
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("get_x", { a: 1 }, sigA),
+      fcPart("get_x", { a: 1 }, sigB),
+    ]);
+
+    const contents = [
+      {
+        role: "model",
+        parts: [
+          { functionCall: { name: "get_x", args: { a: 1 } } },
+          { functionCall: { name: "get_x", args: { a: 1 } } },
+        ],
+      },
+    ];
+    applyAntigravityReplay(MODEL, SESSION, contents);
+    expect(
+      (contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(sigA);
+    expect(
+      (contents[0].parts[1] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(sigB);
+  });
+
+  test("identical calls in sequential turns do not overwrite each other", () => {
+    const sigFirst = "sig-first-aaaaaaaaa";
+    const sigSecond = "sig-second-bbbbbbbb";
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("get_x", { a: 1 }, sigFirst),
+    ]);
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("get_x", { a: 1 }, sigSecond),
+    ]);
+
+    const contents = [
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }],
+      },
+      { role: "user", parts: [{ text: "result" }] },
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "get_x", args: { a: 1 } } }],
+      },
+    ];
+    applyAntigravityReplay(MODEL, SESSION, contents);
+    expect(
+      (contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(sigFirst);
+    expect(
+      (contents[2].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(sigSecond);
+  });
+
   test("ignores signatures shorter than the minimum length (falls back to the dummy)", () => {
     observeAntigravityReplay(MODEL, SESSION, [fcPart("get_x", {}, "short")]);
     const contents = [
@@ -321,6 +377,34 @@ describe("antigravity reasoning-replay cache", () => {
         (contents[1].parts[0] as { thoughtSignature?: string })
           .thoughtSignature,
       ).toBe("sig-new-bbbbbbbbbbbb");
+    } finally {
+      Date.now = realDateNow;
+    }
+  });
+
+  test("overflow evicts the oldest batch while retaining newer entries", () => {
+    const realDateNow = Date.now;
+    let fakeNow = 1_000_000;
+    Date.now = () => fakeNow;
+    try {
+      for (let i = 0; i <= 10_240; i++) {
+        fakeNow += 1;
+        observeAntigravityReplay(MODEL, `evict-${i}`, [
+          fcPart("get_x", {}, SIG),
+        ]);
+      }
+
+      expect(__antigravityReplayCacheSizeForTests()).toBe(10_113);
+      const newest = [
+        {
+          role: "model",
+          parts: [{ functionCall: { name: "get_x", args: {} } }],
+        },
+      ];
+      applyAntigravityReplay(MODEL, "evict-10240", newest);
+      expect(
+        (newest[0].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+      ).toBe(SIG);
     } finally {
       Date.now = realDateNow;
     }

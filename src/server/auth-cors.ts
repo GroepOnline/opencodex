@@ -639,12 +639,6 @@ export function copyIfDefined<K extends keyof OcxProviderConfig>(
   if (value !== undefined) out[key as string] = value as unknown;
 }
 
-export function safeConfigRevision(config: OcxConfig): string {
-  return createHash("sha256")
-    .update(canonicalJsonString(safeConfigDTO(config, false)))
-    .digest("hex");
-}
-
 export function safeConfigDTO(
   config: OcxConfig,
   includeRevision = true,

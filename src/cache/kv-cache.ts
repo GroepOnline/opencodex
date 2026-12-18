@@ -92,7 +92,7 @@ export function normalizeRequestBody(body: unknown): string | null {
       Array.isArray(parsed) ||
       parsed === null
     ) {
-      return typeof body === "string" ? body : canonicalJsonString(body);
+      return canonicalJsonString(parsed);
     }
     const cleaned: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
@@ -283,7 +283,6 @@ export class ResponseCache {
     try {
       const text = readFileSync(this.persistPath, "utf8");
       const now = Date.now();
-      let loaded = 0;
       for (const line of text.split("\n")) {
         const trimmed = line.trim();
         if (!trimmed) continue;
@@ -291,16 +290,15 @@ export class ResponseCache {
           const entry = JSON.parse(trimmed) as CacheEntry;
           if (entry.expiresAt > now && typeof entry.body === "string") {
             this.map.set(entry.key, entry);
-            loaded++;
           }
         } catch {
           // Skip a corrupt line; never fail startup on a partial cache file.
         }
       }
       this.evictIfNeeded();
-      if (loaded > 0) {
+      if (this.map.size > 0) {
         console.warn(
-          `[kv-cache] warmed ${loaded} response-cache entries from disk`,
+          `[kv-cache] warmed ${this.map.size} response-cache entries from disk`,
         );
       }
     } catch {

@@ -4,6 +4,7 @@
  * - Object keys are sorted by UTF-16 code unit (`Object.keys(value).sort()`).
  * - Array order is preserved; unsupported array items and non-finite numbers serialize as `"null"`.
  * - Object properties whose serialized value is `undefined` are omitted (matching `JSON.stringify`).
+ * - Object `toJSON` methods are honored before key traversal (matching `JSON.stringify`).
  * - `"__proto__"` is preserved as ordinary data without mutating object prototypes.
  * - Circular references throw a `TypeError` (never swallowed).
  */
@@ -37,6 +38,10 @@ function serializeCanonicalJson(
     }
     seen.add(value);
     try {
+      const toJSON = (value as { toJSON?: unknown }).toJSON;
+      if (typeof toJSON === "function") {
+        return serializeCanonicalJson(toJSON.call(value), seen);
+      }
       const fields: string[] = [];
       for (const key of Object.keys(value).sort()) {
         const child = serializeCanonicalJson(value[key], seen);

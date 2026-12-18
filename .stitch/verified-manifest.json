@@ -3,26 +3,26 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "9a6d84b8cd59e7a49a966e833458262ded996683",
-  "treeSha": "1d5ac643dc12809e6276af4ca53fad6540ab556f",
+  "headSha": "83cda88fd4c78bdb7003c6e710a14618333b50e1",
+  "treeSha": "97d977d6b4da251d697e9c9be005345f5dc13846",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "092afa86e8925503f95337af205f8b0a46bc807a16fdf4d994f1ee1969a0afaa",
+      "sha256": "7b972d31154bc8fca83f7911b103a24605740b56881a1ce57c2d485e80894239",
       "sizeBytes": 7848
     },
     {
       "path": "src/adapters/google-antigravity-replay.ts",
       "status": "modified",
-      "sha256": "60874c587248e9ab1100e2836431f827ca45d37861848bfa63e389d685ff7393",
-      "sizeBytes": 7325
+      "sha256": "727b0d61992a488190999b8b1d41077d7ab6e41a237e912c13da4eadb8b28b08",
+      "sizeBytes": 9728
     },
     {
       "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "dbace4fbdf4fd1d0a711f3033c47f1f90885cddfcfb0bb817d91b51c44eb41fd",
-      "sizeBytes": 13737
+      "sha256": "8112ca2b11a0df2f80068410269f84c750483b402fe212f4b0fac404c71e2dc6",
+      "sizeBytes": 13675
     },
     {
       "path": "src/claude/desktop-sync-fs.ts",
@@ -51,8 +51,8 @@
     {
       "path": "src/lib/canonical-json.ts",
       "status": "added",
-      "sha256": "ceda4ba7b1347444d994a6bbc8acbd9f2a3764efd34c1ad6ca44b333ac155120",
-      "sizeBytes": 2523
+      "sha256": "a727c70efbd392351973b620c924c6dda6fa2558428308ec49625cc9bced7511",
+      "sizeBytes": 2790
     },
     {
       "path": "src/prompt-cache/observability.ts",
@@ -63,14 +63,26 @@
     {
       "path": "src/server/auth-cors.ts",
       "status": "modified",
-      "sha256": "7f6a9f7c5c4f4f6f37134ba5a2fe0a630e63b53e6f6fc26edad2f67ed3c8d96d",
-      "sizeBytes": 25068
+      "sha256": "d3e072129272764e440f3cf0af0ad96cf5ab9adc2795b00756f9860ba5edca27",
+      "sizeBytes": 24888
+    },
+    {
+      "path": "src/server/config-revision.ts",
+      "status": "added",
+      "sha256": "46da6112db1571492e133719f3631c99cf049ef823abdf6baa16f8b582a4ebdd",
+      "sizeBytes": 2140
+    },
+    {
+      "path": "src/server/management/config-patch.ts",
+      "status": "modified",
+      "sha256": "dd4df794500aedda2cb245380cbea627a71d8b59fbd6e535f89a08d66881d2c5",
+      "sizeBytes": 34717
     },
     {
       "path": "tests/canonical-json.test.ts",
       "status": "added",
-      "sha256": "6aa592ace279fbc24cbce04ac9e7042c1387fae5c79ede1808900a55137619b0",
-      "sizeBytes": 4639
+      "sha256": "e98f0c259a0cb671ecbdca0edeb96ac4dcbcbb30c28a30df4abb3cf67f9aa300",
+      "sizeBytes": 5242
     },
     {
       "path": "tests/claude-desktop-sync-fs.test.ts",
@@ -81,8 +93,20 @@
     {
       "path": "tests/google-antigravity-replay.test.ts",
       "status": "modified",
-      "sha256": "7c79cce40f57a926538d5914ae127fbebaa42968decac35e828dd61be501f678",
-      "sizeBytes": 13493
+      "sha256": "e5d51943c241c09c0d2ba0ecf67ea898eff0183ac144e8c9b5ca0217066e2036",
+      "sizeBytes": 16059
+    },
+    {
+      "path": "tests/kv-cache.test.ts",
+      "status": "modified",
+      "sha256": "ee50384cb0ec6ad0da95010e505819abc25192a1a0aa97559e33dd8f63ee1ed9",
+      "sizeBytes": 10715
+    },
+    {
+      "path": "tests/management-config-patch.test.ts",
+      "status": "modified",
+      "sha256": "f7fe2be1ca9cff1ea961220eade41b55dedcfc7397cb8ea1165b99f264f3c150",
+      "sizeBytes": 37249
     }
   ],
   "proofArtifacts": [
@@ -97,6 +121,12 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

@@ -120,4 +120,24 @@ describe("canonical-json", () => {
     expect(() => canonicalJson(circularArr)).toThrow(TypeError);
     expect(() => canonicalJsonString(circularArr)).toThrow(TypeError);
   });
+
+  test("honors object toJSON methods like JSON.stringify", () => {
+    const at = new Date("2026-01-02T03:04:05.006Z");
+    expect(canonicalJson({ at, z: 1 })).toBe(
+      '{"at":"2026-01-02T03:04:05.006Z","z":1}',
+    );
+
+    const custom = {
+      toJSON() {
+        return { z: 2, a: 1 };
+      },
+    };
+    expect(canonicalJson({ custom })).toBe('{"custom":{"a":1,"z":2}}');
+  });
+
+  test("keeps circular toJSON graphs fail-closed", () => {
+    const circular: Record<string, unknown> = {};
+    circular.toJSON = () => circular;
+    expect(() => canonicalJson(circular)).toThrow(TypeError);
+  });
 });

@@ -13,8 +13,10 @@
 import { canonicalJsonString } from "../lib/canonical-json";
 
 interface ReplayEntry {
-  /** thoughtSignature keyed by functionCall identity (name + canonical args). */
+  /** thoughtSignature keyed by functionCall identity plus its occurrence in the session. */
   byCall: Map<string, string>;
+  /** Next occurrence index per functionCall identity (name + canonical args). */
+  callOccurrences: Map<string, number>;
   expiresAtMs: number;
 }
 
@@ -51,6 +53,10 @@ function functionCallKey(name: unknown, args: unknown): string | undefined {
   return `${name}::${argsKey}`;
 }
 
+function occurrenceCallKey(baseKey: string, occurrence: number): string {
+  return `${baseKey}::occurrence:${occurrence}`;
+}
+
 function extractSignature(part: Record<string, unknown>): string | undefined {
   const direct = part.thoughtSignature ?? part.thought_signature;
   if (typeof direct === "string" && direct.length >= MIN_SIGNATURE_LEN)
@@ -65,10 +71,51 @@ function extractSignature(part: Record<string, unknown>): string | undefined {
 
 function evictIfNeeded(): void {
   if (replayCache.size <= REPLAY_MAX_ENTRIES) return;
-  const oldest = [...replayCache.entries()]
-    .sort((a, b) => a[1].expiresAtMs - b[1].expiresAtMs)
-    .slice(0, REPLAY_EVICT_BATCH);
-  for (const [key] of oldest) replayCache.delete(key);
+
+  // Keep a max-heap of the REPLAY_EVICT_BATCH oldest entries seen so far. This is
+  // O(entries log batch) instead of re-sorting all 10k entries for every overflow.
+  const heap: [string, ReplayEntry][] = [];
+  const expiresAt = (index: number): number => heap[index]![1].expiresAtMs;
+  const swap = (left: number, right: number): void => {
+    const value = heap[left]!;
+    heap[left] = heap[right]!;
+    heap[right] = value;
+  };
+  const siftUp = (start: number): void => {
+    let child = start;
+    while (child > 0) {
+      const parent = (child - 1) >> 1;
+      if (expiresAt(parent) >= expiresAt(child)) break;
+      swap(parent, child);
+      child = parent;
+    }
+  };
+  const siftDown = (start: number): void => {
+    let parent = start;
+    for (;;) {
+      const left = parent * 2 + 1;
+      const right = left + 1;
+      let largest = parent;
+      if (left < heap.length && expiresAt(left) > expiresAt(largest))
+        largest = left;
+      if (right < heap.length && expiresAt(right) > expiresAt(largest))
+        largest = right;
+      if (largest === parent) break;
+      swap(parent, largest);
+      parent = largest;
+    }
+  };
+
+  for (const entry of replayCache.entries()) {
+    if (heap.length < REPLAY_EVICT_BATCH) {
+      heap.push(entry);
+      siftUp(heap.length - 1);
+    } else if (entry[1].expiresAtMs < expiresAt(0)) {
+      heap[0] = entry;
+      siftDown(0);
+    }
+  }
+  for (const [key] of heap) replayCache.delete(key);
 }
 
 /** Gemini/Flash/Agent use the replay cache; Claude does not (inline sanitization instead). */
@@ -101,6 +148,7 @@ export function observeAntigravityReplay(
   }
   entry ??= {
     byCall: new Map<string, string>(),
+    callOccurrences: new Map<string, number>(),
     expiresAtMs: 0,
   };
   let changed = false;
@@ -108,13 +156,24 @@ export function observeAntigravityReplay(
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") continue;
     const part = raw as Record<string, unknown>;
-    const sig = extractSignature(part);
-    if (!sig) continue;
     const fc = part.functionCall as
       { name?: unknown; args?: unknown } | undefined;
-    const ck = fc ? functionCallKey(fc.name, fc.args) : undefined;
-    if (!ck) continue; // only function-call signatures are replayable by identity
+    const baseKey = fc ? functionCallKey(fc.name, fc.args) : undefined;
+    if (!baseKey) continue; // only function-call signatures are replayable by identity
+    const sig = extractSignature(part);
+    if (!sig) {
+      // Do not create a cache entry for unsigned chunks. Once a session is already
+      // tracked, still consume the occurrence so later identical calls stay aligned.
+      if (replayCache.has(key)) {
+        const occurrence = entry.callOccurrences.get(baseKey) ?? 0;
+        entry.callOccurrences.set(baseKey, occurrence + 1);
+      }
+      continue;
+    }
+    const occurrence = entry.callOccurrences.get(baseKey) ?? 0;
+    entry.callOccurrences.set(baseKey, occurrence + 1);
     observed = true;
+    const ck = occurrenceCallKey(baseKey, occurrence);
     if (entry.byCall.get(ck) !== sig) {
       entry.byCall.set(ck, sig);
       changed = true;
@@ -150,6 +209,7 @@ export function applyAntigravityReplay(
     replayCache.delete(key);
     entry = undefined;
   }
+  const callOccurrences = new Map<string, number>();
   for (const c of contents as { role?: string; parts?: unknown[] }[]) {
     if (
       !c ||
@@ -164,7 +224,13 @@ export function applyAntigravityReplay(
       const fc = part.functionCall as
         { name?: unknown; args?: unknown } | undefined;
       if (!fc) continue;
-      const ck = functionCallKey(fc.name, fc.args);
+      const baseKey = functionCallKey(fc.name, fc.args);
+      let ck: string | undefined;
+      if (baseKey) {
+        const occurrence = callOccurrences.get(baseKey) ?? 0;
+        callOccurrences.set(baseKey, occurrence + 1);
+        ck = occurrenceCallKey(baseKey, occurrence);
+      }
       const cached = ck ? entry?.byCall.get(ck) : undefined;
       const existing = part.thoughtSignature ?? part.thought_signature;
       if (existing !== undefined) {

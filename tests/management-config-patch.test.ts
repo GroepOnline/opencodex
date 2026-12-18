@@ -15,6 +15,10 @@ import * as configModule from "../src/config";
 import { saveConfig } from "../src/config";
 import * as destinationPolicy from "../src/lib/destination-policy";
 import { startServer } from "../src/server";
+import {
+  legacySafeConfigRevision,
+  safeConfigRevision,
+} from "../src/server/config-revision";
 import * as startupHealthCache from "../src/server/startup-health-cache";
 import { handleManagementAPI } from "../src/server/management-api";
 import { requiresManagementConfigWriteSerialization } from "../src/server/management/write-lock";
@@ -352,6 +356,20 @@ describe("PATCH /api/config", () => {
     } finally {
       server.stop(true);
     }
+  });
+
+  test("accepts a legacy pre-canonicalization revision for the same unchanged config", async () => {
+    const cfg = makeConfig();
+    const legacyRevision = legacySafeConfigRevision(cfg);
+    const currentRevision = safeConfigRevision(cfg);
+    expect(legacyRevision).not.toBe(currentRevision);
+
+    const res = await patchConfig(cfg, {
+      providers: { primary: { defaultModel: "model-legacy-revision" } },
+      baseConfigRevision: legacyRevision,
+    });
+    expect(res.status).toBe(200);
+    expect(cfg.providers.primary?.defaultModel).toBe("model-legacy-revision");
   });
 
   test("does not let an unrelated legacy fallback block safe provider edits", async () => {
