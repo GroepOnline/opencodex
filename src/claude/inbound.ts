@@ -13,6 +13,7 @@ import type { OcxClaudeCodeConfig } from "../types";
 import { resolveAlias } from "./alias";
 import { stripOneMillionMarker } from "./context-windows";
 import { resolveDesktop3pAlias } from "./desktop-3p";
+import { canonicalJsonString } from "../lib/canonical-json";
 import { createHash } from "node:crypto";
 
 export class AnthropicRequestError extends Error {}
@@ -492,18 +493,6 @@ function toolChoiceToResponses(choice: unknown, body: Rec): void {
   }
 }
 
-/** Recursive canonical JSON (keys sorted at every depth) — stable cache-cohort input. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Rec).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
 /** Provenance of the generated prompt_cache_key (never serialized into the wire body). */
 export type ClaudeCacheKeySource = "metadata" | "system" | null;
 
@@ -621,7 +610,7 @@ export function anthropicToResponsesTranslation(
     // (audit 133 R2#3).
     body.prompt_cache_key = createHash("sha256")
       .update(
-        canonicalJson({
+        canonicalJsonString({
           version: 2,
           model: body.model,
           system: systemParts,

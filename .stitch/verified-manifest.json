@@ -2,33 +2,75 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "02e3a19253b79e3173df9debd3ae257cabcc7c8e",
-  "treeSha": "1f3f4d4df8f0bd549ae735d7d8da91543bad13bb",
+  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
+  "headSha": "240a9667c989c6a4d6229d5c388310bc48d43db7",
+  "treeSha": "adda076679bac539c518a84746b70bb7731f84b3",
   "changedFiles": [
     {
-      "path": "scripts/release-pr.ts",
+      "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "3af1ed7a67cc60e57cf7e0e0d01a56f5f02d5b4be558723a16afb9ef180ecdbc",
-      "sizeBytes": 24114
+      "sha256": "092afa86e8925503f95337af205f8b0a46bc807a16fdf4d994f1ee1969a0afaa",
+      "sizeBytes": 7848
     },
     {
-      "path": "scripts/release.ts",
+      "path": "src/adapters/google-antigravity-replay.ts",
       "status": "modified",
-      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
-      "sizeBytes": 25493
+      "sha256": "9b78534fd8e65c2504ad3aff2e385cd320625a213c0f50502b7088d31cbe7c73",
+      "sizeBytes": 6883
     },
     {
-      "path": "tests/release-helper.test.ts",
+      "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
-      "sizeBytes": 38416
+      "sha256": "bef4862e8df4821eebbfa6fb682ebaf0b899b25047dcc81bd1cb80d846f56439",
+      "sizeBytes": 13748
     },
     {
-      "path": "tests/release-pr.test.ts",
+      "path": "src/claude/desktop-sync-fs.ts",
+      "status": "added",
+      "sha256": "76bf3fd25e5d8188bd6fbdfddb00282712b8696242bfc17e1ab199ec614a8783",
+      "sizeBytes": 4717
+    },
+    {
+      "path": "src/claude/desktop-sync.ts",
       "status": "modified",
-      "sha256": "0567fd8276f90129df3055f6eda4444be7c003de7a004a3daab401a7af091dbd",
-      "sizeBytes": 33459
+      "sha256": "4c8875110cb145ced9576e29fb5d494e9a089a751f38170da759fb7848d384b6",
+      "sizeBytes": 14408
+    },
+    {
+      "path": "src/claude/inbound.ts",
+      "status": "modified",
+      "sha256": "2f61e5bb5ce5b0df5a202fe3d0328d47519051ed61f1fc4a06eb74c889b93e6e",
+      "sizeBytes": 23759
+    },
+    {
+      "path": "src/codex/catalog/provider-fetch.ts",
+      "status": "modified",
+      "sha256": "96354c018ea7dc78826bc85a4572555c498ac7178ae6b7066028c5c665a2dbf5",
+      "sizeBytes": 50472
+    },
+    {
+      "path": "src/lib/canonical-json.ts",
+      "status": "added",
+      "sha256": "ceda4ba7b1347444d994a6bbc8acbd9f2a3764efd34c1ad6ca44b333ac155120",
+      "sizeBytes": 2523
+    },
+    {
+      "path": "src/prompt-cache/observability.ts",
+      "status": "modified",
+      "sha256": "dc1473425bea7883ecabafdc258853f2e0439daddca451e6cccce74fa761597b",
+      "sizeBytes": 10389
+    },
+    {
+      "path": "src/server/auth-cors.ts",
+      "status": "modified",
+      "sha256": "7f6a9f7c5c4f4f6f37134ba5a2fe0a630e63b53e6f6fc26edad2f67ed3c8d96d",
+      "sizeBytes": 25068
+    },
+    {
+      "path": "tests/canonical-json.test.ts",
+      "status": "added",
+      "sha256": "d903e1dd5a48488fefda4e9a7b11951bb2099bd6dafab616e1c86b54bc509e7c",
+      "sizeBytes": 4618
     }
   ],
   "proofArtifacts": [
@@ -42,7 +84,7 @@
   "checks": [
     {
       "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "command": "bun run typecheck",
       "exitCode": 0,
       "skipped": 0
     },
