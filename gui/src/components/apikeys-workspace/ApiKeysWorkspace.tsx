@@ -313,7 +313,7 @@ export default function ApiKeysWorkspace({
                 />
                 <ApiKeysUsagePanel
                   endpoints={endpoints}
-                  claudeCodeEnabled={claudeCodeEnabled}
+                  isClaudeCodeEnabled={claudeCodeEnabled}
                 />
               </div>
               <div className="awi-overview-right">

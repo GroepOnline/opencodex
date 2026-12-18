@@ -238,12 +238,13 @@ export function ApiKeysManagePanel({
 
 export function ApiKeysUsagePanel({
   endpoints,
-  claudeCodeEnabled,
+  isClaudeCodeEnabled,
 }: {
   endpoints: ApiEndpointInfo;
-  claudeCodeEnabled: boolean;
+  isClaudeCodeEnabled: boolean;
 }) {
   const { t } = useI18n();
+  const claudeCodeEnabled = isClaudeCodeEnabled;
   const sampleInput = JSON.stringify(t("api.usageSampleInput"));
 
   const chatExample = `curl ${endpoints.chatCompletions} \\
@@ -351,11 +352,7 @@ export function ApiKeysModelsPanel({
         placeholder={t("api.modelsSearch")}
         aria-label={t("api.modelsSearch")}
       />
-      {modelsLoading && !modelsLoadFailed ? (
-        <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsLoading")}
-        </p>
-      ) : modelsLoadFailed ? (
+      {modelsLoadFailed && (
         <LoadErrorState
           variant="inline"
           title={t("api.modelsLoadFailed")}
@@ -363,10 +360,17 @@ export function ApiKeysModelsPanel({
           isRetrying={isModelsRetrying}
           onRetry={onRetryModels}
         />
-      ) : filteredModels.length === 0 ? (
+      )}
+      {modelsLoading && !modelsLoadFailed ? (
         <p className="muted small" style={{ marginTop: "0.75rem" }}>
-          {t("api.modelsEmpty")}
+          {t("api.modelsLoading")}
         </p>
+      ) : filteredModels.length === 0 ? (
+        !modelsLoadFailed && (
+          <p className="muted small" style={{ marginTop: "0.75rem" }}>
+            {t("api.modelsEmpty")}
+          </p>
+        )
       ) : (
         <div className="api-models-scroll">
           <table className="tbl">

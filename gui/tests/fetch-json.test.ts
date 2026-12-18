@@ -70,6 +70,17 @@ test("readJsonOrThrow falls back to HTTP status and statusText when no body mess
   await expect(readJsonOrThrow(bare)).rejects.toThrow("HTTP 502");
 });
 
+test("readJsonOrThrow redacts echoed credentials in server error bodies", async () => {
+  const token = ["Bearer", "secretToken123"].join(" ");
+  const res = Response.json(
+    { error: `upstream rejected ${token}\n    at upstream:1:1` },
+    { status: 401 },
+  );
+  await expect(readJsonOrThrow(res)).rejects.toThrow(
+    "upstream rejected [redacted]",
+  );
+});
+
 test("extractErrorMessage strips stack traces, redacts tokens, and applies fallback", () => {
   expect(
     extractErrorMessage(

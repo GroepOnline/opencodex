@@ -120,7 +120,9 @@ function CombosWorkspaceBanner({
         (isStatusOk ? (
           <Notice tone="ok">{status}</Notice>
         ) : (
-          <LoadErrorState variant="inline" title={status} />
+          <Notice tone="err" role="alert">
+            {status}
+          </Notice>
         ))}
     </div>
   );
@@ -166,6 +168,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   const [statusOk, setStatusOk] = useState(false);
   const [adding, setAdding] = useState(false);
   const hasCacheRef = useRef(Boolean(seedCombos(cacheKey)));
+  const inFlightRef = useRef(0);
 
   const notify = (msg: string, ok: boolean) => {
     setStatus(msg);
@@ -183,8 +186,9 @@ export default function Combos({ apiBase }: { apiBase: string }) {
   }, [status, statusOk]);
 
   const fetchAll = useCallback(
-    async (opts?: { notifyOnFail?: boolean }) => {
+    async (opts?: { isNotifyOnFail?: boolean }) => {
       // Soft refresh: keep last-good workspace painted while revalidating.
+      inFlightRef.current += 1;
       setFetching(true);
       if (!hasCacheRef.current) setLoading(true);
       try {
@@ -296,12 +300,15 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           cataloguedComboIds: [...catalogued],
         } satisfies CachedCombosPage);
       } catch (error) {
-        if (!hasCacheRef.current || opts?.notifyOnFail) {
+        if (!hasCacheRef.current || opts?.isNotifyOnFail) {
           setLoadError(extractErrorMessage(error, t("cws.loadFailed")));
         }
       } finally {
-        setLoading(false);
-        setFetching(false);
+        inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+        if (inFlightRef.current === 0) {
+          setLoading(false);
+          setFetching(false);
+        }
       }
     },
     [apiBase, cacheKey, t],
@@ -388,7 +395,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           loadError={loadError}
           isRetrying={fetching}
           onRetry={() => {
-            void fetchAll({ notifyOnFail: true });
+            void fetchAll({ isNotifyOnFail: true });
           }}
         />
         <CombosWorkspaceLoadingStatus
@@ -407,7 +414,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
         loadError={loadError}
         isRetrying={fetching}
         onRetry={() => {
-          void fetchAll({ notifyOnFail: true });
+          void fetchAll({ isNotifyOnFail: true });
         }}
       />
       <CombosWorkspaceBody>
@@ -418,7 +425,7 @@ export default function Combos({ apiBase }: { apiBase: string }) {
           cataloguedComboIds={cataloguedComboIds}
           loading={loading}
           onRefresh={() => {
-            void fetchAll({ notifyOnFail: true });
+            void fetchAll({ isNotifyOnFail: true });
           }}
           onSave={saveCombo}
           onRemove={removeCombo}

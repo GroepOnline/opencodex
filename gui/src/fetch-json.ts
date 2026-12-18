@@ -86,7 +86,7 @@ export async function readJsonOrThrow<T>(
     } catch {
       // non-JSON error bodies keep the fallback message
     }
-    throw new Error(message);
+    throw new Error(extractErrorMessage(message, resolvedFallback));
   }
   return readJsonBody<T>(res);
 }

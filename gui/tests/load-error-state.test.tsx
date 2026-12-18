@@ -150,7 +150,9 @@ describe("LoadErrorState primitive", () => {
         title="Failed to load config"
         detail="Failed to load config"
         isRetrying={true}
-        onRetry={() => {}}
+        onRetry={() => {
+          /* noop */
+        }}
       />,
     );
     try {

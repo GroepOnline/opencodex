@@ -65,8 +65,12 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
   const [fetching, setFetching] = useState(false);
   const [selectedSection, setSelectedSection] = useState("settings");
   const hasCacheRef = useRef(Boolean(seedClaudeCode(cacheKey)?.state));
+  const loadGenerationRef = useRef(0);
+  const inFlightRef = useRef(0);
 
   const load = useCallback(async () => {
+    const generation = ++loadGenerationRef.current;
+    inFlightRef.current += 1;
     setFetching(true);
     if (!hasCacheRef.current) setLoading(true);
     try {
@@ -74,6 +78,7 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       const r = await readJsonOrThrow<
         ClaudeCodeState & { modelMap?: Record<string, string> }
       >(res);
+      if (generation !== loadGenerationRef.current) return;
       if (!r) {
         setLoadError(t("claude.loadFail"));
         return;
@@ -106,10 +111,14 @@ export default function ClaudeCode({ apiBase }: { apiBase: string }) {
       hasCacheRef.current = true;
       writeSessionListCache(cacheKey, { state: nextState, rows: nextRows });
     } catch (error) {
+      if (generation !== loadGenerationRef.current) return;
       setLoadError(extractErrorMessage(error, t("claude.loadFail")));
     } finally {
-      setLoading(false);
-      setFetching(false);
+      inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+      if (inFlightRef.current === 0) {
+        setLoading(false);
+        setFetching(false);
+      }
     }
   }, [apiBase, cacheKey, t]);
 

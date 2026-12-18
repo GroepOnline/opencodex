@@ -148,12 +148,16 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
   const [newKey, setNewKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const creatingRef = useRef(false);
+  const keysGenRef = useRef(0);
+  const modelsGenRef = useRef(0);
 
   const fetchKeys = useCallback(async () => {
+    const generation = ++keysGenRef.current;
     setKeysFetching(true);
     try {
       const res = await fetch(`${apiBase}/api/keys`);
       const data = await readJsonOrThrow<KeysResponse>(res);
+      if (generation !== keysGenRef.current) return;
       if (!data) {
         // Keep last-good keys/endpoints/Claude setting; only mark the refresh failed.
         setKeysLoadFailed(true);
@@ -186,15 +190,19 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       setKeysLoadFailed(false);
       setKeysLoadError(null);
     } catch (error) {
+      if (generation !== keysGenRef.current) return;
       setKeysLoadFailed(true);
       setKeysLoadError(extractErrorMessage(error, t("api.keysLoadFailed")));
     } finally {
-      setKeysLoading(false);
-      setKeysFetching(false);
+      if (generation === keysGenRef.current) {
+        setKeysLoading(false);
+        setKeysFetching(false);
+      }
     }
   }, [apiBase, keysCacheKey, t]);
 
   const fetchModels = useCallback(async () => {
+    const generation = ++modelsGenRef.current;
     setModelsFetching(true);
     if (!hasModelsCacheRef.current) setModelsLoading(true);
     try {
@@ -206,6 +214,7 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
         rawRows = adminResult.rows;
         loadDetail = adminResult.error;
       }
+      if (generation !== modelsGenRef.current) return;
       if (!rawRows) {
         if (!hasModelsCacheRef.current) setModels([]);
         setModelsLoadFailed(true);
@@ -221,12 +230,15 @@ export default function ApiKeys({ apiBase }: { apiBase: string }) {
       setModelsLoadError(null);
       writeSessionListCache(modelsCacheKey, rows);
     } catch (error) {
+      if (generation !== modelsGenRef.current) return;
       if (!hasModelsCacheRef.current) setModels([]);
       setModelsLoadFailed(true);
       setModelsLoadError(extractErrorMessage(error, t("api.modelsLoadFailed")));
     } finally {
-      setModelsLoading(false);
-      setModelsFetching(false);
+      if (generation === modelsGenRef.current) {
+        setModelsLoading(false);
+        setModelsFetching(false);
+      }
     }
   }, [apiBase, modelsCacheKey, t]);
 

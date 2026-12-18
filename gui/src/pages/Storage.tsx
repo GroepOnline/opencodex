@@ -50,10 +50,11 @@ export default function Storage({ apiBase }: { apiBase: string }) {
         const json = await readJsonOrThrow<StorageReport>(res);
         if (!json) throw new Error(t("storage.error"));
         if (signal?.aborted || generation !== loadGenerationRef.current) return;
-        setData(json);
         if (json.error !== undefined) {
+          if (!hasReportRef.current) setData(json);
           setLoadError(extractErrorMessage(json.error, t("storage.error")));
         } else {
+          setData(json);
           setLoadError(null);
           hasReportRef.current = true;
           writeSessionListCache(storageCacheKey, json);
@@ -86,6 +87,7 @@ export default function Storage({ apiBase }: { apiBase: string }) {
   const refreshAll = useCallback(async () => {
     setScanStatus(null);
     const report = await fetchStorage();
+    if (report === undefined) return;
     setTrashReloadToken((n) => n + 1);
     setScanStatus(
       report && report.error === undefined
