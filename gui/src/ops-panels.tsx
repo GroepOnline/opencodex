@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatCountdown } from "./format-countdown";
 import { useI18n } from "./i18n/shared";
+import { roleSatisfies, useManagementRole } from "./management-role";
 import { StatStrip, StatStripItem } from "./components/primitives/stat-strip";
 
 /** Slow poll — CF edge used to 1015 at 100/min on /api/*; keep headroom for other tabs. */
@@ -65,9 +66,15 @@ export function ResponseCachePanel({
   onCleared?: () => void;
 }) {
   const { locale, t } = useI18n();
+  const { role } = useManagementRole();
+  const canClear = roleSatisfies(role, "operator");
+  const clearTooltip = !canClear
+    ? t("role.requiresRole", { role: t("role.operator") })
+    : undefined;
   const [view, setView] = useState<ResponseCacheView | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,18 +100,27 @@ export function ResponseCachePanel({
   }, [apiBase]);
 
   const clear = async () => {
+    if (!canClear) return;
     setBusy(true);
+    setClearError(null);
     try {
       const cleared = await fetch(`${apiBase}/api/response-cache/clear`, {
         method: "POST",
       });
-      if (!cleared.ok) throw new Error(String(cleared.status));
+      if (!cleared.ok) {
+        setClearError(
+          cleared.status === 403
+            ? t("role.requiresRole", { role: t("role.operator") })
+            : t("ops.cacheClearFailed"),
+        );
+        return;
+      }
       const res = await fetch(`${apiBase}/api/response-cache`);
       if (!res.ok) throw new Error(String(res.status));
       setView((await res.json()) as ResponseCacheView);
       onCleared?.();
     } catch {
-      /* keep last-good */
+      setClearError(t("ops.cacheClearFailed"));
     } finally {
       setBusy(false);
     }
@@ -184,11 +200,21 @@ export function ResponseCachePanel({
           className="btn btn-ghost btn-sm"
           style={{ marginLeft: "auto" }}
           onClick={() => void clear()}
-          disabled={busy}
+          disabled={busy || !canClear}
+          title={clearTooltip}
         >
           {busy ? t("ops.clearing") : t("ops.cacheClear")}
         </button>
       </div>
+      {clearError && (
+        <p
+          className="text-caption"
+          role="alert"
+          style={{ color: "var(--red)", marginTop: 6 }}
+        >
+          {clearError}
+        </p>
+      )}
     </div>
   );
 }

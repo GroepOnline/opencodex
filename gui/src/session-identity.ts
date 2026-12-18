@@ -1,13 +1,18 @@
+import { isManagementRole, type ManagementRole } from "./management-role";
+
+export type { ManagementRole };
 export type SessionIdentitySource = "cf-access" | "oidc" | "none";
 
 export type SessionIdentity = {
   email: string | null;
   source: SessionIdentitySource;
+  role: ManagementRole | null;
 };
 
 type IdentityPayload = {
   email?: unknown;
   source?: unknown;
+  role?: unknown;
 };
 
 function asEmail(value: unknown): string | null {
@@ -22,14 +27,19 @@ function asSource(value: unknown): SessionIdentitySource {
   return "none";
 }
 
+function asRole(value: unknown): ManagementRole | null {
+  return isManagementRole(value) ? value : null;
+}
+
 export function parseSessionIdentity(payload: unknown): SessionIdentity {
   if (!payload || typeof payload !== "object") {
-    return { email: null, source: "none" };
+    return { email: null, source: "none", role: null };
   }
   const body = payload as IdentityPayload;
   return {
     email: asEmail(body.email),
     source: asSource(body.source),
+    role: asRole(body.role),
   };
 }
 
@@ -58,6 +68,6 @@ export async function loadSessionIdentity(): Promise<SessionIdentity> {
       ? (access as IdentityPayload).email
       : null,
   );
-  if (email) return { email, source: "cf-access" };
+  if (email) return { email, source: "cf-access", role: managed.role };
   return managed;
 }

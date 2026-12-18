@@ -18,7 +18,6 @@ import {
 } from "../provider-payload";
 import { oauthTosRisk } from "../oauth-tos-risk";
 import { Notice } from "../ui";
-import { IconPlus } from "../icons";
 import { useT } from "../i18n/shared";
 import { PageHeader } from "../components/primitives/page-header";
 import { Spinner } from "../components/primitives/spinner";
@@ -40,6 +39,7 @@ import {
   buildAccountLoginStatus,
   buildAddModalAccountRows,
 } from "./providers-page-utils";
+import { AddProviderButton } from "./providers-page-header";
 
 function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
   const t = useT();
@@ -397,16 +397,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   return (
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
-        actions={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setAdding(true)}
-          >
-            <IconPlus />
-            {t("prov.add")}
-          </button>
-        }
+        actions={<AddProviderButton onClick={() => setAdding(true)} />}
       />
       {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
       <ProviderWorkspaceShell

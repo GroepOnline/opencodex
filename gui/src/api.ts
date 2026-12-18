@@ -1,3 +1,16 @@
+import {
+  inspectForbiddenResponse,
+  resetPermissionDeniedForTests,
+} from "./api-permission-denied";
+
+export {
+  dismissPermissionDenied,
+  getPermissionDeniedState,
+  subscribePermissionDenied,
+  type PermissionDeniedCode,
+  type PermissionDeniedState,
+} from "./api-permission-denied";
+
 let installed = false;
 /** Shared 401 refresh gate — concurrent waiters join one prompt / token resolution. */
 let resolutionInFlight: Promise<string | null> | null = null;
@@ -394,7 +407,9 @@ export function installApiAuthFetch(): void {
     const firstExpiryGeneration = oidcSessionExpiredGeneration;
     const response = await originalFetch(firstInput, firstInit);
     if (response.status !== 401) {
-      if (
+      if (response.status === 403) {
+        await inspectForbiddenResponse(response);
+      } else if (
         response.ok &&
         oidcSessionExpired.expired &&
         firstExpiryGeneration === oidcSessionExpiredGeneration
@@ -418,7 +433,9 @@ export function installApiAuthFetch(): void {
       const retryExpiryGeneration = oidcSessionExpiredGeneration;
       const retry = await originalFetch(retryInput, retryInit);
       if (retry.status !== 401) {
-        if (
+        if (retry.status === 403) {
+          await inspectForbiddenResponse(retry);
+        } else if (
           retry.ok &&
           oidcSessionExpired.expired &&
           retryExpiryGeneration === oidcSessionExpiredGeneration
@@ -447,6 +464,8 @@ export function installApiAuthFetch(): void {
       clearTokenIfCurrent(nextToken);
       const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
       if (retryOidcLoginUrl) setOidcSessionExpired(true, retryOidcLoginUrl);
+    } else if (retry.status === 403) {
+      await inspectForbiddenResponse(retry);
     } else if (
       retry.ok &&
       oidcSessionExpired.expired &&
@@ -472,4 +491,5 @@ export function resetApiAuthFetchForTests(): void {
   oidcSessionExpired = { expired: false, loginUrl: DEFAULT_OIDC_LOGIN_URL };
   oidcSessionExpiredGeneration = 0;
   oidcExpiredListeners.clear();
+  resetPermissionDeniedForTests();
 }

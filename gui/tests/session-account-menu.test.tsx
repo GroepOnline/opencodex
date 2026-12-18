@@ -246,6 +246,43 @@ describe("SessionIdentity account menu", () => {
     });
     expect(host.innerHTML).toBe("");
   });
+
+  test("renders active role badge in trigger and popover for viewer, operator, and owner", async () => {
+    for (const [role, expectedLabel] of [
+      ["viewer", "Viewer"],
+      ["operator", "Operator"],
+      ["owner", "Owner"],
+    ] as const) {
+      await act(async () => {
+        root.render(
+          <LanguageProvider>
+            <SessionIdentity
+              email={`${role}@example.test`}
+              source="oidc"
+              role={role}
+            />
+          </LanguageProvider>,
+        );
+      });
+
+      const triggerBadge = host.querySelector(
+        `button.session-identity-trigger .session-role-badge--${role}`,
+      );
+      expect(triggerBadge).not.toBeNull();
+      expect(triggerBadge?.textContent).toBe(expectedLabel);
+
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>("button.session-identity-trigger")
+          ?.click();
+      });
+      const popoverBadge = host.querySelector(
+        `[role="menu"] .session-popover-role.session-role-badge--${role}`,
+      );
+      expect(popoverBadge).not.toBeNull();
+      expect(popoverBadge?.textContent).toBe(expectedLabel);
+    }
+  });
 });
 
 describe("SessionExpiredBanner", () => {

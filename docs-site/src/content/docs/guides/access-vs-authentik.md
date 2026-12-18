@@ -32,14 +32,21 @@ OIDC_CLIENT_ID=opencodex
 OIDC_CLIENT_SECRET_FILE=/path/to/oidc-client-secret
 OIDC_REDIRECT_URI=http://127.0.0.1:10100/oauth/callback
 OIDC_ALLOWED_HOSTS=opencodex.example.com
-# Optional: comma-separated groups, any one of which is required.
+# Required fail-closed group-to-role policy (at least one group variable must be set):
+OIDC_OWNER_GROUPS=owner
+OIDC_OPERATOR_GROUPS=operator
+OIDC_VIEWER_GROUPS=viewer
+# Legacy fallback mapped to OIDC_REQUIRED_GROUPS_ROLE (default: owner):
 # OIDC_REQUIRED_GROUPS=owner,operator
+# OIDC_REQUIRED_GROUPS_ROLE=owner
 ```
 
-Token verification needs issuer + client ID. A confidential browser authorization
-flow also needs the secret file and a redirect URI registered by the deployment
-owner; a public PKCE/CIMD client omits the secret file and uses its metadata URL
-as client ID.
+Token verification needs issuer + client ID, and OIDC sign-in fails closed unless
+at least one role group variable (`OIDC_OWNER_GROUPS`, `OIDC_OPERATOR_GROUPS`,
+`OIDC_VIEWER_GROUPS`, or `OIDC_REQUIRED_GROUPS`) is configured. A confidential
+browser authorization flow also needs the secret file and a redirect URI
+registered by the deployment owner; a public PKCE/CIMD client omits the secret
+file and uses its metadata URL as client ID.
 
 ## Canary
 

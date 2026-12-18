@@ -403,16 +403,22 @@ JWT does not authorize the dashboard by itself. Never commit a client secret;
 use `OIDC_CLIENT_SECRET_FILE`. See [Access vs OIDC](/guides/access-vs-authentik/)
 and `deploy/container/README.md`.
 
-| Variable                  | Required for              | Meaning                                                                                                                                                   |
-| ------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OIDC_ISSUER`             | Token verify              | ChefGroep Auth issuer, including trailing slash. Default live value: `https://auth.chefgroep.online/application/o/ocx/`                                   |
-| `OIDC_CLIENT_ID`          | Token verify              | OIDC client id: the confidential `chefgroep-ocx-oidc` client or the public CIMD client metadata URL                                                       |
-| `OIDC_CLIENT_SECRET_FILE` | Confidential browser flow | Path to the client secret. Never a raw `OIDC_CLIENT_SECRET` env var; omit it for a public PKCE/CIMD client                                                |
-| `OIDC_REDIRECT_URI`       | `GET /oauth/login`        | Must match the registered client. Local default: `http://127.0.0.1:10100/oauth/callback`                                                                  |
-| `OIDC_ALLOWED_HOSTS`      | Public GUI                | Extra comma-separated hostnames (for example `ocx.chefgroep.online`) trusted for OIDC admission                                                           |
-| `OIDC_RESOURCE`           | Optional OIDC flow        | HTTPS RFC 8707 resource indicator sent on authorize and token exchange                                                                                    |
-| `OIDC_REQUIRED_GROUPS`    | Optional public GUI       | Comma-separated ChefGroep Auth `groups`; at least one must match and session revalidation fails closed when set                                           |
-| `CF_ACCESS_ALLOWED_HOSTS` | Optional edge injection   | Comma-separated proxy hostnames for which Codex client injection adds Cloudflare service-header environment mappings; this never authorizes the dashboard |
+| Variable                    | Required for              | Meaning                                                                                                                                                   |
+| --------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`               | Token verify              | ChefGroep Auth issuer, including trailing slash. Default live value: `https://auth.chefgroep.online/application/o/ocx/`                                   |
+| `OIDC_CLIENT_ID`            | Token verify              | OIDC client id: the confidential `chefgroep-ocx-oidc` client or the public CIMD client metadata URL                                                       |
+| `OIDC_CLIENT_SECRET_FILE`   | Confidential browser flow | Path to the client secret. Never a raw `OIDC_CLIENT_SECRET` env var; omit it for a public PKCE/CIMD client                                                |
+| `OIDC_REDIRECT_URI`         | `GET /oauth/login`        | Must match the registered client. Local default: `http://127.0.0.1:10100/oauth/callback`                                                                  |
+| `OIDC_ALLOWED_HOSTS`        | Public GUI                | Extra comma-separated hostnames (for example `ocx.chefgroep.online`) trusted for OIDC admission                                                           |
+| `OIDC_RESOURCE`             | Optional OIDC flow        | HTTPS RFC 8707 resource indicator sent on authorize and token exchange                                                                                    |
+| `OIDC_OWNER_GROUPS`         | Required\* (fail-closed)  | Comma-separated OIDC `groups` granted full `owner` management access (providers, config, credentials, lifecycle)                                          |
+| `OIDC_OPERATOR_GROUPS`      | Required\* (fail-closed)  | Comma-separated OIDC `groups` granted `operator` access (cache clear, routing, model refresh, account pool operations)                                    |
+| `OIDC_VIEWER_GROUPS`        | Required\* (fail-closed)  | Comma-separated OIDC `groups` granted read-only `viewer` access (telemetry, status, logs, usage, configuration inspection)                                |
+| `OIDC_REQUIRED_GROUPS`      | Legacy fallback\*         | Backward-compatible comma-separated `groups` mapped to `OIDC_REQUIRED_GROUPS_ROLE` (default: `owner`); session revalidation fails closed when set         |
+| `OIDC_REQUIRED_GROUPS_ROLE` | Optional legacy fallback  | Role assigned to `OIDC_REQUIRED_GROUPS`: `owner` (default), `operator`, or `viewer`                                                                       |
+| `CF_ACCESS_ALLOWED_HOSTS`   | Optional edge injection   | Comma-separated proxy hostnames for which Codex client injection adds Cloudflare service-header environment mappings; this never authorizes the dashboard |
+
+\* **Fail-closed OIDC group policy:** OIDC sign-in requires at least one role group variable (`OIDC_OWNER_GROUPS`, `OIDC_OPERATOR_GROUPS`, `OIDC_VIEWER_GROUPS`, or `OIDC_REQUIRED_GROUPS`) to be configured. If none are set, OpenCodex fails closed with HTTP `403` (`OIDC authorization policy is not configured`). Users matching multiple groups receive their highest-privilege role (`viewer < operator < owner`).
 
 Under `read_only: true` the only writable paths are the `/var/lib/opencodex` volume (`OPENCODEX_HOME`)
 and the `/tmp` tmpfs. A clean image ships no Codex install, so Codex-config injection is skipped and

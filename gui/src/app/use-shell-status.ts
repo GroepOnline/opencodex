@@ -56,5 +56,6 @@ export function useShellStatus() {
     proxyOnline,
     identityEmail: identityPoll.data?.email ?? null,
     identitySource: identityPoll.data?.source ?? "none",
+    identityRole: identityPoll.data?.role ?? null,
   };
 }

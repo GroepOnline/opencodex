@@ -4729,4 +4729,99 @@ try {
     );
     expect(cb.status).toBe(403);
   });
+
+  test("HTTP 403 callback HTML renders escaped denied email, tailored guidance, and /oauth/logout without looping links", async () => {
+    configureOidc(true);
+    process.env.OIDC_OWNER_GROUPS = "ocx-owner";
+    delete process.env.OIDC_REQUIRED_GROUPS;
+    delete process.env.OIDC_OPERATOR_GROUPS;
+    delete process.env.OIDC_VIEWER_GROUPS;
+
+    let capturedNonce = "";
+    const hostileEmail = 'new.user+test<"xss">@example.test';
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false));
+      }
+      if (url === JWKS) return Response.json({ keys: [jwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signJwt(
+            validPayload({
+              nonce: capturedNonce,
+              email: hostileEmail,
+              groups: ["unrelated-group"],
+            }),
+          ),
+          access_token: "secret-access-token-value",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({ sub: "user-1", groups: ["unrelated-group"] });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    const missingGroupStart = await startLogin("/");
+    capturedNonce = missingGroupStart.nonce;
+    const missingGroupRes = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=missing-group&state=${missingGroupStart.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: missingGroupStart.flow,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        },
+      ),
+    );
+    expect(missingGroupRes.status).toBe(403);
+    expect(missingGroupRes.headers.get("Content-Type")).toContain("text/html");
+    expect(missingGroupRes.headers.get("Content-Security-Policy")).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+    );
+    const missingHtml = await missingGroupRes.text();
+    expect(missingHtml).toContain('href="/oauth/logout"');
+    expect(missingHtml).toContain("Sign out and switch account");
+    expect(missingHtml).not.toContain('href="/oauth/login"');
+    expect(missingHtml).not.toContain('href="/"');
+    expect(missingHtml).toContain(
+      "new.user+test&lt;&quot;xss&quot;&gt;@example.test",
+    );
+    expect(missingHtml).not.toContain(hostileEmail);
+    expect(missingHtml).toContain("OIDC group membership required");
+    expect(missingHtml).toContain("Ask an OpenCodex owner");
+    expect(missingHtml).not.toContain("secret-access-token-value");
+    expect(missingHtml).not.toContain("unrelated-group");
+    expect(missingHtml).not.toContain("ocx-owner");
+
+    // Unconfigured policy renders distinct administrator guidance and /oauth/logout
+    delete process.env.OIDC_OWNER_GROUPS;
+    const unconfiguredStart = await startLogin("/");
+    capturedNonce = unconfiguredStart.nonce;
+    const unconfiguredRes = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=no-policy&state=${unconfiguredStart.state}`,
+        {
+          headers: {
+            Host: "127.0.0.1:10100",
+            Cookie: unconfiguredStart.flow,
+            Accept: "text/html,application/xhtml+xml",
+          },
+        },
+      ),
+    );
+    expect(unconfiguredRes.status).toBe(403);
+    const unconfiguredHtml = await unconfiguredRes.text();
+    expect(unconfiguredHtml).toContain('href="/oauth/logout"');
+    expect(unconfiguredHtml).toContain(
+      "OIDC authorization policy is not configured",
+    );
+    expect(unconfiguredHtml).toContain("Ask your OpenCodex administrator");
+    expect(unconfiguredHtml).toContain(
+      "new.user+test&lt;&quot;xss&quot;&gt;@example.test",
+    );
+  });
 });
