@@ -942,6 +942,103 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     };
   }
 
+  test("runInit injects Codex with the merged on-disk port instead of the stale prompt default", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "port-merged-prov",
+      "https://port-merged.example.test/v1",
+      "openai-chat",
+      "sk-port-merged",
+      "port-model",
+      "", // keep the latest on-disk port, which changes during setup
+      "n",
+      "n", // Claude Code
+      "y", // Codex inject
+      "n", // Codex shim
+    ];
+    let injectedConcurrentWrite = false;
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (!injectedConcurrentWrite && question.includes("Proxy port")) {
+          injectedConcurrentWrite = true;
+          const onDisk = loadConfig();
+          onDisk.port = 11000;
+          saveConfig(onDisk);
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    let injectedPort: number | undefined;
+    await runInit(["--skip-test"], {
+      prompt,
+      injectCodex: async (port) => {
+        injectedPort = port;
+        return { success: true, message: "injected" };
+      },
+    });
+
+    expect(loadConfig().port).toBe(11000);
+    expect(injectedPort).toBe(11000);
+  });
+
+  test("Ctrl-C after the config save still reports setup completion for the persisted config", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "cancel-after-save",
+      "https://cancel.example.test/v1",
+      "openai-chat",
+      "sk-cancel",
+      "cancel-model",
+      "",
+      "n",
+    ];
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (question.includes("Launch Claude Code")) {
+          throw new PromptCancelledError();
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    const io = captureStdio();
+    try {
+      await expect(
+        runInit(["--skip-test"], {
+          prompt,
+          exit: (code) => {
+            throw new ExitSignal(code);
+          },
+        }),
+      ).rejects.toThrow("exit(130)");
+    } finally {
+      io.restore();
+    }
+
+    expect(loadConfig().providers["cancel-after-save"]).toBeDefined();
+    const out = io.stdout.join("");
+    expect(out).toContain("Setup complete!");
+    expect(out).toContain("Optional post-setup wiring cancelled.");
+    expect(out).not.toContain("\nSetup cancelled.");
+  });
+
   test("runInit syncs provider updates live via POST /api/providers when a proxy is running", async () => {
     writeExistingConfig();
     const customChoice = String(buildInitProviders().length + 1);

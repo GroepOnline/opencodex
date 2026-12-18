@@ -1,7 +1,6 @@
 import * as readline from "node:readline";
 import { StringDecoder } from "node:string_decoder";
 import { existsSync } from "node:fs";
-import { injectCodexConfig } from "../codex/inject";
 import {
   getConfigPath,
   getDefaultConfig,
@@ -20,8 +19,11 @@ import type { OcxConfig, OcxProviderConfig } from "../types";
 import {
   cleanupOpenAiTierBackupAfterInit,
   createConfigBackup,
+  formatInitCancellationMessage,
   formatInitCompletionMessage,
   persistInitConfig,
+  runPostInitWiring,
+  type PersistInitConfigResult,
 } from "./init-sync";
 export { cleanupOpenAiTierBackupAfterInit, createConfigBackup };
 import {
@@ -75,11 +77,6 @@ function writeLine(message: string): void {
 
 function writeErrorLine(message: string): void {
   process.stderr.write(`${message}\n`);
-}
-
-function confirmsDefaultYes(answer: string): boolean {
-  const normalized = answer.trim().toLowerCase();
-  return normalized === "" || normalized === "y" || normalized === "yes";
 }
 
 export function parseInitArgs(argv: string[]): InitOptions {
@@ -326,6 +323,7 @@ export async function runInit(
 
   const prompt = deps.prompt ?? createPrompt(deps.stdin, deps.stdout);
   const probe = deps.probeConnectivity ?? probeProviderConnectivity;
+  let completionMessage: string | null = null;
 
   try {
     writeLine("\n🔧 opencodex (ocx) setup\n");
@@ -580,7 +578,7 @@ export async function runInit(
           defaultProvider,
         };
 
-    const syncResult = await persistInitConfig({
+    const syncResult: PersistInitConfigResult = await persistInitConfig({
       config,
       configPath,
       latestConfig,
@@ -594,74 +592,18 @@ export async function runInit(
       writeLine,
       writeErrorLine,
     });
+    completionMessage = formatInitCompletionMessage(providerName, syncResult);
     if (oauthHint)
       writeLine(
         `🔐 Authenticate this provider with:  ocx login ${providerName}`,
       );
 
-    // Standalone vibe proxy: Claude Code is the first-class wired client. Offer it before Codex.
-    const claudeAnswer = await prompt.ask(
-      "Launch Claude Code wired to this proxy? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(claudeAnswer)) {
-      try {
-        const runClaude =
-          deps.runClaude ??
-          (async () => {
-            const { cmdClaude } = await import("./claude");
-            return await cmdClaude([]);
-          });
-        const code = await runClaude();
-        writeLine(
-          code === 0
-            ? `✅ Claude Code launched wired to the proxy.`
-            : `⚠️  Claude Code launch returned status ${code}.`,
-        );
-      } catch (err) {
-        writeLine(
-          `⚠️  Claude Code wiring skipped: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
-
-    const injectAnswer = await prompt.ask(
-      "Inject into Codex config.toml? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(injectAnswer)) {
-      writeLine("Fetching available models from provider...");
-      const inject = deps.injectCodex ?? injectCodexConfig;
-      const result = await inject(port, config);
-      writeLine(
-        result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
-      );
-    }
-
-    const shimAnswer = await prompt.ask(
-      "Install Codex autostart shim? [Y/n]: ",
-    );
-    if (confirmsDefaultYes(shimAnswer)) {
-      try {
-        const installShim =
-          deps.installShim ??
-          (async () => {
-            const { installCodexShim } = await import("../codex/shim");
-            return installCodexShim();
-          });
-        const result = await installShim();
-        writeLine(
-          result.installed ? `✅ ${result.message}` : `⚠️  ${result.message}`,
-        );
-      } catch (err) {
-        writeLine(
-          `⚠️  Codex autostart shim skipped: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
+    await runPostInitWiring({ prompt, config, deps, writeLine });
 
     writeLine(formatInitCompletionMessage(providerName, syncResult));
   } catch (err) {
     if (err instanceof PromptCancelledError) {
-      writeLine("\nSetup cancelled.");
+      writeLine(formatInitCancellationMessage(completionMessage));
       exit(130);
     }
     throw err;

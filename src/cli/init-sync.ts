@@ -5,6 +5,7 @@ import {
   readFileSync,
   unlinkSync,
 } from "node:fs";
+import { injectCodexConfig } from "../codex/inject";
 import { classifyOpenAiTierBackup, getConfigPath, saveConfig } from "../config";
 import {
   findLiveProxy,
@@ -41,23 +42,36 @@ export function createConfigBackup(configPath = getConfigPath()): string {
 /** Post-init cleanup of `.pre-openai-tiers-v2.bak` with rollback preservation (issue #257). */
 export function cleanupOpenAiTierBackupAfterInit(
   configPath = getConfigPath(),
+  deps?: {
+    copyFile?: typeof copyFileSync;
+    unlink?: typeof unlinkSync;
+  },
 ): void {
+  const copyFile = deps?.copyFile ?? copyFileSync;
+  const unlink = deps?.unlink ?? unlinkSync;
   const backup = `${configPath}.pre-openai-tiers-v2.bak`;
   try {
     if (!existsSync(backup)) return;
     if (classifyOpenAiTierBackup(readFileSync(backup)) === "stale") {
-      unlinkSync(backup);
+      unlink(backup);
       return;
     }
     for (let attempt = 0; attempt < 16; attempt++) {
       const preserved = `${configPath}.pre-openai-tiers-v1-rollback.${Date.now()}${attempt ? `-${attempt}` : ""}.bak`;
       try {
-        copyFileSync(backup, preserved, fsConstants.COPYFILE_EXCL);
+        copyFile(backup, preserved, fsConstants.COPYFILE_EXCL);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
         throw error;
       }
-      unlinkSync(backup);
+      try {
+        unlink(backup);
+      } catch (unlinkError) {
+        process.stderr.write(
+          `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}; the original backup at ${backup} could not be removed (${unlinkError instanceof Error ? unlinkError.message : String(unlinkError)})\n`,
+        );
+        return;
+      }
       process.stderr.write(
         `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}\n`,
       );
@@ -167,6 +181,97 @@ export async function persistInitConfig(
   }
 
   return { liveProxy, syncedLive };
+}
+
+interface InitWiringPrompt {
+  ask(question: string): Promise<string>;
+}
+
+export interface InitWiringDeps {
+  runClaude?: () => Promise<number>;
+  injectCodex?: (
+    port: number,
+    config: OcxConfig,
+  ) => Promise<{ success: boolean; message: string }>;
+  installShim?: () => { installed: boolean; message: string };
+}
+
+function confirmsDefaultYes(answer: string): boolean {
+  const normalized = answer.trim().toLowerCase();
+  return normalized === "" || normalized === "y" || normalized === "yes";
+}
+
+/** Run the optional interactive client wiring after the config is durable. */
+export async function runPostInitWiring(options: {
+  prompt: InitWiringPrompt;
+  config: OcxConfig;
+  deps: InitWiringDeps;
+  writeLine: (message: string) => void;
+}): Promise<void> {
+  const { prompt, config, deps, writeLine } = options;
+  const claudeAnswer = await prompt.ask(
+    "Launch Claude Code wired to this proxy? [Y/n]: ",
+  );
+  if (confirmsDefaultYes(claudeAnswer)) {
+    try {
+      const runClaude =
+        deps.runClaude ??
+        (async () => {
+          const { cmdClaude } = await import("./claude");
+          return await cmdClaude([]);
+        });
+      const code = await runClaude();
+      writeLine(
+        code === 0
+          ? `✅ Claude Code launched wired to the proxy.`
+          : `⚠️  Claude Code launch returned status ${code}.`,
+      );
+    } catch (err) {
+      writeLine(
+        `⚠️  Claude Code wiring skipped: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  const injectAnswer = await prompt.ask(
+    "Inject into Codex config.toml? [Y/n]: ",
+  );
+  if (confirmsDefaultYes(injectAnswer)) {
+    writeLine("Fetching available models from provider...");
+    const inject = deps.injectCodex ?? injectCodexConfig;
+    const result = await inject(config.port, config);
+    writeLine(
+      result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
+    );
+  }
+
+  const shimAnswer = await prompt.ask("Install Codex autostart shim? [Y/n]: ");
+  if (confirmsDefaultYes(shimAnswer)) {
+    try {
+      const installShim =
+        deps.installShim ??
+        (async () => {
+          const { installCodexShim } = await import("../codex/shim");
+          return installCodexShim();
+        });
+      const result = await installShim();
+      writeLine(
+        result.installed ? `✅ ${result.message}` : `⚠️  ${result.message}`,
+      );
+    } catch (err) {
+      writeLine(
+        `⚠️  Codex autostart shim skipped: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+}
+
+export function formatInitCancellationMessage(
+  completionMessage: string | null,
+): string {
+  return completionMessage
+    ? `${completionMessage}\n\nOptional post-setup wiring cancelled.`
+    : "\nSetup cancelled.";
 }
 
 export function formatInitCompletionMessage(

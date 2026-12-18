@@ -429,3 +429,63 @@ test("malformed on-disk providers are ignored without failing the live save", ()
   ).toEqual(["test"]);
   expect(diskConfig().disabledModels).toEqual(["test/two"]);
 });
+
+test("one malformed provider does not discard valid provider hand edits", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      broken: { adapter: "", baseUrl: 123 },
+      handedit: {
+        adapter: "openai-chat",
+        baseUrl: "https://handedit.example.test/v1",
+        apiKey: "sk-handedit",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.handedit).toMatchObject({
+    adapter: "openai-chat",
+    baseUrl: "https://handedit.example.test/v1",
+  });
+  expect(providers.broken).toBeUndefined();
+});
+
+test("semantically invalid provider hand edits are quarantined before save", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      localbad: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:4319/v1",
+        apiKey: "sk-localbad",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.localbad).toBeUndefined();
+  expect(() => loadConfig()).not.toThrow();
+});

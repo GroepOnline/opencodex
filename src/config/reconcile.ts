@@ -5,6 +5,7 @@ import {
   readConfigDiagnostics,
 } from "./diagnostics";
 import { getConfigPath } from "./paths";
+import { refineConfigSchema } from "./schema-refinements";
 import { providerConfigSchema } from "./schemas";
 import { hasOwnProvider, isValidProviderName } from "./validators";
 
@@ -281,20 +282,78 @@ function readPersistedServerBinding(
   return { port, ...(hostname !== undefined ? { hostname } : {}) };
 }
 
+interface PersistedProvidersRead {
+  providers: Record<string, unknown>;
+  skippedKeys: Set<string>;
+  hadInvalidRows: boolean;
+}
+
 function readPersistedProviders(
   raw: Record<string, unknown>,
-): Record<string, unknown> | undefined {
+): PersistedProvidersRead | undefined {
   if (!isPlainConfigRecord(raw.providers)) return undefined;
-  const validated: Record<string, unknown> = {};
+  const shapeValid: Record<string, unknown> = {};
+  const skippedKeys = new Set<string>();
+  let hadInvalidRows = false;
   for (const [name, value] of Object.entries(raw.providers)) {
     if (FORBIDDEN_CONFIG_KEYS.has(name) || !isValidProviderName(name)) {
-      return undefined;
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+      continue;
     }
     const parsed = providerConfigSchema.safeParse(value);
-    if (!parsed.success) return undefined;
-    validated[name] = parsed.data;
+    if (!parsed.success) {
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+      continue;
+    }
+    shapeValid[name] = parsed.data;
   }
-  return validated;
+
+  // Keep malformed rows out of the next save, but do not let one bad row discard
+  // unrelated valid hand edits. Validate the candidate set with the same semantic
+  // provider refinement used for normal config loading, then quarantine only the
+  // rows that own an issue.
+  const providerNames = Object.keys(shapeValid);
+  if (providerNames.length === 0) {
+    return { providers: {}, skippedKeys, hadInvalidRows };
+  }
+  const issues: { path?: unknown[] }[] = [];
+  const ctx = {
+    addIssue: (issue: { path?: unknown[] }) => {
+      issues.push(issue);
+    },
+  } as unknown as Parameters<typeof refineConfigSchema>[1];
+  refineConfigSchema(
+    {
+      providers: shapeValid as Record<
+        string,
+        Record<string, unknown> & { adapter: string; baseUrl: string }
+      >,
+      defaultProvider: providerNames[0]!,
+    },
+    ctx,
+  );
+  const invalidProviders = new Set<string>();
+  for (const issue of issues) {
+    if (
+      Array.isArray(issue.path) &&
+      issue.path[0] === "providers" &&
+      typeof issue.path[1] === "string"
+    ) {
+      invalidProviders.add(issue.path[1]);
+    }
+  }
+  const validated: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(shapeValid)) {
+    if (invalidProviders.has(name)) {
+      skippedKeys.add(name);
+      hadInvalidRows = true;
+    } else {
+      validated[name] = value;
+    }
+  }
+  return { providers: validated, skippedKeys, hadInvalidRows };
 }
 
 function readPersistedDefaultProvider(
@@ -342,10 +401,23 @@ export function saveConfigWithLiveGuards(
       if (!isPlainConfigRecord(config.providers)) {
         config.providers = {};
       }
+      const baseline = providersBaseline.get(config)!;
+      const skippedKeys = new Set(persistedProviders.skippedKeys);
+      if (persistedProviders.hadInvalidRows) {
+        // A malformed hand edit makes deletion intent ambiguous: valid additions and
+        // updates still merge, but missing baseline rows are preserved instead of
+        // being deleted as collateral damage.
+        for (const name of Object.keys(baseline)) {
+          if (!Object.hasOwn(persistedProviders.providers, name)) {
+            skippedKeys.add(name);
+          }
+        }
+      }
       reconcileConfigRecord(
         config.providers as unknown as Record<string, unknown>,
-        providersBaseline.get(config)!,
-        persistedProviders,
+        baseline,
+        persistedProviders.providers,
+        skippedKeys,
       );
     }
   }

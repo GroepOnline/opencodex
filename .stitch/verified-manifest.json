@@ -3,44 +3,56 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "d66894465f0b7510ce308816e53ea9c591043aca",
-  "treeSha": "06019b93015ae8cf9ebabe9ec983f6f3b685801e",
+  "headSha": "9d59f2eae0b00f078b1db6b3b4da74646da2a534",
+  "treeSha": "97aa639003bcab24c7fe90bc0e7038ba3acbf085",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "2c69649016850affb47c9b09381039262aa3edfb984960cffdaab2bf7c568fd7",
+      "sha256": "d42b82599f40d4b4daf0fc1aa5021cb89d02579e3e54027f7306d91a1f0e2b59",
       "sizeBytes": 7848
     },
     {
       "path": "src/cli/init-sync.ts",
       "status": "added",
-      "sha256": "dd87551bf77d9b3ee427cc69b170529b10c6c9ee3b032e5a94c96edf351f0f44",
-      "sizeBytes": 5621
+      "sha256": "9eb5d194b604e46133d9e52abb4168af8132931ea6b3a00346f7ff5dc113fb28",
+      "sizeBytes": 8967
     },
     {
       "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "9b4805b9fab58a564c611c5514f2894e2efc89fd0cb652982799f2cc505fe6bc",
-      "sizeBytes": 20523
+      "sha256": "ce4e54fdec9afc12b114f620e137d6d9c5b649286c6c8fc5fcde8d0e69a2bfe4",
+      "sizeBytes": 18665
     },
     {
       "path": "src/config/reconcile.ts",
       "status": "modified",
-      "sha256": "26a8055b9909278efbcfe9786e9a9102a815c6333deba757517d8e316eb99c88",
-      "sizeBytes": 13452
+      "sha256": "019316eafb3ff7ae302b343acdf9e78e5a6f39ef99c0bb9bbaae88cdc07f666d",
+      "sizeBytes": 15826
     },
     {
       "path": "tests/config-user-edits.test.ts",
       "status": "modified",
-      "sha256": "8252be1e99f18e68ec5e73a0f737947b333b3d1244b2b688523085fbe0fe2b93",
-      "sizeBytes": 13744
+      "sha256": "0ecbce42c1cf3ced9271e95054c9854d8b4103f9fc1b6dd3e481453a8e543625",
+      "sizeBytes": 15392
+    },
+    {
+      "path": "tests/init-backup-cleanup-unlink.test.ts",
+      "status": "added",
+      "sha256": "42a388fbc956f0ab1f5d9ff9ecb9edf8debf3a85dc6fc018233ee70083761bf9",
+      "sizeBytes": 1754
     },
     {
       "path": "tests/init-safe-merge.test.ts",
       "status": "modified",
-      "sha256": "d95e6da34422cd2b6415516fedb4dff58386464835b47087c6643ce35bda181b",
-      "sizeBytes": 37230
+      "sha256": "423b1cd8531c1b04dcf2196ea6790f06d3b9584c6461dcdd032119fa4af765da",
+      "sizeBytes": 39921
+    },
+    {
+      "path": "tests/startup-prompt.test.ts",
+      "status": "modified",
+      "sha256": "bd9cec13dea4d928d4ec1d80aaf122fc5aa01e070f516f634deade869f624eb1",
+      "sizeBytes": 4496
     }
   ],
   "proofArtifacts": [
