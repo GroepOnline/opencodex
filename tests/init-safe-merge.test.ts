@@ -915,6 +915,54 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     expect(saved.providers["second-concurrent"]?.apiKey).toBe("sk-second");
   });
 
+  test("runInit preserves a newer on-disk default provider when the user only keeps the current default", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const answers = [
+      customChoice,
+      "first-default-race",
+      "https://first-default.example.test/v1",
+      "openai-chat",
+      "sk-first-default",
+      "first-default-model",
+      "",
+      "n", // keep whatever default is current instead of choosing the new provider
+      "n",
+      "n",
+      "n",
+    ];
+    let injectedConcurrentWrite = false;
+    const prompt: InitPrompt = {
+      async ask(question: string) {
+        if (!injectedConcurrentWrite && question.includes("Proxy port")) {
+          injectedConcurrentWrite = true;
+          const onDisk = loadConfig();
+          onDisk.providers["second-default-race"] = {
+            adapter: "openai-chat",
+            baseUrl: "https://second-default.example.test/v1",
+            apiKey: "sk-second-default",
+          };
+          onDisk.defaultProvider = "second-default-race";
+          saveConfig(onDisk);
+        }
+        return answers.shift() ?? "";
+      },
+      async askSecret() {
+        return answers.shift() ?? "";
+      },
+      close() {
+        return;
+      },
+    };
+
+    await runInit(["--skip-test"], { prompt });
+
+    const saved = loadConfig();
+    expect(saved.providers["first-default-race"]).toBeDefined();
+    expect(saved.providers["second-default-race"]).toBeDefined();
+    expect(saved.defaultProvider).toBe("second-default-race");
+  });
+
   function captureStdio(): {
     stdout: string[];
     stderr: string[];
@@ -988,6 +1036,47 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
 
     expect(loadConfig().port).toBe(11000);
     expect(injectedPort).toBe(11000);
+  });
+
+  test("a thrown Codex injection failure warns and still reaches the default-yes shim prompt", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "injection-throw-prov",
+      "https://inject-throw.example.test/v1",
+      "openai-chat",
+      "sk-inject-throw",
+      "inject-throw-model",
+      "",
+      "n",
+      "n", // Claude Code
+      "y", // Codex inject
+      "", // shim default: yes
+    ]);
+
+    let shimInstalls = 0;
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        injectCodex: async () => {
+          throw new Error("config.toml is locked");
+        },
+        installShim: () => {
+          shimInstalls += 1;
+          return { installed: true, message: "shim installed" };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+
+    expect(shimInstalls).toBe(1);
+    expect(io.stdout.join("")).toContain(
+      "Codex config injection skipped: config.toml is locked",
+    );
+    expect(io.stdout.join("")).toContain("shim installed");
   });
 
   test("Ctrl-C after the config save still reports setup completion for the persisted config", async () => {
@@ -1114,6 +1203,50 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
       'Running proxy on port 10999 loaded "live-prov" live.',
     );
     expect(io.stderr.join("")).not.toContain("Restart it");
+  });
+
+  test("runInit never posts provider credentials to a configured-port listener without a verified pid", async () => {
+    writeExistingConfig();
+    const customChoice = String(buildInitProviders().length + 1);
+    const { prompt } = makeScriptedPrompt([
+      customChoice,
+      "fake-proxy-prov",
+      "https://fake-proxy.example.test/v1",
+      "openai-chat",
+      "sk-fake-proxy-secret",
+      "fake-proxy-model",
+      "", // keep existing port (10999)
+      "n",
+      "n",
+      "n",
+      "n",
+    ]);
+
+    let apiCalls = 0;
+    const io = captureStdio();
+    try {
+      await runInit(["--skip-test"], {
+        prompt,
+        findLiveProxy: async () => ({
+          pid: null,
+          port: 10999,
+          hostname: "127.0.0.1",
+          source: "config",
+        }),
+        runtimeRequest: async () => {
+          apiCalls += 1;
+          return { success: true };
+        },
+      });
+    } finally {
+      io.restore();
+    }
+
+    expect(apiCalls).toBe(0);
+    expect(loadConfig().providers["fake-proxy-prov"]?.apiKey).toBe(
+      "sk-fake-proxy-secret",
+    );
+    expect(io.stderr.join("")).toContain("ocx restart");
   });
 
   test("runInit falls back to disk save with restart warning on --reset, port change, or API failure when a proxy is running", async () => {

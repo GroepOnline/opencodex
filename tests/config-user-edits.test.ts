@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   armClaudeCodeBaseline,
   getConfigPath,
@@ -488,4 +494,18 @@ test("semantically invalid provider hand edits are quarantined before save", () 
   const providers = diskConfig().providers as Record<string, unknown>;
   expect(providers.localbad).toBeUndefined();
   expect(() => loadConfig()).not.toThrow();
+
+  const configDir = dirname(getConfigPath());
+  const backups = readdirSync(configDir).filter((name) =>
+    name.startsWith("config.json.invalid-"),
+  );
+  expect(backups).toHaveLength(1);
+  const backup = JSON.parse(
+    readFileSync(join(configDir, backups[0]!), "utf8"),
+  ) as { providers?: Record<string, unknown> };
+  expect(backup.providers?.localbad).toMatchObject({
+    adapter: "openai-chat",
+    baseUrl: "http://127.0.0.1:4319/v1",
+    apiKey: "sk-localbad",
+  });
 });

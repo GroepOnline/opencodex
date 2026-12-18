@@ -3,7 +3,6 @@ import { StringDecoder } from "node:string_decoder";
 import { existsSync } from "node:fs";
 import {
   getConfigPath,
-  getDefaultConfig,
   hasOwnProvider,
   isValidProviderName,
   loadConfig,
@@ -17,6 +16,7 @@ import { deriveInitProviders } from "../providers/derive";
 import type { LiveProxy } from "../server/proxy-liveness";
 import type { OcxConfig, OcxProviderConfig } from "../types";
 import {
+  buildInitConfigForSave,
   cleanupOpenAiTierBackupAfterInit,
   createConfigBackup,
   formatInitCancellationMessage,
@@ -542,6 +542,7 @@ export async function runInit(
     const port = parsePortInput(portStr, defaultPort);
 
     let defaultProvider = providerName;
+    let keptExistingDefault = false;
     if (
       existingConfig &&
       existingConfig.defaultProvider &&
@@ -552,31 +553,26 @@ export async function runInit(
       );
       if (!isConfirmed(changeDefault)) {
         defaultProvider = existingConfig.defaultProvider;
+        keptExistingDefault = true;
       }
     }
 
     // Reload latest on-disk config right before saving in merge mode so concurrent
     // `ocx init` runs do not clobber each other's provider additions.
-    const latestConfig =
-      !options.reset && existsSync(configPath) ? loadConfig() : existingConfig;
-    const mergedPort =
-      latestConfig && !portStr.trim() ? latestConfig.port : port;
-    const config: OcxConfig = latestConfig
-      ? {
-          ...latestConfig,
-          port: mergedPort,
-          providers: {
-            ...latestConfig.providers,
-            [providerName]: providerConfig,
-          },
-          defaultProvider,
-        }
-      : {
-          ...getDefaultConfig(),
-          port,
-          providers: { [providerName]: providerConfig },
-          defaultProvider,
-        };
+    const saveState = buildInitConfigForSave({
+      existingConfig,
+      providerName,
+      providerConfig,
+      defaultProvider,
+      keptExistingDefault,
+      port,
+      portStr,
+      reset: options.reset,
+      configPath,
+    });
+    const config = saveState.config;
+    const latestConfig = saveState.latestConfig;
+    defaultProvider = saveState.defaultProvider;
 
     const syncResult: PersistInitConfigResult = await persistInitConfig({
       config,

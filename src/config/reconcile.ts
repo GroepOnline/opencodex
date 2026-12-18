@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { OcxConfig } from "../types";
 import {
+  backupInvalidConfig,
   normalizePersistedClaudeCode,
   readConfigDiagnostics,
 } from "./diagnostics";
@@ -404,6 +405,10 @@ export function saveConfigWithLiveGuards(
       const baseline = providersBaseline.get(config)!;
       const skippedKeys = new Set(persistedProviders.skippedKeys);
       if (persistedProviders.hadInvalidRows) {
+        // Preserve the literal pre-save file before invalid rows are excluded from
+        // the rewritten config; otherwise a typo in a secret-bearing hand edit is
+        // silently unrecoverable. The backup helper writes a chmod-600 sibling.
+        backupInvalidConfig(getConfigPath());
         // A malformed hand edit makes deletion intent ambiguous: valid additions and
         // updates still merge, but missing baseline rows are preserved instead of
         // being deleted as collateral damage.

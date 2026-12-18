@@ -6,7 +6,13 @@ import {
   unlinkSync,
 } from "node:fs";
 import { injectCodexConfig } from "../codex/inject";
-import { classifyOpenAiTierBackup, getConfigPath, saveConfig } from "../config";
+import {
+  classifyOpenAiTierBackup,
+  getConfigPath,
+  getDefaultConfig,
+  loadConfig,
+  saveConfig,
+} from "../config";
 import {
   findLiveProxy,
   probeHostname,
@@ -82,6 +88,73 @@ export function cleanupOpenAiTierBackupAfterInit(
   }
 }
 
+/**
+ * Resolve the default provider after the final pre-save reload. When the user
+ * only chose to keep whatever default was current, a concurrent init run's newer
+ * default wins instead of being reverted by this run's startup snapshot.
+ */
+export function resolveInitDefaultProvider(
+  selectedDefault: string,
+  latestConfig: OcxConfig | null,
+  keptExistingDefault: boolean,
+): string {
+  return keptExistingDefault && latestConfig
+    ? latestConfig.defaultProvider
+    : selectedDefault;
+}
+
+export interface BuildInitConfigForSaveParams {
+  existingConfig: OcxConfig | null;
+  providerName: string;
+  providerConfig: OcxProviderConfig;
+  defaultProvider: string;
+  keptExistingDefault: boolean;
+  port: number;
+  portStr: string;
+  reset: boolean;
+  configPath: string;
+}
+
+export interface InitConfigForSave {
+  config: OcxConfig;
+  latestConfig: OcxConfig | null;
+  defaultProvider: string;
+}
+
+/** Build the exact config object to persist after the final pre-save reload. */
+export function buildInitConfigForSave(
+  params: BuildInitConfigForSaveParams,
+): InitConfigForSave {
+  const latestConfig =
+    !params.reset && existsSync(params.configPath)
+      ? loadConfig()
+      : params.existingConfig;
+  const defaultProvider = resolveInitDefaultProvider(
+    params.defaultProvider,
+    latestConfig,
+    params.keptExistingDefault,
+  );
+  const mergedPort =
+    latestConfig && !params.portStr.trim() ? latestConfig.port : params.port;
+  const config: OcxConfig = latestConfig
+    ? {
+        ...latestConfig,
+        port: mergedPort,
+        providers: {
+          ...latestConfig.providers,
+          [params.providerName]: params.providerConfig,
+        },
+        defaultProvider,
+      }
+    : {
+        ...getDefaultConfig(),
+        port: params.port,
+        providers: { [params.providerName]: params.providerConfig },
+        defaultProvider,
+      };
+  return { config, latestConfig, defaultProvider };
+}
+
 export interface PersistInitConfigParams {
   config: OcxConfig;
   configPath: string;
@@ -129,7 +202,7 @@ export async function persistInitConfig(
 
   let syncedLive = false;
   let liveSyncError: string | null = null;
-  if (liveProxy && !reset && !portChanged) {
+  if (liveProxy && liveProxy.pid !== null && !reset && !portChanged) {
     try {
       await requestRuntime(
         "/api/providers",
@@ -239,10 +312,16 @@ export async function runPostInitWiring(options: {
   if (confirmsDefaultYes(injectAnswer)) {
     writeLine("Fetching available models from provider...");
     const inject = deps.injectCodex ?? injectCodexConfig;
-    const result = await inject(config.port, config);
-    writeLine(
-      result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
-    );
+    try {
+      const result = await inject(config.port, config);
+      writeLine(
+        result.success ? `✅ ${result.message}` : `⚠️  ${result.message}`,
+      );
+    } catch (err) {
+      writeLine(
+        `⚠️  Codex config injection skipped: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   const shimAnswer = await prompt.ask("Install Codex autostart shim? [Y/n]: ");

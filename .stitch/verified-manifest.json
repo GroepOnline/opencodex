@@ -3,38 +3,38 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "52a131b16dfdb6f4144f1edfbf98805d0b53bf86",
-  "treeSha": "4ee4d66c550bb1f3a0018c1898d380c8b8d01ade",
+  "headSha": "959b196b3baea8304205e6fce2ea2fd675e30d76",
+  "treeSha": "166910e824a7d586113e8e28033f7c83a11c0e95",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "d42b82599f40d4b4daf0fc1aa5021cb89d02579e3e54027f7306d91a1f0e2b59",
+      "sha256": "cb3e5a7f930b681842a99dc48e84583b80007729fd98b657d7f4ef6f7ec1413f",
       "sizeBytes": 7848
     },
     {
       "path": "src/cli/init-sync.ts",
       "status": "added",
-      "sha256": "9eb5d194b604e46133d9e52abb4168af8132931ea6b3a00346f7ff5dc113fb28",
-      "sizeBytes": 8967
+      "sha256": "5473a96eeafcbb40f75a419c9408b60ae669d5306eca74f2bdbb47a761972725",
+      "sizeBytes": 11137
     },
     {
       "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "ce4e54fdec9afc12b114f620e137d6d9c5b649286c6c8fc5fcde8d0e69a2bfe4",
-      "sizeBytes": 18665
+      "sha256": "a8fd28af3f6683488a44437f27037349661d3d8a977dcee42a4660a97f74bef1",
+      "sizeBytes": 18509
     },
     {
       "path": "src/config/reconcile.ts",
       "status": "modified",
-      "sha256": "019316eafb3ff7ae302b343acdf9e78e5a6f39ef99c0bb9bbaae88cdc07f666d",
-      "sizeBytes": 15826
+      "sha256": "fa220cd38c5e7926430fd2cd765d1aa33bd963cf47fdd9cba0cc9a03bdf43b59",
+      "sizeBytes": 16143
     },
     {
       "path": "tests/config-user-edits.test.ts",
       "status": "modified",
-      "sha256": "0ecbce42c1cf3ced9271e95054c9854d8b4103f9fc1b6dd3e481453a8e543625",
-      "sizeBytes": 15392
+      "sha256": "fc2dd3fcfe86f91fdd12cd1809c7c2ddd3d855e75b3616a8923c20699dc7b35f",
+      "sizeBytes": 15903
     },
     {
       "path": "tests/init-backup-cleanup-unlink.test.ts",
@@ -45,14 +45,14 @@
     {
       "path": "tests/init-safe-merge.test.ts",
       "status": "modified",
-      "sha256": "423b1cd8531c1b04dcf2196ea6790f06d3b9584c6461dcdd032119fa4af765da",
-      "sizeBytes": 39921
+      "sha256": "227ae0e67f6f2fea1023d50130c1ebc651ae97571d693e3b499c119dfbd8e829",
+      "sizeBytes": 43782
     },
     {
       "path": "tests/startup-prompt.test.ts",
       "status": "modified",
-      "sha256": "bd9cec13dea4d928d4ec1d80aaf122fc5aa01e070f516f634deade869f624eb1",
-      "sizeBytes": 4496
+      "sha256": "93d118c4cc05c55cfde0caadee4cdeaf447104a6a55accbc5ec33ac185baed57",
+      "sizeBytes": 4777
     }
   ],
   "proofArtifacts": [
@@ -67,6 +67,12 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

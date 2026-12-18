@@ -73,8 +73,15 @@ describe("startup star prompt", () => {
     const init = await readText("src/cli/init.ts");
     const initSync = await readText("src/cli/init-sync.ts");
 
-    expect(init).toContain("runPostInitWiring");
-    expect(initSync).toContain("Install Codex autostart shim? [Y/n]");
+    expect(init).toContain('} from "./init-sync"');
+    expect(init).toContain(
+      "await runPostInitWiring({ prompt, config, deps, writeLine })",
+    );
+    expect(initSync).toContain(
+      'const shimAnswer = await prompt.ask("Install Codex autostart shim? [Y/n]: ")',
+    );
+    expect(initSync).toContain("confirmsDefaultYes(shimAnswer)");
+    expect(initSync).toContain('normalized === ""');
     expect(initSync).toContain("installCodexShim");
   });
 
