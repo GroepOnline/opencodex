@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "ff4c6f09fe748748c089b86f6d06a7e0ab723712",
-  "treeSha": "f8d1a90764db9680c711a56acb868032364332b7",
+  "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
+  "headSha": "16a1b58ecb0c8155af068422dba307ce12d59ddf",
+  "treeSha": "95b09eede0df810c3dcfb51eec71b0b2e8d24a33",
   "changedFiles": [
     {
       "path": "gui/scripts/check-page-reachability.mjs",
