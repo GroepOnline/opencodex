@@ -3,6 +3,8 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -63,6 +65,22 @@ describe("OIDC resource URI boundary matching", () => {
         origin,
       ),
     ).toBe("verified");
+  });
+
+  test("does not collapse root resources across custom schemes into null", () => {
+    const serviceA = "myapp://service-a";
+    const serviceASlash = "myapp://service-a/";
+    const serviceB = "myapp://service-b/";
+
+    expect(
+      userinfoResourceValid({ resource: serviceASlash }, serviceA, true),
+    ).toBe(true);
+    expect(userinfoResourceValid({ resource: serviceB }, serviceA, true)).toBe(
+      false,
+    );
+    expect(
+      jwtResourceValid({ resource: serviceB }, serviceASlash, "client-1"),
+    ).toBe(false);
   });
 
   test("preserves exact path-segment and trailing-slash boundaries on path-based resources", () => {
@@ -197,6 +215,65 @@ describe("OIDC session crypto hardening", () => {
       },
     });
     expect(secondRead.equals(key)).toBe(true);
+  });
+
+  test("hard-link fallback publishes a complete temporary key atomically", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    let observedTempBytes = "";
+
+    const key = loadOrCreateSessionKey(keyPath, {
+      linkFn: () => {
+        const err = new Error(
+          "hard links not supported",
+        ) as NodeJS.ErrnoException;
+        err.code = "ENOTSUP";
+        throw err;
+      },
+      renameFn: (temporary, destination) => {
+        expect(existsSync(destination)).toBe(false);
+        observedTempBytes = readFileSync(temporary, "utf8");
+        expect(Buffer.from(observedTempBytes.trim(), "base64url").length).toBe(
+          32,
+        );
+        renameSync(temporary, destination);
+      },
+    });
+
+    expect(observedTempBytes).not.toBe("");
+    expect(
+      Buffer.from(readFileSync(keyPath, "utf8").trim(), "base64url").equals(
+        key,
+      ),
+    ).toBe(true);
+    expect(existsSync(`${keyPath}.publish-lock`)).toBe(false);
+  });
+
+  test("hard-link fallback leaves no partial key or publish lock after a rename failure", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+
+    expect(() =>
+      loadOrCreateSessionKey(keyPath, {
+        linkFn: () => {
+          const err = new Error(
+            "hard links not supported",
+          ) as NodeJS.ErrnoException;
+          err.code = "EOPNOTSUPP";
+          throw err;
+        },
+        renameFn: () => {
+          const err = new Error("rename failed") as NodeJS.ErrnoException;
+          err.code = "EIO";
+          throw err;
+        },
+      }),
+    ).toThrow("rename failed");
+    expect(existsSync(keyPath)).toBe(false);
+    expect(existsSync(`${keyPath}.publish-lock`)).toBe(false);
+    expect(
+      readdirSync(dir).filter((entry) => entry.endsWith(".oidc-key.tmp")),
+    ).toEqual([]);
   });
 
   test("hardenSqliteSidecarsBestEffort writes sanitized warning when sidecar ACL hardening fails", () => {

@@ -16,6 +16,8 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -29,6 +31,8 @@ const GCM_TAG_BYTES = 16;
 const ENC_PREFIX = "v1:";
 const ORPHAN_KEY_TMP_MAX_AGE_MS = 60_000;
 const ORPHAN_KEY_TMP_RE = /^\..+\.oidc-key\.tmp$/;
+const KEY_PUBLISH_LOCK_TIMEOUT_MS = 5_000;
+const KEY_PUBLISH_LOCK_STALE_MS = 30_000;
 const LINK_FALLBACK_CODES = new Set([
   "ENOTSUP",
   "EOPNOTSUPP",
@@ -39,6 +43,7 @@ const LINK_FALLBACK_CODES = new Set([
 
 export type LoadOrCreateKeyOptions = {
   linkFn?: (existingPath: string, newPath: string) => void;
+  renameFn?: (existingPath: string, newPath: string) => void;
   nowMs?: number;
 };
 
@@ -51,6 +56,50 @@ function removeBestEffort(path: string): void {
     unlinkSync(path);
   } catch {
     /* best effort */
+  }
+}
+
+function removeDirBestEffort(path: string): void {
+  try {
+    rmdirSync(path);
+  } catch {
+    /* best effort */
+  }
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Hard-link publication is atomic and exclusive. Where links are unsupported,
+ * this lock directory preserves the same invariant around an atomic rename:
+ * one publisher completes a fully written temporary key before it becomes visible.
+ */
+function acquireKeyPublishLock(path: string): () => void {
+  const lockPath = `${path}.publish-lock`;
+  const startedMs = Date.now();
+  for (;;) {
+    try {
+      mkdirSync(lockPath, { mode: 0o700 });
+      return () => removeDirBestEffort(lockPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        const stat = lstatSync(lockPath);
+        if (Date.now() - stat.mtimeMs >= KEY_PUBLISH_LOCK_STALE_MS) {
+          removeDirBestEffort(lockPath);
+          continue;
+        }
+      } catch (statError) {
+        if ((statError as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw statError;
+      }
+      if (Date.now() - startedMs >= KEY_PUBLISH_LOCK_TIMEOUT_MS) {
+        throw new Error("OIDC session key publish lock timed out");
+      }
+      sleepSync(10);
+    }
   }
 }
 
@@ -124,35 +173,6 @@ function cleanupOrphanedKeyTempFiles(directory: string, nowMs: number): void {
   }
 }
 
-function writeKeyFileExclusive(
-  path: string,
-  key: Buffer,
-): "created" | "exists" {
-  let fd: number | null = null;
-  try {
-    fd = openSync(path, "wx", 0o600);
-    writeFileSync(fd, `${key.toString("base64url")}\n`, "utf8");
-    fsyncSync(fd);
-    closeSync(fd);
-    fd = null;
-    chmodSync(path, 0o600);
-    return "created";
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-      return "exists";
-    }
-    throw error;
-  } finally {
-    if (fd !== null) {
-      try {
-        closeSync(fd);
-      } catch {
-        /* best effort */
-      }
-    }
-  }
-}
-
 function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
   const directory = dirname(path);
   const nowMs = options?.nowMs ?? Date.now();
@@ -186,10 +206,20 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
       if (!LINK_FALLBACK_CODES.has(code)) {
         throw error;
       }
-      if (writeKeyFileExclusive(path, key) === "exists") {
-        return readExistingKey(path);
+      const releasePublishLock = acquireKeyPublishLock(path);
+      try {
+        try {
+          return readExistingKey(path);
+        } catch (readError) {
+          if ((readError as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw readError;
+          }
+        }
+        (options?.renameFn ?? renameSync)(temporary, path);
+        linked = true;
+      } finally {
+        releasePublishLock();
       }
-      linked = true;
     }
     const finalHardened = hardenSecretPath(path, { required: true });
     if (!finalHardened.ok) {

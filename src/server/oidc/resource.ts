@@ -23,7 +23,8 @@ function normalizeResourceUrl(value: string): string {
   try {
     const parsed = new URL(trimmed);
     if (parsed.pathname === "/" && !parsed.search && !parsed.hash) {
-      return parsed.origin;
+      if (parsed.origin !== "null") return parsed.origin;
+      if (parsed.host) return `${parsed.protocol}//${parsed.host}`;
     }
     return parsed.toString();
   } catch {

@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "6217dbd1b5efe97958b78388ab5fdb0d359db5f0",
-  "treeSha": "4f1dad777dc40dca3513adc036f02c80620b1eed",
+  "headSha": "5f1b3f328df27c57bbfd5d89156936e4268af589",
+  "treeSha": "959a753c3045e2665215833962e6f8974a294f6e",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,8 +15,8 @@
     {
       "path": "src/server/oidc-session-crypto.ts",
       "status": "added",
-      "sha256": "db9cc0cf05357deb7995684d72ecfda005ab914982e6f2295f192b381d8c7ef1",
-      "sizeBytes": 8585
+      "sha256": "918f0c106a33d1adb99f4fb14a9cd164db8aacec909e08ce76f0da34758fd8a3",
+      "sizeBytes": 9793
     },
     {
       "path": "src/server/oidc-session-store.ts",
@@ -33,8 +33,8 @@
     {
       "path": "src/server/oidc/config.ts",
       "status": "modified",
-      "sha256": "2eda1e758724ebfb4af29311ccf33a41c1de5c58ef7c25c8be04d5cce915823b",
-      "sizeBytes": 11376
+      "sha256": "caad1f96197406929d13a2ab661b0b3ddcbd84ae8959d6758a5f38531f8bcdef",
+      "sizeBytes": 11416
     },
     {
       "path": "src/server/oidc/handlers.ts",
@@ -45,8 +45,8 @@
     {
       "path": "src/server/oidc/resource.ts",
       "status": "modified",
-      "sha256": "5594f6c0b535b3d7040d7d15b2668f25a60a79c835fd9d2f40b31bc2f9bd6c9f",
-      "sizeBytes": 4516
+      "sha256": "854a2d6cc0b74695ddda8f5a544ebecea4085db46d06e7de91556d664b01df07",
+      "sizeBytes": 4614
     },
     {
       "path": "src/server/oidc/session-active.ts",
@@ -63,14 +63,14 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "3d449b33e75ff3380e6db779ccfd476788aeb391d55658b89d651015587f8d01",
-      "sizeBytes": 176605
+      "sha256": "fc2a00218d97da098d20c2a11541ef3d57ee7678e255250b415943b549eea540",
+      "sizeBytes": 177631
     },
     {
       "path": "tests/oidc-resource-and-crypto.test.ts",
       "status": "added",
-      "sha256": "ccd9c57a82323c2bf22a29b6812965941bfce8c50a99379ddad012d2c0393877",
-      "sizeBytes": 7755
+      "sha256": "fc5f968eaf76c5b224928719f77f30b2bb84491ded8c9c4955dfc8fc19687d27",
+      "sizeBytes": 10185
     }
   ],
   "proofArtifacts": [
@@ -83,44 +83,8 @@
   ],
   "checks": [
     {
-      "name": "typecheck",
-      "command": "bun run typecheck",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "lint-src",
-      "command": "bun run lint:src",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "lint-imports",
-      "command": "bun run lint:imports",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "privacy-scan",
-      "command": "bun run privacy:scan",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "source-quality",
-      "command": "bun run check:source-quality",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "security-scan",
-      "command": "bun scripts/security-scan.ts",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "oidc-tests",
-      "command": "bun test tests/oidc-resource-and-crypto.test.ts tests/oidc-auth.test.ts tests/oidc-introspection-client-auth.test.ts",
+      "name": "verify-gate",
+      "command": "sh scripts/verify-gate.sh",
       "exitCode": 0,
       "skipped": 0
     },

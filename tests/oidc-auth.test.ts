@@ -433,6 +433,31 @@ describe("OIDC consumer", () => {
     expect(await response.text()).toContain("resource indicator is invalid");
   });
 
+  test("origin-only OIDC resource indicators preserve their configured root slash spelling", async () => {
+    configureOidc(false);
+    setOidcFetchForTests(async (input) => {
+      if (String(input).includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    for (const [configured, expected] of [
+      ["https://ocx.chefgroep.online", "https://ocx.chefgroep.online"],
+      ["https://ocx.chefgroep.online/", "https://ocx.chefgroep.online/"],
+    ] as const) {
+      process.env.OIDC_RESOURCE = configured;
+      const response = await handleOidcAuthorize(
+        new Request("http://127.0.0.1:10100/oauth/login", {
+          headers: { Host: "127.0.0.1:10100" },
+        }),
+      );
+      expect(response.status).toBe(302);
+      const authorize = new URL(response.headers.get("Location") ?? "");
+      expect(authorize.searchParams.get("resource")).toBe(expected);
+    }
+  });
+
   test("GET /oauth/login without a secret fails closed for confidential-only issuers", async () => {
     configureOidc(false);
     mockOidcNetwork();
