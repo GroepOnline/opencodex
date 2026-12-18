@@ -6,9 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import ProviderWorkspaceShell, {
-  type AddProviderIntent,
-} from "../components/provider-workspace/ProviderWorkspaceShell";
+import ProviderWorkspaceShell from "../components/provider-workspace/ProviderWorkspaceShell";
 import ProviderDetails from "../components/provider-workspace/ProviderDetails";
 import type { WorkspaceProvider } from "../provider-workspace/catalog";
 import {
@@ -25,7 +23,6 @@ import { formatProviderDisplayName } from "../provider-icons";
 import { useProviderAccountPools } from "../hooks/useProviderAccountPools";
 import { useCodexAccountPool } from "../hooks/useCodexAccountPool";
 import { useJsonConfigEditor } from "../hooks/useJsonConfigEditor";
-import { useKeyedClientResource } from "../client-resource";
 import { readSessionListCache } from "../session-list-cache";
 import type {
   AvailabilityProviderView,
@@ -40,6 +37,8 @@ import {
   buildAddModalAccountRows,
 } from "./providers-page-utils";
 import { AddProviderButton } from "./providers-page-header";
+import { useProviderAddModalState } from "./use-provider-add-modal-state";
+import { useWarmAddProviderCatalog } from "./use-warm-add-provider-catalog";
 import { roleSatisfies, useManagementRole } from "../management-role";
 
 function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
@@ -54,15 +53,20 @@ function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
   );
 }
 
-export default function Providers({ apiBase }: { apiBase: string }) {
+function ProvidersWorkspace({
+  apiBase,
+  canManageProviders,
+}: {
+  apiBase: string;
+  canManageProviders: boolean;
+}) {
   const t = useT();
-  const { role, source } = useManagementRole();
-  const canManageProviders = roleSatisfies(role, "owner", source);
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
     readSessionListCache<ProvidersConfig>(configCacheKey),
   );
-  const [adding, setAdding] = useState(false);
+  const { adding, addIntent, openAddModal, closeAddModal } =
+    useProviderAddModalState(canManageProviders);
   const [status, setStatus] = useState("");
   const [statusOk, setStatusOk] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<string[]>([]);
@@ -77,7 +81,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const [workspaceSelected, setWorkspaceSelected] = useState<string | null>(
     null,
   );
-  const [addIntent, setAddIntent] = useState<AddProviderIntent | null>(null);
   const [removeConfirmName, setRemoveConfirmName] = useState<string | null>(
     null,
   );
@@ -104,36 +107,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   }, []);
   // Providers hash sync is owned by App (passive replaceHash / deliberate navigateHash).
 
-  // Warm the Add Provider catalog cache while the page is open so opening the
-  // modal does not wait on a cold /api/provider-presets round-trip (~same key as
-  // AddProviderModal). Prefetch usage too so the catalog does not paint alpha then
-  // re-rank when the slow usage probe (~5s cold) finally returns.
-  useKeyedClientResource(
-    `add-provider-presets:${apiBase}`,
-    [apiBase],
-    async (signal) => {
-      const res = await fetch(`${apiBase}/api/provider-presets`, { signal });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { providers?: unknown[] };
-      return Array.isArray(data.providers) && data.providers.length > 0
-        ? data.providers
-        : null;
-    },
-  );
-  useKeyedClientResource(
-    `add-provider-usage:${apiBase}`,
-    [apiBase],
-    async (signal) => {
-      const res = await fetch(`${apiBase}/api/usage?range=30d`, { signal });
-      if (!res.ok) return {} as Record<string, number>;
-      const data = (await res.json()) as {
-        providers?: Array<{ provider: string; requests: number }>;
-      };
-      const rank: Record<string, number> = {};
-      for (const row of data.providers ?? []) rank[row.provider] = row.requests;
-      return rank;
-    },
-  );
+  useWarmAddProviderCatalog(apiBase);
   const { fetchConfig, fetchOauth } = useProvidersFetch({
     apiBase,
     t,
@@ -400,7 +374,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   return (
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
-        actions={<AddProviderButton onClick={() => setAdding(true)} />}
+        actions={<AddProviderButton onClick={() => openAddModal()} />}
       />
       {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
       <ProviderWorkspaceShell
@@ -410,12 +384,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         defaultProvider={config.defaultProvider}
         selectedName={workspaceSelected}
         onSelect={setWorkspaceSelected}
-        onAddProvider={(intent) => {
-          if (canManageProviders) {
-            setAddIntent(intent ?? null);
-            setAdding(true);
-          }
-        }}
+        onAddProvider={(intent) => openAddModal(intent ?? null)}
         onEditConfig={openJsonEditor}
         providerCooldowns={config.providerCooldowns}
         availability={availability}
@@ -523,12 +492,10 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         oauthTosPending={oauthTosPending}
         onCloseAdd={() => {
           if (oauthBusyProvider) void cancelLoginOAuth(oauthBusyProvider);
-          setAdding(false);
-          setAddIntent(null);
+          closeAddModal();
         }}
         onAdded={(name) => {
-          setAdding(false);
-          setAddIntent(null);
+          closeAddModal();
           notify(t("prov.added", { name, cmd: "ocx sync" }), true);
           fetchConfig();
           fetchOauth();
@@ -570,5 +537,17 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         }}
       />
     </div>
+  );
+}
+
+export default function Providers({ apiBase }: { apiBase: string }) {
+  const { role, source } = useManagementRole();
+  const canManageProviders = roleSatisfies(role, "owner", source);
+  return (
+    <ProvidersWorkspace
+      key={canManageProviders ? "manage" : "read-only"}
+      apiBase={apiBase}
+      canManageProviders={canManageProviders}
+    />
   );
 }

@@ -16,6 +16,7 @@ import {
   subscribeOidcSessionExpired,
   subscribePermissionDenied,
 } from "../src/api";
+import { inspectForbiddenResponse } from "../src/api-permission-denied";
 
 function bindTokenDialogResponder(respond: () => string | null): () => void {
   return subscribeAdminTokenRequest(() => {
@@ -803,6 +804,35 @@ test("installApiAuthFetch publishes and dismisses permission-denied state on 403
   });
   expect(seen.length).toBeGreaterThanOrEqual(3);
   unsubscribe();
+});
+
+test("dismissing the permission banner suppresses a 403 inspection already in flight", async () => {
+  let resolveJson: ((payload: object) => void) | null = null;
+  const jsonPromise = new Promise<object>((resolve) => {
+    resolveJson = resolve;
+  });
+  const response = {
+    status: 403,
+    clone: () => ({ json: () => jsonPromise }),
+  } as unknown as Response;
+
+  const inspection = inspectForbiddenResponse(response);
+  await Promise.resolve();
+  dismissPermissionDenied();
+  resolveJson?.({
+    error: "Insufficient management role",
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "operator",
+  });
+  await inspection;
+
+  expect(getPermissionDeniedState()).toEqual({
+    denied: false,
+    code: null,
+    requiredRole: null,
+    role: null,
+  });
 });
 
 test("resetApiAuthFetchForTests keeps mounted permission-denied subscribers notified on subsequent denials", async () => {

@@ -17,26 +17,31 @@ export function isManagementRole(value: unknown): value is ManagementRole {
  * Mirrors backend `viewer < operator < owner` hierarchy (`src/server/management-rbac.ts`).
  * When `actual` is `null`:
  * - OIDC sessions (`source === "oidc"`) with an unresolved/missing role are denied (`false`).
- * - Loopback / admin-token sessions (`source !== "oidc"`) remain unrestricted (`true`);
- *   backend RBAC remains authoritative.
+ * - Explicit loopback / admin-token sessions (`source === "none"`) remain
+ *   unrestricted (`true`); backend RBAC remains authoritative.
+ * - Missing/unknown identity and Cloudflare Access fallback identity without a
+ *   management role are ambiguous and fail closed for privileged controls.
  */
+export type ManagementRoleSource = SessionIdentitySource | "unknown";
+
 export function roleSatisfies(
   actual: ManagementRole | null,
   required: ManagementRole,
-  source?: SessionIdentitySource,
+  source?: ManagementRoleSource,
 ): boolean {
-  if (actual === null) return source !== "oidc";
+  if (actual === null) return source === "none";
   return ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 
 export type ManagementRoleContextValue = {
   role: ManagementRole | null;
-  source: SessionIdentitySource;
+  source: ManagementRoleSource;
 };
 
 export const ManagementRoleContext = createContext<ManagementRoleContextValue>({
   role: null,
-  source: "none",
+  // A missing provider is unknown identity, not a loopback/admin-token session.
+  source: "unknown",
 });
 
 export function useManagementRole(): ManagementRoleContextValue {

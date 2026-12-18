@@ -17,6 +17,7 @@ const EMPTY_PERMISSION_DENIED: PermissionDeniedState = {
 };
 
 let permissionDeniedState: PermissionDeniedState = EMPTY_PERMISSION_DENIED;
+let permissionDeniedGeneration = 0;
 const permissionDeniedListeners = new Set<() => void>();
 
 function setPermissionDeniedState(next: PermissionDeniedState): void {
@@ -43,11 +44,17 @@ export function subscribePermissionDenied(listener: () => void): () => void {
   };
 }
 
+function invalidatePermissionDeniedInspections(): void {
+  permissionDeniedGeneration += 1;
+}
+
 export function dismissPermissionDenied(): void {
+  invalidatePermissionDeniedInspections();
   setPermissionDeniedState(EMPTY_PERMISSION_DENIED);
 }
 
 export function resetPermissionDeniedForTests(): void {
+  invalidatePermissionDeniedInspections();
   setPermissionDeniedState(EMPTY_PERMISSION_DENIED);
 }
 
@@ -55,12 +62,14 @@ export async function inspectForbiddenResponse(
   response: Response,
 ): Promise<void> {
   if (response.status !== 403) return;
+  const generation = permissionDeniedGeneration;
   try {
     const payload = (await response.clone().json()) as {
       code?: unknown;
       requiredRole?: unknown;
       role?: unknown;
     } | null;
+    if (generation !== permissionDeniedGeneration) return;
     if (!payload || typeof payload !== "object") return;
     if (payload.code === "insufficient_role") {
       setPermissionDeniedState({

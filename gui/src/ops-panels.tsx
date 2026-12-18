@@ -10,6 +10,7 @@
  * deliberately slow (15s) to stay well under the CF edge rate limit that bit /api/* before.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useKeyedClientResource } from "./client-resource";
 import { formatCountdown } from "./format-countdown";
 import { useI18n } from "./i18n/shared";
 import { roleSatisfies, useManagementRole } from "./management-role";
@@ -71,33 +72,20 @@ export function ResponseCachePanel({
   const clearTooltip = !canClear
     ? t("role.requiresRole", { role: t("role.operator") })
     : undefined;
-  const [view, setView] = useState<ResponseCacheView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const cachePoll = useKeyedClientResource<ResponseCacheView>(
+    `response-cache-panel:${apiBase}`,
+    [],
+    async (signal) => {
+      const res = await fetch(`${apiBase}/api/response-cache`, { signal });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as ResponseCacheView;
+    },
+    { pollMs: OPS_POLL_MS },
+  );
+  const view = cachePoll.data ?? null;
+  const failed = cachePoll.error !== undefined;
   const [busy, setBusy] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch(`${apiBase}/api/response-cache`);
-        if (!res.ok) throw new Error(String(res.status));
-        const data = (await res.json()) as ResponseCacheView;
-        if (!cancelled) {
-          setView(data);
-          setFailed(false);
-        }
-      } catch {
-        if (!cancelled) setFailed(true);
-      }
-    };
-    void load();
-    const iv = setInterval(() => void load(), OPS_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-    };
-  }, [apiBase]);
 
   const clear = async () => {
     if (!canClear) return;
@@ -116,14 +104,7 @@ export function ResponseCachePanel({
         return;
       }
       onCleared?.();
-      try {
-        const res = await fetch(`${apiBase}/api/response-cache`);
-        if (res.ok) {
-          setView((await res.json()) as ResponseCacheView);
-        }
-      } catch {
-        /* cache was cleared; keep last-good stats until next poll */
-      }
+      cachePoll.refresh();
     } catch {
       setClearError(t("ops.cacheClearFailed"));
     } finally {

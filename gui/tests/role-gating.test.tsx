@@ -8,6 +8,7 @@ import {
   roleSatisfies,
   type ManagementRole,
 } from "../src/management-role";
+import { clearClientResourceStoresForTests } from "../src/client-resource";
 import { ResponseCachePanel } from "../src/ops-panels";
 import DangerZone from "../src/features/system/components/DangerZone";
 import PermissionDeniedBanner from "../src/app/PermissionDeniedBanner";
@@ -51,6 +52,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   act(() => root.unmount());
+  clearClientResourceStoresForTests();
   win.close();
   for (const key of globals) {
     const descriptor = previous.get(key);
@@ -60,9 +62,11 @@ afterEach(() => {
 });
 
 describe("roleSatisfies hierarchy", () => {
-  test("enforces viewer < operator < owner, keeps loopback null unrestricted, and denies unresolved OIDC null role", () => {
-    expect(roleSatisfies(null, "owner")).toBe(true);
+  test("enforces viewer < operator < owner, keeps explicit loopback null unrestricted and denies unknown or unresolved null roles", () => {
+    expect(roleSatisfies(null, "owner")).toBe(false);
+    expect(roleSatisfies(null, "owner", "unknown")).toBe(false);
     expect(roleSatisfies(null, "owner", "none")).toBe(true);
+    expect(roleSatisfies(null, "owner", "cf-access")).toBe(false);
     expect(roleSatisfies(null, "viewer", "oidc")).toBe(false);
     expect(roleSatisfies(null, "owner", "oidc")).toBe(false);
     expect(roleSatisfies("viewer", "viewer")).toBe(true);
@@ -255,6 +259,130 @@ describe("Role-gated controls", () => {
 
     expect(host.textContent).toContain("HTTP 500");
     expect(host.textContent).not.toContain("HTTP 403");
+  });
+
+  test("a missing ManagementRoleContext provider fails privileged controls closed", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({
+        enabled: true,
+        size: 3,
+        ttlMs: 60_000,
+        maxEntries: 100,
+        maxBodyBytes: 65_536,
+        persist: false,
+        stats: {
+          hits: 4,
+          misses: 2,
+          stores: 2,
+          evictions: 0,
+          expired: 0,
+          tooLarge: 0,
+        },
+      })) as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <ResponseCachePanel apiBase="" />
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const clearBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Clear cache"),
+    );
+    expect(clearBtn?.disabled).toBe(true);
+    expect(clearBtn?.getAttribute("title")).toBe("Requires Operator role");
+  });
+
+  test("an in-flight pre-clear poll cannot overwrite fresh post-clear stats", async () => {
+    const cacheView = (hits: number): object => ({
+      enabled: true,
+      size: 3,
+      ttlMs: 60_000,
+      maxEntries: 100,
+      maxBodyBytes: 65_536,
+      persist: false,
+      stats: {
+        hits,
+        misses: 2,
+        stores: 2,
+        evictions: 0,
+        expired: 0,
+        tooLarge: 0,
+      },
+    });
+    let cacheReads = 0;
+    let resolveStalePoll: ((response: Response) => void) | null = null;
+    const stalePoll = new Promise<Response>((resolve) => {
+      resolveStalePoll = resolve;
+    });
+    const intervalCallbacks: (() => void)[] = [];
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    globalThis.setInterval = ((callback: () => void) => {
+      intervalCallbacks.push(callback);
+      return 1 as unknown as ReturnType<typeof setInterval>;
+    }) as typeof setInterval;
+    globalThis.clearInterval = (() => undefined) as typeof clearInterval;
+
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/response-cache/clear")) {
+          return new Response(null, { status: 200 });
+        }
+        cacheReads += 1;
+        if (cacheReads === 1) return Response.json(cacheView(7));
+        if (cacheReads === 2) return stalePoll;
+        return Response.json(cacheView(41));
+      }) as typeof fetch;
+
+      await act(async () => {
+        root.render(
+          <LanguageProvider>
+            <ManagementRoleContext value={{ role: "operator", source: "oidc" }}>
+              <ResponseCachePanel apiBase="" />
+            </ManagementRoleContext>
+          </LanguageProvider>,
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const values = () =>
+        Array.from(host.querySelectorAll(".stat-strip-waarde")).map(
+          (node) => node.textContent,
+        );
+      expect(values()[2]).toBe("7");
+      expect(intervalCallbacks).toHaveLength(1);
+
+      await act(async () => {
+        intervalCallbacks[0]?.();
+      });
+      const clearBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("Clear cache"),
+      );
+      await act(async () => {
+        clearBtn?.click();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(values()[2]).toBe("41");
+
+      resolveStalePoll?.(Response.json(cacheView(7)));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(values()[2]).toBe("41");
+    } finally {
+      globalThis.setInterval = originalSetInterval;
+      globalThis.clearInterval = originalClearInterval;
+    }
   });
 });
 

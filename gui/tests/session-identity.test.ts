@@ -44,7 +44,7 @@ describe("parseSessionIdentity", () => {
   test("rejects missing, oversized, or invalid role/source payloads", () => {
     expect(parseSessionIdentity(null)).toEqual({
       email: null,
-      source: "none",
+      source: "unknown",
       role: null,
     });
     expect(
@@ -70,7 +70,7 @@ describe("parseSessionIdentity", () => {
       }),
     ).toEqual({
       email: "operator@example.test",
-      source: "none",
+      source: "unknown",
       role: null,
     });
   });
@@ -139,6 +139,46 @@ describe("loadSessionIdentity", () => {
     await expect(loadSessionIdentity()).resolves.toEqual({
       email: "operator@example.test",
       source: "cf-access",
+      role: null,
+    });
+  });
+
+  test("never combines a management role with an unrelated Cloudflare fallback email", async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/api/whoami")) {
+        return Response.json({ email: null, source: "none", role: "owner" });
+      }
+      if (url.includes("/cdn-cgi/access/get-identity")) {
+        return Response.json({ email: "other-user@example.test" });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    await expect(loadSessionIdentity()).resolves.toEqual({
+      email: null,
+      source: "none",
+      role: "owner",
+    });
+    expect(calls).toEqual(["/api/whoami"]);
+  });
+
+  test("an unavailable whoami response stays unknown instead of loopback-unrestricted", async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/whoami"))
+        return new Response(null, { status: 500 });
+      if (url.includes("/cdn-cgi/access/get-identity")) {
+        return new Response(null, { status: 404 });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    await expect(loadSessionIdentity()).resolves.toEqual({
+      email: null,
+      source: "unknown",
       role: null,
     });
   });

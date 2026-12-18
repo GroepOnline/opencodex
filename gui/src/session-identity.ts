@@ -1,7 +1,7 @@
 import { isManagementRole, type ManagementRole } from "./management-role";
 
 export type { ManagementRole };
-export type SessionIdentitySource = "cf-access" | "oidc" | "none";
+export type SessionIdentitySource = "cf-access" | "oidc" | "none" | "unknown";
 
 export type SessionIdentity = {
   email: string | null;
@@ -23,8 +23,9 @@ function asEmail(value: unknown): string | null {
 }
 
 function asSource(value: unknown): SessionIdentitySource {
-  if (value === "cf-access" || value === "oidc") return value;
-  return "none";
+  if (value === "cf-access" || value === "oidc" || value === "none")
+    return value;
+  return "unknown";
 }
 
 function asRole(value: unknown): ManagementRole | null {
@@ -33,7 +34,7 @@ function asRole(value: unknown): ManagementRole | null {
 
 export function parseSessionIdentity(payload: unknown): SessionIdentity {
   if (!payload || typeof payload !== "object") {
-    return { email: null, source: "none", role: null };
+    return { email: null, source: "unknown", role: null };
   }
   const body = payload as IdentityPayload;
   return {
@@ -56,11 +57,13 @@ async function readJson(url: string): Promise<unknown | null> {
 /**
  * Signed-in human identity for the dashboard chrome.
  * Management `/api/whoami` is preferred; Cloudflare Access get-identity is a
- * same-origin fallback when the proxy has not minted an email. Never reads tokens.
+ * same-origin email fallback only when the management identity carries no role.
+ * Never combines the two independent identity signals and never reads tokens.
  */
 export async function loadSessionIdentity(): Promise<SessionIdentity> {
   const managed = parseSessionIdentity(await readJson("/api/whoami"));
   if (managed.email) return managed;
+  if (managed.role) return managed;
 
   const access = await readJson("/cdn-cgi/access/get-identity");
   const email = asEmail(
@@ -68,6 +71,6 @@ export async function loadSessionIdentity(): Promise<SessionIdentity> {
       ? (access as IdentityPayload).email
       : null,
   );
-  if (email) return { email, source: "cf-access", role: managed.role };
+  if (email) return { email, source: "cf-access", role: null };
   return managed;
 }

@@ -25,7 +25,10 @@ import {
   subscribeOidcSessionExpired,
   subscribePermissionDenied,
 } from "../api";
-import { ManagementRoleContext } from "../management-role";
+import {
+  ManagementRoleContext,
+  type ManagementRoleContextValue,
+} from "../management-role";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import WorkspaceSubTabs from "../components/WorkspaceSubTabs";
 import { SUB_TABS } from "./navigation";
@@ -79,8 +82,8 @@ export default function DashboardShell({
     getPermissionDeniedState,
     getPermissionDeniedState,
   );
-  const roleContextValue = useMemo(
-    () => ({ role: identityRole, source: identitySource }),
+  const roleContextValue = useMemo<ManagementRoleContextValue>(
+    () => ({ role: identityRole, source: identitySource ?? "unknown" }),
     [identityRole, identitySource],
   );
   const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
