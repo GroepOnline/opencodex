@@ -433,7 +433,11 @@ function collectReachableModules(entryPoints) {
     }
     for (const glob of references.importMetaGlobs) {
       for (const target of modulesMatchedByImportMetaGlob(glob)) {
-        if (isCodeModule(target) && !runtimeReachable.has(target)) {
+        if (
+          isCodeModule(target) &&
+          !isNonProductionModule(target) &&
+          !runtimeReachable.has(target)
+        ) {
           runtimeReachable.add(target);
           runtimeQueue.push(target);
         }

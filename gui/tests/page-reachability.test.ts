@@ -641,4 +641,22 @@ describe("check-page-reachability", () => {
     expect(fixture.output).toContain("PASS");
     expect(fixture.exitCode).toBe(0);
   });
+
+  it("does not let glob-matched tests or stories make their imports runtime-reachable", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      [
+        "src/App.tsx",
+        'const components = import.meta.glob("./components/**/*.tsx");\nvoid components;\n',
+      ],
+      [
+        "src/components/Button.test.tsx",
+        'import { helper } from "./Helper";\nvoid helper;\nexport {};\n',
+      ],
+      ["src/components/Helper.ts", "export const helper = true;\n"],
+    ]);
+
+    expect(fixture.output).toContain("src/components/Helper.ts");
+    expect(fixture.exitCode).not.toBe(0);
+  });
 });
