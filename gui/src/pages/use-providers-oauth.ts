@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { readResponseErrorMessage } from "../fetch-json";
 import type { TFn } from "../i18n/shared";
 import { useOAuthLoginSession } from "../hooks/useOAuthLoginSession";
 import type { OAuthAccount, OAuthStatus } from "./providers-shared";
@@ -182,7 +183,10 @@ export function useProvidersOAuth({
         );
         if (!res.ok) {
           notify(
-            t("prov.logoutFail", { provider: oauthLabel(provider) }),
+            await readResponseErrorMessage(
+              res,
+              t("prov.logoutFail", { provider: oauthLabel(provider) }),
+            ),
             false,
           );
           return;

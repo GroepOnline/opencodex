@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconAlert, IconRefresh } from "../icons";
+import {
+  formatInsufficientRoleMessage,
+  parseInsufficientRoleBody,
+  readJsonOrThrow,
+} from "../fetch-json";
 import { type TFn, useI18n } from "../i18n/shared";
 import {
   readSessionListCache,
@@ -297,9 +302,11 @@ export default function Startup({ apiBase }: { apiBase: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
-      if (!res.ok) throw new Error("tray action failed");
-      const body = (await res.json()) as { status: TrayStatusData };
-      if (!isTrayStatusData(body.status))
+      const body = await readJsonOrThrow<{ status: TrayStatusData }>(
+        res,
+        "tray action failed",
+      );
+      if (!body || !isTrayStatusData(body.status))
         throw new Error("invalid tray action status");
       setTray(body.status);
       setTrayError(false);
@@ -327,6 +334,16 @@ export default function Startup({ apiBase }: { apiBase: string }) {
         const body = (await res.json().catch(() => null)) as {
           error?: unknown;
         } | null;
+        const roleErr = parseInsufficientRoleBody(res.status, body);
+        if (roleErr) {
+          throw new Error(
+            formatInsufficientRoleMessage(
+              roleErr.requiredRole,
+              roleErr.role,
+              t,
+            ),
+          );
+        }
         throw new Error(
           typeof body?.error === "string"
             ? body.error
@@ -459,9 +476,9 @@ export default function Startup({ apiBase }: { apiBase: string }) {
           {data.platform === "win32" && (
             <StartupTraySection
               tray={tray}
-              trayLoading={trayLoading}
-              trayError={trayError}
-              trayBusy={trayBusy}
+              isTrayLoading={trayLoading}
+              hasTrayError={trayError}
+              isTrayBusy={trayBusy}
               onTrayAction={(action) => {
                 void runTrayAction(action);
               }}

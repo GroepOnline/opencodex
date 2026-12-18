@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { IconChevron, IconTrash } from "../../icons";
 import { useT } from "../../i18n/shared";
+import { useRoleGate } from "../../role-context";
 import type { ExternalModelRow } from "../../api-access-models";
 import {
   formatCreatedDate,
@@ -77,12 +78,15 @@ export default function ApiKeysWorkspace({
   protocolLabel,
 }: ApiKeysWorkspaceProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Armed after a short delay so a double-click / retained focus cannot confirm immediately. */
   const [confirmArmed, setConfirmArmed] = useState(false);
 
-  const selected = selectedId ? (keys.find(k => k.id === selectedId) ?? null) : null;
+  const selected = selectedId
+    ? (keys.find((k) => k.id === selectedId) ?? null)
+    : null;
 
   const clearDeleteConfirm = () => {
     setConfirmDelete(false);
@@ -120,7 +124,9 @@ export default function ApiKeysWorkspace({
         <aside className="apikeys-workspace-rail" aria-label={t("api.title")}>
           <div className="apikeys-workspace-rail-header">
             <span className="apikeys-workspace-rail-title">
-              {keysLoading ? t("api.activeKeysLoading") : t("api.activeKeys", { count: keys.length })}
+              {keysLoading
+                ? t("api.activeKeysLoading")
+                : t("api.activeKeys", { count: keys.length })}
             </span>
           </div>
           <div className="apikeys-workspace-rail-list ocx-reveal-list">
@@ -130,21 +136,30 @@ export default function ApiKeysWorkspace({
               onClick={showOverview}
               aria-current={selectedId === null ? "page" : undefined}
             >
-              <span className="apikeys-workspace-rail-name">{t("api.workspace.overview")}</span>
+              <span className="apikeys-workspace-rail-name">
+                {t("api.workspace.overview")}
+              </span>
             </button>
             {keysLoading ? (
-              <span className="apikeys-workspace-rail-empty">{t("common.loading")}</span>
+              <span className="apikeys-workspace-rail-empty">
+                {t("common.loading")}
+              </span>
             ) : keys.length === 0 ? (
               <span className="apikeys-workspace-rail-empty">
-                {keysLoadFailed ? t("api.keysLoadFailed") : t("api.workspace.noKeysHint")}
+                {keysLoadFailed
+                  ? t("api.keysLoadFailed")
+                  : t("api.workspace.noKeysHint")}
               </span>
             ) : (
-              keys.map(k => (
+              keys.map((k) => (
                 <button
                   key={k.id}
                   type="button"
                   className={`apikeys-workspace-rail-row${selectedId === k.id ? " apikeys-workspace-rail-row--selected" : ""}`}
-                  onClick={() => { setSelectedId(k.id); clearDeleteConfirm(); }}
+                  onClick={() => {
+                    setSelectedId(k.id);
+                    clearDeleteConfirm();
+                  }}
                   aria-current={selectedId === k.id ? "page" : undefined}
                 >
                   <span className="apikeys-workspace-rail-name">{k.name}</span>
@@ -157,12 +172,20 @@ export default function ApiKeysWorkspace({
           </div>
         </aside>
 
+        {/* prettier-ignore */}
         <section className="apikeys-workspace-main" aria-label={t("api.workspace.details")}>
           {selected ? (
             <div className="awi-detail">
               <div className="awi-detail-toolbar">
-                <button type="button" className="awi-back" onClick={showOverview}>
-                  <IconChevron className="awi-back-chevron" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="awi-back"
+                  onClick={showOverview}
+                >
+                  <IconChevron
+                    className="awi-back-chevron"
+                    aria-hidden="true"
+                  />
                   {t("modal.back")}
                 </button>
               </div>
@@ -181,7 +204,11 @@ export default function ApiKeysWorkspace({
                         >
                           <IconTrash /> {t("api.confirm")}
                         </button>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={clearDeleteConfirm}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={clearDeleteConfirm}
+                        >
                           {t("common.cancel")}
                         </button>
                       </>
@@ -190,6 +217,8 @@ export default function ApiKeysWorkspace({
                         key="request-delete"
                         type="button"
                         className="btn btn-danger btn-sm"
+                        disabled={ownerGate.disabled}
+                        title={ownerGate.reason}
                         onClick={handleRequestDelete}
                         aria-label={t("api.deleteAria")}
                       >
@@ -198,11 +227,18 @@ export default function ApiKeysWorkspace({
                     )}
                   </span>
                 </div>
+                {!ownerGate.allowed && ownerGate.reason && (
+                  <p className="role-gate-hint">{ownerGate.reason}</p>
+                )}
                 {confirmDelete && (
-                  <p className="muted awi-delete-hint">{t("api.workspace.deleteConfirm")}</p>
+                  <p className="muted awi-delete-hint">
+                    {t("api.workspace.deleteConfirm")}
+                  </p>
                 )}
                 <div className="awi-section">
-                  <h3 className="awi-section-title">{t("api.workspace.keyDetails")}</h3>
+                  <h3 className="awi-section-title">
+                    {t("api.workspace.keyDetails")}
+                  </h3>
                   <dl className="awi-kv">
                     <div className="awi-kv-row">
                       <dt>{t("api.colName")}</dt>
@@ -210,11 +246,15 @@ export default function ApiKeysWorkspace({
                     </div>
                     <div className="awi-kv-row">
                       <dt>{t("api.workspace.keyPrefix")}</dt>
-                      <dd><code>{selected.prefix}</code></dd>
+                      <dd>
+                        <code>{selected.prefix}</code>
+                      </dd>
                     </div>
                     <div className="awi-kv-row">
                       <dt>{t("api.colCreated")}</dt>
-                      <dd>{formatCreatedDate(selected.createdAt, localeTag)}</dd>
+                      <dd>
+                        {formatCreatedDate(selected.createdAt, localeTag)}
+                      </dd>
                     </div>
                   </dl>
                 </div>
@@ -225,12 +265,14 @@ export default function ApiKeysWorkspace({
               <div className="awi-overview-left">
                 <ApiKeysManagePanel
                   keys={keys}
-                  keysLoading={keysLoading}
-                  keysLoadFailed={keysLoadFailed}
+                  status={{
+                    keysLoading,
+                    keysLoadFailed,
+                    creating,
+                    copied,
+                  }}
                   newName={newName}
-                  creating={creating}
                   newKey={newKey}
-                  copied={copied}
                   confirmDelete={null}
                   localeTag={localeTag}
                   showKeyList={false}
@@ -242,8 +284,14 @@ export default function ApiKeysWorkspace({
                   onCancelDelete={() => {}}
                   onDelete={() => {}}
                 />
-                <ApiKeysEndpointsPanel endpoints={endpoints} claudeCodeEnabled={claudeCodeEnabled} />
-                <ApiKeysUsagePanel endpoints={endpoints} claudeCodeEnabled={claudeCodeEnabled} />
+                <ApiKeysEndpointsPanel
+                  endpoints={endpoints}
+                  claudeCodeEnabled={claudeCodeEnabled}
+                />
+                <ApiKeysUsagePanel
+                  endpoints={endpoints}
+                  claudeCodeEnabled={claudeCodeEnabled}
+                />
               </div>
               <div className="awi-overview-right">
                 <ApiKeysModelsPanel

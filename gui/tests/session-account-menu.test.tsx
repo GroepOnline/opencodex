@@ -236,6 +236,59 @@ describe("SessionIdentity account menu", () => {
     );
   });
 
+  test("renders localized role badge in trigger and popover in English and Dutch", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity
+            email="viewer@example.test"
+            source="oidc"
+            role="viewer"
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const trigger = host.querySelector(
+      "button.session-identity-trigger",
+    ) as HTMLButtonElement | null;
+    expect(trigger?.textContent).toContain("Viewer");
+    expect(trigger?.getAttribute("aria-label")).toContain("Viewer");
+
+    await act(async () => {
+      trigger?.click();
+    });
+    const menu = host.querySelector('[role="menu"]');
+    expect(menu?.textContent).toContain("Role");
+    expect(menu?.textContent).toContain("Viewer");
+
+    localStorage.setItem("ocx-lang", "nl");
+    await act(async () => {
+      root.render(
+        <LanguageProvider key="nl">
+          <SessionIdentity
+            email="owner@example.test"
+            source="oidc"
+            role="owner"
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const nlTrigger = host.querySelector(
+      "button.session-identity-trigger",
+    ) as HTMLButtonElement | null;
+    expect(nlTrigger?.textContent).toContain("Eigenaar");
+    expect(nlTrigger?.getAttribute("aria-label")).toContain("Eigenaar");
+
+    await act(async () => {
+      nlTrigger?.click();
+    });
+    const nlMenu = host.querySelector('[role="menu"]');
+    expect(nlMenu?.textContent).toContain("Rol");
+    expect(nlMenu?.textContent).toContain("Eigenaar");
+  });
+
   test("renders nothing when email is null", async () => {
     await act(async () => {
       root.render(

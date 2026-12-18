@@ -3,6 +3,7 @@ import { Switch, Select, Tooltip } from "../ui";
 import { Button } from "../components/primitives/button";
 import { IconInfo } from "../icons";
 import { useT, type TKey, type TFn } from "../i18n/shared";
+import { RoleGate, useRoleGate } from "../role-context";
 import {
   CAP_OPTION_SET,
   CAP_OPTIONS,
@@ -64,6 +65,7 @@ export function ModelsShadowControls({
   setShadowCall,
 }: ShadowControlsProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   return (
     <>
       <div
@@ -94,7 +96,7 @@ export function ModelsShadowControls({
         <Switch
           on={shadowCall?.enabled ?? false}
           onClick={() => void saveShadowCall({ enabled: !shadowCall?.enabled })}
-          disabled={!shadowCall || shadowCallSaving}
+          disabled={!ownerGate.allowed || !shadowCall || shadowCallSaving}
           label={t("models.shadowCallIntercept")}
         />
         <div className="models-shadow-model-slot">
@@ -105,7 +107,12 @@ export function ModelsShadowControls({
               setShadowCall((c) => (c ? { ...c, model: v } : c));
               void saveShadowCall({ model: v });
             }}
-            disabled={!shadowCall || shadowCallSaving || !shadowCall.enabled}
+            disabled={
+              !ownerGate.allowed ||
+              !shadowCall ||
+              shadowCallSaving ||
+              !shadowCall.enabled
+            }
             label={t("models.shadowCallIntercept")}
           />
         </div>
@@ -339,15 +346,19 @@ function ContextCapControls({
 
 export function ModelsAdvancedControls(props: ModelsAdvancedControlsProps) {
   const t = useT();
+  const ownerGate = useRoleGate("owner");
   const { models } = props;
   return (
-    <>
+    <RoleGate requiredRole="owner">
       <div className="models-control-top-row">
         <ModelsShadowControls {...props} />
-        <AgentModeControls {...props} />
+        <AgentModeControls
+          {...props}
+          v2Busy={props.v2Busy || !ownerGate.allowed}
+        />
       </div>
-      <ThreadControls {...props} />
-      <ContextCapControls {...props} />
+      <ThreadControls {...props} v2Busy={props.v2Busy || !ownerGate.allowed} />
+      <ContextCapControls {...props} busy={props.busy || !ownerGate.allowed} />
 
       {(() => {
         const customCount = models.filter((m) => m.custom).length;
@@ -365,7 +376,7 @@ export function ModelsAdvancedControls(props: ModelsAdvancedControlsProps) {
         <IconInfo width={15} height={15} aria-hidden="true" />
         <span>{t("models.orderHint")}</span>
       </div>
-    </>
+    </RoleGate>
   );
 }
 

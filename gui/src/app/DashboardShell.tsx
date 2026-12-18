@@ -25,6 +25,7 @@ import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import WorkspaceSubTabs from "../components/WorkspaceSubTabs";
 import { SUB_TABS } from "./navigation";
 import { useShellStatus } from "./use-shell-status";
+import { RoleProvider } from "../role-context";
 import ProductHeader from "./header/ProductHeader";
 import OfflineBanner from "./OfflineBanner";
 import SessionExpiredBanner from "./SessionExpiredBanner";
@@ -51,8 +52,13 @@ export default function DashboardShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInstant, setSettingsInstant] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const { displayedVersion, proxyOnline, identityEmail, identitySource } =
-    useShellStatus();
+  const {
+    displayedVersion,
+    proxyOnline,
+    identityEmail,
+    identitySource,
+    identityRole,
+  } = useShellStatus();
   const oidcExpired = useSyncExternalStore(
     subscribeOidcSessionExpired,
     getOidcSessionExpired,
@@ -81,96 +87,103 @@ export default function DashboardShell({
     "nav.providers";
 
   return (
-    <MotionConfig reducedMotion="user">
-      <LazyMotion features={domMax} strict>
-        <div className="app ocx-workspace">
-          <SkipLink targetId="main-content">{t("app.skipToContent")}</SkipLink>
-          <ProductHeader
-            activeView={route.view}
-            navigateTo={navigateTo}
-            version={displayedVersion}
-            proxyOnline={proxyOnline}
-            identityEmail={identityEmail}
-            identitySource={identitySource}
-            sessionExpired={oidcExpired.expired}
-            signInHref={signInHref}
-            settingsTriggerRef={settingsTriggerRef}
-            onOpenSettings={(instant) => {
-              setSettingsInstant(instant);
-              setSettingsOpen(true);
-            }}
-          />
+    <RoleProvider role={identityRole}>
+      <MotionConfig reducedMotion="user">
+        <LazyMotion features={domMax} strict>
+          <div className="app ocx-workspace">
+            <SkipLink targetId="main-content">
+              {t("app.skipToContent")}
+            </SkipLink>
+            <ProductHeader
+              activeView={route.view}
+              navigateTo={navigateTo}
+              version={displayedVersion}
+              proxyOnline={proxyOnline}
+              identityEmail={identityEmail}
+              identitySource={identitySource}
+              identityRole={identityRole}
+              sessionExpired={oidcExpired.expired}
+              signInHref={signInHref}
+              settingsTriggerRef={settingsTriggerRef}
+              onOpenSettings={(instant) => {
+                setSettingsInstant(instant);
+                setSettingsOpen(true);
+              }}
+            />
 
-          {bannerVisibility.any && (
-            <div className="workspace-banners">
-              {bannerVisibility.sessionExpired && (
-                <SessionExpiredBanner signInHref={signInHref} />
-              )}
-              {bannerVisibility.adminLocked && (
-                <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
-              )}
-              {bannerVisibility.proxyOffline && (
-                <OfflineBanner
-                  onOpenSystem={() =>
-                    navigateTo({ view: "systeem", sub: null })
-                  }
-                />
-              )}
-            </div>
-          )}
-
-          <main id="main-content" className="main" tabIndex={-1}>
-            <div
-              className={`main-inner${route.view === "modellen" && route.sub === "combos" ? " main-inner--combos" : ""}`}
-            >
-              {SUB_TABS[route.view].length > 1 && (
-                <WorkspaceSubTabs
-                  tabs={SUB_TABS[route.view]}
-                  active={route.sub}
-                  label={t("nav.sections")}
-                  onNavigate={(sub) => navigateTo({ view: route.view, sub })}
-                />
-              )}
-              <div key={canonicalHashFor(route)} className="ocx-page">
-                <ErrorBoundary
-                  pageName={t(activeTkey)}
-                  title={t("errorBoundary.title")}
-                  message={t("errorBoundary.message")}
-                  detailsLabel={t("errorBoundary.details")}
-                  reloadLabel={t("errorBoundary.reload")}
-                  clientSha={__APP_GIT_SHA__}
-                >
-                  <Suspense
-                    fallback={
-                      <div className="muted" role="status">
-                        {t("common.loading")}
-                      </div>
+            {bannerVisibility.any && (
+              <div className="workspace-banners">
+                {bannerVisibility.sessionExpired && (
+                  <SessionExpiredBanner signInHref={signInHref} />
+                )}
+                {bannerVisibility.adminLocked && (
+                  <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
+                )}
+                {bannerVisibility.proxyOffline && (
+                  <OfflineBanner
+                    onOpenSystem={() =>
+                      navigateTo({ view: "systeem", sub: null })
                     }
-                  >
-                    <RouteOutlet route={route} />
-                  </Suspense>
-                </ErrorBoundary>
+                  />
+                )}
               </div>
-              {route.view === "systeem" && route.sub === null && <DangerZone />}
-            </div>
-          </main>
+            )}
 
-          <SettingsSheet
-            open={settingsOpen}
-            instant={settingsInstant}
-            returnFocusRef={settingsTriggerRef}
-            theme={theme}
-            onTheme={setTheme}
-            onClose={() => setSettingsOpen(false)}
-          />
+            <main id="main-content" className="main" tabIndex={-1}>
+              <div
+                className={`main-inner${route.view === "modellen" && route.sub === "combos" ? " main-inner--combos" : ""}`}
+              >
+                {SUB_TABS[route.view].length > 1 && (
+                  <WorkspaceSubTabs
+                    tabs={SUB_TABS[route.view]}
+                    active={route.sub}
+                    label={t("nav.sections")}
+                    onNavigate={(sub) => navigateTo({ view: route.view, sub })}
+                  />
+                )}
+                <div key={canonicalHashFor(route)} className="ocx-page">
+                  <ErrorBoundary
+                    pageName={t(activeTkey)}
+                    title={t("errorBoundary.title")}
+                    message={t("errorBoundary.message")}
+                    detailsLabel={t("errorBoundary.details")}
+                    reloadLabel={t("errorBoundary.reload")}
+                    clientSha={__APP_GIT_SHA__}
+                  >
+                    <Suspense
+                      fallback={
+                        <div className="muted" role="status">
+                          {t("common.loading")}
+                        </div>
+                      }
+                    >
+                      <RouteOutlet route={route} />
+                    </Suspense>
+                  </ErrorBoundary>
+                </div>
+                {route.view === "systeem" && route.sub === null && (
+                  <DangerZone />
+                )}
+              </div>
+            </main>
 
-          <AdminTokenDialog
-            open={adminTokenState.open}
-            onSubmit={submitAdminToken}
-            onCancel={cancelAdminTokenRequest}
-          />
-        </div>
-      </LazyMotion>
-    </MotionConfig>
+            <SettingsSheet
+              open={settingsOpen}
+              instant={settingsInstant}
+              returnFocusRef={settingsTriggerRef}
+              theme={theme}
+              onTheme={setTheme}
+              onClose={() => setSettingsOpen(false)}
+            />
+
+            <AdminTokenDialog
+              open={adminTokenState.open}
+              onSubmit={submitAdminToken}
+              onCancel={cancelAdminTokenRequest}
+            />
+          </div>
+        </LazyMotion>
+      </MotionConfig>
+    </RoleProvider>
   );
 }

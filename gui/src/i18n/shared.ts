@@ -18,14 +18,14 @@ export function cachedDict(locale: Locale): Record<TKey, string> | undefined {
 export function loadDict(locale: Locale): Promise<Record<TKey, string>> {
   const hit = DICT_CACHE.get(locale);
   if (hit) return Promise.resolve(hit);
-  return LOADERS[locale]().then(dict => {
+  return LOADERS[locale]().then((dict) => {
     DICT_CACHE.set(locale, dict);
     return dict;
   });
 }
 
 const LOADERS: Record<Locale, () => Promise<Record<TKey, string>>> = {
-  en: () => import("./en").then(m => m.en),
+  en: () => import("./en").then((m) => m.en),
   // nl composes over en here, so neither dictionary sits in the eager graph while
   // English fallbacks still survive for Dutch strings.
   nl: () =>
@@ -60,11 +60,18 @@ export function detectInitial(): Locale {
     if (stored === "en" || stored === "nl") return stored;
     const migrated = stored ? RETIRED_LOCALES[stored] : undefined;
     if (migrated) {
-      try { localStorage.setItem(LANG_KEY, migrated); } catch { /* ignore */ }
+      try {
+        localStorage.setItem(LANG_KEY, migrated);
+      } catch {
+        /* ignore */
+      }
       return migrated;
     }
-  } catch { /* ignore */ }
-  const nav = typeof navigator !== "undefined" ? navigator.language.toLowerCase() : "nl";
+  } catch {
+    /* ignore */
+  }
+  const nav =
+    typeof navigator !== "undefined" ? navigator.language.toLowerCase() : "nl";
   if (nav.startsWith("en")) return "en";
   // ChefGroep host build: Joep-facing copy is Dutch by default (DESIGN.md voice-kit).
   // The language switcher in the sidebar still offers English.
@@ -74,15 +81,40 @@ export function detectInitial(): Locale {
 export type Vars = Record<string, string | number>;
 export type TFn = (key: TKey, vars?: Vars) => string;
 
-export interface I18nContextValue { locale: Locale; setLocale: (l: Locale) => void; t: TFn }
+export interface I18nContextValue {
+  locale: Locale;
+  setLocale: (l: Locale) => void;
+  t: TFn;
+}
 
 export const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function interpolate(s: string, vars?: Vars): string {
   if (!vars) return s;
   let out = s;
-  for (const k of Object.keys(vars)) out = out.split(`{${k}}`).join(String(vars[k]));
+  for (const k of Object.keys(vars))
+    out = out.split(`{${k}}`).join(String(vars[k]));
   return out;
+}
+
+let activeLocale: Locale | null = null;
+
+export function setActiveLocale(locale: Locale): void {
+  activeLocale = locale;
+}
+
+export function getActiveLocale(): Locale {
+  return activeLocale ?? detectInitial();
+}
+
+export function translateCached(
+  key: TKey,
+  vars?: Vars,
+  fallback?: string,
+): string {
+  const dict = cachedDict(getActiveLocale()) ?? cachedDict("en");
+  const template = dict?.[key] ?? fallback ?? key;
+  return interpolate(template, vars);
 }
 
 export function useI18n(): I18nContextValue {
