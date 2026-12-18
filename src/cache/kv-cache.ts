@@ -312,6 +312,7 @@ export class ResponseCache {
       mkdirSync(dirname(this.persistPath), { recursive: true });
       writeFileSync(this.persistPath, `${JSON.stringify(entry)}\n`, {
         flag: "a",
+        mode: 0o600,
       });
       try {
         chmodSync(this.persistPath, 0o600);

@@ -151,8 +151,7 @@ export function observeAntigravityReplay(
     callOccurrences: new Map<string, number>(),
     expiresAtMs: 0,
   };
-  let changed = false;
-  let observed = false;
+  let sawFunctionCall = false;
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") continue;
     const part = raw as Record<string, unknown>;
@@ -160,30 +159,15 @@ export function observeAntigravityReplay(
       { name?: unknown; args?: unknown } | undefined;
     const baseKey = fc ? functionCallKey(fc.name, fc.args) : undefined;
     if (!baseKey) continue; // only function-call signatures are replayable by identity
-    const sig = extractSignature(part);
-    if (!sig) {
-      // Do not create a cache entry for unsigned chunks. Once a session is already
-      // tracked, still consume the occurrence so later identical calls stay aligned.
-      if (replayCache.has(key)) {
-        const occurrence = entry.callOccurrences.get(baseKey) ?? 0;
-        entry.callOccurrences.set(baseKey, occurrence + 1);
-      }
-      continue;
-    }
+    sawFunctionCall = true;
     const occurrence = entry.callOccurrences.get(baseKey) ?? 0;
     entry.callOccurrences.set(baseKey, occurrence + 1);
-    observed = true;
+    const sig = extractSignature(part);
+    if (!sig) continue;
     const ck = occurrenceCallKey(baseKey, occurrence);
-    if (entry.byCall.get(ck) !== sig) {
-      entry.byCall.set(ck, sig);
-      changed = true;
-    }
+    if (entry.byCall.get(ck) !== sig) entry.byCall.set(ck, sig);
   }
-  if (!observed) return;
-  if (!changed && replayCache.has(key)) {
-    entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
-    return;
-  }
+  if (!sawFunctionCall) return;
   entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
   replayCache.set(key, entry);
   evictIfNeeded();
@@ -210,6 +194,33 @@ export function applyAntigravityReplay(
     entry = undefined;
   }
   const callOccurrences = new Map<string, number>();
+  if (entry) {
+    const retainedCounts = new Map<string, number>();
+    for (const c of contents as { role?: string; parts?: unknown[] }[]) {
+      if (
+        !c ||
+        typeof c !== "object" ||
+        c.role !== "model" ||
+        !Array.isArray(c.parts)
+      )
+        continue;
+      for (const raw of c.parts) {
+        if (!raw || typeof raw !== "object") continue;
+        const fc = (raw as Record<string, unknown>).functionCall as
+          { name?: unknown; args?: unknown } | undefined;
+        const baseKey = fc ? functionCallKey(fc.name, fc.args) : undefined;
+        if (baseKey)
+          retainedCounts.set(baseKey, (retainedCounts.get(baseKey) ?? 0) + 1);
+      }
+    }
+    // Clients compact by dropping old turns, so the retained calls are normally a
+    // suffix of the session. Start at the occurrence offset of that suffix instead
+    // of restarting every compacted request at occurrence zero.
+    for (const [baseKey, retained] of retainedCounts) {
+      const observed = entry.callOccurrences.get(baseKey) ?? 0;
+      callOccurrences.set(baseKey, Math.max(0, observed - retained));
+    }
+  }
   for (const c of contents as { role?: string; parts?: unknown[] }[]) {
     if (
       !c ||

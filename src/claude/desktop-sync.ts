@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   unlinkSync,
+  type Stats,
 } from "node:fs";
 import { join } from "node:path";
 import {
@@ -87,6 +88,8 @@ export async function syncClaudeDesktopLibrary(
 interface LocalDesktopMeta {
   /** Raw `_meta.json` text, or null when the file does not exist yet. */
   originalMeta: string | null;
+  /** Exact `_meta.json` bytes for conflict detection and backups. */
+  originalMetaBytes: Buffer | null;
   localMeta: Record<string, unknown>;
   entries: Record<string, unknown>[];
 }
@@ -94,9 +97,11 @@ interface LocalDesktopMeta {
 /** Read and shape-check the library's `_meta.json`; a missing file is an empty library. */
 function readLocalMeta(metaPath: string): LocalDesktopMeta {
   assertRegularFile(metaPath);
-  const originalMeta = existsSync(metaPath)
-    ? readFileSync(metaPath, "utf8")
+  const originalMetaBytes = existsSync(metaPath)
+    ? readFileSync(metaPath)
     : null;
+  const originalMeta =
+    originalMetaBytes === null ? null : originalMetaBytes.toString("utf8");
   const localMeta: unknown =
     originalMeta === null ? {} : JSON.parse(originalMeta);
   if (!object(localMeta))
@@ -106,7 +111,7 @@ function readLocalMeta(metaPath: string): LocalDesktopMeta {
   const entries = Array.isArray(localMeta.entries)
     ? localMeta.entries.filter(object)
     : [];
-  return { originalMeta, localMeta, entries };
+  return { originalMeta, originalMetaBytes, localMeta, entries };
 }
 
 async function syncLibrary(
@@ -270,6 +275,7 @@ async function syncLibrary(
       fresh.localMeta,
       fresh.entries,
       fresh.originalMeta,
+      fresh.originalMetaBytes,
       appliedId,
       remoteConfig,
       base.origin,
@@ -308,12 +314,18 @@ async function readBoundedJson(
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+function sameNullableBytes(left: Buffer | null, right: Buffer | null): boolean {
+  if (left === null || right === null) return left === right;
+  return left.equals(right);
+}
+
 function writeLibrary(
   library: string,
   metaPath: string,
   localMeta: Record<string, unknown>,
   entries: Record<string, unknown>[],
   originalMeta: string | null,
+  originalMetaBytes: Buffer | null,
   appliedId: string,
   remoteConfig: Record<string, unknown>,
   origin: string,
@@ -353,8 +365,10 @@ function writeLibrary(
   }
   assertRegularFile(metaPath);
   if (
-    (existsSync(metaPath) ? readFileSync(metaPath, "utf8") : null) !==
-    originalMeta
+    !sameNullableBytes(
+      existsSync(metaPath) ? readFileSync(metaPath) : null,
+      originalMetaBytes,
+    )
   ) {
     throw new DesktopSyncError(
       "Claude Desktop library changed during sync; retry without closing any client",
@@ -394,7 +408,7 @@ function writeLibrary(
   mkdirSync(library, { recursive: true, mode: 0o700 });
   for (const [path, previous] of [
     [configPath, originalConfig],
-    [metaPath, originalMeta === null ? null : Buffer.from(originalMeta)],
+    [metaPath, originalMetaBytes],
   ] as const) {
     if (previous === null) continue;
     const digest = createHash("sha256")
@@ -415,9 +429,10 @@ function writeLibrary(
     pruneSyncBackups(path, backup);
   }
   atomicWrite(configPath, configText);
-  const writtenConfig = lstatSync(configPath);
+  let writtenConfig: Stats | null = null;
   let metaConflict = false;
   try {
+    writtenConfig = lstatSync(configPath);
     // Re-check right before the commit: the backup and hardening I/O above leaves a window in which
     // Desktop may have rewritten _meta.json. Never overwrite a concurrent change.
     assertRegularFile(metaPath);
@@ -434,6 +449,7 @@ function writeLibrary(
       assertRegularFile(configPath);
       const current = lstatSync(configPath);
       if (
+        writtenConfig === null ||
         current.dev !== writtenConfig.dev ||
         current.ino !== writtenConfig.ino ||
         !readFileSync(configPath).equals(Buffer.from(configText))

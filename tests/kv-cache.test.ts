@@ -1,4 +1,5 @@
-import { describe, expect, test, beforeEach, afterEach } from "bun:test";
+import { describe, expect, test, beforeEach, afterEach, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -220,6 +221,25 @@ describe("ResponseCache observability + guards (Fase D quality round)", () => {
     expect(cache.get("p", "m", "req", "responses")!.body).toBe(
       '{"via":"responses"}',
     );
+  });
+
+  test("persisted cache files are created with owner-only permissions", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ocx-kvcache-"));
+    const path = join(dir, "response-cache.jsonl");
+    const write = spyOn(fs, "writeFileSync");
+    try {
+      const cache = new ResponseCache(
+        { enabled: true, ttlMs: 60_000, maxEntries: 8, persist: true },
+        dir,
+      );
+      cache.set("p", "m", "secret-response", '{"v":1}', "application/json");
+      const append = write.mock.calls.find(([target]) => target === path);
+      expect(append).toBeDefined();
+      expect((append?.[2] as { mode?: number } | undefined)?.mode).toBe(0o600);
+    } finally {
+      write.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("compactPersisted rewrites only live entries and clear() truncates the file", () => {

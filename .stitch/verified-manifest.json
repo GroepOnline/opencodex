@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
-  "headSha": "f4a986d937a26af68f3920d6ba00d18cdc29ac7c",
-  "treeSha": "7bd5c9d8574461215b651b95a1e30c2536f8b5f5",
+  "headSha": "3f6a9472fb1e50f7655ddaebf0471b48cfd39b76",
+  "treeSha": "c165a421e08dc65bd98a3ce73bc67d8a7b3bf471",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,14 +15,14 @@
     {
       "path": "src/adapters/google-antigravity-replay.ts",
       "status": "modified",
-      "sha256": "727b0d61992a488190999b8b1d41077d7ab6e41a237e912c13da4eadb8b28b08",
-      "sizeBytes": 9728
+      "sha256": "76415cc62cf89157a98b3fab9642cfcd49256f06e2b688826700b5b5a455df47",
+      "sizeBytes": 10353
     },
     {
       "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "8112ca2b11a0df2f80068410269f84c750483b402fe212f4b0fac404c71e2dc6",
-      "sizeBytes": 13675
+      "sha256": "40fa25d210bd3a2fe46917f8ef8b64dd03fb7435194e565a23f1e3943a5f6a3b",
+      "sizeBytes": 13696
     },
     {
       "path": "src/claude/desktop-sync-fs.ts",
@@ -33,8 +33,8 @@
     {
       "path": "src/claude/desktop-sync.ts",
       "status": "modified",
-      "sha256": "4c8875110cb145ced9576e29fb5d494e9a089a751f38170da759fb7848d384b6",
-      "sizeBytes": 14408
+      "sha256": "dd9e3a44a37adbf2d79a95b0493da56d7062c517790dc7a7f3490bb15924b72b",
+      "sizeBytes": 14945
     },
     {
       "path": "src/claude/inbound.ts",
@@ -91,16 +91,22 @@
       "sizeBytes": 3769
     },
     {
+      "path": "tests/claude-desktop-sync.test.ts",
+      "status": "modified",
+      "sha256": "024e430c5dddf6cc7430e9e3e0269687785316fbf88c645d85969d48dc5cb4e3",
+      "sizeBytes": 22519
+    },
+    {
       "path": "tests/google-antigravity-replay.test.ts",
       "status": "modified",
-      "sha256": "e5d51943c241c09c0d2ba0ecf67ea898eff0183ac144e8c9b5ca0217066e2036",
-      "sizeBytes": 16059
+      "sha256": "4ab093529b3ae4fea00b427bf1e5abd0b6c34742158ffa900a2a502ceb857aac",
+      "sizeBytes": 17517
     },
     {
       "path": "tests/kv-cache.test.ts",
       "status": "modified",
-      "sha256": "ee50384cb0ec6ad0da95010e505819abc25192a1a0aa97559e33dd8f63ee1ed9",
-      "sizeBytes": 10715
+      "sha256": "1fe48e046c63718a1ff4afad8267dd2b6db3efadabe57de8faacf3d0f10cee67",
+      "sizeBytes": 11512
     },
     {
       "path": "tests/management-config-patch.test.ts",

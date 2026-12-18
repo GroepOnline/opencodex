@@ -410,13 +410,57 @@ describe("antigravity reasoning-replay cache", () => {
     }
   });
 
-  test("signature-less chunks do not create empty cache entries", () => {
+  test("unsigned calls consume occurrence state before the first signature", () => {
+    const sig = "sig-after-unsigned-aaaa";
     observeAntigravityReplay(MODEL, SESSION, [
-      { functionCall: { name: "unsigned", args: {} } },
+      { functionCall: { name: "same_call", args: { i: 1 } } },
       { text: "plain text" },
     ]);
+    expect(__antigravityReplayCacheSizeForTests()).toBe(1);
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("same_call", { i: 1 }, sig),
+    ]);
 
-    expect(__antigravityReplayCacheSizeForTests()).toBe(0);
+    const contents = [
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "same_call", args: { i: 1 } } }],
+      },
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "same_call", args: { i: 1 } } }],
+      },
+    ];
+    applyAntigravityReplay(MODEL, SESSION, contents);
+    expect(
+      (contents[0].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(DUMMY_THOUGHT_SIGNATURE);
+    expect(
+      (contents[1].parts[0] as { thoughtSignature?: string }).thoughtSignature,
+    ).toBe(sig);
+  });
+
+  test("compacted history aligns a retained repeated call to its suffix occurrence", () => {
+    const sigFirst = "sig-compact-first-aaaa";
+    const sigSecond = "sig-compact-second-bbb";
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("same_call", { i: 1 }, sigFirst),
+    ]);
+    observeAntigravityReplay(MODEL, SESSION, [
+      fcPart("same_call", { i: 1 }, sigSecond),
+    ]);
+
+    const compactedContents = [
+      {
+        role: "model",
+        parts: [{ functionCall: { name: "same_call", args: { i: 1 } } }],
+      },
+    ];
+    applyAntigravityReplay(MODEL, SESSION, compactedContents);
+    expect(
+      (compactedContents[0].parts[0] as { thoughtSignature?: string })
+        .thoughtSignature,
+    ).toBe(sigSecond);
   });
 
   test("claude models do not use the replay cache", () => {
