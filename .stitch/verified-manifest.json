@@ -2,15 +2,27 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "headSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "treeSha": "ea6f84dbcb6229f05df716eff5eee10b3977f230",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "1242c1243467fd1f290a6b097327b7362e35ed90",
+  "treeSha": "cf1d0a999da70d27b30951fd9109f60804ad01c2",
   "changedFiles": [
     {
-      "path": "tests/oidc-auth.test.ts",
+      "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "0b6f41237549ff7d7161db96a7928c578a20ee5f5286d4774ce987609e1250a0",
-      "sizeBytes": 161390
+      "sha256": "3653e2aecda77226103fe4d06ec3758dbac4e77fd6e982f71e4458128d28e009",
+      "sizeBytes": 18131
+    },
+    {
+      "path": "structure/06_docs-and-release.md",
+      "status": "modified",
+      "sha256": "46eef4b74fe9b1982eda58631009e6a96613a0f52284c61cc3539a1920f3ee2d",
+      "sizeBytes": 17566
+    },
+    {
+      "path": "tests/ci-workflows.test.ts",
+      "status": "modified",
+      "sha256": "0d5203ad49b0ecebe7e92b5407a9ff064a3217e6485a18ca76dd421dc333e0ff",
+      "sizeBytes": 193606
     }
   ],
   "proofArtifacts": [],
