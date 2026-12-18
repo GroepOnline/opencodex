@@ -54,4 +54,46 @@ describe("cleanupOpenAiTierBackupAfterInit unlink failure", () => {
     );
     expect(preserved).toHaveLength(1);
   });
+
+  test("treats an already-removed original backup as successful cleanup", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ocx-init-backup-enoent-"));
+    dirs.push(dir);
+    const configPath = join(dir, "config.json");
+    const backup = `${configPath}.pre-openai-tiers-v2.bak`;
+    const v1 = JSON.stringify({
+      openaiProviderTierVersion: 1,
+      port: 10100,
+      defaultProvider: "openai",
+      providers: {},
+    });
+    writeFileSync(backup, v1);
+
+    const originalWrite = process.stderr.write;
+    const stderr: string[] = [];
+    process.stderr.write = ((chunk: string) => {
+      stderr.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      cleanupOpenAiTierBackupAfterInit(configPath, {
+        copyFile: copyFileSync,
+        unlink: () => {
+          throw Object.assign(new Error("already removed"), { code: "ENOENT" });
+        },
+      });
+    } finally {
+      process.stderr.write = originalWrite;
+    }
+
+    const output = stderr.join("");
+    expect(output).toContain(
+      "Kept your pre-migration config rollback snapshot",
+    );
+    expect(output).not.toContain("could not be removed");
+    expect(
+      readdirSync(dir).filter((name) =>
+        name.includes("pre-openai-tiers-v1-rollback"),
+      ),
+    ).toHaveLength(1);
+  });
 });

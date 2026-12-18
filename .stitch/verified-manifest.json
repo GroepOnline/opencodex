@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
-  "headSha": "61bbf0843567c313740d92ed5621c725e65057b0",
-  "treeSha": "a0f1f067a50f1edc6a6c34a74edcc3f86f8e3e7f",
+  "headSha": "7d5fe86375ddf77f1275c5343c6c926929c93200",
+  "treeSha": "4b2cdc8182dccde56793237341cc97917d5a79ee",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,8 +15,8 @@
     {
       "path": "src/cli/init-sync.ts",
       "status": "added",
-      "sha256": "6828b2546f93bb7e2418cfd083b36bc3bb4b3ee6613d87fab04c85a5ad706b7b",
-      "sizeBytes": 11146
+      "sha256": "0c9781822ee008f59c132b3220a197553e436c897f9ef2bf275f291d7df6795d",
+      "sizeBytes": 11236
     },
     {
       "path": "src/cli/init.ts",
@@ -25,22 +25,28 @@
       "sizeBytes": 18509
     },
     {
+      "path": "src/config/reconcile-server-binding.ts",
+      "status": "added",
+      "sha256": "69ed62b23b7c82b19aa83948a2e9e405c8494fd2d91983f8f2d38af56c8b441e",
+      "sizeBytes": 898
+    },
+    {
       "path": "src/config/reconcile.ts",
       "status": "modified",
-      "sha256": "8576a9fbe3b67f1733b4da74deb218b772bef56f56cbd76f7c105c0fe1ce4902",
-      "sizeBytes": 17236
+      "sha256": "4cbc0628291f42423f06b98ead7db2e395001ddb629faa5c5ff03e4a6998934c",
+      "sizeBytes": 16820
     },
     {
       "path": "tests/config-user-edits.test.ts",
       "status": "modified",
-      "sha256": "5d65e2e4e47370d0f93ec790bdb5ea81176a085dfbd391824eed96d6f953dfe5",
-      "sizeBytes": 16840
+      "sha256": "a857a8c2f0a426661cae5293ddbbd407c5e9aa5a1cb7b7464568043f474a243f",
+      "sizeBytes": 17689
     },
     {
       "path": "tests/init-backup-cleanup-unlink.test.ts",
       "status": "added",
-      "sha256": "42a388fbc956f0ab1f5d9ff9ecb9edf8debf3a85dc6fc018233ee70083761bf9",
-      "sizeBytes": 1754
+      "sha256": "404771b00b258cba97ca2f1e2cad63998bb3dabcc838bd38e5ea597ae7161a6b",
+      "sizeBytes": 3063
     },
     {
       "path": "tests/init-safe-merge.test.ts",

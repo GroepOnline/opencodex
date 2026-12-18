@@ -73,10 +73,12 @@ export function cleanupOpenAiTierBackupAfterInit(
       try {
         unlink(backup);
       } catch (unlinkError) {
-        process.stderr.write(
-          `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}; the original backup at ${backup} could not be removed (${unlinkError instanceof Error ? unlinkError.message : String(unlinkError)})\n`,
-        );
-        return;
+        if ((unlinkError as NodeJS.ErrnoException).code !== "ENOENT") {
+          process.stderr.write(
+            `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}; the original backup at ${backup} could not be removed (${unlinkError instanceof Error ? unlinkError.message : String(unlinkError)})\n`,
+          );
+          return;
+        }
       }
       process.stderr.write(
         `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}\n`,

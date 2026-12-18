@@ -416,6 +416,31 @@ test("dangling disk defaultProvider pointing to a live-deleted provider is not a
 
   expect(live.defaultProvider).toBe("test");
   expect(diskConfig().defaultProvider).toBe("test");
+  expect(live.providers.test).toBeDefined();
+  expect(
+    (diskConfig().providers as Record<string, unknown>).test,
+  ).toBeDefined();
+});
+
+test("a non-object providers hand edit is backed up before the live save overwrites it", () => {
+  const live = loadConfig();
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({ providers: ["not", "an", "object"] });
+  live.disabledModels = ["test/two"];
+  saveConfigPreservingClaudeCode(live);
+
+  const backups = readdirSync(home).filter((name) =>
+    name.startsWith("config.json.invalid-"),
+  );
+  expect(backups).toHaveLength(1);
+  const backup = JSON.parse(
+    readFileSync(join(home, backups[0]!), "utf8"),
+  ) as Record<string, unknown>;
+  expect(backup.providers).toEqual(["not", "an", "object"]);
+  expect(
+    Object.keys(diskConfig().providers as Record<string, unknown>),
+  ).toEqual(["test"]);
 });
 
 test("malformed on-disk providers are ignored without failing the live save", () => {

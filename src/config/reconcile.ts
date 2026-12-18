@@ -7,6 +7,10 @@ import {
   readConfigDiagnostics,
 } from "./diagnostics";
 import { getConfigPath } from "./paths";
+import {
+  readPersistedServerBinding,
+  type PersistedServerBinding,
+} from "./reconcile-server-binding";
 import { refineConfigSchema } from "./schema-refinements";
 import { providerConfigSchema } from "./schemas";
 import { hasOwnProvider, isValidProviderName } from "./validators";
@@ -37,8 +41,6 @@ const defaultProviderBaseline = new WeakMap<OcxConfig, string>();
  * Keeping them separate prevents an unrelated live save from restoring a stale
  * externally exposed bind after OAuth adopted a newer loopback disk config.
  */
-type PersistedServerBinding = Pick<OcxConfig, "port" | "hostname">;
-
 const persistedLiveServerBinding = new WeakMap<
   OcxConfig,
   PersistedServerBinding
@@ -258,32 +260,6 @@ function readRawConfigJson(): Record<string, unknown> | undefined {
   }
 }
 
-/**
- * Read only schema-valid binding fields from the literal file. Missing fields mean
- * their schema defaults; malformed fields keep the last known persisted value.
- */
-function readPersistedServerBinding(
-  raw: Record<string, unknown>,
-  baseline: PersistedServerBinding,
-): PersistedServerBinding {
-  const port =
-    raw.port === undefined
-      ? 10100
-      : typeof raw.port === "number" &&
-          Number.isInteger(raw.port) &&
-          raw.port >= 0 &&
-          raw.port <= 65535
-        ? raw.port
-        : baseline.port;
-  const hostname =
-    raw.hostname === undefined
-      ? undefined
-      : typeof raw.hostname === "string"
-        ? raw.hostname
-        : baseline.hostname;
-  return { port, ...(hostname !== undefined ? { hostname } : {}) };
-}
-
 interface PersistedProvidersRead {
   providers: Record<string, unknown>;
   skippedKeys: Set<string>;
@@ -422,6 +398,14 @@ export function saveConfigWithLiveGuards(
     }
   }
   if (providersGuardArmed && onDisk !== undefined) {
+    if (
+      Object.hasOwn(onDisk, "providers") &&
+      !isPlainConfigRecord(onDisk.providers)
+    ) {
+      // A non-object providers hand edit is overwritten by the live save. Keep the
+      // literal pre-save file recoverable just like malformed provider rows.
+      backupInvalidConfig(getConfigPath());
+    }
     const persistedProviders = readPersistedProviders(onDisk, config);
     if (persistedProviders !== undefined) {
       if (!isPlainConfigRecord(config.providers)) {
