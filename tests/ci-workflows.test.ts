@@ -190,6 +190,7 @@ describe("GitHub Actions hardening", () => {
     expect(workflow.on).toHaveProperty("pull_request");
     expect(workflow.on).not.toHaveProperty("pull_request_target");
     expect(Object.keys(workflow.jobs).sort()).toEqual([
+      "coverage",
       "desktop-clients",
       "lint-github-actions",
       "merge-gate",
@@ -265,8 +266,9 @@ describe("GitHub Actions hardening", () => {
     expect(gate?.if).toBe("always()");
     expect(gate?.["timeout-minutes"]).toBe(3);
     const dependencies = Object.keys(workflow.jobs)
-      .filter((name) => name !== "merge-gate")
+      .filter((name) => name !== "merge-gate" && name !== "coverage")
       .sort();
+    expect(gate?.needs).not.toContain("coverage");
     expect([...(gate?.needs ?? [])].sort()).toEqual(dependencies);
     expect(gate?.steps).toHaveLength(1);
     const step = gate?.steps?.[0];
@@ -551,13 +553,22 @@ describe("GitHub Actions hardening", () => {
     }
   });
 
-  test("coverage is informational, runs only on Ubuntu shard 1, and uploads lcov", async () => {
+  test("coverage is informational, runs in a parallel Ubuntu job outside merge-gate, and uploads lcov", async () => {
     const workflow = Bun.YAML.parse(
       await readText(".github/workflows/ci.yml"),
     ) as {
       jobs: {
         test: {
-          steps: Array<{
+          steps: {
+            name: string;
+            id?: string;
+            "continue-on-error"?: boolean;
+          }[];
+        };
+        coverage?: {
+          "runs-on"?: string;
+          "timeout-minutes"?: number;
+          steps: {
             name: string;
             id?: string;
             if?: string;
@@ -566,29 +577,50 @@ describe("GitHub Actions hardening", () => {
             run?: string;
             uses?: string;
             with?: Record<string, unknown>;
-          }>;
+          }[];
+        };
+        "merge-gate"?: {
+          needs?: string[];
         };
       };
     };
-    const steps = workflow.jobs.test.steps;
+    const testSteps = workflow.jobs.test.steps;
+    expect(
+      testSteps.find((step) => step.id === "test-coverage"),
+    ).toBeUndefined();
+    expect(
+      testSteps.find((step) => step.name === "Upload test coverage"),
+    ).toBeUndefined();
+    expect(
+      testSteps.find((step) => step.name === "Test")?.["continue-on-error"],
+    ).not.toBe(true);
+
+    const coverageJob = workflow.jobs.coverage;
+    expect(coverageJob).toBeDefined();
+    expect(coverageJob?.["runs-on"]).toBe("ubuntu-latest");
+    expect(coverageJob?.["timeout-minutes"]).toBe(20);
+    expect(workflow.jobs["merge-gate"]?.needs).not.toContain("coverage");
+
+    const steps = coverageJob?.steps ?? [];
+    expect(
+      steps.find((step) => step.name === "Install root dependencies")?.run,
+    ).toBe("bun install --frozen-lockfile");
+    expect(
+      steps.find((step) => step.name === "Install GUI dependencies")?.run,
+    ).toBe("cd gui && bun install --frozen-lockfile");
+
     const coverage = steps.find((step) => step.id === "test-coverage");
     const upload = steps.find((step) => step.name === "Upload test coverage");
     expect(coverage).toBeDefined();
-    expect(coverage?.if).toBe(
-      "${{ matrix.os == 'ubuntu-latest' && matrix.shard_index == 0 && matrix.run_tests }}",
-    );
     expect(coverage?.["continue-on-error"]).toBe(true);
     expect(coverage?.env).toEqual({
-      MATRIX_OS: "${{ matrix.os }}",
+      MATRIX_OS: "ubuntu-latest",
       OCX_TEST_COVERAGE: "1",
       OCX_TEST_KILL_AFTER_MS: "900000",
     });
     expect(coverage?.run).toBe("bun run scripts/test.ts");
-    expect(
-      steps.find((step) => step.name === "Test")?.["continue-on-error"],
-    ).not.toBe(true);
     expect(upload?.if).toBe(
-      "${{ !cancelled() && matrix.os == 'ubuntu-latest' && matrix.shard_index == 0 && steps.test-coverage.outcome != 'skipped' }}",
+      "${{ !cancelled() && steps.test-coverage.outcome != 'skipped' }}",
     );
     expect(upload?.["continue-on-error"]).toBe(true);
     expect(upload?.uses).toBe(
@@ -669,9 +701,8 @@ describe("GitHub Actions hardening", () => {
     );
     // Both test paths must go through the canonical isolated-environment entry points, never a
     // bare `bun test` that inherits the runner's real HOME and configuration.
-    expect(
-      count(workflow, "MATRIX_OS: ${{ matrix.os }}"),
-    ).toBeGreaterThanOrEqual(2);
+    expect(count(workflow, "MATRIX_OS: ${{ matrix.os }}")).toBe(1);
+    expect(count(workflow, "MATRIX_OS: ubuntu-latest")).toBe(1);
     expect(workflow).toContain("bun run scripts/test.ts");
     expect(workflow).toContain("bun run scripts/ci-test-shard.ts");
     expect(workflow).not.toContain("bun test --isolate tests");
@@ -3893,31 +3924,132 @@ describe("GitHub Actions hardening", () => {
     expect(setupBun?.with).not.toHaveProperty("cache");
     expect(setupBun?.with).not.toHaveProperty("cache-bin");
 
-    const cacheIndex = names.indexOf("Cache GUI node_modules");
-    const installGuiIndex = names.indexOf("Install GUI dependencies");
-    const installRootIndex = names.indexOf("Install root dependencies");
-    expect(cacheIndex).toBeGreaterThan(-1);
-    expect(installGuiIndex).toBeGreaterThan(-1);
-    expect(cacheIndex).toBeLessThan(installRootIndex);
-    expect(cacheIndex).toBeLessThan(installGuiIndex);
+    const pinnedCache =
+      "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+    const assertCacheBeforeInstall = (
+      jobSteps: {
+        name?: string;
+        uses?: string;
+        if?: string;
+        with?: Record<string, unknown>;
+      }[],
+      opts: {
+        cacheName: string;
+        installName: string;
+        path: string;
+        key: string;
+        restoreKey: string;
+        matchInstallIf?: boolean;
+      },
+    ) => {
+      const stepNames = jobSteps.map((step) => step.name);
+      const cacheIdx = stepNames.indexOf(opts.cacheName);
+      const installIdx = stepNames.indexOf(opts.installName);
+      expect(cacheIdx).toBeGreaterThan(-1);
+      expect(installIdx).toBeGreaterThan(-1);
+      expect(cacheIdx).toBeLessThan(installIdx);
+      const step = jobSteps[cacheIdx]!;
+      if (opts.matchInstallIf) {
+        expect(step.if).toBe(jobSteps[installIdx]!.if);
+      }
+      expect(step.uses).toBe(pinnedCache);
+      expect(step.with?.path).toBe(opts.path);
+      expect(step.with?.key).toBe(opts.key);
+      expect(String(step.with?.["restore-keys"] ?? "").trim()).toBe(
+        opts.restoreKey,
+      );
+      return { cacheIdx, installIdx };
+    };
 
-    const cacheStep = steps[cacheIndex]!;
-    // The cache must be conditioned on the same predicate as the GUI install
-    // step it feeds; a narrower/broader condition would either install into an
-    // uncached tree on some matrix legs or restore a cache nothing populated.
-    expect(cacheStep.if).toBe(steps[installGuiIndex]!.if);
-    expect(cacheStep.uses).toBe(
-      "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-    ); // v4
-    expect(cacheStep.with?.path).toBe("gui/node_modules");
-    expect(cacheStep.with?.key).toBe(
-      "gui-node-modules-${{ runner.os }}-${{ hashFiles('gui/bun.lock') }}",
+    const { cacheIdx: guiCacheIndex, installIdx: installGuiIndex } =
+      assertCacheBeforeInstall(steps, {
+        cacheName: "Cache GUI node_modules",
+        installName: "Install GUI dependencies",
+        path: "gui/node_modules",
+        key: "gui-node-modules-${{ runner.os }}-${{ hashFiles('gui/bun.lock') }}",
+        restoreKey: "gui-node-modules-${{ runner.os }}-",
+        matchInstallIf: true,
+      });
+    const installRootIndex = names.indexOf("Install root dependencies");
+    expect(guiCacheIndex).toBeLessThan(installRootIndex);
+    expect(guiCacheIndex).toBeLessThan(installGuiIndex);
+
+    assertCacheBeforeInstall(steps, {
+      cacheName: "Cache Bun install cache",
+      installName: "Install root dependencies",
+      path: "~/.bun/install/cache",
+      key: "bun-install-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}",
+      restoreKey: "bun-install-cache-${{ runner.os }}-",
+    });
+    assertCacheBeforeInstall(steps, {
+      cacheName: "Cache docs-site node_modules",
+      installName: "Docs build",
+      path: "docs-site/node_modules",
+      key: "docs-site-node-modules-${{ runner.os }}-${{ hashFiles('docs-site/bun.lock') }}",
+      restoreKey: "docs-site-node-modules-${{ runner.os }}-",
+      matchInstallIf: true,
+    });
+
+    const coverageSteps = workflow.jobs?.coverage?.steps ?? [];
+    assertCacheBeforeInstall(coverageSteps, {
+      cacheName: "Cache Bun install cache",
+      installName: "Install root dependencies",
+      path: "~/.bun/install/cache",
+      key: "bun-install-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}",
+      restoreKey: "bun-install-cache-${{ runner.os }}-",
+    });
+    assertCacheBeforeInstall(coverageSteps, {
+      cacheName: "Cache GUI node_modules",
+      installName: "Install GUI dependencies",
+      path: "gui/node_modules",
+      key: "gui-node-modules-${{ runner.os }}-${{ hashFiles('gui/bun.lock') }}",
+      restoreKey: "gui-node-modules-${{ runner.os }}-",
+    });
+
+    const desktopSteps = workflow.jobs?.["desktop-clients"]?.steps ?? [];
+    assertCacheBeforeInstall(desktopSteps, {
+      cacheName: "Cache Bun install cache",
+      installName: "Install root dependencies",
+      path: "~/.bun/install/cache",
+      key: "bun-install-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}",
+      restoreKey: "bun-install-cache-${{ runner.os }}-",
+    });
+
+    const securitySteps = workflow.jobs?.security?.steps ?? [];
+    assertCacheBeforeInstall(securitySteps, {
+      cacheName: "Cache Bun install cache",
+      installName: "Install dependencies",
+      path: "~/.bun/install/cache",
+      key: "bun-install-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}",
+      restoreKey: "bun-install-cache-${{ runner.os }}-",
+    });
+    assertCacheBeforeInstall(securitySteps, {
+      cacheName: "Cache GUI node_modules",
+      installName: "Install GUI dependencies",
+      path: "gui/node_modules",
+      key: "gui-node-modules-${{ runner.os }}-${{ hashFiles('gui/bun.lock') }}",
+      restoreKey: "gui-node-modules-${{ runner.os }}-",
+    });
+
+    const npmSmokeSteps = workflow.jobs?.["npm-global-smoke"]?.steps ?? [];
+    expect(
+      npmSmokeSteps.find((step) => step.uses?.startsWith("oven-sh/setup-bun@")),
+    ).toBeUndefined();
+    const setupNodeIndex = npmSmokeSteps.findIndex(
+      (step) => step.name === "Setup Node",
     );
-    // The restore-keys fallback must be a strict prefix of the primary key
-    // (drop the lockfile hash) so a lockfile bump still gets a partial hit.
-    expect(String(cacheStep.with?.["restore-keys"] ?? "").trim()).toBe(
-      "gui-node-modules-${{ runner.os }}-",
+    const npmInstallIndex = npmSmokeSteps.findIndex(
+      (step) => step.name === "Install package dependencies",
     );
+    expect(setupNodeIndex).toBeGreaterThan(-1);
+    expect(npmInstallIndex).toBeGreaterThan(-1);
+    expect(setupNodeIndex).toBeLessThan(npmInstallIndex);
+    const setupNodeStep = npmSmokeSteps[setupNodeIndex]!;
+    expect(setupNodeStep.uses).toBe(
+      "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+    );
+    expect(setupNodeStep.with?.cache).toBe("npm");
+    expect(setupNodeStep.with?.["cache-dependency-path"]).toBe("package.json");
 
     const lintJob = workflow.jobs?.["lint-github-actions"]?.steps ?? [];
     const yamllint = lintJob.find((step) => step.name === "Lint YAML");
