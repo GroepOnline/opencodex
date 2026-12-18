@@ -5042,4 +5042,89 @@ try {
     );
     expect(getOidcSession(sessionToken)).toBeNull();
   });
+
+  test("rejects distinct path-based OIDC resource URIs such as /v1 vs /v1/ and related paths (fail-closed)", async () => {
+    configureOidc(false);
+    process.env.OIDC_CLIENT_ID =
+      "https://ocx.chefgroep.online/oauth/client.json";
+    process.env.OIDC_RESOURCE = "https://ocx.chefgroep.online/v1";
+    process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
+
+    const cgClientId = "https://ocx.chefgroep.online/oauth/client.json";
+    let capturedNonce = "";
+    let idTokenResource = "https://ocx.chefgroep.online/v1";
+    let userinfoResource = "https://ocx.chefgroep.online/v1";
+
+    setOidcFetchForTests(async (input) => {
+      const url = String(input);
+      if (url.includes(".well-known/openid-configuration")) {
+        return Response.json(discoveryDocument(false, ["none"], ["ES256"]));
+      }
+      if (url === JWKS) return Response.json({ keys: [ecJwk] });
+      if (url === TOKEN) {
+        return Response.json({
+          id_token: signEsJwt(
+            validPayload({
+              aud: cgClientId,
+              nonce: capturedNonce,
+              resource: idTokenResource,
+            }),
+          ),
+          access_token: "user-1:grant-path:opaque-secret",
+        });
+      }
+      if (url === USERINFO) {
+        return Response.json({
+          sub: "user-1",
+          groups: ["operator"],
+          resource: userinfoResource,
+        });
+      }
+      return new Response("missing", { status: 404 });
+    });
+
+    // Exact path match succeeds
+    const okStart = await startLogin("/");
+    capturedNonce = okStart.nonce;
+    const okCb = await handleOidcCallback(
+      new Request(
+        `http://127.0.0.1:10100/oauth/callback?code=path-ok&state=${okStart.state}`,
+        { headers: { Host: "127.0.0.1:10100", Cookie: okStart.flow } },
+      ),
+    );
+    expect(okCb.status).toBe(302);
+    const sessionPair = cookiePair(okCb, "ocx_oidc") ?? "";
+
+    // Related path variants on userinfo fail closed on callback and revalidation
+    const forbiddenVariants = [
+      "https://ocx.chefgroep.online/v1/",
+      "https://ocx.chefgroep.online/v10",
+      "https://ocx.chefgroep.online/v1/admin",
+      "https://ocx.chefgroep.online",
+      "https://ocx.chefgroep.online/",
+    ];
+    for (const [index, variant] of forbiddenVariants.entries()) {
+      idTokenResource = "https://ocx.chefgroep.online/v1";
+      userinfoResource = variant;
+      const start = await startLogin("/");
+      capturedNonce = start.nonce;
+      const cb = await handleOidcCallback(
+        new Request(
+          `http://127.0.0.1:10100/oauth/callback?code=path-bad-${index}&state=${start.state}`,
+          { headers: { Host: "127.0.0.1:10100", Cookie: start.flow } },
+        ),
+      );
+      expect(cb.status).toBe(403);
+      expect(cookiePair(cb, "ocx_oidc")).toBeNull();
+    }
+
+    // Trailing slash on path-based resource in userinfo revokes active session on revalidation
+    userinfoResource = "https://ocx.chefgroep.online/v1/";
+    const reval = await verifyOidcRequestDetailed(
+      new Request("https://ocx.chefgroep.online/api/usage", {
+        headers: { Host: "ocx.chefgroep.online", Cookie: sessionPair },
+      }),
+    );
+    expect(reval.status).toBe("unauthenticated");
+  });
 });

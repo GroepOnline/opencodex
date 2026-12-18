@@ -22,13 +22,12 @@ function normalizeResourceUrl(value: string): string {
   const trimmed = value.trim();
   try {
     const parsed = new URL(trimmed);
-    const normalized = parsed.toString();
-    if (!parsed.search && !parsed.hash && normalized.endsWith("/")) {
-      return normalized.replace(/\/+$/, "");
+    if (parsed.pathname === "/" && !parsed.search && !parsed.hash) {
+      return parsed.origin;
     }
-    return normalized;
+    return parsed.toString();
   } catch {
-    return trimmed.replace(/\/+$/, "");
+    return trimmed;
   }
 }
 

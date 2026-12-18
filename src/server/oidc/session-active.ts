@@ -93,7 +93,7 @@ async function verifyUserinfoSession(params: {
   accessToken: string;
   expectedSub: string;
   expectedResource: string | null;
-  requireResourceClaim: boolean;
+  isResourceClaimRequired: boolean;
   policy: OidcRolePolicy;
 }): Promise<SessionActiveCheckResult> {
   if (!params.policy.isConfigured) {
@@ -123,7 +123,7 @@ async function verifyUserinfoSession(params: {
       !userinfoResourceValid(
         info,
         params.expectedResource,
-        params.requireResourceClaim,
+        params.isResourceClaimRequired,
       )
     ) {
       return { status: "revoked" };
@@ -222,7 +222,7 @@ export async function sessionStillActive(
         accessToken: session.accessToken,
         expectedSub: session.identity.sub,
         expectedResource,
-        requireResourceClaim: false,
+        isResourceClaimRequired: false,
         policy,
       }),
     ]);
@@ -234,7 +234,7 @@ export async function sessionStillActive(
       accessToken: session.accessToken,
       expectedSub: session.identity.sub,
       expectedResource,
-      requireResourceClaim: localResourceCheck === "needs_introspection",
+      isResourceClaimRequired: localResourceCheck === "needs_introspection",
       policy,
     });
   }

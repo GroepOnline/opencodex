@@ -14,6 +14,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   unlinkSync,
   writeFileSync,
@@ -26,6 +27,20 @@ const KEY_FILE_MAX_BYTES = 256;
 const GCM_IV_BYTES = 12;
 const GCM_TAG_BYTES = 16;
 const ENC_PREFIX = "v1:";
+const ORPHAN_KEY_TMP_MAX_AGE_MS = 60_000;
+const ORPHAN_KEY_TMP_RE = /^\..+\.oidc-key\.tmp$/;
+const LINK_FALLBACK_CODES = new Set([
+  "ENOTSUP",
+  "EOPNOTSUPP",
+  "EPERM",
+  "ENOSYS",
+  "EXDEV",
+]);
+
+export type LoadOrCreateKeyOptions = {
+  linkFn?: (existingPath: string, newPath: string) => void;
+  nowMs?: number;
+};
 
 export function hashOidcSessionToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
@@ -86,10 +101,65 @@ function readExistingKey(path: string): Buffer {
   return decoded;
 }
 
-function createKeyFile(path: string): Buffer {
+function cleanupOrphanedKeyTempFiles(directory: string, nowMs: number): void {
+  try {
+    for (const entry of readdirSync(directory)) {
+      if (!ORPHAN_KEY_TMP_RE.test(entry)) continue;
+      const candidate = join(directory, entry);
+      try {
+        const stat = lstatSync(candidate);
+        if (
+          stat.isFile() &&
+          !stat.isSymbolicLink() &&
+          nowMs - stat.mtimeMs >= ORPHAN_KEY_TMP_MAX_AGE_MS
+        ) {
+          unlinkSync(candidate);
+        }
+      } catch {
+        /* best effort per orphaned temp file */
+      }
+    }
+  } catch {
+    /* best effort directory scan */
+  }
+}
+
+function writeKeyFileExclusive(
+  path: string,
+  key: Buffer,
+): "created" | "exists" {
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "wx", 0o600);
+    writeFileSync(fd, `${key.toString("base64url")}\n`, "utf8");
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = null;
+    chmodSync(path, 0o600);
+    return "created";
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      return "exists";
+    }
+    throw error;
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* best effort */
+      }
+    }
+  }
+}
+
+function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
   const directory = dirname(path);
+  const nowMs = options?.nowMs ?? Date.now();
+  cleanupOrphanedKeyTempFiles(directory, nowMs);
   const key = randomBytes(KEY_BYTES);
   const temporary = join(directory, `.${randomUUID()}.oidc-key.tmp`);
+  const publishLink = options?.linkFn ?? linkSync;
   let linked = false;
   let fd: number | null = null;
   try {
@@ -106,13 +176,20 @@ function createKeyFile(path: string): Buffer {
       );
     }
     try {
-      linkSync(temporary, path);
+      publishLink(temporary, path);
       linked = true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (code === "EEXIST") {
         return readExistingKey(path);
       }
-      throw error;
+      if (!LINK_FALLBACK_CODES.has(code)) {
+        throw error;
+      }
+      if (writeKeyFileExclusive(path, key) === "exists") {
+        return readExistingKey(path);
+      }
+      linked = true;
     }
     const finalHardened = hardenSecretPath(path, { required: true });
     if (!finalHardened.ok) {
@@ -134,12 +211,16 @@ function createKeyFile(path: string): Buffer {
   }
 }
 
-export function loadOrCreateSessionKey(keyPath: string): Buffer {
+export function loadOrCreateSessionKey(
+  keyPath: string,
+  options?: LoadOrCreateKeyOptions,
+): Buffer {
+  cleanupOrphanedKeyTempFiles(dirname(keyPath), options?.nowMs ?? Date.now());
   try {
     return readExistingKey(keyPath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return createKeyFile(keyPath);
+    return createKeyFile(keyPath, options);
   }
 }
 
@@ -159,10 +240,22 @@ export function hardenSqliteSidecarsBestEffort(dbPath: string): void {
       const stat = lstatSync(sidecar);
       if (stat.isFile() && !stat.isSymbolicLink()) {
         chmodSync(sidecar, 0o600);
-        hardenSecretPath(sidecar, { required: false });
+        const hardened = hardenSecretPath(sidecar, { required: false });
+        if (!hardened.ok) {
+          process.stderr.write(
+            `[oidc] SQLite ${suffix} sidecar ACL hardening did not complete${hardened.diagnostics ? `: ${hardened.diagnostics}` : ""}\n`,
+          );
+        }
       }
-    } catch {
-      /* best effort for transient WAL/SHM sidecars */
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      const code =
+        error instanceof Error && "code" in error
+          ? String((error as NodeJS.ErrnoException).code)
+          : "unknown";
+      process.stderr.write(
+        `[oidc] SQLite ${suffix} sidecar permission hardening failed (${code})\n`,
+      );
     }
   }
 }

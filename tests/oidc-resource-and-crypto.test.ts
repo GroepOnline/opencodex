@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  resetHardenedStateForTests,
+  setIcaclsRunnerForTests,
+  setPlatformForTests,
+} from "../src/lib/windows-secret-acl";
+import {
+  checkAccessTokenResourceLocally,
+  idTokenHasMatchingResource,
+  introspectionResourceValid,
+  jwtResourceValid,
+  userinfoResourceValid,
+} from "../src/server/oidc/resource";
+import {
+  hardenSqliteSidecarsBestEffort,
+  loadOrCreateSessionKey,
+} from "../src/server/oidc-session-crypto";
+
+function unsignedJwt(payload: Record<string, unknown>): string {
+  const header = Buffer.from(JSON.stringify({ alg: "ES256" })).toString(
+    "base64url",
+  );
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${header}.${body}.sig`;
+}
+
+describe("OIDC resource URI boundary matching", () => {
+  test("canonicalizes origin-only URLs with or without trailing slash", () => {
+    const origin = "https://ocx.chefgroep.online";
+    const originSlash = "https://ocx.chefgroep.online/";
+
+    expect(userinfoResourceValid({ resource: originSlash }, origin, true)).toBe(
+      true,
+    );
+    expect(userinfoResourceValid({ resource: origin }, originSlash, true)).toBe(
+      true,
+    );
+    expect(
+      idTokenHasMatchingResource(
+        unsignedJwt({ resource: originSlash }),
+        origin,
+      ),
+    ).toBe(true);
+    expect(introspectionResourceValid({ resource: originSlash }, origin)).toBe(
+      true,
+    );
+    expect(
+      jwtResourceValid({ resource: originSlash }, origin, "client-1"),
+    ).toBe(true);
+    expect(
+      checkAccessTokenResourceLocally(
+        unsignedJwt({ resource: originSlash }),
+        origin,
+      ),
+    ).toBe("verified");
+  });
+
+  test("preserves exact path-segment and trailing-slash boundaries on path-based resources", () => {
+    const base = "https://ocx.chefgroep.online/v1";
+    const trailingSlash = "https://ocx.chefgroep.online/v1/";
+    const siblingPrefix = "https://ocx.chefgroep.online/v10";
+    const subPath = "https://ocx.chefgroep.online/v1/admin";
+    const originOnly = "https://ocx.chefgroep.online";
+    const doubleSlash = "https://ocx.chefgroep.online//";
+    const hostSuffix = "https://ocx.chefgroep.online.evil.test/v1";
+    const differentPort = "https://ocx.chefgroep.online:8443/v1";
+
+    // Exact matches succeed
+    expect(userinfoResourceValid({ resource: base }, base, true)).toBe(true);
+    expect(
+      userinfoResourceValid({ resource: trailingSlash }, trailingSlash, true),
+    ).toBe(true);
+
+    // Distinct path/prefix/origin variants fail closed across all validators
+    for (const candidate of [
+      trailingSlash,
+      siblingPrefix,
+      subPath,
+      originOnly,
+      doubleSlash,
+      hostSuffix,
+      differentPort,
+    ]) {
+      expect(userinfoResourceValid({ resource: candidate }, base, true)).toBe(
+        false,
+      );
+      expect(
+        idTokenHasMatchingResource(unsignedJwt({ resource: candidate }), base),
+      ).toBe(false);
+      expect(introspectionResourceValid({ resource: candidate }, base)).toBe(
+        false,
+      );
+      expect(jwtResourceValid({ resource: candidate }, base, "client-1")).toBe(
+        false,
+      );
+      expect(
+        checkAccessTokenResourceLocally(
+          unsignedJwt({ resource: candidate }),
+          base,
+        ),
+      ).toBe("mismatch");
+    }
+
+    // Reverse direction: configured /v1/ must reject /v1
+    expect(userinfoResourceValid({ resource: base }, trailingSlash, true)).toBe(
+      false,
+    );
+    expect(
+      jwtResourceValid({ resource: base }, trailingSlash, "client-1"),
+    ).toBe(false);
+
+    // Double slash on origin must not match origin-only resource
+    expect(
+      userinfoResourceValid({ resource: doubleSlash }, originOnly, true),
+    ).toBe(false);
+
+    // Non-URL fallback preserves trailing slash (fail-closed)
+    expect(
+      userinfoResourceValid({ resource: "urn:ocx:api/" }, "urn:ocx:api", true),
+    ).toBe(false);
+  });
+});
+
+describe("OIDC session crypto hardening", () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    setPlatformForTests(null);
+    setIcaclsRunnerForTests(null);
+    resetHardenedStateForTests();
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function makeTempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "ocx-oidc-crypto-"));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  test("loadOrCreateSessionKey cleans up stale orphaned .oidc-key.tmp files while preserving fresh ones", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    const staleTmp = join(dir, ".stale-orphan.oidc-key.tmp");
+    const freshTmp = join(dir, ".fresh-active.oidc-key.tmp");
+    writeFileSync(staleTmp, "stale-key-material\n", { mode: 0o600 });
+    writeFileSync(freshTmp, "fresh-key-material\n", { mode: 0o600 });
+
+    const nowMs = Date.now();
+    const oldTime = new Date(nowMs - 120_000);
+    utimesSync(staleTmp, oldTime, oldTime);
+
+    const key = loadOrCreateSessionKey(keyPath, { nowMs });
+    expect(key.length).toBe(32);
+    expect(existsSync(staleTmp)).toBe(false);
+    expect(existsSync(freshTmp)).toBe(true);
+  });
+
+  test("loadOrCreateSessionKey falls back to exclusive create when linkSync is unsupported and preserves existing key on race", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+
+    const key = loadOrCreateSessionKey(keyPath, {
+      linkFn: () => {
+        const err = new Error(
+          "hard links not supported",
+        ) as NodeJS.ErrnoException;
+        err.code = "ENOTSUP";
+        throw err;
+      },
+    });
+    expect(key.length).toBe(32);
+    expect(existsSync(keyPath)).toBe(true);
+    const persisted = readFileSync(keyPath, "utf8").trim();
+    expect(Buffer.from(persisted, "base64url").equals(key)).toBe(true);
+
+    // Subsequent call reads the same key even if linkFn would fail
+    const secondRead = loadOrCreateSessionKey(keyPath, {
+      linkFn: () => {
+        const err = new Error(
+          "hard links not supported",
+        ) as NodeJS.ErrnoException;
+        err.code = "EOPNOTSUPP";
+        throw err;
+      },
+    });
+    expect(secondRead.equals(key)).toBe(true);
+  });
+
+  test("hardenSqliteSidecarsBestEffort writes sanitized warning when sidecar ACL hardening fails", () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "oidc-sessions.sqlite");
+    const walPath = `${dbPath}-wal`;
+    writeFileSync(walPath, "wal-bytes", { mode: 0o600 });
+
+    const prevUser = process.env.USERNAME;
+    process.env.USERNAME = "testuser";
+    setPlatformForTests("win32");
+    setIcaclsRunnerForTests(() => ({
+      success: false,
+      exitCode: 5,
+      timedOut: false,
+      stdout: "",
+    }));
+
+    const writes: string[] = [];
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      writes.push(
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"),
+      );
+      return true;
+    }) as typeof process.stderr.write;
+
+    try {
+      hardenSqliteSidecarsBestEffort(dbPath);
+    } finally {
+      process.stderr.write = origWrite;
+      if (prevUser === undefined) delete process.env.USERNAME;
+      else process.env.USERNAME = prevUser;
+    }
+
+    expect(writes.length).toBeGreaterThan(0);
+    const combined = writes.join("");
+    expect(combined).toContain("-wal sidecar ACL hardening did not complete");
+    expect(combined).not.toContain(dir);
+  });
+});

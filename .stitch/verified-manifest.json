@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "fb7b5e306b8fc315ec1363447596c0939f26a424",
-  "treeSha": "2b20e7d753e5f2cfe7f3be1743628d9e16673cfb",
+  "headSha": "6217dbd1b5efe97958b78388ab5fdb0d359db5f0",
+  "treeSha": "4f1dad777dc40dca3513adc036f02c80620b1eed",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,8 +15,8 @@
     {
       "path": "src/server/oidc-session-crypto.ts",
       "status": "added",
-      "sha256": "ede8e6563095d6b4b1ce66d5d41cd785422a19d878ce6ac15d7012a2d259cd00",
-      "sizeBytes": 5979
+      "sha256": "db9cc0cf05357deb7995684d72ecfda005ab914982e6f2295f192b381d8c7ef1",
+      "sizeBytes": 8585
     },
     {
       "path": "src/server/oidc-session-store.ts",
@@ -45,14 +45,14 @@
     {
       "path": "src/server/oidc/resource.ts",
       "status": "modified",
-      "sha256": "46fe65d0081fe3eccef6612b6eb81babdd4d8b995cb1dd15c40d763f077735d4",
-      "sizeBytes": 4589
+      "sha256": "5594f6c0b535b3d7040d7d15b2668f25a60a79c835fd9d2f40b31bc2f9bd6c9f",
+      "sizeBytes": 4516
     },
     {
       "path": "src/server/oidc/session-active.ts",
       "status": "modified",
-      "sha256": "4546b6a88957748e488fae24733fd36e2fed2a70b5182dce33403c77080625b6",
-      "sizeBytes": 7229
+      "sha256": "0e6cbed1a8c1dbecbdfc72d1cef6742061dcd5aa993244b640669c97f1513f7c",
+      "sizeBytes": 7241
     },
     {
       "path": "src/server/oidc/session-refresh.ts",
@@ -63,8 +63,14 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "55cb202a88ac2132a9977ad62d3cd46d02cdfc90770055be35d9fedc29028853",
-      "sizeBytes": 173391
+      "sha256": "3d449b33e75ff3380e6db779ccfd476788aeb391d55658b89d651015587f8d01",
+      "sizeBytes": 176605
+    },
+    {
+      "path": "tests/oidc-resource-and-crypto.test.ts",
+      "status": "added",
+      "sha256": "ccd9c57a82323c2bf22a29b6812965941bfce8c50a99379ddad012d2c0393877",
+      "sizeBytes": 7755
     }
   ],
   "proofArtifacts": [
@@ -114,7 +120,7 @@
     },
     {
       "name": "oidc-tests",
-      "command": "bun test tests/oidc-auth.test.ts tests/oidc-introspection-client-auth.test.ts",
+      "command": "bun test tests/oidc-resource-and-crypto.test.ts tests/oidc-auth.test.ts tests/oidc-introspection-client-auth.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
