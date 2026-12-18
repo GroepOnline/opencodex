@@ -42,7 +42,7 @@ function replayKey(model: string, sessionId: string): string {
 /** Stable identity for a functionCall part: name + recursively canonicalized args. */
 function functionCallKey(name: unknown, args: unknown): string | undefined {
   if (typeof name !== "string" || name.length === 0) return undefined;
-  let argsKey = "";
+  let argsKey: string;
   try {
     argsKey = canonicalJsonString(args ?? {});
   } catch {
@@ -99,6 +99,7 @@ export function observeAntigravityReplay(
     expiresAtMs: 0,
   };
   let changed = false;
+  let observed = false;
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") continue;
     const part = raw as Record<string, unknown>;
@@ -108,12 +109,18 @@ export function observeAntigravityReplay(
       { name?: unknown; args?: unknown } | undefined;
     const ck = fc ? functionCallKey(fc.name, fc.args) : undefined;
     if (!ck) continue; // only function-call signatures are replayable by identity
+    observed = true;
     if (entry.byCall.get(ck) !== sig) {
       entry.byCall.set(ck, sig);
       changed = true;
     }
   }
-  if (!changed && replayCache.has(key)) return;
+  if (!changed && replayCache.has(key)) {
+    if (observed) {
+      entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
+    }
+    return;
+  }
   entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
   replayCache.set(key, entry);
   evictIfNeeded();

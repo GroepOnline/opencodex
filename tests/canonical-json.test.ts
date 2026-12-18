@@ -56,7 +56,7 @@ describe("canonical-json", () => {
       canonicalJson([
         Number.POSITIVE_INFINITY,
         Number.NEGATIVE_INFINITY,
-        () => {},
+        () => undefined,
         Symbol("x"),
       ]),
     ).toBe("[null,null,null,null]");
@@ -71,11 +71,11 @@ describe("canonical-json", () => {
 
   test("returns undefined from canonicalJson and 'null' from canonicalJsonString for top-level unsupported values", () => {
     expect(canonicalJson(undefined)).toBeUndefined();
-    expect(canonicalJson(() => {})).toBeUndefined();
+    expect(canonicalJson(() => undefined)).toBeUndefined();
     expect(canonicalJson(Symbol("top"))).toBeUndefined();
 
     expect(canonicalJsonString(undefined)).toBe("null");
-    expect(canonicalJsonString(() => {})).toBe("null");
+    expect(canonicalJsonString(() => undefined)).toBe("null");
     expect(canonicalJsonString(Symbol("top"))).toBe("null");
   });
 

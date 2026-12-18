@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "240a9667c989c6a4d6229d5c388310bc48d43db7",
-  "treeSha": "adda076679bac539c518a84746b70bb7731f84b3",
+  "headSha": "6ab51bcf2889117ce6826646229a387eb83eb271",
+  "treeSha": "2f08d6c19fe4437f20636d521936222f4fd26b09",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -15,20 +15,20 @@
     {
       "path": "src/adapters/google-antigravity-replay.ts",
       "status": "modified",
-      "sha256": "9b78534fd8e65c2504ad3aff2e385cd320625a213c0f50502b7088d31cbe7c73",
-      "sizeBytes": 6883
+      "sha256": "091f42691ce35aa38d7d747fcfb148a6d72854d061bd9338e7530c5069e17d90",
+      "sizeBytes": 7021
     },
     {
       "path": "src/cache/kv-cache.ts",
       "status": "modified",
-      "sha256": "bef4862e8df4821eebbfa6fb682ebaf0b899b25047dcc81bd1cb80d846f56439",
-      "sizeBytes": 13748
+      "sha256": "76f09ecfec3be4111ab756fdaae7d3b73b8d63265296e6719d9b1b2a23a82a3d",
+      "sizeBytes": 13753
     },
     {
       "path": "src/claude/desktop-sync-fs.ts",
       "status": "added",
-      "sha256": "76bf3fd25e5d8188bd6fbdfddb00282712b8696242bfc17e1ab199ec614a8783",
-      "sizeBytes": 4717
+      "sha256": "63daa1d72aa63d9172d39864913fcabf379d583207f137f3591de868ce8029ba",
+      "sizeBytes": 5358
     },
     {
       "path": "src/claude/desktop-sync.ts",
@@ -69,8 +69,20 @@
     {
       "path": "tests/canonical-json.test.ts",
       "status": "added",
-      "sha256": "d903e1dd5a48488fefda4e9a7b11951bb2099bd6dafab616e1c86b54bc509e7c",
-      "sizeBytes": 4618
+      "sha256": "6aa592ace279fbc24cbce04ac9e7042c1387fae5c79ede1808900a55137619b0",
+      "sizeBytes": 4639
+    },
+    {
+      "path": "tests/claude-desktop-sync-fs.test.ts",
+      "status": "added",
+      "sha256": "992cd0a6c489d1502fa054f39aad67fccff3c97723b7eb6efc0e5a9e8f0d5015",
+      "sizeBytes": 2343
+    },
+    {
+      "path": "tests/google-antigravity-replay.test.ts",
+      "status": "modified",
+      "sha256": "e5aa34cb4b789b0a37d4d2c54c7df141f5cf6d33bdae3f6d264544893db74a05",
+      "sizeBytes": 12026
     }
   ],
   "proofArtifacts": [

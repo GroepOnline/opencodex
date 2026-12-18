@@ -26,6 +26,7 @@ import {
 import { dirname, join } from "node:path";
 import { getConfigDir } from "../config";
 import { canonicalJsonString } from "../lib/canonical-json";
+import { debugProviderDiagnostic } from "../lib/debug";
 
 export interface CacheEntry {
   /** SHA-256 hex of the normalized request (cache key). */
@@ -299,9 +300,7 @@ export class ResponseCache {
       }
       this.evictIfNeeded();
       if (loaded > 0) {
-        console.warn(
-          `[kv-cache] warmed ${loaded} response-cache entries from disk`,
-        );
+        debugProviderDiagnostic("kv-cache", "warmed", { loaded });
       }
     } catch {
       // Missing/unreadable cache file is non-fatal.
@@ -411,12 +410,9 @@ export class ResponseCache {
 /** Build a ResponseCache from config (off unless explicitly enabled). */
 export function responseCacheFromConfig(
   config: {
-    responseCache?: {
-      enabled?: boolean;
-      ttlMs?: number;
-      maxEntries?: number;
-      persist?: boolean;
-    };
+    responseCache?: Partial<
+      Pick<ResponseCacheOptions, "enabled" | "ttlMs" | "maxEntries" | "persist">
+    >;
   },
   configDir?: string,
 ): ResponseCache {

@@ -46,7 +46,13 @@ export function assertLibraryDirectory(path: string): void {
         );
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOTDIR") {
+        throw new DesktopSyncError(
+          "Claude Desktop sync refuses a non-directory or symbolic-link library path",
+        );
+      }
+      if (code !== "ENOENT") throw error;
     }
     if (dirname(current) === current) break;
   }
@@ -74,7 +80,14 @@ export function assertRegularFile(path: string): void {
 export function readObject(path: string): Record<string, unknown> {
   assertRegularFile(path);
   if (!existsSync(path)) return {};
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new DesktopSyncError(
+      "Claude Desktop sync configuration is not valid JSON",
+    );
+  }
   if (!isRecordObject(value))
     throw new DesktopSyncError(
       "Claude Desktop sync configuration has an invalid shape",
@@ -106,7 +119,11 @@ export function writeProtectedFile(
     } catch {
       /* removal is attempted after closing the handle */
     }
-    closeSync(fd);
+    try {
+      closeSync(fd);
+    } catch {
+      /* best effort close before unlinking */
+    }
     try {
       unlinkSync(path);
     } catch {
@@ -146,14 +163,20 @@ export function pruneSyncBackups(path: string, keep: string): void {
   try {
     const dir = dirname(path);
     const prefix = `${path.slice(dir.length + 1)}.before-sync-`;
-    const backups = readdirSync(dir)
-      .filter((name) => name.startsWith(prefix) && name.endsWith(".bak"))
-      .map((name) => ({
-        path: join(dir, name),
-        stat: lstatSync(join(dir, name)),
-      }))
-      .filter((item) => item.stat.isFile() && !item.stat.isSymbolicLink())
-      .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
+    const backups: { path: string; mtimeMs: number }[] = [];
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(prefix) || !name.endsWith(".bak")) continue;
+      const candidatePath = join(dir, name);
+      try {
+        const stat = lstatSync(candidatePath);
+        if (stat.isFile() && !stat.isSymbolicLink()) {
+          backups.push({ path: candidatePath, mtimeMs: stat.mtimeMs });
+        }
+      } catch {
+        /* snapshot vanished concurrently; continue pruning remaining backups */
+      }
+    }
+    backups.sort((a, b) => b.mtimeMs - a.mtimeMs);
     for (const old of backups.slice(KEEP_SYNC_BACKUPS)) {
       if (old.path === keep) continue;
       try {
