@@ -95,6 +95,6 @@ describe("startup star prompt", () => {
 
     // The supervised child always carries OCX_SERVICE=1; that guard is what makes
     // the `service install` call site the only interactive moment for those users.
-    expect(prompt).toContain("if (process.env.OCX_SERVICE ||");
+    expect(prompt).toMatch(/if\s*\(\s*process\.env\.OCX_SERVICE\s*\|\|/);
   });
 });

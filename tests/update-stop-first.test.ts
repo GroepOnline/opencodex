@@ -107,8 +107,8 @@ describe("update stops the running proxy before replacing files", () => {
     expect(updateSource).toContain(
       '[process.argv[1], "claude", "desktop", "protocol", "__repair"]',
     );
-    expect(updateSource).toContain(
-      'process.platform === "linux" && existsSync(join(getConfigDir(), "claude-desktop-protocol.json"))',
+    expect(updateSource).toMatch(
+      /process\.platform === "linux"\s*&&\s*existsSync\(join\(getConfigDir\(\), "claude-desktop-protocol\.json"\)\)/,
     );
     expect(updateSource.indexOf('"protocol", "__repair"')).toBeGreaterThan(
       updateSource.indexOf("spawnSync(target.bin, target.args"),

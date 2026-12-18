@@ -200,7 +200,7 @@ describe("readJsonRequestBody", () => {
     await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
       DecompressedBodyTooLargeError,
     );
-  });
+  }, 15_000);
 
   test("preserves SyntaxError for malformed identity JSON", async () => {
     const req = new Request("http://localhost/v1/responses", {

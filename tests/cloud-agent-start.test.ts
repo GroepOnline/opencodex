@@ -9,7 +9,9 @@ const launchCommand =
 async function mockCloudStart(healthBody: string): Promise<string> {
   const config = (await Bun.file(
     new URL("../.cursor/environment.json", import.meta.url),
-  ).json()) as { start: string };
+  ).json()) as { install: string; start: string };
+  expect(config.install).toContain("bash scripts/bootstrap-env.sh");
+  expect(config.start).toContain("bash scripts/bootstrap-env.sh");
   expect(config.start).toContain(healthCommand);
   expect(config.start).toContain(launchCommand);
   expect(config.install).not.toContain("(cd gui && bun run build)");
@@ -18,8 +20,7 @@ async function mockCloudStart(healthBody: string): Promise<string> {
   );
   // Skip dependency installation/build in fixture runs; the actual probe and Bun parser still execute.
   const script = config.start
-    .replace("bun install --frozen-lockfile --cwd gui", ":")
-    .replace("bun install --frozen-lockfile", ":")
+    .replace("bash scripts/bootstrap-env.sh", ":")
     .replace("(cd gui && bun run build)", ":")
     .replace(healthCommand, 'printf "%s" "$OCX_TEST_HEALTH_BODY"')
     .replace(launchCommand, 'printf "BOOTED\\n"');

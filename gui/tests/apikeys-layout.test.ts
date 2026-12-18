@@ -56,8 +56,8 @@ test("ApiKeys workspace avoids nested main and stacks via container query", asyn
     new URL("../src/styles-apikeys-workspace.css", import.meta.url),
   ).text();
 
-  expect(src).toContain('<section className="apikeys-workspace-main"');
-  expect(src).not.toContain('<main className="apikeys-workspace-main"');
+  expect(src).toMatch(/<section\s+className="apikeys-workspace-main"/);
+  expect(src).not.toMatch(/<main\s+className="apikeys-workspace-main"/);
   expect(src).toContain('t("api.workspace.overview")');
   expect(src).toContain('t("api.workspace.details")');
   expect(src).toContain("showKeyList={false}");

@@ -83,7 +83,7 @@ describe("test fixture directories", () => {
       expect(source).not.toContain(
         'join(import.meta.dir, ".tmp-server-auth-test")',
       );
-      expect(source).toContain("mkdtempSync(join(tmpdir()");
+      expect(source).toMatch(/mkdtempSync\(\s*join\(tmpdir\(\)/);
     }
   });
 });

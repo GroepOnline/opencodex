@@ -150,21 +150,19 @@ describe("kiro-cli native session store resolution", () => {
     );
     const body = resolver.slice(0, resolver.indexOf("\n}"));
 
-    const darwinLine = body
-      .split("\n")
-      .find((line) => line.includes("kiro-cli-data"))!;
-    const linuxLine = body
-      .split("\n")
-      .find((line) => line.includes("kiro-cli-linux-data"))!;
+    const darwinBlock =
+      body.match(/location:\s*"kiro-cli-data"[\s\S]*?\}/)?.[0] ?? "";
+    const linuxBlock =
+      body.match(/location:\s*"kiro-cli-linux-data"[\s\S]*?\}/)?.[0] ?? "";
 
-    expect(darwinLine).toContain("posix.join(");
-    expect(linuxLine).toContain("posix.join(");
+    expect(darwinBlock).toContain("posix.join(");
+    expect(linuxBlock).toContain("posix.join(");
     // A bare `join(` on those branches is the #718 defect.
     expect(
-      /[^.]\bjoin\(/.test(darwinLine.replace("posix.join(", "posix_join(")),
+      /[^.]\bjoin\(/.test(darwinBlock.replace("posix.join(", "posix_join(")),
     ).toBe(false);
     expect(
-      /[^.]\bjoin\(/.test(linuxLine.replace("posix.join(", "posix_join(")),
+      /[^.]\bjoin\(/.test(linuxBlock.replace("posix.join(", "posix_join(")),
     ).toBe(false);
   });
 });

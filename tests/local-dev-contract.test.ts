@@ -77,6 +77,7 @@ describe("local/dev complete path", () => {
       ".devcontainer/Dockerfile",
       ".devcontainer/post-create.sh",
       ".devcontainer/README.md",
+      "scripts/bootstrap-env.sh",
       "deploy/container/README.md",
       "deploy/container/compose.example.yml",
       "deploy/container/opencodex-proxy.service",
@@ -224,12 +225,16 @@ describe("local/dev complete path", () => {
     expect(await readRepo(".devcontainer/Dockerfile")).toMatch(
       pinnedVersion("BUN_VERSION="),
     );
-    expect(await readRepo(".cursor/environment.json")).toMatch(
-      pinnedVersion("bun-v"),
-    );
+    const cursorEnv = await readRepo(".cursor/environment.json");
+    expect(cursorEnv).toMatch(pinnedVersion("bun-v"));
+    expect(cursorEnv).toContain("bash scripts/bootstrap-env.sh");
     expect(await readRepo(".devcontainer/post-create.sh")).toContain(
-      "bun install --frozen-lockfile",
+      "bash scripts/bootstrap-env.sh",
     );
+    const bootstrap = await readRepo("scripts/bootstrap-env.sh");
+    expect(bootstrap).toContain("bun install --frozen-lockfile");
+    expect(bootstrap).toContain("bun install --frozen-lockfile --cwd gui");
+    expect(bootstrap).toContain("bun run setup:hooks");
   });
 
   test("healthz-smoke.sh pins the live :10100/healthz identity contract", async () => {

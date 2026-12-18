@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PREPUSH_TIMEOUT_MS, prePushFailureMessage } from "../scripts/pre-push";
+import { runPrepareHooks } from "../scripts/prepare-hooks.mjs";
 
 const repoRoot = join(import.meta.dirname, "..");
 
@@ -11,7 +12,8 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
   ) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts.prepare).toBe("husky || true");
+  expect(pkg.scripts.prepare).toBe("node scripts/prepare-hooks.mjs");
+  expect(pkg.scripts.prepare).not.toContain("|| true");
   expect(pkg.scripts["verify:domain-proof"]).toBe(
     "bun scripts/domain-proof.ts",
   );
@@ -113,4 +115,52 @@ test("pre-push enforces fail-closed timeout and error reporting", () => {
   expect(prePushScript).toContain("prePushFailureMessage(result.error)");
   expect(prePushScript).toContain("orphaned child processes");
   expect(prePushScript).not.toContain("OCX_RUN_LOCAL_PREPUSH");
+});
+
+test("prepare-hooks skips outside git checkouts and fails closed inside git checkouts", () => {
+  const skipped = runPrepareHooks({
+    repoRoot: "/tmp/non-git-tarball",
+    execFileSyncFn: (() => {
+      throw new Error("not a git repository");
+    }) as unknown as typeof import("node:child_process").execFileSync,
+    existsSyncFn: () => false,
+  });
+  expect(skipped).toBe("skipped");
+
+  expect(() =>
+    runPrepareHooks({
+      repoRoot: "/tmp/broken-git-repo",
+      execFileSyncFn: (() => {
+        throw new Error("git failed");
+      }) as unknown as typeof import("node:child_process").execFileSync,
+      existsSyncFn: (path) => String(path).endsWith(".git"),
+    }),
+  ).toThrow("git failed");
+
+  expect(() =>
+    runPrepareHooks({
+      repoRoot: "/tmp/git-repo-no-husky",
+      execFileSyncFn: (() =>
+        Buffer.from(
+          ".git\n",
+        )) as unknown as typeof import("node:child_process").execFileSync,
+      existsSyncFn: () => false,
+    }),
+  ).toThrow("husky binary not found");
+
+  const calls: [string, readonly string[]][] = [];
+  const installed = runPrepareHooks({
+    repoRoot: "/tmp/valid-git-repo",
+    huskyBin: "/tmp/valid-git-repo/node_modules/husky/bin.js",
+    execFileSyncFn: ((cmd: string, args: readonly string[]) => {
+      calls.push([cmd, args]);
+      return Buffer.from("");
+    }) as unknown as typeof import("node:child_process").execFileSync,
+    existsSyncFn: () => true,
+  });
+  expect(installed).toBe("installed");
+  expect(calls).toEqual([
+    ["git", ["rev-parse", "--git-dir"]],
+    [process.execPath, ["/tmp/valid-git-repo/node_modules/husky/bin.js"]],
+  ]);
 });

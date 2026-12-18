@@ -1230,8 +1230,8 @@ describe("immutable update target (WP160)", () => {
     );
     expect(source).toContain("Integrity pre-flight skipped");
     // The bun lane pins the resolved version through updateExecutionCommand.
-    expect(source).toContain(
-      "updateExecutionCommand(check.installer, channel, undefined, check.latestVersion)",
+    expect(source).toMatch(
+      /updateExecutionCommand\(\s*check\.installer,\s*channel,\s*undefined,\s*check\.latestVersion,?\s*\)/,
     );
   });
 });

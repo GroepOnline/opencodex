@@ -113,15 +113,20 @@ these invariants covered by focused regression tests.
 
 ```bash
 bun install
-bun run typecheck      # bun x tsc --noEmit (strict)
+bun run setup:hooks    # activate Husky git hooks
+bun run typecheck      # bun x tsc --noEmit && bun x tsc -p tsconfig.check.json --noEmit (strict)
+bun run lint:root      # root ESLint (eslint .)
+bun run format:check   # repo-wide Prettier check (bun x prettier --check .)
 bun run test           # full tests/ suite
 bun run lint:gui       # GUI eslint
 bun run privacy:scan   # credential/privacy scan used by CI
 bun run build:gui      # Vite GUI build
 ```
 
-Run `bun run typecheck` and `bun run test` before proposing or approving any
-non-trivial change. CI runs these on Linux, Windows, and macOS.
+Run `bun run typecheck`, `bun run lint:root`, `bun run format:check`, and
+`bun run test` before proposing or approving any non-trivial change. CI runs
+these across Linux, Windows, and macOS (with `static-checks` running in parallel
+with `test`).
 
 ## Cursor Cloud
 
@@ -129,11 +134,12 @@ non-trivial change. CI runs these on Linux, Windows, and macOS.
 this repository. The default base image does not include Bun. `install`
 reads the Bun version pinned in `.bun-version`, installs it into `$HOME/.bun/bin`
 when that exact version is missing, links `bun` and `bunx` into `/usr/local/bin`
-so non-login agent shells can find them, runs frozen-lockfile installs for the
-repo root and `gui/` to warm the dependency cache.
+so non-login agent shells can find them, and runs `bash scripts/bootstrap-env.sh`
+(shared with `.devcontainer/post-create.sh`) to execute frozen-lockfile installs
+for the repo root and `gui/` and activate Husky hooks via `bun run setup:hooks`.
 
-After the feature-branch checkout, `start` refreshes the root and GUI lockfile
-installs and rebuilds `gui/dist` from the checked-out code so the dashboard
+After the feature-branch checkout, `start` runs `bash scripts/bootstrap-env.sh`
+to refresh the root and GUI lockfile installs and git hooks, then rebuilds `gui/dist` from the checked-out code so the dashboard
 matches that branch rather than the base image. `start` then launches the gateway with `bun run src/cli/index.ts start --port 10100 --proxy-only`
 when `http://127.0.0.1:10100/healthz` is not already an OpenCodex identity.
 `--proxy-only` leaves Codex config, shell hooks, and client launchers unchanged.
