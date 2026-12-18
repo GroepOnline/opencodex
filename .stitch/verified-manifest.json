@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "a532e18c1cb03bc20b084e2b59a5c198a59d0cb3",
-  "treeSha": "21e1e2bd5314dc2d8296443488698dadfd3f9994",
+  "headSha": "73eda29eca372f2324cb28e9f663b13fb64ac627",
+  "treeSha": "13d3dcd54ec66fbb32db56bc074b55ce50f408cc",
   "changedFiles": [
     {
       "path": ".cursor/environment.json",
@@ -39,14 +39,14 @@
     {
       "path": "package.json",
       "status": "modified",
-      "sha256": "9a79e88bcfab1626378f56222f1852c7d3b28b093d715a7a06e0944cb722f96d",
-      "sizeBytes": 4401
+      "sha256": "cae2aa8bc7753e311b6034c2fa890e30eb4f2d416a6947c5c217651271cd16ff",
+      "sizeBytes": 4425
     },
     {
       "path": "scripts/check-changed-format.ts",
       "status": "added",
-      "sha256": "c49ad01e693b809530ba88e58af6de09b780d68f42f58de2e34fa3d3fce8a6cf",
-      "sizeBytes": 4287
+      "sha256": "1cf8abc27c512fa382801adc32b229cac642f499bfb6b53de971cab63f6b0f42",
+      "sizeBytes": 4548
     },
     {
       "path": "scripts/verify-gate.sh",
@@ -57,8 +57,8 @@
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "53bfc80dafbc5a562f1e91b89fc95cf27209976baf0b00e2b12c7d66f55bc2f7",
-      "sizeBytes": 189145
+      "sha256": "93c072e6b6d43e5935e54b0828427abcc329372767a2dda8cdbe12ad199f80a7",
+      "sizeBytes": 190639
     },
     {
       "path": "tests/hooks-setup-docs.test.ts",
@@ -75,8 +75,8 @@
     {
       "path": "tests/root-quality-gates.test.ts",
       "status": "modified",
-      "sha256": "4d00018786828ffcf5925f3ed5c6cdf826c15cc00c880056e005a640dd9522d0",
-      "sizeBytes": 10585
+      "sha256": "06862c9b6355be48416035d8272248117c0bfd70d26c14fc8739593c497247ca",
+      "sizeBytes": 12278
     }
   ],
   "proofArtifacts": [
@@ -95,7 +95,7 @@
       "skipped": 0
     },
     {
-      "name": "domain-proof:opencodex-domain-proof",
+      "name": "proof:opencodex-domain-proof",
       "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0

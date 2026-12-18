@@ -621,17 +621,65 @@ describe("GitHub Actions hardening", () => {
     expect(workflow).toContain("bun run scripts/ci-test-shard.ts");
     expect(workflow).not.toContain("bun test --isolate tests");
     expect(workflow).toContain("ACTIONLINT_VERSION=1.7.8");
-    expect(workflow).toContain(
-      "./actionlint -config-file .github/actionlint.yaml",
+    const parsedCi = Bun.YAML.parse(workflow) as {
+      jobs?: {
+        test?: {
+          steps?: {
+            name?: string;
+            if?: string;
+            run?: string;
+            uses?: string;
+            with?: Record<string, unknown>;
+            env?: Record<string, string>;
+          }[];
+        };
+        "lint-github-actions"?: {
+          steps?: {
+            name?: string;
+            if?: string;
+            run?: string;
+          }[];
+        };
+      };
+    };
+    const testSteps = parsedCi.jobs?.test?.steps ?? [];
+    const checkoutStep = testSteps.find((s) =>
+      s.uses?.startsWith("actions/checkout@"),
     );
-    expect(workflow).not.toContain("-shellcheck=");
-    expect(workflow).toContain("command -v shellcheck");
-    expect(workflow).toContain("run: bun run typecheck");
-    expect(workflow).toContain("run: bun run lint:root");
-    expect(workflow).toContain("run: bun run format:check");
-    expect(workflow).toContain(
-      "fetch-depth: ${{ matrix.run_quality && '0' || '1' }}",
+    expect(checkoutStep?.with?.["fetch-depth"]).toBe(
+      "${{ matrix.run_quality && '0' || '1' }}",
     );
+
+    const typecheckStep = testSteps.find(
+      (s) => s.run?.trim() === "bun run typecheck",
+    );
+    expect(typecheckStep).toBeDefined();
+    expect(typecheckStep?.if).toBe("${{ matrix.run_typecheck }}");
+
+    const rootLintStep = testSteps.find(
+      (s) => s.run?.trim() === "bun run lint:root",
+    );
+    expect(rootLintStep).toBeDefined();
+    expect(rootLintStep?.if).toBe("${{ matrix.run_quality }}");
+
+    const formatCheckStep = testSteps.find(
+      (s) => s.run?.trim() === "bun run format:check",
+    );
+    expect(formatCheckStep).toBeDefined();
+    expect(formatCheckStep?.if).toBe("${{ matrix.run_quality }}");
+    expect(formatCheckStep?.env?.OCX_FORMAT_BASE).toBe(
+      "${{ github.event.pull_request.base.sha || github.event.before }}",
+    );
+
+    const lintActionsSteps =
+      parsedCi.jobs?.["lint-github-actions"]?.steps ?? [];
+    const actionlintStep = lintActionsSteps.find((s) =>
+      s.run?.includes("./actionlint -config-file .github/actionlint.yaml"),
+    );
+    expect(actionlintStep).toBeDefined();
+    expect(actionlintStep?.if).toBeUndefined();
+    expect(actionlintStep?.run).toContain("command -v shellcheck");
+    expect(actionlintStep?.run).not.toContain("-shellcheck=");
     expect(workflow).toContain("bun audit --audit-level=high");
     expect(workflow).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
   });

@@ -48,7 +48,7 @@
     "prepublishOnly": "bun install --cwd gui --frozen-lockfile && bun run typecheck && bun run build:gui",
     "release": "bun scripts/release.ts",
     "release:watch": "bun scripts/release.ts watch",
-    "prepush": "bun run lint:src && bun run typecheck && bun run lint:root && bun run lint:gui && bun run test && bun run lint:imports && bun run privacy:scan && bun run doctor:gui:if-changed",
+    "prepush": "bun run lint:src && bun run typecheck && bun run lint:root && bun run lint:gui && bun run test && bun run lint:imports && bun run format:check && bun run privacy:scan && bun run doctor:gui:if-changed",
     "verify:domain-proof": "bun scripts/domain-proof.ts",
     "verify:gate": "sh scripts/verify-gate.sh",
     "verify:receipt": "bun run src/cli/index.ts verify-receipt",

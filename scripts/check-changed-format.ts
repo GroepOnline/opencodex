@@ -17,22 +17,21 @@ const ZERO_SHA = /^0+$/;
 const PRETTIER_BATCH_SIZE = 100;
 
 export function parseFileList(raw: string): string[] {
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  return raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
+}
+
+export function parseNullSeparatedFileList(raw: string): string[] {
+  return raw.split("\0").filter((entry) => entry.length > 0);
 }
 
 export function buildBaseCandidates(
   explicitBase: string | undefined,
 ): string[] {
-  const candidates: string[] = [];
   const trimmed = explicitBase?.trim() ?? "";
   if (trimmed && !ZERO_SHA.test(trimmed)) {
-    candidates.push(trimmed);
+    return [trimmed];
   }
-  candidates.push("origin/main", "main");
-  return candidates;
+  return ["origin/main", "main"];
 }
 
 export function filterExistingFiles(
@@ -63,7 +62,7 @@ export function chunkFiles(
   return chunks;
 }
 
-function resolveBaseRef(
+export function resolveBaseRef(
   repoRoot: string,
   explicitBase: string | undefined,
 ): string | null {
@@ -86,7 +85,7 @@ function resolveBaseRef(
 function getChangedFiles(repoRoot: string, baseRef: string): string[] {
   const diff = spawnSync(
     "git",
-    ["diff", "--name-only", "--diff-filter=ACMR", `${baseRef}...HEAD`],
+    ["diff", "-z", "--name-only", "--diff-filter=ACMR", `${baseRef}...HEAD`],
     {
       cwd: repoRoot,
       encoding: "utf8",
@@ -105,7 +104,7 @@ function getChangedFiles(repoRoot: string, baseRef: string): string[] {
     );
     process.exit(diff.status ?? 1);
   }
-  return parseFileList(diff.stdout ?? "");
+  return parseNullSeparatedFileList(diff.stdout ?? "");
 }
 
 if (import.meta.main) {
@@ -115,12 +114,14 @@ if (import.meta.main) {
   if (process.env.OCX_FORMAT_FILES !== undefined) {
     changedFiles = parseFileList(process.env.OCX_FORMAT_FILES);
   } else {
-    const baseRef = resolveBaseRef(repoRoot, process.env.OCX_FORMAT_BASE);
+    const explicitBase = process.env.OCX_FORMAT_BASE;
+    const baseRef = resolveBaseRef(repoRoot, explicitBase);
     if (!baseRef) {
-      console.log(
-        "format-check: no base ref available for changed-file format diff; skipping",
+      const candidates = buildBaseCandidates(explicitBase).join(", ");
+      console.error(
+        `format-check: could not resolve base ref (${candidates}); failing closed. Ensure base commit history is fetched or set OCX_FORMAT_BASE to a valid commit.`,
       );
-      process.exit(0);
+      process.exit(1);
     }
     changedFiles = getChangedFiles(repoRoot, baseRef);
     if (changedFiles.length === 0) {

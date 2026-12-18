@@ -7,6 +7,8 @@ import {
   chunkFiles,
   filterExistingFiles,
   parseFileList,
+  parseNullSeparatedFileList,
+  resolveBaseRef,
 } from "../scripts/check-changed-format";
 import {
   evaluateCoverageThreshold,
@@ -61,6 +63,7 @@ describe("root quality gates contract", () => {
     );
     expect(rootPkg.scripts.prepush).toContain("bun run typecheck");
     expect(rootPkg.scripts.prepush).toContain("bun run lint:root");
+    expect(rootPkg.scripts.prepush).toContain("bun run format:check");
     expect(rootPkg.scripts.prepush).toContain("bun run lint:gui");
     expect(guiPkg.scripts["test:coverage"]).toContain("--coverage");
   });
@@ -210,29 +213,42 @@ describe("root quality gates contract", () => {
     expect(verifyGate).toContain("bun run format:check");
   });
 
-  test("changed-file Prettier helper resolves base candidates, filters missing files, and fails on unformatted files", () => {
+  test("changed-file Prettier helper resolves base candidates strictly, preserves edge spaces, and fails closed", () => {
     expect(buildBaseCandidates(undefined)).toEqual(["origin/main", "main"]);
     expect(
       buildBaseCandidates("0000000000000000000000000000000000000000"),
     ).toEqual(["origin/main", "main"]);
-    expect(buildBaseCandidates("abc1234")).toEqual([
-      "abc1234",
-      "origin/main",
-      "main",
+    // An explicit non-zero base must not silently fall back to origin/main or main.
+    expect(buildBaseCandidates("abc1234")).toEqual(["abc1234"]);
+    expect(parseFileList("a.ts\r\n\n  b.ts  \n   \n")).toEqual([
+      "a.ts",
+      "  b.ts  ",
     ]);
-    expect(parseFileList("a.ts\r\n\n  b.ts  \n")).toEqual(["a.ts", "b.ts"]);
+    expect(parseNullSeparatedFileList("a.ts\0 spaced.ts \0")).toEqual([
+      "a.ts",
+      " spaced.ts ",
+    ]);
     expect(chunkFiles(["a", "b", "c"], 2)).toEqual([["a", "b"], ["c"]]);
 
     const tempDir = mkdtempSync(join(tmpdir(), "ocx-format-check-"));
     try {
       const formatted = join(tempDir, "formatted.ts");
       const unformatted = join(tempDir, "unformatted.ts");
+      const spacedUnformatted = join(tempDir, " spaced.ts");
       writeFileSync(formatted, "export const value = 1;\n", "utf8");
       writeFileSync(unformatted, "export const value=1\n", "utf8");
+      writeFileSync(spacedUnformatted, "export const spaced=1\n", "utf8");
 
       expect(
-        filterExistingFiles(tempDir, ["formatted.ts", "deleted.ts"]),
-      ).toEqual(["formatted.ts"]);
+        filterExistingFiles(tempDir, [
+          "formatted.ts",
+          "deleted.ts",
+          " spaced.ts",
+        ]),
+      ).toEqual(["formatted.ts", " spaced.ts"]);
+
+      // A directory without a resolvable base ref returns null.
+      expect(resolveBaseRef(tempDir, undefined)).toBeNull();
 
       const scriptPath = join(repoRoot, "scripts/check-changed-format.ts");
       const passRun = Bun.spawnSync([process.execPath, scriptPath], {
@@ -251,6 +267,33 @@ describe("root quality gates contract", () => {
       });
       expect(failRun.exitCode).not.toBe(0);
       expect(failRun.stderr.toString()).toContain("prettier --write");
+
+      // Filenames with leading/trailing spaces must be preserved and checked.
+      const spacedFailRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: { ...process.env, OCX_FORMAT_FILES: spacedUnformatted },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(spacedFailRun.exitCode).not.toBe(0);
+      expect(spacedFailRun.stderr.toString()).toContain("prettier --write");
+
+      // An unresolvable explicit OCX_FORMAT_BASE must fail closed (not fall back or exit 0).
+      const envWithoutFiles = { ...process.env };
+      delete envWithoutFiles.OCX_FORMAT_FILES;
+      const missingBaseRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: {
+          ...envWithoutFiles,
+          OCX_FORMAT_BASE: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(missingBaseRun.exitCode).not.toBe(0);
+      expect(missingBaseRun.stderr.toString()).toContain(
+        "could not resolve base ref",
+      );
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
