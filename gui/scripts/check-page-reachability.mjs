@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Production page reachability gate for CI — fails if any module under
- * gui/src/pages/ is unreachable from the production frontend entry graph.
+ * Production module reachability gate for CI — fails if any production module
+ * under gui/src/ is unreachable from the production frontend entry graph.
  * Test-only imports under gui/tests/ are intentionally excluded.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -25,10 +25,18 @@ const SRC_ROOT = join(GUI_ROOT, "src");
 const PAGES_ROOT = join(SRC_ROOT, "pages");
 
 const ENTRY_POINTS = [
+  join(SRC_ROOT, "main.tsx"),
   join(SRC_ROOT, "App.tsx"),
   join(SRC_ROOT, "app", "DashboardShell.tsx"),
   join(SRC_ROOT, "app", "RouteOutlet.tsx"),
 ];
+
+/**
+ * Intentional non-runtime modules kept under gui/src/ (e.g. React-free
+ * registries imported by test helpers). Paths are POSIX-normalized relative to
+ * GUI_ROOT.
+ */
+const NON_RUNTIME_ALLOWLIST = new Set(["src/i18n/dicts.ts"]);
 
 const MODULE_EXTENSIONS = [
   ".ts",
@@ -206,6 +214,7 @@ function extractSpecifiers(filePath) {
     );
   }
   const specifiers = [];
+  const typeSpecifiers = [];
   const importMetaGlobs = [];
 
   function importHasRuntimeBinding(node) {
@@ -232,17 +241,23 @@ function extractSpecifiers(filePath) {
   function visit(node) {
     if (
       ts.isImportDeclaration(node) &&
-      ts.isStringLiteralLike(node.moduleSpecifier) &&
-      importHasRuntimeBinding(node)
+      ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
-      specifiers.push(node.moduleSpecifier.text);
+      if (importHasRuntimeBinding(node)) {
+        specifiers.push(node.moduleSpecifier.text);
+      } else {
+        typeSpecifiers.push(node.moduleSpecifier.text);
+      }
     } else if (
       ts.isExportDeclaration(node) &&
       node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier) &&
-      exportHasRuntimeBinding(node)
+      ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
-      specifiers.push(node.moduleSpecifier.text);
+      if (exportHasRuntimeBinding(node)) {
+        specifiers.push(node.moduleSpecifier.text);
+      } else {
+        typeSpecifiers.push(node.moduleSpecifier.text);
+      }
     } else if (isImportMetaGlobCall(node)) {
       importMetaGlobs.push(extractGlobPatterns(node, sourceFile, filePath));
     } else if (
@@ -267,21 +282,24 @@ function extractSpecifiers(filePath) {
   }
 
   visit(sourceFile);
-  return { specifiers, importMetaGlobs };
+  return { specifiers, typeSpecifiers, importMetaGlobs };
 }
 
-function isNonProductionPageModule(filePath) {
+function isNonProductionModule(filePath) {
   if (filePath.split(sep).includes("__tests__")) return true;
-  return /\.(test|spec|stories)\.[cm]?[jt]sx?$/.test(basename(filePath));
+  if (/\.(test|spec|stories)\.[cm]?[jt]sx?$/.test(basename(filePath))) {
+    return true;
+  }
+  return NON_RUNTIME_ALLOWLIST.has(toPosixPath(relative(GUI_ROOT, filePath)));
 }
 
-function walkPageModules(dir, out = []) {
+function walkProductionModules(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const fullPath = join(dir, name);
     const stat = statSync(fullPath);
     if (stat.isDirectory()) {
-      walkPageModules(fullPath, out);
-    } else if (isCodeModule(fullPath) && !isNonProductionPageModule(fullPath)) {
+      walkProductionModules(fullPath, out);
+    } else if (isCodeModule(fullPath) && !isNonProductionModule(fullPath)) {
       out.push(fullPath);
     }
   }
@@ -330,60 +348,92 @@ function modulesMatchedByImportMetaGlob(glob) {
 }
 
 function collectReachableModules(entryPoints) {
-  const visited = new Set();
-  const queue = [];
+  const runtimeReachable = new Set();
+  const typeReachable = new Set();
+  const runtimeQueue = [];
+  const typeQueue = [];
+
   for (const entry of entryPoints) {
     if (!isFile(entry)) {
       throw new Error(
         `Missing production entry point: ${relative(GUI_ROOT, entry)}`,
       );
     }
-    if (!visited.has(entry)) {
-      visited.add(entry);
-      queue.push(entry);
+    if (!runtimeReachable.has(entry)) {
+      runtimeReachable.add(entry);
+      runtimeQueue.push(entry);
     }
   }
 
-  while (queue.length > 0) {
-    const current = queue.shift();
+  while (runtimeQueue.length > 0) {
+    const current = runtimeQueue.shift();
     const references = extractSpecifiers(current);
     for (const specifier of references.specifiers) {
       const target = resolveModuleSpecifier(current, specifier);
-      if (target && !visited.has(target)) {
-        visited.add(target);
-        queue.push(target);
+      if (target && !runtimeReachable.has(target)) {
+        runtimeReachable.add(target);
+        runtimeQueue.push(target);
+      }
+    }
+    for (const specifier of references.typeSpecifiers) {
+      const target = resolveModuleSpecifier(current, specifier);
+      if (target && !typeReachable.has(target)) {
+        typeReachable.add(target);
+        typeQueue.push(target);
       }
     }
     for (const glob of references.importMetaGlobs) {
       for (const target of modulesMatchedByImportMetaGlob(glob)) {
-        if (isCodeModule(target) && !visited.has(target)) {
-          visited.add(target);
-          queue.push(target);
+        if (isCodeModule(target) && !runtimeReachable.has(target)) {
+          runtimeReachable.add(target);
+          runtimeQueue.push(target);
         }
       }
     }
   }
 
-  return visited;
+  while (typeQueue.length > 0) {
+    const current = typeQueue.shift();
+    const references = extractSpecifiers(current);
+    for (const specifier of references.typeSpecifiers) {
+      const target = resolveModuleSpecifier(current, specifier);
+      if (target && !typeReachable.has(target)) {
+        typeReachable.add(target);
+        typeQueue.push(target);
+      }
+    }
+  }
+
+  return { runtimeReachable, typeReachable };
 }
 
-const reachable = collectReachableModules(ENTRY_POINTS);
-const pageModules = walkPageModules(PAGES_ROOT).sort();
-const unreachable = pageModules.filter((filePath) => !reachable.has(filePath));
+function isPageModule(filePath) {
+  return filePath.startsWith(`${PAGES_ROOT}${sep}`);
+}
 
-console.log("GUI page reachability check");
+const { runtimeReachable, typeReachable } =
+  collectReachableModules(ENTRY_POINTS);
+const allReachable = new Set([...runtimeReachable, ...typeReachable]);
+const srcModules = walkProductionModules(SRC_ROOT).sort();
+const unreachable = srcModules.filter((filePath) =>
+  isPageModule(filePath)
+    ? !runtimeReachable.has(filePath)
+    : !allReachable.has(filePath),
+);
+
+console.log("GUI src reachability check");
 console.log(`  entry points: ${ENTRY_POINTS.length}`);
-console.log(`  reachable src/ modules: ${reachable.size}`);
-console.log(`  src/pages/ modules: ${pageModules.length}`);
+console.log(`  reachable src/ modules: ${allReachable.size}`);
+console.log(`  production src/ modules: ${srcModules.length}`);
 
 if (unreachable.length > 0) {
-  console.error("\nFAIL — unreachable modules under gui/src/pages/:");
+  console.error("\nFAIL — unreachable modules under gui/src/:");
   for (const filePath of unreachable) {
-    console.error(`  ${relative(GUI_ROOT, filePath).split(sep).join("/")}`);
+    console.error(`  ${toPosixPath(relative(GUI_ROOT, filePath))}`);
   }
   process.exit(1);
 }
 
 console.log(
-  "\nPASS — all modules under src/pages/ are reachable from production entry points",
+  "\nPASS — all production modules under src/ are reachable from production entry points",
 );

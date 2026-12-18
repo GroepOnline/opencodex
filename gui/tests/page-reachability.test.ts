@@ -61,6 +61,7 @@ function writeFixture(
 }
 
 const emptyEntries: FixtureFile[] = [
+  ["src/main.tsx", ""],
   ["src/App.tsx", ""],
   ["src/app/DashboardShell.tsx", ""],
   ["src/app/RouteOutlet.tsx", ""],
@@ -83,6 +84,7 @@ describe("check-page-reachability", () => {
 
   it("resolves a .js page import to a TypeScript source module", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       ["src/App.tsx", 'import "./pages/Reachable.js";\n'],
       ["src/app/DashboardShell.tsx", ""],
       ["src/app/RouteOutlet.tsx", ""],
@@ -98,6 +100,7 @@ describe("check-page-reachability", () => {
 
   it("parses JSX-bearing JavaScript modules without losing later re-exports", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       ["src/App.tsx", 'import "./loader.js";\n'],
       ["src/app/DashboardShell.tsx", ""],
       ["src/app/RouteOutlet.tsx", ""],
@@ -117,6 +120,7 @@ describe("check-page-reachability", () => {
 
   it("ignores co-located test and story modules under pages", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       ["src/App.tsx", 'import "./pages/Reachable";\n'],
       ["src/app/DashboardShell.tsx", ""],
       ["src/app/RouteOutlet.tsx", ""],
@@ -135,6 +139,7 @@ describe("check-page-reachability", () => {
 
   it("does not count type-only imports as runtime reachability", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'import type { ReachableProps } from "./pages/Reachable";\nexport type { ReachableProps };\n',
@@ -153,6 +158,7 @@ describe("check-page-reachability", () => {
 
   it("counts pages matched by a literal import.meta.glob pattern", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
@@ -171,6 +177,7 @@ describe("check-page-reachability", () => {
 
   it("honors negative import.meta.glob patterns", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob(["./pages/*.tsx", "!./pages/Excluded.tsx"]);\nvoid pages;\n',
@@ -189,6 +196,7 @@ describe("check-page-reachability", () => {
 
   it("does not treat a non-segment globstar as recursive", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/**.tsx");\nvoid pages;\n',
@@ -207,6 +215,7 @@ describe("check-page-reachability", () => {
 
   it("does not let a trailing globstar match zero path segments", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*/**");\nvoid pages;\n',
@@ -225,6 +234,7 @@ describe("check-page-reachability", () => {
 
   it("lets a trailing globstar after a suffix-terminated segment match the segment itself", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob(["./pages/**/*.tsx", "!./pages/a/*.tsx/**"]);\nvoid pages;\n',
@@ -243,6 +253,7 @@ describe("check-page-reachability", () => {
 
   it("lets a trailing globstar consume a final file segment", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*/**");\nvoid pages;\n',
@@ -261,6 +272,7 @@ describe("check-page-reachability", () => {
 
   it("treats a globstar path segment as recursive", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/**/*.tsx");\nvoid pages;\n',
@@ -279,6 +291,7 @@ describe("check-page-reachability", () => {
 
   it("does not match leading-dot files with a wildcard by default", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
@@ -297,6 +310,7 @@ describe("check-page-reachability", () => {
 
   it("does not let a zero-width globstar enter an explicit hidden directory", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/**/.hidden/*.tsx");\nvoid pages;\n',
@@ -315,6 +329,7 @@ describe("check-page-reachability", () => {
 
   it("matches an explicit hidden directory after a consumed non-hidden segment", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/**/.hidden/*.tsx");\nvoid pages;\n',
@@ -333,6 +348,7 @@ describe("check-page-reachability", () => {
 
   it("applies Vite's default node_modules ignore to import.meta.glob", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/**/*.tsx");\nvoid pages;\n',
@@ -351,6 +367,7 @@ describe("check-page-reachability", () => {
 
   it("uses Vite's positive-glob common base for the node_modules ignore", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("../../shared/pages/**/*.tsx");\nvoid pages;\n',
@@ -373,6 +390,7 @@ describe("check-page-reachability", () => {
 
   it("fails closed instead of ignoring import.meta.glob options", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*.TSX", { caseSensitive: false });\nvoid pages;\n',
@@ -391,6 +409,7 @@ describe("check-page-reachability", () => {
 
   it("ignores non-code files matched by an import.meta.glob pattern", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/*");\nvoid pages;\n',
@@ -411,6 +430,7 @@ describe("check-page-reachability", () => {
   it("does not reject a plain glob because the checkout path contains parentheses", () => {
     const fixture = writeFixture(
       [
+        ["src/main.tsx", ""],
         [
           "src/App.tsx",
           'const pages = import.meta.glob("./pages/*.tsx");\nvoid pages;\n',
@@ -432,6 +452,7 @@ describe("check-page-reachability", () => {
   it("does not let literal checkout glob characters match foreign sibling checkouts", () => {
     const fixture = writeFixture(
       [
+        ["src/main.tsx", ""],
         [
           "src/App.tsx",
           'const pages = import.meta.glob("./pages/Helper.tsx");\nvoid pages;\n',
@@ -463,6 +484,7 @@ describe("check-page-reachability", () => {
 
   it("fails closed on unsupported escaped or extglob syntax", () => {
     const fixture = writeFixture([
+      ["src/main.tsx", ""],
       [
         "src/App.tsx",
         'const pages = import.meta.glob("./pages/@(Reachable).tsx");\nvoid pages;\n',
@@ -481,7 +503,7 @@ describe("check-page-reachability", () => {
 
   it("fails closed on a non-literal dynamic import instead of silently skipping it", () => {
     const fixture = writeFixture([
-      ...emptyEntries.slice(1),
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
       [
         "src/App.tsx",
         'const name = "Reachable";\nvoid import(`./pages/${name}`);\n',
@@ -494,5 +516,70 @@ describe("check-page-reachability", () => {
 
     expect(fixture.output).toContain("Unsupported non-literal dynamic import");
     expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("fails when a non-page module under src/ is unreachable", () => {
+    const fixture = writeFixture([
+      ...emptyEntries,
+      [
+        "src/components/OrphanWidget.tsx",
+        "export function OrphanWidget() { return null; }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/components/OrphanWidget.tsx");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
+  it("treats modules imported from src/main.tsx as reachable", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/main.tsx"),
+      ["src/main.tsx", 'import "./bootstrap";\n'],
+      ["src/bootstrap.ts", "export const booted = true;\n"],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("treats non-page modules imported via type-only imports as reachable", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      [
+        "src/App.tsx",
+        'import type { SharedContract } from "./types/contract";\nexport type { SharedContract };\n',
+      ],
+      [
+        "src/types/contract.ts",
+        "export interface SharedContract { id: string }\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("allows explicitly allowlisted non-runtime modules without production imports", () => {
+    const fixture = writeFixture([
+      ...emptyEntries,
+      ["src/i18n/dicts.ts", "export const DICTS = {};\n"],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("ignores non-production test, story, and declaration files outside pages/", () => {
+    const fixture = writeFixture([
+      ...emptyEntries,
+      ["src/components/Button.test.tsx", "export {};\n"],
+      ["src/components/Button.spec.tsx", "export {};\n"],
+      ["src/components/Button.stories.tsx", "export {};\n"],
+      ["src/components/__tests__/Helper.ts", "export {};\n"],
+      ["src/types/env.d.ts", "export {};\n"],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
   });
 });
