@@ -2,53 +2,22 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "02e3a19253b79e3173df9debd3ae257cabcc7c8e",
-  "treeSha": "1f3f4d4df8f0bd549ae735d7d8da91543bad13bb",
+  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
+  "headSha": "5ebccecdd2d301c68a2717ebb41d283d4dbfc093",
+  "treeSha": "bd888cd9fcee2e7e484ea41761d790d2ee00e96c",
   "changedFiles": [
     {
-      "path": "scripts/release-pr.ts",
+      "path": "tests/client-artifact.test.ts",
       "status": "modified",
-      "sha256": "3af1ed7a67cc60e57cf7e0e0d01a56f5f02d5b4be558723a16afb9ef180ecdbc",
-      "sizeBytes": 24114
-    },
-    {
-      "path": "scripts/release.ts",
-      "status": "modified",
-      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
-      "sizeBytes": 25493
-    },
-    {
-      "path": "tests/release-helper.test.ts",
-      "status": "modified",
-      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
-      "sizeBytes": 38416
-    },
-    {
-      "path": "tests/release-pr.test.ts",
-      "status": "modified",
-      "sha256": "0567fd8276f90129df3055f6eda4444be7c003de7a004a3daab401a7af091dbd",
-      "sizeBytes": 33459
+      "sha256": "0de7b7e69b2e6ef53686e24b5af8c3e779fc393abf35f79169392d678008b7bd",
+      "sizeBytes": 25642
     }
   ],
-  "proofArtifacts": [
-    {
-      "ruleId": "opencodex-domain-proof",
-      "path": ".stitch/system-prompt.md",
-      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
-      "sizeBytes": 2155
-    }
-  ],
+  "proofArtifacts": [],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
