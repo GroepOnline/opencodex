@@ -3,8 +3,10 @@ import type { OcxProviderConfig } from "../../types";
 import type { WsData } from "../ws-bridge";
 import { noteOutboundRequestBody } from "../../trace/capture";
 
-
-export function disableResponsesRequestTimeout(req: Request, server: Pick<Server<WsData>, "timeout"> | undefined): boolean {
+export function disableResponsesRequestTimeout(
+  req: Request,
+  server: Pick<Server<WsData>, "timeout"> | undefined,
+): boolean {
   if (!server) return false;
   try {
     server.timeout(req, 0);
@@ -14,8 +16,6 @@ export function disableResponsesRequestTimeout(req: Request, server: Pick<Server
   }
 }
 
-
-
 export function safeHostLabel(url: string): string {
   try {
     return new URL(url).host;
@@ -24,13 +24,14 @@ export function safeHostLabel(url: string): string {
   }
 }
 
-
-
-export function providerFetch(provider: OcxProviderConfig): typeof globalThis.fetch {
-  return (provider as OcxProviderConfig & { fetch?: typeof globalThis.fetch }).fetch ?? globalThis.fetch;
+export function providerFetch(
+  provider: OcxProviderConfig,
+): typeof globalThis.fetch {
+  return (
+    (provider as OcxProviderConfig & { fetch?: typeof globalThis.fetch })
+      .fetch ?? globalThis.fetch
+  );
 }
-
-
 
 export async function fetchWithHeaderTimeout(
   url: string,
@@ -42,7 +43,8 @@ export async function fetchWithHeaderTimeout(
 ): Promise<Response> {
   const timeout = new AbortController();
   const timer = setTimeout(() => {
-    if (!timeout.signal.aborted) timeout.abort(new DOMException("Timeout elapsed", "TimeoutError"));
+    if (!timeout.signal.aborted)
+      timeout.abort(new DOMException("Timeout elapsed", "TimeoutError"));
   }, timeoutMs);
   const headers = new Headers(init.headers);
   noteOutboundRequestBody(init.body);
@@ -61,4 +63,3 @@ export async function fetchWithHeaderTimeout(
     clearTimeout(timer);
   }
 }
-

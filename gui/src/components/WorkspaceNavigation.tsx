@@ -39,7 +39,11 @@ export default function WorkspaceNavigation({
               <m.span
                 className="workspace-selection"
                 layoutId="selection"
-                transition={selectionTransition(reduceMotion, keyboardNavigation, 0.18)}
+                transition={selectionTransition(
+                  reduceMotion,
+                  keyboardNavigation,
+                  0.18,
+                )}
                 aria-hidden
               />
             )}

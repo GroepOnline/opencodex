@@ -26,7 +26,11 @@ const FORBIDDEN_NORMALIZED = new Set([
 function isForbiddenFieldKey(key: string): boolean {
   const normalized = normalizeFieldKey(key);
   if (FORBIDDEN_NORMALIZED.has(normalized)) return true;
-  if (normalized.endsWith("_token") || normalized.endsWith("_secret") || normalized.endsWith("_code")) {
+  if (
+    normalized.endsWith("_token") ||
+    normalized.endsWith("_secret") ||
+    normalized.endsWith("_code")
+  ) {
     return true;
   }
   return false;
@@ -37,7 +41,8 @@ export function logOAuthEvent(
   fields: { provider: string; accountId?: string; [key: string]: unknown },
 ): void {
   const parts = [`[opencodex] ${event}`, `provider=${fields.provider}`];
-  if (fields.accountId) parts.push(`account=${maskAccountId(fields.accountId)}`);
+  if (fields.accountId)
+    parts.push(`account=${maskAccountId(fields.accountId)}`);
   for (const [key, value] of Object.entries(fields)) {
     if (key === "provider" || key === "accountId") continue;
     if (isForbiddenFieldKey(key)) continue;

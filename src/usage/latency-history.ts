@@ -32,11 +32,19 @@ function cacheKey(provider: string, model: string): string {
   return `${provider}\0${model}`;
 }
 
-function collectFromEntries(entries: PersistedUsageEntry[], coarseSinceMs: number): void {
+function collectFromEntries(
+  entries: PersistedUsageEntry[],
+  coarseSinceMs: number,
+): void {
   for (const entry of entries) {
     if (entry.timestamp < coarseSinceMs) continue;
     const duration = entry.durationMs;
-    if (typeof duration !== "number" || !Number.isFinite(duration) || duration < 0) continue;
+    if (
+      typeof duration !== "number" ||
+      !Number.isFinite(duration) ||
+      duration < 0
+    )
+      continue;
     const key = cacheKey(entry.provider, entry.model);
     let samples = sampleCache.get(key);
     if (!samples) {
@@ -61,12 +69,18 @@ export function p50DurationForModel(
   // the same latencyWindowMs therefore reuse one scan inside the TTL, while materially different
   // windows still rebuild independently.
   const bucketWindowMs = windowDurationBucket(sinceMs, now);
-  if (now - cacheBuiltAt > CACHE_TTL_MS || cacheBuiltForWindowMs !== bucketWindowMs) {
+  if (
+    now - cacheBuiltAt > CACHE_TTL_MS ||
+    cacheBuiltForWindowMs !== bucketWindowMs
+  ) {
     sampleCache.clear();
     try {
       // Read a coarse superset for this duration bucket, then filter against the exact requested
       // sinceMs below. This keeps routing semantics precise without rescanning on every request.
-      collectFromEntries(readRecentUsageEntries(RING_BUFFER_MAX_ENTRIES), now - bucketWindowMs);
+      collectFromEntries(
+        readRecentUsageEntries(RING_BUFFER_MAX_ENTRIES),
+        now - bucketWindowMs,
+      );
     } catch {
       /* unreadable log → no latency signal */
     }

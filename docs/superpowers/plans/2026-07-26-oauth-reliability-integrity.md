@@ -25,32 +25,34 @@
 
 ## File map
 
-| Path | Role |
-|------|------|
-| `src/lib/privacy.ts` | Add `maskAccountId` |
-| `src/oauth/log.ts` | Structured redacted OAuth transition logs |
-| `src/oauth/health.ts` | Shared health projection + aggregators |
-| `src/oauth/index.ts` | Generalized locked refresh for non-xAI/Anthropic providers |
-| `src/oauth/store.ts` | Only if tiny helpers needed for incomplete-credential detection |
-| `src/cli/status.ts` / `src/cli/index.ts` | Status OAuth health block |
-| `src/cli/doctor.ts` | Doctor OAuth checks |
-| `src/server/management/oauth-account-routes.ts` | Expose health on account DTOs |
-| `src/codex/auth-context.ts` / `src/adapters/openai-responses.ts` | Metadata integrity (tests; code only if gap found) |
-| `gui/src/lib/privacy.ts` or shared import path | GUI redaction helper if GUI cannot import runtime privacy directly |
-| `gui/src/components/provider-workspace/*` | Health badge + explanation |
-| `docs-site/src/content/docs/**` | User-facing docs |
-| `tests/*.test.ts` | Behaviour tests per task |
+| Path                                                             | Role                                                               |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `src/lib/privacy.ts`                                             | Add `maskAccountId`                                                |
+| `src/oauth/log.ts`                                               | Structured redacted OAuth transition logs                          |
+| `src/oauth/health.ts`                                            | Shared health projection + aggregators                             |
+| `src/oauth/index.ts`                                             | Generalized locked refresh for non-xAI/Anthropic providers         |
+| `src/oauth/store.ts`                                             | Only if tiny helpers needed for incomplete-credential detection    |
+| `src/cli/status.ts` / `src/cli/index.ts`                         | Status OAuth health block                                          |
+| `src/cli/doctor.ts`                                              | Doctor OAuth checks                                                |
+| `src/server/management/oauth-account-routes.ts`                  | Expose health on account DTOs                                      |
+| `src/codex/auth-context.ts` / `src/adapters/openai-responses.ts` | Metadata integrity (tests; code only if gap found)                 |
+| `gui/src/lib/privacy.ts` or shared import path                   | GUI redaction helper if GUI cannot import runtime privacy directly |
+| `gui/src/components/provider-workspace/*`                        | Health badge + explanation                                         |
+| `docs-site/src/content/docs/**`                                  | User-facing docs                                                   |
+| `tests/*.test.ts`                                                | Behaviour tests per task                                           |
 
 ---
 
 ### Task 1: Account ID redaction helper
 
 **Files:**
+
 - Modify: `src/lib/privacy.ts`
 - Test: `tests/privacy-mask-account.test.ts`
 - Modify (if CLI already prints raw IDs in oauth summary paths later): none in this task beyond helper
 
 **Interfaces:**
+
 - Consumes: none
 - Produces: `maskAccountId(value: string | null | undefined): string | null`
 
@@ -62,7 +64,9 @@ import { maskAccountId } from "../src/lib/privacy";
 
 describe("maskAccountId", () => {
   test("redacts long account ids to account-…suffix", () => {
-    expect(maskAccountId("acct_abcdefghijklmnopqrstuvwxyz")).toBe("account-…wxyz");
+    expect(maskAccountId("acct_abcdefghijklmnopqrstuvwxyz")).toBe(
+      "account-…wxyz",
+    );
   });
 
   test("returns null for empty", () => {
@@ -118,10 +122,12 @@ EOF
 ### Task 2: Structured OAuth logger
 
 **Files:**
+
 - Create: `src/oauth/log.ts`
 - Test: `tests/oauth-log.test.ts`
 
 **Interfaces:**
+
 - Consumes: `maskAccountId` from `src/lib/privacy.ts`
 - Produces:
   - `logOAuthEvent(event: string, fields: { provider: string; accountId?: string; [k: string]: unknown }): void`
@@ -137,7 +143,9 @@ describe("logOAuthEvent", () => {
   test("emits redacted account and never prints a token-looking field value", () => {
     const lines: string[] = [];
     const original = console.info;
-    console.info = (msg?: unknown) => { lines.push(String(msg)); };
+    console.info = (msg?: unknown) => {
+      lines.push(String(msg));
+    };
     try {
       logOAuthEvent("OAuth refresh started", {
         provider: "kiro",
@@ -168,14 +176,16 @@ Expected: FAIL — module missing
 // src/oauth/log.ts
 import { maskAccountId } from "../lib/privacy";
 
-const FORBIDDEN = /^(access|refresh|authorization|code|token|accessToken|refreshToken)$/i;
+const FORBIDDEN =
+  /^(access|refresh|authorization|code|token|accessToken|refreshToken)$/i;
 
 export function logOAuthEvent(
   event: string,
   fields: { provider: string; accountId?: string; [key: string]: unknown },
 ): void {
   const parts = [`[opencodex] ${event}`, `provider=${fields.provider}`];
-  if (fields.accountId) parts.push(`account=${maskAccountId(fields.accountId)}`);
+  if (fields.accountId)
+    parts.push(`account=${maskAccountId(fields.accountId)}`);
   for (const [key, value] of Object.entries(fields)) {
     if (key === "provider" || key === "accountId") continue;
     if (FORBIDDEN.test(key)) continue;
@@ -208,10 +218,12 @@ EOF
 ### Task 3: Generalized locked refresh + CAS for generic OAuth providers
 
 **Files:**
+
 - Modify: `src/oauth/index.ts` (`refreshAndPersistAccessToken` generic branch ~352–400)
 - Test: `tests/oauth-refresh-generic-lock.test.ts` (new; mirror patterns from `tests/xai-refresh-lock.test.ts` / `tests/oauth-refresh.test.ts`)
 
 **Interfaces:**
+
 - Consumes: `createOAuthRefreshIntentLock`, `mergeAccountCredential`, `credentialGeneration`, `markAccountNeedsReauthIfGeneration`, `getAccountCredential`, `logOAuthEvent`
 - Produces: generic path behaviour equivalent to:
   1. lock → reload → skip if already fresh → refresh → CAS persist → unlock
@@ -238,7 +250,9 @@ test("ten concurrent generic refreshes share one IdP call and same credential", 
   // arrange expired kimi (or github-copilot) credential in temp auth store
   // stub provider refresh to increment refreshCalls and return rotated tokens
   const results = await Promise.all(
-    Array.from({ length: 10 }, () => getValidAccessTokenForAccount(provider, accountId)),
+    Array.from({ length: 10 }, () =>
+      getValidAccessTokenForAccount(provider, accountId),
+    ),
   );
   expect(new Set(results).size).toBe(1);
   expect(refreshCalls).toBe(1);
@@ -265,15 +279,21 @@ async function refreshGenericAccountWithLock(
   callerCredential: OAuthCredentials,
 ): Promise<string> {
   logOAuthEvent("OAuth refresh started", { provider, accountId });
-  const guard = await createOAuthRefreshIntentLock(provider, accountId).acquire();
+  const guard = await createOAuthRefreshIntentLock(
+    provider,
+    accountId,
+  ).acquire();
   try {
     const stored = getAccountCredential(provider, accountId);
     if (!stored) throw new OAuthLoginRequiredError(provider);
     if (
-      credentialGeneration(stored) !== credentialGeneration(callerCredential)
-      && stored.expires > Date.now() + REFRESH_SKEW_MS
+      credentialGeneration(stored) !== credentialGeneration(callerCredential) &&
+      stored.expires > Date.now() + REFRESH_SKEW_MS
     ) {
-      logOAuthEvent("OAuth refresh joined existing operation", { provider, accountId });
+      logOAuthEvent("OAuth refresh joined existing operation", {
+        provider,
+        accountId,
+      });
       return stored.access;
     }
     const generation = credentialGeneration(stored);
@@ -283,10 +303,14 @@ async function refreshGenericAccountWithLock(
         expectedGeneration: generation,
       });
       if (outcome.superseded) {
-        if (outcome.stored.expires > Date.now() + REFRESH_SKEW_MS) return outcome.stored.access;
+        if (outcome.stored.expires > Date.now() + REFRESH_SKEW_MS)
+          return outcome.stored.access;
         throw new OAuthLoginRequiredError(provider);
       }
-      logOAuthEvent("OAuth credentials rotated and persisted", { provider, accountId });
+      logOAuthEvent("OAuth credentials rotated and persisted", {
+        provider,
+        accountId,
+      });
       return fresh.access;
     } catch (error) {
       if (!isTerminalRefreshError(error)) throw error;
@@ -329,11 +353,13 @@ EOF
 ### Task 4: Shared OAuth health projection
 
 **Files:**
+
 - Create: `src/oauth/health.ts`
 - Test: `tests/oauth-health.test.ts`
 - Modify: export from `src/oauth/index.ts` if that is the public surface used by CLI
 
 **Interfaces:**
+
 - Consumes:
   - OAuth store `needsReauth` / credential presence via existing getters
   - Codex cooldown via exported read helpers — if none exist, add a **read-only** `getCodexAccountCooldown(accountId): { until: number; source: string } | null` in `src/codex/routing.ts` without changing write policy
@@ -343,8 +369,14 @@ EOF
 export type OAuthAccountHealth =
   | { status: "healthy" }
   | { status: "cooldown"; until: string; reason: "rate_limit" | "quota" }
-  | { status: "reauth_required"; reason: "unauthorized" | "forbidden" | "refresh_failed" }
-  | { status: "warning"; reason: "refresh_conflict" | "metadata_mismatch" | "stale_credentials" };
+  | {
+      status: "reauth_required";
+      reason: "unauthorized" | "forbidden" | "refresh_failed";
+    }
+  | {
+      status: "warning";
+      reason: "refresh_conflict" | "metadata_mismatch" | "stale_credentials";
+    };
 
 export type OAuthHealthEntry = {
   provider: string;
@@ -358,7 +390,8 @@ export function projectOAuthAccountHealth(input: {
   reauthReason?: "unauthorized" | "forbidden" | "refresh_failed";
   cooldownUntilMs?: number;
   cooldownReason?: "rate_limit" | "quota";
-  warningReason?: "refresh_conflict" | "metadata_mismatch" | "stale_credentials";
+  warningReason?:
+    "refresh_conflict" | "metadata_mismatch" | "stale_credentials";
   now?: number;
 }): OAuthAccountHealth;
 
@@ -371,20 +404,24 @@ Priority when multiple signals exist: `reauth_required` > `cooldown` > `warning`
 
 ```ts
 test("reauth beats cooldown", () => {
-  expect(projectOAuthAccountHealth({
-    needsReauth: true,
-    reauthReason: "refresh_failed",
-    cooldownUntilMs: Date.now() + 60_000,
-  })).toEqual({ status: "reauth_required", reason: "refresh_failed" });
+  expect(
+    projectOAuthAccountHealth({
+      needsReauth: true,
+      reauthReason: "refresh_failed",
+      cooldownUntilMs: Date.now() + 60_000,
+    }),
+  ).toEqual({ status: "reauth_required", reason: "refresh_failed" });
 });
 
 test("active cooldown projects until ISO timestamp", () => {
   const until = Date.parse("2026-07-23T14:30:00.000Z");
-  expect(projectOAuthAccountHealth({
-    cooldownUntilMs: until,
-    cooldownReason: "rate_limit",
-    now: until - 1000,
-  })).toEqual({
+  expect(
+    projectOAuthAccountHealth({
+      cooldownUntilMs: until,
+      cooldownReason: "rate_limit",
+      now: until - 1000,
+    }),
+  ).toEqual({
     status: "cooldown",
     until: "2026-07-23T14:30:00.000Z",
     reason: "rate_limit",
@@ -405,15 +442,19 @@ Expected: FAIL — module missing
 Implement `projectOAuthAccountHealth` and `collectOAuthHealthEntries`. For Codex pool accounts, read cooldown via a new thin getter in `src/codex/routing.ts`:
 
 ```ts
-export function getCodexAccountHealthSnapshot(accountId: string, now = Date.now()): {
+export function getCodexAccountHealthSnapshot(
+  accountId: string,
+  now = Date.now(),
+): {
   cooldownUntil?: number;
   cooldownSource?: "retry-after" | "reset-derived" | "default";
-} | null
+} | null;
 ```
 
 Map `retry-after` → `rate_limit`, others → `quota` for health reason. Do **not** change `recordCodexUpstreamOutcome`.
 
 Set `action` strings:
+
 - reauth: `run \`ocx login <provider>\``
 - cooldown: `wait until <local time> or start a new session with another eligible account`
 - warning refresh_conflict: `re-run \`ocx doctor\` after ensuring only one proxy process writes the credential store`
@@ -440,11 +481,13 @@ EOF
 ### Task 5: `ocx status` OAuth health output
 
 **Files:**
+
 - Modify: `src/cli/index.ts` (status human printer that currently calls `oauthLoginSummary`)
 - Modify: `src/cli/status.ts` only if JSON status should gain a redacted health summary (prefer human-first; add JSON only if existing tests/docs allow a non-secret block)
 - Test: `tests/cli-status-oauth-health.test.ts`
 
 **Interfaces:**
+
 - Consumes: `collectOAuthHealthEntries`, `maskAccountId`
 - Produces: human-readable block matching the spec examples (warning / rate limited)
 
@@ -456,12 +499,14 @@ Drive `collectOAuthHealthEntries` via store fixtures, then call a new pure forma
 import { formatOAuthHealthForStatus } from "../src/cli/status-oauth";
 
 test("formats reauthentication required", () => {
-  const text = formatOAuthHealthForStatus([{
-    provider: "openai",
-    accountId: "acct_abcdefghijklmnopqrstuvwxyz",
-    health: { status: "reauth_required", reason: "refresh_failed" },
-    action: "run `ocx login openai`",
-  }]);
+  const text = formatOAuthHealthForStatus([
+    {
+      provider: "openai",
+      accountId: "acct_abcdefghijklmnopqrstuvwxyz",
+      health: { status: "reauth_required", reason: "refresh_failed" },
+      action: "run `ocx login openai`",
+    },
+  ]);
   expect(text).toContain("OAuth health: warning");
   expect(text).toContain("account-…wxyz");
   expect(text).not.toContain("acct_abcdefghijklmnopqrstuvwxyz");
@@ -501,10 +546,12 @@ EOF
 ### Task 6: `ocx doctor` OAuth checks
 
 **Files:**
+
 - Modify: `src/cli/doctor.ts`
 - Test: `tests/doctor-oauth.test.ts` (or extend `tests/doctor.test.ts`)
 
 **Interfaces:**
+
 - Consumes: `collectOAuthHealthEntries`, auth store writability checks, refresh lock path helpers if exported
 - Produces: doctor rows like:
   - `[OK] OAuth credential storage is writable.`
@@ -549,6 +596,7 @@ EOF
 ### Task 7: Management API + dashboard health
 
 **Files:**
+
 - Modify: `src/server/management/oauth-account-routes.ts` (and Codex auth DTO path in `src/codex/auth-api.ts` if Codex accounts are the primary UI)
 - Modify: `gui/src/components/provider-workspace/ProviderAuthPanel.tsx`
 - Modify: `gui/src/components/CodexAccountPool.tsx` (if showing Codex cooldown/reauth)
@@ -557,11 +605,17 @@ EOF
 - Test: GUI unit/render test if the repo already has a pattern; otherwise a pure formatter test for badge labels in `gui/src/...` plus API contract test
 
 **Interfaces:**
+
 - API account objects gain:
 
 ```ts
-health: OAuthAccountHealth
-healthLabel: "Healthy" | "Rate limited" | "Reauthentication required" | "Refresh failed" | "Metadata mismatch" | "Credential conflict"
+health: OAuthAccountHealth;
+healthLabel: "Healthy" |
+  "Rate limited" |
+  "Reauthentication required" |
+  "Refresh failed" |
+  "Metadata mismatch" |
+  "Credential conflict";
 ```
 
 Map warning reasons to labels (`refresh_conflict` → Credential conflict, etc.).
@@ -607,11 +661,13 @@ EOF
 ### Task 8: Codex metadata integrity regressions + 401 replay invariants
 
 **Files:**
+
 - Test: `tests/codex-metadata-integrity.test.ts` (new)
 - Modify only if a real gap is found: `src/codex/auth-context.ts`, `src/adapters/openai-responses.ts`
 - Confirm existing: `tests/server-xai-oauth-401-replay.test.ts`, `tests/server-kiro-oauth-401-replay.test.ts`, `tests/codex-routing.test.ts` (policy A)
 
 **Interfaces:**
+
 - Consumes: `headersForCodexAuthContext`, `FORWARD_HEADERS`
 - Produces: tests proving:
   1. Genuine `originator` / `session_id` / `thread-id` preserved
@@ -676,6 +732,7 @@ EOF
 ### Task 9: Documentation
 
 **Files:**
+
 - Modify: `docs-site/src/content/docs/guides/providers.md`
 - Modify: `docs-site/src/content/docs/reference/cli.md`
 - Modify: `docs-site/src/content/docs/reference/architecture.md` (brief)
@@ -737,22 +794,22 @@ bun run build:gui
 
 ## Spec coverage checklist
 
-| Spec item | Task |
-|-----------|------|
-| Refresh single-flight + cross-process lock | 3 |
-| Atomic CAS persistence / no stale overwrite | 3 |
-| 401 replay where existing providers support it | 8 (regression) |
-| 403/429 policy A unchanged | 8 + existing routing tests |
-| Affinity process-local, policy A | 8 + design decision |
-| Client metadata integrity | 8 |
-| Health model | 4 |
-| `ocx status` | 5 |
-| `ocx doctor` | 6 |
-| Dashboard | 7 |
-| Structured logs | 2 (+ hooks in 3) |
-| Account redaction | 1 (+ consumers 5–7) |
-| Docs | 9 |
-| Verification | 10 |
+| Spec item                                      | Task                       |
+| ---------------------------------------------- | -------------------------- |
+| Refresh single-flight + cross-process lock     | 3                          |
+| Atomic CAS persistence / no stale overwrite    | 3                          |
+| 401 replay where existing providers support it | 8 (regression)             |
+| 403/429 policy A unchanged                     | 8 + existing routing tests |
+| Affinity process-local, policy A               | 8 + design decision        |
+| Client metadata integrity                      | 8                          |
+| Health model                                   | 4                          |
+| `ocx status`                                   | 5                          |
+| `ocx doctor`                                   | 6                          |
+| Dashboard                                      | 7                          |
+| Structured logs                                | 2 (+ hooks in 3)           |
+| Account redaction                              | 1 (+ consumers 5–7)        |
+| Docs                                           | 9                          |
+| Verification                                   | 10                         |
 
 ## Placeholder / consistency self-review
 

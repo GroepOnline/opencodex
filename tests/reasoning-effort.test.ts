@@ -3,10 +3,18 @@ import { buildCatalogEntries } from "../src/codex/catalog";
 import { createAnthropicAdapter } from "../src/adapters/anthropic";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import type { AdapterRequest } from "../src/adapters/base";
-import { configuredReasoningEfforts, mapReasoningEffort, sanitizeCodexReasoningEfforts } from "../src/reasoning-effort";
+import {
+  configuredReasoningEfforts,
+  mapReasoningEffort,
+  sanitizeCodexReasoningEfforts,
+} from "../src/reasoning-effort";
 import { routeModel } from "../src/router";
 import { resolveWireProtocolOverride } from "../src/server/adapter-resolve";
-import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 
 function nativeTemplate(): Record<string, unknown> {
   return {
@@ -25,7 +33,10 @@ function nativeTemplate(): Record<string, unknown> {
   };
 }
 
-function parsed(modelId: string, providerOptions: OcxParsedRequest["options"]): OcxParsedRequest {
+function parsed(
+  modelId: string,
+  providerOptions: OcxParsedRequest["options"],
+): OcxParsedRequest {
   return {
     modelId,
     context: { messages: [{ role: "user", content: "hello", timestamp: 0 }] },
@@ -34,7 +45,11 @@ function parsed(modelId: string, providerOptions: OcxParsedRequest["options"]): 
   };
 }
 
-function buildBody(provider: OcxProviderConfig, modelId: string, options: OcxParsedRequest["options"]): Record<string, unknown> {
+function buildBody(
+  provider: OcxProviderConfig,
+  modelId: string,
+  options: OcxParsedRequest["options"],
+): Record<string, unknown> {
   const req = buildChatRequest(provider, modelId, options);
   return JSON.parse(req.body as string) as Record<string, unknown>;
 }
@@ -44,20 +59,34 @@ function buildChatRequest(
   modelId: string,
   options: OcxParsedRequest["options"],
 ): AdapterRequest {
-  return createOpenAIChatAdapter(provider).buildRequest(parsed(modelId, options)) as AdapterRequest;
+  return createOpenAIChatAdapter(provider).buildRequest(
+    parsed(modelId, options),
+  ) as AdapterRequest;
 }
 
 describe("provider-specific reasoning effort mapping", () => {
   test("Codex catalog advertises only the efforts actually supported by a routed model", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "neuralwatt", id: "glm-5.2", reasoningEfforts: ["low", "medium", "high", "xhigh", "max"] },
-      { provider: "moonshot", id: "kimi-k2.7-code", reasoningEfforts: [] },
-    ]);
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "neuralwatt",
+          id: "glm-5.2",
+          reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+        },
+        { provider: "moonshot", id: "kimi-k2.7-code", reasoningEfforts: [] },
+      ],
+    );
 
-    const neuralwatt = entries.find(e => e.slug === "neuralwatt/glm-5.2");
-    const kimi = entries.find(e => e.slug === "moonshot/kimi-k2.7-code");
+    const neuralwatt = entries.find((e) => e.slug === "neuralwatt/glm-5.2");
+    const kimi = entries.find((e) => e.slug === "moonshot/kimi-k2.7-code");
 
-    expect((neuralwatt?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      (neuralwatt?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
     expect(neuralwatt?.default_reasoning_level).toBe("medium");
     expect(kimi?.supported_reasoning_levels).toEqual([]);
     expect(kimi).not.toHaveProperty("default_reasoning_level");
@@ -67,12 +96,20 @@ describe("provider-specific reasoning effort mapping", () => {
     const provider: OcxProviderConfig = {
       adapter: "openai-chat",
       baseUrl: "https://api.z.ai/api/coding/paas/v4",
-      modelReasoningEfforts: { "glm-5.2": ["low", "medium", "high", "xhigh", "max"] },
+      modelReasoningEfforts: {
+        "glm-5.2": ["low", "medium", "high", "xhigh", "max"],
+      },
     };
 
-    expect(buildBody(provider, "glm-5.2", { reasoning: "xhigh" }).reasoning_effort).toBe("xhigh");
-    expect(buildBody(provider, "glm-5.2", { reasoning: "max" }).reasoning_effort).toBe("max");
-    expect(buildBody(provider, "glm-5.2", { reasoning: "medium" }).reasoning_effort).toBe("medium");
+    expect(
+      buildBody(provider, "glm-5.2", { reasoning: "xhigh" }).reasoning_effort,
+    ).toBe("xhigh");
+    expect(
+      buildBody(provider, "glm-5.2", { reasoning: "max" }).reasoning_effort,
+    ).toBe("max");
+    expect(
+      buildBody(provider, "glm-5.2", { reasoning: "medium" }).reasoning_effort,
+    ).toBe("medium");
   });
 
   test("low/medium/high-only models clamp stale xhigh and max requests to high", () => {
@@ -103,7 +140,9 @@ describe("provider-specific reasoning effort mapping", () => {
     const provider: OcxProviderConfig = {
       adapter: "openai-chat",
       baseUrl: "https://api.neuralwatt.com/v1",
-      modelReasoningEfforts: { "glm-5.2": ["low", "medium", "high", "xhigh", "max"] },
+      modelReasoningEfforts: {
+        "glm-5.2": ["low", "medium", "high", "xhigh", "max"],
+      },
       preserveReasoningContentModels: ["glm-5.2"],
     };
 
@@ -112,17 +151,24 @@ describe("provider-specific reasoning effort mapping", () => {
       context: {
         messages: [
           { role: "user", content: "first", timestamp: 0 },
-          { role: "assistant", timestamp: 1, content: [
-            { type: "thinking", thinking: "prior reasoning" },
-            { type: "text", text: "prior answer" },
-          ] },
+          {
+            role: "assistant",
+            timestamp: 1,
+            content: [
+              { type: "thinking", thinking: "prior reasoning" },
+              { type: "text", text: "prior answer" },
+            ],
+          },
           { role: "user", content: "continue", timestamp: 2 },
         ],
       },
       stream: false,
       options: { reasoning: "max" },
     });
-    const body = JSON.parse(req.body as string) as { reasoning_effort?: string; messages: Record<string, unknown>[] };
+    const body = JSON.parse(req.body as string) as {
+      reasoning_effort?: string;
+      messages: Record<string, unknown>[];
+    };
 
     expect(body.reasoning_effort).toBe("max");
     expect(body.messages[1].reasoning_content).toBe("prior reasoning");
@@ -148,10 +194,22 @@ describe("provider-specific reasoning effort mapping", () => {
       context: {
         messages: [
           { role: "user", content: "inspect the repo", timestamp: 0 },
-          { role: "assistant", timestamp: 1, content: [
-            { type: "thinking", thinking: "I need to inspect files before answering." },
-            { type: "toolCall", id: "call_1", name: "read_file", arguments: { path: "README.md" } },
-          ] },
+          {
+            role: "assistant",
+            timestamp: 1,
+            content: [
+              {
+                type: "thinking",
+                thinking: "I need to inspect files before answering.",
+              },
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "read_file",
+                arguments: { path: "README.md" },
+              },
+            ],
+          },
           {
             role: "toolResult",
             toolCallId: "call_1",
@@ -165,18 +223,28 @@ describe("provider-specific reasoning effort mapping", () => {
       stream: true,
       options: { reasoning: "xhigh" },
     });
-    const body = JSON.parse(req.body as string) as { reasoning_effort?: string; messages: Record<string, unknown>[] };
+    const body = JSON.parse(req.body as string) as {
+      reasoning_effort?: string;
+      messages: Record<string, unknown>[];
+    };
 
     expect(body.reasoning_effort).toBe("max");
-    expect(body.messages[1].reasoning_content).toBe("I need to inspect files before answering.");
+    expect(body.messages[1].reasoning_content).toBe(
+      "I need to inspect files before answering.",
+    );
     expect(body.messages[1]).toMatchObject({
       role: "assistant",
       content: "",
-      tool_calls: [{
-        id: "call_1",
-        type: "function",
-        function: { name: "read_file", arguments: JSON.stringify({ path: "README.md" }) },
-      }],
+      tool_calls: [
+        {
+          id: "call_1",
+          type: "function",
+          function: {
+            name: "read_file",
+            arguments: JSON.stringify({ path: "README.md" }),
+          },
+        },
+      ],
     });
   });
 
@@ -200,19 +268,28 @@ describe("provider-specific reasoning effort mapping", () => {
       context: {
         messages: [
           { role: "user", content: "first", timestamp: 0 },
-          { role: "assistant", timestamp: 1, content: [
-            { type: "thinking", thinking: "legacy hidden reasoning" },
-            { type: "text", text: "answer" },
-          ] },
+          {
+            role: "assistant",
+            timestamp: 1,
+            content: [
+              { type: "thinking", thinking: "legacy hidden reasoning" },
+              { type: "text", text: "answer" },
+            ],
+          },
           { role: "user", content: "continue", timestamp: 2 },
         ],
       },
       stream: false,
       options: {},
     });
-    const body = JSON.parse(req.body as string) as { messages: Record<string, unknown>[] };
+    const body = JSON.parse(req.body as string) as {
+      messages: Record<string, unknown>[];
+    };
 
-    expect(route.provider.preserveReasoningContentModels).toEqual(["deepseek-v4-pro", "deepseek-v4-flash"]);
+    expect(route.provider.preserveReasoningContentModels).toEqual([
+      "deepseek-v4-pro",
+      "deepseek-v4-flash",
+    ]);
     expect(body.messages[1].reasoning_content).toBeUndefined();
   });
 
@@ -260,7 +337,9 @@ describe("provider-specific reasoning effort mapping", () => {
     };
     for (const selector of ["kimi/k3", "kimi/k3[1m]"]) {
       const route = routeModel(config, selector);
-      expect(configuredReasoningEfforts(route.provider, route.modelId)).toEqual(["low", "high", "max"]);
+      expect(configuredReasoningEfforts(route.provider, route.modelId)).toEqual(
+        ["low", "high", "max"],
+      );
       for (const [requested, wire] of Object.entries({
         none: "none",
         low: "low",
@@ -311,10 +390,17 @@ describe("provider-specific reasoning effort mapping", () => {
 
     for (const selector of ["kimi/k3", "kimi/k3[1m]"]) {
       const route = routeModel(config, selector);
-      expect(route.provider.modelReasoningEfforts?.[route.modelId]).toEqual(["max"]);
-      expect(configuredReasoningEfforts(route.provider, route.modelId)).toEqual(["low", "high", "max"]);
+      expect(route.provider.modelReasoningEfforts?.[route.modelId]).toEqual([
+        "max",
+      ]);
+      expect(configuredReasoningEfforts(route.provider, route.modelId)).toEqual(
+        ["low", "high", "max"],
+      );
     }
-    expect(config.providers.kimi.modelReasoningEfforts).toEqual({ k3: ["max"], "k3[1m]": ["max"] });
+    expect(config.providers.kimi.modelReasoningEfforts).toEqual({
+      k3: ["max"],
+      "k3[1m]": ["max"],
+    });
   });
 
   test("OpenAI-compatible chat omits tool_choice when there are no tools", () => {
@@ -340,7 +426,13 @@ describe("provider-specific reasoning effort mapping", () => {
       modelId: "kimi-k2.7-code",
       context: {
         messages: [{ role: "user", content: "hello", timestamp: 0 }],
-        tools: [{ name: "run_tests", description: "Run tests", parameters: { type: "object", properties: {} } }],
+        tools: [
+          {
+            name: "run_tests",
+            description: "Run tests",
+            parameters: { type: "object", properties: {} },
+          },
+        ],
       },
       stream: false,
       options: { toolChoice: { name: "run_tests" } },
@@ -362,16 +454,29 @@ describe("provider-specific reasoning effort mapping", () => {
       context: {
         messages: [{ role: "user", content: "hello", timestamp: 0 }],
         tools: [
-          { name: "web_search", description: "Search", parameters: { type: "object", properties: {} } },
-          { name: "run_tests", description: "Run tests", parameters: { type: "object", properties: {} } },
+          {
+            name: "web_search",
+            description: "Search",
+            parameters: { type: "object", properties: {} },
+          },
+          {
+            name: "run_tests",
+            description: "Run tests",
+            parameters: { type: "object", properties: {} },
+          },
         ],
       },
       stream: false,
-      options: { toolChoice: { allowedTools: ["web_search"], mode: "required" } },
+      options: {
+        toolChoice: { allowedTools: ["web_search"], mode: "required" },
+      },
     });
-    const body = JSON.parse(req.body as string) as { tools: Array<{ function: { name: string } }>; tool_choice: string };
+    const body = JSON.parse(req.body as string) as {
+      tools: Array<{ function: { name: string } }>;
+      tool_choice: string;
+    };
 
-    expect(body.tools.map(t => t.function.name)).toEqual(["web_search"]);
+    expect(body.tools.map((t) => t.function.name)).toEqual(["web_search"]);
     expect(body.tool_choice).toBe("required");
   });
 
@@ -385,19 +490,35 @@ describe("provider-specific reasoning effort mapping", () => {
       modelId: "umans-kimi-k2.7",
       context: {
         messages: [{ role: "user", content: "run it", timestamp: 0 }],
-        tools: [{
-          namespace: "functions",
-          name: "exec_command",
-          description: "Run a command",
-          parameters: { type: "object", properties: { cmd: { type: "string" } }, required: ["cmd"] },
-        }],
+        tools: [
+          {
+            namespace: "functions",
+            name: "exec_command",
+            description: "Run a command",
+            parameters: {
+              type: "object",
+              properties: { cmd: { type: "string" } },
+              required: ["cmd"],
+            },
+          },
+        ],
       },
       stream: false,
-      options: { toolChoice: { allowedTools: ["functions.exec_command"], mode: "required" } },
+      options: {
+        toolChoice: {
+          allowedTools: ["functions.exec_command"],
+          mode: "required",
+        },
+      },
     });
-    const body = JSON.parse(req.body as string) as { tools: Array<{ function: { name: string } }>; tool_choice: string };
+    const body = JSON.parse(req.body as string) as {
+      tools: Array<{ function: { name: string } }>;
+      tool_choice: string;
+    };
 
-    expect(body.tools.map(t => t.function.name)).toEqual(["functions__exec_command"]);
+    expect(body.tools.map((t) => t.function.name)).toEqual([
+      "functions__exec_command",
+    ]);
     expect(body.tool_choice).toBe("required");
   });
 
@@ -411,17 +532,25 @@ describe("provider-specific reasoning effort mapping", () => {
       modelId: "umans-kimi-k2.7",
       context: {
         messages: [{ role: "user", content: "run it", timestamp: 0 }],
-        tools: [{
-          namespace: "functions",
-          name: "exec_command",
-          description: "Run a command",
-          parameters: { type: "object", properties: { cmd: { type: "string" } }, required: ["cmd"] },
-        }],
+        tools: [
+          {
+            namespace: "functions",
+            name: "exec_command",
+            description: "Run a command",
+            parameters: {
+              type: "object",
+              properties: { cmd: { type: "string" } },
+              required: ["cmd"],
+            },
+          },
+        ],
       },
       stream: false,
       options: { toolChoice: { name: "functions.exec_command" } },
     });
-    const body = JSON.parse(req.body as string) as { tool_choice: { function: { name: string } } };
+    const body = JSON.parse(req.body as string) as {
+      tool_choice: { function: { name: string } };
+    };
 
     expect(body.tool_choice.function.name).toBe("functions__exec_command");
   });
@@ -437,37 +566,69 @@ describe("provider-specific reasoning effort mapping", () => {
       modelId: "claude-sonnet",
       context: {
         messages: [{ role: "user", content: "run it", timestamp: 0 }],
-        tools: [{
-          namespace: "functions",
-          name: "exec_command",
-          description: "Run a command",
-          parameters: { type: "object", properties: { cmd: { type: "string" } }, required: ["cmd"] },
-        }],
+        tools: [
+          {
+            namespace: "functions",
+            name: "exec_command",
+            description: "Run a command",
+            parameters: {
+              type: "object",
+              properties: { cmd: { type: "string" } },
+              required: ["cmd"],
+            },
+          },
+        ],
       },
       stream: false,
-      options: { toolChoice: { allowedTools: ["functions.exec_command"], mode: "required" } },
+      options: {
+        toolChoice: {
+          allowedTools: ["functions.exec_command"],
+          mode: "required",
+        },
+      },
     });
-    const body = JSON.parse(req.body as string) as { tools: Array<{ name: string }>; tool_choice: { type: string } };
+    const body = JSON.parse(req.body as string) as {
+      tools: Array<{ name: string }>;
+      tool_choice: { type: string };
+    };
 
-    expect(body.tools.map(t => t.name)).toEqual(["functions__exec_command"]);
+    expect(body.tools.map((t) => t.name)).toEqual(["functions__exec_command"]);
     expect(body.tool_choice).toEqual({ type: "any" });
   });
 
   test("sanitizeCodexReasoningEfforts keeps max and strips unknown catalog labels", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "test", id: "model-with-max", reasoningEfforts: ["low", "max", "turbo", "high"] },
-      { provider: "test", id: "model-clean", reasoningEfforts: ["low", "medium", "high", "xhigh"] },
-      { provider: "test", id: "model-empty", reasoningEfforts: [] },
-    ]);
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "test",
+          id: "model-with-max",
+          reasoningEfforts: ["low", "max", "turbo", "high"],
+        },
+        {
+          provider: "test",
+          id: "model-clean",
+          reasoningEfforts: ["low", "medium", "high", "xhigh"],
+        },
+        { provider: "test", id: "model-empty", reasoningEfforts: [] },
+      ],
+    );
 
-    const withMax = entries.find(e => e.slug === "test/model-with-max");
-    const clean = entries.find(e => e.slug === "test/model-clean");
-    const empty = entries.find(e => e.slug === "test/model-empty");
+    const withMax = entries.find((e) => e.slug === "test/model-with-max");
+    const clean = entries.find((e) => e.slug === "test/model-clean");
+    const empty = entries.find((e) => e.slug === "test/model-empty");
 
-    const withMaxEfforts = (withMax?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort);
+    const withMaxEfforts = (
+      withMax?.supported_reasoning_levels as { effort: string }[]
+    ).map((l) => l.effort);
     expect(withMaxEfforts).toEqual(["low", "high", "max", "ultra"]);
 
-    expect((clean?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      (clean?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
 
     expect(empty?.supported_reasoning_levels).toEqual([]);
   });
@@ -478,15 +639,36 @@ describe("thinking-toggle models (260707)", () => {
     adapter: "openai-chat",
     baseUrl: "https://opencode.ai/zen/go/v1",
     thinkingToggleModels: ["mimo-v2.5", "glm-5"],
-    modelReasoningEfforts: { "mimo-v2.5": ["low", "medium", "high", "xhigh", "max"], "glm-5": ["low", "medium", "high", "xhigh", "max"] },
+    modelReasoningEfforts: {
+      "mimo-v2.5": ["low", "medium", "high", "xhigh", "max"],
+      "glm-5": ["low", "medium", "high", "xhigh", "max"],
+    },
     modelReasoningEffortMap: {
-      "mimo-v2.5": { none: "disabled", minimal: "disabled", low: "disabled", medium: "enabled", high: "enabled", xhigh: "enabled", max: "enabled" },
-      "glm-5": { none: "disabled", minimal: "disabled", low: "disabled", medium: "enabled", high: "enabled", xhigh: "enabled", max: "enabled" },
+      "mimo-v2.5": {
+        none: "disabled",
+        minimal: "disabled",
+        low: "disabled",
+        medium: "enabled",
+        high: "enabled",
+        xhigh: "enabled",
+        max: "enabled",
+      },
+      "glm-5": {
+        none: "disabled",
+        minimal: "disabled",
+        low: "disabled",
+        medium: "enabled",
+        high: "enabled",
+        xhigh: "enabled",
+        max: "enabled",
+      },
     },
   };
 
   test("high effort emits thinking enabled, never reasoning_effort", () => {
-    const req = buildChatRequest(toggleProvider, "mimo-v2.5", { reasoning: "high" });
+    const req = buildChatRequest(toggleProvider, "mimo-v2.5", {
+      reasoning: "high",
+    });
     const body = JSON.parse(req.body) as Record<string, unknown>;
     expect(body.thinking).toEqual({ type: "enabled" });
     expect(body).not.toHaveProperty("reasoning_effort");
@@ -510,7 +692,15 @@ describe("thinking-toggle models (260707)", () => {
   });
 
   test("non-toggle models on the same provider keep the reasoning_effort wire", () => {
-    const body = buildBody({ ...toggleProvider, modelReasoningEfforts: {}, modelReasoningEffortMap: {} }, "glm-5.2", { reasoning: "high" });
+    const body = buildBody(
+      {
+        ...toggleProvider,
+        modelReasoningEfforts: {},
+        modelReasoningEffortMap: {},
+      },
+      "glm-5.2",
+      { reasoning: "high" },
+    );
     expect(body.reasoning_effort).toBe("high");
     expect(body).not.toHaveProperty("thinking");
   });
@@ -519,24 +709,42 @@ describe("thinking-toggle models (260707)", () => {
     const config = {
       port: 10100,
       defaultProvider: "opencode-go",
-      providers: { "opencode-go": { adapter: "openai-chat", baseUrl: "https://opencode.ai/zen/go/v1", apiKey: "k" } },
+      providers: {
+        "opencode-go": {
+          adapter: "openai-chat",
+          baseUrl: "https://opencode.ai/zen/go/v1",
+          apiKey: "k",
+        },
+      },
     } as unknown as OcxConfig;
     const route = routeModel(config, "opencode-go/mimo-v2.5");
     expect(route.provider.thinkingToggleModels).toContain("mimo-v2.5");
-    expect(route.provider.modelReasoningEfforts?.["mimo-v2.5"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
-    const mediumBody = buildBody(route.provider, "mimo-v2.5", { reasoning: "medium" });
+    expect(route.provider.modelReasoningEfforts?.["mimo-v2.5"]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    const mediumBody = buildBody(route.provider, "mimo-v2.5", {
+      reasoning: "medium",
+    });
     expect(mediumBody.thinking).toEqual({ type: "enabled" });
     const body = buildBody(route.provider, "mimo-v2.5", { reasoning: "xhigh" });
     expect(body.thinking).toEqual({ type: "enabled" });
     // Kimi K2.7 stays fully unadvertised (no fake knob).
     const kimiRoute = routeModel(config, "opencode-go/kimi-k2.7-code");
-    const kimiBody = buildBody(kimiRoute.provider, "kimi-k2.7-code", { reasoning: "high" });
+    const kimiBody = buildBody(kimiRoute.provider, "kimi-k2.7-code", {
+      reasoning: "high",
+    });
     expect(kimiBody).not.toHaveProperty("thinking");
     expect(kimiBody).not.toHaveProperty("reasoning_effort");
 
     // Kimi K3 is live on Zen Go and shares Kimi Code's documented three-tier contract.
     const k3Route = routeModel(config, "opencode-go/kimi-k3");
-    expect(configuredReasoningEfforts(k3Route.provider, k3Route.modelId)).toEqual(["low", "high", "max"]);
+    expect(
+      configuredReasoningEfforts(k3Route.provider, k3Route.modelId),
+    ).toEqual(["low", "high", "max"]);
     for (const [requested, wire] of Object.entries({
       none: "none",
       low: "low",
@@ -567,7 +775,9 @@ describe("thinking-budget models (260709)", () => {
     adapter: "openai-chat",
     baseUrl: "https://api.neuralwatt.com/v1",
     thinkingBudgetModels: ["qwen3.5-397b"],
-    modelReasoningEfforts: { "qwen3.5-397b": ["low", "medium", "high", "xhigh", "max"] },
+    modelReasoningEfforts: {
+      "qwen3.5-397b": ["low", "medium", "high", "xhigh", "max"],
+    },
   };
 
   test("Qwen thinking_budget maps five Codex levels to output-token fractions", () => {
@@ -580,7 +790,10 @@ describe("thinking-budget models (260709)", () => {
     ] as const;
 
     for (const [reasoning, budget] of cases) {
-      const req = buildChatRequest(budgetProvider, "qwen3.5-397b", { reasoning, maxOutputTokens: 10000 });
+      const req = buildChatRequest(budgetProvider, "qwen3.5-397b", {
+        reasoning,
+        maxOutputTokens: 10000,
+      });
       const body = JSON.parse(req.body) as Record<string, unknown>;
       expect(body.thinking_budget).toBe(budget);
       expect(body).not.toHaveProperty("reasoning_effort");
@@ -594,13 +807,18 @@ describe("thinking-budget models (260709)", () => {
   });
 
   test("Qwen thinking_budget uses the default max budget when max output tokens are absent", () => {
-    const body = buildBody(budgetProvider, "qwen3.5-397b", { reasoning: "medium" });
+    const body = buildBody(budgetProvider, "qwen3.5-397b", {
+      reasoning: "medium",
+    });
     expect(body.thinking_budget).toBe(16384);
     expect(body).not.toHaveProperty("reasoning_effort");
   });
 
   test("minimal Qwen reasoning maps to a zero budget", () => {
-    const req = buildChatRequest(budgetProvider, "qwen3.5-397b", { reasoning: "minimal", maxOutputTokens: 10000 });
+    const req = buildChatRequest(budgetProvider, "qwen3.5-397b", {
+      reasoning: "minimal",
+      maxOutputTokens: 10000,
+    });
     const body = JSON.parse(req.body) as Record<string, unknown>;
     expect(body.thinking_budget).toBe(0);
     expect(body).not.toHaveProperty("reasoning_effort");
@@ -615,15 +833,30 @@ describe("thinking-budget models (260709)", () => {
     const config = {
       port: 10100,
       defaultProvider: "opencode-go",
-      providers: { "opencode-go": { adapter: "openai-chat", baseUrl: "https://opencode.ai/zen/go/v1", apiKey: "k" } },
+      providers: {
+        "opencode-go": {
+          adapter: "openai-chat",
+          baseUrl: "https://opencode.ai/zen/go/v1",
+          apiKey: "k",
+        },
+      },
     } as unknown as OcxConfig;
     const route = routeModel(config, "opencode-go/qwen3.7-max");
 
     expect(route.provider.adapter).toBe("openai-chat");
     expect(route.provider.thinkingBudgetModels).toContain("qwen3.7-max");
-    expect(route.provider.modelReasoningEfforts?.["qwen3.7-max"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(route.provider.modelReasoningEfforts?.["qwen3.7-max"]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
 
-    const body = buildBody(route.provider, route.modelId, { reasoning: "max", maxOutputTokens: 65536 });
+    const body = buildBody(route.provider, route.modelId, {
+      reasoning: "max",
+      maxOutputTokens: 65536,
+    });
     expect(body.thinking_budget).toBe(65536);
     expect(body).not.toHaveProperty("reasoning_effort");
   });
@@ -635,88 +868,204 @@ describe("thinking-budget models (260709)", () => {
       providers: {
         "alibaba-token-plan": {
           adapter: "openai-chat",
-          baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+          baseUrl:
+            "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
           apiKey: "k",
         },
       },
     } as unknown as OcxConfig;
     const route = routeModel(config, "alibaba-token-plan/qwen3.8-max-preview");
 
-    expect(route.provider.modelInputModalities?.[route.modelId]).toEqual(["text", "image"]);
+    expect(route.provider.modelInputModalities?.[route.modelId]).toEqual([
+      "text",
+      "image",
+    ]);
     expect(route.provider.thinkingBudgetModels).toContain(route.modelId);
-    expect(route.provider.modelReasoningEfforts?.[route.modelId]).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(route.provider.modelReasoningEfforts?.[route.modelId]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
 
-    const body = buildBody(route.provider, route.modelId, { reasoning: "max", maxOutputTokens: 65536 });
-    expect(body).toMatchObject({ model: "qwen3.8-max-preview", thinking_budget: 65536 });
+    const body = buildBody(route.provider, route.modelId, {
+      reasoning: "max",
+      maxOutputTokens: 65536,
+    });
+    expect(body).toMatchObject({
+      model: "qwen3.8-max-preview",
+      thinking_budget: 65536,
+    });
     expect(body).not.toHaveProperty("reasoning_effort");
   });
 
   test("opencode-go Qwen models are no longer pinned to the Anthropic wire", () => {
-    const provider: OcxProviderConfig = { adapter: "openai-chat", baseUrl: "https://opencode.ai/zen/go/v1" };
+    const provider: OcxProviderConfig = {
+      adapter: "openai-chat",
+      baseUrl: "https://opencode.ai/zen/go/v1",
+    };
 
-    expect(resolveWireProtocolOverride("opencode-go", "qwen3.7-max", provider).adapter).toBe("openai-chat");
-    expect(resolveWireProtocolOverride("opencode-go", "minimax-m3", provider).adapter).toBe("anthropic");
+    expect(
+      resolveWireProtocolOverride("opencode-go", "qwen3.7-max", provider)
+        .adapter,
+    ).toBe("openai-chat");
+    expect(
+      resolveWireProtocolOverride("opencode-go", "minimax-m3", provider)
+        .adapter,
+    ).toBe("anthropic");
   });
 
   test("Neuralwatt Qwen registry restores the five-level ladder", () => {
     const config = {
       port: 10100,
       defaultProvider: "neuralwatt",
-      providers: { neuralwatt: { adapter: "openai-chat", baseUrl: "https://api.neuralwatt.com/v1", apiKey: "k" } },
+      providers: {
+        neuralwatt: {
+          adapter: "openai-chat",
+          baseUrl: "https://api.neuralwatt.com/v1",
+          apiKey: "k",
+        },
+      },
     } as unknown as OcxConfig;
     const route = routeModel(config, "neuralwatt/qwen3.5-397b");
 
     expect(route.provider.thinkingBudgetModels).toContain("qwen3.5-397b");
-    expect(route.provider.modelReasoningEfforts?.["qwen3.5-397b"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(route.provider.modelReasoningEfforts?.["qwen3.5-397b"]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
   });
 });
 
 describe("ultra reasoning effort (upstream codex-rs parity)", () => {
-  const base: OcxProviderConfig = { adapter: "openai-chat", baseUrl: "https://provider.example/v1" };
+  const base: OcxProviderConfig = {
+    adapter: "openai-chat",
+    baseUrl: "https://provider.example/v1",
+  };
 
   test("sanitize accepts ultra, dedupes, and orders it above max", () => {
-    expect(sanitizeCodexReasoningEfforts(["ultra", "low", "max", "ultra"])).toEqual(["low", "max", "ultra"]);
+    expect(
+      sanitizeCodexReasoningEfforts(["ultra", "low", "max", "ultra"]),
+    ).toEqual(["low", "max", "ultra"]);
   });
 
   test("clamps ultra down to the highest supported effort", () => {
-    expect(mapReasoningEffort({ ...base, reasoningEfforts: ["low", "medium", "high", "xhigh", "max"] }, "m", "ultra")).toBe("max");
-    expect(mapReasoningEffort({ ...base, reasoningEfforts: ["low", "high"] }, "m", "ultra")).toBe("high");
-    expect(mapReasoningEffort({ ...base, reasoningEfforts: [] }, "m", "ultra")).toBeUndefined();
+    expect(
+      mapReasoningEffort(
+        {
+          ...base,
+          reasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+        },
+        "m",
+        "ultra",
+      ),
+    ).toBe("max");
+    expect(
+      mapReasoningEffort(
+        { ...base, reasoningEfforts: ["low", "high"] },
+        "m",
+        "ultra",
+      ),
+    ).toBe("high");
+    expect(
+      mapReasoningEffort({ ...base, reasoningEfforts: [] }, "m", "ultra"),
+    ).toBeUndefined();
   });
 
   test("defensive direct-call boundary: ultra never reaches the wire even when advertised", () => {
     // The Responses parser normalizes ultra->max at ingest; this covers direct callers, mirroring
     // upstream core/src/client.rs reasoning_effort_for_request (Ultra => Max).
-    expect(mapReasoningEffort({ ...base, reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"] }, "m", "ultra")).toBe("max");
+    expect(
+      mapReasoningEffort(
+        {
+          ...base,
+          reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+        },
+        "m",
+        "ultra",
+      ),
+    ).toBe("max");
     expect(mapReasoningEffort(base, "m", "ultra")).toBe("max");
   });
 
   test("a max wire alias applies to converted ultra; a raw ultra alias never bypasses the boundary", () => {
-    expect(mapReasoningEffort({ ...base, reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"], reasoningEffortMap: { max: "think-hard" } }, "m", "ultra")).toBe("think-hard");
+    expect(
+      mapReasoningEffort(
+        {
+          ...base,
+          reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+          reasoningEffortMap: { max: "think-hard" },
+        },
+        "m",
+        "ultra",
+      ),
+    ).toBe("think-hard");
     // Upstream never lets "ultra" influence the provider wire; the alias table is consulted with
     // the converted "max" value, so an ultra-keyed alias is inert.
-    expect(mapReasoningEffort({ ...base, reasoningEffortMap: { ultra: "ultra-native" } }, "m", "ultra")).toBe("max");
+    expect(
+      mapReasoningEffort(
+        { ...base, reasoningEffortMap: { ultra: "ultra-native" } },
+        "m",
+        "ultra",
+      ),
+    ).toBe("max");
   });
 
   test("routed opt-in ultra renders the canonical description; default routed ladder stays ultra-free", () => {
-    const entries = buildCatalogEntries(nativeTemplate(), [], [
-      { provider: "p", id: "m-ultra", reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { provider: "p", id: "m-default" },
+    const entries = buildCatalogEntries(
+      nativeTemplate(),
+      [],
+      [
+        {
+          provider: "p",
+          id: "m-ultra",
+          reasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+        },
+        { provider: "p", id: "m-default" },
+      ],
+    );
+    const opted = entries.find((e) => e.slug === "p/m-ultra");
+    const dflt = entries.find((e) => e.slug === "p/m-default");
+    const levels = opted?.supported_reasoning_levels as {
+      effort: string;
+      description: string;
+    }[];
+    expect(levels.map((l) => l.effort)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra",
     ]);
-    const opted = entries.find(e => e.slug === "p/m-ultra");
-    const dflt = entries.find(e => e.slug === "p/m-default");
-    const levels = opted?.supported_reasoning_levels as { effort: string; description: string }[];
-    expect(levels.map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    expect(levels[levels.length - 1]?.description).toBe("Maximum reasoning with automatic task delegation");
-    expect((dflt?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(levels[levels.length - 1]?.description).toBe(
+      "Maximum reasoning with automatic task delegation",
+    );
+    expect(
+      (dflt?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
   });
 
   test("no-template native GPT-5.6 fallback entries also advertise max and ultra", () => {
     const entries = buildCatalogEntries(null, ["gpt-5.6-sol", "gpt-5.5"], []);
-    const gpt56 = entries.find(e => e.slug === "gpt-5.6-sol");
-    const gpt55 = entries.find(e => e.slug === "gpt-5.5");
-    expect((gpt56?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
-    expect((gpt55?.supported_reasoning_levels as { effort: string }[]).map(l => l.effort)).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    const gpt56 = entries.find((e) => e.slug === "gpt-5.6-sol");
+    const gpt55 = entries.find((e) => e.slug === "gpt-5.5");
+    expect(
+      (gpt56?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect(
+      (gpt55?.supported_reasoning_levels as { effort: string }[]).map(
+        (l) => l.effort,
+      ),
+    ).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
   });
 });
 
@@ -727,9 +1076,23 @@ describe("stale reasoning-ladder self-heal", () => {
     const prov: OcxProviderConfig = {
       ...base,
       modelReasoningEfforts: { "glm-5.2": ["low", "medium", "high", "xhigh"] },
-      modelReasoningEffortMap: { "glm-5.2": { low: "high", medium: "high", high: "high", xhigh: "max", max: "max" } },
+      modelReasoningEffortMap: {
+        "glm-5.2": {
+          low: "high",
+          medium: "high",
+          high: "high",
+          xhigh: "max",
+          max: "max",
+        },
+      },
     };
-    expect(configuredReasoningEfforts(prov, "glm-5.2")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(configuredReasoningEfforts(prov, "glm-5.2")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
     // A healed max request rides the wire map to "max", not a clamp down to xhigh.
     expect(mapReasoningEffort(prov, "glm-5.2", "max")).toBe("max");
   });
@@ -737,15 +1100,39 @@ describe("stale reasoning-ladder self-heal", () => {
   test("thinking-toggle ladders can advertise five steps while the map emits enabled, never max", () => {
     const prov: OcxProviderConfig = {
       ...base,
-      modelReasoningEfforts: { "mimo-v2.5": ["low", "medium", "high", "xhigh", "max"] },
-      modelReasoningEffortMap: { "mimo-v2.5": { low: "disabled", medium: "enabled", high: "enabled", xhigh: "enabled", max: "enabled" } },
+      modelReasoningEfforts: {
+        "mimo-v2.5": ["low", "medium", "high", "xhigh", "max"],
+      },
+      modelReasoningEffortMap: {
+        "mimo-v2.5": {
+          low: "disabled",
+          medium: "enabled",
+          high: "enabled",
+          xhigh: "enabled",
+          max: "enabled",
+        },
+      },
     };
-    expect(configuredReasoningEfforts(prov, "mimo-v2.5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(configuredReasoningEfforts(prov, "mimo-v2.5")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
   });
 
   test("no wire map means no heal — an xhigh-top ladder without max evidence is preserved", () => {
-    const prov: OcxProviderConfig = { ...base, modelReasoningEfforts: { m: ["low", "medium", "high", "xhigh"] } };
-    expect(configuredReasoningEfforts(prov, "m")).toEqual(["low", "medium", "high", "xhigh"]);
+    const prov: OcxProviderConfig = {
+      ...base,
+      modelReasoningEfforts: { m: ["low", "medium", "high", "xhigh"] },
+    };
+    expect(configuredReasoningEfforts(prov, "m")).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+    ]);
   });
 
   test("Codex-native mapped values restore multiple missing tiers but wire sentinels stay hidden", () => {
@@ -753,10 +1140,21 @@ describe("stale reasoning-ladder self-heal", () => {
       ...base,
       modelReasoningEfforts: { k3: ["max"] },
       modelReasoningEffortMap: {
-        k3: { none: "none", low: "low", medium: "high", high: "high", xhigh: "max", max: "max" },
+        k3: {
+          none: "none",
+          low: "low",
+          medium: "high",
+          high: "high",
+          xhigh: "max",
+          max: "max",
+        },
       },
     };
-    expect(configuredReasoningEfforts(prov, "k3")).toEqual(["low", "high", "max"]);
+    expect(configuredReasoningEfforts(prov, "k3")).toEqual([
+      "low",
+      "high",
+      "max",
+    ]);
   });
 
   test("an intentional empty ladder stays empty even when a wire map exists", () => {

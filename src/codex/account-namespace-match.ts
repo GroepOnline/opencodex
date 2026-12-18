@@ -18,10 +18,12 @@ export function hasCodexAccountNamespace(
   namespaces: unknown,
   namespace: string,
 ): boolean {
-  return !!namespaces
-    && typeof namespaces === "object"
-    && !Array.isArray(namespaces)
-    && Object.hasOwn(namespaces, namespace);
+  return (
+    !!namespaces &&
+    typeof namespaces === "object" &&
+    !Array.isArray(namespaces) &&
+    Object.hasOwn(namespaces, namespace)
+  );
 }
 
 export function codexAccountNamespaceProviderCollisionError(
@@ -29,11 +31,14 @@ export function codexAccountNamespaceProviderCollisionError(
   providerName: string,
 ): string | undefined {
   const normalizedProvider = codexProviderNamespaceKey(providerName);
-  const collides = !!namespaces
-    && typeof namespaces === "object"
-    && !Array.isArray(namespaces)
-    && Object.keys(namespaces)
-      .some(namespace => codexProviderNamespaceKey(namespace) === normalizedProvider);
+  const collides =
+    !!namespaces &&
+    typeof namespaces === "object" &&
+    !Array.isArray(namespaces) &&
+    Object.keys(namespaces).some(
+      (namespace) =>
+        codexProviderNamespaceKey(namespace) === normalizedProvider,
+    );
   return collides
     ? "provider name must not collide with a configured Codex account namespace"
     : undefined;
@@ -55,9 +60,16 @@ export function codexAccountNamespaceForModel(
   const slash = modelId.indexOf("/");
   if (slash <= 0) return undefined;
   const namespace = modelId.slice(0, slash);
-  return hasCodexAccountNamespace(namespaces, namespace) ? namespace : undefined;
+  return hasCodexAccountNamespace(namespaces, namespace)
+    ? namespace
+    : undefined;
 }
 
-export function isValidCodexAccountNamespaceTarget(accountId: unknown): accountId is string {
-  return accountId === MAIN_CODEX_ACCOUNT_NAMESPACE_TARGET || isValidCodexAccountId(accountId);
+export function isValidCodexAccountNamespaceTarget(
+  accountId: unknown,
+): accountId is string {
+  return (
+    accountId === MAIN_CODEX_ACCOUNT_NAMESPACE_TARGET ||
+    isValidCodexAccountId(accountId)
+  );
 }

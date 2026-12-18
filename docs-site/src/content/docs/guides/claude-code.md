@@ -43,20 +43,20 @@ ocx claude
 
 `ocx claude` ensures the proxy is running, then launches Claude Code with the environment wired:
 
-| Variable | Value |
-| --- | --- |
-| `ANTHROPIC_BASE_URL` | `http://127.0.0.1:<port>` |
-| `ANTHROPIC_AUTH_TOKEN` | Only when the proxy requires an API key — otherwise it is NOT set, so your claude.ai login (subscription + connectors) stays active |
-| `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` | `1` (native `/model` picker discovery) |
-| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | Auto-context compaction threshold (default `350000`); only injected when auto-context is enabled |
-| `ANTHROPIC_MODEL` | `claudeCode.model` (optional) |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `claudeCode.tierModels.haiku ?? claudeCode.smallFastModel` (optional; legacy `ANTHROPIC_SMALL_FAST_MODEL` too) |
-| `ANTHROPIC_DEFAULT_{OPUS,SONNET,FABLE}_MODEL` | `claudeCode.tierModels.*` (optional) |
-| `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT` | `1` when `alwaysEnableEffort` is on (conditional) |
-| `CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `DISABLE_COMPACT` | Legacy context override when `maxContextTokens` is set (conditional) |
-Variables you export yourself always win. Extra arguments pass through: `ocx claude -p "hello"`.
+| Variable                                                                                         | Value                                                                                                                               |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_BASE_URL`                                                                             | `http://127.0.0.1:<port>`                                                                                                           |
+| `ANTHROPIC_AUTH_TOKEN`                                                                           | Only when the proxy requires an API key — otherwise it is NOT set, so your claude.ai login (subscription + connectors) stays active |
+| `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY`                                                     | `1` (native `/model` picker discovery)                                                                                              |
+| `CLAUDE_CODE_AUTO_COMPACT_WINDOW`                                                                | Auto-context compaction threshold (default `350000`); only injected when auto-context is enabled                                    |
+| `ANTHROPIC_MODEL`                                                                                | `claudeCode.model` (optional)                                                                                                       |
+| `ANTHROPIC_DEFAULT_HAIKU_MODEL`                                                                  | `claudeCode.tierModels.haiku ?? claudeCode.smallFastModel` (optional; legacy `ANTHROPIC_SMALL_FAST_MODEL` too)                      |
+| `ANTHROPIC_DEFAULT_{OPUS,SONNET,FABLE}_MODEL`                                                    | `claudeCode.tierModels.*` (optional)                                                                                                |
+| `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`                                                               | `1` when `alwaysEnableEffort` is on (conditional)                                                                                   |
+| `CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `DISABLE_COMPACT`                                             | Legacy context override when `maxContextTokens` is set (conditional)                                                                |
+| Variables you export yourself always win. Extra arguments pass through: `ocx claude -p "hello"`. |
 
-One exception is about *where* a variable comes from, not about precedence. The bundled Bun
+One exception is about _where_ a variable comes from, not about precedence. The bundled Bun
 runtime auto-loads a project `.env` / `.env.local`, so a stray `ANTHROPIC_API_KEY` in the
 directory you happen to launch from used to look identical to a deliberate export — and it
 silently disabled a healthy claude.ai subscription in favour of API billing. `ocx claude` now
@@ -73,11 +73,11 @@ depends on something opencodex can look up, so by default it does.
 Leave **Auth mode** on **Auto** (the default) in **Claude → Claude Code** and opencodex
 decides at each launch:
 
-| What it finds | What it does |
-| --- | --- |
-| A Claude login (`~/.claude.json` OAuth account, `.credentials.json`, the macOS keychain, or an exported `ANTHROPIC_API_KEY`) | Leaves the token unset, so your subscription and connectors keep working |
-| No Claude auth at all | Injects a placeholder token, so Claude Code stops asking you to log in and routes through the proxy |
-| It cannot tell (unreadable keychain, corrupt file) | Assumes subscription and prints a warning — it never moves a paying subscriber onto the proxy on a failed read |
+| What it finds                                                                                                                | What it does                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A Claude login (`~/.claude.json` OAuth account, `.credentials.json`, the macOS keychain, or an exported `ANTHROPIC_API_KEY`) | Leaves the token unset, so your subscription and connectors keep working                                       |
+| No Claude auth at all                                                                                                        | Injects a placeholder token, so Claude Code stops asking you to log in and routes through the proxy            |
+| It cannot tell (unreadable keychain, corrupt file)                                                                           | Assumes subscription and prints a warning — it never moves a paying subscriber onto the proxy on a failed read |
 
 This is recomputed every launch, not remembered, so logging in or out is picked up on the
 next `ocx claude` with nothing to reconfigure.
@@ -182,10 +182,10 @@ Claude Code 2.1.129+ discovers gateway models via `GET /v1/models?limit=1000` an
 the native `/model` picker labeled "From gateway". Because the picker only accepts ids beginning
 with `claude` or `anthropic`, opencodex exposes routed models as stable, reversible aliases:
 
-| Surface | Format | Example |
-| --- | --- | --- |
-| Claude Code CLI | `claude-ocx-<provider>--<model>` | `claude-ocx-native--gpt-5.6-sol` |
-| Claude Desktop 3P | `claude-opus-4-8-<code>` (3-char base36 hash) | `claude-opus-4-8-ncb` |
+| Surface           | Format                                        | Example                          |
+| ----------------- | --------------------------------------------- | -------------------------------- |
+| Claude Code CLI   | `claude-ocx-<provider>--<model>`              | `claude-ocx-native--gpt-5.6-sol` |
+| Claude Desktop 3P | `claude-opus-4-8-<code>` (3-char base36 hash) | `claude-opus-4-8-ncb`            |
 
 The proxy picks the family per request: `?ids=cli` or `?ids=desktop` wins; otherwise the
 `claude-code/*` user-agent gets the readable CLI form and other clients get the Desktop hash.
@@ -347,9 +347,9 @@ before the main model answers:
 
 Both sidecars can use either backend:
 
-| Backend | How it runs | What it requires |
-| --- | --- | --- |
-| `openai` | A small GPT model through the ChatGPT `forward` provider | A ChatGPT login and an enabled `authMode: "forward"` provider |
+| Backend     | How it runs                                                                                                                       | What it requires                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `openai`    | A small GPT model through the ChatGPT `forward` provider                                                                          | A ChatGPT login and an enabled `authMode: "forward"` provider                                                           |
 | `anthropic` | Claude through stored Anthropic OAuth; web search uses `web_search_20250305` and vision sends the image to Claude for description | An enabled `adapter: "anthropic"`, `authMode: "oauth"` provider whose active stored account is not marked `needsReauth` |
 
 An explicit `backend` always wins. When it is omitted, opencodex selects `anthropic` if a usable
@@ -394,11 +394,11 @@ depend on them for long unattended runs.
 
 Claude Code's `/effort` setting is preserved across the adapter:
 
-| Wire format | Mapping |
-| --- | --- |
+| Wire format                                          | Mapping                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `thinking.type: "adaptive"` + `output_config.effort` | Effort passed directly (`minimal`\|`low`\|`medium`\|`high`\|`xhigh`\|`max`\|`ultra`) |
-| `thinking.type: "enabled"` + `budget_tokens` | ≤4096→`low`, ≤16384→`medium`, above→`high` |
-| `thinking.type: "disabled"` | Reasoning parameters omitted entirely |
+| `thinking.type: "enabled"` + `budget_tokens`         | ≤4096→`low`, ≤16384→`medium`, above→`high`                                           |
+| `thinking.type: "disabled"`                          | Reasoning parameters omitted entirely                                                |
 
 The resolved value appears in the request log's **Reasoning effort** column.
 
@@ -406,19 +406,19 @@ The resolved value appears in the request log's **Reasoning effort** column.
 
 The proxy translates every Anthropic Messages API request into the Codex Responses API format:
 
-| Messages input | Responses output |
-| --- | --- |
-| Top-level `system` | `instructions` (text blocks joined with `\n\n`) |
-| `messages[].role: "system"` | Also folded into `instructions` |
-| User text / image | `input_text` / `input_image` (base64 → data URL) |
-| Assistant text | `output_text` |
-| Assistant `tool_use` | `function_call` (`input` → JSON-stringified `arguments`) |
-| User `tool_result` | `function_call_output` (`is_error` → `[tool error]` prefix) |
-| `thinking` / `redacted_thinking` replay | Dropped |
-| Function tools | `{type: "function"}` (`web_search*` → `{type: "web_search"}`) |
-| `tool_choice` | `auto`→`auto`, `none`→`none`, `any`→`required`, named→`{type:"function",name}` |
-| `max_tokens` | `max_output_tokens` |
-| `stop_sequences` | `stop` |
+| Messages input                          | Responses output                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------ |
+| Top-level `system`                      | `instructions` (text blocks joined with `\n\n`)                                |
+| `messages[].role: "system"`             | Also folded into `instructions`                                                |
+| User text / image                       | `input_text` / `input_image` (base64 → data URL)                               |
+| Assistant text                          | `output_text`                                                                  |
+| Assistant `tool_use`                    | `function_call` (`input` → JSON-stringified `arguments`)                       |
+| User `tool_result`                      | `function_call_output` (`is_error` → `[tool error]` prefix)                    |
+| `thinking` / `redacted_thinking` replay | Dropped                                                                        |
+| Function tools                          | `{type: "function"}` (`web_search*` → `{type: "web_search"}`)                  |
+| `tool_choice`                           | `auto`→`auto`, `none`→`none`, `any`→`required`, named→`{type:"function",name}` |
+| `max_tokens`                            | `max_output_tokens`                                                            |
+| `stop_sequences`                        | `stop`                                                                         |
 
 **Error cases (400):** malformed JSON; missing/empty `model`; missing/empty `messages`; unsupported
 role; `tool_result` without `tool_use_id`; `tool_use` without id/name; named `tool_choice` without
@@ -426,15 +426,15 @@ name.
 
 ## Outbound translation (Responses → Messages SSE)
 
-| Responses event | Messages SSE |
-| --- | --- |
-| `response.created` | `message_start` + `ping` |
-| Heartbeat | `ping` |
-| Text deltas | `content_block_start` → `content_block_delta` (text) → `content_block_stop` |
-| Reasoning summary/text | `thinking` block with synthetic signature |
-| Function-call frames | `tool_use` block with `input_json_delta` |
-| Terminal event | `message_delta` → `message_stop` |
-| EOF before terminal | 502-style `api_error` |
+| Responses event        | Messages SSE                                                                |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `response.created`     | `message_start` + `ping`                                                    |
+| Heartbeat              | `ping`                                                                      |
+| Text deltas            | `content_block_start` → `content_block_delta` (text) → `content_block_stop` |
+| Reasoning summary/text | `thinking` block with synthetic signature                                   |
+| Function-call frames   | `tool_use` block with `input_json_delta`                                    |
+| Terminal event         | `message_delta` → `message_stop`                                            |
+| EOF before terminal    | 502-style `api_error`                                                       |
 
 **Stop reason mapping:** `completed` → `tool_use` (if any tool call) or `end_turn`;
 `incomplete/max_output_tokens` → `max_tokens`; `incomplete/content_filter` → `refusal`.

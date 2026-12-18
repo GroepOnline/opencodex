@@ -26,8 +26,12 @@ test("Entering a model under Auto survives serialize (save payload)", () => {
 
 test("Empty Auto serializes as null (reloads as Inherit)", () => {
   expect(serializeSidecarOverride({ backend: undefined })).toBeNull();
-  expect(serializeSidecarOverride({ backend: undefined, model: "" })).toBeNull();
-  expect(serializeSidecarOverride({ backend: undefined, model: "   " })).toBeNull();
+  expect(
+    serializeSidecarOverride({ backend: undefined, model: "" }),
+  ).toBeNull();
+  expect(
+    serializeSidecarOverride({ backend: undefined, model: "   " }),
+  ).toBeNull();
   expect(serializeSidecarOverride({})).toBeNull();
 });
 
@@ -63,11 +67,18 @@ test("Explicit backends serialize even with an empty model", () => {
 });
 
 test("Explicit backends trim whitespace-padded models before persist", () => {
-  expect(serializeSidecarOverride({ backend: "openai", model: "  gpt-4o  " })).toEqual({
+  expect(
+    serializeSidecarOverride({ backend: "openai", model: "  gpt-4o  " }),
+  ).toEqual({
     backend: "openai",
     model: "gpt-4o",
   });
-  expect(serializeSidecarOverride({ backend: "anthropic", model: "  claude-sonnet-4  " })).toEqual({
+  expect(
+    serializeSidecarOverride({
+      backend: "anthropic",
+      model: "  claude-sonnet-4  ",
+    }),
+  ).toEqual({
     backend: "anthropic",
     model: "claude-sonnet-4",
   });

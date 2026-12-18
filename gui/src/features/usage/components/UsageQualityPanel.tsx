@@ -18,7 +18,8 @@ export default function UsageQualityPanel({
         <Stat
           label={t("usage.quality.p95Latency")}
           value={
-            summary.p95LatencyMs !== undefined && summary.latencySampleCount !== 0
+            summary.p95LatencyMs !== undefined &&
+            summary.latencySampleCount !== 0
               ? `${summary.p95LatencyMs}ms`
               : "\u2014"
           }
@@ -35,15 +36,23 @@ export default function UsageQualityPanel({
         />
         <Stat
           label={t("usage.quality.cacheReadRatio")}
-          value={summary.cacheReadRatio === undefined || summary.inputTokens === 0 ? "—" : formatPct(summary.cacheReadRatio)}
+          value={
+            summary.cacheReadRatio === undefined || summary.inputTokens === 0
+              ? "—"
+              : formatPct(summary.cacheReadRatio)
+          }
         />
         <Stat
           label={t("usage.quality.ratio429")}
-          value={summary.ratio429 === undefined ? "—" : formatPct(summary.ratio429)}
+          value={
+            summary.ratio429 === undefined ? "—" : formatPct(summary.ratio429)
+          }
         />
         <Stat
           label={t("usage.quality.ratio502")}
-          value={summary.ratio502 === undefined ? "—" : formatPct(summary.ratio502)}
+          value={
+            summary.ratio502 === undefined ? "—" : formatPct(summary.ratio502)
+          }
         />
       </StatGroup>
       <p className="muted text-control" style={{ marginTop: 12 }}>

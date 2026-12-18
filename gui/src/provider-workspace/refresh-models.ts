@@ -8,19 +8,23 @@ export type ProviderModelsRefreshResult =
   | { ok: false; count: number; models: string[]; error: string };
 
 function parseRecord(body: unknown): Record<string, unknown> {
-  return body && typeof body === "object" ? body as Record<string, unknown> : {};
+  return body && typeof body === "object"
+    ? (body as Record<string, unknown>)
+    : {};
 }
 
 function extractPayload(record: Record<string, unknown>) {
   const models = Array.isArray(record.models)
     ? record.models.filter((id): id is string => typeof id === "string")
     : [];
-  const count = typeof record.count === "number" && Number.isFinite(record.count)
-    ? record.count
-    : models.length;
-  const error = typeof record.error === "string" && record.error.trim()
-    ? record.error.trim()
-    : undefined;
+  const count =
+    typeof record.count === "number" && Number.isFinite(record.count)
+      ? record.count
+      : models.length;
+  const error =
+    typeof record.error === "string" && record.error.trim()
+      ? record.error.trim()
+      : undefined;
   return { models, count, error };
 }
 

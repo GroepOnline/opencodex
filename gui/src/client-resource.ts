@@ -1,4 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 export type ResourceSnapshot<T> = {
   data: T | undefined;
@@ -29,7 +34,11 @@ type Store<T> = {
  */
 const stores = new Map<string, Store<unknown>>();
 
-const EMPTY_SNAPSHOT: ResourceSnapshot<never> = { data: undefined, error: undefined, loading: false };
+const EMPTY_SNAPSHOT: ResourceSnapshot<never> = {
+  data: undefined,
+  error: undefined,
+  loading: false,
+};
 
 function getStore<T>(key: string): Store<T> {
   let store = stores.get(key) as Store<T> | undefined;
@@ -88,7 +97,10 @@ function recomputePoll<T>(store: Store<T>) {
     }
   }
   // Keep the existing countdown when the effective interval is unchanged.
-  if (pollMs === store.pollIntervalMs && (pollMs === undefined || store.pollTimer !== null)) {
+  if (
+    pollMs === store.pollIntervalMs &&
+    (pollMs === undefined || store.pollTimer !== null)
+  ) {
     return;
   }
   clearPollTimer(store);
@@ -98,14 +110,21 @@ function recomputePoll<T>(store: Store<T>) {
     const entry = pickFetcherEntry(store);
     if (!entry) return;
     // Skip ticks while a request is in flight so slow polls can finish.
-    void runFetch(store, entry.fetcher, { replaceInflight: false, owner: entry.owner });
+    void runFetch(store, entry.fetcher, {
+      replaceInflight: false,
+      owner: entry.owner,
+    });
   }, pollMs);
 }
 
 async function runFetch<T>(
   store: Store<T>,
   fetcher: (signal: AbortSignal) => Promise<T>,
-  options?: { replaceInflight?: boolean; owner?: (() => void) | null; forceLoading?: boolean },
+  options?: {
+    replaceInflight?: boolean;
+    owner?: (() => void) | null;
+    forceLoading?: boolean;
+  },
 ) {
   const replaceInflight = options?.replaceInflight !== false;
   if (store.inflight && !replaceInflight) return;
@@ -178,7 +197,10 @@ function subscribeResource<T>(
 
   // Cold start only — keep cached data across transient 0→1 resubscribe gaps.
   if (store.subscriberCount === 1 && store.snapshot.data === undefined) {
-    void runFetch(store, fetcher, { replaceInflight: true, owner: onStoreChange });
+    void runFetch(store, fetcher, {
+      replaceInflight: true,
+      owner: onStoreChange,
+    });
   }
   recomputePoll(store);
 
@@ -197,7 +219,10 @@ function subscribeResource<T>(
     if (abortedOwned) {
       const entry = pickFetcherEntry(store);
       if (entry) {
-        void runFetch(store, entry.fetcher, { replaceInflight: true, owner: entry.owner });
+        void runFetch(store, entry.fetcher, {
+          replaceInflight: true,
+          owner: entry.owner,
+        });
       }
     }
     recomputePoll(store);
@@ -209,7 +234,9 @@ export function useClientResource<T>(
   key: string,
   fetcher: (signal: AbortSignal) => Promise<T>,
   options?: { pollMs?: number; enabled?: boolean },
-): ResourceSnapshot<T> & { refresh: (opts?: { forceLoading?: boolean }) => void } {
+): ResourceSnapshot<T> & {
+  refresh: (opts?: { forceLoading?: boolean }) => void;
+} {
   const enabled = options?.enabled !== false;
   const pollMs = options?.pollMs;
   const fetcherRef = useRef(fetcher);
@@ -242,19 +269,25 @@ export function useClientResource<T>(
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  const refresh = useCallback((opts?: { forceLoading?: boolean }) => {
-    if (!enabled) return;
-    void runFetch(getStore<T>(key), stableFetcher, {
-      replaceInflight: true,
-      owner: listenerRef.current,
-      forceLoading: opts?.forceLoading,
-    });
-  }, [key, stableFetcher, enabled]);
+  const refresh = useCallback(
+    (opts?: { forceLoading?: boolean }) => {
+      if (!enabled) return;
+      void runFetch(getStore<T>(key), stableFetcher, {
+        replaceInflight: true,
+        owner: listenerRef.current,
+        forceLoading: opts?.forceLoading,
+      });
+    },
+    [key, stableFetcher, enabled],
+  );
 
   return { ...snapshot, refresh };
 }
 
-function depsChanged(prev: readonly unknown[] | null, next: readonly unknown[]): boolean {
+function depsChanged(
+  prev: readonly unknown[] | null,
+  next: readonly unknown[],
+): boolean {
   if (prev === null) return false;
   if (prev.length !== next.length) return true;
   for (let i = 0; i < prev.length; i++) {
@@ -275,7 +308,9 @@ export function useKeyedClientResource<T>(
   deps: readonly unknown[],
   load: (signal: AbortSignal) => Promise<T>,
   options?: { pollMs?: number; enabled?: boolean },
-): ResourceSnapshot<T> & { refresh: (opts?: { forceLoading?: boolean }) => void } {
+): ResourceSnapshot<T> & {
+  refresh: (opts?: { forceLoading?: boolean }) => void;
+} {
   const resource = useClientResource(key, load, options);
   const prevDepsRef = useRef<readonly unknown[] | null>(null);
 

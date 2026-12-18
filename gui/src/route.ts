@@ -1,8 +1,16 @@
 export type Page = "leveranciers" | "modellen" | "verkeer" | "systeem";
 
-export const VALID_PAGES = new Set<Page>(["leveranciers", "modellen", "verkeer", "systeem"]);
+export const VALID_PAGES = new Set<Page>([
+  "leveranciers",
+  "modellen",
+  "verkeer",
+  "systeem",
+]);
 
-export interface Route { page: Page; target?: string }
+export interface Route {
+  page: Page;
+  target?: string;
+}
 
 /**
  * Legacy deep links from the old 11-page shell land on the view that absorbed them, carrying a
@@ -29,7 +37,8 @@ export const LEGACY_ROUTES: Record<string, Route> = {
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#\/?/, "");
   const [head, sub] = raw.split("/");
-  if (VALID_PAGES.has(head as Page)) return { page: head as Page, target: sub || undefined };
+  if (VALID_PAGES.has(head as Page))
+    return { page: head as Page, target: sub || undefined };
   return LEGACY_ROUTES[head] ?? { page: "leveranciers" };
 }
 

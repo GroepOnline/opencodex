@@ -1,6 +1,9 @@
 export type ProviderModelMap = Record<string, string[]>;
 
-export interface ModelVisibilityTarget { id: string; native?: boolean; }
+export interface ModelVisibilityTarget {
+  id: string;
+  native?: boolean;
+}
 
 export type ModelVisibilityScope = "models" | "provider";
 
@@ -9,7 +12,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function uniqueStrings(value: unknown): string[] {
-  if (!Array.isArray(value) || value.some(item => typeof item !== "string")) {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
     throw new Error("invalid model list");
   }
   return [...new Set(value)];
@@ -20,7 +23,10 @@ export function parseSelectedModels(value: unknown): ProviderModelMap {
   const selected = value.selected;
   if (!isRecord(selected)) throw new Error("invalid selected models response");
   return Object.fromEntries(
-    Object.entries(selected).map(([provider, ids]) => [provider, uniqueStrings(ids)]),
+    Object.entries(selected).map(([provider, ids]) => [
+      provider,
+      uniqueStrings(ids),
+    ]),
   );
 }
 
@@ -69,6 +75,9 @@ export async function putModelVisibility(
   });
 }
 
-export function shouldApplyLoadGeneration(request: number, current: number): boolean {
+export function shouldApplyLoadGeneration(
+  request: number,
+  current: number,
+): boolean {
   return request === current;
 }

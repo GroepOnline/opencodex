@@ -5,9 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
-import { resetStorageScannerJobForTests, setStorageScannerJobTestHooks } from "../src/storage/scanner-job";
+import {
+  resetStorageScannerJobForTests,
+  setStorageScannerJobTestHooks,
+} from "../src/storage/scanner-job";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -30,10 +36,18 @@ function baseConfig(): OcxConfig {
 
 /** Seed the isolated CODEX_HOME with a known sessions tree the endpoint must report. */
 function writeSessionsFixture(codexHome: string): void {
-  mkdirSync(join(codexHome, "sessions", "2026", "07", "01"), { recursive: true });
-  writeFileSync(join(codexHome, "sessions", "2026", "07", "01", "rollout-x.jsonl"), "x".repeat(500));
+  mkdirSync(join(codexHome, "sessions", "2026", "07", "01"), {
+    recursive: true,
+  });
+  writeFileSync(
+    join(codexHome, "sessions", "2026", "07", "01", "rollout-x.jsonl"),
+    "x".repeat(500),
+  );
   mkdirSync(join(codexHome, "archived_sessions"));
-  writeFileSync(join(codexHome, "archived_sessions", "rollout-y.jsonl"), "y".repeat(120));
+  writeFileSync(
+    join(codexHome, "archived_sessions", "rollout-y.jsonl"),
+    "y".repeat(120),
+  );
 }
 
 beforeEach(() => {
@@ -67,10 +81,14 @@ describe("GET /api/storage", () => {
       expect(body.error).toBeUndefined();
       expect(Array.isArray(body.buckets)).toBe(true);
 
-      const sessions = body.buckets.find((b: { key: string }) => b.key === "sessions");
+      const sessions = body.buckets.find(
+        (b: { key: string }) => b.key === "sessions",
+      );
       expect(sessions.bytes).toBe(500);
       expect(sessions.fileCount).toBe(1);
-      const archived = body.buckets.find((b: { key: string }) => b.key === "archived_sessions");
+      const archived = body.buckets.find(
+        (b: { key: string }) => b.key === "archived_sessions",
+      );
       expect(archived.bytes).toBe(120);
       // config.toml written by the isolated-home helper lands in "other".
       expect(body.total.fileCount).toBe(3);
@@ -102,30 +120,41 @@ describe("GET /api/storage", () => {
     }
   });
 
-  test("runs the complete scan in a worker so health remains responsive", async () => {
-    writeSessionsFixture(isolatedCodexHome!.path);
-    const blockMs = 800;
-    let markWorkerStarted: () => void;
-    const workerStarted = new Promise<void>(resolve => { markWorkerStarted = resolve; });
-    setStorageScannerJobTestHooks({ blockMs, onWorkerStarted: () => markWorkerStarted() });
-    const server = startServer(0);
-    try {
-      const scanStarted = Date.now();
-      const scan = fetch(new URL("/api/storage", server.url));
-      // The scanner Worker is synchronously blocked before its complete scan
-      // (walk, sort, and SQLite read), not merely awaiting a timer.
-      await workerStarted;
-      const healthStarted = Date.now();
-      const health = await fetch(new URL("/healthz", server.url));
-      expect(health.status).toBe(200);
-      expect(Date.now() - healthStarted).toBeLessThan(Math.floor(blockMs / 3));
-      const scanned = await scan;
-      expect(scanned.status).toBe(200);
-      // The test hook is held by the Worker; the HTTP route must remain pending
-      // while health continues to be served by the proxy event loop.
-      expect(Date.now() - scanStarted).toBeGreaterThanOrEqual(blockMs - 100);
-    } finally {
-      await server.stop(true);
-    }
-  }, { timeout: 15_000 });
+  test(
+    "runs the complete scan in a worker so health remains responsive",
+    async () => {
+      writeSessionsFixture(isolatedCodexHome!.path);
+      const blockMs = 800;
+      let markWorkerStarted: () => void;
+      const workerStarted = new Promise<void>((resolve) => {
+        markWorkerStarted = resolve;
+      });
+      setStorageScannerJobTestHooks({
+        blockMs,
+        onWorkerStarted: () => markWorkerStarted(),
+      });
+      const server = startServer(0);
+      try {
+        const scanStarted = Date.now();
+        const scan = fetch(new URL("/api/storage", server.url));
+        // The scanner Worker is synchronously blocked before its complete scan
+        // (walk, sort, and SQLite read), not merely awaiting a timer.
+        await workerStarted;
+        const healthStarted = Date.now();
+        const health = await fetch(new URL("/healthz", server.url));
+        expect(health.status).toBe(200);
+        expect(Date.now() - healthStarted).toBeLessThan(
+          Math.floor(blockMs / 3),
+        );
+        const scanned = await scan;
+        expect(scanned.status).toBe(200);
+        // The test hook is held by the Worker; the HTTP route must remain pending
+        // while health continues to be served by the proxy event loop.
+        expect(Date.now() - scanStarted).toBeGreaterThanOrEqual(blockMs - 100);
+      } finally {
+        await server.stop(true);
+      }
+    },
+    { timeout: 15_000 },
+  );
 });

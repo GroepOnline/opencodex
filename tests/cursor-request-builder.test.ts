@@ -18,7 +18,10 @@ const base: OcxParsedRequest = {
 
 describe("Cursor request builder", () => {
   test("normalizes cursor model prefix and never uses Responses response id as Cursor conversation id", () => {
-    const request = createCursorRequest({ ...base, previousResponseId: "resp_123" });
+    const request = createCursorRequest({
+      ...base,
+      previousResponseId: "resp_123",
+    });
 
     expect(request.modelId).toBe("default");
     // resp_* is an OpenAI Responses chain id, not a Cursor conversation id. Without a remembered
@@ -50,14 +53,16 @@ describe("Cursor request builder", () => {
       ...base,
       modelId: "cursor/gpt-5.6-sol",
       context: {
-        messages: [{
-          role: "toolResult",
-          toolCallId: "call-1",
-          toolName: "read_file",
-          content: "result",
-          isError: false,
-          timestamp: 2,
-        }],
+        messages: [
+          {
+            role: "toolResult",
+            toolCallId: "call-1",
+            toolName: "read_file",
+            content: "result",
+            isError: false,
+            timestamp: 2,
+          },
+        ],
       },
       _clientThreadId: "thread-a",
       options: { promptCacheKey: "shared-cache-key" },
@@ -90,7 +95,9 @@ describe("Cursor request builder", () => {
     });
     const nativeB = createCursorRequest({
       modelId: "cursor/composer-2.5",
-      context: { messages: [{ role: "user", content: "hi again", timestamp: 2 }] },
+      context: {
+        messages: [{ role: "user", content: "hi again", timestamp: 2 }],
+      },
       stream: false,
       options: { promptCacheKey: "shared-cache-key" },
     });
@@ -104,7 +111,9 @@ describe("Cursor request builder", () => {
     });
     const externalB = createCursorRequest({
       modelId: "cursor/gpt-5.6-sol",
-      context: { messages: [{ role: "user", content: "hi again", timestamp: 2 }] },
+      context: {
+        messages: [{ role: "user", content: "hi again", timestamp: 2 }],
+      },
       stream: false,
       options: { promptCacheKey: "shared-cache-key" },
     });
@@ -150,9 +159,15 @@ describe("Cursor request builder", () => {
   });
 
   test("marks Cursor context-usage boundaries for compaction epochs", () => {
-    expect(createCursorRequest({ ...base, _contextCompactionBoundary: true }).contextUsageReset).toBe(true);
+    expect(
+      createCursorRequest({ ...base, _contextCompactionBoundary: true })
+        .contextUsageReset,
+    ).toBe(true);
 
-    const compactionRequest = createCursorRequest({ ...base, _compactionRequest: true });
+    const compactionRequest = createCursorRequest({
+      ...base,
+      _compactionRequest: true,
+    });
     expect(compactionRequest.contextUsageReset).toBe(true);
     expect(compactionRequest.contextUsageStoreCheckpoints).toBe(false);
   });
@@ -164,9 +179,24 @@ describe("Cursor request builder", () => {
         systemPrompt: ["system A", "system B"],
         messages: [
           { role: "developer", content: "dev", timestamp: 1 },
-          { role: "user", content: [{ type: "text", text: "hello" }], timestamp: 2 },
-          { role: "assistant", content: [{ type: "text", text: "hi" }], timestamp: 3 },
-          { role: "toolResult", toolCallId: "call_1", toolName: "tool", content: "tool out", isError: false, timestamp: 4 },
+          {
+            role: "user",
+            content: [{ type: "text", text: "hello" }],
+            timestamp: 2,
+          },
+          {
+            role: "assistant",
+            content: [{ type: "text", text: "hi" }],
+            timestamp: 3,
+          },
+          {
+            role: "toolResult",
+            toolCallId: "call_1",
+            toolName: "tool",
+            content: "tool out",
+            isError: false,
+            timestamp: 4,
+          },
         ],
       },
     });
@@ -176,7 +206,11 @@ describe("Cursor request builder", () => {
       { role: "developer", content: "dev" },
       { role: "user", content: "hello" },
       { role: "assistant", content: "hi" },
-      { role: "tool", content: "[tool_result]\ncall_id: call_1\nname: tool\nis_error: false\noutput:\ntool out" },
+      {
+        role: "tool",
+        content:
+          "[tool_result]\ncall_id: call_1\nname: tool\nis_error: false\noutput:\ntool out",
+      },
     ]);
   });
 
@@ -189,7 +223,11 @@ describe("Cursor request builder", () => {
             role: "user",
             content: [
               { type: "text", text: "see" },
-              { type: "image", imageUrl: "data:image/png;base64,abc", detail: "high" },
+              {
+                type: "image",
+                imageUrl: "data:image/png;base64,abc",
+                detail: "high",
+              },
             ],
             timestamp: 1,
           },
@@ -206,12 +244,19 @@ describe("Cursor request builder", () => {
     const tool = {
       name: "read_file",
       description: "Read a file",
-      parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" } },
+        required: ["path"],
+      },
       namespace: "mcp__fs",
     };
     const request = createCursorRequest({
       ...base,
-      context: { messages: [{ role: "user", content: "use a tool", timestamp: 1 }], tools: [tool] },
+      context: {
+        messages: [{ role: "user", content: "use a tool", timestamp: 1 }],
+        tools: [tool],
+      },
       options: { toolChoice: "required" },
     });
 
@@ -226,7 +271,15 @@ describe("Cursor request builder", () => {
         messages: [
           {
             role: "assistant",
-            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
+            content: [
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "read_file",
+                namespace: "mcp__fs",
+                arguments: { path: "a.txt" },
+              },
+            ],
             timestamp: 1,
           },
           {
@@ -244,10 +297,13 @@ describe("Cursor request builder", () => {
     });
 
     expect(request.parallelToolCalls).toBe(false);
-    expect(request.messages).toEqual([{
-      role: "tool",
-      content: "[tool_result]\ncall_id: call_1\nname: mcp__fs__read_file\nis_error: false\noutput:\nfile contents",
-    }]);
+    expect(request.messages).toEqual([
+      {
+        role: "tool",
+        content:
+          "[tool_result]\ncall_id: call_1\nname: mcp__fs__read_file\nis_error: false\noutput:\nfile contents",
+      },
+    ]);
   });
 
   test("preserves Responses allowed_tools and parallel_tool_calls controls from parser", () => {
@@ -255,8 +311,18 @@ describe("Cursor request builder", () => {
       model: "cursor/auto",
       input: "use one",
       tools: [
-        { type: "function", name: "read_file", description: "Read", parameters: {} },
-        { type: "function", name: "write_file", description: "Write", parameters: {} },
+        {
+          type: "function",
+          name: "read_file",
+          description: "Read",
+          parameters: {},
+        },
+        {
+          type: "function",
+          name: "write_file",
+          description: "Write",
+          parameters: {},
+        },
       ],
       tool_choice: {
         type: "allowed_tools",
@@ -267,7 +333,10 @@ describe("Cursor request builder", () => {
     });
     const request = createCursorRequest(parsed);
 
-    expect(request.toolChoice).toEqual({ mode: "required", allowedTools: ["read_file"] });
+    expect(request.toolChoice).toEqual({
+      mode: "required",
+      allowedTools: ["read_file"],
+    });
     expect(request.parallelToolCalls).toBe(false);
   });
 
@@ -286,18 +355,23 @@ describe("Cursor request builder", () => {
     };
     const budget = applyCursorToolBudget([huge, small], "auto");
 
-    expect(budget.tools.map(tool => tool.name)).toEqual(["small"]);
-    expect(budget.omitted.map(tool => tool.name)).toEqual(["huge"]);
-    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(budget.tools.map((tool) => tool.name)).toEqual(["small"]);
+    expect(budget.omitted.map((tool) => tool.name)).toEqual(["huge"]);
+    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("hard-caps the combined catalog and prioritizes tool_search-loaded tools", () => {
-    const regular = Array.from({ length: CURSOR_TOOL_COUNT_LIMIT + 5 }, (_, index) => ({
-      name: `regular_${index}`,
-      namespace: "mcp__regular",
-      description: "Regular",
-      parameters: {},
-    }));
+    const regular = Array.from(
+      { length: CURSOR_TOOL_COUNT_LIMIT + 5 },
+      (_, index) => ({
+        name: `regular_${index}`,
+        namespace: "mcp__regular",
+        description: "Regular",
+        parameters: {},
+      }),
+    );
     const loaded = {
       name: "loaded_action",
       namespace: "mcp__loaded",
@@ -309,35 +383,52 @@ describe("Cursor request builder", () => {
 
     expect(budget.tools.length).toBeLessThanOrEqual(CURSOR_TOOL_COUNT_LIMIT);
     expect(budget.tools).toContain(loaded);
-    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("pins the Codex shell bridge and apply_patch through truncation", () => {
-    const regular = Array.from({ length: CURSOR_TOOL_COUNT_LIMIT + 20 }, (_, index) => ({
-      name: `regular_${index}`,
-      namespace: "mcp__regular",
-      description: "Regular",
-      parameters: {},
-    }));
+    const regular = Array.from(
+      { length: CURSOR_TOOL_COUNT_LIMIT + 20 },
+      (_, index) => ({
+        name: `regular_${index}`,
+        namespace: "mcp__regular",
+        description: "Regular",
+        parameters: {},
+      }),
+    );
     const shell = { name: "shell_command", description: "Run", parameters: {} };
-    const patch = { name: "apply_patch", description: "Patch", parameters: {}, freeform: true };
+    const patch = {
+      name: "apply_patch",
+      description: "Patch",
+      parameters: {},
+      freeform: true,
+    };
     const budget = applyCursorToolBudget([...regular, shell, patch], "auto");
 
     expect(budget.tools).toContain(shell);
     expect(budget.tools).toContain(patch);
     expect(budget.tools.length).toBeLessThanOrEqual(CURSOR_TOOL_COUNT_LIMIT);
-    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("keeps the shell bridge when tool_choice names the exec_command alias", () => {
-    const regular = Array.from({ length: CURSOR_TOOL_COUNT_LIMIT + 20 }, (_, index) => ({
-      name: `regular_${index}`,
-      namespace: "mcp__regular",
-      description: "Regular",
-      parameters: {},
-    }));
+    const regular = Array.from(
+      { length: CURSOR_TOOL_COUNT_LIMIT + 20 },
+      (_, index) => ({
+        name: `regular_${index}`,
+        namespace: "mcp__regular",
+        description: "Regular",
+        parameters: {},
+      }),
+    );
     const shell = { name: "shell_command", description: "Run", parameters: {} };
-    const budget = applyCursorToolBudget([...regular, shell], { name: "exec_command" });
+    const budget = applyCursorToolBudget([...regular, shell], {
+      name: "exec_command",
+    });
 
     expect(budget.tools).toEqual([shell]);
     expect(budget.omitted).toEqual([]);
@@ -350,7 +441,14 @@ describe("Cursor request builder", () => {
       parameters: { type: "object", properties: {} },
       freeform: true,
     };
-    const shell = { name: "shell_command", description: "Run", parameters: { type: "object", properties: { command: { type: "string" } } } };
+    const shell = {
+      name: "shell_command",
+      description: "Run",
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+      },
+    };
     const filler = Array.from({ length: 40 }, (_, index) => ({
       name: `filler_${index}`,
       namespace: "mcp__filler",
@@ -360,7 +458,9 @@ describe("Cursor request builder", () => {
     const budget = applyCursorToolBudget([hugePatch, ...filler, shell], "auto");
 
     expect(budget.tools).toContain(shell);
-    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("admits shell_command and apply_patch before filler when the byte budget is tight", () => {
@@ -373,7 +473,10 @@ describe("Cursor request builder", () => {
     const shell = {
       name: "shell_command",
       description: "s".repeat(Math.floor(CURSOR_TOOL_BYTES_LIMIT * 0.45)),
-      parameters: { type: "object", properties: { command: { type: "string" } } },
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+      },
     };
     const filler = Array.from({ length: 30 }, (_, index) => ({
       name: `filler_${index}`,
@@ -384,8 +487,12 @@ describe("Cursor request builder", () => {
     const budget = applyCursorToolBudget([...filler, shell, patch], "auto");
     expect(budget.tools).toContain(shell);
     expect(budget.tools).toContain(patch);
-    expect(budget.omitted.some(tool => tool.namespace === "mcp__filler")).toBe(true);
-    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(
+      budget.omitted.some((tool) => tool.namespace === "mcp__filler"),
+    ).toBe(true);
+    expect(cursorMcpToolsEncodedSize(budget.tools, "auto")).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("allowed_tools keeps shell and apply_patch ahead of a near-limit unrelated selected tool", () => {
@@ -398,7 +505,10 @@ describe("Cursor request builder", () => {
     const shell = {
       name: "shell_command",
       description: "s".repeat(8_000),
-      parameters: { type: "object", properties: { command: { type: "string" } } },
+      parameters: {
+        type: "object",
+        properties: { command: { type: "string" } },
+      },
     };
     const patch = {
       name: "apply_patch",
@@ -411,27 +521,45 @@ describe("Cursor request builder", () => {
       allowedTools: ["huge_tool", "shell_command", "apply_patch"],
     };
     // Combined catalog exceeds the byte budget; shell+patch alone must still fit.
-    expect(cursorMcpToolsEncodedSize([huge, shell, patch], choice)).toBeGreaterThan(CURSOR_TOOL_BYTES_LIMIT);
-    expect(cursorMcpToolsEncodedSize([shell, patch], choice)).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(
+      cursorMcpToolsEncodedSize([huge, shell, patch], choice),
+    ).toBeGreaterThan(CURSOR_TOOL_BYTES_LIMIT);
+    expect(
+      cursorMcpToolsEncodedSize([shell, patch], choice),
+    ).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
 
     const budget = applyCursorToolBudget([huge, shell, patch], choice);
 
     expect(budget.tools).toContain(shell);
     expect(budget.tools).toContain(patch);
     expect(budget.tools).not.toContain(huge);
-    expect(cursorMcpToolsEncodedSize(budget.tools, choice)).toBeLessThanOrEqual(CURSOR_TOOL_BYTES_LIMIT);
+    expect(cursorMcpToolsEncodedSize(budget.tools, choice)).toBeLessThanOrEqual(
+      CURSOR_TOOL_BYTES_LIMIT,
+    );
   });
 
   test("allowed_tools keeps shell and apply_patch when count limit would otherwise drop later selected tools", () => {
-    const regular = Array.from({ length: CURSOR_TOOL_COUNT_LIMIT + 5 }, (_, index) => ({
-      name: `regular_${index}`,
-      namespace: "mcp__regular",
-      description: "Regular",
-      parameters: {},
-    }));
+    const regular = Array.from(
+      { length: CURSOR_TOOL_COUNT_LIMIT + 5 },
+      (_, index) => ({
+        name: `regular_${index}`,
+        namespace: "mcp__regular",
+        description: "Regular",
+        parameters: {},
+      }),
+    );
     const shell = { name: "shell_command", description: "Run", parameters: {} };
-    const patch = { name: "apply_patch", description: "Patch", parameters: {}, freeform: true };
-    const allowedTools = [...regular.map(tool => tool.name), "shell_command", "apply_patch"];
+    const patch = {
+      name: "apply_patch",
+      description: "Patch",
+      parameters: {},
+      freeform: true,
+    };
+    const allowedTools = [
+      ...regular.map((tool) => tool.name),
+      "shell_command",
+      "apply_patch",
+    ];
     const choice = { mode: "required" as const, allowedTools };
     const budget = applyCursorToolBudget([...regular, shell, patch], choice);
 
@@ -442,27 +570,39 @@ describe("Cursor request builder", () => {
 
   test("adds an honest recovery note only when tool_search survives", () => {
     const tools = [
-      { name: "tool_search", description: "Discover", parameters: {}, toolSearch: true },
       {
-        name: "huge", namespace: "mcp__huge", description: "x".repeat(CURSOR_TOOL_BYTES_LIMIT + 10_000),
+        name: "tool_search",
+        description: "Discover",
+        parameters: {},
+        toolSearch: true,
+      },
+      {
+        name: "huge",
+        namespace: "mcp__huge",
+        description: "x".repeat(CURSOR_TOOL_BYTES_LIMIT + 10_000),
         parameters: { type: "object", properties: {} },
       },
     ];
     const request = createCursorRequest({
       ...base,
-      context: { messages: [{ role: "user", content: "use tools", timestamp: 1 }], tools },
+      context: {
+        messages: [{ role: "user", content: "use tools", timestamp: 1 }],
+        tools,
+      },
     });
     expect(request.system.join("\n")).toContain("Use tool_search");
     expect(request.system.join("\n")).toContain("prioritized on the next turn");
 
     const withoutSearch = createCursorRequest({
       ...base,
-      context: { messages: [{ role: "user", content: "use tools", timestamp: 1 }], tools: tools.slice(1) },
+      context: {
+        messages: [{ role: "user", content: "use tools", timestamp: 1 }],
+        tools: tools.slice(1),
+      },
     });
     expect(withoutSearch.system.join("\n")).toContain("unavailable this turn");
     expect(withoutSearch.system.join("\n")).not.toContain("Use tool_search");
   });
-
 
   test("external Cursor tool-result continuation keeps the remembered conversation id", () => {
     const request = createCursorRequest({
@@ -474,7 +614,15 @@ describe("Cursor request builder", () => {
             role: "assistant",
             model: "cursor/gpt-5.6-sol",
             timestamp: 2,
-            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
+            content: [
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "read_file",
+                namespace: "mcp__fs",
+                arguments: { path: "a.txt" },
+              },
+            ],
           },
           {
             role: "toolResult",
@@ -506,7 +654,15 @@ describe("Cursor request builder", () => {
             role: "assistant",
             model: "cursor/composer-2.5",
             timestamp: 2,
-            content: [{ type: "toolCall", id: "call_1", name: "read_file", namespace: "mcp__fs", arguments: { path: "a.txt" } }],
+            content: [
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "read_file",
+                namespace: "mcp__fs",
+                arguments: { path: "a.txt" },
+              },
+            ],
           },
           {
             role: "toolResult",
@@ -528,10 +684,13 @@ describe("Cursor request builder", () => {
   });
 
   test("forceFreshConversation always mints a new conversation id", () => {
-    const request = createCursorRequest({
-      ...base,
-      _cursorConversationId: "cursor_force_me",
-    }, { forceFreshConversation: true });
+    const request = createCursorRequest(
+      {
+        ...base,
+        _cursorConversationId: "cursor_force_me",
+      },
+      { forceFreshConversation: true },
+    );
 
     expect(request.conversationId).not.toBe("cursor_force_me");
     expect(request.conversationId.startsWith("cursor_")).toBe(true);

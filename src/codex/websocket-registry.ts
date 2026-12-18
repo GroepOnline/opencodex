@@ -5,10 +5,15 @@ const socketsByAccount = new Map<string, Set<ServerWebSocket<WsData>>>();
 
 function trackedAccountId(ws: ServerWebSocket<WsData>): string | null {
   const ctx = ws.data.authContext;
-  return ctx?.kind === "pool" || ctx?.kind === "main-pool" ? ctx.accountId : null;
+  return ctx?.kind === "pool" || ctx?.kind === "main-pool"
+    ? ctx.accountId
+    : null;
 }
 
-function addSocketForAccount(accountId: string | null, ws: ServerWebSocket<WsData>): void {
+function addSocketForAccount(
+  accountId: string | null,
+  ws: ServerWebSocket<WsData>,
+): void {
   if (!accountId) return;
   let sockets = socketsByAccount.get(accountId);
   if (!sockets) {
@@ -18,7 +23,10 @@ function addSocketForAccount(accountId: string | null, ws: ServerWebSocket<WsDat
   sockets.add(ws);
 }
 
-function removeSocketForAccount(accountId: string | null, ws: ServerWebSocket<WsData>): void {
+function removeSocketForAccount(
+  accountId: string | null,
+  ws: ServerWebSocket<WsData>,
+): void {
   if (!accountId) return;
   const sockets = socketsByAccount.get(accountId);
   if (!sockets) return;
@@ -64,7 +72,9 @@ export function invalidateCodexWebSocketsForAccount(accountId: string): number {
   return snapshot.length;
 }
 
-export function getTrackedCodexWebSocketCountForAccount(accountId: string): number {
+export function getTrackedCodexWebSocketCountForAccount(
+  accountId: string,
+): number {
   return socketsByAccount.get(accountId)?.size ?? 0;
 }
 

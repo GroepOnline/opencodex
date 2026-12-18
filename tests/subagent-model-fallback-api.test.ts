@@ -57,7 +57,11 @@ describe("/api/subagent-model-fallback atomic validation", () => {
       models: ["gpt-5.6-sol", 42, "alibaba-token-plan/qwen3.8-max-preview"],
     });
     expect(res.status).toBe(400);
-    const body = await res.json() as { error: string; index: number; value: unknown };
+    const body = (await res.json()) as {
+      error: string;
+      index: number;
+      value: unknown;
+    };
     expect(body.error).toBe("models[1] must be a non-empty string");
     expect(body.index).toBe(1);
     expect(body.value).toBe(42);
@@ -73,7 +77,7 @@ describe("/api/subagent-model-fallback atomic validation", () => {
       models: ["gpt-5.6-sol", "   ", "kimi/k3"],
     });
     expect(res.status).toBe(400);
-    const body = await res.json() as { error: string; index: number };
+    const body = (await res.json()) as { error: string; index: number };
     expect(body.error).toBe("models[1] must be a non-empty string");
     expect(body.index).toBe(1);
     expect(config.subagentModelFallback).toEqual(previous);

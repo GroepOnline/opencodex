@@ -11,5 +11,7 @@ export function clampNumberDraft(
   const base = Number.isFinite(parsed) ? parsed : min;
   const next = Math.min(max, Math.max(min, base + delta));
   // Keep one decimal for GiB-style steps; integers otherwise.
-  return step < 1 ? String(Math.round(next * 10) / 10) : String(Math.round(next));
+  return step < 1
+    ? String(Math.round(next * 10) / 10)
+    : String(Math.round(next));
 }

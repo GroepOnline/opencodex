@@ -49,26 +49,52 @@ describe("discovery exponential backoff", () => {
     const t0 = 1_000_000;
     markModelsFetchFailure(PROVIDER, t0);
     expect(getDiscoveryFailStreak(PROVIDER)).toBe(1);
-    expect(isModelsFetchCoolingDown(PROVIDER, MODELS_FETCH_FAILURE_COOLDOWN_MS, t0 + 1)).toBe(true);
-    expect(isModelsFetchCoolingDown(PROVIDER, MODELS_FETCH_FAILURE_COOLDOWN_MS, t0 + MODELS_FETCH_FAILURE_COOLDOWN_MS)).toBe(false);
+    expect(
+      isModelsFetchCoolingDown(
+        PROVIDER,
+        MODELS_FETCH_FAILURE_COOLDOWN_MS,
+        t0 + 1,
+      ),
+    ).toBe(true);
+    expect(
+      isModelsFetchCoolingDown(
+        PROVIDER,
+        MODELS_FETCH_FAILURE_COOLDOWN_MS,
+        t0 + MODELS_FETCH_FAILURE_COOLDOWN_MS,
+      ),
+    ).toBe(false);
 
     markModelsFetchFailure(PROVIDER, t0 + MODELS_FETCH_FAILURE_COOLDOWN_MS);
     expect(getDiscoveryFailStreak(PROVIDER)).toBe(2);
     // Second failure doubles the wait (60s).
-    expect(isModelsFetchCoolingDown(
-      PROVIDER,
-      MODELS_FETCH_FAILURE_COOLDOWN_MS,
-      t0 + MODELS_FETCH_FAILURE_COOLDOWN_MS + MODELS_FETCH_FAILURE_COOLDOWN_MS,
-    )).toBe(true);
-    expect(isModelsFetchCoolingDown(
-      PROVIDER,
-      MODELS_FETCH_FAILURE_COOLDOWN_MS,
-      t0 + MODELS_FETCH_FAILURE_COOLDOWN_MS + 2 * MODELS_FETCH_FAILURE_COOLDOWN_MS,
-    )).toBe(false);
+    expect(
+      isModelsFetchCoolingDown(
+        PROVIDER,
+        MODELS_FETCH_FAILURE_COOLDOWN_MS,
+        t0 +
+          MODELS_FETCH_FAILURE_COOLDOWN_MS +
+          MODELS_FETCH_FAILURE_COOLDOWN_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isModelsFetchCoolingDown(
+        PROVIDER,
+        MODELS_FETCH_FAILURE_COOLDOWN_MS,
+        t0 +
+          MODELS_FETCH_FAILURE_COOLDOWN_MS +
+          2 * MODELS_FETCH_FAILURE_COOLDOWN_MS,
+      ),
+    ).toBe(false);
 
     markProviderDiscoveryOk(PROVIDER, 2);
     expect(getDiscoveryFailStreak(PROVIDER)).toBe(0);
-    expect(isModelsFetchCoolingDown(PROVIDER, MODELS_FETCH_FAILURE_COOLDOWN_MS, t0 + 10_000_000)).toBe(false);
+    expect(
+      isModelsFetchCoolingDown(
+        PROVIDER,
+        MODELS_FETCH_FAILURE_COOLDOWN_MS,
+        t0 + 10_000_000,
+      ),
+    ).toBe(false);
   });
 });
 
@@ -102,17 +128,27 @@ describe("catalog heal + hideUnavailableModels", () => {
       throw new Error("transient");
     }) as typeof fetch;
 
-    const config = withStubbedProviderFetch(baseConfig({
-      modelCacheTtlMs: 0,
-      hideUnavailableModels: true,
-      hideUnavailableAfterDiscoveryFails: 3,
-    }));
+    const config = withStubbedProviderFetch(
+      baseConfig({
+        modelCacheTtlMs: 0,
+        hideUnavailableModels: true,
+        hideUnavailableAfterDiscoveryFails: 3,
+      }),
+    );
     const models = await gatherRoutedModels(config);
-    expect(models.map(m => m.id).sort()).toEqual(["alpha", "beta"]);
-    expect(getStaleCached(PROVIDER)?.map(m => m.id).sort()).toEqual(["alpha", "beta"]);
+    expect(models.map((m) => m.id).sort()).toEqual(["alpha", "beta"]);
+    expect(
+      getStaleCached(PROVIDER)
+        ?.map((m) => m.id)
+        .sort(),
+    ).toEqual(["alpha", "beta"]);
     expect(getDiscoveryFailStreak(PROVIDER)).toBe(1);
     expect(providerClientHideReason(PROVIDER, config)).toBeNull();
-    expect(filterClientCatalogModels(models, config).map(m => m.id).sort()).toEqual(["alpha", "beta"]);
+    expect(
+      filterClientCatalogModels(models, config)
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual(["alpha", "beta"]);
   });
 
   test("grace exceeded hides from clients but admin reason stays visible; last-good retained", () => {
@@ -161,9 +197,9 @@ describe("catalog heal + hideUnavailableModels", () => {
     expect(getDiscoveryFailStreak(PROVIDER)).toBe(0);
     expect(providerClientHideReason(PROVIDER, config)).toBeNull();
     expect(shouldHideProviderFromClients(PROVIDER, config)).toBe(false);
-    expect(filterClientCatalogModels([{ provider: PROVIDER, id: "alpha" }], config)).toEqual([
-      { provider: PROVIDER, id: "alpha" },
-    ]);
+    expect(
+      filterClientCatalogModels([{ provider: PROVIDER, id: "alpha" }], config),
+    ).toEqual([{ provider: PROVIDER, id: "alpha" }]);
   });
 
   test("active session still resolves last-good after client hide", async () => {
@@ -171,18 +207,24 @@ describe("catalog heal + hideUnavailableModels", () => {
     markModelsFetchFailure(PROVIDER);
     markModelsFetchFailure(PROVIDER);
     markModelsFetchFailure(PROVIDER);
-    const config = withStubbedProviderFetch(baseConfig({
-      modelCacheTtlMs: 0,
-      hideUnavailableModels: true,
-      hideUnavailableAfterDiscoveryFails: 3,
-    }));
+    const config = withStubbedProviderFetch(
+      baseConfig({
+        modelCacheTtlMs: 0,
+        hideUnavailableModels: true,
+        hideUnavailableAfterDiscoveryFails: 3,
+      }),
+    );
     // Cooling down: gather serves last-good without a live probe.
     globalThis.fetch = (() => {
       throw new Error("must not fetch while cooling");
     }) as typeof fetch;
     const gathered = await gatherRoutedModels(config);
-    expect(gathered.map(m => `${m.provider}/${m.id}`)).toContain(`${PROVIDER}/alpha`);
-    expect(filterClientCatalogModels(gathered, config).map(m => m.id)).not.toContain("alpha");
+    expect(gathered.map((m) => `${m.provider}/${m.id}`)).toContain(
+      `${PROVIDER}/alpha`,
+    );
+    expect(
+      filterClientCatalogModels(gathered, config).map((m) => m.id),
+    ).not.toContain("alpha");
   });
 
   test("single-account reauth does not hide; all accounts reauth does", async () => {
@@ -201,7 +243,9 @@ describe("catalog heal + hideUnavailableModels", () => {
       accountId: "acct-2",
       email: "two@example.com",
     });
-    const set = (await import("../src/oauth/store")).getAccountSet(oauthProvider)!;
+    const set = (await import("../src/oauth/store")).getAccountSet(
+      oauthProvider,
+    )!;
     const first = set.accounts[0]!.id;
     const second = set.accounts[1]!.id;
     await markAccountNeedsReauth(oauthProvider, first, true);
@@ -224,7 +268,9 @@ describe("catalog heal + hideUnavailableModels", () => {
     expect(shouldHideProviderFromClients(oauthProvider, config)).toBe(false);
 
     await markAccountNeedsReauth(oauthProvider, second, true);
-    expect(providerClientHideReason(oauthProvider, config)).toBe("all_accounts_reauth");
+    expect(providerClientHideReason(oauthProvider, config)).toBe(
+      "all_accounts_reauth",
+    );
     expect(shouldHideProviderFromClients(oauthProvider, config)).toBe(true);
   });
 });

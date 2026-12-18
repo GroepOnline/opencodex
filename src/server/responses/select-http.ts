@@ -10,13 +10,15 @@ import type { OcxConfig } from "../../types";
 
 const OAUTH_POOL_ALL_COOLED: Record<OauthPoolName, string> = {
   anthropic: "All Anthropic OAuth accounts are temporarily rate-limited",
-  "google-antigravity": "All Google Antigravity OAuth accounts are temporarily rate-limited",
+  "google-antigravity":
+    "All Google Antigravity OAuth accounts are temporarily rate-limited",
   cursor: "All Cursor OAuth accounts are temporarily rate-limited",
 };
 
 const OAUTH_POOL_NONE: Record<OauthPoolName, string> = {
   anthropic: "No eligible Anthropic OAuth account available",
-  "google-antigravity": "No eligible Google Antigravity OAuth account available",
+  "google-antigravity":
+    "No eligible Google Antigravity OAuth account available",
   cursor: "No eligible Cursor OAuth account available",
 };
 
@@ -29,11 +31,17 @@ export function selectCandidateFailResponse(
       429,
       "rate_limit_error",
       OAUTH_POOL_ALL_COOLED[pick.pool],
-      pick.retryAfterSeconds !== null ? { retryAfter: String(pick.retryAfterSeconds) } : undefined,
+      pick.retryAfterSeconds !== null
+        ? { retryAfter: String(pick.retryAfterSeconds) }
+        : undefined,
     );
   }
   if (pick.kind === "oauth-none") {
-    return formatErrorResponse(401, "authentication_error", OAUTH_POOL_NONE[pick.pool]);
+    return formatErrorResponse(
+      401,
+      "authentication_error",
+      OAUTH_POOL_NONE[pick.pool],
+    );
   }
   if (pick.kind === "key-all-cooled") {
     return formatErrorResponse(
@@ -64,12 +72,26 @@ export function selectCandidateFailResponse(
     );
   }
   if (pick.kind === "codex-reauth") {
-    const safeAccountLabel = formatCodexProviderForLog(args.providerName, pick.accountId, args.config);
-    console.error(`[codex-auth] Pool account ${safeAccountLabel} token failed; reauthentication required`);
-    return formatErrorResponse(401, "authentication_error", "Selected Codex account needs reauthentication");
+    const safeAccountLabel = formatCodexProviderForLog(
+      args.providerName,
+      pick.accountId,
+      args.config,
+    );
+    console.error(
+      `[codex-auth] Pool account ${safeAccountLabel} token failed; reauthentication required`,
+    );
+    return formatErrorResponse(
+      401,
+      "authentication_error",
+      "Selected Codex account needs reauthentication",
+    );
   }
   if (pick.kind === "codex-unusable") {
-    return formatErrorResponse(401, "authentication_error", "Selected Codex account needs reauthentication");
+    return formatErrorResponse(
+      401,
+      "authentication_error",
+      "Selected Codex account needs reauthentication",
+    );
   }
   return formatErrorResponse(401, "authentication_error", pick.message);
 }

@@ -30,26 +30,32 @@ function baseConfig(): OcxConfig {
   } as unknown as OcxConfig;
 }
 
-function makeReq(body: unknown, opts: {
-  stream?: boolean;
-  cacheControl?: string;
-  endpoint?: "responses" | "messages" | "chat-completions";
-  authorization?: string;
-  accountId?: string;
-  signal?: AbortSignal;
-} = {}): Request {
+function makeReq(
+  body: unknown,
+  opts: {
+    stream?: boolean;
+    cacheControl?: string;
+    endpoint?: "responses" | "messages" | "chat-completions";
+    authorization?: string;
+    accountId?: string;
+    signal?: AbortSignal;
+  } = {},
+): Request {
   const payload = { ...(typeof body === "string" ? JSON.parse(body) : body) };
   if (opts.stream) payload.stream = true;
   const headers = new Headers({ "content-type": "application/json" });
   if (opts.cacheControl) headers.set("cache-control", opts.cacheControl);
   if (opts.authorization) headers.set("authorization", opts.authorization);
   if (opts.accountId) headers.set("chatgpt-account-id", opts.accountId);
-  return new Request(`http://localhost${opts.endpoint === "responses" ? "/v1/responses" : opts.endpoint === "chat-completions" ? "/v1/chat/completions" : "/v1/messages"}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(payload),
-    signal: opts.signal,
-  });
+  return new Request(
+    `http://localhost${opts.endpoint === "responses" ? "/v1/responses" : opts.endpoint === "chat-completions" ? "/v1/chat/completions" : "/v1/messages"}`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal: opts.signal,
+    },
+  );
 }
 
 describe("probeResponseCache", () => {
@@ -61,14 +67,27 @@ describe("probeResponseCache", () => {
   });
 
   test("returns null when cache is disabled", async () => {
-    installResponseCache({ port: 10100, providers: {} } as unknown as OcxConfig);
-    const req = makeReq({ model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] });
+    installResponseCache({
+      port: 10100,
+      providers: {},
+    } as unknown as OcxConfig);
+    const req = makeReq({
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "hi" }],
+    });
     expect(await probeResponseCache(req, baseConfig(), "messages")).toBeNull();
   });
 
   test("streaming request opts out but STILL yields a rebuilt request (no drained body)", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true } } as unknown as OcxConfig);
-    const req = makeReq({ model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] }, { stream: true });
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true },
+    } as unknown as OcxConfig);
+    const req = makeReq(
+      { model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] },
+      { stream: true },
+    );
     const probe = await probeResponseCache(req, baseConfig(), "messages");
     // Must NOT be null: the body was consumed, so the downstream handler needs a rebuilt Request.
     expect(probe).not.toBeNull();
@@ -76,13 +95,22 @@ describe("probeResponseCache", () => {
     const reread = await (probe as { request: Request }).request.text();
     expect(JSON.parse(reread).stream).toBe(true);
     // Nothing is stored for a streaming request.
-    (probe as { store: (r: Response) => void }).store(new Response("stream", { status: 200, headers: { "content-type": "text/event-stream" } }));
-    await new Promise(r => setTimeout(r, 0));
+    (probe as { store: (r: Response) => void }).store(
+      new Response("stream", {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
     expect(getInstalledCache()!.size).toBe(0);
   });
 
   test("rebuilt streaming request preserves client cancellation", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true } } as unknown as OcxConfig);
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true },
+    } as unknown as OcxConfig);
     const controller = new AbortController();
     const req = makeReq(
       { model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] },
@@ -96,16 +124,29 @@ describe("probeResponseCache", () => {
   });
 
   test("caller identity is part of the cache scope", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
-    const body = { model: "claude-opus-4-8", messages: [{ role: "user", content: "private" }] };
-    const first = await probeResponseCache(makeReq(body, { authorization: "Bearer caller-a" }), baseConfig(), "messages");
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
+    const body = {
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "private" }],
+    };
+    const first = await probeResponseCache(
+      makeReq(body, { authorization: "Bearer caller-a" }),
+      baseConfig(),
+      "messages",
+    );
     expect(first && "store" in first).toBe(true);
     if (first && "store" in first) {
-      first.store(new Response(JSON.stringify({ completion: "caller-a-only" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-      await new Promise(r => setTimeout(r, 0));
+      first.store(
+        new Response(JSON.stringify({ completion: "caller-a-only" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
     }
 
     const otherCaller = await probeResponseCache(
@@ -126,19 +167,36 @@ describe("probeResponseCache", () => {
   test("loopback (auth not required): identical anonymous requests share one scope and hit", async () => {
     // Default config has no hostname → loopback → admission gate does not require a credential.
     // Anonymous callers are the single local principal, so they must still get cache service.
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
-    const body = { model: "claude-opus-4-8", messages: [{ role: "user", content: "ping" }] };
-    const miss = await probeResponseCache(makeReq(body), baseConfig(), "messages");
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
+    const body = {
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "ping" }],
+    };
+    const miss = await probeResponseCache(
+      makeReq(body),
+      baseConfig(),
+      "messages",
+    );
     expect(miss && "store" in miss).toBe(true);
     if (miss && "store" in miss) {
-      miss.store(new Response(JSON.stringify({ completion: "pong" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-      await new Promise(r => setTimeout(r, 0));
+      miss.store(
+        new Response(JSON.stringify({ completion: "pong" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
     }
 
-    const second = await probeResponseCache(makeReq(body), baseConfig(), "messages");
+    const second = await probeResponseCache(
+      makeReq(body),
+      baseConfig(),
+      "messages",
+    );
     expect(second && "hit" in second).toBe(true);
   });
 
@@ -146,22 +204,39 @@ describe("probeResponseCache", () => {
     // A non-loopback hostname makes admission mandatory. If a request still carries none of
     // the scope headers, the probe must fail safe: miss with a no-op store, nothing persisted.
     const authRequired = { ...baseConfig(), hostname: "0.0.0.0" } as OcxConfig;
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
-    const body = { model: "claude-opus-4-8", messages: [{ role: "user", content: "ping" }] };
-    const probe = await probeResponseCache(makeReq(body), authRequired, "messages");
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
+    const body = {
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "ping" }],
+    };
+    const probe = await probeResponseCache(
+      makeReq(body),
+      authRequired,
+      "messages",
+    );
     expect(probe && "miss" in probe).toBe(true);
     if (probe && "store" in probe) {
-      probe.store(new Response(JSON.stringify({ completion: "pong" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-      await new Promise(r => setTimeout(r, 0));
+      probe.store(
+        new Response(JSON.stringify({ completion: "pong" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0));
     }
     expect(getInstalledCache()!.size).toBe(0);
   });
 
   test("returns null when client sends cache-control: no-store (fast path, body untouched)", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true } } as unknown as OcxConfig);
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true },
+    } as unknown as OcxConfig);
     const req = makeReq(
       { model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] },
       { cacheControl: "no-store" },
@@ -170,9 +245,16 @@ describe("probeResponseCache", () => {
   });
 
   test("stable key order collapses into a hit on the second call", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
 
-    const body = { model: "claude-opus-4-8", messages: [{ role: "user", content: "hi" }] };
+    const body = {
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "hi" }],
+    };
     const a = makeReq({ ...body, z: 1, a: 2 });
     const b = makeReq({ ...body, a: 2, z: 1 }); // different key order, same semantics
 
@@ -180,11 +262,14 @@ describe("probeResponseCache", () => {
     expect(probeA).not.toBeNull();
     expect("hit" in probeA!).toBe(false); // miss
     if ("store" in probeA!) {
-      probeA.store(new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }), "ocx-source-123");
-      await new Promise(r => setTimeout(r, 0)); // store() resolves asynchronously
+      probeA.store(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+        "ocx-source-123",
+      );
+      await new Promise((r) => setTimeout(r, 0)); // store() resolves asynchronously
     }
 
     const probeB = await probeResponseCache(b, baseConfig(), "messages");
@@ -202,8 +287,15 @@ describe("probeResponseCache", () => {
   });
 
   test("miss exposes a rebuilt request + store that captures a 2xx body", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
-    const req = makeReq({ model: "claude-opus-4-8", messages: [{ role: "user", content: "ping" }] });
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
+    const req = makeReq({
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "ping" }],
+    });
     const probe = await probeResponseCache(req, baseConfig(), "messages");
     expect(probe).not.toBeNull();
     if ("miss" in probe!) {
@@ -211,29 +303,52 @@ describe("probeResponseCache", () => {
       const reread = await probe.request.text();
       expect(JSON.parse(reread).model).toBe("claude-opus-4-8");
       // A 2xx non-stream body is stored.
-      probe.store(new Response(JSON.stringify({ completion: "pong" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }));
-      await new Promise(r => setTimeout(r, 0)); // store() resolves asynchronously
+      probe.store(
+        new Response(JSON.stringify({ completion: "pong" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0)); // store() resolves asynchronously
       expect(getInstalledCache()!.size).toBe(1);
     }
   });
 
   test("store ignores non-2xx and event-stream responses", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
-    const req = makeReq({ model: "claude-opus-4-8", messages: [{ role: "user", content: "x" }] });
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
+    const req = makeReq({
+      model: "claude-opus-4-8",
+      messages: [{ role: "user", content: "x" }],
+    });
     const probe = await probeResponseCache(req, baseConfig(), "messages");
     if ("store" in probe!) {
-      probe.store(new Response("rate limited", { status: 429, headers: { "content-type": "application/json" } }));
-      probe.store(new Response("stream", { status: 200, headers: { "content-type": "text/event-stream" } }));
-      await new Promise(r => setTimeout(r, 0)); // store() resolves asynchronously
+      probe.store(
+        new Response("rate limited", {
+          status: 429,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      probe.store(
+        new Response("stream", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 0)); // store() resolves asynchronously
       expect(getInstalledCache()!.size).toBe(0);
     }
   });
 
   test("responses bypass the body cache so response ids keep continuation semantics", async () => {
-    installResponseCache({ port: 10100, providers: {}, responseCache: { enabled: true, ttlMs: 10_000 } } as unknown as OcxConfig);
+    installResponseCache({
+      port: 10100,
+      providers: {},
+      responseCache: { enabled: true, ttlMs: 10_000 },
+    } as unknown as OcxConfig);
     const req = makeReq(
       { model: "claude-opus-4-8", input: "hi", stream: false },
       { endpoint: "responses" },
@@ -241,7 +356,11 @@ describe("probeResponseCache", () => {
 
     const probe = await probeResponseCache(req, baseConfig(), "responses");
     expect(probe).toBeNull();
-    expect(await req.json()).toEqual({ model: "claude-opus-4-8", input: "hi", stream: false });
+    expect(await req.json()).toEqual({
+      model: "claude-opus-4-8",
+      input: "hi",
+      stream: false,
+    });
     expect(getInstalledCache()!.size).toBe(0);
   });
 });

@@ -21,8 +21,11 @@ export function tomlStringPattern(key: string): RegExp {
 
 export function rootTomlString(content: string, key: string): string | null {
   const lines = content.split("\n");
-  const firstTable = lines.findIndex(line => /^\s*\[/.test(line));
-  const rootLines = lines.slice(0, firstTable === -1 ? lines.length : firstTable);
+  const firstTable = lines.findIndex((line) => /^\s*\[/.test(line));
+  const rootLines = lines.slice(
+    0,
+    firstTable === -1 ? lines.length : firstTable,
+  );
   const pattern = tomlStringPattern(key);
   for (const line of rootLines) {
     const match = pattern.exec(line);
@@ -34,16 +37,26 @@ export function rootTomlString(content: string, key: string): string | null {
 export function providerTableStart(lines: string[], provider: string): number {
   const escapedProvider = provider.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const providerToken = `(?:${escapedProvider}|"${escapedProvider}"|'${escapedProvider}')`;
-  const header = new RegExp(`^\\s*\\[\\s*(?:model_providers|"model_providers"|'model_providers')\\s*\\.\\s*${providerToken}\\s*\\]\\s*(?:#.*)?$`);
-  return lines.findIndex(line => header.test(line));
+  const header = new RegExp(
+    `^\\s*\\[\\s*(?:model_providers|"model_providers"|'model_providers')\\s*\\.\\s*${providerToken}\\s*\\]\\s*(?:#.*)?$`,
+  );
+  return lines.findIndex((line) => header.test(line));
 }
 
-export function providerTableString(content: string, provider: string, key: string): string | null {
+export function providerTableString(
+  content: string,
+  provider: string,
+  key: string,
+): string | null {
   const lines = content.split("\n");
   const start = providerTableStart(lines, provider);
   if (start === -1) return null;
   const pattern = tomlStringPattern(key);
-  for (let index = start + 1; index < lines.length && !/^\s*\[/.test(lines[index]); index += 1) {
+  for (
+    let index = start + 1;
+    index < lines.length && !/^\s*\[/.test(lines[index]);
+    index += 1
+  ) {
     const match = pattern.exec(lines[index]);
     if (match?.[1]) return match[1].trim();
   }
@@ -52,10 +65,14 @@ export function providerTableString(content: string, provider: string, key: stri
 
 export function hasInjectedOpenaiBaseUrl(content: string): boolean {
   const lines = content.split("\n");
-  const firstTable = lines.findIndex(l => /^\s*\[/.test(l));
+  const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
   const rootEnd = firstTable === -1 ? lines.length : firstTable;
   for (let i = 1; i < rootEnd; i++) {
-    if (isRootOpenaiBaseUrlLine(lines[i]!) && lines[i - 1]!.includes(OCX_SECTION_MARKER)) return true;
+    if (
+      isRootOpenaiBaseUrlLine(lines[i]!) &&
+      lines[i - 1]!.includes(OCX_SECTION_MARKER)
+    )
+      return true;
   }
   return false;
 }
@@ -67,6 +84,8 @@ export function hasInjectedOpenaiBaseUrl(content: string): boolean {
  */
 export function hasInjectedCodexRouting(content: string): boolean {
   if (hasInjectedOpenaiBaseUrl(content)) return true;
-  return rootTomlString(content, "model_provider") === "opencodex"
-    && providerTableString(content, "opencodex", "base_url") !== null;
+  return (
+    rootTomlString(content, "model_provider") === "opencodex" &&
+    providerTableString(content, "opencodex", "base_url") !== null
+  );
 }

@@ -10,7 +10,10 @@ import { outboundProxyConfigured } from "./proxy-env";
 import { publicProviderBaseUrl } from "./provider-url";
 
 type ProviderGetInit = Omit<RequestInit, "body" | "method" | "redirect">;
-type ProviderOutboundConfig = Pick<OcxProviderConfig, "baseUrl" | "allowPrivateNetwork"> & {
+type ProviderOutboundConfig = Pick<
+  OcxProviderConfig,
+  "baseUrl" | "allowPrivateNetwork"
+> & {
   fetch?: typeof globalThis.fetch;
 };
 export interface ProviderOutboundDependencies {
@@ -22,8 +25,10 @@ export class ProviderOutboundPolicyError extends Error {
   override readonly name = "ProviderOutboundPolicyError";
 }
 
-function pickPinnedAddress(addresses: Array<{ address: string; family: number }>): { address: string; family: number } {
-  return addresses.find(address => address.family === 4) ?? addresses[0]!;
+function pickPinnedAddress(
+  addresses: Array<{ address: string; family: number }>,
+): { address: string; family: number } {
+  return addresses.find((address) => address.family === 4) ?? addresses[0]!;
 }
 
 function configuredProxyFor(): boolean {
@@ -64,7 +69,8 @@ function noProxyMatches(url: URL): boolean {
     if (entryPort && entryPort !== port) continue;
     entryHost = normalizeProxyHostname(entryHost.replace(/^\*?\./, ""));
     if (!entryHost) continue;
-    if (hostname === entryHost || hostname.endsWith(`.${entryHost}`)) return true;
+    if (hostname === entryHost || hostname.endsWith(`.${entryHost}`))
+      return true;
   }
   return false;
 }
@@ -76,8 +82,8 @@ function warnProxyBoundaryOnce(): void {
   if (proxyBoundaryWarned) return;
   proxyBoundaryWarned = true;
   console.warn(
-    "[opencodex] Provider outbound proxy mode preserves Bun proxy/NO_PROXY routing and validates "
-    + "the URL plus available local DNS results; the final route and peer cannot be pinned locally.",
+    "[opencodex] Provider outbound proxy mode preserves Bun proxy/NO_PROXY routing and validates " +
+      "the URL plus available local DNS results; the final route and peer cannot be pinned locally.",
   );
 }
 
@@ -85,18 +91,29 @@ function warnProxyDnsDegradationOnce(): void {
   if (proxyDnsDegradationWarned) return;
   proxyDnsDegradationWarned = true;
   console.warn(
-    "[opencodex] Local DNS could not resolve a proxied provider hostname; continuing after URL/literal checks. "
-    + "The proxy-selected peer cannot be verified or pinned locally.",
+    "[opencodex] Local DNS could not resolve a proxied provider hostname; continuing after URL/literal checks. " +
+      "The proxy-selected peer cannot be verified or pinned locally.",
   );
 }
 
-export async function providerRedirectError(response: Response, requestUrl: string): Promise<string | null> {
+export async function providerRedirectError(
+  response: Response,
+  requestUrl: string,
+): Promise<string | null> {
   if (response.status < 300 || response.status >= 400) return null;
-  try { await response.body?.cancel(); } catch { /* ignore cancellation failures */ }
+  try {
+    await response.body?.cancel();
+  } catch {
+    /* ignore cancellation failures */
+  }
   const location = response.headers.get("location");
   let target = "the final upstream URL";
   if (location) {
-    try { target = publicProviderBaseUrl(new URL(location, requestUrl).toString()); } catch { /* keep fallback */ }
+    try {
+      target = publicProviderBaseUrl(new URL(location, requestUrl).toString());
+    } catch {
+      /* keep fallback */
+    }
   }
   return `provider returned ${response.status} redirect to ${target}; configure the final provider URL directly`;
 }
@@ -113,21 +130,29 @@ export async function providerOutboundGet(
     // checks and redirect blocking, but does not provide the resolved-address guarantees of
     // the built-in transport. Main-request migration must define that executor contract first.
     const assessment = assessUrlDestination(url);
-    if (assessment?.kind === "metadata" || assessment?.kind === "link-local" || assessment?.kind === "unspecified") {
-      throw new ProviderOutboundPolicyError(`provider URL targets ${assessment.detail}`);
+    if (
+      assessment?.kind === "metadata" ||
+      assessment?.kind === "link-local" ||
+      assessment?.kind === "unspecified"
+    ) {
+      throw new ProviderOutboundPolicyError(
+        `provider URL targets ${assessment.detail}`,
+      );
     }
     if (!provider.allowPrivateNetwork) {
       const destinationError = providerDestinationConfigError(name, {
         baseUrl: url,
         allowPrivateNetwork: false,
       });
-      if (destinationError) throw new ProviderOutboundPolicyError(destinationError);
+      if (destinationError)
+        throw new ProviderOutboundPolicyError(destinationError);
     }
     return provider.fetch(url, { ...init, method: "GET", redirect: "manual" });
   }
   const parsed = new URL(url);
   const proxyConfigured = configuredProxyFor();
-  const resolveAddresses = dependencies.resolveAddresses ?? resolvePublicAddresses;
+  const resolveAddresses =
+    dependencies.resolveAddresses ?? resolvePublicAddresses;
   const pinnedGet = dependencies.pinnedGet ?? pinnedHttpGet;
   let resolved: Awaited<ReturnType<typeof resolvePublicAddresses>>;
   try {
@@ -136,19 +161,33 @@ export async function providerOutboundGet(
       allowPrivateNetwork: provider.allowPrivateNetwork,
     });
   } catch (error) {
-    const dnsResolutionFailed = error instanceof DestinationDnsResolutionError
-      || (error instanceof Error && error.name === "DestinationDnsResolutionError");
+    const dnsResolutionFailed =
+      error instanceof DestinationDnsResolutionError ||
+      (error instanceof Error &&
+        error.name === "DestinationDnsResolutionError");
     if (!dnsResolutionFailed) {
-      throw new ProviderOutboundPolicyError(error instanceof Error ? error.message : "provider destination was blocked");
+      throw new ProviderOutboundPolicyError(
+        error instanceof Error
+          ? error.message
+          : "provider destination was blocked",
+      );
     }
     if (!proxyConfigured) throw error;
     warnProxyBoundaryOnce();
     warnProxyDnsDegradationOnce();
-    return globalThis.fetch(url, { ...init, method: "GET", redirect: "manual" });
+    return globalThis.fetch(url, {
+      ...init,
+      method: "GET",
+      redirect: "manual",
+    });
   }
   if (proxyConfigured && !resolved.privateNetwork) {
     warnProxyBoundaryOnce();
-    return globalThis.fetch(url, { ...init, method: "GET", redirect: "manual" });
+    return globalThis.fetch(url, {
+      ...init,
+      method: "GET",
+      redirect: "manual",
+    });
   }
   if (proxyConfigured && resolved.privateNetwork && !noProxyMatches(parsed)) {
     const hostname = normalizeProxyHostname(parsed.hostname);
@@ -156,9 +195,14 @@ export async function providerOutboundGet(
       `provider URL resolves to a private-network destination; add ${hostname} to NO_PROXY before using allowPrivateNetwork with an outbound proxy`,
     );
   }
-  return pinnedGet(url, pickPinnedAddress(resolved.addresses), init.signal ?? undefined, {
-    headers: init.headers,
-    rejectUnauthorized: true,
-    context: "provider response",
-  });
+  return pinnedGet(
+    url,
+    pickPinnedAddress(resolved.addresses),
+    init.signal ?? undefined,
+    {
+      headers: init.headers,
+      rejectUnauthorized: true,
+      context: "provider response",
+    },
+  );
 }

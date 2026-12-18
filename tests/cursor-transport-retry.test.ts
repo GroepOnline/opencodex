@@ -5,7 +5,10 @@ import {
   runCursorTurnWithRetry,
 } from "../src/adapters/cursor/transport-retry";
 import { cursorRetryAfterFromError } from "../src/adapters/cursor/cursor-errors";
-import type { CursorRunRequest, CursorServerMessage } from "../src/adapters/cursor/types";
+import type {
+  CursorRunRequest,
+  CursorServerMessage,
+} from "../src/adapters/cursor/types";
 import type { CursorTransport } from "../src/adapters/cursor/transport";
 
 const request = {} as CursorRunRequest;
@@ -21,10 +24,12 @@ function transport(opts: {
     async *run() {
       const events = opts.events ?? [];
       for (let i = 0; i < events.length; i++) {
-        if (opts.throwAfter !== undefined && i === opts.throwAfter) throw opts.error;
+        if (opts.throwAfter !== undefined && i === opts.throwAfter)
+          throw opts.error;
         yield events[i]!;
       }
-      if (opts.throwAfter !== undefined && opts.throwAfter >= events.length) throw opts.error;
+      if (opts.throwAfter !== undefined && opts.throwAfter >= events.length)
+        throw opts.error;
     },
     writeClient() {},
     close() {},
@@ -35,22 +40,59 @@ function transport(opts: {
 
 describe("isRetryableCursorError", () => {
   test("retries clearly transient pre-commit failures", () => {
-    expect(isRetryableCursorError(Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }))).toBe(true);
-    expect(isRetryableCursorError(new Error("connect ECONNREFUSED 1.2.3.4:443"))).toBe(true);
-    expect(isRetryableCursorError(new Error("Stream closed with error code NGHTTP2_ENHANCE_YOUR_CALM (GOAWAY)"))).toBe(true);
-    expect(isRetryableCursorError(new Error("Cursor gRPC error unavailable"))).toBe(true);
-    expect(isRetryableCursorError(new Error("Cursor transport timed out before first response"))).toBe(true);
+    expect(
+      isRetryableCursorError(
+        Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      ),
+    ).toBe(true);
+    expect(
+      isRetryableCursorError(new Error("connect ECONNREFUSED 1.2.3.4:443")),
+    ).toBe(true);
+    expect(
+      isRetryableCursorError(
+        new Error(
+          "Stream closed with error code NGHTTP2_ENHANCE_YOUR_CALM (GOAWAY)",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isRetryableCursorError(new Error("Cursor gRPC error unavailable")),
+    ).toBe(true);
+    expect(
+      isRetryableCursorError(
+        new Error("Cursor transport timed out before first response"),
+      ),
+    ).toBe(true);
   });
 
   test("does not retry auth/invalid-request/ambiguous errors", () => {
-    expect(isRetryableCursorError(new Error("Cursor authentication failed: unauthorized"))).toBe(false);
-    expect(isRetryableCursorError(new Error("Cursor invalid request: bad model"))).toBe(false);
-    expect(isRetryableCursorError(new Error("some unknown failure"))).toBe(false);
+    expect(
+      isRetryableCursorError(
+        new Error("Cursor authentication failed: unauthorized"),
+      ),
+    ).toBe(false);
+    expect(
+      isRetryableCursorError(new Error("Cursor invalid request: bad model")),
+    ).toBe(false);
+    expect(isRetryableCursorError(new Error("some unknown failure"))).toBe(
+      false,
+    );
   });
 
   test("does not retry rate limits or expected client-tool cancels", () => {
-    expect(isRetryableCursorError(new Error("Cursor rate limit exceeded: resource_exhausted"))).toBe(false);
-    expect(isRetryableCursorError(Object.assign(new Error("Stream closed with error code NGHTTP2_CANCEL"), { code: "ERR_HTTP2_STREAM_ERROR" }))).toBe(false);
+    expect(
+      isRetryableCursorError(
+        new Error("Cursor rate limit exceeded: resource_exhausted"),
+      ),
+    ).toBe(false);
+    expect(
+      isRetryableCursorError(
+        Object.assign(
+          new Error("Stream closed with error code NGHTTP2_CANCEL"),
+          { code: "ERR_HTTP2_STREAM_ERROR" },
+        ),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -73,13 +115,21 @@ describe("runCursorTurnWithRetry", () => {
     await runCursorTurnWithRetry(
       () => {
         calls++;
-        if (calls === 1) return transport({ throwAfter: 0, error: new Error("connect ECONNREFUSED"), committed: false });
-        return transport({ events: [{ type: "text", text: "ok" }], committed: true });
+        if (calls === 1)
+          return transport({
+            throwAfter: 0,
+            error: new Error("connect ECONNREFUSED"),
+            committed: false,
+          });
+        return transport({
+          events: [{ type: "text", text: "ok" }],
+          committed: true,
+        });
       },
       { provider: { adapter: "cursor" } },
       request,
       undefined,
-      message => events.push(message),
+      (message) => events.push(message),
     );
     expect(calls).toBe(2);
     expect(events).toEqual([{ type: "text", text: "ok" }]);
@@ -88,30 +138,46 @@ describe("runCursorTurnWithRetry", () => {
   test("does NOT retry once an event was emitted (no duplicate turn)", async () => {
     let calls = 0;
     const events: CursorServerMessage[] = [];
-    await expect(runCursorTurnWithRetry(
-      () => {
-        calls++;
-        // Emits one event, then throws a transient error mid-stream.
-        return transport({ events: [{ type: "text", text: "partial" }], throwAfter: 1, error: new Error("read ECONNRESET"), committed: true });
-      },
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      message => events.push(message),
-    )).rejects.toThrow("ECONNRESET");
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          calls++;
+          // Emits one event, then throws a transient error mid-stream.
+          return transport({
+            events: [{ type: "text", text: "partial" }],
+            throwAfter: 1,
+            error: new Error("read ECONNRESET"),
+            committed: true,
+          });
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        (message) => events.push(message),
+      ),
+    ).rejects.toThrow("ECONNRESET");
     expect(calls).toBe(1);
     expect(events).toEqual([{ type: "text", text: "partial" }]);
   });
 
   test("does NOT retry when the run request was committed to the wire", async () => {
     let calls = 0;
-    await expect(runCursorTurnWithRetry(
-      () => { calls++; return transport({ throwAfter: 0, error: new Error("connect ECONNREFUSED"), committed: true }); },
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("ECONNREFUSED");
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          calls++;
+          return transport({
+            throwAfter: 0,
+            error: new Error("connect ECONNREFUSED"),
+            committed: true,
+          });
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("ECONNREFUSED");
     expect(calls).toBe(1);
   });
 
@@ -120,37 +186,56 @@ describe("runCursorTurnWithRetry", () => {
     // earlier as a response header. The failing transport is discarded by the orchestrator, so the
     // header has to ride out on the error for the account pool to use it as the cooldown.
     const quota = new Error("Cursor rate limit exceeded: RESOURCE_EXHAUSTED");
-    await expect(runCursorTurnWithRetry(
-      () => transport({ throwAfter: 0, error: quota, committed: true, retryAfter: "120" }),
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("RESOURCE_EXHAUSTED");
+    await expect(
+      runCursorTurnWithRetry(
+        () =>
+          transport({
+            throwAfter: 0,
+            error: quota,
+            committed: true,
+            retryAfter: "120",
+          }),
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("RESOURCE_EXHAUSTED");
     expect(cursorRetryAfterFromError(quota)).toBe("120");
   });
 
   test("reports no Retry-After when the upstream sent none", async () => {
     const quota = new Error("Cursor rate limit exceeded: RESOURCE_EXHAUSTED");
-    await expect(runCursorTurnWithRetry(
-      () => transport({ throwAfter: 0, error: quota, committed: true }),
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("RESOURCE_EXHAUSTED");
+    await expect(
+      runCursorTurnWithRetry(
+        () => transport({ throwAfter: 0, error: quota, committed: true }),
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("RESOURCE_EXHAUSTED");
     expect(cursorRetryAfterFromError(quota)).toBeNull();
   });
 
   test("does NOT retry a non-retryable error", async () => {
     let calls = 0;
-    await expect(runCursorTurnWithRetry(
-      () => { calls++; return transport({ throwAfter: 0, error: new Error("Cursor authentication failed"), committed: false }); },
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("authentication failed");
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          calls++;
+          return transport({
+            throwAfter: 0,
+            error: new Error("Cursor authentication failed"),
+            committed: false,
+          });
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("authentication failed");
     expect(calls).toBe(1);
   });
 
@@ -158,13 +243,18 @@ describe("runCursorTurnWithRetry", () => {
     const ac = new AbortController();
     ac.abort("stop");
     let calls = 0;
-    await expect(runCursorTurnWithRetry(
-      () => { calls++; return transport({ events: [] }); },
-      { provider: { adapter: "cursor" } },
-      request,
-      ac.signal,
-      () => {},
-    )).rejects.toBeDefined();
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          calls++;
+          return transport({ events: [] });
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        ac.signal,
+        () => {},
+      ),
+    ).rejects.toBeDefined();
     expect(calls).toBe(0);
   });
 });
@@ -173,7 +263,12 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
   function orderedTransport(
     log: string[],
     n: number,
-    opts: { fail?: boolean; closeDelayMs?: number; closeError?: unknown; events?: CursorServerMessage[] },
+    opts: {
+      fail?: boolean;
+      closeDelayMs?: number;
+      closeError?: unknown;
+      events?: CursorServerMessage[];
+    },
   ): CursorTransport {
     return {
       async *run() {
@@ -183,7 +278,10 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
       },
       writeClient() {},
       async close() {
-        if (opts.closeDelayMs) await new Promise(resolve => setTimeout(resolve, opts.closeDelayMs));
+        if (opts.closeDelayMs)
+          await new Promise((resolve) =>
+            setTimeout(resolve, opts.closeDelayMs),
+          );
         log.push(`close${n}`);
         if (opts.closeError) throw opts.closeError;
       },
@@ -198,8 +296,11 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
       () => {
         calls++;
         log.push(`make${calls}`);
-        if (calls === 1) return orderedTransport(log, 1, { fail: true, closeDelayMs: 30 });
-        return orderedTransport(log, 2, { events: [{ type: "text", text: "ok" }] });
+        if (calls === 1)
+          return orderedTransport(log, 1, { fail: true, closeDelayMs: 30 });
+        return orderedTransport(log, 2, {
+          events: [{ type: "text", text: "ok" }],
+        });
       },
       { provider: { adapter: "cursor" } },
       request,
@@ -217,13 +318,19 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
       () => {
         calls++;
         log.push(`make${calls}`);
-        if (calls === 1) return orderedTransport(log, 1, { fail: true, closeError: new Error("close exploded") });
-        return orderedTransport(log, 2, { events: [{ type: "text", text: "ok" }] });
+        if (calls === 1)
+          return orderedTransport(log, 1, {
+            fail: true,
+            closeError: new Error("close exploded"),
+          });
+        return orderedTransport(log, 2, {
+          events: [{ type: "text", text: "ok" }],
+        });
       },
       { provider: { adapter: "cursor" } },
       request,
       undefined,
-      message => events.push(message),
+      (message) => events.push(message),
     );
     // Retry proceeded despite close1 throwing, and the turn succeeded.
     expect(log).toEqual(["make1", "run1", "close1", "make2", "run2", "close2"]);
@@ -234,11 +341,15 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
     const log: string[] = [];
     const events: CursorServerMessage[] = [];
     await runCursorTurnWithRetry(
-      () => orderedTransport(log, 1, { events: [{ type: "text", text: "done" }], closeError: new Error("cleanup failed") }),
+      () =>
+        orderedTransport(log, 1, {
+          events: [{ type: "text", text: "done" }],
+          closeError: new Error("cleanup failed"),
+        }),
       { provider: { adapter: "cursor" } },
       request,
       undefined,
-      message => events.push(message),
+      (message) => events.push(message),
     );
     expect(events).toEqual([{ type: "text", text: "done" }]);
   });
@@ -246,26 +357,30 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
   test("retry exhaustion closes every transport exactly once and propagates the final error", async () => {
     const log: string[] = [];
     let calls = 0;
-    await expect(runCursorTurnWithRetry(
-      () => {
-        calls++;
-        log.push(`make${calls}`);
-        return orderedTransport(log, calls, { fail: true });
-      },
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("ECONNREFUSED");
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          calls++;
+          log.push(`make${calls}`);
+          return orderedTransport(log, calls, { fail: true });
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("ECONNREFUSED");
 
-    const closes = log.filter(entry => entry.startsWith("close"));
-    const makes = log.filter(entry => entry.startsWith("make"));
+    const closes = log.filter((entry) => entry.startsWith("close"));
+    const makes = log.filter((entry) => entry.startsWith("make"));
     expect(makes.length).toBe(calls);
     // Every transport closed exactly once — the guard prevents double-close.
-    expect(closes).toEqual(makes.map(m => m.replace("make", "close")));
+    expect(closes).toEqual(makes.map((m) => m.replace("make", "close")));
     // Ordering held on every round: closeN before makeN+1.
     for (let n = 1; n < calls; n++) {
-      expect(log.indexOf(`close${n}`)).toBeLessThan(log.indexOf(`make${n + 1}`));
+      expect(log.indexOf(`close${n}`)).toBeLessThan(
+        log.indexOf(`make${n + 1}`),
+      );
     }
   });
 
@@ -285,7 +400,7 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
       () => {},
     );
     // Let attempt 1 fail and enter the backoff, then abort mid-sleep.
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     ac.abort("stop");
     await expect(pending).rejects.toBeDefined();
     // Attempt 1 closed exactly once; no second transport was ever made.
@@ -298,7 +413,11 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
     // would read [.., run1, sleep-scheduled, close1-start, ..] and this test fails.
     const log: string[] = [];
     const realSetTimeout = globalThis.setTimeout;
-    const spy = ((fn: Parameters<typeof setTimeout>[0], ms?: number, ...rest: unknown[]) => {
+    const spy = ((
+      fn: Parameters<typeof setTimeout>[0],
+      ms?: number,
+      ...rest: unknown[]
+    ) => {
       log.push("sleep-scheduled");
       return realSetTimeout(fn, ms, ...rest);
     }) as typeof setTimeout;
@@ -335,8 +454,12 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
     }
     // close1 fully settled before the backoff timer was scheduled; make2 came after.
     expect(log.indexOf("close1-end")).toBeGreaterThan(-1);
-    expect(log.indexOf("sleep-scheduled")).toBeGreaterThan(log.indexOf("close1-end"));
-    expect(log.indexOf("make2")).toBeGreaterThan(log.indexOf("sleep-scheduled"));
+    expect(log.indexOf("sleep-scheduled")).toBeGreaterThan(
+      log.indexOf("close1-end"),
+    );
+    expect(log.indexOf("make2")).toBeGreaterThan(
+      log.indexOf("sleep-scheduled"),
+    );
   });
 
   test("a throwing close never replaces the TERMINAL run error", async () => {
@@ -344,27 +467,31 @@ describe("runCursorTurnWithRetry — transport close ordering (WP180)", () => {
     // throws a different one — the rejection must stay the run error.
     const log: string[] = [];
     let closeCalls = 0;
-    await expect(runCursorTurnWithRetry(
-      () => {
-        log.push("make1");
-        return {
-          async *run(): AsyncGenerator<CursorServerMessage> {
-            log.push("run1");
-            throw new Error("Cursor authentication failed: terminal-run-error");
-          },
-          writeClient() {},
-          async close() {
-            closeCalls++;
-            throw new Error("cleanup-error");
-          },
-          requestCommitted: () => false,
-        } satisfies CursorTransport;
-      },
-      { provider: { adapter: "cursor" } },
-      request,
-      undefined,
-      () => {},
-    )).rejects.toThrow("terminal-run-error");
+    await expect(
+      runCursorTurnWithRetry(
+        () => {
+          log.push("make1");
+          return {
+            async *run(): AsyncGenerator<CursorServerMessage> {
+              log.push("run1");
+              throw new Error(
+                "Cursor authentication failed: terminal-run-error",
+              );
+            },
+            writeClient() {},
+            async close() {
+              closeCalls++;
+              throw new Error("cleanup-error");
+            },
+            requestCommitted: () => false,
+          } satisfies CursorTransport;
+        },
+        { provider: { adapter: "cursor" } },
+        request,
+        undefined,
+        () => {},
+      ),
+    ).rejects.toThrow("terminal-run-error");
     expect(closeCalls).toBe(1);
   });
 });

@@ -38,7 +38,10 @@ export function routedSlug(provider: string, id: string): string {
  * Map a Codex-supplied model id back to the provider's native id.
  * `knownIds` is the provider's known native ids (config ∪ registry ∪ live cache).
  */
-export function decodeRoutedModelId(requested: string, knownIds: Iterable<string>): string {
+export function decodeRoutedModelId(
+  requested: string,
+  knownIds: Iterable<string>,
+): string {
   let aliasMatch: string | undefined;
   for (const id of knownIds) {
     if (id === requested) return requested; // native exact (raw selector back-compat)
@@ -52,7 +55,11 @@ export function decodeRoutedModelId(requested: string, knownIds: Iterable<string
 }
 
 /** Does a stored config slug name this routed model, in either raw or encoded form? */
-export function slugEquals(stored: string, provider: string, id: string): boolean {
+export function slugEquals(
+  stored: string,
+  provider: string,
+  id: string,
+): boolean {
   return stored === `${provider}/${id}` || stored === routedSlug(provider, id);
 }
 
@@ -63,5 +70,8 @@ export function slugsEquivalent(a: string, b: string): boolean {
   const pb = b.indexOf("/");
   if (pa <= 0 || pb <= 0) return false;
   if (a.slice(0, pa) !== b.slice(0, pb)) return false;
-  return encodeRoutedModelId(a.slice(pa + 1)) === encodeRoutedModelId(b.slice(pb + 1));
+  return (
+    encodeRoutedModelId(a.slice(pa + 1)) ===
+    encodeRoutedModelId(b.slice(pb + 1))
+  );
 }

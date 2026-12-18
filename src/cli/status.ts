@@ -1,18 +1,50 @@
 import { durableBunRuntime } from "../lib/bun-runtime";
-import { codexAutoStartEnabled, getConfigPath, getPidPath, readConfigDiagnostics, readPid, readRuntimePort, type RuntimePortState } from "../config";
-import { diagnoseCodexBundledPlugins, type CodexPluginsDiagnostic } from "../codex/plugins-doctor";
-import { findReachableProxyForCli, isOpencodexHealthz, probeHostname } from "../server/proxy-liveness";
+import {
+  codexAutoStartEnabled,
+  getConfigPath,
+  getPidPath,
+  readConfigDiagnostics,
+  readPid,
+  readRuntimePort,
+  type RuntimePortState,
+} from "../config";
+import {
+  diagnoseCodexBundledPlugins,
+  type CodexPluginsDiagnostic,
+} from "../codex/plugins-doctor";
+import {
+  findReachableProxyForCli,
+  isOpencodexHealthz,
+  probeHostname,
+} from "../server/proxy-liveness";
 import type { OcxConfig } from "../types";
 import { diagnoseService } from "../service";
-import { collectStartupHealth, type StartupHealth } from "../codex/autostart-health";
+import {
+  collectStartupHealth,
+  type StartupHealth,
+} from "../codex/autostart-health";
 import { getCodexRoutingKind } from "../codex/inject";
 import { diagnoseCodexShim } from "../codex/shim";
-import { displayCodexRuntimePath, effortClampAppliesToRuntime, loadLastEffortClamp, resolveCodexRuntime } from "../codex/runtime";
+import {
+  displayCodexRuntimePath,
+  effortClampAppliesToRuntime,
+  loadLastEffortClamp,
+  resolveCodexRuntime,
+} from "../codex/runtime";
 import { redactSecretString, redactUserPath } from "../lib/redact";
-import { collectOrcaCodexHomeDiagnostic, type OrcaCodexHomeDiagnostic } from "../codex/home";
+import {
+  collectOrcaCodexHomeDiagnostic,
+  type OrcaCodexHomeDiagnostic,
+} from "../codex/home";
 import { grokFenceEndpointDrift, readGrokStatus } from "../grok/status";
-import { collectProviderSecurityStatusAsync, type ProviderSecurityStatusReport } from "../provider-security/status";
-import { resolveGatewayMode, probeExternalGateway } from "../server/gateway-mode";
+import {
+  collectProviderSecurityStatusAsync,
+  type ProviderSecurityStatusReport,
+} from "../provider-security/status";
+import {
+  resolveGatewayMode,
+  probeExternalGateway,
+} from "../server/gateway-mode";
 import { effectiveBindHostname } from "../server/auth-cors";
 
 type HealthCheck = {
@@ -90,10 +122,11 @@ export function proxyStatusIsUp(status: CliStatusView): boolean {
 
 export function proxyRestartHintLines(status: CliStatusView): string[] {
   if (proxyStatusIsUp(status)) return [];
-  if (status.json.gatewayMode === "external") return [
-    "   ↳ Upstream gateway unavailable — Codex/Claude requests will fail with connection errors.",
-    "     Check the upstream gateway or its tunnel; this host does not run a local gateway.",
-  ];
+  if (status.json.gatewayMode === "external")
+    return [
+      "   ↳ Upstream gateway unavailable — Codex/Claude requests will fail with connection errors.",
+      "     Check the upstream gateway or its tunnel; this host does not run a local gateway.",
+    ];
   return [
     "   ↳ Not running — Codex/Claude requests will fail with connection errors.",
     "     Restart with 'ocx start', or install the persistent service: 'ocx service install'.",
@@ -105,12 +138,14 @@ function healthFromLive(
   url: string,
 ): HealthCheck {
   const version = typeof live.version === "string" ? ` v${live.version}` : "";
-  const uptime = typeof live.uptime === "number" ? `, uptime ${Math.round(live.uptime)}s` : "";
+  const uptime =
+    typeof live.uptime === "number"
+      ? `, uptime ${Math.round(live.uptime)}s`
+      : "";
   const pidNote = live.pid ? ` (pid ${live.pid})` : "";
   const message = `ok${version}${uptime}${pidNote}`;
   return { ok: true, url, message, label: `${url} ${message}` };
 }
-
 
 export type ListenTarget = {
   port: number;
@@ -125,9 +160,14 @@ export function selectListenTarget(
   pid: number | null,
   runtimePort: RuntimePortState | null,
 ): ListenTarget {
-  const currentRuntimePort = pid && runtimePort?.pid === pid ? runtimePort : null;
-  const port = currentRuntimePort ? currentRuntimePort.port : config.port ?? 10100;
-  const hostname = currentRuntimePort ? currentRuntimePort.hostname : config.hostname;
+  const currentRuntimePort =
+    pid && runtimePort?.pid === pid ? runtimePort : null;
+  const port = currentRuntimePort
+    ? currentRuntimePort.port
+    : (config.port ?? 10100);
+  const hostname = currentRuntimePort
+    ? currentRuntimePort.hostname
+    : config.hostname;
   return {
     port,
     hostname,
@@ -155,17 +195,29 @@ async function checkProxyHealth(target: ListenTarget): Promise<HealthCheck> {
       const message = `returned HTTP ${response.status}`;
       return { ok: false, url, message, label: `${url} ${message}` };
     }
-    const body = await response.json().catch(() => null) as { service?: unknown; status?: unknown; version?: unknown; uptime?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      service?: unknown;
+      status?: unknown;
+      version?: unknown;
+      uptime?: unknown;
+    } | null;
     if (!isOpencodexHealthz(body)) {
       const message = "responded, but not an opencodex proxy";
       return { ok: false, url, message, label: `${url} ${message}` };
     }
-    const version = typeof body?.version === "string" ? ` v${body.version}` : "";
-    const uptime = typeof body?.uptime === "number" ? `, uptime ${Math.round(body.uptime)}s` : "";
+    const version =
+      typeof body?.version === "string" ? ` v${body.version}` : "";
+    const uptime =
+      typeof body?.uptime === "number"
+        ? `, uptime ${Math.round(body.uptime)}s`
+        : "";
     const message = `ok${version}${uptime}`;
     return { ok: true, url, message, label: `${url} ${message}` };
   } catch (error) {
-    const reason = error instanceof Error && error.name === "AbortError" ? "timed out" : "unreachable";
+    const reason =
+      error instanceof Error && error.name === "AbortError"
+        ? "timed out"
+        : "unreachable";
     return { ok: false, url, message: reason, label: `${url} ${reason}` };
   } finally {
     clearTimeout(timer);
@@ -180,30 +232,48 @@ export async function collectStatus(): Promise<CliStatusView> {
   // Pass the already-resolved diagnostics config so findLiveProxy does not re-load and
   // warn on malformed config.json (status --json must stay stderr-clean).
   const external = gatewayResolution.mode === "external";
-  const live = external ? null : await findReachableProxyForCli({
-    configFn: () => ({ port: config.port, hostname: config.hostname }),
-  });
+  const live = external
+    ? null
+    : await findReachableProxyForCli({
+        configFn: () => ({ port: config.port, hostname: config.hostname }),
+      });
   const pidFile = external ? null : readPid();
   // Preserve an authoritative null from orphan/legacy liveness — do not restore pidFile.
   const pid = resolveStatusPid(live, pidFile);
   const listen = live
     ? {
-      port: live.port,
-      hostname: live.hostname,
-      source: live.source,
-      healthUrl: `http://${probeHostname(live.hostname)}:${live.port}/healthz`,
-      dashboardUrl: `http://localhost:${live.port}/`,
-    }
-    : selectListenTarget(external ? { ...config, hostname: effectiveBindHostname(config) } : config, pidFile, pidFile ? readRuntimePort(pidFile) : null);
+        port: live.port,
+        hostname: live.hostname,
+        source: live.source,
+        healthUrl: `http://${probeHostname(live.hostname)}:${live.port}/healthz`,
+        dashboardUrl: `http://localhost:${live.port}/`,
+      }
+    : selectListenTarget(
+        external
+          ? { ...config, hostname: effectiveBindHostname(config) }
+          : config,
+        pidFile,
+        pidFile ? readRuntimePort(pidFile) : null,
+      );
   const externalProbe = external
-    ? await probeExternalGateway({ port: listen.port, hostname: listen.hostname })
+    ? await probeExternalGateway({
+        port: listen.port,
+        hostname: listen.hostname,
+      })
     : null;
   // A pidless reachable endpoint is commonly a local socket/SSH/Tailscale forward.
   // Do not re-probe with a shorter timeout: liveness already proved /healthz, and a
   // cold forward can fail the follow-up while `running` stays true.
   const health = externalProbe
-    ? { ok: externalProbe.ok, url: listen.healthUrl, message: externalProbe.detail, label: externalProbe.detail }
-    : live ? healthFromLive(live, listen.healthUrl) : await checkProxyHealth(listen);
+    ? {
+        ok: externalProbe.ok,
+        url: listen.healthUrl,
+        message: externalProbe.detail,
+        label: externalProbe.detail,
+      }
+    : live
+      ? healthFromLive(live, listen.healthUrl)
+      : await checkProxyHealth(listen);
   const bunRuntime = durableBunRuntime();
   const service = diagnoseService();
   const serviceSummary = service.summary;
@@ -220,34 +290,47 @@ export async function collectStatus(): Promise<CliStatusView> {
       return resolveCodexRuntime();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const redacted = redactUserPath(redactSecretString(message)).slice(0, 160);
+      const redacted = redactUserPath(redactSecretString(message)).slice(
+        0,
+        160,
+      );
       return {
-        runtime: { command: "codex", version: null, source: "fallback" as const },
-        failures: [{
+        runtime: {
           command: "codex",
+          version: null,
           source: "fallback" as const,
-          reason: `resolve threw: ${redacted}`,
-        }],
+        },
+        failures: [
+          {
+            command: "codex",
+            source: "fallback" as const,
+            reason: `resolve threw: ${redacted}`,
+          },
+        ],
         replacedConfigured: undefined,
         newerAvailable: undefined,
       };
     }
   })();
   const lastClamp = loadLastEffortClamp();
-  const clampActive = effortClampAppliesToRuntime(lastClamp, resolvedRuntime.runtime);
+  const clampActive = effortClampAppliesToRuntime(
+    lastClamp,
+    resolvedRuntime.runtime,
+  );
   const codexHome = collectOrcaCodexHomeDiagnostic();
   const warningParts: string[] = [];
   if (
-    resolvedRuntime.replacedConfigured
-    && resolvedRuntime.replacedConfigured.from.command !== resolvedRuntime.runtime.command
+    resolvedRuntime.replacedConfigured &&
+    resolvedRuntime.replacedConfigured.from.command !==
+      resolvedRuntime.runtime.command
   ) {
     warningParts.push(
       `Preferred Codex runtime is unavailable; using ${displayCodexRuntimePath(resolvedRuntime.runtime.command)} instead. Run ocx doctor for diagnosis and recovery.`,
     );
   } else if (
-    resolvedRuntime.runtime.source === "fallback"
-    && resolvedRuntime.failures.length > 0
-    && !resolvedRuntime.runtime.version
+    resolvedRuntime.runtime.source === "fallback" &&
+    resolvedRuntime.failures.length > 0 &&
+    !resolvedRuntime.runtime.version
   ) {
     const detail = resolvedRuntime.failures[0]?.reason;
     warningParts.push(
@@ -257,7 +340,9 @@ export async function collectStatus(): Promise<CliStatusView> {
     );
   }
   if (resolvedRuntime.newerAvailable) {
-    warningParts.push("OpenCodex is using an older Codex binary. Run ocx doctor for diagnosis and recovery.");
+    warningParts.push(
+      "OpenCodex is using an older Codex binary. Run ocx doctor for diagnosis and recovery.",
+    );
   }
   if (clampActive) {
     warningParts.push(
@@ -269,15 +354,18 @@ export async function collectStatus(): Promise<CliStatusView> {
   // no log line — ever reaches us. Surface it here, where the live port is already known.
   const grokDrift = (() => {
     try {
-      return grokFenceEndpointDrift(readGrokStatus(), health.ok ? listen.port : undefined);
+      return grokFenceEndpointDrift(
+        readGrokStatus(),
+        health.ok ? listen.port : undefined,
+      );
     } catch {
       return null; // reading grok's config must never break `ocx status`
     }
   })();
   if (grokDrift) {
     warningParts.push(
-      `Grok Build config points at port ${grokDrift.fencePort}, but the proxy is on `
-      + `${grokDrift.livePort}; grok turns will retry against a closed port. Run 'ocx ensure' to repoint it.`,
+      `Grok Build config points at port ${grokDrift.fencePort}, but the proxy is on ` +
+        `${grokDrift.livePort}; grok turns will retry against a closed port. Run 'ocx ensure' to repoint it.`,
     );
   }
   const codexRuntime = {
@@ -286,9 +374,9 @@ export async function collectStatus(): Promise<CliStatusView> {
     source: resolvedRuntime.runtime.source,
     newerAvailable: resolvedRuntime.newerAvailable
       ? {
-        path: displayCodexRuntimePath(resolvedRuntime.newerAvailable.command),
-        version: resolvedRuntime.newerAvailable.version,
-      }
+          path: displayCodexRuntimePath(resolvedRuntime.newerAvailable.command),
+          version: resolvedRuntime.newerAvailable.version,
+        }
       : null,
     warning: warningParts.length > 0 ? warningParts.join(" ") : null,
     catalogClamp: {
@@ -298,18 +386,20 @@ export async function collectStatus(): Promise<CliStatusView> {
     },
   };
   const proxyLabel = external
-    ? health.ok ? "reachable (external gateway)" : "upstream unavailable"
+    ? health.ok
+      ? "reachable (external gateway)"
+      : "upstream unavailable"
     : live
-    ? live.pid
-      ? `running (PID ${live.pid})`
-      : "reachable (no verified local PID; forwarded/remote endpoint)"
-    : pid && health.ok
-      ? `running (PID ${pid})`
-      : pid
-        ? `PID file points to PID ${pid}, but health check failed`
-        : health.ok
-          ? "reachable, but PID file is missing or stale"
-          : "not running";
+      ? live.pid
+        ? `running (PID ${live.pid})`
+        : "reachable (no verified local PID; forwarded/remote endpoint)"
+      : pid && health.ok
+        ? `running (PID ${pid})`
+        : pid
+          ? `PID file points to PID ${pid}, but health check failed`
+          : health.ok
+            ? "reachable, but PID file is missing or stale"
+            : "not running";
 
   const providerSecurity = await collectProviderSecurityStatusAsync(config);
 
@@ -319,7 +409,9 @@ export async function collectStatus(): Promise<CliStatusView> {
     json: {
       schemaVersion: 1,
       proxy: {
-        running: external ? health.ok : Boolean(live) || Boolean(pid && health.ok),
+        running: external
+          ? health.ok
+          : Boolean(live) || Boolean(pid && health.ok),
         pid: live?.pid ?? pid,
         health: {
           ok: health.ok,
@@ -327,7 +419,11 @@ export async function collectStatus(): Promise<CliStatusView> {
           message: health.message,
         },
       },
-      dashboard: { url: external ? `http://${probeHostname(listen.hostname)}:${listen.port}/` : listen.dashboardUrl },
+      dashboard: {
+        url: external
+          ? `http://${probeHostname(listen.hostname)}:${listen.port}/`
+          : listen.dashboardUrl,
+      },
       listen: {
         port: listen.port,
         hostname: listen.hostname ?? null,
@@ -340,11 +436,16 @@ export async function collectStatus(): Promise<CliStatusView> {
       },
       runtime: {
         source: bunRuntime.source,
-        ...(bunRuntime.source === "override" ? { overrideEnv: bunRuntime.overrideEnv } : {}),
+        ...(bunRuntime.source === "override"
+          ? { overrideEnv: bunRuntime.overrideEnv }
+          : {}),
       },
       codexAutostart: codexAutoStartEnabled(config),
       startup,
-      defaultProvider: typeof config.defaultProvider === "string" ? config.defaultProvider : null,
+      defaultProvider:
+        typeof config.defaultProvider === "string"
+          ? config.defaultProvider
+          : null,
       gatewayMode: gatewayResolution.mode,
       gatewayModeSource: gatewayResolution.source,
       config: {

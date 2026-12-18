@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
-import { makeCollapseStore, toggleInSet, type StorageLike } from "../src/pages/collapse-store";
+import {
+  makeCollapseStore,
+  toggleInSet,
+  type StorageLike,
+} from "../src/pages/collapse-store";
 import { defaultCollapsedFamilies } from "../src/pages/claude-desktop-lane";
 
-function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
+function fakeStorage(
+  initial: Record<string, string> = {},
+): StorageLike & { data: Record<string, string> } {
   const data = { ...initial };
   return {
     data,
     getItem: (key: string) => (key in data ? data[key]! : null),
-    setItem: (key: string, value: string) => { data[key] = value; },
+    setItem: (key: string, value: string) => {
+      data[key] = value;
+    },
   };
 }
 
@@ -39,19 +47,27 @@ test("values round-trip through storage", () => {
 test("a throwing setItem does not escape the writer", () => {
   const throwing: StorageLike = {
     getItem: () => null,
-    setItem: () => { throw new Error("QuotaExceededError"); },
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
   };
   expect(() => store.write(new Set(["opus"]), throwing)).not.toThrow();
 });
 
 test("corrupt or wrongly-typed payloads fall back to no preference", () => {
-  expect(store.read(fakeStorage({ "test.collapsed.v1": "{not json" }))).toBeNull();
-  expect(store.read(fakeStorage({ "test.collapsed.v1": '{"a":1}' }))).toBeNull();
+  expect(
+    store.read(fakeStorage({ "test.collapsed.v1": "{not json" })),
+  ).toBeNull();
+  expect(
+    store.read(fakeStorage({ "test.collapsed.v1": '{"a":1}' })),
+  ).toBeNull();
   expect(store.read(fakeStorage({ "test.collapsed.v1": '"opus"' }))).toBeNull();
 });
 
 test("non-string members are dropped rather than poisoning the set", () => {
-  const read = store.read(fakeStorage({ "test.collapsed.v1": '["opus", 3, null, "haiku"]' }));
+  const read = store.read(
+    fakeStorage({ "test.collapsed.v1": '["opus", 3, null, "haiku"]' }),
+  );
   expect([...read!].toSorted()).toEqual(["haiku", "opus"]);
 });
 
@@ -76,10 +92,19 @@ test("toggleInSet adds and removes without mutating its input", () => {
 });
 
 test("all families fold by default", () => {
-  expect([...defaultCollapsedFamilies({ opus: 23, fable: 0, sonnet: 0, haiku: 0 })].toSorted())
-    .toEqual(["fable", "haiku", "opus", "sonnet"]);
-  expect([...defaultCollapsedFamilies({ opus: 12, fable: 0, sonnet: 4, haiku: 0 })].toSorted())
-    .toEqual(["fable", "haiku", "opus", "sonnet"]);
-  expect([...defaultCollapsedFamilies({ opus: 1, fable: 1, sonnet: 1, haiku: 1 })].toSorted())
-    .toEqual(["fable", "haiku", "opus", "sonnet"]);
+  expect(
+    [
+      ...defaultCollapsedFamilies({ opus: 23, fable: 0, sonnet: 0, haiku: 0 }),
+    ].toSorted(),
+  ).toEqual(["fable", "haiku", "opus", "sonnet"]);
+  expect(
+    [
+      ...defaultCollapsedFamilies({ opus: 12, fable: 0, sonnet: 4, haiku: 0 }),
+    ].toSorted(),
+  ).toEqual(["fable", "haiku", "opus", "sonnet"]);
+  expect(
+    [
+      ...defaultCollapsedFamilies({ opus: 1, fable: 1, sonnet: 1, haiku: 1 }),
+    ].toSorted(),
+  ).toEqual(["fable", "haiku", "opus", "sonnet"]);
 });

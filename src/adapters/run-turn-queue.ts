@@ -43,7 +43,11 @@ export async function preflightAdapterEvents(
     if (next.value.type === "heartbeat") continue;
     if (next.value.type === "error") {
       await iterator.return?.();
-      return { stream: replay(buffered, iterator), error: next.value, empty: false };
+      return {
+        stream: replay(buffered, iterator),
+        error: next.value,
+        empty: false,
+      };
     }
     return { stream: replay(buffered, iterator), empty: false };
   }
@@ -67,7 +71,10 @@ export function createAdapterEventQueue(opts?: {
     }
     if (queued.length >= maxBacklog) {
       opts?.onBacklogExceeded?.();
-      queued.push({ type: "error", message: "consumer backlog exceeded — turn aborted" });
+      queued.push({
+        type: "error",
+        message: "consumer backlog exceeded — turn aborted",
+      });
       close();
       return;
     }
@@ -90,9 +97,11 @@ export function createAdapterEventQueue(opts?: {
         continue;
       }
       if (closed) return;
-      const result = await new Promise<IteratorResult<AdapterEvent>>(resolve => {
-        readers.push(resolve);
-      });
+      const result = await new Promise<IteratorResult<AdapterEvent>>(
+        (resolve) => {
+          readers.push(resolve);
+        },
+      );
       if (result.done) return;
       yield result.value;
     }

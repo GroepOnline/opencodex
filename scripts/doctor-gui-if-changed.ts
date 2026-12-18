@@ -16,15 +16,16 @@ import { join, resolve } from "node:path";
 
 /** True when any changed path is the gui directory or inside it (slash-guarded). */
 export function guiPathsChanged(files: string[]): boolean {
-  return files.some(f => f === "gui" || f.startsWith("gui/"));
+  return files.some((f) => f === "gui" || f.startsWith("gui/"));
 }
 
 /** True when stderr/stdout looks like a registry/network failure rather than findings. */
 export function looksLikeDoctorInfraFailure(output: string): boolean {
   // Keep this narrow: bare words like "network"/"offline" also appear in findings text.
   // `npm ERR!` is matched on its own — `!` is non-word, so a shared trailing `\b` never fires after it.
-  return /npm ERR!|(?:^|\b)(?:ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EAI_AGAIN|getaddrinfo ENOTFOUND|fetch failed|ERR_INVALID_URL|UNABLE_TO_GET_ISSUER_CERT|certificate has expired|unable to resolve|could not resolve host|socket hang up|connect ECONNREFUSED|connect ENOTFOUND|connect ECONNRESET)(?:\b|$)/im
-    .test(output);
+  return /npm ERR!|(?:^|\b)(?:ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EAI_AGAIN|getaddrinfo ENOTFOUND|fetch failed|ERR_INVALID_URL|UNABLE_TO_GET_ISSUER_CERT|certificate has expired|unable to resolve|could not resolve host|socket hang up|connect ECONNREFUSED|connect ENOTFOUND|connect ECONNRESET)(?:\b|$)/im.test(
+    output,
+  );
 }
 
 /** Large enough for verbose doctor scans; overflows must not soft-skip the gate. */
@@ -67,7 +68,7 @@ if (import.meta.main) {
       if (diff.status !== 0) return [];
       return (diff.stdout ?? "")
         .split(/\r?\n/)
-        .map(line => line.trim())
+        .map((line) => line.trim())
         .filter(Boolean);
     } catch {
       return [];
@@ -77,7 +78,9 @@ if (import.meta.main) {
   let files: string[];
   let hadBase = true;
   if (process.env.DOCTOR_FILES !== undefined) {
-    files = process.env.DOCTOR_FILES.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
+    files = process.env.DOCTOR_FILES.split(/\r?\n/)
+      .map((f) => f.trim())
+      .filter(Boolean);
   } else {
     let range: string | null = null;
     if (hasRef("@{u}")) range = "@{u}...HEAD";
@@ -100,7 +103,9 @@ if (import.meta.main) {
     process.exit(0);
   }
 
-  console.log("doctor:gui: gui/ changed — running React Doctor (scope=changed)");
+  console.log(
+    "doctor:gui: gui/ changed — running React Doctor (scope=changed)",
+  );
   const [cmd, ...args] = process.env.DOCTOR_CMD
     ? process.env.DOCTOR_CMD.split(" ")
     : ["bun", "run", "doctor"];
@@ -119,17 +124,22 @@ if (import.meta.main) {
   if (stdout) process.stdout.write(stdout);
   if (stderr) process.stderr.write(stderr);
 
-  const overflowCode = result.error && "code" in result.error
-    ? String((result.error as NodeJS.ErrnoException).code ?? "")
-    : "";
+  const overflowCode =
+    result.error && "code" in result.error
+      ? String((result.error as NodeJS.ErrnoException).code ?? "")
+      : "";
   if (isDoctorBufferOverflow(overflowCode)) {
-    console.error("doctor:gui: react-doctor output exceeded buffer — failing push");
+    console.error(
+      "doctor:gui: react-doctor output exceeded buffer — failing push",
+    );
     process.exit(1);
   }
 
   // Spawn failed (missing binary) — do not brick the push on infra.
   if (result.error && typeof result.status !== "number") {
-    console.warn("doctor:gui: react-doctor unavailable (offline?) — skipping scan");
+    console.warn(
+      "doctor:gui: react-doctor unavailable (offline?) — skipping scan",
+    );
     process.exit(0);
   }
 
@@ -138,10 +148,14 @@ if (import.meta.main) {
   const combined = `${stdout}\n${stderr}`;
   // Doctor started but npx/registry failed — same soft-skip contract.
   if (looksLikeDoctorInfraFailure(combined)) {
-    console.warn("doctor:gui: react-doctor unavailable (offline?) — skipping scan");
+    console.warn(
+      "doctor:gui: react-doctor unavailable (offline?) — skipping scan",
+    );
     process.exit(0);
   }
 
   // Real findings (or other doctor/engine errors) gate the push.
-  process.exit(result.status === null || result.status === 0 ? 1 : result.status);
+  process.exit(
+    result.status === null || result.status === 0 ? 1 : result.status,
+  );
 }

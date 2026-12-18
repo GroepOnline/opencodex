@@ -80,12 +80,24 @@ function mockGithub(handlers = {}) {
         createComment: async (args) => {
           calls.push(["create", args]);
           if (handlers.create) return handlers.create(args);
-          return { data: { id: handlers.nextId || 99, body: args.body, user: { login: BOT_LOGIN } } };
+          return {
+            data: {
+              id: handlers.nextId || 99,
+              body: args.body,
+              user: { login: BOT_LOGIN },
+            },
+          };
         },
         updateComment: async (args) => {
           calls.push(["update", args]);
           if (handlers.update) return handlers.update(args);
-          return { data: { id: args.comment_id, body: args.body, user: { login: BOT_LOGIN } } };
+          return {
+            data: {
+              id: args.comment_id,
+              body: args.body,
+              user: { login: BOT_LOGIN },
+            },
+          };
         },
         deleteComment: async (args) => {
           calls.push(["delete", args]);
@@ -106,13 +118,19 @@ function mockGithub(handlers = {}) {
 describe("hashTranslationSource", () => {
   it("changes when only the title changes", () => {
     const bodyOnly = hashTranslationSource({ body: SOURCE });
-    const withTitle = hashTranslationSource({ title: "Neuer Titel", body: SOURCE });
+    const withTitle = hashTranslationSource({
+      title: "Neuer Titel",
+      body: SOURCE,
+    });
     assert.notEqual(bodyOnly, withTitle);
   });
 
   it("changes when only the body changes", () => {
     const base = hashTranslationSource({ title: "Titel", body: SOURCE });
-    const edited = hashTranslationSource({ title: "Titel", body: SOURCE + "\nmehr" });
+    const edited = hashTranslationSource({
+      title: "Titel",
+      body: SOURCE + "\nmehr",
+    });
     assert.notEqual(base, edited);
   });
 
@@ -133,7 +151,8 @@ describe("splitTranslationBlock", () => {
 
   it("preserves suffix after generated block", () => {
     const suffix = "Extra logs added by contributor.";
-    const translated = appendTranslationBlock(SOURCE, "English") + "\n\n" + suffix;
+    const translated =
+      appendTranslationBlock(SOURCE, "English") + "\n\n" + suffix;
     const split = splitTranslationBlock(translated);
     assert.equal(split.suffix, suffix);
     assert.equal(split.sourceBody, `${SOURCE}\n\n${suffix}`);
@@ -141,7 +160,8 @@ describe("splitTranslationBlock", () => {
 
   it("preserves prefix before generated block", () => {
     const prefix = "Preface";
-    const translated = prefix + "\n\n" + appendTranslationBlock(SOURCE, "English").trimStart();
+    const translated =
+      prefix + "\n\n" + appendTranslationBlock(SOURCE, "English").trimStart();
     const split = splitTranslationBlock(translated);
     assert.equal(split.prefix, `${prefix}\n\n${SOURCE}`);
     assert.equal(split.sourceBody, `${prefix}\n\n${SOURCE}`);
@@ -153,7 +173,10 @@ describe("splitTranslationBlock", () => {
       "private repro notes",
       "</details>",
     ].join("\n");
-    const body = contributorDetails + "\n\n" + appendTranslationBlock(SOURCE, "English").trimStart();
+    const body =
+      contributorDetails +
+      "\n\n" +
+      appendTranslationBlock(SOURCE, "English").trimStart();
     const split = splitTranslationBlock(body);
     assert.ok(split.sourceBody.includes("private repro notes"));
     assert.ok(split.sourceBody.includes("My notes"));
@@ -273,7 +296,7 @@ describe("isPreparedSourceStillCurrent", () => {
 
   it("allows apply when only generated translation changed", () => {
     const prepared = hashTranslationSource({ title: "T", body: SOURCE });
-  const withBlock = appendTranslationBlock(SOURCE, "English");
+    const withBlock = appendTranslationBlock(SOURCE, "English");
     assert.equal(
       isPreparedSourceStillCurrent({
         preparedHash: prepared,
@@ -295,11 +318,17 @@ describe("bot-owned control state", () => {
       requiresTranslation: true,
       detectedLanguage: "German",
     });
-    assert.match(german, /Automated translation bookkeeping — detected language: German/);
-    assert.equal(shouldOmitVisibleBookkeeping({
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), false);
+    assert.match(
+      german,
+      /Automated translation bookkeeping — detected language: German/,
+    );
+    assert.equal(
+      shouldOmitVisibleBookkeeping({
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      false,
+    );
 
     const english = buildTranslationControlComment({
       v: 2,
@@ -309,40 +338,76 @@ describe("bot-owned control state", () => {
       requiresTranslation: false,
       detectedLanguage: "English",
     });
-    assert.match(english, /Automated translation bookkeeping — detected language: English/);
-    assert.equal(shouldOmitVisibleBookkeeping({
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), false);
+    assert.match(
+      english,
+      /Automated translation bookkeeping — detected language: English/,
+    );
+    assert.equal(
+      shouldOmitVisibleBookkeeping({
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      false,
+    );
   });
 
   it("incomplete AI/parse failures bookkeep as unknown, never false-English", async () => {
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: "", sourceComplete: false }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: "",
+        sourceComplete: false,
+      }),
       "unknown",
     );
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: undefined, sourceComplete: false }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: undefined,
+        sourceComplete: false,
+      }),
       "unknown",
     );
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: "unknown", sourceComplete: false }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: "unknown",
+        sourceComplete: false,
+      }),
       "unknown",
     );
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: "English", sourceComplete: false }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: "English",
+        sourceComplete: false,
+      }),
       "unknown",
     );
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: "", sourceComplete: true }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: "",
+        sourceComplete: true,
+      }),
       "English",
     );
     assert.equal(
-      detectedLanguageForControlPersist({ detectedLanguage: "English", sourceComplete: true }),
+      detectedLanguageForControlPersist({
+        detectedLanguage: "English",
+        sourceComplete: true,
+      }),
       "English",
     );
-    assert.equal(bookkeepingLanguageLabel({ requiresTranslation: false, detectedLanguage: null }), "unknown");
-    assert.equal(bookkeepingLanguageLabel({ requiresTranslation: false, detectedLanguage: "English" }), "English");
+    assert.equal(
+      bookkeepingLanguageLabel({
+        requiresTranslation: false,
+        detectedLanguage: null,
+      }),
+      "unknown",
+    );
+    assert.equal(
+      bookkeepingLanguageLabel({
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      "English",
+    );
 
     const { github, calls } = mockGithub({ nextId: 77 });
     const result = await persistTranslationControlState({
@@ -390,10 +455,20 @@ describe("bot-owned control state", () => {
     assert.equal(result.storage, "comment");
     assert.equal(result.markerOnly, false);
     assert.equal(result.comment.id, 42);
-    assert.deepEqual(calls.map((c) => c[0]), ["create"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["create"],
+    );
     assert.match(calls[0][1].body, new RegExp(CONTROL_MARKER));
-    assert.match(calls[0][1].body, /Automated translation bookkeeping — detected language: English/);
-    assert.equal(extractTranslationControlState([botComment(calls[0][1].body, 42)]).sourceHash, HASH_A);
+    assert.match(
+      calls[0][1].body,
+      /Automated translation bookkeeping — detected language: English/,
+    );
+    assert.equal(
+      extractTranslationControlState([botComment(calls[0][1].body, 42)])
+        .sourceHash,
+      HASH_A,
+    );
   });
 
   it("English updates the canonical bot comment instead of creating duplicates", async () => {
@@ -423,9 +498,15 @@ describe("bot-owned control state", () => {
       now: 200,
     });
     assert.equal(result.comment.id, 11);
-    assert.deepEqual(calls.map((c) => c[0]), ["update"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update"],
+    );
     assert.equal(calls[0][1].comment_id, 11);
-    assert.match(calls[0][1].body, /Automated translation bookkeeping — detected language: English/);
+    assert.match(
+      calls[0][1].body,
+      /Automated translation bookkeeping — detected language: English/,
+    );
   });
 
   it("updates the oldest sticky control comment even when its state is corrupt", async () => {
@@ -433,14 +514,17 @@ describe("bot-owned control state", () => {
       `${CONTROL_MARKER}\n<!-- opencodex-issue-inline-translator-control-state-v2:!!! -->`,
       3,
     );
-    const validNewer = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_B,
-      attemptedAt: 50,
-      recent: [50],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 9);
+    const validNewer = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_B,
+        attemptedAt: 50,
+        recent: [50],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      9,
+    );
     const { github, calls } = mockGithub();
     const result = await persistTranslationControlState({
       github,
@@ -459,7 +543,10 @@ describe("bot-owned control state", () => {
     });
     assert.equal(findStickyControlComment([corrupt, validNewer]).id, 3);
     assert.equal(result.comment.id, 3);
-    assert.deepEqual(calls.map((c) => c[0]), ["update", "delete"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update", "delete"],
+    );
     assert.equal(calls[0][1].comment_id, 3);
     assert.match(calls[0][1].body, /detected language: English/);
     assert.equal(calls[1][1].comment_id, 9);
@@ -504,7 +591,10 @@ describe("bot-owned control state", () => {
       now: 200,
     });
     assert.equal(updated.storage, "comment");
-    assert.deepEqual(calls.map((c) => c[0]), ["update"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update"],
+    );
     assert.equal(calls[0][1].comment_id, 50);
     assert.match(calls[0][1].body, /detected language: French/);
   });
@@ -522,38 +612,48 @@ describe("bot-owned control state", () => {
         detectedLanguage: "English",
       }),
     };
-    const bot = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), 10);
+    const bot = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      10,
+    );
     assert.equal(resolveControlState([forged, bot]).sourceHash, HASH_A);
     assert.equal(findControlComment([forged, bot]).id, 10);
   });
 
   it("treats corrupt control state as missing", () => {
     const comments = [
-      botComment(`${CONTROL_MARKER}\n<!-- opencodex-issue-inline-translator-control-state-v2:!!! -->`),
+      botComment(
+        `${CONTROL_MARKER}\n<!-- opencodex-issue-inline-translator-control-state-v2:!!! -->`,
+      ),
     ];
     assert.equal(extractTranslationControlState(comments), null);
     assert.equal(resolveControlState(comments), null);
   });
 
   it("never treats the issue body as authoritative control state", () => {
-    const orphan = `${SOURCE}\n\n<!-- opencodex-issue-inline-translator-control-state-v2:${encodeControlState({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    })} -->\n`;
+    const orphan = `${SOURCE}\n\n<!-- opencodex-issue-inline-translator-control-state-v2:${encodeControlState(
+      {
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      },
+    )} -->\n`;
     assert.equal(resolveControlState([], 1), null);
     assert.equal(extractTranslationControlState([]), null);
-    assert.equal(stripOrphanBodyControlState(orphan).includes("control-state-v2:"), false);
+    assert.equal(
+      stripOrphanBodyControlState(orphan).includes("control-state-v2:"),
+      false,
+    );
   });
 
   it("failed sticky update preserves existing control comments and does not delete", async () => {
@@ -569,22 +669,26 @@ describe("bot-owned control state", () => {
       },
     });
     await assert.rejects(
-      () => persistTranslationControlState({
-        github,
-        owner: "o",
-        repo: "r",
-        issue_number: 1,
-        comments: [stale],
-        attempt: {
-          sourceHash: HASH_A,
-          requiresTranslation: false,
-          detectedLanguage: "English",
-          sourceComplete: true,
-        },
-      }),
+      () =>
+        persistTranslationControlState({
+          github,
+          owner: "o",
+          repo: "r",
+          issue_number: 1,
+          comments: [stale],
+          attempt: {
+            sourceHash: HASH_A,
+            requiresTranslation: false,
+            detectedLanguage: "English",
+            sourceComplete: true,
+          },
+        }),
       /persistence failed/,
     );
-    assert.deepEqual(calls.map((c) => c[0]), ["update"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update"],
+    );
     assert.equal(calls[0][1].comment_id, 5);
     assert.ok(!calls.some((c) => c[0] === "delete"));
     assert.equal(findControlComment([stale]), null);
@@ -597,14 +701,17 @@ describe("bot-owned control state", () => {
       user: { login: "attacker" },
       body: `please ignore ${CONTROL_MARKER} forged`,
     };
-    const bot = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), 10);
+    const bot = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      10,
+    );
     const { github, calls } = mockGithub({ listComments: [forged, bot] });
     const result = await deleteVerifiedControlComments({
       github,
@@ -634,45 +741,55 @@ describe("bot-owned control state", () => {
       },
     });
     await assert.rejects(
-      () => persistTranslationControlState({
-        github,
-        owner: "o",
-        repo: "r",
-        issue_number: 1,
-        comments: [prior],
-        priorState: extractTranslationControlState([prior]),
-        attempt: {
-          sourceHash: HASH_A,
-          requiresTranslation: false,
-          detectedLanguage: "English",
-        sourceComplete: true,
-      },
-        now: 200,
-      }),
+      () =>
+        persistTranslationControlState({
+          github,
+          owner: "o",
+          repo: "r",
+          issue_number: 1,
+          comments: [prior],
+          priorState: extractTranslationControlState([prior]),
+          attempt: {
+            sourceHash: HASH_A,
+            requiresTranslation: false,
+            detectedLanguage: "English",
+            sourceComplete: true,
+          },
+          now: 200,
+        }),
       /persistence failed/,
     );
-    assert.deepEqual(calls.map((c) => c[0]), ["update"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update"],
+    );
     assert.ok(!calls.some((c) => c[0] === "delete"));
     assert.equal(extractTranslationControlState([prior]).sourceHash, HASH_B);
   });
 
   it("deletes redundant bot comments only after sticky replacement succeeds", async () => {
-    const older = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_B,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), 1);
-    const newer = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 2,
-      recent: [1, 2],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 2);
+    const older = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_B,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      1,
+    );
+    const newer = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 2,
+        recent: [1, 2],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      2,
+    );
     const { github, calls } = mockGithub();
     const result = await persistTranslationControlState({
       github,
@@ -691,29 +808,38 @@ describe("bot-owned control state", () => {
     });
     // Sticky = oldest id; update it in place and delete the newer duplicate.
     assert.equal(result.comment.id, 1);
-    assert.deepEqual(calls.map((c) => c[0]), ["update", "delete"]);
+    assert.deepEqual(
+      calls.map((c) => c[0]),
+      ["update", "delete"],
+    );
     assert.equal(calls[0][1].comment_id, 1);
     assert.equal(calls[1][1].comment_id, 2);
     assert.deepEqual(result.cleanup.deleted, [2]);
   });
 
   it("cleanup failure leaves valid fallback comments intact", async () => {
-    const older = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_B,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), 1);
-    const newer = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 2,
-      recent: [1, 2],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 2);
+    const older = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_B,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      1,
+    );
+    const newer = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 2,
+        recent: [1, 2],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      2,
+    );
     const { github, calls } = mockGithub({
       delete: async () => {
         throw new Error("delete denied");
@@ -739,7 +865,10 @@ describe("bot-owned control state", () => {
     assert.equal(result.cleanup.failed[0].id, 2);
     assert.ok(calls.some((c) => c[0] === "update"));
     // Newer duplicate remains when delete fails — durable fallback remains.
-    assert.equal(extractTranslationControlState([older, newer]).sourceHash, HASH_A);
+    assert.equal(
+      extractTranslationControlState([older, newer]).sourceHash,
+      HASH_A,
+    );
     assert.equal(extractTranslationControlState([older]).sourceHash, HASH_B);
   });
 
@@ -763,14 +892,18 @@ describe("bot-owned control state", () => {
     assert.equal(decision.ok, false);
     assert.equal(decision.reason, "rate_limited_interval");
 
-    const hourly = resolveControlState([botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: now,
-      recent: Array.from({ length: 10 }, (_, i) => now - i * 60_000),
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }))]);
+    const hourly = resolveControlState([
+      botComment(
+        buildTranslationControlComment({
+          v: 2,
+          sourceHash: HASH_A,
+          attemptedAt: now,
+          recent: Array.from({ length: 10 }, (_, i) => now - i * 60_000),
+          requiresTranslation: false,
+          detectedLanguage: "English",
+        }),
+      ),
+    ]);
     const hourlyDecision = shouldTranslate({
       sourceTitle: "Hello again",
       sourceBody: "Another English edit that would otherwise probe the model.",
@@ -841,7 +974,10 @@ describe("bot-owned control state", () => {
     const comments = [
       botComment("random bot comment"),
       botComment(buildTranslationControlComment(state)),
-      { user: { login: "contributor" }, body: buildTranslationControlComment(state) },
+      {
+        user: { login: "contributor" },
+        body: buildTranslationControlComment(state),
+      },
     ];
     assert.deepEqual(extractTranslationControlState(comments), state);
   });
@@ -866,8 +1002,16 @@ describe("bot-owned control state", () => {
       detectedLanguage: "Japanese",
     };
     const comments = [
-      { id: 1, user: { login: BOT_LOGIN }, body: buildTranslationControlComment(older) },
-      { id: 2, user: { login: BOT_LOGIN }, body: buildTranslationControlComment(newer) },
+      {
+        id: 1,
+        user: { login: BOT_LOGIN },
+        body: buildTranslationControlComment(older),
+      },
+      {
+        id: 2,
+        user: { login: BOT_LOGIN },
+        body: buildTranslationControlComment(newer),
+      },
     ];
     const selected = findControlComment(comments);
     assert.equal(selected.id, 2);
@@ -904,22 +1048,37 @@ describe("bot-owned control state", () => {
   it("rejects invalid decoded payloads", () => {
     assert.equal(decodeControlState("%%%"), null);
     assert.equal(decodeControlState(encodeControlState([1, 2])), null);
-    assert.equal(validateControlState({ v: 2, sourceHash: "short", attemptedAt: 1, recent: [], requiresTranslation: true }), null);
-    assert.equal(validateControlState({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: Number.NaN,
-      recent: [],
-      requiresTranslation: true,
-    }), null);
-    assert.equal(validateControlState({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: Number.POSITIVE_INFINITY,
-      recent: Array.from({ length: 100 }, (_, i) => i),
-      requiresTranslation: true,
-      detectedLanguage: "Deutsch",
-    }), null);
+    assert.equal(
+      validateControlState({
+        v: 2,
+        sourceHash: "short",
+        attemptedAt: 1,
+        recent: [],
+        requiresTranslation: true,
+      }),
+      null,
+    );
+    assert.equal(
+      validateControlState({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: Number.NaN,
+        recent: [],
+        requiresTranslation: true,
+      }),
+      null,
+    );
+    assert.equal(
+      validateControlState({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: Number.POSITIVE_INFINITY,
+        recent: Array.from({ length: 100 }, (_, i) => i),
+        requiresTranslation: true,
+        detectedLanguage: "Deutsch",
+      }),
+      null,
+    );
     const oversized = validateControlState({
       v: 2,
       sourceHash: HASH_A,
@@ -968,51 +1127,68 @@ describe("bot-owned control state", () => {
   it("rejects far-future attemptedAt and strips far-future recent entries", () => {
     const now = 1_700_000_000_000;
     const far = now + MAX_CLOCK_SKEW_MS + 60_000;
-    assert.equal(validateControlState({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: far,
-      recent: [now, far],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }, now), null);
+    assert.equal(
+      validateControlState(
+        {
+          v: 2,
+          sourceHash: HASH_A,
+          attemptedAt: far,
+          recent: [now, far],
+          requiresTranslation: false,
+          detectedLanguage: "English",
+        },
+        now,
+      ),
+      null,
+    );
 
-    const withinSkew = validateControlState({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: now + 1_000,
-      recent: [now - 1_000, far, now + 1_000],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }, now);
+    const withinSkew = validateControlState(
+      {
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: now + 1_000,
+        recent: [now - 1_000, far, now + 1_000],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      },
+      now,
+    );
     assert.equal(withinSkew.attemptedAt, now + 1_000);
     assert.deepEqual(withinSkew.recent, [now - 1_000, now + 1_000]);
   });
 
   it("corrupt far-future comment does not outrank a valid current comment", () => {
     const now = 1_700_000_000_000;
-    const valid = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: now,
-      recent: [now],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 1);
-    const poisonedBody = [
-      CONTROL_MARKER,
-      `<!-- opencodex-issue-inline-translator-control-state-v2:${encodeControlState({
+    const valid = botComment(
+      buildTranslationControlComment({
         v: 2,
-        sourceHash: HASH_B,
-        attemptedAt: now + MAX_CLOCK_SKEW_MS + 86_400_000,
-        recent: [now + MAX_CLOCK_SKEW_MS + 86_400_000],
+        sourceHash: HASH_A,
+        attemptedAt: now,
+        recent: [now],
         requiresTranslation: false,
         detectedLanguage: "English",
-      })} -->`,
+      }),
+      1,
+    );
+    const poisonedBody = [
+      CONTROL_MARKER,
+      `<!-- opencodex-issue-inline-translator-control-state-v2:${encodeControlState(
+        {
+          v: 2,
+          sourceHash: HASH_B,
+          attemptedAt: now + MAX_CLOCK_SKEW_MS + 86_400_000,
+          recent: [now + MAX_CLOCK_SKEW_MS + 86_400_000],
+          requiresTranslation: false,
+          detectedLanguage: "English",
+        },
+      )} -->`,
     ].join("\n");
     const poisoned = botComment(poisonedBody, 2);
     assert.equal(findControlComment([valid, poisoned], now).id, 1);
-    assert.equal(resolveControlState([valid, poisoned], 1, now).sourceHash, HASH_A);
+    assert.equal(
+      resolveControlState([valid, poisoned], 1, now).sourceHash,
+      HASH_A,
+    );
   });
 
   it("mergeTranslationAttemptState ignores poisoned far-future prior", () => {
@@ -1041,22 +1217,28 @@ describe("bot-owned control state", () => {
 
   it("canonicalisation preserves valid bounded recent history across comments", () => {
     const now = 1_700_000_000_000;
-    const older = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_B,
-      attemptedAt: now - 120_000,
-      recent: [now - 120_000, now - 60_000],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 1);
-    const newer = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: now - 10_000,
-      recent: [now - 10_000],
-      requiresTranslation: false,
-      detectedLanguage: "English",
-    }), 2);
+    const older = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_B,
+        attemptedAt: now - 120_000,
+        recent: [now - 120_000, now - 60_000],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      1,
+    );
+    const newer = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: now - 10_000,
+        recent: [now - 10_000],
+        requiresTranslation: false,
+        detectedLanguage: "English",
+      }),
+      2,
+    );
     const merged = collectMergedRecentFromComments(
       [older, newer],
       extractTranslationControlState([older, newer], now),
@@ -1076,8 +1258,13 @@ describe("bot-owned control state", () => {
     });
     const orphan = `${SOURCE}\n\n<!-- opencodex-issue-inline-translator-control-state-v2:${encoded} -->\n`;
     assert.equal(extractTranslationControlState([]), null);
-    assert.equal(stripOrphanBodyControlState(orphan).includes("control-state-v2:"), false);
-    assert.ok(stripOrphanBodyControlState(orphan).includes("Proxy startet nicht"));
+    assert.equal(
+      stripOrphanBodyControlState(orphan).includes("control-state-v2:"),
+      false,
+    );
+    assert.ok(
+      stripOrphanBodyControlState(orphan).includes("Proxy startet nicht"),
+    );
   });
 
   it("preserves author whitespace when stripping a trailing obsolete marker", () => {
@@ -1093,13 +1280,7 @@ describe("bot-owned control state", () => {
   });
 
   it("leaves marker-like author content inside fences, quotes, and prose untouched", () => {
-    const fenced = [
-      "Repro:",
-      "```html",
-      ORPHAN_MARKER,
-      "```",
-      "",
-    ].join("\n");
+    const fenced = ["Repro:", "```html", ORPHAN_MARKER, "```", ""].join("\n");
     assert.equal(stripOrphanBodyControlState(fenced), fenced);
 
     const quoted = `> saw this token ${ORPHAN_MARKER} in the log\n`;
@@ -1113,14 +1294,11 @@ describe("bot-owned control state", () => {
   });
 
   it("translation application preserves marker-like author content", () => {
-    const body = [
-      SOURCE,
-      "",
-      "```",
-      ORPHAN_MARKER,
-      "```",
-    ].join("\n");
-    const next = appendTranslationBlock(body, "English translation of the report.");
+    const body = [SOURCE, "", "```", ORPHAN_MARKER, "```"].join("\n");
+    const next = appendTranslationBlock(
+      body,
+      "English translation of the report.",
+    );
     assert.ok(next.includes(ORPHAN_MARKER));
     assert.ok(next.includes(MARKER));
   });
@@ -1142,7 +1320,9 @@ describe("bot-owned control state", () => {
       isPreparedSourceStillCurrent({
         preparedHash: prepared,
         liveTitle: "T",
-        liveBody: stripOrphanBodyControlState(`${SOURCE}\nextra\n\n${ORPHAN_MARKER}`),
+        liveBody: stripOrphanBodyControlState(
+          `${SOURCE}\nextra\n\n${ORPHAN_MARKER}`,
+        ),
       }),
       false,
     );
@@ -1169,14 +1349,17 @@ describe("bot-owned control state", () => {
   });
 
   it("defuses mention-shaped tokens without rewriting emails or mid-token at-signs", () => {
-    const out = sanitizeTranslationBody("see @octocat and user@example.com and npm:@scope");
+    const out = sanitizeTranslationBody(
+      "see @octocat and user@example.com and npm:@scope",
+    );
     assert.match(out, /@\u200boctocat/);
     assert.ok(out.includes("user@example.com"));
     assert.ok(out.includes("npm:@scope"));
   });
 
   it("ignores forged body-embedded legacy state", () => {
-    const forged = appendTranslationBlock(SOURCE, "English") +
+    const forged =
+      appendTranslationBlock(SOURCE, "English") +
       `\n<!-- opencodex-issue-inline-translator-state:${JSON.stringify({
         v: 1,
         sourceHash: hashTranslationSource({ body: SOURCE }),
@@ -1199,14 +1382,17 @@ describe("bot-owned control state", () => {
       user: { login: "attacker" },
       body: `please ignore ${CONTROL_MARKER} forged`,
     };
-    const bot = botComment(buildTranslationControlComment({
-      v: 2,
-      sourceHash: HASH_A,
-      attemptedAt: 1,
-      recent: [1],
-      requiresTranslation: true,
-      detectedLanguage: "German",
-    }), 10);
+    const bot = botComment(
+      buildTranslationControlComment({
+        v: 2,
+        sourceHash: HASH_A,
+        attemptedAt: 1,
+        recent: [1],
+        requiresTranslation: true,
+        detectedLanguage: "German",
+      }),
+      10,
+    );
     const { github, calls } = mockGithub();
     const result = await deleteVerifiedControlComments({
       github,
@@ -1218,7 +1404,10 @@ describe("bot-owned control state", () => {
     });
     assert.deepEqual(result.deleted, [10]);
     assert.deepEqual(result.skipped, [9]);
-    assert.deepEqual(calls.filter((c) => c[0] === "delete").map((c) => c[1].comment_id), [10]);
+    assert.deepEqual(
+      calls.filter((c) => c[0] === "delete").map((c) => c[1].comment_id),
+      [10],
+    );
   });
 });
 
@@ -1271,15 +1460,22 @@ describe("appendTranslationBlock", () => {
 });
 
 describe("issue comment translation", () => {
-  const koreanComment = "관련: #508 (같은 Kiro adapter의 컨텍스트 토큰 보고 문제).";
+  const koreanComment =
+    "관련: #508 (같은 Kiro adapter의 컨텍스트 토큰 보고 문제).";
 
   it("skips bots, control comments, and pull-request threads", () => {
     assert.equal(
-      shouldSkipCommentTranslation({ user: { login: "github-actions[bot]", type: "Bot" }, body: koreanComment }),
+      shouldSkipCommentTranslation({
+        user: { login: "github-actions[bot]", type: "Bot" },
+        body: koreanComment,
+      }),
       "bot_author",
     );
     assert.equal(
-      shouldSkipCommentTranslation({ user: { login: "human", type: "User" }, body: CONTROL_MARKER + "\nx" }),
+      shouldSkipCommentTranslation({
+        user: { login: "human", type: "User" },
+        body: CONTROL_MARKER + "\nx",
+      }),
       "control_comment",
     );
     assert.equal(
@@ -1290,13 +1486,20 @@ describe("issue comment translation", () => {
       "pull_request",
     );
     assert.equal(
-      shouldSkipCommentTranslation({ id: 1, user: { login: "human", type: "User" }, body: koreanComment }),
+      shouldSkipCommentTranslation({
+        id: 1,
+        user: { login: "human", type: "User" },
+        body: koreanComment,
+      }),
       null,
     );
   });
 
   it("hashes comments under comment:<id> so they do not collide with issue hashes", () => {
-    const issueHash = hashTranslationSource({ title: "t", body: koreanComment });
+    const issueHash = hashTranslationSource({
+      title: "t",
+      body: koreanComment,
+    });
     const commentHash = hashTranslationSource({
       title: commentSourceTitle(99),
       body: koreanComment,
@@ -1307,7 +1510,11 @@ describe("issue comment translation", () => {
 
   it("allows a meaningful non-English comment and builds an in-place translation block", () => {
     const decision = shouldTranslateComment({
-      comment: { id: 5084167162, user: { login: "jhste102lab", type: "User" }, body: koreanComment },
+      comment: {
+        id: 5084167162,
+        user: { login: "jhste102lab", type: "User" },
+        body: koreanComment,
+      },
       issue: { number: 507 },
       priorState: null,
       now: Date.now(),
@@ -1331,7 +1538,11 @@ describe("issue comment translation", () => {
   it("rejects comments without a usable numeric id", () => {
     for (const id of [undefined, null, "5084167162", 0, -1, 1.5]) {
       const decision = shouldTranslateComment({
-        comment: { id, user: { login: "human", type: "User" }, body: koreanComment },
+        comment: {
+          id,
+          user: { login: "human", type: "User" },
+          body: koreanComment,
+        },
         priorState: null,
         now: 1_700_000_000_000,
       });
@@ -1341,8 +1552,16 @@ describe("issue comment translation", () => {
   });
 
   it("skips unchanged comment bodies via source hash", () => {
-    const comment = { id: 7, user: { login: "human", type: "User" }, body: koreanComment };
-    const first = shouldTranslateComment({ comment, priorState: null, now: 1_700_000_000_000 });
+    const comment = {
+      id: 7,
+      user: { login: "human", type: "User" },
+      body: koreanComment,
+    };
+    const first = shouldTranslateComment({
+      comment,
+      priorState: null,
+      now: 1_700_000_000_000,
+    });
     assert.equal(first.ok, true);
     const completed = mergeTranslationAttemptState({
       priorState: null,
@@ -1367,10 +1586,17 @@ describe("issue comment translation", () => {
   it("keeps issue and comment completed hashes independent", () => {
     const now = 1_700_000_000_000;
     const issueTitle = "Meaningful German title for translation";
-    const issueBody = "Ein ausreichend langer deutscher Issue-Text für den Test.";
-    const issueHash = hashTranslationSource({ title: issueTitle, body: issueBody });
+    const issueBody =
+      "Ein ausreichend langer deutscher Issue-Text für den Test.";
+    const issueHash = hashTranslationSource({
+      title: issueTitle,
+      body: issueBody,
+    });
     const commentKey = commentSourceTitle(42);
-    const commentHash = hashTranslationSource({ title: commentKey, body: koreanComment });
+    const commentHash = hashTranslationSource({
+      title: commentKey,
+      body: koreanComment,
+    });
 
     const afterIssue = mergeTranslationAttemptState({
       priorState: null,
@@ -1411,7 +1637,11 @@ describe("issue comment translation", () => {
     );
     assert.equal(
       shouldTranslateComment({
-        comment: { id: 42, user: { login: "human", type: "User" }, body: koreanComment },
+        comment: {
+          id: 42,
+          user: { login: "human", type: "User" },
+          body: koreanComment,
+        },
         priorState: afterComment,
         now: now + 240_000,
       }).reason,
@@ -1425,7 +1655,11 @@ describe("issue comment translation", () => {
     assert.ok(commentSourceTitle(999999999).length >= 8);
 
     const decision = shouldTranslateComment({
-      comment: { id: 999999999, user: { login: "human", type: "User" }, body: shortBody },
+      comment: {
+        id: 999999999,
+        user: { login: "human", type: "User" },
+        body: shortBody,
+      },
       issue: { number: 507 },
       priorState: null,
       now: Date.now(),
@@ -1534,7 +1768,11 @@ describe("sourceComplete vs rate-limit attempts", () => {
   const TITLE = "Meaningful German title for translation";
   const BODY = "Ein ausreichend langer deutscher Issue-Text für den Test.";
 
-  function attemptOutcome({ sourceComplete, sourceHash = HASH_A, now = 1_000 }) {
+  function attemptOutcome({
+    sourceComplete,
+    sourceHash = HASH_A,
+    now = 1_000,
+  }) {
     return mergeTranslationAttemptState({
       priorState: null,
       attempt: {
@@ -1551,7 +1789,11 @@ describe("sourceComplete vs rate-limit attempts", () => {
     const now = 1_700_000_000_000;
     const hash = hashTranslationSource({ title: TITLE, body: BODY });
 
-    for (const label of ["invalid_json", "empty_translation_body", "update_failure"]) {
+    for (const label of [
+      "invalid_json",
+      "empty_translation_body",
+      "update_failure",
+    ]) {
       const incomplete = mergeTranslationAttemptState({
         priorState: null,
         attempt: {
@@ -1613,7 +1855,11 @@ describe("sourceComplete vs rate-limit attempts", () => {
       "unchanged_source",
     );
 
-    const applied = attemptOutcome({ sourceComplete: true, sourceHash: hash, now: now + 200_000 });
+    const applied = attemptOutcome({
+      sourceComplete: true,
+      sourceHash: hash,
+      now: now + 200_000,
+    });
     assert.equal(applied.sourceHash, hash);
     assert.equal(
       shouldTranslate({
@@ -1629,7 +1875,8 @@ describe("sourceComplete vs rate-limit attempts", () => {
   it("incomplete issue and comment attempts preserve a prior completed hash", async () => {
     const now = 1_700_000_000_000;
     const issueHash = hashTranslationSource({ title: TITLE, body: BODY });
-    const commentBody = "관련: #508 (같은 Kiro adapter의 컨텍스트 토큰 보고 문제).";
+    const commentBody =
+      "관련: #508 (같은 Kiro adapter의 컨텍스트 토큰 보고 문제).";
     const commentHash = hashTranslationSource({
       title: commentSourceTitle(42),
       body: commentBody,
@@ -1660,7 +1907,11 @@ describe("sourceComplete vs rate-limit attempts", () => {
     assert.equal(failedCommentApply.attemptedAt, now + 120_000);
 
     const retryComment = shouldTranslateComment({
-      comment: { id: 42, user: { login: "human", type: "User" }, body: commentBody },
+      comment: {
+        id: 42,
+        user: { login: "human", type: "User" },
+        body: commentBody,
+      },
       priorState: failedCommentApply,
       now: now + 240_000,
     });

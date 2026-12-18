@@ -16,8 +16,17 @@ const OPENAI_BUNDLED_MARKETPLACE_NAME = "openai-bundled";
 // root. Windows app-package paths embed the app version, so the actual install
 // root is discovered by scanning candidate bases (LOCALAPPDATA, etc.) rather
 // than hardcoded. The bundled marketplace dir is named after the marketplace.
-const BUNDLED_MARKETPLACE_LEAF = join("plugins", "bundled-marketplaces", OPENAI_BUNDLED_MARKETPLACE_NAME);
-const CODEX_APP_DIR_SEGMENTS = [join("Programs", "@openai", "codex"), join("Programs", "codex"), join("@openai", "codex"), "codex"] as const;
+const BUNDLED_MARKETPLACE_LEAF = join(
+  "plugins",
+  "bundled-marketplaces",
+  OPENAI_BUNDLED_MARKETPLACE_NAME,
+);
+const CODEX_APP_DIR_SEGMENTS = [
+  join("Programs", "@openai", "codex"),
+  join("Programs", "codex"),
+  join("@openai", "codex"),
+  "codex",
+] as const;
 
 // Plugins the issue (#43) calls out. Treated as data, not as an authoritative
 // allowlist: codex-rs only allowlists chrome/computer-use, but the diagnostic
@@ -44,14 +53,22 @@ export type CodexPluginsDiagnostic =
     };
 
 /** True when the table at `[marketplaces.<name>]` exists in the config text. */
-function readMarketplaceTable(configText: string, name: string): Record<string, string> | null {
+function readMarketplaceTable(
+  configText: string,
+  name: string,
+): Record<string, string> | null {
   // Split on CRLF or LF: config.toml on Windows (the platform this diagnostic
   // targets) uses CRLF, and a leftover \r would defeat the `$`-anchored regexes.
   const lines = configText.split(/\r?\n/);
-  const header = new RegExp(`^\\s*\\[marketplaces\\.(?:"${escapeRegExp(name)}"|${escapeRegExp(name)})\\]\\s*(?:#.*)?$`);
+  const header = new RegExp(
+    `^\\s*\\[marketplaces\\.(?:"${escapeRegExp(name)}"|${escapeRegExp(name)})\\]\\s*(?:#.*)?$`,
+  );
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (header.test(lines[i] ?? "")) { start = i + 1; break; }
+    if (header.test(lines[i] ?? "")) {
+      start = i + 1;
+      break;
+    }
   }
   if (start === -1) return null;
 
@@ -59,7 +76,9 @@ function readMarketplaceTable(configText: string, name: string): Record<string, 
   for (let i = start; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (/^\s*\[/.test(line)) break; // next table starts; stop
-    const m = line.match(/^\s*([A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^#]+?)\s*(?:#.*)?$/);
+    const m = line.match(
+      /^\s*([A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^#]+?)\s*(?:#.*)?$/,
+    );
     if (!m) continue;
     table[m[1]] = unquoteTomlValue(m[2].trim());
   }
@@ -67,8 +86,12 @@ function readMarketplaceTable(configText: string, name: string): Record<string, 
 }
 
 function unquoteTomlValue(raw: string): string {
-  if (raw.startsWith("\"")) {
-    try { return JSON.parse(raw) as string; } catch { return raw.slice(1, -1); }
+  if (raw.startsWith('"')) {
+    try {
+      return JSON.parse(raw) as string;
+    } catch {
+      return raw.slice(1, -1);
+    }
   }
   if (raw.startsWith("'")) return raw.slice(1, -1);
   return raw;
@@ -80,7 +103,9 @@ function escapeRegExp(value: string): string {
 
 /** A directory is a bundled-marketplace root when it holds a supported manifest. */
 function dirHasManifest(dir: string): boolean {
-  return MARKETPLACE_MANIFEST_RELATIVE_PATHS.some(rel => existsSync(join(dir, rel)));
+  return MARKETPLACE_MANIFEST_RELATIVE_PATHS.some((rel) =>
+    existsSync(join(dir, rel)),
+  );
 }
 
 /**
@@ -100,16 +125,32 @@ export function locateCurrentBundledMarketplace(
   } = {},
 ): string | null {
   const env = options.env ?? process.env;
-  const listDir = options.listDir ?? ((dir: string) => {
-    try { return readdirSync(dir); } catch { return []; }
-  });
+  const listDir =
+    options.listDir ??
+    ((dir: string) => {
+      try {
+        return readdirSync(dir);
+      } catch {
+        return [];
+      }
+    });
   const isManifestRoot = options.isManifestRoot ?? dirHasManifest;
-  const mtimeOf = options.mtimeOf ?? ((dir: string) => {
-    try { return statSync(dir).mtimeMs; } catch { return 0; }
-  });
+  const mtimeOf =
+    options.mtimeOf ??
+    ((dir: string) => {
+      try {
+        return statSync(dir).mtimeMs;
+      } catch {
+        return 0;
+      }
+    });
 
-  const bases = [env.LOCALAPPDATA, env.PROGRAMFILES, env["ProgramFiles(x86)"], env.APPDATA]
-    .filter((b): b is string => typeof b === "string" && b.length > 0);
+  const bases = [
+    env.LOCALAPPDATA,
+    env.PROGRAMFILES,
+    env["ProgramFiles(x86)"],
+    env.APPDATA,
+  ].filter((b): b is string => typeof b === "string" && b.length > 0);
 
   const candidates: string[] = [];
   for (const base of bases) {
@@ -132,14 +173,19 @@ export function locateCurrentBundledMarketplace(
 
 /** Normalize a path for comparison: lowercase + unify separators (Windows is case-insensitive). */
 function normalizePathForCompare(path: string): string {
-  return path.replace(/[\\/]+/g, "\\").replace(/\\+$/, "").toLowerCase();
+  return path
+    .replace(/[\\/]+/g, "\\")
+    .replace(/\\+$/, "")
+    .toLowerCase();
 }
 
 /** A local marketplace `source` resolves when it holds a supported manifest. */
 function sourceResolvesToManifest(source: string): boolean {
   if (!isAbsolute(source)) return false;
   if (!existsSync(source)) return false;
-  return MARKETPLACE_MANIFEST_RELATIVE_PATHS.some(rel => existsSync(join(source, rel)));
+  return MARKETPLACE_MANIFEST_RELATIVE_PATHS.some((rel) =>
+    existsSync(join(source, rel)),
+  );
 }
 
 /**
@@ -161,7 +207,8 @@ export function diagnoseCodexBundledPlugins(
     return {
       applicable: false,
       reason: "not_windows",
-      summary: "not applicable (bundled-marketplace staleness is Windows-specific)",
+      summary:
+        "not applicable (bundled-marketplace staleness is Windows-specific)",
     };
   }
 
@@ -177,21 +224,30 @@ export function diagnoseCodexBundledPlugins(
     };
   }
 
-  const table = readMarketplaceTable(configText, OPENAI_BUNDLED_MARKETPLACE_NAME);
+  const table = readMarketplaceTable(
+    configText,
+    OPENAI_BUNDLED_MARKETPLACE_NAME,
+  );
   const present = table !== null;
   const sourceType = table?.source_type ?? null;
   const source = table?.source ?? null;
   const isLocal = sourceType === "local" && !!source;
-  const resolvesToManifest = isLocal ? sourceResolvesToManifest(source as string) : false;
+  const resolvesToManifest = isLocal
+    ? sourceResolvesToManifest(source as string)
+    : false;
 
   // Locate the bundled marketplace under the currently installed Codex app, so
   // we can tell "registered path differs from the live app path" (the Windows
   // app-update staleness signal) apart from a merely missing manifest.
-  const locateCurrent = options.locateCurrent ?? (() => locateCurrentBundledMarketplace());
+  const locateCurrent =
+    options.locateCurrent ?? (() => locateCurrentBundledMarketplace());
   const currentBundledPath = locateCurrent();
   const pathMismatch = !!(
-    currentBundledPath && source && isLocal &&
-    normalizePathForCompare(currentBundledPath) !== normalizePathForCompare(source)
+    currentBundledPath &&
+    source &&
+    isLocal &&
+    normalizePathForCompare(currentBundledPath) !==
+      normalizePathForCompare(source)
   );
 
   // Stale = a registered local bundled marketplace whose source no longer
@@ -203,15 +259,20 @@ export function diagnoseCodexBundledPlugins(
   // not "stale" in the app-update sense, but it must NOT be reported as healthy.
   const malformed = present && !isLocal;
 
-  const bundledPlugins = COMMON_BUNDLED_PLUGINS.map(id => ({
+  const bundledPlugins = COMMON_BUNDLED_PLUGINS.map((id) => ({
     id,
-    configured: new RegExp(`\\[plugins\\.(?:"${escapeRegExp(`${id}@${OPENAI_BUNDLED_MARKETPLACE_NAME}`)}")\\]`).test(configText),
+    configured: new RegExp(
+      `\\[plugins\\.(?:"${escapeRegExp(`${id}@${OPENAI_BUNDLED_MARKETPLACE_NAME}`)}")\\]`,
+    ).test(configText),
   }));
 
-  const repairTarget = currentBundledPath ?? `<current ${OPENAI_BUNDLED_MARKETPLACE_NAME} path under the installed Codex app>`;
-  const suggestedRepair = (stale || pathMismatch)
-    ? `codex plugin marketplace add ${currentBundledPath ? redactUserPath(currentBundledPath) : repairTarget}`
-    : null;
+  const repairTarget =
+    currentBundledPath ??
+    `<current ${OPENAI_BUNDLED_MARKETPLACE_NAME} path under the installed Codex app>`;
+  const suggestedRepair =
+    stale || pathMismatch
+      ? `codex plugin marketplace add ${currentBundledPath ? redactUserPath(currentBundledPath) : repairTarget}`
+      : null;
 
   const summary = !present
     ? `no [marketplaces.${OPENAI_BUNDLED_MARKETPLACE_NAME}] entry in Codex config`
@@ -232,7 +293,9 @@ export function diagnoseCodexBundledPlugins(
       sourceType,
       source: source ? redactUserPath(source) : null,
       resolvesToManifest,
-      currentBundledPath: currentBundledPath ? redactUserPath(currentBundledPath) : null,
+      currentBundledPath: currentBundledPath
+        ? redactUserPath(currentBundledPath)
+        : null,
       pathMismatch,
     },
     bundledPlugins,

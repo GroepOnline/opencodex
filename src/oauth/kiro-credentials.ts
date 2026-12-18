@@ -1,13 +1,30 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  linkSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, posix, win32 } from "node:path";
 import { Database } from "bun:sqlite";
 
 const DEFAULT_EXPIRES_MS = 3600_000;
 const KIRO_CLI_RECOVERY_SUFFIX = ".opencodex-recovery";
-const KIRO_CLI_RECOVERY_HEADER_V1 = Buffer.from("opencodex-kiro-session-v1\n", "utf8");
-const KIRO_CLI_RECOVERY_HEADER = Buffer.from("opencodex-kiro-session-v2\n", "utf8");
+const KIRO_CLI_RECOVERY_HEADER_V1 = Buffer.from(
+  "opencodex-kiro-session-v1\n",
+  "utf8",
+);
+const KIRO_CLI_RECOVERY_HEADER = Buffer.from(
+  "opencodex-kiro-session-v2\n",
+  "utf8",
+);
 const KIRO_CLI_RECOVERY_PROCESS_INSTANCE = randomUUID();
 const KIRO_CLI_RECOVERY_PROCESS_INSTANCE_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 const SQLITE_DATABASE_HEADER = Buffer.from("SQLite format 3\0", "binary");
@@ -89,8 +106,13 @@ function stringField(data: JsonObject, ...keys: string[]): string | undefined {
   return undefined;
 }
 
-function parseExpires(value: unknown, present: boolean, hasRefreshToken: boolean): number {
-  if (typeof value === "number" && Number.isFinite(value)) return value < 10_000_000_000 ? value * 1000 : value;
+function parseExpires(
+  value: unknown,
+  present: boolean,
+  hasRefreshToken: boolean,
+): number {
+  if (typeof value === "number" && Number.isFinite(value))
+    return value < 10_000_000_000 ? value * 1000 : value;
   if (typeof value === "string" && value.length > 0) {
     const parsed = Date.parse(value);
     if (Number.isFinite(parsed)) return parsed;
@@ -98,7 +120,9 @@ function parseExpires(value: unknown, present: boolean, hasRefreshToken: boolean
   if (present) {
     console.warn(
       `[ocx:kiro:credentials] credential expiry is present but unparseable; ${
-        hasRefreshToken ? "treating credential as expired" : "using the default TTL because no refresh token is available"
+        hasRefreshToken
+          ? "treating credential as expired"
+          : "using the default TTL because no refresh token is available"
       }`,
     );
     if (hasRefreshToken) return 0;
@@ -106,13 +130,17 @@ function parseExpires(value: unknown, present: boolean, hasRefreshToken: boolean
   return Date.now() + DEFAULT_EXPIRES_MS;
 }
 
-export function inferRegionFromProfileArn(arn: string | undefined): string | undefined {
+export function inferRegionFromProfileArn(
+  arn: string | undefined,
+): string | undefined {
   if (!arn) return undefined;
   const region = arn.split(":")[3];
   return normalizeKiroRegion(region);
 }
 
-export function normalizeKiroRegion(region: string | undefined): string | undefined {
+export function normalizeKiroRegion(
+  region: string | undefined,
+): string | undefined {
   const trimmed = region?.trim();
   return trimmed && KIRO_REGION_PATTERN.test(trimmed) ? trimmed : undefined;
 }
@@ -129,7 +157,8 @@ function jsonCredentialPaths(): string[] {
     .map(expandPath);
 }
 
-export type KiroCliNativeLocation = "kiro-cli-data" | "kiro-cli-linux-data" | "kiro-cli-windows-data";
+export type KiroCliNativeLocation =
+  "kiro-cli-data" | "kiro-cli-linux-data" | "kiro-cli-windows-data";
 
 export interface KiroCliNativeInputs {
   env: Record<string, string | undefined>;
@@ -158,18 +187,45 @@ export function resolveKiroCliNativeSessionEntries(
 ): Array<{ location: KiroCliNativeLocation; path: string }> {
   const { env, platform, home } = inputs;
   if (platform === "win32") {
-    const base = env.LOCALAPPDATA?.trim()
-      || (env.USERPROFILE?.trim() ? win32.join(env.USERPROFILE.trim(), "AppData", "Local") : "")
-      || win32.join(home, "AppData", "Local");
-    return [{ location: "kiro-cli-windows-data", path: win32.join(base, "Kiro-Cli", "data.sqlite3") }];
+    const base =
+      env.LOCALAPPDATA?.trim() ||
+      (env.USERPROFILE?.trim()
+        ? win32.join(env.USERPROFILE.trim(), "AppData", "Local")
+        : "") ||
+      win32.join(home, "AppData", "Local");
+    return [
+      {
+        location: "kiro-cli-windows-data",
+        path: win32.join(base, "Kiro-Cli", "data.sqlite3"),
+      },
+    ];
   }
   if (platform === "darwin") {
-    return [{ location: "kiro-cli-data", path: posix.join(home, "Library", "Application Support", "kiro-cli", "data.sqlite3") }];
+    return [
+      {
+        location: "kiro-cli-data",
+        path: posix.join(
+          home,
+          "Library",
+          "Application Support",
+          "kiro-cli",
+          "data.sqlite3",
+        ),
+      },
+    ];
   }
-  return [{ location: "kiro-cli-linux-data", path: posix.join(home, ".local", "share", "kiro-cli", "data.sqlite3") }];
+  return [
+    {
+      location: "kiro-cli-linux-data",
+      path: posix.join(home, ".local", "share", "kiro-cli", "data.sqlite3"),
+    },
+  ];
 }
 
-function nativeKiroCliSessionEntries(): Array<{ location: KiroCliNativeLocation; path: string }> {
+function nativeKiroCliSessionEntries(): Array<{
+  location: KiroCliNativeLocation;
+  path: string;
+}> {
   // Only the stores that `kiro-cli logout` / `kiro-cli login` themselves mutate. Import fallbacks
   // (Amazon Q / SSO cache) and KIROCLI_DB_PATH selectors must not be snapshotted for rollback.
   return resolveKiroCliNativeSessionEntries({
@@ -181,26 +237,44 @@ function nativeKiroCliSessionEntries(): Array<{ location: KiroCliNativeLocation;
   });
 }
 
-function sqliteEntries(): Array<{ location: KiroImportDiagnostic["location"]; path: string }> {
-  const configured = process.env.KIROCLI_DB_PATH?.trim() || process.env.KIRO_CLI_DB_FILE?.trim();
-  if (configured) return [{ location: "kiro-cli-db-env", path: expandPath(configured) }];
+function sqliteEntries(): Array<{
+  location: KiroImportDiagnostic["location"];
+  path: string;
+}> {
+  const configured =
+    process.env.KIROCLI_DB_PATH?.trim() || process.env.KIRO_CLI_DB_FILE?.trim();
+  if (configured)
+    return [{ location: "kiro-cli-db-env", path: expandPath(configured) }];
   return [
     ...nativeKiroCliSessionEntries(),
-    { location: "amazon-q-data", path: join(userHome(), ".local", "share", "amazon-q", "data.sqlite3") },
-    { location: "kiro-sso-cache", path: join(userHome(), ".kiro", "sso", "cache.db") },
+    {
+      location: "amazon-q-data",
+      path: join(userHome(), ".local", "share", "amazon-q", "data.sqlite3"),
+    },
+    {
+      location: "kiro-sso-cache",
+      path: join(userHome(), ".kiro", "sso", "cache.db"),
+    },
   ];
 }
 
 function kiroCliImportSelectorConfigured(): boolean {
-  return Boolean(process.env.KIROCLI_DB_PATH?.trim() || process.env.KIRO_CLI_DB_FILE?.trim());
+  return Boolean(
+    process.env.KIROCLI_DB_PATH?.trim() || process.env.KIRO_CLI_DB_FILE?.trim(),
+  );
 }
 
-function selectTokenRow(db: Database): { value: string } | null | "ambiguous" | "selected_missing" {
-  const rows = db.query("SELECT key, value FROM auth_kv WHERE key LIKE ? ORDER BY key ASC").all("%:token") as Array<{ key: string; value: string }>;
+function selectTokenRow(
+  db: Database,
+): { value: string } | null | "ambiguous" | "selected_missing" {
+  const rows = db
+    .query("SELECT key, value FROM auth_kv WHERE key LIKE ? ORDER BY key ASC")
+    .all("%:token") as Array<{ key: string; value: string }>;
   const selectedKey = process.env.KIROCLI_TOKEN_KEY?.trim();
-  if (selectedKey) return rows.find(row => row.key === selectedKey) ?? "selected_missing";
+  if (selectedKey)
+    return rows.find((row) => row.key === selectedKey) ?? "selected_missing";
   for (const preferred of TOKEN_KEYS) {
-    const row = rows.find(candidate => candidate.key === preferred);
+    const row = rows.find((candidate) => candidate.key === preferred);
     if (row) return row;
   }
   if (rows.length === 0) return null;
@@ -208,20 +282,31 @@ function selectTokenRow(db: Database): { value: string } | null | "ambiguous" | 
   return "ambiguous";
 }
 
-function credentialFromJson(data: JsonObject, source: KiroCredentialSource): ImportedKiroCredential | undefined {
+function credentialFromJson(
+  data: JsonObject,
+  source: KiroCredentialSource,
+): ImportedKiroCredential | undefined {
   const access = stringField(data, "accessToken", "access_token");
   if (!access) return undefined;
   const profileArn = stringField(data, "profileArn", "profile_arn");
   const ssoRegion = stringField(data, "region");
-  const apiRegion = stringField(data, "apiRegion", "api_region") || inferRegionFromProfileArn(profileArn) || ssoRegion;
+  const apiRegion =
+    stringField(data, "apiRegion", "api_region") ||
+    inferRegionFromProfileArn(profileArn) ||
+    ssoRegion;
   const clientId = stringField(data, "clientId", "client_id");
   const clientSecret = stringField(data, "clientSecret", "client_secret");
   const refresh = stringField(data, "refreshToken", "refresh_token") || "";
-  const expiryPresent = Object.hasOwn(data, "expiresAt") || Object.hasOwn(data, "expires_at");
+  const expiryPresent =
+    Object.hasOwn(data, "expiresAt") || Object.hasOwn(data, "expires_at");
   return {
     access,
     refresh,
-    expires: parseExpires(data.expiresAt ?? data.expires_at, expiryPresent, refresh.length > 0),
+    expires: parseExpires(
+      data.expiresAt ?? data.expires_at,
+      expiryPresent,
+      refresh.length > 0,
+    ),
     source,
     authType: clientId && clientSecret ? "aws_sso_oidc" : "kiro_desktop",
     ...(profileArn ? { profileArn } : {}),
@@ -245,7 +330,9 @@ function loadEnterpriseRegistration(data: JsonObject): JsonObject | undefined {
   }
 }
 
-function readJsonCredentials(diagnostics: KiroImportDiagnostic[]): ImportedKiroCredential | undefined {
+function readJsonCredentials(
+  diagnostics: KiroImportDiagnostic[],
+): ImportedKiroCredential | undefined {
   for (const path of jsonCredentialPaths()) {
     if (!existsSync(path)) {
       diagnostics.push({ location: "kiro-creds-file", status: "missing" });
@@ -257,7 +344,10 @@ function readJsonCredentials(diagnostics: KiroImportDiagnostic[]): ImportedKiroC
       try {
         data = JSON.parse(raw) as JsonObject;
       } catch {
-        diagnostics.push({ location: "kiro-creds-file", status: "invalid_json" });
+        diagnostics.push({
+          location: "kiro-creds-file",
+          status: "invalid_json",
+        });
         continue;
       }
     } catch {
@@ -267,19 +357,32 @@ function readJsonCredentials(diagnostics: KiroImportDiagnostic[]): ImportedKiroC
     const registration = loadEnterpriseRegistration(data);
     const merged = registration ? { ...data, ...registration } : data;
     const credential = credentialFromJson(merged, "json");
-    diagnostics.push({ location: "kiro-creds-file", status: credential ? "token_found" : "token_missing" });
+    diagnostics.push({
+      location: "kiro-creds-file",
+      status: credential ? "token_found" : "token_missing",
+    });
     if (credential) return credential;
   }
   return undefined;
 }
 
-function readStateProfile(db: Database): { profileArn?: string; apiRegion?: string } {
+function readStateProfile(db: Database): {
+  profileArn?: string;
+  apiRegion?: string;
+} {
   try {
-    const row = db.query("SELECT value FROM state WHERE key = ?").get("api.codewhisperer.profile") as { value: string } | null;
+    const row = db
+      .query("SELECT value FROM state WHERE key = ?")
+      .get("api.codewhisperer.profile") as { value: string } | null;
     if (!row) return {};
     const data = JSON.parse(row.value) as JsonObject;
     const profileArn = stringField(data, "arn", "profileArn", "profile_arn");
-    return { ...(profileArn ? { profileArn } : {}), ...(profileArn ? { apiRegion: inferRegionFromProfileArn(profileArn) } : {}) };
+    return {
+      ...(profileArn ? { profileArn } : {}),
+      ...(profileArn
+        ? { apiRegion: inferRegionFromProfileArn(profileArn) }
+        : {}),
+    };
   } catch {
     return {};
   }
@@ -303,7 +406,11 @@ function readSqliteCredentials(
     let db: Database | undefined;
     try {
       db = new Database(path, { readonly: true });
-      try { db.exec("PRAGMA busy_timeout = 5000"); } catch { /* read-only best effort */ }
+      try {
+        db.exec("PRAGMA busy_timeout = 5000");
+      } catch {
+        /* read-only best effort */
+      }
     } catch {
       diagnostics.push({ location, status: "unreadable" });
       continue;
@@ -312,11 +419,15 @@ function readSqliteCredentials(
       const row = selectTokenRow(db);
       if (row === "ambiguous") {
         diagnostics.push({ location, status: "token_ambiguous" });
-        throw new Error("Kiro CLI credential database contains multiple tokens; set KIROCLI_TOKEN_KEY to select one");
+        throw new Error(
+          "Kiro CLI credential database contains multiple tokens; set KIROCLI_TOKEN_KEY to select one",
+        );
       }
       if (row === "selected_missing") {
         diagnostics.push({ location, status: "token_key_missing" });
-        throw new Error("The KIROCLI_TOKEN_KEY selection was not found in the Kiro CLI credential database");
+        throw new Error(
+          "The KIROCLI_TOKEN_KEY selection was not found in the Kiro CLI credential database",
+        );
       }
       if (!row) {
         diagnostics.push({ location, status: "token_missing" });
@@ -331,7 +442,9 @@ function readSqliteCredentials(
       }
       let registrationData: JsonObject = {};
       for (const key of REGISTRATION_KEYS) {
-        const row = db.query("SELECT value FROM auth_kv WHERE key = ?").get(key) as { value: string } | null;
+        const row = db
+          .query("SELECT value FROM auth_kv WHERE key = ?")
+          .get(key) as { value: string } | null;
         if (!row) continue;
         try {
           registrationData = JSON.parse(row.value) as JsonObject;
@@ -344,7 +457,10 @@ function readSqliteCredentials(
       const profile = readStateProfile(db);
       const merged = { ...registrationData, ...tokenData, ...profile };
       const credential = credentialFromJson(merged, "sqlite");
-      diagnostics.push({ location, status: credential ? "token_found" : "token_missing" });
+      diagnostics.push({
+        location,
+        status: credential ? "token_found" : "token_missing",
+      });
       if (credential) {
         return {
           credential,
@@ -353,7 +469,8 @@ function readSqliteCredentials(
         };
       }
     } catch (error) {
-      if (error instanceof Error && error.message.includes("KIROCLI_TOKEN_KEY")) throw error;
+      if (error instanceof Error && error.message.includes("KIROCLI_TOKEN_KEY"))
+        throw error;
       diagnostics.push({ location, status: "schema_mismatch" });
     } finally {
       db.close();
@@ -362,7 +479,10 @@ function readSqliteCredentials(
   return undefined;
 }
 
-export function inspectKiroCredentialSources(): { credential: ImportedKiroCredential | null; diagnostics: KiroImportDiagnostic[] } {
+export function inspectKiroCredentialSources(): {
+  credential: ImportedKiroCredential | null;
+  diagnostics: KiroImportDiagnostic[];
+} {
   const diagnostics: KiroImportDiagnostic[] = [];
   const json = readJsonCredentials(diagnostics);
   if (json) return { credential: json, diagnostics };
@@ -370,9 +490,15 @@ export function inspectKiroCredentialSources(): { credential: ImportedKiroCreden
   return { credential: sqlite?.credential ?? null, diagnostics };
 }
 
-export function inspectKiroCliSqliteSources(): { credential: ImportedKiroCredential | null; diagnostics: KiroImportDiagnostic[] } {
+export function inspectKiroCliSqliteSources(): {
+  credential: ImportedKiroCredential | null;
+  diagnostics: KiroImportDiagnostic[];
+} {
   const diagnostics: KiroImportDiagnostic[] = [];
-  return { credential: readSqliteCredentials(diagnostics)?.credential ?? null, diagnostics };
+  return {
+    credential: readSqliteCredentials(diagnostics)?.credential ?? null,
+    diagnostics,
+  };
 }
 
 export function readImportedKiroCredential(): ImportedKiroCredential | null {
@@ -393,14 +519,15 @@ export function snapshotKiroCliSession(): KiroCliSessionSnapshot | null {
  * promises an exact restore, and without a snapshot a later failure would destroy the session for
  * good. `missing`/`token_missing` are the only statuses that mean "there is nothing to lose".
  */
-const KIRO_UNSNAPSHOTTABLE_SESSION_STATUSES: ReadonlySet<KiroDiagnosticStatus> = new Set([
-  "unreadable",
-  "schema_mismatch",
-  "invalid_json",
-  "token_ambiguous",
-  "token_key_missing",
-  "token_found",
-]);
+const KIRO_UNSNAPSHOTTABLE_SESSION_STATUSES: ReadonlySet<KiroDiagnosticStatus> =
+  new Set([
+    "unreadable",
+    "schema_mismatch",
+    "invalid_json",
+    "token_ambiguous",
+    "token_key_missing",
+    "token_found",
+  ]);
 
 /**
  * Capture the active CLI session and report why capture failed. `blocked` is true when a session
@@ -418,7 +545,10 @@ export function inspectKiroCliSessionSnapshot(): {
 } {
   const diagnostics: KiroImportDiagnostic[] = [];
   if (kiroCliImportSelectorConfigured()) {
-    diagnostics.push({ location: "kiro-cli-db-env", status: "token_ambiguous" });
+    diagnostics.push({
+      location: "kiro-cli-db-env",
+      status: "token_ambiguous",
+    });
     return { snapshot: null, diagnostics, blocked: true };
   }
 
@@ -431,7 +561,11 @@ export function inspectKiroCliSessionSnapshot(): {
     let db: Database | undefined;
     try {
       db = new Database(path, { readonly: true });
-      try { db.exec("PRAGMA busy_timeout = 5000"); } catch { /* read-only best effort */ }
+      try {
+        db.exec("PRAGMA busy_timeout = 5000");
+      } catch {
+        /* read-only best effort */
+      }
     } catch {
       diagnostics.push({ location, status: "unreadable" });
       return { snapshot: null, diagnostics, blocked: true };
@@ -471,7 +605,10 @@ export function inspectKiroCliSessionSnapshot(): {
         blocked: false,
       };
     } catch (error) {
-      if (error instanceof Error && error.message.includes("KIROCLI_TOKEN_KEY")) {
+      if (
+        error instanceof Error &&
+        error.message.includes("KIROCLI_TOKEN_KEY")
+      ) {
         diagnostics.push({ location, status: "token_key_missing" });
         return { snapshot: null, diagnostics, blocked: true };
       }
@@ -485,27 +622,43 @@ export function inspectKiroCliSessionSnapshot(): {
   return {
     snapshot: null,
     diagnostics,
-    blocked: diagnostics.some(entry => KIRO_UNSNAPSHOTTABLE_SESSION_STATUSES.has(entry.status)),
+    blocked: diagnostics.some((entry) =>
+      KIRO_UNSNAPSHOTTABLE_SESSION_STATUSES.has(entry.status),
+    ),
   };
 }
 
 /** Persist a complete, private recovery image before kiro-cli is allowed to mutate its store. */
-export function persistKiroCliSessionRecovery(snapshot: KiroCliSessionSnapshot): void {
+export function persistKiroCliSessionRecovery(
+  snapshot: KiroCliSessionSnapshot,
+): void {
   if (existsSync(snapshot.recoveryPath)) {
     throw new Error("Kiro CLI session recovery is already pending.");
   }
   const nonce = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`;
   const staged = `${snapshot.recoveryPath}.${nonce}.tmp`;
   try {
-    writeFileSync(staged, Buffer.concat([
-      KIRO_CLI_RECOVERY_HEADER,
-      Buffer.from(`${process.pid}\n`, "utf8"),
-      Buffer.from(`${KIRO_CLI_RECOVERY_PROCESS_INSTANCE}\n`, "utf8"),
-      snapshot.database,
-    ]), { flag: "wx", mode: 0o600 });
-    try { chmodSync(staged, 0o600); } catch { /* platform may ignore chmod */ }
+    writeFileSync(
+      staged,
+      Buffer.concat([
+        KIRO_CLI_RECOVERY_HEADER,
+        Buffer.from(`${process.pid}\n`, "utf8"),
+        Buffer.from(`${KIRO_CLI_RECOVERY_PROCESS_INSTANCE}\n`, "utf8"),
+        snapshot.database,
+      ]),
+      { flag: "wx", mode: 0o600 },
+    );
+    try {
+      chmodSync(staged, 0o600);
+    } catch {
+      /* platform may ignore chmod */
+    }
     const fd = openSync(staged, "r+");
-    try { fsyncSync(fd); } finally { closeSync(fd); }
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     // A hard link publishes the fsynced inode atomically and, unlike rename, can never replace
     // another process's live recovery transaction if both raced past the initial existence check.
     linkSync(staged, snapshot.recoveryPath);
@@ -515,7 +668,9 @@ export function persistKiroCliSessionRecovery(snapshot: KiroCliSessionSnapshot):
 }
 
 /** Remove recovery data only after the corresponding login transaction has settled. */
-export function discardKiroCliSessionRecovery(snapshot: KiroCliSessionSnapshot): void {
+export function discardKiroCliSessionRecovery(
+  snapshot: KiroCliSessionSnapshot,
+): void {
   rmSync(snapshot.recoveryPath, { force: true });
 }
 
@@ -525,42 +680,67 @@ interface ParsedKiroCliSessionRecovery {
   database: Buffer;
 }
 
-function parseKiroCliSessionRecovery(payload: Buffer): ParsedKiroCliSessionRecovery | null {
-  const isV2 = payload.subarray(0, KIRO_CLI_RECOVERY_HEADER.length).equals(KIRO_CLI_RECOVERY_HEADER);
-  const isV1 = payload.subarray(0, KIRO_CLI_RECOVERY_HEADER_V1.length).equals(KIRO_CLI_RECOVERY_HEADER_V1);
+function parseKiroCliSessionRecovery(
+  payload: Buffer,
+): ParsedKiroCliSessionRecovery | null {
+  const isV2 = payload
+    .subarray(0, KIRO_CLI_RECOVERY_HEADER.length)
+    .equals(KIRO_CLI_RECOVERY_HEADER);
+  const isV1 = payload
+    .subarray(0, KIRO_CLI_RECOVERY_HEADER_V1.length)
+    .equals(KIRO_CLI_RECOVERY_HEADER_V1);
   if (!isV2 && !isV1) return null;
-  const headerLength = isV2 ? KIRO_CLI_RECOVERY_HEADER.length : KIRO_CLI_RECOVERY_HEADER_V1.length;
+  const headerLength = isV2
+    ? KIRO_CLI_RECOVERY_HEADER.length
+    : KIRO_CLI_RECOVERY_HEADER_V1.length;
   const ownerEnd = payload.indexOf(0x0a, headerLength);
   if (ownerEnd <= headerLength) return null;
-  const ownerPid = Number(payload.subarray(headerLength, ownerEnd).toString("utf8"));
+  const ownerPid = Number(
+    payload.subarray(headerLength, ownerEnd).toString("utf8"),
+  );
   let databaseStart = ownerEnd + 1;
   let ownerProcessInstance: string | undefined;
   if (isV2) {
     const instanceEnd = payload.indexOf(0x0a, databaseStart);
     if (instanceEnd <= databaseStart) return null;
-    ownerProcessInstance = payload.subarray(databaseStart, instanceEnd).toString("utf8");
-    if (!KIRO_CLI_RECOVERY_PROCESS_INSTANCE_PATTERN.test(ownerProcessInstance)) return null;
+    ownerProcessInstance = payload
+      .subarray(databaseStart, instanceEnd)
+      .toString("utf8");
+    if (!KIRO_CLI_RECOVERY_PROCESS_INSTANCE_PATTERN.test(ownerProcessInstance))
+      return null;
     databaseStart = instanceEnd + 1;
   }
   const database = payload.subarray(databaseStart);
   if (
-    !Number.isSafeInteger(ownerPid) || ownerPid <= 0 ||
-    !database.subarray(0, SQLITE_DATABASE_HEADER.length).equals(SQLITE_DATABASE_HEADER)
+    !Number.isSafeInteger(ownerPid) ||
+    ownerPid <= 0 ||
+    !database
+      .subarray(0, SQLITE_DATABASE_HEADER.length)
+      .equals(SQLITE_DATABASE_HEADER)
   ) {
     return null;
   }
-  return { ownerPid, ...(ownerProcessInstance ? { ownerProcessInstance } : {}), database };
+  return {
+    ownerPid,
+    ...(ownerProcessInstance ? { ownerProcessInstance } : {}),
+    database,
+  };
 }
 
-function isKiroRecoveryOwnerAlive(ownerPid: number, ownerProcessInstance?: string): boolean {
+function isKiroRecoveryOwnerAlive(
+  ownerPid: number,
+  ownerProcessInstance?: string,
+): boolean {
   // A restarted supervisor may reuse the exact same PID (commonly PID 1). Only this process
   // instance's nonce proves that a same-PID recovery transaction is still live.
-  if (ownerPid === process.pid) return ownerProcessInstance === KIRO_CLI_RECOVERY_PROCESS_INSTANCE;
+  if (ownerPid === process.pid)
+    return ownerProcessInstance === KIRO_CLI_RECOVERY_PROCESS_INSTANCE;
   try {
     process.kill(ownerPid, 0);
     return true;
   } catch (error) {
-    if (error && typeof error === "object" && "code" in error) return error.code !== "ESRCH";
+    if (error && typeof error === "object" && "code" in error)
+      return error.code !== "ESRCH";
     return true;
   }
 }
@@ -574,7 +754,11 @@ export function restoreKiroCliSession(snapshot: KiroCliSessionSnapshot): void {
   let published = false;
   try {
     writeFileSync(staged, snapshot.database, { mode: 0o600 });
-    try { chmodSync(staged, 0o600); } catch { /* platform may ignore chmod */ }
+    try {
+      chmodSync(staged, 0o600);
+    } catch {
+      /* platform may ignore chmod */
+    }
     for (const suffix of ["", "-wal", "-shm", "-journal"]) {
       const current = `${snapshot.path}${suffix}`;
       if (!existsSync(current)) continue;
@@ -588,15 +772,27 @@ export function restoreKiroCliSession(snapshot: KiroCliSessionSnapshot): void {
     const recoveryErrors: unknown[] = [];
     for (const { current, backup } of [...displaced].reverse()) {
       if (!existsSync(backup) || existsSync(current)) continue;
-      try { renameSync(backup, current); } catch (recoveryError) { recoveryErrors.push(recoveryError); }
+      try {
+        renameSync(backup, current);
+      } catch (recoveryError) {
+        recoveryErrors.push(recoveryError);
+      }
     }
-    if (recoveryErrors.length > 0) throw new AggregateError([error, ...recoveryErrors], "Kiro CLI session restore failed during rollback.");
+    if (recoveryErrors.length > 0)
+      throw new AggregateError(
+        [error, ...recoveryErrors],
+        "Kiro CLI session restore failed during rollback.",
+      );
     throw error;
   } finally {
     rmSync(staged, { force: true });
     if (published) {
       for (const { backup } of displaced) {
-        try { rmSync(backup, { force: true }); } catch { /* restored database is already published */ }
+        try {
+          rmSync(backup, { force: true });
+        } catch {
+          /* restored database is already published */
+        }
       }
     }
   }
@@ -614,7 +810,9 @@ export function restoreStaleKiroCliSessionRecovery(): boolean {
         `Kiro CLI session recovery data is invalid: ${recoveryPath}. Remove this file to continue.`,
       );
     }
-    if (isKiroRecoveryOwnerAlive(recovery.ownerPid, recovery.ownerProcessInstance)) {
+    if (
+      isKiroRecoveryOwnerAlive(recovery.ownerPid, recovery.ownerProcessInstance)
+    ) {
       throw new Error(
         `Another Kiro CLI login transaction is still in progress (pid ${recovery.ownerPid}, ${recoveryPath}).`,
       );
@@ -631,7 +829,11 @@ export function restoreStaleKiroCliSessionRecovery(): boolean {
       const claimed = readFileSync(claimedPath);
       if (!claimed.equals(payload)) {
         // Put the unexpected claim back so an operator / later process can inspect it.
-        try { renameSync(claimedPath, recoveryPath); } catch { /* keep claimed path for manual recovery */ }
+        try {
+          renameSync(claimedPath, recoveryPath);
+        } catch {
+          /* keep claimed path for manual recovery */
+        }
         throw new Error(
           `Kiro CLI session recovery data changed while claiming ${recoveryPath}. Remove leftover claim files under the kiro-cli data directory and retry.`,
         );
@@ -646,7 +848,11 @@ export function restoreStaleKiroCliSessionRecovery(): boolean {
     } catch (error) {
       // Preserve the only copy of the prior database when restore fails (disk full, permissions).
       if (existsSync(claimedPath) && !existsSync(recoveryPath)) {
-        try { renameSync(claimedPath, recoveryPath); } catch { /* claimed file remains for manual recovery */ }
+        try {
+          renameSync(claimedPath, recoveryPath);
+        } catch {
+          /* claimed file remains for manual recovery */
+        }
       }
       throw error;
     }

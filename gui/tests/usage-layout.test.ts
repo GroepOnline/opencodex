@@ -5,7 +5,9 @@ test("Verkeer (usage) renders the single stacked layout (no layout toggle, no wo
   const page = await Bun.file(
     new URL("../src/pages/Usage.tsx", import.meta.url),
   ).text();
-  const app = await Bun.file(new URL("../src/app/RouteOutlet.tsx", import.meta.url)).text();
+  const app = await Bun.file(
+    new URL("../src/app/RouteOutlet.tsx", import.meta.url),
+  ).text();
   const css = await Bun.file(
     new URL("../src/styles.css", import.meta.url),
   ).text();
@@ -55,7 +57,9 @@ test("Usage stacked layout mounts every report panel in order", async () => {
   ];
   const panels = await Promise.all(
     panelFiles.map((file) =>
-      Bun.file(new URL(`../src/features/usage/components/${file}`, import.meta.url)).text(),
+      Bun.file(
+        new URL(`../src/features/usage/components/${file}`, import.meta.url),
+      ).text(),
     ),
   );
   const panelSource = panels.join("\n");
@@ -66,9 +70,7 @@ test("Usage stacked layout mounts every report panel in order", async () => {
 
   const titleIds: string[] = [];
   const panelBlocks = [
-    ...panelSource.matchAll(
-      /function Usage\w+[\s\S]*?(?=function Usage|$)/g,
-    ),
+    ...panelSource.matchAll(/function Usage\w+[\s\S]*?(?=function Usage|$)/g),
   ];
   expect(panelBlocks.length).toBe(6);
   for (const [block] of panelBlocks) {

@@ -58,7 +58,10 @@ async function resolveCode(
   }
   if (!supplied && !required) return undefined;
   const input: CliStdin = deps.stdinImpl ?? process.stdin;
-  if (input.isTTY) console.error("Paste the redirect URL or authorization code, then press Enter:");
+  if (input.isTTY)
+    console.error(
+      "Paste the redirect URL or authorization code, then press Enter:",
+    );
   return await readSecretLine(deps, "authorization code");
 }
 
@@ -77,34 +80,49 @@ async function login(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const code = await resolveCode(suppliedCode, deps, false);
 
   if (CODEX_NAMES.has(provider)) {
-    const start = await runtimeRequest<LoginStart>("/api/codex-auth/login", {
-      method: "POST",
-      body: JSON.stringify({ ...(id ? { id } : {}), ...(reauth ? { reauth: true } : {}) }),
-    }, deps);
+    const start = await runtimeRequest<LoginStart>(
+      "/api/codex-auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          ...(id ? { id } : {}),
+          ...(reauth ? { reauth: true } : {}),
+        }),
+      },
+      deps,
+    );
     if (!wantsJson) {
       if (start.url) console.log(`Open this URL to sign in:\n${start.url}`);
       if (start.instructions) console.log(start.instructions);
       if (start.flowId) console.log(`Flow: ${start.flowId}`);
     }
     if (code && start.flowId) {
-      await runtimeRequest("/api/codex-auth/login/code", {
-        method: "POST",
-        body: JSON.stringify({ flowId: start.flowId, input: code }),
-      }, deps);
+      await runtimeRequest(
+        "/api/codex-auth/login/code",
+        {
+          method: "POST",
+          body: JSON.stringify({ flowId: start.flowId, input: code }),
+        },
+        deps,
+      );
     }
     if (noWait) {
       if (wantsJson) printData(start, true);
       return;
     }
-    if (!start.flowId) throw new CliUsageError("login did not return a flow id");
+    if (!start.flowId)
+      throw new CliUsageError("login did not return a flow id");
     for (let attempt = 0; attempt < 150; attempt++) {
       await Bun.sleep(2_000);
       const state = await runtimeRequest<Record<string, unknown>>(
         `/api/codex-auth/login-status?flowId=${encodeURIComponent(start.flowId)}${id ? `&accountId=${encodeURIComponent(id)}` : ""}${reauth ? "&reauth=1" : ""}`,
-        {}, deps,
+        {},
+        deps,
       );
       if (state.status === "done") {
-        printData(state, wantsJson, [`Logged in${state.email ? ` as ${String(state.email)}` : ""}.`]);
+        printData(state, wantsJson, [
+          `Logged in${state.email ? ` as ${String(state.email)}` : ""}.`,
+        ]);
         return;
       }
       if (state.status === "error" || state.status === "expired") {
@@ -114,21 +132,37 @@ async function login(argv: string[], deps: RuntimeApiDeps): Promise<void> {
     throw new CliUsageError("login timed out");
   }
 
-  if (id && !reauth) throw new CliUsageError("--id is only valid with --reauth for provider OAuth accounts", USAGE);
-  const start = await runtimeRequest<LoginStart>("/api/oauth/login", {
-    method: "POST",
-    body: JSON.stringify({ provider, addAccount: !reauth, ...(reauth && id ? { accountId: id, reauth: true } : {}) }),
-  }, deps);
+  if (id && !reauth)
+    throw new CliUsageError(
+      "--id is only valid with --reauth for provider OAuth accounts",
+      USAGE,
+    );
+  const start = await runtimeRequest<LoginStart>(
+    "/api/oauth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        provider,
+        addAccount: !reauth,
+        ...(reauth && id ? { accountId: id, reauth: true } : {}),
+      }),
+    },
+    deps,
+  );
   if (!wantsJson) {
     if (start.url) console.log(`Open this URL to sign in:\n${start.url}`);
     if (start.instructions) console.log(start.instructions);
     if (start.deviceCode) console.log(`Device code: ${start.deviceCode}`);
   }
   if (code) {
-    await runtimeRequest("/api/oauth/login/code", {
-      method: "POST",
-      body: JSON.stringify({ provider, input: code }),
-    }, deps);
+    await runtimeRequest(
+      "/api/oauth/login/code",
+      {
+        method: "POST",
+        body: JSON.stringify({ provider, input: code }),
+      },
+      deps,
+    );
   }
   if (noWait) {
     if (wantsJson) printData(start, true);
@@ -136,7 +170,11 @@ async function login(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   }
   for (let attempt = 0; attempt < 100; attempt++) {
     await Bun.sleep(2_000);
-    const state = await runtimeRequest<Record<string, unknown>>(`/api/oauth/status?provider=${encodeURIComponent(provider)}`, {}, deps);
+    const state = await runtimeRequest<Record<string, unknown>>(
+      `/api/oauth/status?provider=${encodeURIComponent(provider)}`,
+      {},
+      deps,
+    );
     if (state.error) throw new CliUsageError(String(state.error));
     if (state.loggedIn === true) {
       printData(state, wantsJson, [`Logged in to ${provider}.`]);
@@ -164,18 +202,37 @@ async function code(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   // space or a stray shell expansion. Naming it back would put it on stderr.
   rejectArgs(args, USAGE, { redactValues: true });
   if (suppliedCode && positional !== undefined) {
-    throw new CliUsageError("pass the code either positionally or with --code, not both", USAGE);
+    throw new CliUsageError(
+      "pass the code either positionally or with --code, not both",
+      USAGE,
+    );
   }
   const input = await resolveCode(
-    suppliedCode ?? (positional === undefined ? undefined : { value: positional, inline: false }),
+    suppliedCode ??
+      (positional === undefined
+        ? undefined
+        : { value: positional, inline: false }),
     deps,
     true,
   );
-  if (!input) throw new CliUsageError("provider and redirect/code are required", USAGE);
-  const path = CODEX_NAMES.has(provider) ? "/api/codex-auth/login/code" : "/api/oauth/login/code";
-  if (CODEX_NAMES.has(provider) && !flowId) throw new CliUsageError("Codex login code requires --flow <flow-id>", USAGE);
-  const body = CODEX_NAMES.has(provider) ? { flowId, input } : { provider, input };
-  const result = await runtimeRequest(path, { method: "POST", body: JSON.stringify(body) }, deps);
+  if (!input)
+    throw new CliUsageError("provider and redirect/code are required", USAGE);
+  const path = CODEX_NAMES.has(provider)
+    ? "/api/codex-auth/login/code"
+    : "/api/oauth/login/code";
+  if (CODEX_NAMES.has(provider) && !flowId)
+    throw new CliUsageError(
+      "Codex login code requires --flow <flow-id>",
+      USAGE,
+    );
+  const body = CODEX_NAMES.has(provider)
+    ? { flowId, input }
+    : { provider, input };
+  const result = await runtimeRequest(
+    path,
+    { method: "POST", body: JSON.stringify(body) },
+    deps,
+  );
   printData(result, wantsJson, ["Login code submitted."]);
 }
 
@@ -187,32 +244,53 @@ async function cancel(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   if (!provider) throw new CliUsageError("provider is required", USAGE);
   rejectArgs(args, USAGE);
   const codex = CODEX_NAMES.has(provider);
-  const result = await runtimeRequest(codex ? "/api/codex-auth/login/cancel" : "/api/oauth/login/cancel", {
-    method: "POST",
-    body: JSON.stringify(codex ? { flowId } : { provider }),
-  }, deps);
+  const result = await runtimeRequest(
+    codex ? "/api/codex-auth/login/cancel" : "/api/oauth/login/cancel",
+    {
+      method: "POST",
+      body: JSON.stringify(codex ? { flowId } : { provider }),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`Cancelled ${provider} login.`]);
 }
 
-async function resetCredits(argv: string[], deps: RuntimeApiDeps): Promise<void> {
+async function resetCredits(
+  argv: string[],
+  deps: RuntimeApiDeps,
+): Promise<void> {
   const args = [...argv];
   const rawId = args.shift()?.trim();
   const wantsJson = takeFlag(args, "--json");
   const consume = takeFlag(args, "--consume");
   const yes = takeFlag(args, "--yes");
   if (!rawId) throw new CliUsageError("account id is required", USAGE);
-  if (consume && !yes) throw new CliUsageError("consuming a reset credit requires --yes", USAGE);
+  if (consume && !yes)
+    throw new CliUsageError("consuming a reset credit requires --yes", USAGE);
   rejectArgs(args, USAGE);
   const accountId = rawId === "main" ? "__main__" : rawId;
   const result = consume
-    ? await runtimeRequest("/api/codex-auth/reset-credits/consume", { method: "POST", body: JSON.stringify({ accountId }) }, deps)
-    : await runtimeRequest(`/api/codex-auth/reset-credits?accountId=${encodeURIComponent(accountId)}`, {}, deps);
+    ? await runtimeRequest(
+        "/api/codex-auth/reset-credits/consume",
+        { method: "POST", body: JSON.stringify({ accountId }) },
+        deps,
+      )
+    : await runtimeRequest(
+        `/api/codex-auth/reset-credits?accountId=${encodeURIComponent(accountId)}`,
+        {},
+        deps,
+      );
   printData(result, wantsJson);
 }
 
-export async function handleAccountAuthCommand(sub: string, argv: string[], deps: RuntimeApiDeps = {}): Promise<number | null> {
+export async function handleAccountAuthCommand(
+  sub: string,
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number | null> {
   let action: (() => Promise<void>) | undefined;
-  if (sub === "login" || sub === "reauth") action = () => login(sub === "reauth" ? [...argv, "--reauth"] : argv, deps);
+  if (sub === "login" || sub === "reauth")
+    action = () => login(sub === "reauth" ? [...argv, "--reauth"] : argv, deps);
   else if (sub === "code") action = () => code(argv, deps);
   else if (sub === "cancel") action = () => cancel(argv, deps);
   else if (sub === "reset-credits") action = () => resetCredits(argv, deps);

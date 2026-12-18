@@ -31,7 +31,8 @@ const XAI_GROK_CLI_HEADERS: Readonly<Record<string, string>> = {
   [XAI_GROK_COMPATIBILITY.headers.clientIdentifier]: "opencodex",
   [XAI_GROK_COMPATIBILITY.headers.clientVersion]: XAI_GROK_CLIENT_VERSION,
   [XAI_GROK_COMPATIBILITY.headers.tokenAuth]: "xai-grok-cli",
-  [XAI_GROK_COMPATIBILITY.headers.authenticateResponse]: "authenticate-response",
+  [XAI_GROK_COMPATIBILITY.headers.authenticateResponse]:
+    "authenticate-response",
 };
 
 function hasHeaderCaseInsensitive(
@@ -39,7 +40,7 @@ function hasHeaderCaseInsensitive(
   name: string,
 ): boolean {
   const target = name.toLowerCase();
-  return Object.keys(headers ?? {}).some(key => key.toLowerCase() === target);
+  return Object.keys(headers ?? {}).some((key) => key.toLowerCase() === target);
 }
 
 function withoutUserOverridden(
@@ -47,7 +48,9 @@ function withoutUserOverridden(
   userHeaders: Record<string, string> | undefined,
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(defaults).filter(([name]) => !hasHeaderCaseInsensitive(userHeaders, name)),
+    Object.entries(defaults).filter(
+      ([name]) => !hasHeaderCaseInsensitive(userHeaders, name),
+    ),
   );
 }
 
@@ -74,7 +77,9 @@ function findHeaderCaseInsensitive(
   name: string,
 ): string | undefined {
   const target = name.toLowerCase();
-  return Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === target)?.[1];
+  return Object.entries(headers ?? {}).find(
+    ([key]) => key.toLowerCase() === target,
+  )?.[1];
 }
 
 export function deriveXaiConvId(promptCacheKey: string): string {
@@ -101,7 +106,8 @@ export function resolveProviderTransport(
   const cacheKey = promptCacheKey?.trim();
   const affinity = cacheKey ? deriveXaiConvId(cacheKey) : undefined;
   const stableDefaults: Record<string, string> = {
-    [XAI_GROK_COMPATIBILITY.headers.userAgent]: XAI_GROK_COMPATIBILITY.userAgent,
+    [XAI_GROK_COMPATIBILITY.headers.userAgent]:
+      XAI_GROK_COMPATIBILITY.userAgent,
     ...(affinity
       ? {
           [XAI_GROK_COMPATIBILITY.headers.conversationId]: affinity,
@@ -116,25 +122,35 @@ export function resolveProviderTransport(
   };
   // Keep API-key provider metadata compatible with key-pool rotation; session/UA defaults
   // remain transport-scoped and are applied by the wrapper immediately below.
-  const headers = provider.authMode === "oauth"
-    ? stableHeaders
-    : {
-        ...(affinity && !hasHeaderCaseInsensitive(provider.headers, XAI_GROK_COMPATIBILITY.headers.conversationId)
-          ? { [XAI_GROK_COMPATIBILITY.headers.conversationId]: affinity }
-          : {}),
-        ...(provider.headers ?? {}),
-      };
+  const headers =
+    provider.authMode === "oauth"
+      ? stableHeaders
+      : {
+          ...(affinity &&
+          !hasHeaderCaseInsensitive(
+            provider.headers,
+            XAI_GROK_COMPATIBILITY.headers.conversationId,
+          )
+            ? { [XAI_GROK_COMPATIBILITY.headers.conversationId]: affinity }
+            : {}),
+          ...(provider.headers ?? {}),
+        };
   const configuredRequestId = findHeaderCaseInsensitive(
     provider.headers,
     XAI_GROK_COMPATIBILITY.headers.requestId,
   );
   const baseFetch = provider.fetch ?? globalThis.fetch;
   const attemptFetch = ((input, init) =>
-    baseFetch(input, withGeneratedRequestId(init, configuredRequestId, stableHeaders))) as typeof globalThis.fetch;
+    baseFetch(
+      input,
+      withGeneratedRequestId(init, configuredRequestId, stableHeaders),
+    )) as typeof globalThis.fetch;
 
   return {
     ...provider,
-    ...(provider.authMode === "oauth" ? { baseUrl: XAI_GROK_CLI_BASE_URL } : {}),
+    ...(provider.authMode === "oauth"
+      ? { baseUrl: XAI_GROK_CLI_BASE_URL }
+      : {}),
     headers,
     fetch: attemptFetch,
   };

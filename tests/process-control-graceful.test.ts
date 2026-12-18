@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { gracefulStopHost, stopProxyGracefully } from "../src/lib/process-control";
+import {
+  gracefulStopHost,
+  stopProxyGracefully,
+} from "../src/lib/process-control";
 
 function okResponse(): Response {
   return new Response(JSON.stringify({ success: true }), { status: 200 });
@@ -7,7 +10,17 @@ function okResponse(): Response {
 
 describe("gracefulStopHost", () => {
   test("loopback aliases and wildcard binds answer on IPv4 loopback", () => {
-    for (const host of [undefined, "", "  ", "localhost", "LOCALHOST", "127.0.0.1", "0.0.0.0", "::", "[::]"]) {
+    for (const host of [
+      undefined,
+      "",
+      "  ",
+      "localhost",
+      "LOCALHOST",
+      "127.0.0.1",
+      "0.0.0.0",
+      "::",
+      "[::]",
+    ]) {
       expect(gracefulStopHost(host)).toBe("127.0.0.1");
     }
   });
@@ -39,7 +52,7 @@ describe("stopProxyGracefully", () => {
   test("POSTs /api/stop on 127.0.0.1 with the runtime port, then waits for exit", async () => {
     const calls: { url: string; method?: string }[] = [];
     const result = await stopProxyGracefully(4242, {
-      readRuntime: pid => (pid === 4242 ? { port: 10123 } : null),
+      readRuntime: (pid) => (pid === 4242 ? { port: 10123 } : null),
       fetchFn: (async (url: string | URL | Request, init?: RequestInit) => {
         calls.push({ url: String(url), method: init?.method });
         return okResponse();
@@ -49,7 +62,9 @@ describe("stopProxyGracefully", () => {
     });
 
     expect(result).toBe(true);
-    expect(calls).toEqual([{ url: "http://127.0.0.1:10123/api/stop", method: "POST" }]);
+    expect(calls).toEqual([
+      { url: "http://127.0.0.1:10123/api/stop", method: "POST" },
+    ]);
   });
 
   test("sends the management token instead of the data token", async () => {
@@ -92,7 +107,8 @@ describe("stopProxyGracefully", () => {
 
     const non200 = await stopProxyGracefully(7, {
       readRuntime: () => ({ port: 10100 }),
-      fetchFn: (async () => new Response("nope", { status: 401 })) as typeof fetch,
+      fetchFn: (async () =>
+        new Response("nope", { status: 401 })) as typeof fetch,
       waitExit: () => true,
       env: {},
     });

@@ -66,7 +66,10 @@ export interface BackupResult {
 }
 
 export class BackupError extends Error {
-  constructor(message: string, readonly exitCode = 2) {
+  constructor(
+    message: string,
+    readonly exitCode = 2,
+  ) {
     super(message);
     this.name = "BackupError";
   }
@@ -84,13 +87,21 @@ export function defaultBackupDest(home: string, now = new Date()): string {
   return join(resolve(home), "backups", backupIsoStamp(now));
 }
 
-export function fingerprintBackupFile(dir: string, name: BackupStateFile): BackupFileFingerprint {
+export function fingerprintBackupFile(
+  dir: string,
+  name: BackupStateFile,
+): BackupFileFingerprint {
   const path = join(dir, name);
   if (!existsSync(path) || !statSync(path).isFile()) {
     return { name, present: false, size: null, sha256: null };
   }
   const bytes = readFileSync(path);
-  return { name, present: true, size: bytes.byteLength, sha256: sha256Bytes(bytes) };
+  return {
+    name,
+    present: true,
+    size: bytes.byteLength,
+    sha256: sha256Bytes(bytes),
+  };
 }
 
 export function formatBackupReport(result: BackupResult): string {
@@ -100,7 +111,9 @@ export function formatBackupReport(result: BackupResult): string {
   ];
   for (const file of result.manifest.files) {
     if (file.present) {
-      lines.push(`${file.name} present size=${file.size} sha256=${file.sha256}`);
+      lines.push(
+        `${file.name} present size=${file.size} sha256=${file.sha256}`,
+      );
     } else {
       lines.push(`${file.name} absent`);
     }
@@ -112,7 +125,8 @@ function takeOption(args: string[], flag: string): string | undefined {
   const at = args.indexOf(flag);
   if (at === -1) return undefined;
   const value = args[at + 1];
-  if (!value || value.startsWith("--")) throw new BackupError(`${flag} requires a value`);
+  if (!value || value.startsWith("--"))
+    throw new BackupError(`${flag} requires a value`);
   args.splice(at, 2);
   return value;
 }
@@ -120,10 +134,14 @@ function takeOption(args: string[], flag: string): string | undefined {
 export function parseBackupArgs(argv: string[]): BackupOptions {
   const args = [...argv];
   const options: BackupOptions = {
-    home: takeOption(args, "--home") ?? process.env.OPENCODEX_HOME ?? getConfigDir(),
+    home:
+      takeOption(args, "--home") ??
+      process.env.OPENCODEX_HOME ??
+      getConfigDir(),
     dest: takeOption(args, "--dest"),
   };
-  if (args.length) throw new BackupError(`unexpected argument(s): ${args.join(" ")}`);
+  if (args.length)
+    throw new BackupError(`unexpected argument(s): ${args.join(" ")}`);
   return options;
 }
 
@@ -134,7 +152,9 @@ export function backupState(options: BackupOptions): BackupResult {
   }
   const dest = resolve(options.dest ?? defaultBackupDest(home, options.now));
   if (existsSync(dest)) {
-    throw new BackupError(`refusing to overwrite existing backup: ${redactUserPath(dest)}`);
+    throw new BackupError(
+      `refusing to overwrite existing backup: ${redactUserPath(dest)}`,
+    );
   }
 
   mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
@@ -161,7 +181,11 @@ export function backupState(options: BackupOptions): BackupResult {
     destDir: dest,
     files,
   };
-  writeFileSync(join(dest, BACKUP_MANIFEST_NAME), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(
+    join(dest, BACKUP_MANIFEST_NAME),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    { mode: 0o600 },
+  );
   return { dest, manifest, copied, absent };
 }
 
@@ -171,9 +195,12 @@ if (import.meta.main) {
     process.stdout.write(String(redactSecrets(formatBackupReport(result))));
     process.exit(0);
   } catch (error) {
-    const message = error instanceof BackupError
-      ? error.message
-      : error instanceof Error ? error.message : String(error);
+    const message =
+      error instanceof BackupError
+        ? error.message
+        : error instanceof Error
+          ? error.message
+          : String(error);
     process.stderr.write(`${redactSecrets(message)}\n`);
     process.exit(error instanceof BackupError ? error.exitCode : 1);
   }

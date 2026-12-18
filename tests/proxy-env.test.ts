@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { applyProxyEnv } from "../src/config";
 import type { OcxConfig } from "../src/types";
 
-const PROXY_ENV_KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "OCX_TEST_PROXY_REF"] as const;
+const PROXY_ENV_KEYS = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "OCX_TEST_PROXY_REF",
+] as const;
 let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
@@ -49,7 +57,9 @@ describe("applyProxyEnv", () => {
   test("appends loopback entries to an existing NO_PROXY without duplicating", () => {
     process.env.NO_PROXY = "internal.corp,localhost";
     applyProxyEnv(configWithProxy("http://proxy.corp:8080"));
-    expect(process.env.NO_PROXY).toBe("internal.corp,localhost,127.0.0.1,::1,[::1]");
+    expect(process.env.NO_PROXY).toBe(
+      "internal.corp,localhost,127.0.0.1,::1,[::1]",
+    );
   });
 
   test("dedup is case-insensitive against existing entries", () => {

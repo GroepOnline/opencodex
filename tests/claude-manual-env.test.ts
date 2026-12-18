@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { buildManualEnv, type ClaudeManualEnvState } from "../gui/src/pages/claude-manual-env";
+import {
+  buildManualEnv,
+  type ClaudeManualEnvState,
+} from "../gui/src/pages/claude-manual-env";
 
-const CONDITIONAL_FLAG_LINE = '[ -z "${CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST+x}" ] && export CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1';
+const CONDITIONAL_FLAG_LINE =
+  '[ -z "${CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST+x}" ] && export CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1';
 
-function state(overrides: Partial<ClaudeManualEnvState> = {}): ClaudeManualEnvState {
+function state(
+  overrides: Partial<ClaudeManualEnvState> = {},
+): ClaudeManualEnvState {
   return {
     authMode: "subscription",
     maxContextTokens: null,
@@ -27,16 +33,20 @@ test("proxy mode emits the dummy token plus the conditional host-managed flag", 
 
 test("subscription mode keeps the login comment without asserting host-managed auth", () => {
   const env = buildManualEnv(state());
-  expect(env).toContain("# no ANTHROPIC_AUTH_TOKEN: your claude.ai login (and connectors) stay active");
+  expect(env).toContain(
+    "# no ANTHROPIC_AUTH_TOKEN: your claude.ai login (and connectors) stay active",
+  );
   expect(env).not.toContain("export ANTHROPIC_AUTH_TOKEN=");
   expect(env).not.toContain(CONDITIONAL_FLAG_LINE);
 });
 
 test("model env slots and auto-compact window are appended before the claude launch line", () => {
-  const env = buildManualEnv(state({
-    effectiveModelEnv: { ANTHROPIC_MODEL: "mock/test-model" },
-    autoCompactWindow: 400_000,
-  }));
+  const env = buildManualEnv(
+    state({
+      effectiveModelEnv: { ANTHROPIC_MODEL: "mock/test-model" },
+      autoCompactWindow: 400_000,
+    }),
+  );
   const lines = env.split("\n");
   expect(lines).toContain("export ANTHROPIC_MODEL=mock/test-model");
   expect(lines).toContain("export CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000");

@@ -177,10 +177,7 @@ function applyPromptCaching(
     if (typeof msg.content === "string") {
       msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
     } else if (Array.isArray(msg.content) && msg.content.length > 0) {
-      applyCacheControlToLastText(
-        msg.content as Record<string, unknown>[],
-        cc,
-      );
+      applyCacheControlToLastText(msg.content as Record<string, unknown>[], cc);
     }
     used++;
   }
@@ -192,10 +189,7 @@ function applyPromptCaching(
     if (typeof msg.content === "string") {
       msg.content = [{ type: "text", text: msg.content, cache_control: cc }];
     } else if (Array.isArray(msg.content) && msg.content.length > 0) {
-      applyCacheControlToLastText(
-        msg.content as Record<string, unknown>[],
-        cc,
-      );
+      applyCacheControlToLastText(msg.content as Record<string, unknown>[], cc);
     }
   }
 }

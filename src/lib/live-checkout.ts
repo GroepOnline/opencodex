@@ -46,10 +46,16 @@ export function findGitCheckout(startDir: string): string | null {
  * Secret-free live-tree identity. Never include porcelain, diffs, or file lists:
  * those can quote unpublished config (including 3P gateway keys).
  */
-export function diagnoseLiveCheckout(startDir?: string): LiveCheckoutDiagnostic {
+export function diagnoseLiveCheckout(
+  startDir?: string,
+): LiveCheckoutDiagnostic {
   const from = startDir ?? fileURLToPath(new URL("../..", import.meta.url));
   // Never walk into an ancestor when running from an installed package.
-  const root = startDir ? findGitCheckout(from) : (existsSync(join(from, ".git")) ? from : null);
+  const root = startDir
+    ? findGitCheckout(from)
+    : existsSync(join(from, ".git"))
+      ? from
+      : null;
   if (!root) return EMPTY_CHECKOUT;
   try {
     const sha = git(root, ["rev-parse", "HEAD"]);
@@ -69,7 +75,9 @@ export function diagnoseLiveCheckout(startDir?: string): LiveCheckoutDiagnostic 
 }
 
 /** Doctor lines. Dirty trees get a `!!` row; never print diff text. */
-export function formatLiveCheckoutDoctorLines(checkout: LiveCheckoutDiagnostic): string[] {
+export function formatLiveCheckoutDoctorLines(
+  checkout: LiveCheckoutDiagnostic,
+): string[] {
   if (!checkout.sha) return ["  --  not a git checkout"];
   const ref = checkout.detached ? "detached" : (checkout.branch ?? "unknown");
   const short = checkout.sha.slice(0, 12);

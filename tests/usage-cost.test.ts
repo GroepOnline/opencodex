@@ -21,8 +21,17 @@ const RATE = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
 
 describe("normalizeCostTokens", () => {
   test("1. OpenAI-style cached subset of input", () => {
-    const tokens = normalizeCostTokens({ inputTokens: 100, outputTokens: 10, cachedInputTokens: 40 });
-    expect(tokens).toEqual({ input: 60, output: 10, cacheRead: 40, cacheWrite: 0 });
+    const tokens = normalizeCostTokens({
+      inputTokens: 100,
+      outputTokens: 10,
+      cachedInputTokens: 40,
+    });
+    expect(tokens).toEqual({
+      input: 60,
+      output: 10,
+      cacheRead: 40,
+      cacheWrite: 0,
+    });
   });
 
   test("2. Anthropic inclusive fixture — no double charge", () => {
@@ -35,31 +44,56 @@ describe("normalizeCostTokens", () => {
       cacheCreationInputTokens: 20,
     };
     const tokens = normalizeCostTokens(usage);
-    expect(tokens).toEqual({ input: 100, output: 10, cacheRead: 40, cacheWrite: 20 });
+    expect(tokens).toEqual({
+      input: 100,
+      output: 10,
+      cacheRead: 40,
+      cacheWrite: 20,
+    });
     const cost = calculateCost(tokens!, RATE);
-    expect(cost.input).toBeCloseTo(100 * 3 / 1e6, 12);
+    expect(cost.input).toBeCloseTo((100 * 3) / 1e6, 12);
     expect(cost.total).toBeCloseTo((300 + 150 + 12 + 75) / 1e6, 12);
     // NOT the naive inclusive computation
-    expect(cost.input).not.toBeCloseTo(160 * 3 / 1e6, 12);
+    expect(cost.input).not.toBeCloseTo((160 * 3) / 1e6, 12);
   });
 
   test("3. read-only partial detail", () => {
-    const tokens = normalizeCostTokens({ inputTokens: 100, outputTokens: 5, cacheReadInputTokens: 30 });
-    expect(tokens).toEqual({ input: 70, output: 5, cacheRead: 30, cacheWrite: 0 });
+    const tokens = normalizeCostTokens({
+      inputTokens: 100,
+      outputTokens: 5,
+      cacheReadInputTokens: 30,
+    });
+    expect(tokens).toEqual({
+      input: 70,
+      output: 5,
+      cacheRead: 30,
+      cacheWrite: 0,
+    });
   });
 
   test("4. write-only partial detail", () => {
-    const tokens = normalizeCostTokens({ inputTokens: 100, outputTokens: 5, cacheCreationInputTokens: 25 });
-    expect(tokens).toEqual({ input: 75, output: 5, cacheRead: 0, cacheWrite: 25 });
+    const tokens = normalizeCostTokens({
+      inputTokens: 100,
+      outputTokens: 5,
+      cacheCreationInputTokens: 25,
+    });
+    expect(tokens).toEqual({
+      input: 75,
+      output: 5,
+      cacheRead: 0,
+      cacheWrite: 25,
+    });
   });
 
   test("5. explicit-read contradiction R+W>I is null", () => {
-    expect(normalizeCostTokens({
-      inputTokens: 50,
-      outputTokens: 5,
-      cacheReadInputTokens: 40,
-      cacheCreationInputTokens: 20,
-    })).toBeNull();
+    expect(
+      normalizeCostTokens({
+        inputTokens: 50,
+        outputTokens: 5,
+        cacheReadInputTokens: 40,
+        cacheCreationInputTokens: 20,
+      }),
+    ).toBeNull();
   });
 
   test("13a. canonical-first: non-contradictory implicit cached stays canonical", () => {
@@ -70,7 +104,12 @@ describe("normalizeCostTokens", () => {
       cacheCreationInputTokens: 20,
     });
     // canonical reading R=60, W=20 -> input 80 (NOT the legacy I-R-2W=60)
-    expect(tokens).toEqual({ input: 80, output: 10, cacheRead: 60, cacheWrite: 20 });
+    expect(tokens).toEqual({
+      input: 80,
+      output: 10,
+      cacheRead: 60,
+      cacheWrite: 20,
+    });
   });
 
   test("13b. legacy retry: implicit cached contradiction recovers read+write split", () => {
@@ -81,24 +120,45 @@ describe("normalizeCostTokens", () => {
       cacheCreationInputTokens: 20,
     });
     // canonical R=60,W=20 -> 80>70 contradiction; legacy retry R=40,W=20 -> input 10
-    expect(tokens).toEqual({ input: 10, output: 10, cacheRead: 40, cacheWrite: 20 });
+    expect(tokens).toEqual({
+      input: 10,
+      output: 10,
+      cacheRead: 40,
+      cacheWrite: 20,
+    });
   });
 
   test("13c. both readings contradictory is null", () => {
-    expect(normalizeCostTokens({
-      inputTokens: 50,
-      outputTokens: 10,
-      cachedInputTokens: 60,
-      cacheCreationInputTokens: 20,
-    })).toBeNull();
+    expect(
+      normalizeCostTokens({
+        inputTokens: 50,
+        outputTokens: 10,
+        cachedInputTokens: 60,
+        cacheCreationInputTokens: 20,
+      }),
+    ).toBeNull();
   });
 
   test("15. non-finite values are null", () => {
-    expect(normalizeCostTokens({ inputTokens: NaN, outputTokens: 1 })).toBeNull();
-    expect(normalizeCostTokens({ inputTokens: Infinity, outputTokens: 1 })).toBeNull();
-    expect(normalizeCostTokens({ inputTokens: -5, outputTokens: 1 })).toBeNull();
-    expect(normalizeCostTokens({ inputTokens: 10, outputTokens: NaN })).toBeNull();
-    expect(normalizeCostTokens({ inputTokens: 10, outputTokens: 1, cacheReadInputTokens: NaN })).toBeNull();
+    expect(
+      normalizeCostTokens({ inputTokens: NaN, outputTokens: 1 }),
+    ).toBeNull();
+    expect(
+      normalizeCostTokens({ inputTokens: Infinity, outputTokens: 1 }),
+    ).toBeNull();
+    expect(
+      normalizeCostTokens({ inputTokens: -5, outputTokens: 1 }),
+    ).toBeNull();
+    expect(
+      normalizeCostTokens({ inputTokens: 10, outputTokens: NaN }),
+    ).toBeNull();
+    expect(
+      normalizeCostTokens({
+        inputTokens: 10,
+        outputTokens: 1,
+        cacheReadInputTokens: NaN,
+      }),
+    ).toBeNull();
   });
 });
 
@@ -147,7 +207,12 @@ describe("resolveMatchedPrice", () => {
     expect(price!.source).toBe("jawcode");
     expect(price!.jawcodeProvider).toBe("anthropic");
     expect(price!.status).toBe("verified-derived");
-    expect(price!.cost4).toEqual({ input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 });
+    expect(price!.cost4).toEqual({
+      input: 5,
+      output: 25,
+      cacheRead: 0.5,
+      cacheWrite: 6.25,
+    });
   });
 
   test("17b. model-level fallback: openai provider gets gpt prices from the openai bundle", () => {
@@ -201,38 +266,83 @@ describe("resolveMatchedPrice", () => {
 
   test("8. overlay priority: verified wins, unverified never returned", () => {
     const overlays: ExpectedPriceOverlay[] = [
-      { provider: "p", modelId: "m", cost4: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0 }, source: "u", verifiedAt: "2026-07-20", status: "unverified" },
-      { provider: "p", modelId: "m", cost4: { input: 5, output: 6, cacheRead: 0.5, cacheWrite: 0 }, source: "v", verifiedAt: "2026-07-20", status: "verified" },
+      {
+        provider: "p",
+        modelId: "m",
+        cost4: { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0 },
+        source: "u",
+        verifiedAt: "2026-07-20",
+        status: "unverified",
+      },
+      {
+        provider: "p",
+        modelId: "m",
+        cost4: { input: 5, output: 6, cacheRead: 0.5, cacheWrite: 0 },
+        source: "v",
+        verifiedAt: "2026-07-20",
+        status: "verified",
+      },
     ];
-    expect(findExpectedPriceOverlay("p", "m", overlays)?.status).toBe("verified");
+    expect(findExpectedPriceOverlay("p", "m", overlays)?.status).toBe(
+      "verified",
+    );
     const unverifiedOnly: ExpectedPriceOverlay[] = [overlays[0]!];
     expect(findExpectedPriceOverlay("p", "m", unverifiedOnly)).toBeUndefined();
     expect(resolveMatchedPrice("p", "m", unverifiedOnly)).toBeNull();
     const derivedOnly: ExpectedPriceOverlay[] = [
-      { provider: "p", modelId: "m", cost4: { input: 5, output: 6, cacheRead: 0.5, cacheWrite: 0 }, source: "d", verifiedAt: "2026-07-20", status: "verified-derived" },
+      {
+        provider: "p",
+        modelId: "m",
+        cost4: { input: 5, output: 6, cacheRead: 0.5, cacheWrite: 0 },
+        source: "d",
+        verifiedAt: "2026-07-20",
+        status: "verified-derived",
+      },
     ];
-    expect(findExpectedPriceOverlay("p", "m", derivedOnly)?.status).toBe("verified-derived");
+    expect(findExpectedPriceOverlay("p", "m", derivedOnly)?.status).toBe(
+      "verified-derived",
+    );
   });
 
   test("8b. jawcode nonzero beats overlay", () => {
     const overlays: ExpectedPriceOverlay[] = [
-      { provider: "anthropic", modelId: "claude-3-haiku-20240307", cost4: { input: 999, output: 999, cacheRead: 9, cacheWrite: 9 }, source: "x", verifiedAt: "2026-07-20", status: "verified" },
+      {
+        provider: "anthropic",
+        modelId: "claude-3-haiku-20240307",
+        cost4: { input: 999, output: 999, cacheRead: 9, cacheWrite: 9 },
+        source: "x",
+        verifiedAt: "2026-07-20",
+        status: "verified",
+      },
     ];
-    const price = resolveMatchedPrice("anthropic", "claude-3-haiku-20240307", overlays);
+    const price = resolveMatchedPrice(
+      "anthropic",
+      "claude-3-haiku-20240307",
+      overlays,
+    );
     expect(price?.source).toBe("jawcode");
     expect(price?.cost4.input).toBe(0.25);
   });
 
   test("9. native slash exact lookup, hyphenized fails", () => {
-    const slash = resolveMatchedPrice("openrouter", "anthropic/claude-3.5-sonnet");
+    const slash = resolveMatchedPrice(
+      "openrouter",
+      "anthropic/claude-3.5-sonnet",
+    );
     expect(slash?.source).toBe("jawcode");
-    expect(resolveMatchedPrice("openrouter", "anthropic-claude-3.5-sonnet")).toBeNull();
+    expect(
+      resolveMatchedPrice("openrouter", "anthropic-claude-3.5-sonnet"),
+    ).toBeNull();
   });
 
   test("16. shipped overlay membership: 48 keys, including Opus 5 and compatibility prices", () => {
     expect(EXPECTED_PRICE_OVERLAYS.length).toBe(48);
-    expect(EXPECTED_PRICE_OVERLAYS.some(row => row.status === "unverified")).toBe(false);
-    const keys = new Set(EXPECTED_PRICE_OVERLAYS.map(row => `${row.provider}/${row.modelId}`));
+    expect(
+      EXPECTED_PRICE_OVERLAYS.some((row) => row.status === "unverified"),
+    ).toBe(false);
+    const keys = new Set(
+      EXPECTED_PRICE_OVERLAYS.map((row) => `${row.provider}/${row.modelId}`),
+    );
     for (const expected of [
       "anthropic/claude-opus-5",
       "cursor/claude-opus-5",
@@ -298,7 +408,10 @@ describe("resolveMatchedPrice", () => {
       "gemini-3.5-flash-high",
       "gemini-3-flash-agent",
     ]) {
-      const compatibility = findExpectedPriceOverlay("google-antigravity", modelId);
+      const compatibility = findExpectedPriceOverlay(
+        "google-antigravity",
+        modelId,
+      );
       expect(compatibility).toMatchObject({
         cost4: { input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite: 0 },
         status: "verified-derived",
@@ -308,10 +421,18 @@ describe("resolveMatchedPrice", () => {
   });
 
   test("pool-suffixed google-antigravity provider matches official Anthropic Claude Opus 4.6 overlay", () => {
-    const price = resolveMatchedPrice("google-antigravity-p442fff", "claude-opus-4-6-thinking");
+    const price = resolveMatchedPrice(
+      "google-antigravity-p442fff",
+      "claude-opus-4-6-thinking",
+    );
     expect(price).not.toBeNull();
     expect(price!.modelId).toBe("claude-opus-4-6-thinking");
-    expect(price!.cost4).toEqual({ input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 });
+    expect(price!.cost4).toEqual({
+      input: 5,
+      output: 25,
+      cacheRead: 0.5,
+      cacheWrite: 6.25,
+    });
     expect(price!.source).toBe("expected");
     expect(price!.status).toBe("verified");
 
@@ -325,10 +446,18 @@ describe("resolveMatchedPrice", () => {
   });
 
   test("pool-suffixed google-antigravity provider matches official Anthropic Claude Sonnet 4.6 overlay", () => {
-    const price = resolveMatchedPrice("google-antigravity-p442fff", "claude-sonnet-4-6");
+    const price = resolveMatchedPrice(
+      "google-antigravity-p442fff",
+      "claude-sonnet-4-6",
+    );
     expect(price).not.toBeNull();
     expect(price!.modelId).toBe("claude-sonnet-4-6");
-    expect(price!.cost4).toEqual({ input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 });
+    expect(price!.cost4).toEqual({
+      input: 3,
+      output: 15,
+      cacheRead: 0.3,
+      cacheWrite: 3.75,
+    });
     expect(price!.source).toBe("expected");
     expect(price!.status).toBe("verified");
 
@@ -344,15 +473,44 @@ describe("resolveMatchedPrice", () => {
 
 describe("combo", () => {
   const overlays: ExpectedPriceOverlay[] = [
-    { provider: "pa", modelId: "ma", cost4: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 0 }, source: "a", verifiedAt: "2026-07-20", status: "verified" },
-    { provider: "pb", modelId: "mb", cost4: { input: 2, output: 20, cacheRead: 0.2, cacheWrite: 0 }, source: "b", verifiedAt: "2026-07-20", status: "verified-derived" },
+    {
+      provider: "pa",
+      modelId: "ma",
+      cost4: { input: 1, output: 10, cacheRead: 0.1, cacheWrite: 0 },
+      source: "a",
+      verifiedAt: "2026-07-20",
+      status: "verified",
+    },
+    {
+      provider: "pb",
+      modelId: "mb",
+      cost4: { input: 2, output: 20, cacheRead: 0.2, cacheWrite: 0 },
+      source: "b",
+      verifiedAt: "2026-07-20",
+      status: "verified-derived",
+    },
   ];
 
   test("10. per-attempt rates summed; derived propagates estimated", () => {
-    const combo = estimateComboCost([
-      { ordinal: 1, provider: "pa", model: "ma", usageStatus: "reported", usage: { inputTokens: 1_000_000, outputTokens: 100_000 } },
-      { ordinal: 2, provider: "pb", model: "mb", usageStatus: "reported", usage: { inputTokens: 500_000, outputTokens: 50_000 } },
-    ], overlays);
+    const combo = estimateComboCost(
+      [
+        {
+          ordinal: 1,
+          provider: "pa",
+          model: "ma",
+          usageStatus: "reported",
+          usage: { inputTokens: 1_000_000, outputTokens: 100_000 },
+        },
+        {
+          ordinal: 2,
+          provider: "pb",
+          model: "mb",
+          usageStatus: "reported",
+          usage: { inputTokens: 500_000, outputTokens: 50_000 },
+        },
+      ],
+      overlays,
+    );
     expect(combo).not.toBeNull();
     // pa: 1*1 + 10*0.1 = 2.0 ; pb: 2*0.5 + 20*0.05 = 2.0
     expect(combo!.cost.total).toBeCloseTo(4.0, 9);
@@ -361,30 +519,80 @@ describe("combo", () => {
   });
 
   test("11. fail-closed: any unpriced attempt nulls the whole combo", () => {
-    const combo = estimateComboCost([
-      { ordinal: 1, provider: "pa", model: "ma", usageStatus: "reported", usage: { inputTokens: 100, outputTokens: 10 } },
-      { ordinal: 2, provider: "nope", model: "nope", usageStatus: "reported", usage: { inputTokens: 100, outputTokens: 10 } },
-    ], overlays);
+    const combo = estimateComboCost(
+      [
+        {
+          ordinal: 1,
+          provider: "pa",
+          model: "ma",
+          usageStatus: "reported",
+          usage: { inputTokens: 100, outputTokens: 10 },
+        },
+        {
+          ordinal: 2,
+          provider: "nope",
+          model: "nope",
+          usageStatus: "reported",
+          usage: { inputTokens: 100, outputTokens: 10 },
+        },
+      ],
+      overlays,
+    );
     expect(combo).toBeNull();
   });
 
   test("14. usage-less attempt and empty combo are null", () => {
-    expect(estimateAttemptCost({ ordinal: 1, provider: "pa", model: "ma", usageStatus: "unreported" }, overlays)).toBeNull();
+    expect(
+      estimateAttemptCost(
+        { ordinal: 1, provider: "pa", model: "ma", usageStatus: "unreported" },
+        overlays,
+      ),
+    ).toBeNull();
     expect(estimateComboCost([], overlays)).toBeNull();
-    expect(estimateComboCost([
-      { ordinal: 1, provider: "pa", model: "ma", usageStatus: "unreported" },
-    ], overlays)).toBeNull();
+    expect(
+      estimateComboCost(
+        [
+          {
+            ordinal: 1,
+            provider: "pa",
+            model: "ma",
+            usageStatus: "unreported",
+          },
+        ],
+        overlays,
+      ),
+    ).toBeNull();
   });
 });
 
 describe("estimateRequestCost", () => {
   test("estimated usage propagates", () => {
     const overlays: ExpectedPriceOverlay[] = [
-      { provider: "p", modelId: "m", cost4: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, source: "s", verifiedAt: "2026-07-20", status: "verified" },
+      {
+        provider: "p",
+        modelId: "m",
+        cost4: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+        source: "s",
+        verifiedAt: "2026-07-20",
+        status: "verified",
+      },
     ];
-    const est = estimateRequestCost({ provider: "p", model: "m", usageStatus: "estimated", usage: { inputTokens: 10, outputTokens: 5, estimated: true } }, overlays);
+    const est = estimateRequestCost(
+      {
+        provider: "p",
+        model: "m",
+        usageStatus: "estimated",
+        usage: { inputTokens: 10, outputTokens: 5, estimated: true },
+      },
+      overlays,
+    );
     expect(est?.estimated).toBe(true);
-    expect(estimateRequestCost({ provider: "p", model: "m", usageStatus: "unreported" }, overlays)).toBeNull();
+    expect(
+      estimateRequestCost(
+        { provider: "p", model: "m", usageStatus: "unreported" },
+        overlays,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -401,15 +609,53 @@ describe("tokensPerSecond", () => {
 
 describe("priority (Fast) service tier multiplier", () => {
   const overlays: ExpectedPriceOverlay[] = [
-    { provider: "openai", modelId: "gpt-5.6-sol", cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 }, source: "test", verifiedAt: "2026-07-24", status: "verified" },
-    { provider: "openai", modelId: "gpt-5.5", cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 0 }, source: "test", verifiedAt: "2026-07-24", status: "verified" },
-    { provider: "openai", modelId: "gpt-5.3-codex-spark", cost4: { input: 1.75, output: 14, cacheRead: 0.175, cacheWrite: 0 }, source: "test", verifiedAt: "2026-07-24", status: "verified" },
+    {
+      provider: "openai",
+      modelId: "gpt-5.6-sol",
+      cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 },
+      source: "test",
+      verifiedAt: "2026-07-24",
+      status: "verified",
+    },
+    {
+      provider: "openai",
+      modelId: "gpt-5.5",
+      cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 0 },
+      source: "test",
+      verifiedAt: "2026-07-24",
+      status: "verified",
+    },
+    {
+      provider: "openai",
+      modelId: "gpt-5.3-codex-spark",
+      cost4: { input: 1.75, output: 14, cacheRead: 0.175, cacheWrite: 0 },
+      source: "test",
+      verifiedAt: "2026-07-24",
+      status: "verified",
+    },
   ];
   const usage = { inputTokens: 1_000_000, outputTokens: 100_000 };
 
   test("P1. priority tier applies 2x multiplier for gpt-5.6-sol", () => {
-    const base = estimateRequestCost({ provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage }, overlays);
-    const fast = estimateRequestCost({ provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage, serviceTier: "priority" }, overlays);
+    const base = estimateRequestCost(
+      {
+        provider: "openai",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+      },
+      overlays,
+    );
+    const fast = estimateRequestCost(
+      {
+        provider: "openai",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+        serviceTier: "priority",
+      },
+      overlays,
+    );
     expect(base).not.toBeNull();
     expect(fast).not.toBeNull();
     // base: 5*1 + 30*0.1 = 8.0
@@ -421,8 +667,20 @@ describe("priority (Fast) service tier multiplier", () => {
   });
 
   test("P2. priority tier applies 2.5x multiplier for gpt-5.5", () => {
-    const base = estimateRequestCost({ provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage }, overlays);
-    const fast = estimateRequestCost({ provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage, serviceTier: "priority" }, overlays);
+    const base = estimateRequestCost(
+      { provider: "openai", model: "gpt-5.5", usageStatus: "reported", usage },
+      overlays,
+    );
+    const fast = estimateRequestCost(
+      {
+        provider: "openai",
+        model: "gpt-5.5",
+        usageStatus: "reported",
+        usage,
+        serviceTier: "priority",
+      },
+      overlays,
+    );
     expect(base!.cost.total).toBeCloseTo(8.0, 9);
     // 2.5x => 20.0
     expect(fast!.cost.total).toBeCloseTo(20.0, 9);
@@ -430,13 +688,30 @@ describe("priority (Fast) service tier multiplier", () => {
   });
 
   test("P3. no service tier => base price unchanged (regression)", () => {
-    const est = estimateRequestCost({ provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage }, overlays);
+    const est = estimateRequestCost(
+      {
+        provider: "openai",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+      },
+      overlays,
+    );
     expect(est!.cost.total).toBeCloseTo(8.0, 9);
     expect(est!.priorityMultiplier).toBeUndefined();
   });
 
   test("P4. unknown model + priority => multiplier 1 (fallback)", () => {
-    const est = estimateRequestCost({ provider: "openai", model: "gpt-5.3-codex-spark", usageStatus: "reported", usage, serviceTier: "priority" }, overlays);
+    const est = estimateRequestCost(
+      {
+        provider: "openai",
+        model: "gpt-5.3-codex-spark",
+        usageStatus: "reported",
+        usage,
+        serviceTier: "priority",
+      },
+      overlays,
+    );
     expect(est).not.toBeNull();
     // base: 1.75*1 + 14*0.1 = 3.15; no multiplier listed => stays 3.15
     expect(est!.cost.total).toBeCloseTo(3.15, 9);
@@ -445,9 +720,25 @@ describe("priority (Fast) service tier multiplier", () => {
 
   test("P5. non-OpenAI provider + priority => no multiplier (provider gate)", () => {
     const customOverlays: ExpectedPriceOverlay[] = [
-      { provider: "openrouter", modelId: "gpt-5.6-sol", cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 }, source: "test", verifiedAt: "2026-07-24", status: "verified" },
+      {
+        provider: "openrouter",
+        modelId: "gpt-5.6-sol",
+        cost4: { input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25 },
+        source: "test",
+        verifiedAt: "2026-07-24",
+        status: "verified",
+      },
     ];
-    const est = estimateRequestCost({ provider: "openrouter", model: "gpt-5.6-sol", usageStatus: "reported", usage, serviceTier: "priority" }, customOverlays);
+    const est = estimateRequestCost(
+      {
+        provider: "openrouter",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+        serviceTier: "priority",
+      },
+      customOverlays,
+    );
     expect(est).not.toBeNull();
     // provider gate: openrouter is not openai => no multiplier
     expect(est!.cost.total).toBeCloseTo(8.0, 9);
@@ -455,21 +746,54 @@ describe("priority (Fast) service tier multiplier", () => {
   });
 
   test("P6. combo with priority tier applies multiplier per attempt", () => {
-    const combo = estimateComboCost([
-      { ordinal: 1, provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage },
-    ], overlays, "priority");
+    const combo = estimateComboCost(
+      [
+        {
+          ordinal: 1,
+          provider: "openai",
+          model: "gpt-5.6-sol",
+          usageStatus: "reported",
+          usage,
+        },
+      ],
+      overlays,
+      "priority",
+    );
     expect(combo).not.toBeNull();
     expect(combo!.cost.total).toBeCloseTo(16.0, 9);
     expect(combo!.priorityMultiplier).toBe(2);
   });
 
   test("P7. effectiveServiceTier priority: response > requested > configured", () => {
-    expect(effectiveServiceTier({ responseServiceTier: "priority", requestedServiceTier: undefined, configuredServiceTier: undefined })).toBe("priority");
-    expect(effectiveServiceTier({ responseServiceTier: undefined, requestedServiceTier: "priority", configuredServiceTier: undefined })).toBe("priority");
-    expect(effectiveServiceTier({ responseServiceTier: undefined, requestedServiceTier: undefined, configuredServiceTier: "priority" })).toBe("priority");
+    expect(
+      effectiveServiceTier({
+        responseServiceTier: "priority",
+        requestedServiceTier: undefined,
+        configuredServiceTier: undefined,
+      }),
+    ).toBe("priority");
+    expect(
+      effectiveServiceTier({
+        responseServiceTier: undefined,
+        requestedServiceTier: "priority",
+        configuredServiceTier: undefined,
+      }),
+    ).toBe("priority");
+    expect(
+      effectiveServiceTier({
+        responseServiceTier: undefined,
+        requestedServiceTier: undefined,
+        configuredServiceTier: "priority",
+      }),
+    ).toBe("priority");
     expect(effectiveServiceTier({})).toBeUndefined();
     // response wins over requested
-    expect(effectiveServiceTier({ responseServiceTier: "priority", requestedServiceTier: "default" })).toBe("priority");
+    expect(
+      effectiveServiceTier({
+        responseServiceTier: "priority",
+        requestedServiceTier: "default",
+      }),
+    ).toBe("priority");
   });
 
   test("P8. resolvePriorityMultiplier returns correct values", () => {
@@ -489,8 +813,27 @@ describe("priority (Fast) service tier multiplier", () => {
   });
 
   test("P10. attempt cost with priority tier", () => {
-    const base = estimateAttemptCost({ ordinal: 1, provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage }, overlays);
-    const fast = estimateAttemptCost({ ordinal: 1, provider: "openai", model: "gpt-5.6-sol", usageStatus: "reported", usage }, overlays, "priority");
+    const base = estimateAttemptCost(
+      {
+        ordinal: 1,
+        provider: "openai",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+      },
+      overlays,
+    );
+    const fast = estimateAttemptCost(
+      {
+        ordinal: 1,
+        provider: "openai",
+        model: "gpt-5.6-sol",
+        usageStatus: "reported",
+        usage,
+      },
+      overlays,
+      "priority",
+    );
     expect(base!.cost.total).toBeCloseTo(8.0, 9);
     expect(fast!.cost.total).toBeCloseTo(16.0, 9);
     expect(fast!.priorityMultiplier).toBe(2);

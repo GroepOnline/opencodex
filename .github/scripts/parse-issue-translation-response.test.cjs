@@ -8,7 +8,11 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 
 const SCRIPT = path.join(__dirname, "parse-issue-translation-response.cjs");
-const { parseAiResponse, scrubLine, repairInvalidJsonStringEscapes } = require("./parse-issue-translation-response.cjs");
+const {
+  parseAiResponse,
+  scrubLine,
+  repairInvalidJsonStringEscapes,
+} = require("./parse-issue-translation-response.cjs");
 
 function runParser(aiResponse) {
   const outFile = path.join(
@@ -26,7 +30,12 @@ function runParser(aiResponse) {
   });
   const output = fs.readFileSync(outFile, "utf8");
   fs.unlinkSync(outFile);
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr, output };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    output,
+  };
 }
 
 function parseOutputs(raw) {
@@ -62,7 +71,8 @@ describe("parseAiResponse", () => {
   });
 
   it("parses fenced JSON", () => {
-    const raw = "```json\n{\"requires_translation\":true,\"translated_title\":\"T\"}\n```";
+    const raw =
+      '```json\n{"requires_translation":true,"translated_title":"T"}\n```';
     assert.equal(parseAiResponse(raw).translated_title, "T");
   });
 
@@ -111,7 +121,10 @@ describe("parseAiResponse", () => {
     );
     const parsed = parseAiResponse(raw);
     assert.equal(parsed.requires_translation, true);
-    assert.equal(parsed.translated_body, "path C:\\Users regex \\d+ code \\x41");
+    assert.equal(
+      parsed.translated_body,
+      "path C:\\Users regex \\d+ code \\x41",
+    );
   });
 
   it("repairs invalid or truncated unicode escapes instead of keeping bare \\u", () => {
@@ -154,12 +167,14 @@ describe("parseAiResponse", () => {
 
 describe("parse-issue-translation-response process", () => {
   it("writes translated outputs for requires_translation=true", () => {
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: true,
-      detected_language: "German",
-      translated_title: "Proxy does not start",
-      translated_body: "The proxy does not start.",
-    }));
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: true,
+        detected_language: "German",
+        translated_title: "Proxy does not start",
+        translated_body: "The proxy does not start.",
+      }),
+    );
     assert.equal(status, 0);
     const parsed = parseOutputs(output);
     assert.equal(parsed.requires_translation, "true");
@@ -170,12 +185,14 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("writes English path without translation fields", () => {
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: false,
-      detected_language: "English",
-      translated_title: "",
-      translated_body: "",
-    }));
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: false,
+        detected_language: "English",
+        translated_title: "",
+        translated_body: "",
+      }),
+    );
     assert.equal(status, 0);
     const parsed = parseOutputs(output);
     assert.equal(parsed.requires_translation, "false");
@@ -196,12 +213,14 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("leaves translate decisions incomplete until apply succeeds", () => {
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: true,
-      detected_language: "German",
-      translated_title: "T",
-      translated_body: "",
-    }));
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: true,
+        detected_language: "German",
+        translated_title: "T",
+        translated_body: "",
+      }),
+    );
     assert.equal(status, 0);
     const parsed = parseOutputs(output);
     assert.equal(parsed.requires_translation, "true");
@@ -209,12 +228,14 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("treats only boolean false as a completed no-translation decision", () => {
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: false,
-      detected_language: "English",
-      translated_title: "",
-      translated_body: "",
-    }));
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: false,
+        detected_language: "English",
+        translated_title: "",
+        translated_body: "",
+      }),
+    );
     assert.equal(status, 0);
     const parsed = parseOutputs(output);
     assert.equal(parsed.requires_translation, "false");
@@ -241,10 +262,12 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("treats string requires_translation as incomplete, not English-complete", () => {
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: "true",
-      detected_language: "German",
-    }));
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: "true",
+        detected_language: "German",
+      }),
+    );
     assert.equal(status, 0);
     const parsed = parseOutputs(output);
     assert.equal(parsed.requires_translation, "false");
@@ -253,13 +276,15 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("supports multiline bodies and shell-looking content", () => {
-    const body = "line1\n$(rm -rf /)\nBODY_abc\n\"quotes\"\n`ticks`";
-    const { status, output } = runParser(JSON.stringify({
-      requires_translation: true,
-      detected_language: "German",
-      translated_title: "T",
-      translated_body: body,
-    }));
+    const body = 'line1\n$(rm -rf /)\nBODY_abc\n"quotes"\n`ticks`';
+    const { status, output } = runParser(
+      JSON.stringify({
+        requires_translation: true,
+        detected_language: "German",
+        translated_title: "T",
+        translated_body: body,
+      }),
+    );
     assert.equal(status, 0);
     assert.equal(parseOutputs(output).translated_body, body);
   });
@@ -276,12 +301,15 @@ describe("parse-issue-translation-response process", () => {
   });
 
   it("parses fenced responses in the process path", () => {
-    const raw = "```json\n" + JSON.stringify({
-      requires_translation: true,
-      detected_language: "Japanese",
-      translated_title: "Title",
-      translated_body: "Body",
-    }) + "\n```";
+    const raw =
+      "```json\n" +
+      JSON.stringify({
+        requires_translation: true,
+        detected_language: "Japanese",
+        translated_title: "Title",
+        translated_body: "Body",
+      }) +
+      "\n```";
     const { status, output } = runParser(raw);
     assert.equal(status, 0);
     assert.equal(parseOutputs(output).requires_translation, "true");
@@ -290,12 +318,14 @@ describe("parse-issue-translation-response process", () => {
 
   it("scrubs control characters from language and title", () => {
     assert.equal(scrubLine("German\u0000-->@x", 64), "German -->@x");
-    const { output } = runParser(JSON.stringify({
-      requires_translation: true,
-      detected_language: "German\u0007",
-      translated_title: "A".repeat(300),
-      translated_body: "ok",
-    }));
+    const { output } = runParser(
+      JSON.stringify({
+        requires_translation: true,
+        detected_language: "German\u0007",
+        translated_title: "A".repeat(300),
+        translated_body: "ok",
+      }),
+    );
     const parsed = parseOutputs(output);
     assert.equal(parsed.detected_language, "German");
     assert.equal(parsed.translated_title.length, 256);

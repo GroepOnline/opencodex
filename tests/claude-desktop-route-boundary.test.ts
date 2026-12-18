@@ -20,6 +20,8 @@ test("Claude Desktop routes are delegated only through the authenticated managem
 
 test("credential-bearing Desktop library responses keep no-store protection", () => {
   expect(desktop).toContain("readAppliedDesktop3pLibrary()");
-  expect(desktop).toContain("withNoStore(jsonResponse(data, status, req, config))");
+  expect(desktop).toContain(
+    "withNoStore(jsonResponse(data, status, req, config))",
+  );
   expect(desktop).toContain("return noStoreJson(library)");
 });

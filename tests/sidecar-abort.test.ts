@@ -24,7 +24,11 @@ function installAbortAwareFetch(): () => AbortSignal {
   globalThis.fetch = ((_, init) => {
     seenSignal = init?.signal as AbortSignal | undefined;
     return new Promise<Response>((_, reject) => {
-      seenSignal?.addEventListener("abort", () => reject(new Error("aborted by turn")), { once: true });
+      seenSignal?.addEventListener(
+        "abort",
+        () => reject(new Error("aborted by turn")),
+        { once: true },
+      );
     });
   }) as typeof fetch;
   return () => {
@@ -47,9 +51,18 @@ describe("sidecar abort propagation", () => {
     const turn = new AbortController();
     const adapter: ProviderAdapter = {
       name: "mock",
-      buildRequest: () => ({ url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" }),
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return []; },
+      buildRequest: () => ({
+        url: "https://routed.test/v1/chat/completions",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [];
+      },
     };
     const response = runWithWebSearch({
       parsed: parseRequest({
@@ -102,7 +115,10 @@ describe("sidecar abort propagation", () => {
 
   test("web-search sidecar records HTTP and connect outcomes", async () => {
     const recorded: unknown[] = [];
-    globalThis.fetch = (() => Promise.resolve(new Response("expired", { status: 401 }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response("expired", { status: 401 }),
+      )) as typeof fetch;
 
     const httpOutcome = await runWebSearch(
       "current docs",
@@ -111,13 +127,14 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", reasoning: "low", timeoutMs: 30_000 },
       undefined,
-      outcome => recorded.push(outcome),
+      (outcome) => recorded.push(outcome),
     );
 
     expect(httpOutcome.error).toBe("sidecar HTTP 401: expired");
     expect(recorded).toEqual([401]);
 
-    globalThis.fetch = (() => Promise.reject(new Error("network down"))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.reject(new Error("network down"))) as typeof fetch;
     const connectOutcome = await runWebSearch(
       "current docs",
       { type: "web_search" },
@@ -125,7 +142,7 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", reasoning: "low", timeoutMs: 30_000 },
       undefined,
-      outcome => recorded.push(outcome),
+      (outcome) => recorded.push(outcome),
     );
 
     expect(connectOutcome.error).toBe("network down");
@@ -133,7 +150,12 @@ describe("sidecar abort propagation", () => {
   });
 
   test("web-search sidecar redacts echoed bearer-shaped error bodies", async () => {
-    globalThis.fetch = (() => Promise.resolve(new Response("upstream echoed Bearer sk-secret-sidecar", { status: 401 }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response("upstream echoed Bearer sk-secret-sidecar", {
+          status: 401,
+        }),
+      )) as typeof fetch;
     const outcome = await runWebSearch(
       "current docs",
       { type: "web_search" },
@@ -141,7 +163,9 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", reasoning: "low", timeoutMs: 30_000 },
     );
-    expect(outcome.error).toBe("sidecar HTTP 401: upstream echoed Bearer [REDACTED]");
+    expect(outcome.error).toBe(
+      "sidecar HTTP 401: upstream echoed Bearer [REDACTED]",
+    );
   });
 
   test("web-search loop forwards sidecar outcomes", async () => {
@@ -157,17 +181,28 @@ describe("sidecar abort propagation", () => {
     }) as typeof fetch;
     const adapter: ProviderAdapter = {
       name: "mock",
-      buildRequest: () => ({ url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1/chat/completions",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       async *parseStream() {
         const events = [
           { type: "tool_call_start", id: "call_1", name: "web_search" },
-          { type: "tool_call_delta", id: "call_1", arguments: JSON.stringify({ query: "current docs" }) },
+          {
+            type: "tool_call_delta",
+            id: "call_1",
+            arguments: JSON.stringify({ query: "current docs" }),
+          },
           { type: "tool_call_end", id: "call_1" },
           { type: "done" },
         ] as const;
         for (const event of events) yield event;
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
 
     const response = await runWithWebSearch({
@@ -183,7 +218,7 @@ describe("sidecar abort propagation", () => {
       selectedForwardHeaders: new Headers({ authorization: "Bearer token" }),
       settings: { model: "gpt-5.4-mini", reasoning: "low", timeoutMs: 30_000 },
       maxSearches: 1,
-      recordSidecarOutcome: outcome => recorded.push(outcome),
+      recordSidecarOutcome: (outcome) => recorded.push(outcome),
     });
 
     expect(response.status).toBe(200);
@@ -219,7 +254,8 @@ describe("sidecar abort propagation", () => {
 
   test("vision sidecar records HTTP and connect outcomes", async () => {
     const recorded: unknown[] = [];
-    globalThis.fetch = (() => Promise.resolve(new Response("denied", { status: 403 }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(new Response("denied", { status: 403 }))) as typeof fetch;
 
     const httpOutcome = await describeImage(
       "data:image/png;base64,iVBORw0KGgo=",
@@ -229,13 +265,14 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", timeoutMs: 30_000 },
       undefined,
-      outcome => recorded.push(outcome),
+      (outcome) => recorded.push(outcome),
     );
 
     expect(httpOutcome.error).toBe("vision sidecar HTTP 403: denied");
     expect(recorded).toEqual([403]);
 
-    globalThis.fetch = (() => Promise.reject(new Error("vision network down"))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.reject(new Error("vision network down"))) as typeof fetch;
     const connectOutcome = await describeImage(
       "data:image/png;base64,iVBORw0KGgo=",
       "high",
@@ -244,7 +281,7 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", timeoutMs: 30_000 },
       undefined,
-      outcome => recorded.push(outcome),
+      (outcome) => recorded.push(outcome),
     );
 
     expect(connectOutcome.error).toBe("vision network down");
@@ -252,7 +289,12 @@ describe("sidecar abort propagation", () => {
   });
 
   test("vision sidecar redacts echoed bearer-shaped error bodies", async () => {
-    globalThis.fetch = (() => Promise.resolve(new Response("upstream echoed Bearer sk-secret-sidecar", { status: 403 }))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response("upstream echoed Bearer sk-secret-sidecar", {
+          status: 403,
+        }),
+      )) as typeof fetch;
     const outcome = await describeImage(
       "data:image/png;base64,iVBORw0KGgo=",
       "high",
@@ -261,7 +303,9 @@ describe("sidecar abort propagation", () => {
       new Headers({ authorization: "Bearer token" }),
       { model: "gpt-5.4-mini", timeoutMs: 30_000 },
     );
-    expect(outcome.error).toBe("vision sidecar HTTP 403: upstream echoed Bearer [REDACTED]");
+    expect(outcome.error).toBe(
+      "vision sidecar HTTP 403: upstream echoed Bearer [REDACTED]",
+    );
   });
 
   test("web-search sidecar uses selected pool auth instead of inbound main auth", async () => {
@@ -274,8 +318,17 @@ describe("sidecar abort propagation", () => {
       return Promise.resolve(sseText("done"));
     }) as typeof fetch;
     const selectedHeaders = headersForCodexAuthContext(
-      new Headers({ authorization: "Bearer main-token", "chatgpt-account-id": "main_acc" }),
-      { kind: "pool", accountId: "pool-a", generation: 1, accessToken: "pool-token", chatgptAccountId: "pool_acc" },
+      new Headers({
+        authorization: "Bearer main-token",
+        "chatgpt-account-id": "main_acc",
+      }),
+      {
+        kind: "pool",
+        accountId: "pool-a",
+        generation: 1,
+        accessToken: "pool-token",
+        chatgptAccountId: "pool_acc",
+      },
     );
 
     await runWebSearch(
@@ -300,8 +353,17 @@ describe("sidecar abort propagation", () => {
       return Promise.resolve(sseText("image description"));
     }) as typeof fetch;
     const selectedHeaders = headersForCodexAuthContext(
-      new Headers({ authorization: "Bearer main-token", "chatgpt-account-id": "main_acc" }),
-      { kind: "pool", accountId: "pool-a", generation: 1, accessToken: "pool-token", chatgptAccountId: "pool_acc" },
+      new Headers({
+        authorization: "Bearer main-token",
+        "chatgpt-account-id": "main_acc",
+      }),
+      {
+        kind: "pool",
+        accountId: "pool-a",
+        generation: 1,
+        accessToken: "pool-token",
+        chatgptAccountId: "pool_acc",
+      },
     );
 
     await describeImage(

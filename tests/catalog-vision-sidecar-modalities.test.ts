@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { applyProviderConfigHints, gatherRoutedModels } from "../src/codex/catalog";
+import {
+  applyProviderConfigHints,
+  gatherRoutedModels,
+} from "../src/codex/catalog";
 import { clearModelCache } from "../src/codex/model-cache";
 import type { OcxProviderConfig } from "../src/types";
 import { deriveComboCatalogModel } from "../src/codex/catalog";
@@ -15,34 +18,53 @@ const base: OcxProviderConfig = {
 
 describe("vision-sidecar catalog modalities", () => {
   test("noVisionModels models advertise image input (sidecar gives them eyes)", () => {
-    const hinted = applyProviderConfigHints("opencode-go", base, { id: "glm-5.2", provider: "opencode-go" });
+    const hinted = applyProviderConfigHints("opencode-go", base, {
+      id: "glm-5.2",
+      provider: "opencode-go",
+    });
     expect(hinted.inputModalities).toEqual(["text", "image"]);
   });
 
   test("suffixed ids ([1m]-style colon variants) inherit the base model's coverage", () => {
-    const hinted = applyProviderConfigHints("opencode-go", base, { id: "glm-5.2:extended", provider: "opencode-go" });
+    const hinted = applyProviderConfigHints("opencode-go", base, {
+      id: "glm-5.2:extended",
+      provider: "opencode-go",
+    });
     expect(hinted.inputModalities).toEqual(["text", "image"]);
   });
 
   test("models outside noVisionModels keep their existing modalities untouched", () => {
     const hinted = applyProviderConfigHints("opencode-go", base, {
-      id: "kimi-k2.7-code", provider: "opencode-go", inputModalities: ["text", "image", "video"],
+      id: "kimi-k2.7-code",
+      provider: "opencode-go",
+      inputModalities: ["text", "image", "video"],
     });
     expect(hinted.inputModalities).toEqual(["text", "image", "video"]);
-    const plain = applyProviderConfigHints("opencode-go", base, { id: "kimi-k2.7-code", provider: "opencode-go" });
+    const plain = applyProviderConfigHints("opencode-go", base, {
+      id: "kimi-k2.7-code",
+      provider: "opencode-go",
+    });
     expect(plain.inputModalities).toBeUndefined();
   });
 
   test("image is not duplicated when the listing already advertises it", () => {
     const hinted = applyProviderConfigHints("opencode-go", base, {
-      id: "glm-5.2", provider: "opencode-go", inputModalities: ["text", "image"],
+      id: "glm-5.2",
+      provider: "opencode-go",
+      inputModalities: ["text", "image"],
     });
     expect(hinted.inputModalities).toEqual(["text", "image"]);
   });
 
   test("explicit modelInputModalities config still wins as the base, plus image", () => {
-    const prov: OcxProviderConfig = { ...base, modelInputModalities: { "glm-5.2": ["text"] } };
-    const hinted = applyProviderConfigHints("opencode-go", prov, { id: "glm-5.2", provider: "opencode-go" });
+    const prov: OcxProviderConfig = {
+      ...base,
+      modelInputModalities: { "glm-5.2": ["text"] },
+    };
+    const hinted = applyProviderConfigHints("opencode-go", prov, {
+      id: "glm-5.2",
+      provider: "opencode-go",
+    });
     expect(hinted.inputModalities).toEqual(["text", "image"]);
   });
 });
@@ -57,7 +79,9 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
     // so we deliberately do NOT set noVisionModels on the persisted provider — opencode-go's
     // registry entry classifies glm-5.2 as text-only, and enrichment must supply it.
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (() => { throw new Error("fetch should not be called"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("fetch should not be called");
+    }) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         port: 10100,
@@ -72,10 +96,18 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
           },
         },
         customModels: [
-          { id: "cm-1", provider: "opencode-go", modelId: "glm-5.2", displayName: "GLM 5.2", addedAt: "2026-01-01T00:00:00.000Z" },
+          {
+            id: "cm-1",
+            provider: "opencode-go",
+            modelId: "glm-5.2",
+            displayName: "GLM 5.2",
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
         ],
       });
-      const custom = models.find(m => m.provider === "opencode-go" && m.id === "glm-5.2");
+      const custom = models.find(
+        (m) => m.provider === "opencode-go" && m.id === "glm-5.2",
+      );
       expect(custom).toBeDefined();
       expect(custom?.inputModalities).toEqual(["text", "image"]);
     } finally {
@@ -85,7 +117,9 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
 
   test("a custom row NOT in noVisionModels keeps its declared modalities untouched", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (() => { throw new Error("fetch should not be called"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("fetch should not be called");
+    }) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         port: 10100,
@@ -101,10 +135,18 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
           },
         },
         customModels: [
-          { id: "cm-2", provider: "opencode-go", modelId: "kimi-text", inputModalities: ["text"], addedAt: "2026-01-01T00:00:00.000Z" },
+          {
+            id: "cm-2",
+            provider: "opencode-go",
+            modelId: "kimi-text",
+            inputModalities: ["text"],
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
         ],
       });
-      const custom = models.find(m => m.provider === "opencode-go" && m.id === "kimi-text");
+      const custom = models.find(
+        (m) => m.provider === "opencode-go" && m.id === "kimi-text",
+      );
       expect(custom?.inputModalities).toEqual(["text"]);
     } finally {
       globalThis.fetch = originalFetch;
@@ -116,7 +158,9 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
     // other explicitly configured custom field (contextWindow, extra modalities) stays verbatim,
     // and no registry reasoning metadata leaks onto the user override.
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (() => { throw new Error("fetch should not be called"); }) as typeof fetch;
+    globalThis.fetch = (() => {
+      throw new Error("fetch should not be called");
+    }) as typeof fetch;
     try {
       const models = await gatherRoutedModels({
         port: 10100,
@@ -131,10 +175,19 @@ describe("vision-sidecar custom-model override (#349/#344)", () => {
           },
         },
         customModels: [
-          { id: "cm-3", provider: "opencode-go", modelId: "glm-5.2", contextWindow: 2_000_000, inputModalities: ["text", "video"], addedAt: "2026-01-01T00:00:00.000Z" },
+          {
+            id: "cm-3",
+            provider: "opencode-go",
+            modelId: "glm-5.2",
+            contextWindow: 2_000_000,
+            inputModalities: ["text", "video"],
+            addedAt: "2026-01-01T00:00:00.000Z",
+          },
         ],
       });
-      const custom = models.find(m => m.provider === "opencode-go" && m.id === "glm-5.2");
+      const custom = models.find(
+        (m) => m.provider === "opencode-go" && m.id === "glm-5.2",
+      );
       // image is appended to the user's declared modalities (not replaced), context is preserved,
       // and no registry reasoning fields were injected onto the custom override.
       expect(custom?.inputModalities).toEqual(["text", "video", "image"]);
@@ -154,7 +207,7 @@ describe("vision-capable provider models feed combo modalities", () => {
   // target was advertised to Codex as text-only and the app refused image
   // attachments client-side before any request was made.
   test("xAI grok chat models declare image input in the registry", () => {
-    const xai = PROVIDER_REGISTRY.find(entry => entry.id === "xai");
+    const xai = PROVIDER_REGISTRY.find((entry) => entry.id === "xai");
     for (const model of [
       "grok-4.5",
       "grok-4.3",
@@ -171,12 +224,13 @@ describe("vision-capable provider models feed combo modalities", () => {
   });
 
   test("a combo of two vision-capable members still advertises image", () => {
-    const member = (provider: string, contextWindow: number): CatalogModel => ({
-      provider,
-      id: "grok-4.5",
-      contextWindow,
-      inputModalities: ["text", "image"],
-    } as CatalogModel);
+    const member = (provider: string, contextWindow: number): CatalogModel =>
+      ({
+        provider,
+        id: "grok-4.5",
+        contextWindow,
+        inputModalities: ["text", "image"],
+      }) as CatalogModel;
     const derived = deriveComboCatalogModel(
       "xai_grok_fallback",
       {
@@ -204,8 +258,17 @@ describe("vision-capable provider models feed combo modalities", () => {
         defaultEffort: "high",
       } as never,
       [
-        { provider: "xai", id: "grok-4.5", contextWindow: 500_000, inputModalities: ["text", "image"] } as CatalogModel,
-        { provider: "other", id: "text-only", contextWindow: 100_000 } as CatalogModel,
+        {
+          provider: "xai",
+          id: "grok-4.5",
+          contextWindow: 500_000,
+          inputModalities: ["text", "image"],
+        } as CatalogModel,
+        {
+          provider: "other",
+          id: "text-only",
+          contextWindow: 100_000,
+        } as CatalogModel,
       ],
     );
     expect(derived?.inputModalities).toEqual(["text"]);
@@ -226,7 +289,10 @@ describe("vision-capable provider models feed combo modalities", () => {
     expect(prov.modelInputModalities?.["grok-4.3"]).toEqual(["text"]);
     // Registry defaults fill in beneath it instead of being skipped wholesale.
     expect(prov.modelInputModalities?.["grok-4.5"]).toEqual(["text", "image"]);
-    const hinted = applyProviderConfigHints("xai", prov, { provider: "xai", id: "grok-4.5" });
+    const hinted = applyProviderConfigHints("xai", prov, {
+      provider: "xai",
+      id: "grok-4.5",
+    });
     expect(hinted.inputModalities).toEqual(["text", "image"]);
   });
 });

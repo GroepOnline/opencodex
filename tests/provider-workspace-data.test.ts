@@ -32,7 +32,10 @@ import {
   presetTier,
   type CatalogPreset,
 } from "../gui/src/components/provider-catalog/provider-presets";
-import { isLocalProvider, providerKind } from "../gui/src/provider-workspace/kind";
+import {
+  isLocalProvider,
+  providerKind,
+} from "../gui/src/provider-workspace/kind";
 
 /** Base defaults matching a minimal, unconfigured provider value. */
 function prov(overrides: Partial<WorkspaceProvider> = {}): WorkspaceProvider {
@@ -45,7 +48,9 @@ function prov(overrides: Partial<WorkspaceProvider> = {}): WorkspaceProvider {
 }
 
 /** The canonical single-provider Codex passthrough shape. */
-function forwardProv(overrides: Partial<WorkspaceProvider> = {}): WorkspaceProvider {
+function forwardProv(
+  overrides: Partial<WorkspaceProvider> = {},
+): WorkspaceProvider {
   return prov({
     adapter: "openai-responses",
     authMode: "forward",
@@ -58,26 +63,36 @@ const oauthAccounts = { anthropic: { accounts: [{ id: "acct_1" }] } };
 
 describe("applyActiveAccountReauth", () => {
   test("tags ready provider when active account needs reauth without moving sections", () => {
-    const sections = buildProviderWorkspace({
-      anthropic: prov({ authMode: "oauth" }),
-      keyed: prov({ authMode: "key", hasApiKey: true }),
-    }, oauthAccounts);
-    expect(sections.ready.map(p => p.name)).toContain("anthropic");
+    const sections = buildProviderWorkspace(
+      {
+        anthropic: prov({ authMode: "oauth" }),
+        keyed: prov({ authMode: "key", hasApiKey: true }),
+      },
+      oauthAccounts,
+    );
+    expect(sections.ready.map((p) => p.name)).toContain("anthropic");
     const next = applyActiveAccountReauth(sections, { anthropic: true });
-    expect(next.ready.map(p => p.name)).toContain("anthropic");
-    expect(next.needsSetup.map(p => p.name)).not.toContain("anthropic");
-    expect(next.ready.find(p => p.name === "anthropic")?.activeNeedsReauth).toBe(true);
-    expect(next.ready.map(p => p.name)).toContain("keyed");
+    expect(next.ready.map((p) => p.name)).toContain("anthropic");
+    expect(next.needsSetup.map((p) => p.name)).not.toContain("anthropic");
+    expect(
+      next.ready.find((p) => p.name === "anthropic")?.activeNeedsReauth,
+    ).toBe(true);
+    expect(next.ready.map((p) => p.name)).toContain("keyed");
   });
 
   test("leaves provider ready when only inactive accounts would need reauth (map false/absent)", () => {
-    const sections = buildProviderWorkspace({
-      anthropic: prov({ authMode: "oauth" }),
-    }, oauthAccounts);
+    const sections = buildProviderWorkspace(
+      {
+        anthropic: prov({ authMode: "oauth" }),
+      },
+      oauthAccounts,
+    );
     const next = applyActiveAccountReauth(sections, { anthropic: false });
-    expect(next.ready.map(p => p.name)).toContain("anthropic");
-    expect(next.needsSetup.map(p => p.name)).not.toContain("anthropic");
-    expect(next.ready.find(p => p.name === "anthropic")?.activeNeedsReauth).toBeUndefined();
+    expect(next.ready.map((p) => p.name)).toContain("anthropic");
+    expect(next.needsSetup.map((p) => p.name)).not.toContain("anthropic");
+    expect(
+      next.ready.find((p) => p.name === "anthropic")?.activeNeedsReauth,
+    ).toBeUndefined();
   });
 
   test("does not move disabled providers", () => {
@@ -85,19 +100,28 @@ describe("applyActiveAccountReauth", () => {
       anthropic: prov({ authMode: "oauth", disabled: true }),
     });
     const next = applyActiveAccountReauth(sections, { anthropic: true });
-    expect(next.disabled.map(p => p.name)).toContain("anthropic");
-    expect(next.needsSetup.map(p => p.name)).not.toContain("anthropic");
+    expect(next.disabled.map((p) => p.name)).toContain("anthropic");
+    expect(next.needsSetup.map((p) => p.name)).not.toContain("anthropic");
   });
 
   test("tagged ready items keep section membership; binProviderStatus is needs-setup", () => {
-    const sections = buildProviderWorkspace({
-      anthropic: prov({ authMode: "oauth" }),
-    }, oauthAccounts);
+    const sections = buildProviderWorkspace(
+      {
+        anthropic: prov({ authMode: "oauth" }),
+      },
+      oauthAccounts,
+    );
     const next = applyActiveAccountReauth(sections, { anthropic: true });
-    const tagged = next.ready.find(p => p.name === "anthropic");
+    const tagged = next.ready.find((p) => p.name === "anthropic");
     expect(tagged?.activeNeedsReauth).toBe(true);
     expect(binProviderStatus(tagged!)).toBe("needs-setup");
-    expect(binProviderStatus({ ...prov({ authMode: "oauth" }), name: "anthropic", oauthAccountCount: 1 })).toBe("ready");
+    expect(
+      binProviderStatus({
+        ...prov({ authMode: "oauth" }),
+        name: "anthropic",
+        oauthAccountCount: 1,
+      }),
+    ).toBe("ready");
   });
 });
 
@@ -107,23 +131,36 @@ describe("catalog: section membership", () => {
       a: prov({ authMode: "key", hasApiKey: true, disabled: true }),
       b: prov({ authMode: "oauth", disabled: true }),
     });
-    expect(sections.disabled.map(p => p.name)).toEqual(["a", "b"]);
+    expect(sections.disabled.map((p) => p.name)).toEqual(["a", "b"]);
     expect(sections.ready).toEqual([]);
   });
 
   test("readiness rules: keyOptional/oauth-with-accounts/forward/local/loopback/hasApiKey are ready; bare key and oauth-without-accounts are needsSetup", () => {
-    const sections = buildProviderWorkspace({
-      keyless: prov({ keyOptional: true }),
-      oauth: prov({ authMode: "oauth" }),
-      forward: forwardProv(),
-      // Defensive-only: dev wire never emits authMode "local"; pair with loopback.
-      local: prov({ authMode: "local", baseUrl: "http://localhost:11434/v1" }),
-      loopback: prov({ baseUrl: "http://127.0.0.1:8000/v1" }),
-      keyed: prov({ authMode: "key", hasApiKey: true }),
-      missing: prov({ authMode: "key", hasApiKey: false }),
-    }, { oauth: { accounts: [{ id: "acct_oauth" }] } });
-    expect(sections.ready.map(p => p.name)).toEqual(["keyless", "oauth", "forward", "local", "loopback", "keyed"]);
-    expect(sections.needsSetup.map(p => p.name)).toEqual(["missing"]);
+    const sections = buildProviderWorkspace(
+      {
+        keyless: prov({ keyOptional: true }),
+        oauth: prov({ authMode: "oauth" }),
+        forward: forwardProv(),
+        // Defensive-only: dev wire never emits authMode "local"; pair with loopback.
+        local: prov({
+          authMode: "local",
+          baseUrl: "http://localhost:11434/v1",
+        }),
+        loopback: prov({ baseUrl: "http://127.0.0.1:8000/v1" }),
+        keyed: prov({ authMode: "key", hasApiKey: true }),
+        missing: prov({ authMode: "key", hasApiKey: false }),
+      },
+      { oauth: { accounts: [{ id: "acct_oauth" }] } },
+    );
+    expect(sections.ready.map((p) => p.name)).toEqual([
+      "keyless",
+      "oauth",
+      "forward",
+      "local",
+      "loopback",
+      "keyed",
+    ]);
+    expect(sections.needsSetup.map((p) => p.name)).toEqual(["missing"]);
   });
 
   test("CONTROL V11: oauth without accounts or missing account list is needsSetup, not ready", () => {
@@ -131,21 +168,30 @@ describe("catalog: section membership", () => {
       "google-antigravity": prov({ authMode: "oauth" }),
       "github-copilot": prov({ authMode: "oauth" }),
     });
-    expect(bare.ready.map(p => p.name)).toEqual([]);
-    expect(bare.needsSetup.map(p => p.name)).toEqual(["google-antigravity", "github-copilot"]);
+    expect(bare.ready.map((p) => p.name)).toEqual([]);
+    expect(bare.needsSetup.map((p) => p.name)).toEqual([
+      "google-antigravity",
+      "github-copilot",
+    ]);
     expect(binProviderStatus(prov({ authMode: "oauth" }))).toBe("needs-setup");
 
-    const empty = buildProviderWorkspace({
-      "google-antigravity": prov({ authMode: "oauth" }),
-    }, { "google-antigravity": { accounts: [] } });
-    expect(empty.ready.map(p => p.name)).toEqual([]);
-    expect(empty.needsSetup.map(p => p.name)).toEqual(["google-antigravity"]);
+    const empty = buildProviderWorkspace(
+      {
+        "google-antigravity": prov({ authMode: "oauth" }),
+      },
+      { "google-antigravity": { accounts: [] } },
+    );
+    expect(empty.ready.map((p) => p.name)).toEqual([]);
+    expect(empty.needsSetup.map((p) => p.name)).toEqual(["google-antigravity"]);
     expect(empty.needsSetup[0]?.oauthAccountCount).toBe(0);
 
-    const present = buildProviderWorkspace({
-      "google-antigravity": prov({ authMode: "oauth" }),
-    }, { "google-antigravity": { accounts: [{ id: "ga_1" }] } });
-    expect(present.ready.map(p => p.name)).toEqual(["google-antigravity"]);
+    const present = buildProviderWorkspace(
+      {
+        "google-antigravity": prov({ authMode: "oauth" }),
+      },
+      { "google-antigravity": { accounts: [{ id: "ga_1" }] } },
+    );
+    expect(present.ready.map((p) => p.name)).toEqual(["google-antigravity"]);
     expect(present.ready[0]?.oauthAccountCount).toBe(1);
     expect(binProviderStatus(present.ready[0]!)).toBe("ready");
   });
@@ -153,17 +199,33 @@ describe("catalog: section membership", () => {
   test("binProviderStatus matches buildProviderWorkspace binning", () => {
     expect(binProviderStatus(prov({ disabled: true }))).toBe("disabled");
     expect(binProviderStatus(prov({ authMode: "oauth" }))).toBe("needs-setup");
-    expect(binProviderStatus({ ...prov({ authMode: "oauth" }), name: "xai", oauthAccountCount: 2 })).toBe("ready");
+    expect(
+      binProviderStatus({
+        ...prov({ authMode: "oauth" }),
+        name: "xai",
+        oauthAccountCount: 2,
+      }),
+    ).toBe("ready");
     expect(binProviderStatus(prov({ authMode: "key" }))).toBe("needs-setup");
   });
 
   test("loopback readiness is unconfounded: localhost/IPv4/IPv6 hosts alone make ready; malformed URLs never throw", () => {
-    expect(binProviderStatus(prov({ baseUrl: "http://localhost:11434/v1" }))).toBe("ready");
-    expect(binProviderStatus(prov({ baseUrl: "http://127.0.0.1:8000/v1" }))).toBe("ready");
-    expect(binProviderStatus(prov({ baseUrl: "http://[::1]:1234/v1" }))).toBe("ready");
+    expect(
+      binProviderStatus(prov({ baseUrl: "http://localhost:11434/v1" })),
+    ).toBe("ready");
+    expect(
+      binProviderStatus(prov({ baseUrl: "http://127.0.0.1:8000/v1" })),
+    ).toBe("ready");
+    expect(binProviderStatus(prov({ baseUrl: "http://[::1]:1234/v1" }))).toBe(
+      "ready",
+    );
     // Non-loopback hosts and malformed URLs stay needs-setup without throwing.
-    expect(binProviderStatus(prov({ baseUrl: "http://192.168.1.10:8000/v1" }))).toBe("needs-setup");
-    expect(binProviderStatus(prov({ baseUrl: "not a url at all" }))).toBe("needs-setup");
+    expect(
+      binProviderStatus(prov({ baseUrl: "http://192.168.1.10:8000/v1" })),
+    ).toBe("needs-setup");
+    expect(binProviderStatus(prov({ baseUrl: "not a url at all" }))).toBe(
+      "needs-setup",
+    );
     expect(binProviderStatus(prov({ baseUrl: "" }))).toBe("needs-setup");
   });
 
@@ -187,34 +249,77 @@ describe("catalog: three-way tiers", () => {
 
   test("non-canonical names or shapes are not account providers", () => {
     expect(isAccountProvider("someproxy", forwardProv())).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "https://evil.example.com/backend-api/codex" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ adapter: "openai-chat" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ authMode: "key" }))).toBe(false);
+    expect(
+      isAccountProvider(
+        "openai",
+        forwardProv({ baseUrl: "https://evil.example.com/backend-api/codex" }),
+      ),
+    ).toBe(false);
+    expect(
+      isAccountProvider("openai", forwardProv({ adapter: "openai-chat" })),
+    ).toBe(false);
+    expect(isAccountProvider("openai", forwardProv({ authMode: "key" }))).toBe(
+      false,
+    );
     // Literal id matching: case variants are user-defined providers, not built-ins.
     expect(isAccountProvider("OpenAI", forwardProv())).toBe(false);
     expect(isAccountProvider("OPENAI-MULTI", forwardProv())).toBe(false);
     // Strict shape casing: uppercase adapter/authMode must NOT match (dev mirrors === compare).
-    expect(isAccountProvider("openai", forwardProv({ adapter: "OPENAI-RESPONSES" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ authMode: "FORWARD" }))).toBe(false);
+    expect(
+      isAccountProvider("openai", forwardProv({ adapter: "OPENAI-RESPONSES" })),
+    ).toBe(false);
+    expect(
+      isAccountProvider("openai", forwardProv({ authMode: "FORWARD" })),
+    ).toBe(false);
   });
 
   test("canonical base URL matching is strict: trailing slashes ok, userinfo/query/hash rejected", () => {
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex/" }))).toBe(true);
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex?x=1" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "https://user:pw@chatgpt.com/backend-api/codex" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex#frag" }))).toBe(false);
-    expect(isAccountProvider("openai", forwardProv({ baseUrl: "not a url" }))).toBe(false);
+    expect(
+      isAccountProvider(
+        "openai",
+        forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex/" }),
+      ),
+    ).toBe(true);
+    expect(
+      isAccountProvider(
+        "openai",
+        forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex?x=1" }),
+      ),
+    ).toBe(false);
+    expect(
+      isAccountProvider(
+        "openai",
+        forwardProv({
+          baseUrl: "https://user:pw@chatgpt.com/backend-api/codex",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      isAccountProvider(
+        "openai",
+        forwardProv({ baseUrl: "https://chatgpt.com/backend-api/codex#frag" }),
+      ),
+    ).toBe(false);
+    expect(
+      isAccountProvider("openai", forwardProv({ baseUrl: "not a url" })),
+    ).toBe(false);
   });
 
   test("free classification: freeTier, keyOptional, loopback; accounts wins over free", () => {
     expect(isFreeProvider(prov({ freeTier: true }))).toBe(true);
     expect(isFreeProvider(prov({ keyOptional: true }))).toBe(true);
-    expect(isFreeProvider(prov({ baseUrl: "http://[::1]:8080/v1" }))).toBe(true);
+    expect(isFreeProvider(prov({ baseUrl: "http://[::1]:8080/v1" }))).toBe(
+      true,
+    );
     expect(isFreeProvider(prov())).toBe(false);
     expect(providerTier("nvidia", prov({ freeTier: true }))).toBe("free");
-    expect(providerTier("venice", prov({ authMode: "key", hasApiKey: true }))).toBe("paid");
+    expect(
+      providerTier("venice", prov({ authMode: "key", hasApiKey: true })),
+    ).toBe("paid");
     // Accounts precedence pinned: a canonical provider that ALSO carries freeTier is accounts.
-    expect(providerTier("openai", forwardProv({ freeTier: true }))).toBe("accounts");
+    expect(providerTier("openai", forwardProv({ freeTier: true }))).toBe(
+      "accounts",
+    );
   });
 
   test("ready items carry their tier; needsSetup/disabled do not", () => {
@@ -225,8 +330,14 @@ describe("catalog: three-way tiers", () => {
       missing: prov({ authMode: "key" }),
       off: prov({ disabled: true }),
     });
-    const tiers = Object.fromEntries(sections.ready.map(item => [item.name, item.tier]));
-    expect(tiers).toEqual({ openai: "accounts", nvidia: "free", venice: "paid" });
+    const tiers = Object.fromEntries(
+      sections.ready.map((item) => [item.name, item.tier]),
+    );
+    expect(tiers).toEqual({
+      openai: "accounts",
+      nvidia: "free",
+      venice: "paid",
+    });
     expect(sections.needsSetup[0]?.tier).toBeUndefined();
     expect(sections.disabled[0]?.tier).toBeUndefined();
   });
@@ -234,29 +345,47 @@ describe("catalog: three-way tiers", () => {
 
 describe("catalog: sorting", () => {
   const items: WorkspaceItem[] = [
-    { ...prov({ authMode: "key", hasApiKey: true }), name: "zeta", tier: "paid" },
+    {
+      ...prov({ authMode: "key", hasApiKey: true }),
+      name: "zeta",
+      tier: "paid",
+    },
     { ...prov({ freeTier: true }), name: "alpha", tier: "free" },
     { ...forwardProv(), name: "openai", tier: "accounts" },
   ];
 
   test("az / za are name sorts", () => {
-    expect(sortWorkspaceItems(items, "az").map(i => i.name)).toEqual(["alpha", "openai", "zeta"]);
-    expect(sortWorkspaceItems(items, "za").map(i => i.name)).toEqual(["zeta", "openai", "alpha"]);
+    expect(sortWorkspaceItems(items, "az").map((i) => i.name)).toEqual([
+      "alpha",
+      "openai",
+      "zeta",
+    ]);
+    expect(sortWorkspaceItems(items, "za").map((i) => i.name)).toEqual([
+      "zeta",
+      "openai",
+      "alpha",
+    ]);
   });
 
   test("free-paid puts free first; paid-free inverts; accounts sort with paid in free-paid mode", () => {
     expect(sortWorkspaceItems(items, "free-paid")[0]?.name).toBe("alpha");
-    expect(sortWorkspaceItems(items, "paid-free").map(i => i.name).at(-1)).toBe("alpha");
+    expect(
+      sortWorkspaceItems(items, "paid-free")
+        .map((i) => i.name)
+        .at(-1),
+    ).toBe("alpha");
   });
 
   test("accounts-first ranks accounts, then free, then paid", () => {
-    expect(sortWorkspaceItems(items, "accounts-first").map(i => i.name)).toEqual(["openai", "alpha", "zeta"]);
+    expect(
+      sortWorkspaceItems(items, "accounts-first").map((i) => i.name),
+    ).toEqual(["openai", "alpha", "zeta"]);
   });
 
   test("does not mutate the input array", () => {
-    const before = items.map(i => i.name);
+    const before = items.map((i) => i.name);
     sortWorkspaceItems(items, "az");
-    expect(items.map(i => i.name)).toEqual(before);
+    expect(items.map((i) => i.name)).toEqual(before);
   });
 
   test("case-equal names sort stably and paid-free breaks ties alphabetically", () => {
@@ -267,29 +396,57 @@ describe("catalog: sorting", () => {
       { ...prov(), name: "aardvark", tier: "paid" },
     ];
     // sensitivity "base" treats Alpha/alpha as equal — original order preserved (stable sort).
-    expect(sortWorkspaceItems(caseItems, "az").map(i => i.name)).toEqual(["aardvark", "Alpha", "alpha", "beta"]);
-    expect(sortWorkspaceItems(caseItems, "za").map(i => i.name)).toEqual(["beta", "Alpha", "alpha", "aardvark"]);
+    expect(sortWorkspaceItems(caseItems, "az").map((i) => i.name)).toEqual([
+      "aardvark",
+      "Alpha",
+      "alpha",
+      "beta",
+    ]);
+    expect(sortWorkspaceItems(caseItems, "za").map((i) => i.name)).toEqual([
+      "beta",
+      "Alpha",
+      "alpha",
+      "aardvark",
+    ]);
     // paid-free: paid block first, alphabetical within the block, free last.
-    expect(sortWorkspaceItems(caseItems, "paid-free").map(i => i.name)).toEqual(["aardvark", "Alpha", "alpha", "beta"]);
+    expect(
+      sortWorkspaceItems(caseItems, "paid-free").map((i) => i.name),
+    ).toEqual(["aardvark", "Alpha", "alpha", "beta"]);
   });
 });
 
 describe("catalog: chatgpt hiding", () => {
   test("hides legacy chatgpt only when canonical openai covers the same passthrough", () => {
     const both = { openai: forwardProv(), chatgpt: forwardProv() };
-    expect(Object.keys(hideRedundantChatGptForwardProviders(both))).toEqual(["openai"]);
+    expect(Object.keys(hideRedundantChatGptForwardProviders(both))).toEqual([
+      "openai",
+    ]);
 
     const chatgptOnly = { chatgpt: forwardProv() };
-    expect(Object.keys(hideRedundantChatGptForwardProviders(chatgptOnly))).toEqual(["chatgpt"]);
+    expect(
+      Object.keys(hideRedundantChatGptForwardProviders(chatgptOnly)),
+    ).toEqual(["chatgpt"]);
 
-    const nonCanonical = { openai: prov({ authMode: "key" }), chatgpt: forwardProv() };
-    expect(Object.keys(hideRedundantChatGptForwardProviders(nonCanonical)).sort()).toEqual(["chatgpt", "openai"]);
+    const nonCanonical = {
+      openai: prov({ authMode: "key" }),
+      chatgpt: forwardProv(),
+    };
+    expect(
+      Object.keys(hideRedundantChatGptForwardProviders(nonCanonical)).sort(),
+    ).toEqual(["chatgpt", "openai"]);
   });
 
   test("hiding keeps a repointed chatgpt and never mutates the input map", () => {
     // chatgpt repointed to a different base URL is NOT redundant — both rows stay.
-    const repointed = { openai: forwardProv(), chatgpt: forwardProv({ baseUrl: "https://proxy.example.com/backend-api/codex" }) };
-    expect(Object.keys(hideRedundantChatGptForwardProviders(repointed)).sort()).toEqual(["chatgpt", "openai"]);
+    const repointed = {
+      openai: forwardProv(),
+      chatgpt: forwardProv({
+        baseUrl: "https://proxy.example.com/backend-api/codex",
+      }),
+    };
+    expect(
+      Object.keys(hideRedundantChatGptForwardProviders(repointed)).sort(),
+    ).toEqual(["chatgpt", "openai"]);
 
     // The input map is never mutated even when hiding applies.
     const both = { openai: forwardProv(), chatgpt: forwardProv() };
@@ -297,12 +454,14 @@ describe("catalog: chatgpt hiding", () => {
     expect(Object.keys(both).sort()).toEqual(["chatgpt", "openai"]);
     expect(out).not.toBe(both);
   });
-
 });
 
 describe("usage: model parsing", () => {
   test("parseAvailableModels/parseSelectedModels filter non-strings and malformed shapes", () => {
-    const data = { available: { a: ["m1", "m2", 3], b: "nope" }, selected: { a: ["m1"] } };
+    const data = {
+      available: { a: ["m1", "m2", 3], b: "nope" },
+      selected: { a: ["m1"] },
+    };
     expect(parseAvailableModels(data)).toEqual({ a: ["m1", "m2"] });
     expect(parseSelectedModels(data)).toEqual({ a: ["m1"] });
     expect(parseAvailableModels(null)).toEqual({});
@@ -320,7 +479,7 @@ describe("usage: most-used and attention", () => {
       idle: { requests: 0 },
       unknown: {},
     });
-    expect(out.map(p => p.name)).toEqual(["z", "a", "b"]);
+    expect(out.map((p) => p.name)).toEqual(["z", "a", "b"]);
   });
 
   test("buildMostUsedProviders drops negative and non-number request values", () => {
@@ -329,7 +488,7 @@ describe("usage: most-used and attention", () => {
       negative: { requests: -5 },
       weird: { requests: "many" as unknown as number },
     });
-    expect(out.map(p => p.name)).toEqual(["good"]);
+    expect(out.map((p) => p.name)).toEqual(["good"]);
   });
 
   test("buildAttentionItems: needsSetup always listed, disabled only with an override reason", () => {
@@ -346,26 +505,36 @@ describe("usage: most-used and attention", () => {
   });
 
   test("buildAttentionItems: override wins for needsSetup, ready never listed, needsSetup precedes disabled", () => {
-    const sections = buildProviderWorkspace({
-      healthy: prov({ authMode: "oauth" }),
-      missing: prov({ authMode: "key" }),
-      off: prov({ disabled: true }),
-      silent: prov({ disabled: true }),
-    }, { healthy: { accounts: [{ id: "ok" }] } });
-    const items = buildAttentionItems(sections, { missing: "Key was revoked", off: "Quota exhausted", healthy: "should never appear" });
+    const sections = buildProviderWorkspace(
+      {
+        healthy: prov({ authMode: "oauth" }),
+        missing: prov({ authMode: "key" }),
+        off: prov({ disabled: true }),
+        silent: prov({ disabled: true }),
+      },
+      { healthy: { accounts: [{ id: "ok" }] } },
+    );
+    const items = buildAttentionItems(sections, {
+      missing: "Key was revoked",
+      off: "Quota exhausted",
+      healthy: "should never appear",
+    });
     expect(items).toEqual([
       { name: "missing", reason: "Key was revoked" },
       { name: "off", reason: "Quota exhausted" },
     ]);
-    expect(items.some(i => i.name === "healthy")).toBe(false);
-    expect(items.some(i => i.name === "silent")).toBe(false);
+    expect(items.some((i) => i.name === "healthy")).toBe(false);
+    expect(items.some((i) => i.name === "silent")).toBe(false);
   });
 
   test("buildAttentionItems: activeNeedsReauth uses reauth reason", () => {
-    const base = buildProviderWorkspace({
-      anthropic: prov({ authMode: "oauth" }),
-      missing: prov({ authMode: "key" }),
-    }, { anthropic: { accounts: [{ id: "acct_1" }] } });
+    const base = buildProviderWorkspace(
+      {
+        anthropic: prov({ authMode: "oauth" }),
+        missing: prov({ authMode: "key" }),
+      },
+      { anthropic: { accounts: [{ id: "acct_1" }] } },
+    );
     const sections = applyActiveAccountReauth(base, { anthropic: true });
     const items = buildAttentionItems(sections, {});
     expect(items).toEqual([
@@ -386,9 +555,13 @@ describe("usage: relative time", () => {
     expect(formatRelativeTime(undefined, now)).toBe("Not checked");
     expect(formatRelativeTime(Number.NaN, now)).toBe("Not checked");
     // Exact boundaries: 59m59s is minutes; 60m is hours; 23h59m is hours; 24h is days.
-    expect(formatRelativeTime(now - (60 * 60_000 - 1_000), now)).toBe("59m ago");
+    expect(formatRelativeTime(now - (60 * 60_000 - 1_000), now)).toBe(
+      "59m ago",
+    );
     expect(formatRelativeTime(now - 60 * 60_000, now)).toBe("1h ago");
-    expect(formatRelativeTime(now - (24 * 3_600_000 - 1_000), now)).toBe("23h ago");
+    expect(formatRelativeTime(now - (24 * 3_600_000 - 1_000), now)).toBe(
+      "23h ago",
+    );
     expect(formatRelativeTime(now - 24 * 3_600_000, now)).toBe("1d ago");
     // Future timestamps clamp to "Just now".
     expect(formatRelativeTime(now + 60_000, now)).toBe("Just now");
@@ -402,17 +575,25 @@ describe("usage: relative time", () => {
   });
 
   test("all three overload shapes: now-only, labels+now, bare", () => {
-    const labels = relativeTimeLabelsFromT((key, vars) => `${key}:${vars?.n ?? ""}`);
+    const labels = relativeTimeLabelsFromT(
+      (key, vars) => `${key}:${vars?.n ?? ""}`,
+    );
     expect(formatRelativeTime(now - 2 * 60_000, now)).toBe("2m ago");
-    expect(formatRelativeTime(now - 2 * 60_000, labels, now)).toBe("time.minutesAgo:2");
+    expect(formatRelativeTime(now - 2 * 60_000, labels, now)).toBe(
+      "time.minutesAgo:2",
+    );
     expect(formatRelativeTime(Date.now())).toBe("Just now");
   });
 
   test("relativeTimeLabelsFromT wires the translator keys", () => {
-    const labels = relativeTimeLabelsFromT((key, vars) => `${key}:${vars?.n ?? ""}`);
+    const labels = relativeTimeLabelsFromT(
+      (key, vars) => `${key}:${vars?.n ?? ""}`,
+    );
     expect(labels.justNow).toBe("time.justNow:");
     expect(labels.minutesAgo(4)).toBe("time.minutesAgo:4");
-    expect(formatRelativeTime(now - 5 * 60_000, labels, now)).toBe("time.minutesAgo:5");
+    expect(formatRelativeTime(now - 5 * 60_000, labels, now)).toBe(
+      "time.minutesAgo:5",
+    );
   });
 });
 
@@ -482,7 +663,9 @@ describe("provider-icons", () => {
 });
 
 describe("add-provider catalog presets (WP050a)", () => {
-  const preset = (overrides: Partial<CatalogPreset> & { id: string }): CatalogPreset => ({
+  const preset = (
+    overrides: Partial<CatalogPreset> & { id: string },
+  ): CatalogPreset => ({
     label: overrides.id,
     adapter: "openai-chat",
     baseUrl: "https://api.example.com/v1",
@@ -491,7 +674,12 @@ describe("add-provider catalog presets (WP050a)", () => {
   });
 
   test("NVIDIA classifies Free while its auth remains key-required", () => {
-    const nvidia = preset({ id: "nvidia", label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1", freeTier: true });
+    const nvidia = preset({
+      id: "nvidia",
+      label: "NVIDIA NIM",
+      baseUrl: "https://integrate.api.nvidia.com/v1",
+      freeTier: true,
+    });
     expect(presetTier(nvidia)).toBe("free");
     // The WP010 distinction: free pricing does NOT imply keyless.
     expect(nvidia.auth).toBe("key");
@@ -509,59 +697,105 @@ describe("add-provider catalog presets (WP050a)", () => {
     expect(presetTier(openai)).toBe("accounts");
 
     expect(presetTier(preset({ id: "my-custom" }))).toBe("paid");
-    expect(presetTier(preset({ id: "ollama", auth: "local", baseUrl: "http://localhost:11434/v1" }))).toBe("free");
-    expect(presetTier(preset({ id: "litellm", keyOptional: true }))).toBe("free");
+    expect(
+      presetTier(
+        preset({
+          id: "ollama",
+          auth: "local",
+          baseUrl: "http://localhost:11434/v1",
+        }),
+      ),
+    ).toBe("free");
+    expect(presetTier(preset({ id: "litellm", keyOptional: true }))).toBe(
+      "free",
+    );
     expect(presetTier(preset({ id: "xai", auth: "oauth" }))).toBe("paid");
   });
 
   test("bucketPresets partitions all three tiers preserving input order", () => {
     const rows = [
       preset({ id: "venice" }),
-      preset({ id: "openai", adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", auth: "forward" }),
+      preset({
+        id: "openai",
+        adapter: "openai-responses",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        auth: "forward",
+      }),
       preset({ id: "nvidia", freeTier: true }),
       preset({ id: "groq" }),
     ];
     const buckets = bucketPresets(rows);
-    expect(buckets.accounts.map(p => p.id)).toEqual(["openai"]);
-    expect(buckets.free.map(p => p.id)).toEqual(["nvidia"]);
-    expect(buckets.paid.map(p => p.id)).toEqual(["venice", "groq"]);
+    expect(buckets.accounts.map((p) => p.id)).toEqual(["openai"]);
+    expect(buckets.free.map((p) => p.id)).toEqual(["nvidia"]);
+    expect(buckets.paid.map((p) => p.id)).toEqual(["venice", "groq"]);
   });
 
   test("search matches label and id only, never adapter or baseUrl", () => {
     const rows = [
       preset({ id: "nvidia", label: "NVIDIA NIM" }),
-      preset({ id: "groq", label: "Groq", adapter: "nvidia-like-adapter", baseUrl: "https://nvidia.example.com" }),
+      preset({
+        id: "groq",
+        label: "Groq",
+        adapter: "nvidia-like-adapter",
+        baseUrl: "https://nvidia.example.com",
+      }),
     ];
-    expect(filterPresets(rows, "nvidia").map(p => p.id)).toEqual(["nvidia"]);
-    expect(filterPresets(rows, "NIM").map(p => p.id)).toEqual(["nvidia"]);
-    expect(filterPresets(rows, "").map(p => p.id)).toEqual(["nvidia", "groq"]);
+    expect(filterPresets(rows, "nvidia").map((p) => p.id)).toEqual(["nvidia"]);
+    expect(filterPresets(rows, "NIM").map((p) => p.id)).toEqual(["nvidia"]);
+    expect(filterPresets(rows, "").map((p) => p.id)).toEqual([
+      "nvidia",
+      "groq",
+    ]);
   });
-
 });
 
 describe("provider kind classification (WP080a)", () => {
   test("login kind covers oauth AND forward — deliberately wider than the accounts tier", () => {
-    expect(providerKind({ ...prov({ authMode: "oauth" }), name: "xai" })).toBe("login");
+    expect(providerKind({ ...prov({ authMode: "oauth" }), name: "xai" })).toBe(
+      "login",
+    );
     expect(providerKind({ ...forwardProv(), name: "openai" })).toBe("login");
     // A non-canonical forward provider is login-kind yet paid-tier: two taxonomies.
-    const customForward = { ...forwardProv(), baseUrl: "https://example.com/v1" };
+    const customForward = {
+      ...forwardProv(),
+      baseUrl: "https://example.com/v1",
+    };
     expect(providerKind({ ...customForward, name: "myproxy" })).toBe("login");
     expect(providerTier("myproxy", customForward)).toBe("paid");
   });
 
   test("local: explicit authMode local or loopback base URL", () => {
     expect(isLocalProvider(prov({ authMode: "local" }))).toBe(true);
-    expect(isLocalProvider(prov({ baseUrl: "http://localhost:11434/v1" }))).toBe(true);
-    expect(isLocalProvider(prov({ baseUrl: "http://[::1]:8000/v1" }))).toBe(true);
+    expect(
+      isLocalProvider(prov({ baseUrl: "http://localhost:11434/v1" })),
+    ).toBe(true);
+    expect(isLocalProvider(prov({ baseUrl: "http://[::1]:8000/v1" }))).toBe(
+      true,
+    );
     expect(isLocalProvider(prov())).toBe(false);
-    expect(providerKind({ ...prov({ baseUrl: "http://127.0.0.1:1234/v1" }), name: "lm" })).toBe("local");
+    expect(
+      providerKind({
+        ...prov({ baseUrl: "http://127.0.0.1:1234/v1" }),
+        name: "lm",
+      }),
+    ).toBe("local");
   });
 
   test("self-hosted hints match name/adapter/baseUrl; everything else is cloud", () => {
     expect(providerKind({ ...prov(), name: "litellm" })).toBe("selfHosted");
-    expect(providerKind({ ...prov({ baseUrl: "https://vllm.mycorp.dev/v1" }), name: "corp" })).toBe("selfHosted");
+    expect(
+      providerKind({
+        ...prov({ baseUrl: "https://vllm.mycorp.dev/v1" }),
+        name: "corp",
+      }),
+    ).toBe("selfHosted");
     expect(providerKind({ ...prov(), name: "venice" })).toBe("cloud");
     // Local wins over self-hosted hints (an ollama on loopback is local, not selfHosted).
-    expect(providerKind({ ...prov({ baseUrl: "http://localhost:11434/v1" }), name: "ollama" })).toBe("local");
+    expect(
+      providerKind({
+        ...prov({ baseUrl: "http://localhost:11434/v1" }),
+        name: "ollama",
+      }),
+    ).toBe("local");
   });
 });

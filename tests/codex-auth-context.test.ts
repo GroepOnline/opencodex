@@ -27,7 +27,10 @@ import {
   saveCodexAccountCredential,
 } from "../src/codex/account-store";
 import { MAIN_CODEX_ACCOUNT_ID } from "../src/codex/main-account";
-import { clearAccountNeedsReauth, isAccountNeedsReauth } from "../src/codex/auth-api";
+import {
+  clearAccountNeedsReauth,
+  isAccountNeedsReauth,
+} from "../src/codex/auth-api";
 import {
   CODEX_THREAD_AFFINITY_IDLE_TTL_MS,
   CODEX_QUOTA_PROBE_INTERVAL_MS,
@@ -73,12 +76,25 @@ function config(): OcxConfig {
     defaultProvider: "routed",
     activeCodexAccountId: "pool-a",
     providers: {
-      routed: { adapter: "openai-chat", baseUrl: "https://routed.test/v1", apiKey: "routed-key" },
-      chatgpt: { adapter: "openai-responses", baseUrl: "https://chatgpt.test/backend-api/codex", authMode: "forward" },
+      routed: {
+        adapter: "openai-chat",
+        baseUrl: "https://routed.test/v1",
+        apiKey: "routed-key",
+      },
+      chatgpt: {
+        adapter: "openai-responses",
+        baseUrl: "https://chatgpt.test/backend-api/codex",
+        authMode: "forward",
+      },
     },
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "pool_acc" },
+      {
+        id: "pool-a",
+        email: "pool@example.test",
+        isMain: false,
+        chatgptAccountId: "pool_acc",
+      },
     ],
   };
 }
@@ -92,14 +108,25 @@ const forwardProvider: OcxProviderConfig = {
 describe("Codex auth context", () => {
   test("direct mode returns caller-owned main context without touching pool selection", async () => {
     const cfg = { ...config(), activeCodexAccountId: "missing-pool-account" };
-    await expect(resolveCodexAuthContext(new Headers({ authorization: "Bearer caller" }), cfg, "direct"))
-      .resolves.toEqual({ kind: "main", accountId: null });
+    await expect(
+      resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer caller" }),
+        cfg,
+        "direct",
+      ),
+    ).resolves.toEqual({ kind: "main", accountId: null });
   });
   test("direct mode fails locally without a caller bearer", async () => {
-    await expect(resolveCodexAuthContext(new Headers(), config(), "direct"))
-      .rejects.toBeInstanceOf(CodexDirectAuthenticationError);
-    await expect(resolveCodexAuthContext(new Headers({ authorization: "Bearer   " }), config(), "direct"))
-      .rejects.toBeInstanceOf(CodexDirectAuthenticationError);
+    await expect(
+      resolveCodexAuthContext(new Headers(), config(), "direct"),
+    ).rejects.toBeInstanceOf(CodexDirectAuthenticationError);
+    await expect(
+      resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer   " }),
+        config(),
+        "direct",
+      ),
+    ).rejects.toBeInstanceOf(CodexDirectAuthenticationError);
   });
   test("selects pool auth independently of the routed provider", async () => {
     saveCodexAccountCredential("pool-a", {
@@ -109,7 +136,11 @@ describe("Codex auth context", () => {
       chatgptAccountId: "pool_acc",
     });
 
-    const ctx = await resolveCodexAuthContext(new Headers({ authorization: "Bearer main_token" }), config(), "pool");
+    const ctx = await resolveCodexAuthContext(
+      new Headers({ authorization: "Bearer main_token" }),
+      config(),
+      "pool",
+    );
 
     expect(ctx).toMatchObject({
       kind: "pool",
@@ -141,9 +172,11 @@ describe("Codex auth context", () => {
       chatgptAccountId: "pool_b_acc",
     });
 
-    await expect(resolveCodexAuthContext(new Headers(), cfg, "pool", {
-      excludeAccountId: "pool-a",
-    })).resolves.toMatchObject({
+    await expect(
+      resolveCodexAuthContext(new Headers(), cfg, "pool", {
+        excludeAccountId: "pool-a",
+      }),
+    ).resolves.toMatchObject({
       kind: "pool",
       accountId: "pool-b",
       accessToken: "pool_b_token",
@@ -160,12 +193,14 @@ describe("Codex auth context", () => {
       chatgptAccountId: "pool_a_acc",
     });
 
-    await expect(resolveCodexAuthContext(
-      new Headers({ authorization: "Bearer caller_token" }),
-      config(),
-      "pool",
-      { excludeAccountId: "pool-a" },
-    )).rejects.toBeInstanceOf(CodexPoolAuthenticationError);
+    await expect(
+      resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer caller_token" }),
+        config(),
+        "pool",
+        { excludeAccountId: "pool-a" },
+      ),
+    ).rejects.toBeInstanceOf(CodexPoolAuthenticationError);
   });
 
   test("pause excludes new auth selection without invalidating an in-flight context", async () => {
@@ -195,14 +230,25 @@ describe("Codex auth context", () => {
     cfg.pausedCodexAccountIds = ["pool-a"];
 
     expect(isCodexAuthContextUsable(captured, cfg)).toBe(true);
-    await expect(resolveCodexAuthContext(new Headers(), cfg, "pool"))
-      .resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
+    await expect(
+      resolveCodexAuthContext(new Headers(), cfg, "pool"),
+    ).resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
   });
 
   test("selected pool headers replace inbound main auth", () => {
     const headers = headersForCodexAuthContext(
-      new Headers({ authorization: "Bearer main_token", "chatgpt-account-id": "main_acc", "openai-beta": "responses=experimental" }),
-      { kind: "pool", accountId: "pool-a", generation: 1, accessToken: "pool_token", chatgptAccountId: "pool_acc" },
+      new Headers({
+        authorization: "Bearer main_token",
+        "chatgpt-account-id": "main_acc",
+        "openai-beta": "responses=experimental",
+      }),
+      {
+        kind: "pool",
+        accountId: "pool-a",
+        generation: 1,
+        accessToken: "pool_token",
+        chatgptAccountId: "pool_acc",
+      },
     );
 
     expect(headers.get("authorization")).toBe("Bearer pool_token");
@@ -211,14 +257,23 @@ describe("Codex auth context", () => {
   });
 
   test("pool token failure marks reauth and throws before fallback", async () => {
-    await expect(resolveCodexAuthContext(new Headers({ authorization: "Bearer main_token" }), config(), "pool"))
-      .rejects.toBeInstanceOf(CodexAuthContextError);
+    await expect(
+      resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer main_token" }),
+        config(),
+        "pool",
+      ),
+    ).rejects.toBeInstanceOf(CodexAuthContextError);
     expect(isAccountNeedsReauth("pool-a")).toBe(true);
   });
 
   test("pool token failure error message does not expose local account id", async () => {
     try {
-      await resolveCodexAuthContext(new Headers({ authorization: "Bearer main_token" }), config(), "pool");
+      await resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer main_token" }),
+        config(),
+        "pool",
+      );
       throw new Error("expected auth context failure");
     } catch (err) {
       expect(err).toBeInstanceOf(CodexAuthContextError);
@@ -234,10 +289,18 @@ describe("Codex auth context", () => {
       chatgptAccountId: "pool_acc",
     });
     const now = 1_800_000_000_000;
-    recordCodexUpstreamOutcome(config(), "pool-a", 429, { retryAfter: "60", now });
+    recordCodexUpstreamOutcome(config(), "pool-a", 429, {
+      retryAfter: "60",
+      now,
+    });
 
-    await expect(resolveCodexAuthContext(new Headers({ authorization: "Bearer main_token" }), config(), "pool"))
-      .rejects.toBeInstanceOf(CodexAccountCooldownError);
+    await expect(
+      resolveCodexAuthContext(
+        new Headers({ authorization: "Bearer main_token" }),
+        config(),
+        "pool",
+      ),
+    ).rejects.toBeInstanceOf(CodexAccountCooldownError);
   });
 
   test("reset-derived cooldown admits one probe and clears on its success (#433)", async () => {
@@ -260,8 +323,9 @@ describe("Codex auth context", () => {
 
       // Before the probe interval the account is still short-circuited locally.
       Date.now = () => now + 1_000;
-      await expect(resolveCodexAuthContext(headers, config(), "pool"))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, config(), "pool"),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
 
       // After the interval exactly one request is admitted, carrying the lease.
       const probeAt = now + CODEX_QUOTA_PROBE_INTERVAL_MS;
@@ -274,13 +338,19 @@ describe("Codex auth context", () => {
       expect(() => assertCodexAuthContextNotCooled(probeCtx)).not.toThrow();
 
       // A second concurrent request still gets the cooldown.
-      await expect(resolveCodexAuthContext(headers, config(), "pool"))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, config(), "pool"),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
 
       // The probe succeeds: the account is proven healthy and routes normally again.
-      recordCodexUpstreamOutcome(config(), "pool-a", 200, { now: probeAt + 500, probeLeaseId });
+      recordCodexUpstreamOutcome(config(), "pool-a", 200, {
+        now: probeAt + 500,
+        probeLeaseId,
+      });
       Date.now = () => probeAt + 500;
-      await expect(resolveCodexAuthContext(headers, config(), "pool")).resolves.toMatchObject({
+      await expect(
+        resolveCodexAuthContext(headers, config(), "pool"),
+      ).resolves.toMatchObject({
         kind: "pool",
         accountId: "pool-a",
       });
@@ -310,10 +380,16 @@ describe("Codex auth context", () => {
       });
 
       // Spark owns a separate quota, so Terra can use the same account.
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-terra" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.3-codex-spark" }))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-terra",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.3-codex-spark",
+        }),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
 
       recordCodexUpstreamOutcome(cfg, "pool-a", 429, {
         now,
@@ -323,10 +399,16 @@ describe("Codex auth context", () => {
 
       // Terra and Luna stay in the shared native quota group, while Spark keeps
       // its independent cooldown instead of being overwritten by Terra's 429.
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-luna" }))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.3-codex-spark" }))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-luna",
+        }),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.3-codex-spark",
+        }),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
 
       // An explicit retry directive is still account-wide, regardless of the
       // originating model's otherwise independent quota group.
@@ -335,8 +417,11 @@ describe("Codex auth context", () => {
         retryAfter: "60",
         modelId: "gpt-5.3-codex-spark",
       });
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-terra" }))
-        .rejects.toBeInstanceOf(CodexAccountCooldownError);
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-terra",
+        }),
+      ).rejects.toBeInstanceOf(CodexAccountCooldownError);
     } finally {
       Date.now = originalNow;
     }
@@ -368,8 +453,11 @@ describe("Codex auth context", () => {
       Date.now = () => now;
       // Establish the shared-scope binding first. The Spark fallback below must
       // create a second binding rather than replacing this one.
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-terra" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-terra",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
 
       recordCodexUpstreamOutcome(cfg, "pool-a", 429, {
         now,
@@ -377,15 +465,24 @@ describe("Codex auth context", () => {
         modelId: "gpt-5.3-codex-spark",
       });
 
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.3-codex-spark" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.3-codex-spark",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
       expect(cfg.activeCodexAccountId).toBe("pool-a");
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-terra" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-terra",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
       // This second Spark request proves routing retained the peer choice for
       // the Spark affinity instead of relying on an auth-layer substitution.
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.3-codex-spark" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.3-codex-spark",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-b" });
     } finally {
       Date.now = originalNow;
     }
@@ -430,14 +527,21 @@ describe("Codex auth context", () => {
         now: probeAt + 1,
         modelId: "gpt-5.3-codex-spark",
         probeLeaseId: (sparkProbe as { probeLeaseId?: string }).probeLeaseId,
-        probeQuotaScope: (sparkProbe as { probeQuotaScope?: "spark" }).probeQuotaScope,
+        probeQuotaScope: (sparkProbe as { probeQuotaScope?: "spark" })
+          .probeQuotaScope,
       });
 
       Date.now = () => probeAt + 1;
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.3-codex-spark" }))
-        .resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
-      await expect(resolveCodexAuthContext(headers, cfg, "pool", { modelId: "gpt-5.6-luna" }))
-        .resolves.toMatchObject({ kind: "pool", probeQuotaScope: "shared" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.3-codex-spark",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", accountId: "pool-a" });
+      await expect(
+        resolveCodexAuthContext(headers, cfg, "pool", {
+          modelId: "gpt-5.6-luna",
+        }),
+      ).resolves.toMatchObject({ kind: "pool", probeQuotaScope: "shared" });
     } finally {
       Date.now = originalNow;
     }
@@ -458,14 +562,17 @@ describe("Codex auth context", () => {
     });
     try {
       Date.now = () => now;
-      await expect(resolveCodexAuthContext(headers, config(), "pool")).resolves.toMatchObject({
+      await expect(
+        resolveCodexAuthContext(headers, config(), "pool"),
+      ).resolves.toMatchObject({
         kind: "pool",
         accountId: "pool-a",
       });
 
       Date.now = () => now + CODEX_THREAD_AFFINITY_IDLE_TTL_MS + 1;
-      await expect(resolveCodexAuthContext(headers, config(), "pool"))
-        .rejects.toBeInstanceOf(CodexThreadAffinityExpiredError);
+      await expect(
+        resolveCodexAuthContext(headers, config(), "pool"),
+      ).rejects.toBeInstanceOf(CodexThreadAffinityExpiredError);
     } finally {
       Date.now = originalNow;
     }
@@ -474,15 +581,28 @@ describe("Codex auth context", () => {
   test("cached pool auth context is rejected while cooled and accepted after expiry", () => {
     const originalNow = Date.now;
     const now = 1_800_000_000_000;
-    const ctx = { kind: "pool" as const, accountId: "pool-a", generation: 1, accessToken: "pool_token", chatgptAccountId: "pool_acc" };
+    const ctx = {
+      kind: "pool" as const,
+      accountId: "pool-a",
+      generation: 1,
+      accessToken: "pool_token",
+      chatgptAccountId: "pool_acc",
+    };
     try {
-      recordCodexUpstreamOutcome(config(), "pool-a", 429, { retryAfter: "60", now });
+      recordCodexUpstreamOutcome(config(), "pool-a", 429, {
+        retryAfter: "60",
+        now,
+      });
       Date.now = () => now + 1_000;
-      expect(() => assertCodexAuthContextNotCooled(ctx)).toThrow(CodexAccountCooldownError);
+      expect(() => assertCodexAuthContextNotCooled(ctx)).toThrow(
+        CodexAccountCooldownError,
+      );
 
       Date.now = () => now + 61_000;
       expect(() => assertCodexAuthContextNotCooled(ctx)).not.toThrow();
-      expect(() => assertCodexAuthContextNotCooled({ kind: "main", accountId: null })).not.toThrow();
+      expect(() =>
+        assertCodexAuthContextNotCooled({ kind: "main", accountId: null }),
+      ).not.toThrow();
     } finally {
       Date.now = originalNow;
     }
@@ -504,12 +624,20 @@ describe("Codex auth context", () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
       saveCodexAccountCredential("pool-a", replacement);
-      return new Response(JSON.stringify({ access_token: "stale_token", expires_in: 3600 }), { status: 200 });
+      return new Response(
+        JSON.stringify({ access_token: "stale_token", expires_in: 3600 }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     try {
-      await expect(resolveCodexAuthContext(new Headers({ authorization: "Bearer main_token" }), config(), "pool"))
-        .rejects.toBeInstanceOf(CodexAuthContextError);
+      await expect(
+        resolveCodexAuthContext(
+          new Headers({ authorization: "Bearer main_token" }),
+          config(),
+          "pool",
+        ),
+      ).rejects.toBeInstanceOf(CodexAuthContextError);
       expect(isAccountNeedsReauth("pool-a")).toBe(false);
       expect(getCodexAccountCredential("pool-a")).toEqual(replacement);
     } finally {
@@ -518,26 +646,69 @@ describe("Codex auth context", () => {
   });
 
   test("reauth marking is reserved for definite credential failures", () => {
-    const timeout = Object.assign(new Error("timed out"), { name: "TimeoutError" });
+    const timeout = Object.assign(new Error("timed out"), {
+      name: "TimeoutError",
+    });
 
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new CodexCredentialGenerationConflictError())).toBe(false);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new CodexCredentialRefreshLockTimeoutError())).toBe(false);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(timeout)).toBe(false);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new TypeError("fetch failed"))).toBe(false);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new TokenRefreshError("revoked", "revoked; reauthenticate the account"))).toBe(true);
-    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(new Error("Codex account credential is unavailable; reauthenticate the account."))).toBe(true);
+    expect(
+      shouldMarkAccountNeedsReauthForCodexAuthFailure(
+        new CodexCredentialGenerationConflictError(),
+      ),
+    ).toBe(false);
+    expect(
+      shouldMarkAccountNeedsReauthForCodexAuthFailure(
+        new CodexCredentialRefreshLockTimeoutError(),
+      ),
+    ).toBe(false);
+    expect(shouldMarkAccountNeedsReauthForCodexAuthFailure(timeout)).toBe(
+      false,
+    );
+    expect(
+      shouldMarkAccountNeedsReauthForCodexAuthFailure(
+        new TypeError("fetch failed"),
+      ),
+    ).toBe(false);
+    expect(
+      shouldMarkAccountNeedsReauthForCodexAuthFailure(
+        new TokenRefreshError("revoked", "revoked; reauthenticate the account"),
+      ),
+    ).toBe(true);
+    expect(
+      shouldMarkAccountNeedsReauthForCodexAuthFailure(
+        new Error(
+          "Codex account credential is unavailable; reauthenticate the account.",
+        ),
+      ),
+    ).toBe(true);
   });
 
   test("runtime provider metadata is applied only to forward provider copies", () => {
-    const ctx = { kind: "pool" as const, accountId: "pool-a", generation: 1, accessToken: "pool_token", chatgptAccountId: "pool_acc" };
-    const runtimeForward = applyCodexAuthContextToProvider(forwardProvider, ctx, "pool");
+    const ctx = {
+      kind: "pool" as const,
+      accountId: "pool-a",
+      generation: 1,
+      accessToken: "pool_token",
+      chatgptAccountId: "pool_acc",
+    };
+    const runtimeForward = applyCodexAuthContextToProvider(
+      forwardProvider,
+      ctx,
+      "pool",
+    );
     expect(runtimeForward).toMatchObject({
       _codexAccountRequired: true,
-      _codexAccountOverride: { accessToken: "pool_token", chatgptAccountId: "pool_acc" },
+      _codexAccountOverride: {
+        accessToken: "pool_token",
+        chatgptAccountId: "pool_acc",
+      },
     });
     expect(forwardProvider).not.toHaveProperty("_codexAccountOverride");
 
-    const routed = { adapter: "openai-chat", baseUrl: "https://routed.test/v1", apiKey: "routed-key" };
+    const routed = {
+      adapter: "openai-chat",
+      baseUrl: "https://routed.test/v1",
+      apiKey: "routed-key",
+    };
     expect(applyCodexAuthContextToProvider(routed, ctx, "pool")).toBe(routed);
   });
 
@@ -545,7 +716,10 @@ describe("Codex auth context", () => {
     const runtimeProvider = {
       ...forwardProvider,
       _codexAccountRequired: true,
-      _codexAccountOverride: { accessToken: "pool_token", chatgptAccountId: "pool_acc" },
+      _codexAccountOverride: {
+        accessToken: "pool_token",
+        chatgptAccountId: "pool_acc",
+      },
     };
 
     const stripped = stripCodexRuntimeProviderFields(runtimeProvider);
@@ -557,9 +731,17 @@ describe("Codex auth context", () => {
 
   test("auth context usability follows account lifecycle state", () => {
     const cfg = config();
-    const ctx = { kind: "pool" as const, accountId: "pool-a", generation: 1, accessToken: "pool_token", chatgptAccountId: "pool_acc" };
+    const ctx = {
+      kind: "pool" as const,
+      accountId: "pool-a",
+      generation: 1,
+      accessToken: "pool_token",
+      chatgptAccountId: "pool_acc",
+    };
 
-    expect(isCodexAuthContextUsable({ kind: "main", accountId: null }, cfg)).toBe(true);
+    expect(
+      isCodexAuthContextUsable({ kind: "main", accountId: null }, cfg),
+    ).toBe(true);
     expect(isCodexAuthContextUsable(ctx, cfg)).toBe(false);
 
     saveCodexAccountCredential("pool-a", {
@@ -578,7 +760,11 @@ describe("Codex auth context", () => {
     });
     expect(isCodexAuthContextUsable(ctx, cfg)).toBe(false);
 
-    const replacementCtx = { ...ctx, generation: 2, accessToken: "replacement_token" };
+    const replacementCtx = {
+      ...ctx,
+      generation: 2,
+      accessToken: "replacement_token",
+    };
     expect(isCodexAuthContextUsable(replacementCtx, cfg)).toBe(true);
 
     removeCodexAccountCredential("pool-a");
@@ -590,8 +776,12 @@ describe("Codex auth context", () => {
       expiresAt: Date.now() + 5 * 60_000,
       chatgptAccountId: "pool_acc",
     });
-    cfg.codexAccounts = cfg.codexAccounts?.filter(account => account.id !== "pool-a");
-    expect(isCodexAuthContextUsable({ ...ctx, generation: 4 }, cfg)).toBe(false);
+    cfg.codexAccounts = cfg.codexAccounts?.filter(
+      (account) => account.id !== "pool-a",
+    );
+    expect(isCodexAuthContextUsable({ ...ctx, generation: 4 }, cfg)).toBe(
+      false,
+    );
   });
 });
 
@@ -602,7 +792,11 @@ describe("Codex auth context", () => {
 describe("cooldown error surface", () => {
   test("message names the account, deadline, source, and escape command", () => {
     const until = Date.parse("2026-07-26T10:00:00.000Z");
-    const err = new CodexAccountCooldownError("acct_9f3c21", until, "reset-derived");
+    const err = new CodexAccountCooldownError(
+      "acct_9f3c21",
+      until,
+      "reset-derived",
+    );
 
     const message = cooldownErrorMessage(err);
 
@@ -626,11 +820,16 @@ describe("cooldown error surface", () => {
     const message = cooldownErrorMessage(err);
 
     expect(message).toContain("Spark quota is cooling down");
-    expect(message).not.toContain("Selected Codex account (account-…3c21) is cooling down");
+    expect(message).not.toContain(
+      "Selected Codex account (account-…3c21) is cooling down",
+    );
   });
 
   test("the main login renders as the alias users actually type", () => {
-    const err = new CodexAccountCooldownError(MAIN_CODEX_ACCOUNT_ID, Date.now() + 60_000);
+    const err = new CodexAccountCooldownError(
+      MAIN_CODEX_ACCOUNT_ID,
+      Date.now() + 60_000,
+    );
 
     const message = cooldownErrorMessage(err);
 
@@ -642,13 +841,17 @@ describe("cooldown error surface", () => {
 
   test("HTTP form carries a Retry-After the client can act on", async () => {
     const now = 1_800_000_000_000;
-    const err = new CodexAccountCooldownError("pool-a", now + 90_000, "retry-after");
+    const err = new CodexAccountCooldownError(
+      "pool-a",
+      now + 90_000,
+      "retry-after",
+    );
 
     const response = cooldownErrorResponse(err, now);
 
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("90");
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message).toContain("ocx account clear-cooldown");
   });
 
@@ -656,6 +859,8 @@ describe("cooldown error surface", () => {
     const now = 1_800_000_000_000;
     const err = new CodexAccountCooldownError("pool-a", now - 5_000, "default");
 
-    expect(cooldownErrorResponse(err, now).headers.get("Retry-After")).toBe("1");
+    expect(cooldownErrorResponse(err, now).headers.get("Retry-After")).toBe(
+      "1",
+    );
   });
 });

@@ -11,14 +11,19 @@ import {
   OMNIROUTE_PLACEHOLDER_API_KEY,
   resolveProviderCompat,
 } from "../src/providers/compat";
-import { enrichProviderFromRegistry, providerConfigSeed } from "../src/providers/derive";
+import {
+  enrichProviderFromRegistry,
+  providerConfigSeed,
+} from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../src/types";
+import type {
+  OcxConfig,
+  OcxParsedRequest,
+  OcxProviderConfig,
+} from "../src/types";
 import { routeModel } from "../src/router";
 
-function parsed(
-  overrides: Partial<OcxParsedRequest> = {},
-): OcxParsedRequest {
+function parsed(overrides: Partial<OcxParsedRequest> = {}): OcxParsedRequest {
   return {
     modelId: "claude-sonnet-4-5-thinking",
     context: {
@@ -32,13 +37,22 @@ function parsed(
       ],
     },
     stream: false,
-    options: { reasoning: "high", maxOutputTokens: 128, promptCacheKey: "sess-1" },
+    options: {
+      reasoning: "high",
+      maxOutputTokens: 128,
+      promptCacheKey: "sess-1",
+    },
     ...overrides,
   };
 }
 
-function bodyOf(provider: OcxProviderConfig, req?: OcxParsedRequest): Record<string, unknown> {
-  const request = createOpenAIChatAdapter(provider).buildRequest(req ?? parsed());
+function bodyOf(
+  provider: OcxProviderConfig,
+  req?: OcxParsedRequest,
+): Record<string, unknown> {
+  const request = createOpenAIChatAdapter(provider).buildRequest(
+    req ?? parsed(),
+  );
   return JSON.parse(request.body as string) as Record<string, unknown>;
 }
 
@@ -58,13 +72,20 @@ describe("provider compat metadata", () => {
       baseUrl: "https://example.test/v1",
       apiKey: "sk-test",
       thinkingToggleModels: ["toggle-model"],
-      reasoningEffortMap: { high: "enabled", low: "disabled", medium: "enabled" },
+      reasoningEffortMap: {
+        high: "enabled",
+        low: "disabled",
+        medium: "enabled",
+      },
       compat: { thinkingFormat: "openrouter" },
     };
-    const body = bodyOf(provider, parsed({
-      modelId: "toggle-model",
-      options: { reasoning: "high", maxOutputTokens: 64 },
-    }));
+    const body = bodyOf(
+      provider,
+      parsed({
+        modelId: "toggle-model",
+        options: { reasoning: "high", maxOutputTokens: 64 },
+      }),
+    );
     expect(body.thinking).toEqual({ type: "enabled" });
     expect(body.reasoning).toBeUndefined();
     expect(body.reasoning_effort).toBeUndefined();
@@ -75,7 +96,10 @@ describe("provider compat metadata", () => {
       adapter: "openai-chat",
       baseUrl: "https://example.test/v1",
       apiKey: "sk-test",
-      compat: { thinkingFormat: "openrouter", maxTokensField: "max_completion_tokens" },
+      compat: {
+        thinkingFormat: "openrouter",
+        maxTokensField: "max_completion_tokens",
+      },
     });
     expect(openrouter.reasoning).toEqual({ effort: "high" });
     expect(openrouter.max_completion_tokens).toBe(128);
@@ -111,12 +135,14 @@ describe("provider compat metadata", () => {
       parsed({
         context: {
           messages: [{ role: "user", content: "hi" }],
-          tools: [{
-            name: "lookup",
-            description: "lookup",
-            parameters: { type: "object", properties: {} },
-            strict: false,
-          }],
+          tools: [
+            {
+              name: "lookup",
+              description: "lookup",
+              parameters: { type: "object", properties: {} },
+              strict: false,
+            },
+          ],
         },
       }),
     ).tools as Array<{ function: { strict?: boolean } }>;
@@ -144,7 +170,7 @@ describe("provider compat metadata", () => {
 });
 
 describe("OmniRoute registry + loopback policy", () => {
-  const entry = PROVIDER_REGISTRY.find(row => row.id === "omniroute");
+  const entry = PROVIDER_REGISTRY.find((row) => row.id === "omniroute");
 
   test("seeds compat matrix, keeps auto non-default, and does not rewrite free-model ids", () => {
     expect(entry).toBeDefined();
@@ -163,9 +189,17 @@ describe("OmniRoute registry + loopback policy", () => {
     expect(seed.defaultModel).toBe("claude-sonnet-4-5-thinking");
 
     // No silent rewrite: free-tier siblings stay distinct providers.
-    expect(PROVIDER_REGISTRY.find(row => row.id === "mimo-free")?.id).toBe("mimo-free");
-    expect(PROVIDER_REGISTRY.find(row => row.id === "opencode-free")?.id).toBe("opencode-free");
-    expect(entry?.models?.some(id => id.startsWith("mimo-") || id.startsWith("opencode-"))).toBe(false);
+    expect(PROVIDER_REGISTRY.find((row) => row.id === "mimo-free")?.id).toBe(
+      "mimo-free",
+    );
+    expect(
+      PROVIDER_REGISTRY.find((row) => row.id === "opencode-free")?.id,
+    ).toBe("opencode-free");
+    expect(
+      entry?.models?.some(
+        (id) => id.startsWith("mimo-") || id.startsWith("opencode-"),
+      ),
+    ).toBe(false);
   });
 
   test("loopback self-host requires allowPrivateNetwork; placeholder bearer is documented", () => {
@@ -174,23 +208,32 @@ describe("OmniRoute registry + loopback policy", () => {
     expect(OMNIROUTE_DOCKER_RUN).toContain("127.0.0.1:20128:20128");
     expect(OMNIROUTE_DOCKER_RUN).toContain("REQUIRE_API_KEY=false");
 
-    expect(providerDestinationConfigError("omniroute", {
-      baseUrl: OMNIROUTE_LOOPBACK_BASE_URL,
-    })).toContain("allowPrivateNetwork");
+    expect(
+      providerDestinationConfigError("omniroute", {
+        baseUrl: OMNIROUTE_LOOPBACK_BASE_URL,
+      }),
+    ).toContain("allowPrivateNetwork");
 
-    expect(providerDestinationConfigError("omniroute", {
-      baseUrl: OMNIROUTE_LOOPBACK_BASE_URL,
-      allowPrivateNetwork: true,
-    })).toBeNull();
+    expect(
+      providerDestinationConfigError("omniroute", {
+        baseUrl: OMNIROUTE_LOOPBACK_BASE_URL,
+        allowPrivateNetwork: true,
+      }),
+    ).toBeNull();
 
     // Cloud default stays public — no private-network flag required.
-    expect(providerDestinationConfigError("omniroute", {
-      baseUrl: entry!.baseUrl,
-    })).toBeNull();
+    expect(
+      providerDestinationConfigError("omniroute", {
+        baseUrl: entry!.baseUrl,
+      }),
+    ).toBeNull();
   });
 
   test("enrich backfills compat without overwriting user overrides", () => {
-    const unset: OcxProviderConfig = { adapter: "openai-chat", baseUrl: entry!.baseUrl };
+    const unset: OcxProviderConfig = {
+      adapter: "openai-chat",
+      baseUrl: entry!.baseUrl,
+    };
     enrichProviderFromRegistry("omniroute", unset);
     expect(unset.compat).toEqual(entry!.compat);
 
@@ -200,7 +243,10 @@ describe("OmniRoute registry + loopback policy", () => {
       compat: { thinkingFormat: "qwen", supportsStrictMode: false },
     };
     enrichProviderFromRegistry("omniroute", custom);
-    expect(custom.compat).toEqual({ thinkingFormat: "qwen", supportsStrictMode: false });
+    expect(custom.compat).toEqual({
+      thinkingFormat: "qwen",
+      supportsStrictMode: false,
+    });
   });
 
   test("routed omniroute/... models keep the provider namespace; nested retry stays in global budget", () => {

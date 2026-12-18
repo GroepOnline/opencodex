@@ -57,7 +57,11 @@ export interface ProviderAdapter {
    * Convert an already-read provider HTTP error into client-safe text. This hook must be pure and
    * return fully redacted output: callers may pass untrusted provider headers and payload text.
    */
-  formatErrorBody?(status: number, headers: Headers, payloadText: string): string;
+  formatErrorBody?(
+    status: number,
+    headers: Headers,
+    payloadText: string,
+  ): string;
 
   /**
    * Normalize a provider-specific usage payload into the adapter-agnostic shape the proxy
@@ -71,16 +75,25 @@ export interface ProviderAdapter {
    * the core applies a generic `retry-after` / status-code policy. This is the decoupling seam
    * that lets each adapter teach the proxy its own 429/529/cooldown semantics (Fase C).
    */
-  rateLimitFromHeaders?(status: number, headers: Headers): AdapterRateLimitInfo | null;
+  rateLimitFromHeaders?(
+    status: number,
+    headers: Headers,
+  ): AdapterRateLimitInfo | null;
 
   /**
    * Build the upstream request. May be async: adapters that resolve a short-lived credential
    * (e.g. Vertex AI ADC token) return a Promise. Sync adapters return the object directly; callers
    * must `await` the result (awaiting a non-Promise is a no-op).
    */
-  buildRequest(parsed: OcxParsedRequest, incoming?: IncomingMeta): AdapterRequest | Promise<AdapterRequest>;
+  buildRequest(
+    parsed: OcxParsedRequest,
+    incoming?: IncomingMeta,
+  ): AdapterRequest | Promise<AdapterRequest>;
 
-  fetchResponse?(request: AdapterRequest, ctx?: AdapterFetchContext): Promise<Response>;
+  fetchResponse?(
+    request: AdapterRequest,
+    ctx?: AdapterFetchContext,
+  ): Promise<Response>;
 
   parseStream(response: Response): AsyncGenerator<AdapterEvent>;
   parseResponse?(response: Response): Promise<AdapterEvent[]>;
@@ -92,22 +105,27 @@ export interface ProviderAdapter {
 }
 
 export interface AdapterRequest {
-    url: string;
-    method: string;
-    headers: Record<string, string>;
-    body: string;
-    /** Exact reasoning parameter emitted by the adapter, for request-log diagnostics only. */
-    reasoningLog?: {
-      effectiveEffort: string;
-      wireField: "reasoning_effort" | "thinking_budget" | "thinking.type" | "enable_thinking" | "reasoning.effort";
-      wireValue: string | number | boolean;
-    };
-    usageLog?: {
-      inputTokens?: number;
-      estimated?: boolean;
-    };
-    /** Structural prompt-cache diagnostics derived from the exact outbound body. */
-    promptCacheLog?: PromptCacheRequestObservation;
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  /** Exact reasoning parameter emitted by the adapter, for request-log diagnostics only. */
+  reasoningLog?: {
+    effectiveEffort: string;
+    wireField:
+      | "reasoning_effort"
+      | "thinking_budget"
+      | "thinking.type"
+      | "enable_thinking"
+      | "reasoning.effort";
+    wireValue: string | number | boolean;
+  };
+  usageLog?: {
+    inputTokens?: number;
+    estimated?: boolean;
+  };
+  /** Structural prompt-cache diagnostics derived from the exact outbound body. */
+  promptCacheLog?: PromptCacheRequestObservation;
 }
 
 export interface AdapterFetchContext {

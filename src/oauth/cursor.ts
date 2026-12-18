@@ -43,17 +43,29 @@ function decodeCursorJwtPayload(token: string): CursorJwtPayload | undefined {
   const payload = parts[1];
   if (parts.length !== 3 || !payload) return undefined;
   try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as CursorJwtPayload;
+    return JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf-8"),
+    ) as CursorJwtPayload;
   } catch {
     return undefined;
   }
 }
 
 /** Build OAuthCredentials from Cursor tokens, extracting stable identity from JWT `sub` for multiauth. */
-export function credentialsFromCursorTokens(accessToken: string, refreshToken: string): OAuthCredentials {
-  const payload = decodeCursorJwtPayload(accessToken) ?? decodeCursorJwtPayload(refreshToken);
-  const accountId = typeof payload?.sub === "string" && payload.sub.length > 0 ? payload.sub : undefined;
-  const email = typeof payload?.email === "string" && payload.email.length > 0 ? payload.email.toLowerCase() : undefined;
+export function credentialsFromCursorTokens(
+  accessToken: string,
+  refreshToken: string,
+): OAuthCredentials {
+  const payload =
+    decodeCursorJwtPayload(accessToken) ?? decodeCursorJwtPayload(refreshToken);
+  const accountId =
+    typeof payload?.sub === "string" && payload.sub.length > 0
+      ? payload.sub
+      : undefined;
+  const email =
+    typeof payload?.email === "string" && payload.email.length > 0
+      ? payload.email.toLowerCase()
+      : undefined;
   return {
     access: accessToken,
     refresh: refreshToken,
@@ -71,14 +83,26 @@ export interface CursorLoginOpts {
 }
 
 /** Generate PKCE params + the cursor.com deep-link login URL (challenge only — never the verifier). */
-export async function generateCursorAuthParams(opts?: Pick<CursorLoginOpts, "forceAccountSelect">): Promise<CursorAuthParams> {
+export async function generateCursorAuthParams(
+  opts?: Pick<CursorLoginOpts, "forceAccountSelect">,
+): Promise<CursorAuthParams> {
   const { verifier, challenge } = await generatePKCE();
   const uuid = crypto.randomUUID();
-  const params = new URLSearchParams({ challenge, uuid, mode: "login", redirectTarget: "cli" });
+  const params = new URLSearchParams({
+    challenge,
+    uuid,
+    mode: "login",
+    redirectTarget: "cli",
+  });
   // select_account mirrors google-antigravity: without it, an already-signed-in browser session
   // re-approves the same JWT `sub` and multiauth updates the existing row instead of appending.
   if (opts?.forceAccountSelect) params.set("prompt", "select_account");
-  return { verifier, challenge, uuid, loginUrl: `${CURSOR_LOGIN_URL}?${params.toString()}` };
+  return {
+    verifier,
+    challenge,
+    uuid,
+    loginUrl: `${CURSOR_LOGIN_URL}?${params.toString()}`,
+  };
 }
 
 /** Abort-aware delay (mirrors kimi.ts) — rejects if the controller signal aborts. */
@@ -124,19 +148,28 @@ export async function pollCursorAuth(
       }
 
       if (response.ok) {
-        const data = (await response.json()) as { accessToken?: string; refreshToken?: string };
+        const data = (await response.json()) as {
+          accessToken?: string;
+          refreshToken?: string;
+        };
         if (!data.accessToken || !data.refreshToken) {
           throw new Error("Cursor auth response missing tokens");
         }
-        return { accessToken: data.accessToken, refreshToken: data.refreshToken };
+        return {
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+        };
       }
 
       throw new Error(`Cursor auth poll failed: ${response.status}`);
     } catch (err) {
-      if (signal?.aborted) throw err instanceof Error ? err : new Error("Cursor login cancelled");
+      if (signal?.aborted)
+        throw err instanceof Error ? err : new Error("Cursor login cancelled");
       consecutiveErrors++;
       if (consecutiveErrors >= 3) {
-        throw new Error("Too many consecutive errors during Cursor auth polling");
+        throw new Error(
+          "Too many consecutive errors during Cursor auth polling",
+        );
       }
       delay = Math.min(delay * POLL_BACKOFF, POLL_MAX_DELAY_MS);
     }
@@ -150,27 +183,43 @@ export async function loginCursor(
   ctrl: OAuthController,
   optsOrPollDelay: CursorLoginOpts | number = {},
 ): Promise<OAuthCredentials> {
-  const opts: CursorLoginOpts = typeof optsOrPollDelay === "number"
-    ? { pollBaseDelayMs: optsOrPollDelay }
-    : optsOrPollDelay;
+  const opts: CursorLoginOpts =
+    typeof optsOrPollDelay === "number"
+      ? { pollBaseDelayMs: optsOrPollDelay }
+      : optsOrPollDelay;
   const forceAccountSelect = opts.forceAccountSelect === true;
   const pollBaseDelayMs = opts.pollBaseDelayMs ?? POLL_BASE_DELAY_MS;
-  const { verifier, uuid, loginUrl } = await generateCursorAuthParams({ forceAccountSelect });
+  const { verifier, uuid, loginUrl } = await generateCursorAuthParams({
+    forceAccountSelect,
+  });
   ctrl.onAuth?.({
     url: loginUrl,
     instructions: forceAccountSelect
       ? "Choose the Cursor account to add in your browser, approve the login, then return here."
       : "Approve the Cursor login in your browser, then return here.",
   });
-  ctrl.onProgress?.(forceAccountSelect
-    ? "Waiting for Cursor account selection…"
-    : "Waiting for Cursor login approval…");
-  const { accessToken, refreshToken } = await pollCursorAuth(uuid, verifier, ctrl.signal, pollBaseDelayMs);
+  ctrl.onProgress?.(
+    forceAccountSelect
+      ? "Waiting for Cursor account selection…"
+      : "Waiting for Cursor login approval…",
+  );
+  const { accessToken, refreshToken } = await pollCursorAuth(
+    uuid,
+    verifier,
+    ctrl.signal,
+    pollBaseDelayMs,
+  );
   return credentialsFromCursorTokens(accessToken, refreshToken);
 }
 
 function isRetryableRefreshStatus(status: number): boolean {
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+  return (
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
 }
 
 function refreshRetryDelayMs(attempt: number): number {
@@ -190,15 +239,22 @@ function refreshTimeoutSignal(parent: AbortSignal | undefined): AbortSignal {
  * 429/5xx). Non-retryable statuses (e.g. 401/403 from an expired refresh token) fail fast so the
  * caller can surface a re-auth prompt. Errors never include the token value.
  */
-export async function refreshCursorToken(refresh: string, signal?: AbortSignal): Promise<OAuthCredentials> {
+export async function refreshCursorToken(
+  refresh: string,
+  signal?: AbortSignal,
+): Promise<OAuthCredentials> {
   let lastError: unknown;
   for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt++) {
-    if (signal?.aborted) throw signal.reason ?? new Error("Cursor token refresh aborted");
+    if (signal?.aborted)
+      throw signal.reason ?? new Error("Cursor token refresh aborted");
     let response: Response;
     try {
       response = await fetch(CURSOR_REFRESH_URL, {
         method: "POST",
-        headers: { Authorization: `Bearer ${refresh}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${refresh}`,
+          "Content-Type": "application/json",
+        },
         body: "{}",
         signal: refreshTimeoutSignal(signal),
       });
@@ -207,27 +263,44 @@ export async function refreshCursorToken(refresh: string, signal?: AbortSignal):
       if (signal?.aborted) throw err;
       lastError = err;
       if (attempt === REFRESH_ATTEMPTS - 1) break;
-      await new Promise(resolve => setTimeout(resolve, refreshRetryDelayMs(attempt)));
+      await new Promise((resolve) =>
+        setTimeout(resolve, refreshRetryDelayMs(attempt)),
+      );
       continue;
     }
     if (response.ok) {
-      const data = (await response.json()) as { accessToken?: string; refreshToken?: string };
-      if (!data.accessToken) throw new Error("Cursor refresh response missing access token");
-      return credentialsFromCursorTokens(data.accessToken, data.refreshToken || refresh);
+      const data = (await response.json()) as {
+        accessToken?: string;
+        refreshToken?: string;
+      };
+      if (!data.accessToken)
+        throw new Error("Cursor refresh response missing access token");
+      return credentialsFromCursorTokens(
+        data.accessToken,
+        data.refreshToken || refresh,
+      );
     }
-    if (!isRetryableRefreshStatus(response.status) || attempt === REFRESH_ATTEMPTS - 1) {
+    if (
+      !isRetryableRefreshStatus(response.status) ||
+      attempt === REFRESH_ATTEMPTS - 1
+    ) {
       throw new Error(`Cursor token refresh failed: ${response.status}`);
     }
     lastError = new Error(`Cursor token refresh failed: ${response.status}`);
     await response.body?.cancel().catch(() => {});
-    await new Promise(resolve => setTimeout(resolve, refreshRetryDelayMs(attempt)));
+    await new Promise((resolve) =>
+      setTimeout(resolve, refreshRetryDelayMs(attempt)),
+    );
   }
-  throw lastError instanceof Error ? lastError : new Error("Cursor token refresh failed");
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Cursor token refresh failed");
 }
 
 /** Resolve a token's expiry (epoch ms) from its JWT `exp`, minus a 5-minute skew; ~1h fallback. */
 export function getTokenExpiry(token: string): number {
   const decoded = decodeCursorJwtPayload(token);
-  if (typeof decoded?.exp === "number") return decoded.exp * 1000 - EXPIRY_SKEW_MS;
+  if (typeof decoded?.exp === "number")
+    return decoded.exp * 1000 - EXPIRY_SKEW_MS;
   return Date.now() + FALLBACK_TTL_MS;
 }

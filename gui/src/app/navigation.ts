@@ -1,7 +1,17 @@
 import type { Route, View } from "../app-routing";
 import type { TKey } from "../i18n/shared";
-import type { WorkspaceDestination, WorkspaceSubTab } from "./navigation-contracts";
-import { IconActivity, IconBoxes, IconGrid, IconList, IconMonitor, IconServer } from "../icons";
+import type {
+  WorkspaceDestination,
+  WorkspaceSubTab,
+} from "./navigation-contracts";
+import {
+  IconActivity,
+  IconBoxes,
+  IconGrid,
+  IconList,
+  IconMonitor,
+  IconServer,
+} from "../icons";
 
 /** One canonical view/sub-view catalog; URL compatibility stays in app-routing. */
 export const VIEW_TABS: WorkspaceDestination[] = [
@@ -41,6 +51,9 @@ export const SUB_TABS: Record<View, WorkspaceSubTab[]> = {
 
 export function routeTitleKey(route: Route): TKey | null {
   if (route.view === "landing") return null;
-  if (route.sub === null) return VIEW_TABS.find((item) => item.view === route.view)?.tkey ?? null;
-  return SUB_TABS[route.view].find((item) => item.sub === route.sub)?.tkey ?? null;
+  if (route.sub === null)
+    return VIEW_TABS.find((item) => item.view === route.view)?.tkey ?? null;
+  return (
+    SUB_TABS[route.view].find((item) => item.sub === route.sub)?.tkey ?? null
+  );
 }

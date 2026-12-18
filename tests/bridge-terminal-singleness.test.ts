@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { bridgeToResponsesSSE } from "../src/bridge";
 import type { AdapterEvent } from "../src/types";
 
-async function collectSseText(stream: ReadableStream<Uint8Array>): Promise<string> {
+async function collectSseText(
+  stream: ReadableStream<Uint8Array>,
+): Promise<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -14,14 +16,22 @@ async function collectSseText(stream: ReadableStream<Uint8Array>): Promise<strin
 }
 
 function eventNames(text: string): string[] {
-  return text.split("\n\n")
-    .map(frame => frame.trim())
-    .filter(frame => frame.length > 0 && frame !== "data: [DONE]")
-    .map(frame => frame.split("\n").find(line => line.startsWith("event: "))?.slice(7) ?? "");
+  return text
+    .split("\n\n")
+    .map((frame) => frame.trim())
+    .filter((frame) => frame.length > 0 && frame !== "data: [DONE]")
+    .map(
+      (frame) =>
+        frame
+          .split("\n")
+          .find((line) => line.startsWith("event: "))
+          ?.slice(7) ?? "",
+    );
 }
 
 function doneFrames(text: string): number {
-  return text.split("\n\n").filter(frame => frame.trim() === "data: [DONE]").length;
+  return text.split("\n\n").filter((frame) => frame.trim() === "data: [DONE]")
+    .length;
 }
 
 describe("Responses bridge terminal singleness", () => {
@@ -31,9 +41,14 @@ describe("Responses bridge terminal singleness", () => {
       yield { type: "done" };
     }
 
-    const text = await collectSseText(bridgeToResponsesSSE(source(), "routed/model"));
-    const terminals = eventNames(text).filter(name =>
-      name === "response.completed" || name === "response.incomplete" || name === "response.failed"
+    const text = await collectSseText(
+      bridgeToResponsesSSE(source(), "routed/model"),
+    );
+    const terminals = eventNames(text).filter(
+      (name) =>
+        name === "response.completed" ||
+        name === "response.incomplete" ||
+        name === "response.failed",
     );
 
     expect(terminals).toEqual(["response.failed"]);
@@ -59,7 +74,9 @@ describe("Responses bridge terminal singleness", () => {
         return {
           async next(): Promise<IteratorResult<AdapterEvent>> {
             const value = values[index++];
-            return value ? { done: false, value } : { done: true, value: undefined };
+            return value
+              ? { done: false, value }
+              : { done: true, value: undefined };
           },
           return(): Promise<IteratorResult<AdapterEvent>> {
             returnCalls += 1;
@@ -69,9 +86,14 @@ describe("Responses bridge terminal singleness", () => {
       },
     };
 
-    const text = await collectSseText(bridgeToResponsesSSE(source, "routed/model"));
-    const terminals = eventNames(text).filter(name =>
-      name === "response.completed" || name === "response.incomplete" || name === "response.failed"
+    const text = await collectSseText(
+      bridgeToResponsesSSE(source, "routed/model"),
+    );
+    const terminals = eventNames(text).filter(
+      (name) =>
+        name === "response.completed" ||
+        name === "response.incomplete" ||
+        name === "response.failed",
     );
 
     expect(terminals).toEqual(["response.completed"]);
@@ -111,7 +133,9 @@ describe("Responses bridge terminal singleness", () => {
             const value = queued.shift();
             if (value) return { done: false, value };
             if (closed) return { done: true, value: undefined };
-            return new Promise(resolve => { waiting = resolve; });
+            return new Promise((resolve) => {
+              waiting = resolve;
+            });
           },
           async return(): Promise<IteratorResult<AdapterEvent>> {
             close();
@@ -121,19 +145,21 @@ describe("Responses bridge terminal singleness", () => {
       },
     };
 
-    const textPromise = collectSseText(bridgeToResponsesSSE(
-      source,
-      "cursor/model",
-      undefined,
-      undefined,
-      undefined,
-      () => {
-        abortController.abort();
-        queueLengthAtAbort = queued.length;
-        acceptedPushesAtAbort = acceptedPushes;
-        close();
-      },
-    ));
+    const textPromise = collectSseText(
+      bridgeToResponsesSSE(
+        source,
+        "cursor/model",
+        undefined,
+        undefined,
+        undefined,
+        () => {
+          abortController.abort();
+          queueLengthAtAbort = queued.length;
+          acceptedPushesAtAbort = acceptedPushes;
+          close();
+        },
+      ),
+    );
     const producer = (async () => {
       push({ type: "error", message: "stop producer" });
       for (let i = 0; i < 5 && !abortController.signal.aborted; i++) {
@@ -152,7 +178,9 @@ describe("Responses bridge terminal singleness", () => {
     expect(queueLengthAfterProducerSettled).toBe(queueLengthAtAbort);
     expect(acceptedPushes).toBe(acceptedPushesAtAbort);
     expect(acceptedPushes).toBeLessThan(6);
-    expect(eventNames(text).filter(name => name === "response.failed")).toHaveLength(1);
+    expect(
+      eventNames(text).filter((name) => name === "response.failed"),
+    ).toHaveLength(1);
     expect(doneFrames(text)).toBe(1);
   });
 });

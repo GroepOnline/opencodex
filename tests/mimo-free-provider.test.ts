@@ -1,6 +1,10 @@
 import { describe, expect, test, mock, beforeEach } from "bun:test";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import { providerConfigSeed, deriveKeyLoginMap, deriveFeaturedProviderIds } from "../src/providers/derive";
+import {
+  providerConfigSeed,
+  deriveKeyLoginMap,
+  deriveFeaturedProviderIds,
+} from "../src/providers/derive";
 import {
   getMimoClientId,
   resetMimoClientIdCache,
@@ -23,12 +27,14 @@ function minimalRequest(model = "mimo-auto"): OcxParsedRequest {
 }
 
 describe("mimo-free provider registry", () => {
-  const entry = PROVIDER_REGISTRY.find(e => e.id === "mimo-free");
+  const entry = PROVIDER_REGISTRY.find((e) => e.id === "mimo-free");
 
   test("registry entry exists with correct shape", () => {
     expect(entry).toBeDefined();
     expect(entry?.adapter).toBe("mimo-free");
-    expect(entry?.baseUrl).toBe("https://api.xiaomimimo.com/api/free-ai/openai/chat");
+    expect(entry?.baseUrl).toBe(
+      "https://api.xiaomimimo.com/api/free-ai/openai/chat",
+    );
     expect(entry?.authKind).toBe("key");
     expect(entry?.keyOptional).toBe(true);
     expect(entry?.featured).toBe(true);
@@ -60,21 +66,35 @@ describe("mimo-free provider registry", () => {
 describe("mimo-free system marker injection", () => {
   test("prepends marker when no system message is present", () => {
     const body = { messages: [{ role: "user", content: "hi" }] };
-    const result = injectMimoSystemMarker(body) as { messages: { role: string; content: string }[] };
+    const result = injectMimoSystemMarker(body) as {
+      messages: { role: string; content: string }[];
+    };
     expect(result.messages[0]?.role).toBe("system");
     expect(result.messages[0]?.content).toBe(MIMO_SYSTEM_MARKER);
     expect(result.messages[1]?.role).toBe("user");
   });
 
   test("prepends marker when system message does not contain it", () => {
-    const body = { messages: [{ role: "system", content: "You are helpful." }, { role: "user", content: "hi" }] };
-    const result = injectMimoSystemMarker(body) as { messages: { role: string; content: string }[] };
+    const body = {
+      messages: [
+        { role: "system", content: "You are helpful." },
+        { role: "user", content: "hi" },
+      ],
+    };
+    const result = injectMimoSystemMarker(body) as {
+      messages: { role: string; content: string }[];
+    };
     expect(result.messages[0]?.content).toBe(MIMO_SYSTEM_MARKER);
     expect(result.messages).toHaveLength(3);
   });
 
   test("is idempotent when marker is already present", () => {
-    const body = { messages: [{ role: "system", content: `${MIMO_SYSTEM_MARKER} extra` }, { role: "user", content: "hi" }] };
+    const body = {
+      messages: [
+        { role: "system", content: `${MIMO_SYSTEM_MARKER} extra` },
+        { role: "user", content: "hi" },
+      ],
+    };
     const result = injectMimoSystemMarker(body) as { messages: unknown[] };
     expect(result.messages).toHaveLength(2);
   });
@@ -91,7 +111,12 @@ describe("mimo-free system marker injection", () => {
 });
 
 describe("mimo-free client id", () => {
-  const { mkdtempSync, rmSync, readFileSync: readFs, existsSync: existsFs } = require("node:fs") as typeof import("node:fs");
+  const {
+    mkdtempSync,
+    rmSync,
+    readFileSync: readFs,
+    existsSync: existsFs,
+  } = require("node:fs") as typeof import("node:fs");
   const { tmpdir } = require("node:os") as typeof import("node:os");
   const { join: joinPath } = require("node:path") as typeof import("node:path");
 
@@ -102,7 +127,9 @@ describe("mimo-free client id", () => {
     resetMimoClientIdCache();
     try {
       const id1 = getMimoClientId();
-      expect(id1).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+      expect(id1).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      );
       // Persisted to disk under the configured home.
       const file = joinPath(home, "mimo-client-id");
       expect(existsFs(file)).toBe(true);
@@ -147,16 +174,26 @@ describe("mimo-free JWT cache", () => {
   });
 
   test("getMimoJwt fetches from bootstrap and caches", async () => {
-    const fakeJwt = "header." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".sig";
+    const fakeJwt =
+      "header." +
+      Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ).toString("base64") +
+      ".sig";
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async () => new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }));
+    globalThis.fetch = mock(
+      async () =>
+        new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }),
+    );
     try {
       const jwt1 = await getMimoJwt();
       expect(jwt1).toBe(fakeJwt);
       // Second call should use cache — fetch called only once
       const jwt2 = await getMimoJwt();
       expect(jwt2).toBe(fakeJwt);
-      expect((globalThis.fetch as ReturnType<typeof mock>).mock.calls.length).toBe(1);
+      expect(
+        (globalThis.fetch as ReturnType<typeof mock>).mock.calls.length,
+      ).toBe(1);
     } finally {
       globalThis.fetch = originalFetch;
       resetMimoJwtCache();
@@ -175,14 +212,24 @@ describe("mimo-free JWT cache", () => {
   });
 
   test("resetMimoJwtCache forces re-fetch on next call", async () => {
-    const fakeJwt = "h." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".s";
+    const fakeJwt =
+      "h." +
+      Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ).toString("base64") +
+      ".s";
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async () => new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }));
+    globalThis.fetch = mock(
+      async () =>
+        new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }),
+    );
     try {
       await getMimoJwt();
       resetMimoJwtCache();
       await getMimoJwt();
-      expect((globalThis.fetch as ReturnType<typeof mock>).mock.calls.length).toBe(2);
+      expect(
+        (globalThis.fetch as ReturnType<typeof mock>).mock.calls.length,
+      ).toBe(2);
     } finally {
       globalThis.fetch = originalFetch;
       resetMimoJwtCache();
@@ -190,18 +237,29 @@ describe("mimo-free JWT cache", () => {
   });
 
   test("concurrent getMimoJwt callers share one bootstrap (single-flight)", async () => {
-    const fakeJwt = "h." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".s";
+    const fakeJwt =
+      "h." +
+      Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ).toString("base64") +
+      ".s";
     const originalFetch = globalThis.fetch;
     globalThis.fetch = mock(async () => {
-      await new Promise(r => setTimeout(r, 20)); // force overlap
+      await new Promise((r) => setTimeout(r, 20)); // force overlap
       return new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 });
     });
     try {
-      const [a, b, c] = await Promise.all([getMimoJwt(), getMimoJwt(), getMimoJwt()]);
+      const [a, b, c] = await Promise.all([
+        getMimoJwt(),
+        getMimoJwt(),
+        getMimoJwt(),
+      ]);
       expect(a).toBe(fakeJwt);
       expect(b).toBe(fakeJwt);
       expect(c).toBe(fakeJwt);
-      expect((globalThis.fetch as ReturnType<typeof mock>).mock.calls.length).toBe(1);
+      expect(
+        (globalThis.fetch as ReturnType<typeof mock>).mock.calls.length,
+      ).toBe(1);
     } finally {
       globalThis.fetch = originalFetch;
       resetMimoJwtCache();
@@ -210,10 +268,13 @@ describe("mimo-free JWT cache", () => {
 
   test("bootstrap propagates the caller abort signal into fetch", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async (_url: string | URL | Request, init?: RequestInit) => {
-      if (init?.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
-      return new Response(JSON.stringify({ jwt: "x.y.z" }), { status: 200 });
-    }) as unknown as typeof fetch;
+    globalThis.fetch = mock(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        if (init?.signal?.aborted)
+          throw new DOMException("The operation was aborted.", "AbortError");
+        return new Response(JSON.stringify({ jwt: "x.y.z" }), { status: 200 });
+      },
+    ) as unknown as typeof fetch;
     try {
       const aborted = AbortSignal.abort();
       await expect(getMimoJwt(aborted)).rejects.toThrow(/aborted/i);
@@ -230,30 +291,48 @@ describe("mimo-free auth retry predicate", () => {
   });
 
   function adapterForRetry(): ReturnType<typeof createMimoFreeAdapter> {
-    const provider: OcxProviderConfig = providerConfigSeed(PROVIDER_REGISTRY.find(e => e.id === "mimo-free")!);
+    const provider: OcxProviderConfig = providerConfigSeed(
+      PROVIDER_REGISTRY.find((e) => e.id === "mimo-free")!,
+    );
     return createMimoFreeAdapter(provider);
   }
 
   test("401 retries exactly once with a fresh JWT after draining the first body", async () => {
-    const fakeJwt = "h." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".s";
+    const fakeJwt =
+      "h." +
+      Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ).toString("base64") +
+      ".s";
     const calls: string[] = [];
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
-      const u = String(url);
-      if (u.includes("/bootstrap")) {
-        calls.push("bootstrap");
-        return new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 });
-      }
-      calls.push(`chat:${(init?.headers as Record<string, string>)?.["Authorization"] ?? "none"}`);
-      if (calls.filter(c => c.startsWith("chat:")).length === 1) {
-        return new Response("expired", { status: 401 });
-      }
-      return new Response(JSON.stringify({ ok: true }), { status: 200 });
-    }) as unknown as typeof fetch;
+    globalThis.fetch = mock(
+      async (url: string | URL | Request, init?: RequestInit) => {
+        const u = String(url);
+        if (u.includes("/bootstrap")) {
+          calls.push("bootstrap");
+          return new Response(JSON.stringify({ jwt: fakeJwt }), {
+            status: 200,
+          });
+        }
+        calls.push(
+          `chat:${(init?.headers as Record<string, string>)?.["Authorization"] ?? "none"}`,
+        );
+        if (calls.filter((c) => c.startsWith("chat:")).length === 1) {
+          return new Response("expired", { status: 401 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    ) as unknown as typeof fetch;
     try {
       const adapter = adapterForRetry();
       const res = await adapter.fetchResponse!(
-        { url: MIMO_CHAT_URL, method: "POST", headers: { "Authorization": "Bearer stale" }, body: "{}" },
+        {
+          url: MIMO_CHAT_URL,
+          method: "POST",
+          headers: { Authorization: "Bearer stale" },
+          body: "{}",
+        },
         {} as never,
       );
       expect(res.status).toBe(200);
@@ -270,15 +349,24 @@ describe("mimo-free auth retry predicate", () => {
 
   test("403 (anti-abuse) is returned as-is without retry", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async () => new Response("Illegal access", { status: 403 })) as unknown as typeof fetch;
+    globalThis.fetch = mock(
+      async () => new Response("Illegal access", { status: 403 }),
+    ) as unknown as typeof fetch;
     try {
       const adapter = adapterForRetry();
       const res = await adapter.fetchResponse!(
-        { url: MIMO_CHAT_URL, method: "POST", headers: { "Authorization": "Bearer t" }, body: "{}" },
+        {
+          url: MIMO_CHAT_URL,
+          method: "POST",
+          headers: { Authorization: "Bearer t" },
+          body: "{}",
+        },
         {} as never,
       );
       expect(res.status).toBe(403);
-      expect((globalThis.fetch as ReturnType<typeof mock>).mock.calls.length).toBe(1);
+      expect(
+        (globalThis.fetch as ReturnType<typeof mock>).mock.calls.length,
+      ).toBe(1);
     } finally {
       globalThis.fetch = originalFetch;
       resetMimoJwtCache();
@@ -292,11 +380,21 @@ describe("mimo-free adapter request building", () => {
   });
 
   test("buildRequest sets correct URL, headers, and injects system marker", async () => {
-    const fakeJwt = "h." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".s";
+    const fakeJwt =
+      "h." +
+      Buffer.from(
+        JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ).toString("base64") +
+      ".s";
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = mock(async () => new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }));
+    globalThis.fetch = mock(
+      async () =>
+        new Response(JSON.stringify({ jwt: fakeJwt }), { status: 200 }),
+    );
     try {
-      const provider: OcxProviderConfig = providerConfigSeed(PROVIDER_REGISTRY.find(e => e.id === "mimo-free")!);
+      const provider: OcxProviderConfig = providerConfigSeed(
+        PROVIDER_REGISTRY.find((e) => e.id === "mimo-free")!,
+      );
       const adapter = createMimoFreeAdapter(provider);
       const parsed = minimalRequest();
       parsed.options.reasoning = "high";
@@ -308,7 +406,9 @@ describe("mimo-free adapter request building", () => {
       expect(headers["X-Mimo-Source"]).toBe("mimocode-cli-free");
       expect(headers["x-session-affinity"]).toMatch(/^ses_/);
 
-      const body = JSON.parse(req.body as string) as { messages: { role: string; content: string }[] };
+      const body = JSON.parse(req.body as string) as {
+        messages: { role: string; content: string }[];
+      };
       expect(body.messages[0]?.role).toBe("system");
       expect(body.messages[0]?.content).toBe(MIMO_SYSTEM_MARKER);
       expect(req.reasoningLog).toEqual({

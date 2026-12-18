@@ -1,6 +1,8 @@
 import type { ModelOption, ProviderOption } from "./combo-workspace-types";
 
-export function enabledProviders(providers: ProviderOption[]): ProviderOption[] {
+export function enabledProviders(
+  providers: ProviderOption[],
+): ProviderOption[] {
   return providers
     .filter((p) => !p.disabled && !p.hiddenFromPicker)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -10,7 +12,11 @@ export function enabledProviders(providers: ProviderOption[]): ProviderOption[] 
  * Parse a number input and clamp to [min, max]. Empty / non-finite values return
  * `undefined` so callers can ignore the keystroke without writing NaN.
  */
-export function clampedNumberInput(raw: string, min: number, max: number): number | undefined {
+export function clampedNumberInput(
+  raw: string,
+  min: number,
+  max: number,
+): number | undefined {
   if (raw === "") return undefined;
   const n = Number(raw);
   if (!Number.isFinite(n)) return undefined;

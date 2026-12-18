@@ -123,22 +123,41 @@ export interface ProviderSecurityClientConfig {
 }
 
 export function isChefVaultRef(value: string | undefined): value is string {
-  return typeof value === "string" && value.startsWith(CHEFVAULT_REF_PREFIX) && value.length > CHEFVAULT_REF_PREFIX.length;
+  return (
+    typeof value === "string" &&
+    value.startsWith(CHEFVAULT_REF_PREFIX) &&
+    value.length > CHEFVAULT_REF_PREFIX.length
+  );
 }
 
-export function validateChefVaultRef(ref: string): ProviderSecurityError | null {
+export function validateChefVaultRef(
+  ref: string,
+): ProviderSecurityError | null {
   if (!isChefVaultRef(ref)) {
-    return new ProviderSecurityError("ref_invalid", `credential ref must start with ${CHEFVAULT_REF_PREFIX}`);
+    return new ProviderSecurityError(
+      "ref_invalid",
+      `credential ref must start with ${CHEFVAULT_REF_PREFIX}`,
+    );
   }
   // The raw ref string is the authority lookup key, so validate it verbatim: URL parsing
   // would normalize away traversal segments and percent-encode whitespace.
   if (/[\s\u0000-\u001f\u007f]/.test(ref)) {
-    return new ProviderSecurityError("ref_invalid", "credential ref must not contain whitespace or control characters");
+    return new ProviderSecurityError(
+      "ref_invalid",
+      "credential ref must not contain whitespace or control characters",
+    );
   }
   // Host-only refs (chefvault://name) are accepted, matching isChefVaultRef.
   const segments = ref.slice(CHEFVAULT_REF_PREFIX.length).split("/");
-  if (segments.some(segment => segment === "" || segment === "." || segment === "..")) {
-    return new ProviderSecurityError("ref_invalid", "credential ref must use non-empty path segments without traversal");
+  if (
+    segments.some(
+      (segment) => segment === "" || segment === "." || segment === "..",
+    )
+  ) {
+    return new ProviderSecurityError(
+      "ref_invalid",
+      "credential ref must use non-empty path segments without traversal",
+    );
   }
   return null;
 }
@@ -151,5 +170,8 @@ export function validateChefVaultRef(ref: string): ProviderSecurityError | null 
 export function redactProviderSecurityDetail(text: string): string {
   return text
     .replace(/\bbearer\s+[^\s"',;]+/gi, "Bearer [redacted]")
-    .replace(/\b(authorization|x-api-key|api[-_]?key|token|secret)(\s*[:=]\s*)[^\s"',;]+/gi, "$1$2[redacted]");
+    .replace(
+      /\b(authorization|x-api-key|api[-_]?key|token|secret)(\s*[:=]\s*)[^\s"',;]+/gi,
+      "$1$2[redacted]",
+    );
 }

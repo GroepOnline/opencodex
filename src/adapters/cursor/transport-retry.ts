@@ -1,8 +1,19 @@
 import type { CursorRunRequest, CursorServerMessage } from "./types";
-import type { CursorTransport, CursorTransportFactory, CursorTransportFactoryInput } from "./transport";
-import { abortError, retryBackoffDelayMs, sleepWithAbort } from "../../lib/upstream-retry";
+import type {
+  CursorTransport,
+  CursorTransportFactory,
+  CursorTransportFactoryInput,
+} from "./transport";
+import {
+  abortError,
+  retryBackoffDelayMs,
+  sleepWithAbort,
+} from "../../lib/upstream-retry";
 import { debugProviderDiagnostic } from "../../lib/debug";
-import { attachCursorRetryAfter, safeCursorErrorMessage } from "./cursor-errors";
+import {
+  attachCursorRetryAfter,
+  safeCursorErrorMessage,
+} from "./cursor-errors";
 import type { UpstreamAttemptBudget } from "../../lib/upstream-attempt-budget";
 import { classifyCursorUpstreamOutcome } from "../../lib/upstream-outcome";
 
@@ -20,22 +31,41 @@ export const CURSOR_RETRY_MAX_MS = 2_000;
  * never replay a turn the Cursor server might already have accepted.
  */
 export function isRetryableCursorError(err: unknown): boolean {
-  const code = typeof err === "object" && err && "code" in err ? String((err as { code?: unknown }).code ?? "") : "";
-  const message = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const code =
+    typeof err === "object" && err && "code" in err
+      ? String((err as { code?: unknown }).code ?? "")
+      : "";
+  const message =
+    err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const haystack = `${code} ${message}`.toLowerCase();
   const outcome = classifyCursorUpstreamOutcome({ message, code });
   // Abort/EOF/quota never replay. Cursor same-account retry is transport-only.
   if (
-    outcome === "client-abort"
-    || outcome === "adapter-eof"
-    || outcome === "rate-limit"
-    || outcome === "quota-exhausted"
-    || outcome === "context-overflow"
-  ) return false;
+    outcome === "client-abort" ||
+    outcome === "adapter-eof" ||
+    outcome === "rate-limit" ||
+    outcome === "quota-exhausted" ||
+    outcome === "context-overflow"
+  )
+    return false;
   if (outcome === "transient-transport") return true;
-  if (/auth|unauthor|forbidden|invalid|permission|denied|not found|unsupported/.test(haystack)) return false;
-  if (/resource.exhausted|resource_exhausted|rate limit|too many requests|throttl/.test(haystack)) return false;
-  if (haystack.includes("nghttp2_cancel") || haystack.includes("stream suspended")) return false;
+  if (
+    /auth|unauthor|forbidden|invalid|permission|denied|not found|unsupported/.test(
+      haystack,
+    )
+  )
+    return false;
+  if (
+    /resource.exhausted|resource_exhausted|rate limit|too many requests|throttl/.test(
+      haystack,
+    )
+  )
+    return false;
+  if (
+    haystack.includes("nghttp2_cancel") ||
+    haystack.includes("stream suspended")
+  )
+    return false;
   return (
     haystack.includes("econnreset") ||
     haystack.includes("econnrefused") ||
@@ -63,7 +93,10 @@ export function cursorRetryDelayMs(attempt: number): number {
  * A transport without `requestCommitted` is treated as committed (not retryable) — fail safe.
  */
 function requestUncommitted(transport: CursorTransport): boolean {
-  return typeof transport.requestCommitted === "function" && transport.requestCommitted() === false;
+  return (
+    typeof transport.requestCommitted === "function" &&
+    transport.requestCommitted() === false
+  );
 }
 
 /**
@@ -101,7 +134,9 @@ export async function runCursorTurnWithRetry(
       } catch (err) {
         debugProviderDiagnostic("cursor", "close-error", {
           attempt,
-          reason: safeCursorErrorMessage(err instanceof Error ? err.message : String(err)),
+          reason: safeCursorErrorMessage(
+            err instanceof Error ? err.message : String(err),
+          ),
         });
       }
     };
@@ -125,7 +160,9 @@ export async function runCursorTurnWithRetry(
       if (!canRetry) {
         debugProviderDiagnostic("cursor", "no-retry", {
           attempt,
-          reason: safeCursorErrorMessage(err instanceof Error ? err.message : String(err)),
+          reason: safeCursorErrorMessage(
+            err instanceof Error ? err.message : String(err),
+          ),
           emittedAny,
           committed: !requestUncommitted(transport),
           aborted: !!signal?.aborted,
@@ -135,7 +172,9 @@ export async function runCursorTurnWithRetry(
       const backoffMs = cursorRetryDelayMs(attempt);
       debugProviderDiagnostic("cursor", "retry", {
         attempt,
-        reason: safeCursorErrorMessage(err instanceof Error ? err.message : String(err)),
+        reason: safeCursorErrorMessage(
+          err instanceof Error ? err.message : String(err),
+        ),
         backoffMs,
       });
       // End the failed attempt BEFORE the backoff: holding the dead transport open

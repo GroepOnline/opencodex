@@ -16,9 +16,15 @@ import {
   stripCodexRuntimeProviderFields,
   type CodexAuthContext,
 } from "../codex/auth-context";
-import { computeQuotaCooldown, recordCodexUpstreamOutcome } from "../codex/routing";
+import {
+  computeQuotaCooldown,
+  recordCodexUpstreamOutcome,
+} from "../codex/routing";
 
-export type CodexPoolAuth = Extract<CodexAuthContext, { kind: "pool" | "main-pool" }>;
+export type CodexPoolAuth = Extract<
+  CodexAuthContext,
+  { kind: "pool" | "main-pool" }
+>;
 
 export type CodexPoolHop = {
   authCtx: CodexPoolAuth;
@@ -28,15 +34,24 @@ export type CodexPoolHop = {
 
 export type CodexSelectResult =
   | {
-    ok: true;
-    authCtx: CodexAuthContext;
-    headers: Headers;
-    provider: OcxProviderConfig;
-  }
+      ok: true;
+      authCtx: CodexAuthContext;
+      headers: Headers;
+      provider: OcxProviderConfig;
+    }
   | { ok: false; reason: "cooldown"; error: CodexAccountCooldownError }
-  | { ok: false; reason: "affinity-expired"; error: CodexThreadAffinityExpiredError }
+  | {
+      ok: false;
+      reason: "affinity-expired";
+      error: CodexThreadAffinityExpiredError;
+    }
   | { ok: false; reason: "unusable" }
-  | { ok: false; reason: "reauth"; accountId: string; error: CodexAuthContextError }
+  | {
+      ok: false;
+      reason: "reauth";
+      accountId: string;
+      error: CodexAuthContextError;
+    }
   | { ok: false; reason: "pool-auth"; message: string }
   | { ok: false; reason: "direct-auth"; message: string };
 
@@ -55,8 +70,8 @@ export async function selectCodexCandidate(input: {
   try {
     const authCtx = input.mode
       ? await resolveCodexAuthContext(input.headers, input.config, input.mode, {
-        modelId: input.modelId,
-      })
+          modelId: input.modelId,
+        })
       : { kind: "main" as const, accountId: null };
     if (!isCodexAuthContextUsable(authCtx, input.config)) {
       releaseCodexAuthContextProbeLease(authCtx);
@@ -66,7 +81,11 @@ export async function selectCodexCandidate(input: {
       ok: true,
       authCtx,
       headers: headersForCodexAuthContext(input.headers, authCtx),
-      provider: applyCodexAuthContextToProvider(input.routedProvider, authCtx, input.mode),
+      provider: applyCodexAuthContextToProvider(
+        input.routedProvider,
+        authCtx,
+        input.mode,
+      ),
     };
   } catch (err) {
     if (err instanceof CodexAccountCooldownError) {
@@ -76,7 +95,12 @@ export async function selectCodexCandidate(input: {
       return { ok: false, reason: "affinity-expired", error: err };
     }
     if (err instanceof CodexAuthContextError) {
-      return { ok: false, reason: "reauth", accountId: err.accountId, error: err };
+      return {
+        ok: false,
+        reason: "reauth",
+        accountId: err.accountId,
+        error: err,
+      };
     }
     if (err instanceof CodexPoolAuthenticationError) {
       return { ok: false, reason: "pool-auth", message: err.message };
@@ -106,13 +130,21 @@ export function codexQuotaOutcomeMeta(response: Response): {
  * A reset timestamp describes a quota window, not an instruction to stop using
  * the whole account. A combo may try a later model in the same request.
  */
-export function shouldDeferCodexResetDerivedCooldown(response: Response, enabled?: boolean): boolean {
-  return enabled === true
-    && (response.status === 429 || response.status === 402)
-    && computeQuotaCooldown(codexQuotaOutcomeMeta(response)).source === "reset-derived";
+export function shouldDeferCodexResetDerivedCooldown(
+  response: Response,
+  enabled?: boolean,
+): boolean {
+  return (
+    enabled === true &&
+    (response.status === 429 || response.status === 402) &&
+    computeQuotaCooldown(codexQuotaOutcomeMeta(response)).source ===
+      "reset-derived"
+  );
 }
 
-function isCodexPoolAuth(ctx: CodexAuthContext | undefined): ctx is CodexPoolAuth {
+function isCodexPoolAuth(
+  ctx: CodexAuthContext | undefined,
+): ctx is CodexPoolAuth {
   return ctx?.kind === "pool" || ctx?.kind === "main-pool";
 }
 
@@ -136,30 +168,49 @@ export async function resolveCodexPoolOutcome(input: {
       input.headers,
       input.config,
       "pool",
-      { excludeAccountId: input.firstAuthCtx.accountId, modelId: input.modelId },
+      {
+        excludeAccountId: input.firstAuthCtx.accountId,
+        modelId: input.modelId,
+      },
     );
   } catch (error) {
     if (
-      !(error instanceof CodexPoolAuthenticationError)
-      && !(error instanceof CodexAuthContextError)
-      && !(error instanceof CodexAccountCooldownError)
-    ) throw error;
+      !(error instanceof CodexPoolAuthenticationError) &&
+      !(error instanceof CodexAuthContextError) &&
+      !(error instanceof CodexAccountCooldownError)
+    )
+      throw error;
   }
   if (!isCodexPoolAuth(retryAuthCtx)) return null;
 
   const quotaMeta = codexQuotaOutcomeMeta(input.firstResponse);
   if (input.outcomeStatus === 429 || input.outcomeStatus === 402) {
-    applyAccountQuotaFromUpstreamHeaders(input.firstAuthCtx.accountId, input.firstResponse.headers);
+    applyAccountQuotaFromUpstreamHeaders(
+      input.firstAuthCtx.accountId,
+      input.firstResponse.headers,
+    );
   }
-  if (!shouldDeferCodexResetDerivedCooldown(input.firstResponse, input.deferCodexResetDerivedCooldown)) {
-    recordCodexUpstreamOutcome(input.config, input.firstAuthCtx.accountId, input.outcomeStatus, {
-      ...quotaMeta,
-      threadId: input.headers.get("x-codex-parent-thread-id"),
-      modelId: input.modelId,
-      probeLeaseId: codexProbeLeaseId(input.firstAuthCtx),
-      probeQuotaScope: codexProbeQuotaScope(input.firstAuthCtx),
-      ...(retryAuthCtx.accountId ? { promoteAccountId: retryAuthCtx.accountId } : {}),
-    });
+  if (
+    !shouldDeferCodexResetDerivedCooldown(
+      input.firstResponse,
+      input.deferCodexResetDerivedCooldown,
+    )
+  ) {
+    recordCodexUpstreamOutcome(
+      input.config,
+      input.firstAuthCtx.accountId,
+      input.outcomeStatus,
+      {
+        ...quotaMeta,
+        threadId: input.headers.get("x-codex-parent-thread-id"),
+        modelId: input.modelId,
+        probeLeaseId: codexProbeLeaseId(input.firstAuthCtx),
+        probeQuotaScope: codexProbeQuotaScope(input.firstAuthCtx),
+        ...(retryAuthCtx.accountId
+          ? { promoteAccountId: retryAuthCtx.accountId }
+          : {}),
+      },
+    );
   }
 
   return {

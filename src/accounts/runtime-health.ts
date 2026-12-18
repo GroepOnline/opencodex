@@ -225,8 +225,12 @@ function replayRuntimeHealth(): void {
     replayProviderRuntimeHealth(provider);
 }
 
-export function listRuntimeHealthRecords(provider: string): RuntimeHealthRecord[] {
-  return [...runtimeRecords.values()].filter(record => record.provider === provider);
+export function listRuntimeHealthRecords(
+  provider: string,
+): RuntimeHealthRecord[] {
+  return [...runtimeRecords.values()].filter(
+    (record) => record.provider === provider,
+  );
 }
 
 export function registerRuntimeHealthHydrator(

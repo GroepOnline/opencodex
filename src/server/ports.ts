@@ -154,7 +154,12 @@ export type PortConflictGuidance = {
 /** Wildcards map to loopback; an IPv6 literal needs brackets inside a URL. */
 function normalizeUrlHost(hostname: string | undefined): string {
   const trimmed = (hostname ?? "").trim();
-  if (!trimmed || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]") {
+  if (
+    !trimmed ||
+    trimmed === "0.0.0.0" ||
+    trimmed === "::" ||
+    trimmed === "[::]"
+  ) {
     return "127.0.0.1";
   }
   if (trimmed.startsWith("[") && trimmed.endsWith("]")) return trimmed;

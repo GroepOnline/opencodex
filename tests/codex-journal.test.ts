@@ -1,5 +1,11 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  existsSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +14,14 @@ import {
   MANAGED_SUBAGENT_DEFAULT_MARKER,
 } from "../src/codex/subagent-defaults";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 
-function runScript(codexHome: string, script: string): { stdout: string; stderr: string; status: number } {
+function runScript(
+  codexHome: string,
+  script: string,
+): { stdout: string; stderr: string; status: number } {
   const result = Bun.spawnSync([process.execPath, "--eval", script], {
     cwd: repoRoot,
     env: { ...process.env, CODEX_HOME: codexHome },
@@ -29,7 +40,11 @@ describe("codex-journal", () => {
 
   beforeEach(() => {
     testDir = mkdtempSync(join(tmpdir(), "ocx-journal-"));
-    writeFileSync(join(testDir, "config.toml"), "# original config\nmodel_provider = \"openai\"\n", "utf8");
+    writeFileSync(
+      join(testDir, "config.toml"),
+      '# original config\nmodel_provider = "openai"\n',
+      "utf8",
+    );
   });
 
   afterEach(() => {
@@ -37,7 +52,9 @@ describe("codex-journal", () => {
   });
 
   test("writeJournal creates journal file", () => {
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { writeJournal } = require("./src/codex/journal");
       writeJournal();
       const fs = require("fs");
@@ -46,7 +63,8 @@ describe("codex-journal", () => {
       const exists = fs.existsSync(journalPath);
       const data = exists ? JSON.parse(fs.readFileSync(journalPath, "utf-8")) : null;
       console.log(JSON.stringify({ exists, version: data?.version, hasPid: typeof data?.pid === "number" }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.exists).toBe(true);
@@ -56,22 +74,29 @@ describe("codex-journal", () => {
 
   test("reconcileJournal restores config when journaled PID is dead", () => {
     const journalPath = join(testDir, "opencodex-journal.json");
-    const original = "# original config\nmodel_provider = \"openai\"\n";
-    const modified = "# modified\nmodel_provider = \"opencodex\"\n";
+    const original = '# original config\nmodel_provider = "openai"\n';
+    const modified = '# modified\nmodel_provider = "opencodex"\n';
     writeFileSync(join(testDir, "config.toml"), modified, "utf8");
-    writeFileSync(journalPath, JSON.stringify({
-      version: 1,
-      originalConfig: Buffer.from(original).toString("base64"),
-      originalProfile: null,
-      pid: 999999,
-      timestamp: new Date().toISOString(),
-    }), "utf8");
+    writeFileSync(
+      journalPath,
+      JSON.stringify({
+        version: 1,
+        originalConfig: Buffer.from(original).toString("base64"),
+        originalProfile: null,
+        pid: 999999,
+        timestamp: new Date().toISOString(),
+      }),
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { reconcileJournal } = require("./src/codex/journal");
       const result = reconcileJournal();
       console.log(JSON.stringify({ restored: result }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).restored).toBe(true);
     expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(original);
@@ -82,22 +107,28 @@ describe("codex-journal", () => {
     const journalPath = join(testDir, "opencodex-journal.json");
     writeFileSync(journalPath, "NOT VALID JSON{{{", "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { reconcileJournal } = require("./src/codex/journal");
       const result = reconcileJournal();
       console.log(JSON.stringify({ restored: result }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).restored).toBe(false);
     expect(existsSync(journalPath)).toBe(false);
   });
 
   test("reconcileJournal no-ops when no journal exists", () => {
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { reconcileJournal } = require("./src/codex/journal");
       const result = reconcileJournal();
       console.log(JSON.stringify({ restored: result }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).restored).toBe(false);
   });
@@ -106,19 +137,26 @@ describe("codex-journal", () => {
     const journalPath = join(testDir, "opencodex-journal.json");
     const modified = "# modified by opencodex\n";
     writeFileSync(join(testDir, "config.toml"), modified, "utf8");
-    writeFileSync(journalPath, JSON.stringify({
-      version: 1,
-      originalConfig: Buffer.from("# original\n").toString("base64"),
-      originalProfile: null,
-      pid: process.pid,
-      timestamp: new Date().toISOString(),
-    }), "utf8");
+    writeFileSync(
+      journalPath,
+      JSON.stringify({
+        version: 1,
+        originalConfig: Buffer.from("# original\n").toString("base64"),
+        originalProfile: null,
+        pid: process.pid,
+        timestamp: new Date().toISOString(),
+      }),
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { reconcileJournal } = require("./src/codex/journal");
       const result = reconcileJournal();
       console.log(JSON.stringify({ restored: result }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).restored).toBe(false);
     expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(modified);
@@ -129,24 +167,34 @@ describe("codex-journal", () => {
     const journalPath = join(testDir, "opencodex-journal.json");
     writeFileSync(journalPath, "{}", "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { removeJournal } = require("./src/codex/journal");
       removeJournal();
       const fs = require("fs");
       const path = require("path");
       console.log(JSON.stringify({ exists: fs.existsSync(path.join(process.env.CODEX_HOME, "opencodex-journal.json")) }));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).exists).toBe(false);
   });
 
   test("removeCodexConfig is a successful no-op when Codex is not installed", () => {
-    writeFileSync(join(testDir, "opencodex.config.toml"), 'openai_base_url = "http://127.0.0.1:10100/v1"\n', "utf8");
+    writeFileSync(
+      join(testDir, "opencodex.config.toml"),
+      'openai_base_url = "http://127.0.0.1:10100/v1"\n',
+      "utf8",
+    );
     rmSync(join(testDir, "config.toml"));
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { removeCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
       console.log(JSON.stringify({ remove: removeCodexConfig(), restore: restoreNativeCodex() }));
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
@@ -157,28 +205,37 @@ describe("codex-journal", () => {
   });
 
   test("removeCodexConfig reports damaged managed-default cleanup and preserves the ambiguous value", () => {
-    writeFileSync(join(testDir, "config.toml"), [
-      "# Auto-injected by opencodex",
-      'openai_base_url = "http://127.0.0.1:10100/v1"',
-      "",
-      MANAGED_AGENTS_TABLE_MARKER,
-      "[agents]",
-      MANAGED_SUBAGENT_DEFAULT_MARKER,
-      "",
-      'default_subagent_model = "gpt-5.6-sol"',
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(testDir, "config.toml"),
+      [
+        "# Auto-injected by opencodex",
+        'openai_base_url = "http://127.0.0.1:10100/v1"',
+        "",
+        MANAGED_AGENTS_TABLE_MARKER,
+        "[agents]",
+        MANAGED_SUBAGENT_DEFAULT_MARKER,
+        "",
+        'default_subagent_model = "gpt-5.6-sol"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { removeCodexConfig } = require("./src/codex/inject");
       console.log(JSON.stringify(removeCodexConfig()));
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(false);
     expect(result.message).toContain("could not be safely removed");
-    expect(result.message).toContain("orphaned managed subagent default marker");
+    expect(result.message).toContain(
+      "orphaned managed subagent default marker",
+    );
     const after = readFileSync(join(testDir, "config.toml"), "utf8");
     expect(after).not.toContain("openai_base_url");
     expect(after).toContain("# Managed by opencodex: native subagent default");
@@ -187,17 +244,24 @@ describe("codex-journal", () => {
 
   test("removeCodexConfig ignores unsupported user-owned agents syntax when no managed marker exists", () => {
     const userAgents = 'agents = { default_subagent_model = "user/model" }';
-    writeFileSync(join(testDir, "config.toml"), [
-      "# Auto-injected by opencodex",
-      'openai_base_url = "http://127.0.0.1:10100/v1"',
-      userAgents,
-      "",
-    ].join("\n"), "utf8");
+    writeFileSync(
+      join(testDir, "config.toml"),
+      [
+        "# Auto-injected by opencodex",
+        'openai_base_url = "http://127.0.0.1:10100/v1"',
+        userAgents,
+        "",
+      ].join("\n"),
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { removeCodexConfig } = require("./src/codex/inject");
       console.log(JSON.stringify(removeCodexConfig()));
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
@@ -211,7 +275,9 @@ describe("codex-journal", () => {
     const original = '# original config\nmodel_provider = "openai"\n';
     writeFileSync(join(testDir, "config.toml"), original, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
       (async () => {
         await injectCodexConfig(10100, {
@@ -224,7 +290,8 @@ describe("codex-journal", () => {
         }, { catalogPath: null });
         console.log(JSON.stringify(restoreNativeCodex()));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
@@ -236,12 +303,20 @@ describe("codex-journal", () => {
 
   test("restoreNativeCodex never rewrites a restored user-owned catalog", () => {
     const userCatalogPath = join(testDir, "native-plus-ocx.json");
-    const userCatalog = JSON.stringify({
-      models: [
-        { slug: "gpt-5.5", display_name: "GPT-5.5" },
-        { slug: "user-provider/custom-model", display_name: "User custom route" },
-      ],
-    }, null, 2) + "\n";
+    const userCatalog =
+      JSON.stringify(
+        {
+          models: [
+            { slug: "gpt-5.5", display_name: "GPT-5.5" },
+            {
+              slug: "user-provider/custom-model",
+              display_name: "User custom route",
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n";
     const original = [
       'model = "gpt-5.5"',
       `model_catalog_json = ${JSON.stringify(userCatalogPath)}`,
@@ -250,7 +325,9 @@ describe("codex-journal", () => {
     writeFileSync(join(testDir, "config.toml"), original, "utf8");
     writeFileSync(userCatalogPath, userCatalog, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
       (async () => {
         const injected = await injectCodexConfig(
@@ -261,7 +338,8 @@ describe("codex-journal", () => {
         if (!injected.success) throw new Error(injected.message);
         console.log(JSON.stringify(restoreNativeCodex()));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
@@ -273,7 +351,9 @@ describe("codex-journal", () => {
     const original = '# original config\nmodel = "gpt-5.5"\n';
     writeFileSync(join(testDir, "config.toml"), original, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { injectCodexConfig } = require("./src/codex/inject");
@@ -301,20 +381,29 @@ describe("codex-journal", () => {
           config: fs.readFileSync(configPath, "utf8"),
         }));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
-    const result = JSON.parse(r.stdout) as { success: boolean; journalExists: boolean; config: string };
+    const result = JSON.parse(r.stdout) as {
+      success: boolean;
+      journalExists: boolean;
+      config: string;
+    };
     expect(result.success).toBe(true);
     expect(result.journalExists).toBe(true);
-    expect(result.config).toContain('openai_base_url = "https://user-gateway.example/v1"');
+    expect(result.config).toContain(
+      'openai_base_url = "https://user-gateway.example/v1"',
+    );
   });
 
   test("restoreNativeCodex reports damaged managed-default cleanup during fallback restore", () => {
     const original = '# original config\nmodel_provider = "openai"\n';
     writeFileSync(join(testDir, "config.toml"), original, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
@@ -336,13 +425,16 @@ describe("codex-journal", () => {
         ), "utf8");
         console.log(JSON.stringify(restoreNativeCodex()));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const result = JSON.parse(r.stdout);
     expect(result.success).toBe(false);
     expect(result.message).toContain("could not be safely removed");
-    expect(result.message).toContain("orphaned managed subagent default marker");
+    expect(result.message).toContain(
+      "orphaned managed subagent default marker",
+    );
     const after = readFileSync(join(testDir, "config.toml"), "utf8");
     expect(after).not.toContain("openai_base_url");
     expect(after).toContain("# Managed by opencodex: native subagent default");
@@ -367,9 +459,15 @@ describe("codex-journal", () => {
       "",
     ].join("\n");
     writeFileSync(join(testDir, "config.toml"), originalConfig, "utf8");
-    writeFileSync(join(testDir, "opencodex.config.toml"), originalProfile, "utf8");
+    writeFileSync(
+      join(testDir, "opencodex.config.toml"),
+      originalProfile,
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { writeJournal } = require("./src/codex/journal");
@@ -387,12 +485,17 @@ describe("codex-journal", () => {
       fs.writeFileSync(path.join(process.env.CODEX_HOME, "opencodex.config.toml"), 'model_provider = "opencodex"\\n', "utf8");
       const result = restoreNativeCodex();
       console.log(JSON.stringify({ success: result.success, message: result.message }));
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
-    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(originalConfig);
-    expect(readFileSync(join(testDir, "opencodex.config.toml"), "utf8")).toBe(originalProfile);
+    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(
+      originalConfig,
+    );
+    expect(readFileSync(join(testDir, "opencodex.config.toml"), "utf8")).toBe(
+      originalProfile,
+    );
     expect(existsSync(join(testDir, "opencodex-journal.json"))).toBe(false);
   });
 
@@ -409,25 +512,32 @@ describe("codex-journal", () => {
     ].join("\n");
     writeFileSync(join(testDir, "config.toml"), originalConfig, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
       (async () => {
         await injectCodexConfig(10100, { port: 10100, providers: {}, defaultProvider: "openai" }, { catalogPath: null });
         const result = restoreNativeCodex();
         console.log(JSON.stringify({ success: result.success }));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).success).toBe(true);
-    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(originalConfig);
+    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toBe(
+      originalConfig,
+    );
   });
 
   test("restoreNativeCodex does not clobber user config edits made after injection", () => {
-    const originalConfig = "# original config\nmodel_provider = \"openai\"\n";
+    const originalConfig = '# original config\nmodel_provider = "openai"\n';
     writeFileSync(join(testDir, "config.toml"), originalConfig, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
@@ -444,7 +554,8 @@ describe("codex-journal", () => {
         const result = restoreNativeCodex();
         console.log(JSON.stringify({ success: result.success, message: result.message }));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
     const restored = readFileSync(join(testDir, "config.toml"), "utf8");
@@ -458,12 +569,18 @@ describe("codex-journal", () => {
   });
 
   test("restoreNativeCodex restores unchanged profile even when config was edited after injection", () => {
-    const originalConfig = "# original config\nmodel_provider = \"openai\"\n";
-    const originalProfile = "model_provider = \"openai\"\nmodel = \"gpt-5.5\"\n";
+    const originalConfig = '# original config\nmodel_provider = "openai"\n';
+    const originalProfile = 'model_provider = "openai"\nmodel = "gpt-5.5"\n';
     writeFileSync(join(testDir, "config.toml"), originalConfig, "utf8");
-    writeFileSync(join(testDir, "opencodex.config.toml"), originalProfile, "utf8");
+    writeFileSync(
+      join(testDir, "opencodex.config.toml"),
+      originalProfile,
+      "utf8",
+    );
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
@@ -473,36 +590,53 @@ describe("codex-journal", () => {
         const result = restoreNativeCodex();
         console.log(JSON.stringify({ success: result.success, message: result.message }));
       })();
-    `);
+    `,
+    );
 
     expect(r.status).toBe(0);
-    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toContain("[tools]");
-    expect(readFileSync(join(testDir, "opencodex.config.toml"), "utf8")).toBe(originalProfile);
+    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toContain(
+      "[tools]",
+    );
+    expect(readFileSync(join(testDir, "opencodex.config.toml"), "utf8")).toBe(
+      originalProfile,
+    );
     expect(existsSync(join(testDir, "opencodex-journal.json"))).toBe(true);
   });
 
   test("full lifecycle: write → crash → reconcile restores", () => {
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { writeJournal } = require("./src/codex/journal");
       writeJournal();
       console.log("written");
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
 
     const journalPath = join(testDir, "opencodex-journal.json");
     expect(existsSync(journalPath)).toBe(true);
     const journal = JSON.parse(readFileSync(journalPath, "utf8"));
 
-    writeFileSync(join(testDir, "config.toml"), "# injected opencodex config\n", "utf8");
+    writeFileSync(
+      join(testDir, "config.toml"),
+      "# injected opencodex config\n",
+      "utf8",
+    );
 
-    const r2 = runScript(testDir, `
+    const r2 = runScript(
+      testDir,
+      `
       const { reconcileJournal } = require("./src/codex/journal");
       const result = reconcileJournal();
       console.log(JSON.stringify({ restored: result }));
-    `);
+    `,
+    );
     expect(r2.status).toBe(0);
     expect(JSON.parse(r2.stdout).restored).toBe(true);
-    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toContain("original config");
+    expect(readFileSync(join(testDir, "config.toml"), "utf8")).toContain(
+      "original config",
+    );
     expect(existsSync(journalPath)).toBe(false);
   });
 
@@ -514,7 +648,9 @@ describe("codex-journal", () => {
    * the day-one config over plugins, model choice and trusted projects.
    */
   test("a stale journal is superseded once the config is native again (#477)", () => {
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
@@ -530,19 +666,26 @@ describe("codex-journal", () => {
         await injectCodexConfig(10100, { port: 10100, providers: {}, defaultProvider: "openai" }, { catalogPath: null });
         console.log(JSON.stringify({ nativeBaseline }));
       })();
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
-    const { nativeBaseline } = JSON.parse(r.stdout) as { nativeBaseline: string };
+    const { nativeBaseline } = JSON.parse(r.stdout) as {
+      nativeBaseline: string;
+    };
 
     const journalPath = join(testDir, "opencodex-journal.json");
     const journal = JSON.parse(readFileSync(journalPath, "utf8"));
-    expect(Buffer.from(journal.originalConfig, "base64").toString("utf8")).toBe(nativeBaseline);
+    expect(Buffer.from(journal.originalConfig, "base64").toString("utf8")).toBe(
+      nativeBaseline,
+    );
     // A refreshed record is a new transaction: the day-one fingerprint is gone,
     // replaced by one for the injection that just ran.
     expect(typeof journal.injectedConfigHash).toBe("string");
 
     // And recovery works end to end: an unclean shutdown restores day four.
-    const r2 = runScript(testDir, `
+    const r2 = runScript(
+      testDir,
+      `
       const fs = require("fs");
       const path = require("path");
       const journalPath = path.join(process.env.CODEX_HOME, "opencodex-journal.json");
@@ -550,7 +693,8 @@ describe("codex-journal", () => {
       fs.writeFileSync(journalPath, JSON.stringify({ ...j, pid: 999999 }));
       const { reconcileJournal } = require("./src/codex/journal");
       console.log(JSON.stringify({ restored: reconcileJournal() }));
-    `);
+    `,
+    );
     expect(r2.status).toBe(0);
     expect(JSON.parse(r2.stdout).restored).toBe(true);
     const recovered = readFileSync(join(testDir, "config.toml"), "utf8");
@@ -569,17 +713,24 @@ describe("codex-journal", () => {
     const original = '# original config\nmodel_provider = "openai"\n';
     writeFileSync(join(testDir, "config.toml"), original, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { injectCodexConfig } = require("./src/codex/inject");
       (async () => {
         await injectCodexConfig(10100, { port: 10100, providers: {}, defaultProvider: "openai" }, { catalogPath: null });
         await injectCodexConfig(10100, { port: 10100, providers: {}, defaultProvider: "openai" }, { catalogPath: null });
         console.log("done");
       })();
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
-    const journal = JSON.parse(readFileSync(join(testDir, "opencodex-journal.json"), "utf8"));
-    expect(Buffer.from(journal.originalConfig, "base64").toString("utf8")).toBe(original);
+    const journal = JSON.parse(
+      readFileSync(join(testDir, "opencodex-journal.json"), "utf8"),
+    );
+    expect(Buffer.from(journal.originalConfig, "base64").toString("utf8")).toBe(
+      original,
+    );
   });
 
   /**
@@ -599,14 +750,17 @@ describe("codex-journal", () => {
     ].join("\n");
     writeFileSync(join(testDir, "config.toml"), injected, "utf8");
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { injectCodexConfig, restoreNativeCodex } = require("./src/codex/inject");
       (async () => {
         await injectCodexConfig(10100, { port: 10100, providers: {}, defaultProvider: "openai" }, { catalogPath: null });
         restoreNativeCodex();
         console.log("done");
       })();
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
 
     const after = readFileSync(join(testDir, "config.toml"), "utf8");
@@ -622,41 +776,61 @@ describe("codex-journal", () => {
    * transaction already completed.
    */
   test("a hashless journal from another process can still be marked (#477)", () => {
-    runScript(testDir, `require("./src/codex/journal").writeJournal(); console.log("journaled");`);
+    runScript(
+      testDir,
+      `require("./src/codex/journal").writeJournal(); console.log("journaled");`,
+    );
     const journalPath = join(testDir, "opencodex-journal.json");
     const first = JSON.parse(readFileSync(journalPath, "utf8"));
     expect(first.injectedConfigHash).toBeUndefined();
 
-    const r = runScript(testDir, `
+    const r = runScript(
+      testDir,
+      `
       const { markJournalInjectedState } = require("./src/codex/journal");
       markJournalInjectedState("# injected\\n", null);
       console.log(String(process.pid));
-    `);
+    `,
+    );
     expect(r.status).toBe(0);
     expect(Number(r.stdout)).not.toBe(first.pid);
 
     const second = JSON.parse(readFileSync(journalPath, "utf8"));
-    expect(second.pid).toBe(first.pid);              // still the first process's record
+    expect(second.pid).toBe(first.pid); // still the first process's record
     expect(typeof second.injectedConfigHash).toBe("string"); // marked by the second
   });
 
   test("writeJournal() with no options still snapshots a native config", () => {
-    const r = runScript(testDir, `require("./src/codex/journal").writeJournal(); console.log("written");`);
+    const r = runScript(
+      testDir,
+      `require("./src/codex/journal").writeJournal(); console.log("written");`,
+    );
     expect(r.status).toBe(0);
-    const journal = JSON.parse(readFileSync(join(testDir, "opencodex-journal.json"), "utf8"));
-    expect(Buffer.from(journal.originalConfig, "base64").toString("utf8")).toContain("original config");
+    const journal = JSON.parse(
+      readFileSync(join(testDir, "opencodex-journal.json"), "utf8"),
+    );
+    expect(
+      Buffer.from(journal.originalConfig, "base64").toString("utf8"),
+    ).toContain("original config");
   });
 
   test("writeJournal() with no options refuses an injected config", () => {
-    writeFileSync(join(testDir, "config.toml"), [
-      'model_provider = "opencodex"',
-      "",
-      "# Auto-injected by opencodex",
-      "[model_providers.opencodex]",
-      'base_url = "http://127.0.0.1:10100/v1"',
-      "",
-    ].join("\n"), "utf8");
-    runScript(testDir, `require("./src/codex/journal").writeJournal(); console.log("done");`);
+    writeFileSync(
+      join(testDir, "config.toml"),
+      [
+        'model_provider = "opencodex"',
+        "",
+        "# Auto-injected by opencodex",
+        "[model_providers.opencodex]",
+        'base_url = "http://127.0.0.1:10100/v1"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runScript(
+      testDir,
+      `require("./src/codex/journal").writeJournal(); console.log("done");`,
+    );
     expect(existsSync(join(testDir, "opencodex-journal.json"))).toBe(false);
   });
 });

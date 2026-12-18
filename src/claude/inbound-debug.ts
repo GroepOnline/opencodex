@@ -57,8 +57,11 @@ function systemText(system: unknown): string | undefined {
   if (typeof system === "string") return system.length > 0 ? system : undefined;
   if (Array.isArray(system)) {
     const parts = system
-      .filter((b): b is Rec => isRec(b) && b.type === "text" && typeof b.text === "string")
-      .map(b => b.text as string);
+      .filter(
+        (b): b is Rec =>
+          isRec(b) && b.type === "text" && typeof b.text === "string",
+      )
+      .map((b) => b.text as string);
     return parts.length > 0 ? parts.join("\n\n") : undefined;
   }
   return undefined;
@@ -80,9 +83,14 @@ export function captureClaudeInbound(
   lastEnabled = true;
   if (!isRec(body)) return;
   const thinking = isRec(body.thinking) ? body.thinking : undefined;
-  const outputConfig = isRec(body.output_config) ? body.output_config : undefined;
+  const outputConfig = isRec(body.output_config)
+    ? body.output_config
+    : undefined;
   const metadata = isRec(body.metadata) ? body.metadata : undefined;
-  const userId = metadata && typeof metadata.user_id === "string" ? metadata.user_id : undefined;
+  const userId =
+    metadata && typeof metadata.user_id === "string"
+      ? metadata.user_id
+      : undefined;
   const system = systemText(body.system);
   const entry: ClaudeInboundDebugEntry = {
     id: ++nextCaptureId,
@@ -91,10 +99,18 @@ export function captureClaudeInbound(
     model: typeof body.model === "string" ? body.model : "unknown",
     ...(resolvedModel ? { resolvedModel } : {}),
     ...(typeof body.stream === "boolean" ? { stream: body.stream } : {}),
-    ...(typeof body.max_tokens === "number" ? { maxTokens: body.max_tokens } : {}),
-    ...(thinking && typeof thinking.type === "string" ? { thinkingType: thinking.type } : {}),
-    ...(thinking && typeof thinking.budget_tokens === "number" ? { thinkingBudgetTokens: thinking.budget_tokens } : {}),
-    ...(outputConfig && typeof outputConfig.effort === "string" ? { outputConfigEffort: outputConfig.effort } : {}),
+    ...(typeof body.max_tokens === "number"
+      ? { maxTokens: body.max_tokens }
+      : {}),
+    ...(thinking && typeof thinking.type === "string"
+      ? { thinkingType: thinking.type }
+      : {}),
+    ...(thinking && typeof thinking.budget_tokens === "number"
+      ? { thinkingBudgetTokens: thinking.budget_tokens }
+      : {}),
+    ...(outputConfig && typeof outputConfig.effort === "string"
+      ? { outputConfigEffort: outputConfig.effort }
+      : {}),
     ...(metadata ? { metadataKeys: Object.keys(metadata) } : {}),
     hasMetadataUserId: userId !== undefined,
     hasSystem: system !== undefined,

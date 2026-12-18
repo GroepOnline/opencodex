@@ -212,7 +212,8 @@ export function notePoolRotationSuccess(
   if (state.successes >= limit) {
     delete state.activeKey;
     state.successes = 0;
-    if (state.activeKey === prevActive && state.successes === prevSuccesses) return;
+    if (state.activeKey === prevActive && state.successes === prevSuccesses)
+      return;
     flushPoolRotationState();
   }
 }

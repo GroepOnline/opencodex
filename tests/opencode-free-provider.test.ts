@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
-import { providerConfigSeed, deriveKeyLoginMap, deriveFeaturedProviderIds } from "../src/providers/derive";
+import {
+  providerConfigSeed,
+  deriveKeyLoginMap,
+  deriveFeaturedProviderIds,
+} from "../src/providers/derive";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
 
@@ -14,7 +18,7 @@ function minimalRequest(model = "kimi-k2.7-code"): OcxParsedRequest {
 }
 
 describe("opencode-free provider", () => {
-  const entry = PROVIDER_REGISTRY.find(e => e.id === "opencode-free");
+  const entry = PROVIDER_REGISTRY.find((e) => e.id === "opencode-free");
 
   test("registry entry exists with correct shape", () => {
     expect(entry).toBeDefined();
@@ -93,11 +97,15 @@ describe("opencode-free provider", () => {
   test("DeepSeek Free preserves reasoning content for tool-call history", () => {
     const provider: OcxProviderConfig = providerConfigSeed(entry!);
     const request = adapterRequest("deepseek-v4-flash-free");
-    const body = JSON.parse(createOpenAIChatAdapter(provider).buildRequest(request).body as string) as {
+    const body = JSON.parse(
+      createOpenAIChatAdapter(provider).buildRequest(request).body as string,
+    ) as {
       messages: Array<Record<string, unknown> & { reasoning_content?: string }>;
     };
-    expect(body.messages.find(message => message.role === "assistant")?.reasoning_content)
-      .toBe("previous reasoning");
+    expect(
+      body.messages.find((message) => message.role === "assistant")
+        ?.reasoning_content,
+    ).toBe("previous reasoning");
   });
 
   test("Zen-bound tool schemas are normalized to an object root", () => {
@@ -111,7 +119,10 @@ describe("opencode-free provider", () => {
           {
             name: "arr",
             description: "array-root",
-            parameters: { type: ["object", "null"], properties: { a: { type: "string" } } },
+            parameters: {
+              type: ["object", "null"],
+              properties: { a: { type: "string" } },
+            },
           },
           {
             name: "comp",
@@ -128,12 +139,16 @@ describe("opencode-free provider", () => {
       options: {},
     };
 
-    const body = JSON.parse(createOpenAIChatAdapter(provider).buildRequest(request).body as string) as {
+    const body = JSON.parse(
+      createOpenAIChatAdapter(provider).buildRequest(request).body as string,
+    ) as {
       tools: Array<{ function: { parameters: Record<string, unknown> } }>;
     };
 
     expect(body.tools[0].function.parameters.type).toBe("object");
-    expect(body.tools[0].function.parameters.properties).toEqual({ a: { type: "string" } });
+    expect(body.tools[0].function.parameters.properties).toEqual({
+      a: { type: "string" },
+    });
     expect(body.tools[1].function.parameters.type).toBe("object");
     expect(body.tools[1].function.parameters.oneOf).toBeUndefined();
     expect(body.tools[1].function.parameters.properties).toEqual({
@@ -145,7 +160,9 @@ describe("opencode-free provider", () => {
   test("deriveProviderPresets exposes keyOptional for GUI picker", () => {
     const { deriveProviderPresets } = require("../src/providers/derive");
     const presets = deriveProviderPresets();
-    const preset = presets.find((p: { id: string }) => p.id === "opencode-free");
+    const preset = presets.find(
+      (p: { id: string }) => p.id === "opencode-free",
+    );
     expect(preset).toBeDefined();
     expect(preset.keyOptional).toBe(true);
     expect(preset.note).toBeDefined();
@@ -164,7 +181,12 @@ function adapterRequest(modelId: string) {
           timestamp: 1,
           content: [
             { type: "thinking" as const, thinking: "previous reasoning" },
-            { type: "toolCall" as const, id: "call_1", name: "read_file", arguments: { path: "README.md" } },
+            {
+              type: "toolCall" as const,
+              id: "call_1",
+              name: "read_file",
+              arguments: { path: "README.md" },
+            },
           ],
         },
         {

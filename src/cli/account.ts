@@ -2,12 +2,34 @@
 import { loadConfig } from "../config";
 import { providerCodexAccountMode } from "../providers/registry";
 import type { OcxConfig } from "../types";
-import { cmdAddKey, cmdAlias, cmdAutoSwitch, cmdClearCooldown, cmdRefresh, cmdRemove } from "./account-extended";
-import { apiError, apiJson, classifyAccount, fetchRows, proxyUnreachable, resolveBaseUrl, type AccountDeps, type AccountRow, type AccountType, type ApiResult }
-  from "./account-api";
+import {
+  cmdAddKey,
+  cmdAlias,
+  cmdAutoSwitch,
+  cmdClearCooldown,
+  cmdRefresh,
+  cmdRemove,
+} from "./account-extended";
+import {
+  apiError,
+  apiJson,
+  classifyAccount,
+  fetchRows,
+  proxyUnreachable,
+  resolveBaseUrl,
+  type AccountDeps,
+  type AccountRow,
+  type AccountType,
+  type ApiResult,
+} from "./account-api";
 
 export { classifyAccount } from "./account-api";
-export type { AccountDeps, AccountRow, AccountType, ClassifyResult } from "./account-api";
+export type {
+  AccountDeps,
+  AccountRow,
+  AccountType,
+  ClassifyResult,
+} from "./account-api";
 type TargetProvenance = "live-oauth-list" | "config" | "codex";
 
 const MAIN_ALIAS = "main";
@@ -43,7 +65,7 @@ function consumeFlag(args: string[], flag: string): boolean {
 /** Returns an error message for leftover args, or null when clean. */
 function leftoverArgsError(args: string[]): string | null {
   if (args.length === 0) return null;
-  const unknown = args.filter(a => a.startsWith("-"));
+  const unknown = args.filter((a) => a.startsWith("-"));
   return unknown.length > 0
     ? `Unknown flag(s): ${unknown.join(", ")}`
     : `Unexpected argument(s): ${args.join(", ")}`;
@@ -68,12 +90,25 @@ function statusText(row: AccountRow): string {
 
 export function formatAccountTable(rows: AccountRow[]): string {
   const header = ["PROVIDER", "TYPE", "ID", "PLAN/LABEL", "STATUS"];
-  const data = rows.map(r => {
-    const keyLabel = r.masked && r.label !== r.masked ? `${r.masked} (${r.label})` : r.masked;
-    return [r.provider, r.type, displayId(r.id), r.type === "api-key" ? keyLabel ?? "-" : r.label ?? "-", statusText(r)];
+  const data = rows.map((r) => {
+    const keyLabel =
+      r.masked && r.label !== r.masked ? `${r.masked} (${r.label})` : r.masked;
+    return [
+      r.provider,
+      r.type,
+      displayId(r.id),
+      r.type === "api-key" ? (keyLabel ?? "-") : (r.label ?? "-"),
+      statusText(r),
+    ];
   });
-  const widths = header.map((h, i) => Math.max(h.length, ...data.map(d => d[i]!.length)));
-  const line = (cols: string[]) => cols.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd();
+  const widths = header.map((h, i) =>
+    Math.max(h.length, ...data.map((d) => d[i]!.length)),
+  );
+  const line = (cols: string[]) =>
+    cols
+      .map((c, i) => c.padEnd(widths[i]!))
+      .join("  ")
+      .trimEnd();
   return [line(header), ...data.map(line)].join("\n");
 }
 
@@ -91,11 +126,17 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
   const baseUrl = await resolveBaseUrl(deps);
   if (!baseUrl) return proxyUnreachable();
 
-  const targets: { name: string; type: AccountType; provenance: TargetProvenance }[] = [];
+  const targets: {
+    name: string;
+    type: AccountType;
+    provenance: TargetProvenance;
+  }[] = [];
   if (name) {
     const c = classifyAccount(config, name);
     if ("error" in c) {
-      console.error(`Error: ${c.error}. Known candidates: ${candidateNames(config)}`);
+      console.error(
+        `Error: ${c.error}. Known candidates: ${candidateNames(config)}`,
+      );
       return 1;
     }
     targets.push({ name, type: c.type, provenance: "config" });
@@ -109,9 +150,15 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
       targets.push({ name: n, type: c.type, provenance });
     };
     push("openai", "codex");
-    const providersRes = await apiJson(deps, baseUrl, "GET", "/api/oauth/providers");
+    const providersRes = await apiJson(
+      deps,
+      baseUrl,
+      "GET",
+      "/api/oauth/providers",
+    );
     if (providersRes.status === 0) return proxyUnreachable();
-    if (providersRes.status !== 200) return apiError(providersRes.json, "failed to list OAuth providers");
+    if (providersRes.status !== 200)
+      return apiError(providersRes.json, "failed to list OAuth providers");
     if (Array.isArray(providersRes.json.providers)) {
       for (const p of providersRes.json.providers) {
         if (typeof p === "string") push(p, "live-oauth-list");
@@ -127,14 +174,17 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
     if (r.networkDown) return proxyUnreachable();
     if (r.errorJson) {
       if (name) return apiError(r.errorJson, `failed to list ${t.name}`);
-      const errorText = typeof r.errorJson.error === "string" ? r.errorJson.error : "";
-      const skipUnknownKey = t.type === "api-key"
-        && r.status === 404
-        && errorText.includes("unknown provider");
-      const skipConfigOAuth = t.type === "oauth"
-        && t.provenance === "config"
-        && r.status === 400
-        && errorText.includes("unknown oauth provider");
+      const errorText =
+        typeof r.errorJson.error === "string" ? r.errorJson.error : "";
+      const skipUnknownKey =
+        t.type === "api-key" &&
+        r.status === 404 &&
+        errorText.includes("unknown provider");
+      const skipConfigOAuth =
+        t.type === "oauth" &&
+        t.provenance === "config" &&
+        r.status === 400 &&
+        errorText.includes("unknown oauth provider");
       if (skipUnknownKey || skipConfigOAuth) continue;
       return apiError(r.errorJson, `failed to list ${t.name}`);
     }
@@ -144,13 +194,23 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
     }
     rows.push(...r.rows);
     if (t.type === "codex") {
-      if (r.activeId === null) notes.push("openai: auto (no pin — lowest-usage account is selected per request)");
-      if (providerCodexAccountMode("openai", config.providers?.openai) === "direct") {
-        notes.push("openai is in direct mode — the selection takes effect when pool mode is enabled");
+      if (r.activeId === null)
+        notes.push(
+          "openai: auto (no pin — lowest-usage account is selected per request)",
+        );
+      if (
+        providerCodexAccountMode("openai", config.providers?.openai) ===
+        "direct"
+      ) {
+        notes.push(
+          "openai is in direct mode — the selection takes effect when pool mode is enabled",
+        );
       }
     }
     if (t.type === "oauth" && REPLACEMENT_STYLE_OAUTH.has(t.name)) {
-      notes.push(`${t.name}: single login slot — re-login replaces the current account`);
+      notes.push(
+        `${t.name}: single login slot — re-login replaces the current account`,
+      );
     }
   }
 
@@ -160,7 +220,8 @@ async function cmdList(rest: string[], deps: AccountDeps): Promise<number> {
   }
   if (rows.length > 0) console.log(formatAccountTable(rows));
   for (const n of notes) console.log(n);
-  if (rows.length === 0 && notes.length === 0) console.log("No stored accounts or keys.");
+  if (rows.length === 0 && notes.length === 0)
+    console.log("No stored accounts or keys.");
   return 0;
 }
 
@@ -176,7 +237,9 @@ async function cmdCurrent(rest: string[], deps: AccountDeps): Promise<number> {
   const config = deps.loadConfigImpl?.() ?? loadConfig();
   const c = classifyAccount(config, name);
   if ("error" in c) {
-    console.error(`Error: ${c.error}. Known candidates: ${candidateNames(config)}`);
+    console.error(
+      `Error: ${c.error}. Known candidates: ${candidateNames(config)}`,
+    );
     return 1;
   }
   const baseUrl = await resolveBaseUrl(deps);
@@ -185,21 +248,29 @@ async function cmdCurrent(rest: string[], deps: AccountDeps): Promise<number> {
   if (r.networkDown) return proxyUnreachable();
   if (r.errorJson) return apiError(r.errorJson, `failed to read ${name}`);
 
-  const activeRow = r.rows.find(row => row.active) ?? null;
+  const activeRow = r.rows.find((row) => row.active) ?? null;
   if (wantsJson) {
-    console.log(JSON.stringify({
-      provider: name,
-      type: c.type,
-      activeId: r.activeId,
-      autoSwitchThreshold: r.autoSwitchThreshold,
-      account: activeRow,
-    }, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          provider: name,
+          type: c.type,
+          activeId: r.activeId,
+          autoSwitchThreshold: r.autoSwitchThreshold,
+          account: activeRow,
+        },
+        null,
+        2,
+      ),
+    );
     return 0;
   }
   if (activeRow) {
     console.log(formatAccountTable([activeRow]));
   } else if (c.type === "codex" && r.activeId === null) {
-    console.log("openai: auto (no pin — lowest-usage account is selected per request)");
+    console.log(
+      "openai: auto (no pin — lowest-usage account is selected per request)",
+    );
   } else {
     console.log(`${name}: no active account or key`);
   }
@@ -219,7 +290,9 @@ async function cmdUse(rest: string[], deps: AccountDeps): Promise<number> {
   const config = deps.loadConfigImpl?.() ?? loadConfig();
   const c = classifyAccount(config, name);
   if ("error" in c) {
-    console.error(`Error: ${c.error}. Known candidates: ${candidateNames(config)}`);
+    console.error(
+      `Error: ${c.error}. Known candidates: ${candidateNames(config)}`,
+    );
     return 1;
   }
   const baseUrl = await resolveBaseUrl(deps);
@@ -229,30 +302,64 @@ async function cmdUse(rest: string[], deps: AccountDeps): Promise<number> {
   let activeId: string;
   if (c.type === "codex") {
     activeId = id === MAIN_ALIAS ? MAIN_CODEX_ID : id;
-    res = await apiJson(deps, baseUrl, "PUT", "/api/codex-auth/active", { accountId: activeId });
+    res = await apiJson(deps, baseUrl, "PUT", "/api/codex-auth/active", {
+      accountId: activeId,
+    });
   } else if (c.type === "oauth") {
     activeId = id;
-    res = await apiJson(deps, baseUrl, "PUT", "/api/oauth/accounts/active", { provider: name, accountId: id });
+    res = await apiJson(deps, baseUrl, "PUT", "/api/oauth/accounts/active", {
+      provider: name,
+      accountId: id,
+    });
   } else {
     activeId = id;
-    res = await apiJson(deps, baseUrl, "PUT", "/api/providers/keys/active", { name, id });
+    res = await apiJson(deps, baseUrl, "PUT", "/api/providers/keys/active", {
+      name,
+      id,
+    });
   }
   if (res.status === 0) return proxyUnreachable();
   if (res.status !== 200) return apiError(res.json, `failed to switch ${name}`);
 
-  if (wantsJson) console.log(JSON.stringify({ ok: true, provider: name, type: c.type, activeId }, null, 2));
-  else console.log(`${name}: active ${c.type === "api-key" ? "key" : "account"} is now ${displayId(activeId)}`);
+  if (wantsJson)
+    console.log(
+      JSON.stringify(
+        { ok: true, provider: name, type: c.type, activeId },
+        null,
+        2,
+      ),
+    );
+  else
+    console.log(
+      `${name}: active ${c.type === "api-key" ? "key" : "account"} is now ${displayId(activeId)}`,
+    );
   if (c.type === "codex") {
-    console.error("Applies to new Codex sessions; running threads keep their current account.");
-    const active = await apiJson(deps, baseUrl, "GET", "/api/codex-auth/active");
-    if (active.status === 200 && typeof active.json.autoSwitchThreshold === "number" && active.json.autoSwitchThreshold > 0) {
-      console.error(`Note: auto-switch (threshold ${active.json.autoSwitchThreshold}%) may override this pin.`);
+    console.error(
+      "Applies to new Codex sessions; running threads keep their current account.",
+    );
+    const active = await apiJson(
+      deps,
+      baseUrl,
+      "GET",
+      "/api/codex-auth/active",
+    );
+    if (
+      active.status === 200 &&
+      typeof active.json.autoSwitchThreshold === "number" &&
+      active.json.autoSwitchThreshold > 0
+    ) {
+      console.error(
+        `Note: auto-switch (threshold ${active.json.autoSwitchThreshold}%) may override this pin.`,
+      );
     }
   }
   return 0;
 }
 
-export async function cmdAccount(args: string[], deps: AccountDeps = {}): Promise<number> {
+export async function cmdAccount(
+  args: string[],
+  deps: AccountDeps = {},
+): Promise<number> {
   const [sub, ...rest] = args;
   try {
     if (sub === "list") return await cmdList(rest, deps);
@@ -264,14 +371,18 @@ export async function cmdAccount(args: string[], deps: AccountDeps = {}): Promis
     if (sub === "remove") return await cmdRemove(rest, deps);
     if (sub === "clear-cooldown") return await cmdClearCooldown(rest, deps);
     if (sub === "add-key") return await cmdAddKey(rest, deps);
-    if (["login", "reauth", "code", "cancel", "reset-credits"].includes(sub ?? "")) {
+    if (
+      ["login", "reauth", "code", "cancel", "reset-credits"].includes(sub ?? "")
+    ) {
       const { handleAccountAuthCommand } = await import("./account-auth");
-      return await handleAccountAuthCommand(sub!, rest, deps) ?? 1;
+      return (await handleAccountAuthCommand(sub!, rest, deps)) ?? 1;
     }
     console.error(ACCOUNT_USAGE);
     return 1;
   } catch (err) {
-    console.error(`account: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(
+      `account: ${err instanceof Error ? err.message : String(err)}`,
+    );
     return 1;
   }
 }

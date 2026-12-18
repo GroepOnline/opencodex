@@ -26,7 +26,7 @@ describe("gatherRoutedModels single-flight", () => {
   test("concurrent callers with the same provider set share one upstream discovery", async () => {
     let fetchCount = 0;
     let release!: () => void;
-    const gate = new Promise<void>(resolve => {
+    const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
 
@@ -59,7 +59,7 @@ describe("gatherRoutedModels single-flight", () => {
     release();
     const [a, b] = await Promise.all([first, second]);
     expect(fetchCount).toBe(1);
-    expect(a.map(m => `${m.provider}/${m.id}`)).toEqual(["slow/model-a"]);
+    expect(a.map((m) => `${m.provider}/${m.id}`)).toEqual(["slow/model-a"]);
     expect(b).toEqual(a);
   });
 
@@ -100,20 +100,28 @@ describe("gatherRoutedModels single-flight", () => {
       gatherRoutedModels(config, { comboOmissions: omissionsA }),
       gatherRoutedModels(config, { comboOmissions: omissionsB }),
     ]);
-    expect(omissionsA.some(item => item.id === "incomplete")).toBe(true);
+    expect(omissionsA.some((item) => item.id === "incomplete")).toBe(true);
     expect(omissionsB).toEqual(omissionsA);
   });
 
   test("distinct provider sets keep separate in-flight gathers (no slot eviction)", async () => {
     let releaseA!: () => void;
     let releaseB!: () => void;
-    const gateA = new Promise<void>(resolve => { releaseA = resolve; });
-    const gateB = new Promise<void>(resolve => { releaseB = resolve; });
+    const gateA = new Promise<void>((resolve) => {
+      releaseA = resolve;
+    });
+    const gateB = new Promise<void>((resolve) => {
+      releaseB = resolve;
+    });
     const fetchByHost = new Map<string, number>();
 
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
-      const host = url.includes("provider-a") ? "a" : url.includes("provider-b") ? "b" : "other";
+      const host = url.includes("provider-a")
+        ? "a"
+        : url.includes("provider-b")
+          ? "b"
+          : "other";
       fetchByHost.set(host, (fetchByHost.get(host) ?? 0) + 1);
       if (host === "a") await gateA;
       else await gateB;
@@ -158,8 +166,8 @@ describe("gatherRoutedModels single-flight", () => {
     const [a1, b1, a2] = await Promise.all([firstA, firstB, secondA]);
     expect(fetchByHost.get("a")).toBe(1);
     expect(fetchByHost.get("b")).toBe(1);
-    expect(a1.map(m => `${m.provider}/${m.id}`)).toEqual(["a/model-a"]);
-    expect(b1.map(m => `${m.provider}/${m.id}`)).toEqual(["b/model-b"]);
+    expect(a1.map((m) => `${m.provider}/${m.id}`)).toEqual(["a/model-a"]);
+    expect(b1.map((m) => `${m.provider}/${m.id}`)).toEqual(["b/model-b"]);
     expect(a2).toEqual(a1);
   });
 
@@ -170,7 +178,11 @@ describe("gatherRoutedModels single-flight", () => {
         headers: { "content-type": "application/json" },
       })) as typeof fetch;
 
-    const mk = (comboId: string, provider: string, baseUrl: string): OcxConfig => ({
+    const mk = (
+      comboId: string,
+      provider: string,
+      baseUrl: string,
+    ): OcxConfig => ({
       port: 10100,
       defaultProvider: provider,
       providers: {
@@ -197,11 +209,15 @@ describe("gatherRoutedModels single-flight", () => {
     const oA: ComboCatalogOmission[] = [];
     const oB: ComboCatalogOmission[] = [];
     await Promise.all([
-      gatherRoutedModels(mk("incomplete-a", "a", "https://a.example.test/v1"), { comboOmissions: oA }),
-      gatherRoutedModels(mk("incomplete-b", "b", "https://b.example.test/v1"), { comboOmissions: oB }),
+      gatherRoutedModels(mk("incomplete-a", "a", "https://a.example.test/v1"), {
+        comboOmissions: oA,
+      }),
+      gatherRoutedModels(mk("incomplete-b", "b", "https://b.example.test/v1"), {
+        comboOmissions: oB,
+      }),
     ]);
-    expect(oA.some(item => item.id === "incomplete-a")).toBe(true);
-    expect(oB.some(item => item.id === "incomplete-b")).toBe(true);
+    expect(oA.some((item) => item.id === "incomplete-a")).toBe(true);
+    expect(oB.some((item) => item.id === "incomplete-b")).toBe(true);
     expect(oA).not.toEqual(oB);
   });
 
@@ -226,27 +242,38 @@ describe("gatherRoutedModels single-flight", () => {
       port: 10100,
       defaultProvider: "p",
       providers: {
-        p: { ...baseProv, models: ["m1"], modelContextWindows: { m1: 100_000 } },
+        p: {
+          ...baseProv,
+          models: ["m1"],
+          modelContextWindows: { m1: 100_000 },
+        },
       },
     };
     const configB: OcxConfig = {
       port: 10100,
       defaultProvider: "p",
       providers: {
-        p: { ...baseProv, models: ["m1"], modelContextWindows: { m1: 200_000 } },
+        p: {
+          ...baseProv,
+          models: ["m1"],
+          modelContextWindows: { m1: 200_000 },
+        },
       },
     };
 
-    const [a, b] = await Promise.all([gatherRoutedModels(configA), gatherRoutedModels(configB)]);
+    const [a, b] = await Promise.all([
+      gatherRoutedModels(configA),
+      gatherRoutedModels(configB),
+    ]);
     expect(fetchCount).toBe(0); // configured models, no live fetch
-    expect(a.find(m => m.id === "m1")?.contextWindow).toBe(100_000);
-    expect(b.find(m => m.id === "m1")?.contextWindow).toBe(200_000);
+    expect(a.find((m) => m.id === "m1")?.contextWindow).toBe(100_000);
+    expect(b.find((m) => m.id === "m1")?.contextWindow).toBe(200_000);
   });
 
   test("selectedModels-only config changes do not share a flight", async () => {
     let fetchCount = 0;
     let release!: () => void;
-    const gate = new Promise<void>(resolve => {
+    const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
 
@@ -288,16 +315,25 @@ describe("gatherRoutedModels single-flight", () => {
     release();
     const [all, withSelModels] = await Promise.all([first, second]);
     // gather itself is unfiltered; visibility is applied by callers.
-    expect(all.map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(withSelModels.map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(filterCatalogVisibleModels(all, base).map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(filterCatalogVisibleModels(withSelModels, withSel).map(m => m.id)).toEqual(["keep-me"]);
+    expect(all.map((m) => m.id).sort()).toEqual(["drop-me", "keep-me"]);
+    expect(withSelModels.map((m) => m.id).sort()).toEqual([
+      "drop-me",
+      "keep-me",
+    ]);
+    expect(
+      filterCatalogVisibleModels(all, base)
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual(["drop-me", "keep-me"]);
+    expect(
+      filterCatalogVisibleModels(withSelModels, withSel).map((m) => m.id),
+    ).toEqual(["keep-me"]);
   });
 
   test("disabledModels-only config changes do not share a flight", async () => {
     let fetchCount = 0;
     let release!: () => void;
-    const gate = new Promise<void>(resolve => {
+    const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
 
@@ -332,10 +368,20 @@ describe("gatherRoutedModels single-flight", () => {
     expect(fetchCount).toBe(2);
     release();
     const [all, withDisabledModels] = await Promise.all([first, second]);
-    expect(all.map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(withDisabledModels.map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(filterCatalogVisibleModels(all, base).map(m => m.id).sort()).toEqual(["drop-me", "keep-me"]);
-    expect(filterCatalogVisibleModels(withDisabledModels, withDisabled).map(m => m.id)).toEqual(["keep-me"]);
+    expect(all.map((m) => m.id).sort()).toEqual(["drop-me", "keep-me"]);
+    expect(withDisabledModels.map((m) => m.id).sort()).toEqual([
+      "drop-me",
+      "keep-me",
+    ]);
+    expect(
+      filterCatalogVisibleModels(all, base)
+        .map((m) => m.id)
+        .sort(),
+    ).toEqual(["drop-me", "keep-me"]);
+    expect(
+      filterCatalogVisibleModels(withDisabledModels, withDisabled).map(
+        (m) => m.id,
+      ),
+    ).toEqual(["keep-me"]);
   });
-
 });

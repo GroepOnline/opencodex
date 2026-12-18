@@ -13,7 +13,11 @@ import {
   type CatalogModel,
 } from "./catalog";
 import { loadCatalogForSync } from "./catalog/bundled";
-import { activeCodexModelsCachePath, findNativeTemplate, type RawEntry } from "./catalog/parsing";
+import {
+  activeCodexModelsCachePath,
+  findNativeTemplate,
+  type RawEntry,
+} from "./catalog/parsing";
 
 type RemoteModelRow = CatalogModel & {
   namespaced?: string;
@@ -44,12 +48,17 @@ export interface ExternalOcxCatalogDeps {
 /** Only classify a user-owned external provider as OCX when it targets loopback /v1. */
 export function externalOcxManagementOrigin(content: string): string | null {
   const provider = rootTomlString(content, "model_provider");
-  if (!provider || provider === "openai" || provider === "opencodex") return null;
+  if (!provider || provider === "openai" || provider === "opencodex")
+    return null;
   const raw = providerTableString(content, provider, "base_url");
   if (!raw) return null;
   try {
     const url = new URL(raw);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || !isLoopbackHostname(url.hostname)) return null;
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      !isLoopbackHostname(url.hostname)
+    )
+      return null;
     if (url.pathname.replace(/\/+$/, "") !== "/v1") return null;
     return url.origin;
   } catch {
@@ -61,20 +70,26 @@ function remoteCatalogModel(row: RemoteModelRow): CatalogModel {
   return {
     id: row.id,
     provider: row.provider,
-    ...(row.provider === "combo" && row.namespaced && row.namespaced !== `combo/${row.id}`
+    ...(row.provider === "combo" &&
+    row.namespaced &&
+    row.namespaced !== `combo/${row.id}`
       ? { alias: row.namespaced }
       : {}),
     ...(row.displayName ? { displayName: row.displayName } : {}),
     ...(row.owned_by ? { owned_by: row.owned_by } : {}),
     ...(row.reasoningEfforts ? { reasoningEfforts: row.reasoningEfforts } : {}),
-    ...(row.defaultReasoningEffort ? { defaultReasoningEffort: row.defaultReasoningEffort } : {}),
+    ...(row.defaultReasoningEffort
+      ? { defaultReasoningEffort: row.defaultReasoningEffort }
+      : {}),
     ...(row.contextWindow ? { contextWindow: row.contextWindow } : {}),
     ...(row.maxInputTokens ? { maxInputTokens: row.maxInputTokens } : {}),
     ...(row.maxOutputTokens ? { maxOutputTokens: row.maxOutputTokens } : {}),
     ...(row.contextCap ? { contextCap: row.contextCap } : {}),
     ...(row.contextCapped ? { contextCapped: true } : {}),
     ...(row.inputModalities ? { inputModalities: row.inputModalities } : {}),
-    ...(row.parallelToolCalls !== undefined ? { parallelToolCalls: row.parallelToolCalls } : {}),
+    ...(row.parallelToolCalls !== undefined
+      ? { parallelToolCalls: row.parallelToolCalls }
+      : {}),
     ...(row.capabilities ? { capabilities: row.capabilities } : {}),
   };
 }
@@ -93,31 +108,36 @@ function prioritizeExternalOcxPicker(
   featured: readonly string[],
 ): RawEntry[] {
   const nativeSet = new Set(nativeSlugs);
-  const featuredRank = new Map(featured.map((slug, index) => [slug, index] as const));
+  const featuredRank = new Map(
+    featured.map((slug, index) => [slug, index] as const),
+  );
   const routedBySlug = new Map(
-    routedModels.map(model => [catalogModelSlug(model), model] as const),
+    routedModels.map((model) => [catalogModelSlug(model), model] as const),
   );
 
-  return models.map(entry => {
+  return models.map((entry) => {
     const slug = typeof entry.slug === "string" ? entry.slug : "";
     if (!slug || nativeSet.has(slug)) return entry;
 
     const model = routedBySlug.get(slug);
-    const rank = featuredRank.get(slug)
-      ?? (model ? featuredRank.get(`${model.provider}/${model.id}`) : undefined);
+    const rank =
+      featuredRank.get(slug) ??
+      (model ? featuredRank.get(`${model.provider}/${model.id}`) : undefined);
     return {
       ...entry,
-      priority: rank === undefined
-        ? EXTERNAL_ROUTED_PRIORITY
-        : EXTERNAL_ROUTED_FEATURED_PRIORITY_BASE + rank,
+      priority:
+        rank === undefined
+          ? EXTERNAL_ROUTED_PRIORITY
+          : EXTERNAL_ROUTED_FEATURED_PRIORITY_BASE + rank,
     };
   });
 }
 
 async function jsonOrThrow<T>(response: Response, label: string): Promise<T> {
-  if (!response.ok) throw new Error(`${label} returned HTTP ${response.status}`);
+  if (!response.ok)
+    throw new Error(`${label} returned HTTP ${response.status}`);
   try {
-    return await response.json() as T;
+    return (await response.json()) as T;
   } catch {
     throw new Error(`${label} returned invalid JSON`);
   }
@@ -128,11 +148,26 @@ export async function syncExternalOcxCatalog(
   deps: ExternalOcxCatalogDeps = {},
 ): Promise<ExternalOcxCatalogSyncResult> {
   if (!existsSync(CODEX_CONFIG_PATH) && !deps.readConfig) {
-    return { handled: false, catalogPath: null, models: 0, catalogWritten: false, cacheSynced: false };
+    return {
+      handled: false,
+      catalogPath: null,
+      models: 0,
+      catalogWritten: false,
+      cacheSynced: false,
+    };
   }
-  const content = (deps.readConfig ?? (() => readFileSync(CODEX_CONFIG_PATH, "utf8")))();
+  const content = (
+    deps.readConfig ?? (() => readFileSync(CODEX_CONFIG_PATH, "utf8"))
+  )();
   const origin = externalOcxManagementOrigin(content);
-  if (!origin) return { handled: false, catalogPath: null, models: 0, catalogWritten: false, cacheSynced: false };
+  if (!origin)
+    return {
+      handled: false,
+      catalogPath: null,
+      models: 0,
+      catalogWritten: false,
+      cacheSynced: false,
+    };
 
   const fetchImpl = deps.fetchImpl ?? fetch;
   const health = await jsonOrThrow<{ status?: unknown; service?: unknown }>(
@@ -144,36 +179,56 @@ export async function syncExternalOcxCatalog(
   }
 
   const token = (deps.adminToken ?? configuredAdminToken)();
-  if (!token) throw new Error("OCX admin credential unavailable for remote catalog sync");
+  if (!token)
+    throw new Error("OCX admin credential unavailable for remote catalog sync");
   const headers = new Headers({ "X-OpenCodex-API-Key": token });
   const [rows, subagents] = await Promise.all([
     jsonOrThrow<RemoteModelRow[]>(
-      await fetchImpl(`${origin}/api/models`, { headers, signal: AbortSignal.timeout(10_000) }),
+      await fetchImpl(`${origin}/api/models`, {
+        headers,
+        signal: AbortSignal.timeout(10_000),
+      }),
       "OCX model catalog",
     ),
     jsonOrThrow<{ chosen?: unknown }>(
-      await fetchImpl(`${origin}/api/subagent-models`, { headers, signal: AbortSignal.timeout(10_000) }),
+      await fetchImpl(`${origin}/api/subagent-models`, {
+        headers,
+        signal: AbortSignal.timeout(10_000),
+      }),
       "OCX subagent catalog",
     ),
   ]);
-  if (!Array.isArray(rows)) throw new Error("OCX model catalog has an invalid shape");
-  const active = rows.filter(row =>
-    row && row.disabled === false && typeof row.id === "string" && typeof row.provider === "string"
+  if (!Array.isArray(rows))
+    throw new Error("OCX model catalog has an invalid shape");
+  const active = rows.filter(
+    (row) =>
+      row &&
+      row.disabled === false &&
+      typeof row.id === "string" &&
+      typeof row.provider === "string",
   );
-  if (active.length === 0) throw new Error("OCX model catalog contains no active models");
+  if (active.length === 0)
+    throw new Error("OCX model catalog contains no active models");
 
   const catalogPath = deps.catalogPath ?? DEFAULT_CATALOG_PATH;
   const base = (deps.loadCatalog ?? loadCatalogForSync)(catalogPath);
   const template = findNativeTemplate(base);
-  if (!base || !template) throw new Error("Codex bundled catalog template is unavailable");
+  if (!base || !template)
+    throw new Error("Codex bundled catalog template is unavailable");
 
-  const native = active.filter(row => row.native === true).map(row => row.id);
-  const routed = active.filter(row => row.native !== true).map(remoteCatalogModel);
+  const native = active
+    .filter((row) => row.native === true)
+    .map((row) => row.id);
+  const routed = active
+    .filter((row) => row.native !== true)
+    .map(remoteCatalogModel);
   const featured = Array.isArray(subagents.chosen)
-    ? subagents.chosen.filter((value): value is string => typeof value === "string").slice(0, 5)
+    ? subagents.chosen
+        .filter((value): value is string => typeof value === "string")
+        .slice(0, 5)
     : [];
   const exactCombos = new Set(
-    routed.filter(model => model.provider === "combo").map(catalogModelSlug),
+    routed.filter((model) => model.provider === "combo").map(catalogModelSlug),
   );
   const models = prioritizeExternalOcxPicker(
     buildCatalogEntries(
@@ -189,29 +244,41 @@ export async function syncExternalOcxCatalog(
     routed,
     featured,
   );
-  if (models.length === 0) throw new Error("OCX catalog conversion produced no Codex models");
+  if (models.length === 0)
+    throw new Error("OCX catalog conversion produced no Codex models");
 
   const catalogContent = JSON.stringify({ ...base, models }, null, 2) + "\n";
   // A no-op sync must not rewrite the catalog or flag live app-servers as stale.
   // Preserve the existing file (and mtime) when its exact bytes are unchanged.
-  const catalogWritten = !existsSync(catalogPath) || readFileSync(catalogPath, "utf8") !== catalogContent;
-  if (catalogWritten) (deps.writeCatalog ?? atomicWriteFile)(catalogPath, catalogContent);
+  const catalogWritten =
+    !existsSync(catalogPath) ||
+    readFileSync(catalogPath, "utf8") !== catalogContent;
+  if (catalogWritten)
+    (deps.writeCatalog ?? atomicWriteFile)(catalogPath, catalogContent);
 
   // Codex can replace models_cache.json itself. Rebuild only if its model rows
   // differ from the central OCX catalog, regardless of its fetched_at timestamp.
   let cacheMatches = false;
   try {
-    const cache = JSON.parse(readFileSync(deps.cachePath ?? activeCodexModelsCachePath(), "utf8")) as { models?: unknown };
+    const cache = JSON.parse(
+      readFileSync(deps.cachePath ?? activeCodexModelsCachePath(), "utf8"),
+    ) as { models?: unknown };
     cacheMatches = isDeepStrictEqual(cache.models, models);
   } catch {
     // Missing or unreadable cache is repaired through the normal invalidator.
   }
-  const cacheSynced = cacheMatches ? false : (deps.invalidateCache ?? invalidateCodexModelsCache)();
-  if (!cacheMatches && !cacheSynced) throw new Error("Codex models cache could not be synchronized");
+  const cacheSynced = cacheMatches
+    ? false
+    : (deps.invalidateCache ?? invalidateCodexModelsCache)();
+  if (!cacheMatches && !cacheSynced)
+    throw new Error("Codex models cache could not be synchronized");
 
   const nextConfig = setRootModelCatalogPath(content, catalogPath);
   if (nextConfig !== content) {
-    (deps.writeConfig ?? ((value: string) => atomicWriteFile(CODEX_CONFIG_PATH, value)))(nextConfig);
+    (
+      deps.writeConfig ??
+      ((value: string) => atomicWriteFile(CODEX_CONFIG_PATH, value))
+    )(nextConfig);
   }
   return {
     handled: true,

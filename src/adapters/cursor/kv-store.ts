@@ -7,7 +7,9 @@ function cloneBytes(value: Uint8Array): Uint8Array {
   return new Uint8Array(value);
 }
 
-export function createCursorKvStore(seed: Record<string, Uint8Array> = {}): CursorKvStore {
+export function createCursorKvStore(
+  seed: Record<string, Uint8Array> = {},
+): CursorKvStore {
   const values = new Map<string, Uint8Array>();
   for (const [key, value] of Object.entries(seed)) {
     values.set(key, cloneBytes(value));

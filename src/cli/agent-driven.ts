@@ -33,5 +33,5 @@ const AGENT_ENV_VARS = [
  * environment on every call so tests and long-lived processes see current state.
  */
 export function isAgentDriven(env: NodeJS.ProcessEnv = process.env): boolean {
-  return AGENT_ENV_VARS.some(name => (env[name] ?? "").trim() !== "");
+  return AGENT_ENV_VARS.some((name) => (env[name] ?? "").trim() !== "");
 }

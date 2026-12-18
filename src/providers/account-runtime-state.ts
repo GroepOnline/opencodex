@@ -12,11 +12,19 @@ interface Occupancy {
 
 const occupancy = new Map<string, Occupancy>();
 
-function occupancyKey(kind: ProviderAccountKind, provider: string, accountId: string): string {
+function occupancyKey(
+  kind: ProviderAccountKind,
+  provider: string,
+  accountId: string,
+): string {
   return `${kind}\0${provider}\0${accountId}`;
 }
 
-function occupancyEntry(kind: ProviderAccountKind, provider: string, accountId: string): Occupancy {
+function occupancyEntry(
+  kind: ProviderAccountKind,
+  provider: string,
+  accountId: string,
+): Occupancy {
   const key = occupancyKey(kind, provider, accountId);
   let entry = occupancy.get(key);
   if (!entry) {
@@ -95,18 +103,22 @@ export function bindRequestProviderAccount(
 ): void {
   if (!provider || !accountId) return;
   if (
-    ctx.providerAccountId
-    && ctx.providerAccountKind
-    && ctx.providerAccountProvider
-    && (ctx.providerAccountId !== accountId
-      || ctx.providerAccountKind !== kind
-      || ctx.providerAccountProvider !== provider)
+    ctx.providerAccountId &&
+    ctx.providerAccountKind &&
+    ctx.providerAccountProvider &&
+    (ctx.providerAccountId !== accountId ||
+      ctx.providerAccountKind !== kind ||
+      ctx.providerAccountProvider !== provider)
   ) {
-    endProviderAccountRequest(ctx.providerAccountKind, ctx.providerAccountProvider, ctx.providerAccountId);
+    endProviderAccountRequest(
+      ctx.providerAccountKind,
+      ctx.providerAccountProvider,
+      ctx.providerAccountId,
+    );
   } else if (
-    ctx.providerAccountId === accountId
-    && ctx.providerAccountKind === kind
-    && ctx.providerAccountProvider === provider
+    ctx.providerAccountId === accountId &&
+    ctx.providerAccountKind === kind &&
+    ctx.providerAccountProvider === provider
   ) {
     noteProviderAccountUsed(kind, provider, accountId, now);
     return;
@@ -117,9 +129,20 @@ export function bindRequestProviderAccount(
   beginProviderAccountRequest(kind, provider, accountId, now);
 }
 
-export function releaseRequestProviderAccount(ctx: RequestAccountBinding): void {
-  if (!ctx.providerAccountId || !ctx.providerAccountKind || !ctx.providerAccountProvider) return;
-  endProviderAccountRequest(ctx.providerAccountKind, ctx.providerAccountProvider, ctx.providerAccountId);
+export function releaseRequestProviderAccount(
+  ctx: RequestAccountBinding,
+): void {
+  if (
+    !ctx.providerAccountId ||
+    !ctx.providerAccountKind ||
+    !ctx.providerAccountProvider
+  )
+    return;
+  endProviderAccountRequest(
+    ctx.providerAccountKind,
+    ctx.providerAccountProvider,
+    ctx.providerAccountId,
+  );
   delete ctx.providerAccountId;
   delete ctx.providerAccountKind;
   delete ctx.providerAccountProvider;

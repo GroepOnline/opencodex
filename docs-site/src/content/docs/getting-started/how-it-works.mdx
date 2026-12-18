@@ -3,7 +3,7 @@ title: How It Works
 description: The full opencodex request lifecycle — parse, route, adapt, bridge, and stream.
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Steps } from "@astrojs/starlight/components";
 
 Codex speaks the OpenAI **Responses API**. opencodex accepts `POST /v1/responses` over HTTP with
 Server-Sent Events, plus an opt-in WebSocket upgrade on the same path. It translates the request to

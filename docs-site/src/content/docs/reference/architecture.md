@@ -88,19 +88,19 @@ the `server/responses.ts` facade and its `server/responses/*.ts` modules:
 `bridge.ts` turns the adapter's internal `AdapterEvent` stream back into Responses SSE that Codex
 understands:
 
-| AdapterEvent | Responses SSE emitted |
-| --- | --- |
-| `text_delta` | `response.output_text.delta` → `…done`, `response.content_part.done`, `response.output_item.done` |
-| `thinking_delta` | `response.reasoning_summary_text.delta` → `…done`, item close |
-| `reasoning_raw_delta` | A raw `reasoning_text` item (or a hidden round-trip envelope) |
-| `thinking_signature` / `redacted_thinking` | Preserved in an `encrypted_content` reasoning envelope |
-| `tool_call_start` | `response.output_item.added` (type: `function_call` / `custom_tool_call` / `tool_search_call`) |
-| `tool_call_delta` | `response.function_call_arguments.delta` (skipped for freeform / tool_search) |
-| `tool_call_end` | `response.function_call_arguments.done` → `response.output_item.done` |
-| `web_search_call_begin` / `web_search_call_end` | One live `web_search_call` item plus URL citations |
-| `heartbeat` | Marks upstream activity; no user-visible output item |
-| `done` | `response.completed` (with usage) |
-| `error` | `response.failed` (with `last_error`) |
+| AdapterEvent                                    | Responses SSE emitted                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `text_delta`                                    | `response.output_text.delta` → `…done`, `response.content_part.done`, `response.output_item.done` |
+| `thinking_delta`                                | `response.reasoning_summary_text.delta` → `…done`, item close                                     |
+| `reasoning_raw_delta`                           | A raw `reasoning_text` item (or a hidden round-trip envelope)                                     |
+| `thinking_signature` / `redacted_thinking`      | Preserved in an `encrypted_content` reasoning envelope                                            |
+| `tool_call_start`                               | `response.output_item.added` (type: `function_call` / `custom_tool_call` / `tool_search_call`)    |
+| `tool_call_delta`                               | `response.function_call_arguments.delta` (skipped for freeform / tool_search)                     |
+| `tool_call_end`                                 | `response.function_call_arguments.done` → `response.output_item.done`                             |
+| `web_search_call_begin` / `web_search_call_end` | One live `web_search_call` item plus URL citations                                                |
+| `heartbeat`                                     | Marks upstream activity; no user-visible output item                                              |
+| `done`                                          | `response.completed` (with usage)                                                                 |
+| `error`                                         | `response.failed` (with `last_error`)                                                             |
 
 The bridge also runs a **heartbeat keep-alive** (RC3): during upstream silence, it emits a
 parser-ignored `response.heartbeat` SSE event every 2 seconds to re-arm Codex's idle timer. The

@@ -9,13 +9,25 @@ import { join } from "node:path";
 describe("codex pacer wiring", () => {
   test("responses core and compact await codexPaceBeforeSend for pool auth", () => {
     const root = join(import.meta.dir, "..");
-    const core = readFileSync(join(root, "src/server/responses/core.ts"), "utf8");
-    const compact = readFileSync(join(root, "src/server/responses/compact.ts"), "utf8");
+    const core = readFileSync(
+      join(root, "src/server/responses/core.ts"),
+      "utf8",
+    );
+    const compact = readFileSync(
+      join(root, "src/server/responses/compact.ts"),
+      "utf8",
+    );
     expect(core).toContain('from "../../codex/pacer"');
     expect(compact).toContain('from "../../codex/pacer"');
-    expect(core).toContain("codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), upstream.signal)");
-    expect(compact).toContain("codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), req.signal)");
+    expect(core).toContain(
+      "codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), upstream.signal)",
+    );
+    expect(compact).toContain(
+      "codexPaceBeforeSend(config, authCtx.accountId, configuredCodexPoolSize(config), req.signal)",
+    );
     expect(core).toContain("usesCodexForwardPoolAuth(authCtx, route.provider)");
-    expect(compact).toContain("usesCodexForwardPoolAuth(authCtx, route.provider)");
+    expect(compact).toContain(
+      "usesCodexForwardPoolAuth(authCtx, route.provider)",
+    );
   });
 });

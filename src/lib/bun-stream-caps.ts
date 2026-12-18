@@ -23,14 +23,23 @@ export const MIN_FIXED_BUN_VERSION: string | null = null;
 
 export type StreamMode = "auto" | "legacy-tee" | "eager-relay";
 
-export const STREAM_MODES: readonly StreamMode[] = ["auto", "legacy-tee", "eager-relay"];
+export const STREAM_MODES: readonly StreamMode[] = [
+  "auto",
+  "legacy-tee",
+  "eager-relay",
+];
 
 export function isStreamMode(value: unknown): value is StreamMode {
-  return typeof value === "string" && (STREAM_MODES as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (STREAM_MODES as readonly string[]).includes(value)
+  );
 }
 
 /** Numeric [major, minor, patch] triple, or null for unparseable input. */
-export function parseBunVersion(version: string): [number, number, number] | null {
+export function parseBunVersion(
+  version: string,
+): [number, number, number] | null {
   const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
   if (!m) return null;
   return [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -67,7 +76,8 @@ export function bunHasAsyncPullCancelFix(
 
 export type EagerRelayDecision = {
   useEagerRelay: boolean;
-  reason: "config-legacy" | "config-eager" | "auto-fixed-runtime" | "auto-known-bad";
+  reason:
+    "config-legacy" | "config-eager" | "auto-fixed-runtime" | "auto-known-bad";
 };
 
 /**
@@ -80,8 +90,10 @@ export function decideEagerRelay(
   version: string = Bun.version,
   minFixed: string | null = MIN_FIXED_BUN_VERSION,
 ): EagerRelayDecision {
-  if (mode === "legacy-tee") return { useEagerRelay: false, reason: "config-legacy" };
-  if (mode === "eager-relay") return { useEagerRelay: true, reason: "config-eager" };
+  if (mode === "legacy-tee")
+    return { useEagerRelay: false, reason: "config-legacy" };
+  if (mode === "eager-relay")
+    return { useEagerRelay: true, reason: "config-eager" };
   return bunHasAsyncPullCancelFix(version, minFixed)
     ? { useEagerRelay: true, reason: "auto-fixed-runtime" }
     : { useEagerRelay: false, reason: "auto-known-bad" };

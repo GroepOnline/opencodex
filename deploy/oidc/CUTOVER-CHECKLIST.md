@@ -7,12 +7,12 @@ operator's private deployment repository.
 
 ## Planes
 
-| Plane | Purpose |
-| --- | --- |
-| Edge authentication | Optional outer browser gate during migration/dual-run. |
-| Product OIDC | Browser identity consumed directly by the OpenCodex proxy. |
+| Plane                           | Purpose                                                       |
+| ------------------------------- | ------------------------------------------------------------- |
+| Edge authentication             | Optional outer browser gate during migration/dual-run.        |
+| Product OIDC                    | Browser identity consumed directly by the OpenCodex proxy.    |
 | Service API token / client keys | Data-plane `/v1/*` admission. OIDC must not grant this plane. |
-| Admin token / product session | Management-plane admission. |
+| Admin token / product session   | Management-plane admission.                                   |
 
 ## Preconditions
 

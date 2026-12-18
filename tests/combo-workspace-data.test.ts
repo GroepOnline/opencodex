@@ -89,7 +89,14 @@ describe("combo-workspace-data", () => {
         strategy: "failover",
         stickyLimit: 1,
         defaultEffort: null,
-        targets: [{ provider: "a", model: "m1", weight: 1, clientKey: expect.stringMatching(/^ct-\d+$/) }],
+        targets: [
+          {
+            provider: "a",
+            model: "m1",
+            weight: 1,
+            clientKey: expect.stringMatching(/^ct-\d+$/),
+          },
+        ],
       },
       {
         id: "weighted",
@@ -99,8 +106,18 @@ describe("combo-workspace-data", () => {
         stickyLimit: 4,
         defaultEffort: "high",
         targets: [
-          { provider: "a", model: "m1", weight: 3, clientKey: expect.stringMatching(/^ct-\d+$/) },
-          { provider: "b", model: "m2", weight: 1, clientKey: expect.stringMatching(/^ct-\d+$/) },
+          {
+            provider: "a",
+            model: "m1",
+            weight: 3,
+            clientKey: expect.stringMatching(/^ct-\d+$/),
+          },
+          {
+            provider: "b",
+            model: "m2",
+            weight: 1,
+            clientKey: expect.stringMatching(/^ct-\d+$/),
+          },
         ],
       },
     ]);
@@ -154,10 +171,18 @@ describe("combo-workspace-data", () => {
 
     expect(grouped.failover.map((item) => item.id)).toEqual(["free"]);
     expect(grouped.roundRobin.map((item) => item.id)).toEqual(["balanced"]);
-    expect(filterCombos(items, "balanced").map((item) => item.id)).toEqual(["balanced"]);
-    expect(filterCombos(items, "combo/free").map((item) => item.id)).toEqual(["free"]);
-    expect(filterCombos(items, "openai").map((item) => item.id)).toEqual(["balanced"]);
-    expect(filterCombos(items, "gpt-balanced").map((item) => item.id)).toEqual(["balanced"]);
+    expect(filterCombos(items, "balanced").map((item) => item.id)).toEqual([
+      "balanced",
+    ]);
+    expect(filterCombos(items, "combo/free").map((item) => item.id)).toEqual([
+      "free",
+    ]);
+    expect(filterCombos(items, "openai").map((item) => item.id)).toEqual([
+      "balanced",
+    ]);
+    expect(filterCombos(items, "gpt-balanced").map((item) => item.id)).toEqual([
+      "balanced",
+    ]);
   });
 
   test("intersectComboEfforts keeps only common advertised efforts (#488)", () => {
@@ -165,26 +190,40 @@ describe("combo-workspace-data", () => {
       ["a/m1", ["low", "medium", "high", "ultra"]],
       ["b/m2", ["medium", "high", "xhigh"]],
     ]);
-    expect(intersectComboEfforts(
-      [{ provider: "a", model: "m1" }, { provider: "b", model: "m2" }],
-      map,
-    )).toEqual(["medium", "high"]);
+    expect(
+      intersectComboEfforts(
+        [
+          { provider: "a", model: "m1" },
+          { provider: "b", model: "m2" },
+        ],
+        map,
+      ),
+    ).toEqual(["medium", "high"]);
   });
 
   test("intersectComboEfforts treats unknown members as having no selectable efforts", () => {
     const map = new Map<string, readonly string[] | undefined>([
       ["a/m1", ["low", "medium"]],
     ]);
-    expect(intersectComboEfforts(
-      [{ provider: "a", model: "m1" }, { provider: "b", model: "unknown" }],
-      map,
-    )).toEqual([]);
+    expect(
+      intersectComboEfforts(
+        [
+          { provider: "a", model: "m1" },
+          { provider: "b", model: "unknown" },
+        ],
+        map,
+      ),
+    ).toEqual([]);
   });
 
   test("attention flags zero-target and one-target defensive rows", () => {
     const attention = buildComboAttention([
       combo({ id: "empty", model: "combo/empty", targets: [] }),
-      combo({ id: "thin", model: "combo/thin", targets: [{ provider: "a", model: "m1" }] }),
+      combo({
+        id: "thin",
+        model: "combo/thin",
+        targets: [{ provider: "a", model: "m1" }],
+      }),
       combo(),
     ]);
 
@@ -218,11 +257,20 @@ describe("combo-workspace-data", () => {
 
     expect(validate(combo({ id: "" }))).toBe("missingId");
     expect(validate(combo({ id: "-bad" }))).toBe("invalidId");
-    expect(validate(combo(), { existingIds: ["free"], isCreate: true })).toBe("duplicateId");
+    expect(validate(combo(), { existingIds: ["free"], isCreate: true })).toBe(
+      "duplicateId",
+    );
     // Edit callers pass OTHER combos' ids: keeping the current id passes, renaming
     // into an occupied id fails.
-    expect(validate(combo(), { existingIds: ["other"], isCreate: false })).toBeNull();
-    expect(validate(combo({ id: "other" }), { existingIds: ["other"], isCreate: false })).toBe("duplicateId");
+    expect(
+      validate(combo(), { existingIds: ["other"], isCreate: false }),
+    ).toBeNull();
+    expect(
+      validate(combo({ id: "other" }), {
+        existingIds: ["other"],
+        isCreate: false,
+      }),
+    ).toBe("duplicateId");
   });
 
   test("validates public alias shape, namespace, family, and uniqueness", () => {
@@ -232,14 +280,22 @@ describe("combo-workspace-data", () => {
     expect(validate(combo({ alias: "bad alias" }))).toBe("invalidAlias");
     expect(validate(combo({ alias: "a/b/c" }))).toBe("invalidAlias");
     expect(validate(combo({ alias: "-leading-hyphen" }))).toBe("invalidAlias");
-    expect(validate(combo({ alias: "combo/other" }))).toBe("aliasReservedNamespace");
+    expect(validate(combo({ alias: "combo/other" }))).toBe(
+      "aliasReservedNamespace",
+    );
     expect(validate(combo({ alias: "combo" }))).toBe("aliasReservedNamespace");
     expect(validate(combo({ alias: "gpt-5" }))).toBe("aliasNativeFamily");
-    expect(validate(combo({ alias: "codex-latest" }))).toBe("aliasNativeFamily");
+    expect(validate(combo({ alias: "codex-latest" }))).toBe(
+      "aliasNativeFamily",
+    );
     // Slashed ids in the same families are fine — only BARE names collide with natives.
     expect(validate(combo({ alias: "openai/gpt-5" }))).toBeNull();
-    expect(validate(combo({ alias: "taken" }), { existingAliases: ["taken"] })).toBe("duplicateAlias");
-    expect(validate(combo({ alias: "taken" }), { existingAliases: ["other"] })).toBeNull();
+    expect(
+      validate(combo({ alias: "taken" }), { existingAliases: ["taken"] }),
+    ).toBe("duplicateAlias");
+    expect(
+      validate(combo({ alias: "taken" }), { existingAliases: ["other"] }),
+    ).toBeNull();
   });
 
   test("create drafts support bare, custom-prefixed, and default public names", () => {
@@ -283,10 +339,12 @@ describe("combo-workspace-data", () => {
       },
     });
 
-    const failoverBody = toPutBody(combo({
-      stickyLimit: 99,
-      targets: [{ provider: "a", model: "m1", weight: 8 }],
-    }));
+    const failoverBody = toPutBody(
+      combo({
+        stickyLimit: 99,
+        targets: [{ provider: "a", model: "m1", weight: 8 }],
+      }),
+    );
     expect(failoverBody).toEqual({
       id: "free",
       combo: {
@@ -298,17 +356,24 @@ describe("combo-workspace-data", () => {
     expect("stickyLimit" in failoverBody.combo).toBe(false);
     expect("weight" in failoverBody.combo.targets[0]!).toBe(false);
     // clientKey is UI-only — never serialize it upstream even when present on the draft.
-    const withClientKeys = toPutBody(combo({
-      targets: [
-        { provider: "a", model: "m1", clientKey: "ct-ui-1" },
-        { provider: "b", model: "m2", clientKey: "ct-ui-2" },
-      ],
-    }));
-    expect(withClientKeys.combo.targets.every((t) => !("clientKey" in t))).toBe(true);
+    const withClientKeys = toPutBody(
+      combo({
+        targets: [
+          { provider: "a", model: "m1", clientKey: "ct-ui-1" },
+          { provider: "b", model: "m2", clientKey: "ct-ui-2" },
+        ],
+      }),
+    );
+    expect(withClientKeys.combo.targets.every((t) => !("clientKey" in t))).toBe(
+      true,
+    );
   });
 
   test("preserves an unset effort through parse, draft, and PUT", () => {
-    expect(parseComboList({ combos: [{ id: "free", targets: [] }] })[0]?.defaultEffort).toBeNull();
+    expect(
+      parseComboList({ combos: [{ id: "free", targets: [] }] })[0]
+        ?.defaultEffort,
+    ).toBeNull();
     expect(emptyDraft().defaultEffort).toBeNull();
     const draft = combo({ defaultEffort: null });
     expect(toPutBody(draft).combo.defaultEffort).toBeNull();
@@ -330,53 +395,79 @@ describe("combo-workspace-data", () => {
     });
     expect("renameFrom" in aliased).toBe(false);
 
-    const renamed = toPutBody(combo({ id: "new-name" }), { renameFrom: "free" });
+    const renamed = toPutBody(combo({ id: "new-name" }), {
+      renameFrom: "free",
+    });
     expect(renamed.id).toBe("new-name");
     expect(renamed.renameFrom).toBe("free");
     expect("alias" in renamed.combo).toBe(false);
   });
 
   test("rejects duplicate targets", () => {
-    expect(validate(combo({
-      targets: [
-        { provider: "a", model: "same" },
-        { provider: "a", model: "same" },
-      ],
-    }))).toBe("duplicateTarget");
+    expect(
+      validate(
+        combo({
+          targets: [
+            { provider: "a", model: "same" },
+            { provider: "a", model: "same" },
+          ],
+        }),
+      ),
+    ).toBe("duplicateTarget");
   });
 
   test("rejects fractional, zero, and over-max sticky limits and weights", () => {
     for (const stickyLimit of [1.5, 0, 101]) {
-      expect(validate(combo({ strategy: "round-robin", stickyLimit }))).toBe("invalidStickyLimit");
+      expect(validate(combo({ strategy: "round-robin", stickyLimit }))).toBe(
+        "invalidStickyLimit",
+      );
     }
     for (const weight of [1.5, 0, 10001]) {
-      expect(validate(combo({
-        strategy: "round-robin",
-        targets: [{ provider: "a", model: "m1", weight }],
-      }))).toBe("invalidWeight");
+      expect(
+        validate(
+          combo({
+            strategy: "round-robin",
+            targets: [{ provider: "a", model: "m1", weight }],
+          }),
+        ),
+      ).toBe("invalidWeight");
     }
   });
 
   test("rejects unknown providers and namespace collisions", () => {
-    expect(validate(combo({
-      targets: [{ provider: "missing", model: "m1" }],
-    }))).toBe("unknownProvider");
+    expect(
+      validate(
+        combo({
+          targets: [{ provider: "missing", model: "m1" }],
+        }),
+      ),
+    ).toBe("unknownProvider");
     expect(validate(combo({ id: "a" }))).toBe("providerCollision");
-    expect(validate(combo(), {
-      providers: { ...configuredProviders, combo: {} },
-    })).toBe("reservedNamespace");
+    expect(
+      validate(combo(), {
+        providers: { ...configuredProviders, combo: {} },
+      }),
+    ).toBe("reservedNamespace");
   });
 
   test("allows mixed enabled and disabled members but rejects all-disabled drafts", () => {
-    expect(validate(combo({
-      targets: [
-        { provider: "disabled", model: "m1" },
-        { provider: "a", model: "m2" },
-      ],
-    }))).toBeNull();
-    expect(validate(combo({
-      targets: [{ provider: "disabled", model: "m1" }],
-    }))).toBe("noEnabledTarget");
+    expect(
+      validate(
+        combo({
+          targets: [
+            { provider: "disabled", model: "m1" },
+            { provider: "a", model: "m2" },
+          ],
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      validate(
+        combo({
+          targets: [{ provider: "disabled", model: "m1" }],
+        }),
+      ),
+    ).toBe("noEnabledTarget");
   });
 
   test("preserves an existing legacy chatgpt member through validation and PUT", () => {
@@ -384,12 +475,14 @@ describe("combo-workspace-data", () => {
       targets: [{ provider: "chatgpt", model: "gpt-5.5" }],
     });
 
-    expect(validate(existing, {
-      providers: {
-        openai: {},
-        chatgpt: {},
-      },
-    })).toBeNull();
+    expect(
+      validate(existing, {
+        providers: {
+          openai: {},
+          chatgpt: {},
+        },
+      }),
+    ).toBeNull();
     expect(toPutBody(existing).combo.targets).toEqual([
       { provider: "chatgpt", model: "gpt-5.5" },
     ]);
@@ -407,14 +500,25 @@ describe("combo-workspace-data", () => {
     });
 
     expect(draftEquals(baseline, { ...baseline })).toBe(true);
-    expect(draftEquals(baseline, { ...baseline, strategy: "failover" })).toBe(false);
+    expect(draftEquals(baseline, { ...baseline, strategy: "failover" })).toBe(
+      false,
+    );
     expect(draftEquals(baseline, { ...baseline, stickyLimit: 3 })).toBe(false);
-    expect(draftEquals(baseline, { ...baseline, defaultEffort: "low" })).toBe(false);
-    expect(draftEquals(baseline, { ...baseline, targets: [...baseline.targets].reverse() })).toBe(false);
-    expect(draftEquals(baseline, {
-      ...baseline,
-      targets: [{ ...baseline.targets[0]!, weight: 4 }, baseline.targets[1]!],
-    })).toBe(false);
+    expect(draftEquals(baseline, { ...baseline, defaultEffort: "low" })).toBe(
+      false,
+    );
+    expect(
+      draftEquals(baseline, {
+        ...baseline,
+        targets: [...baseline.targets].reverse(),
+      }),
+    ).toBe(false);
+    expect(
+      draftEquals(baseline, {
+        ...baseline,
+        targets: [{ ...baseline.targets[0]!, weight: 4 }, baseline.targets[1]!],
+      }),
+    ).toBe(false);
   });
 
   test("draftEquals tracks id and alias edits for rename and public-name flows", () => {
@@ -422,10 +526,14 @@ describe("combo-workspace-data", () => {
 
     expect(draftEquals(baseline, { ...baseline })).toBe(true);
     expect(draftEquals(baseline, { ...baseline, id: "renamed" })).toBe(false);
-    expect(draftEquals(baseline, { ...baseline, alias: "deepseek-v4-flash" })).toBe(false);
-    expect(draftEquals(
-      { ...baseline, alias: "deepseek-v4-flash" },
-      { ...baseline, alias: null },
-    )).toBe(false);
+    expect(
+      draftEquals(baseline, { ...baseline, alias: "deepseek-v4-flash" }),
+    ).toBe(false);
+    expect(
+      draftEquals(
+        { ...baseline, alias: "deepseek-v4-flash" },
+        { ...baseline, alias: null },
+      ),
+    ).toBe(false);
   });
 });

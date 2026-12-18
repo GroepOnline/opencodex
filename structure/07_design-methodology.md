@@ -18,12 +18,12 @@ for contributors, not a runtime feature.
 
 ## Existing surfaces and their design direction
 
-| Surface | Current design | Notes |
-|---|---|---|
-| Dashboard | Data-dense, light, rounded, sans-serif | Default Bun/React template aesthetic |
-| `ocx init` CLI | Flat numbered menu, no personality | Could benefit from staged approach |
-| Add Provider modal | Functional form | Minimal styling |
-| Logs page | Dense table, monospace | Appropriate for log viewing |
+| Surface            | Current design                         | Notes                                |
+| ------------------ | -------------------------------------- | ------------------------------------ |
+| Dashboard          | Data-dense, light, rounded, sans-serif | Default Bun/React template aesthetic |
+| `ocx init` CLI     | Flat numbered menu, no personality     | Could benefit from staged approach   |
+| Add Provider modal | Functional form                        | Minimal styling                      |
+| Logs page          | Dense table, monospace                 | Appropriate for log viewing          |
 
 When next touching these surfaces, apply the Stage 1 design dials (mood, lightness,
 density, shape, typography, motion) before restructuring functional layout. For new

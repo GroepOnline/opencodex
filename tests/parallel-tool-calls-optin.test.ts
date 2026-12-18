@@ -1,12 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
-import { applyProviderConfigHints, normalizeRoutedCatalogEntry } from "../src/codex/catalog";
+import {
+  applyProviderConfigHints,
+  normalizeRoutedCatalogEntry,
+} from "../src/codex/catalog";
 import { routeModel } from "../src/router";
 import type { OcxConfig, OcxParsedRequest, OcxTool } from "../src/types";
 
-const tools: OcxTool[] = [{ name: "shell", description: "run", parameters: { type: "object" } }];
+const tools: OcxTool[] = [
+  { name: "shell", description: "run", parameters: { type: "object" } },
+];
 
-function parsedRequest(overrides: Partial<OcxParsedRequest["options"]> = {}): Parameters<ReturnType<typeof createOpenAIChatAdapter>["buildRequest"]>[0] {
+function parsedRequest(
+  overrides: Partial<OcxParsedRequest["options"]> = {},
+): Parameters<ReturnType<typeof createOpenAIChatAdapter>["buildRequest"]>[0] {
   return {
     modelId: "grok-4.5",
     context: {
@@ -20,40 +27,74 @@ function parsedRequest(overrides: Partial<OcxParsedRequest["options"]> = {}): Pa
 
 describe("parallel tool calls provider opt-in (request body)", () => {
   test("opted-in provider sends parallel_tool_calls:true by default", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "k", parallelToolCalls: true });
-    const body = JSON.parse(adapter.buildRequest(parsedRequest()).body) as Record<string, unknown>;
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
+      apiKey: "k",
+      parallelToolCalls: true,
+    });
+    const body = JSON.parse(
+      adapter.buildRequest(parsedRequest()).body,
+    ) as Record<string, unknown>;
     expect(body.parallel_tool_calls).toBe(true);
   });
 
   test("opted-in provider honors an explicit request-level parallel_tool_calls:false (parser bit)", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "k", parallelToolCalls: true });
-    const body = JSON.parse(adapter.buildRequest(parsedRequest({ parallelToolCalls: false })).body) as Record<string, unknown>;
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
+      apiKey: "k",
+      parallelToolCalls: true,
+    });
+    const body = JSON.parse(
+      adapter.buildRequest(parsedRequest({ parallelToolCalls: false })).body,
+    ) as Record<string, unknown>;
     expect(body.parallel_tool_calls).toBe(false);
   });
 
   test("default chat provider (no flag, zai-like) now sends parallel_tool_calls:true (default-on)", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.z.ai/api/coding/paas/v4", apiKey: "k" });
-    const body = JSON.parse(adapter.buildRequest(parsedRequest()).body) as Record<string, unknown>;
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.z.ai/api/coding/paas/v4",
+      apiKey: "k",
+    });
+    const body = JSON.parse(
+      adapter.buildRequest(parsedRequest()).body,
+    ) as Record<string, unknown>;
     expect(body.parallel_tool_calls).toBe(true);
   });
 
   test("explicit provider false overrides even a permissive request bit", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "k", parallelToolCalls: false });
-    const body = JSON.parse(adapter.buildRequest(parsedRequest({ parallelToolCalls: true })).body) as Record<string, unknown>;
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
+      apiKey: "k",
+      parallelToolCalls: false,
+    });
+    const body = JSON.parse(
+      adapter.buildRequest(parsedRequest({ parallelToolCalls: true })).body,
+    ) as Record<string, unknown>;
     expect(body.parallel_tool_calls).toBe(false);
   });
   test("strict upstream omits parallel_tool_calls entirely when opted out", () => {
     const adapter = createOpenAIChatAdapter({
-      adapter: "openai-chat", baseUrl: "https://api.neon.example/v1", apiKey: "k",
+      adapter: "openai-chat",
+      baseUrl: "https://api.neon.example/v1",
+      apiKey: "k",
       omitParallelToolCalls: true,
     });
-    for (const options of [{}, { parallelToolCalls: true }, { parallelToolCalls: false }]) {
-      const body = JSON.parse(adapter.buildRequest(parsedRequest(options)).body) as Record<string, unknown>;
+    for (const options of [
+      {},
+      { parallelToolCalls: true },
+      { parallelToolCalls: false },
+    ]) {
+      const body = JSON.parse(
+        adapter.buildRequest(parsedRequest(options)).body,
+      ) as Record<string, unknown>;
       expect("parallel_tool_calls" in body).toBe(false);
       expect(Array.isArray(body.tools)).toBe(true);
     }
   });
-
 });
 
 describe("stale persisted config backfill (router)", () => {
@@ -92,7 +133,10 @@ describe("stale persisted config backfill (router)", () => {
     };
     const route = routeModel(config, "neon/claude-opus-5-5");
     expect(route.provider.omitParallelToolCalls).toBe(true);
-    const body = JSON.parse(createOpenAIChatAdapter(route.provider).buildRequest(parsedRequest()).body) as Record<string, unknown>;
+    const body = JSON.parse(
+      createOpenAIChatAdapter(route.provider).buildRequest(parsedRequest())
+        .body,
+    ) as Record<string, unknown>;
     expect("parallel_tool_calls" in body).toBe(false);
   });
 
@@ -135,19 +179,30 @@ describe("catalog capability bit", () => {
   test("applyProviderConfigHints propagates default-on for chat providers and explicit false opts out", () => {
     const hinted = applyProviderConfigHints(
       "xai",
-      { adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", parallelToolCalls: true },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://api.x.ai/v1",
+        parallelToolCalls: true,
+      },
       { id: "grok-4.5", provider: "xai" },
     );
     expect(hinted.parallelToolCalls).toBe(true);
     const defaultOn = applyProviderConfigHints(
       "zai",
-      { adapter: "openai-chat", baseUrl: "https://api.z.ai/api/coding/paas/v4" },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://api.z.ai/api/coding/paas/v4",
+      },
       { id: "glm-5.2", provider: "zai" },
     );
     expect(defaultOn.parallelToolCalls).toBe(true);
     const optedOut = applyProviderConfigHints(
       "zai",
-      { adapter: "openai-chat", baseUrl: "https://api.z.ai/api/coding/paas/v4", parallelToolCalls: false },
+      {
+        adapter: "openai-chat",
+        baseUrl: "https://api.z.ai/api/coding/paas/v4",
+        parallelToolCalls: false,
+      },
       { id: "glm-5.2", provider: "zai" },
     );
     expect(optedOut.parallelToolCalls).toBeUndefined();
@@ -162,7 +217,12 @@ describe("catalog capability bit", () => {
 
 describe("assistant tool_calls history content hardening", () => {
   test("assistant message with tool_calls serializes content as empty string, never null", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "k", parallelToolCalls: true });
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
+      apiKey: "k",
+      parallelToolCalls: true,
+    });
     const request = adapter.buildRequest({
       modelId: "grok-4.5",
       context: {
@@ -170,38 +230,69 @@ describe("assistant tool_calls history content hardening", () => {
           { role: "user", content: "run it", timestamp: 0 },
           {
             role: "assistant",
-            content: [{ type: "toolCall", id: "call_1", name: "shell", arguments: { cmd: "ls" } }],
+            content: [
+              {
+                type: "toolCall",
+                id: "call_1",
+                name: "shell",
+                arguments: { cmd: "ls" },
+              },
+            ],
             timestamp: 0,
           },
-          { role: "toolResult", toolCallId: "call_1", toolName: "shell", content: "ok", timestamp: 0 },
+          {
+            role: "toolResult",
+            toolCallId: "call_1",
+            toolName: "shell",
+            content: "ok",
+            timestamp: 0,
+          },
         ],
         tools,
       },
       stream: true,
       options: {},
     } as never);
-    const body = JSON.parse(request.body) as { messages: Record<string, unknown>[] };
-    const assistant = body.messages.find(m => m.role === "assistant" && m.tool_calls);
+    const body = JSON.parse(request.body) as {
+      messages: Record<string, unknown>[];
+    };
+    const assistant = body.messages.find(
+      (m) => m.role === "assistant" && m.tool_calls,
+    );
     expect(assistant?.content).toBe("");
     expect(assistant?.content).not.toBeNull();
   });
 
   test("orphan tool result synthesizes an assistant stub with empty-string content", () => {
-    const adapter = createOpenAIChatAdapter({ adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "k" });
+    const adapter = createOpenAIChatAdapter({
+      adapter: "openai-chat",
+      baseUrl: "https://api.x.ai/v1",
+      apiKey: "k",
+    });
     const request = adapter.buildRequest({
       modelId: "grok-4.5",
       context: {
         messages: [
           { role: "user", content: "run it", timestamp: 0 },
-          { role: "toolResult", toolCallId: "call_orphan", toolName: "shell", content: "ok", timestamp: 0 },
+          {
+            role: "toolResult",
+            toolCallId: "call_orphan",
+            toolName: "shell",
+            content: "ok",
+            timestamp: 0,
+          },
         ],
         tools,
       },
       stream: true,
       options: {},
     } as never);
-    const body = JSON.parse(request.body) as { messages: Record<string, unknown>[] };
-    const synthetic = body.messages.find(m => m.role === "assistant" && m.tool_calls);
+    const body = JSON.parse(request.body) as {
+      messages: Record<string, unknown>[];
+    };
+    const synthetic = body.messages.find(
+      (m) => m.role === "assistant" && m.tool_calls,
+    );
     expect(synthetic?.content).toBe("");
   });
 });

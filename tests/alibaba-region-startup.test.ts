@@ -4,21 +4,29 @@ import { projectAlibabaRegionMigration } from "../src/providers/alibaba-region-m
 import { runAlibabaRegionStartupMigration } from "../src/providers/alibaba-region-startup";
 import type { OcxConfig } from "../src/types";
 
-const INTL_URL = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
+const INTL_URL =
+  "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
 
 function migratableConfig(): OcxConfig {
   return {
     port: 10100,
     defaultProvider: "alibaba-token-plan",
     providers: {
-      "alibaba-token-plan": { adapter: "openai-chat", apiKey: "sk-intl-key", baseUrl: INTL_URL },
+      "alibaba-token-plan": {
+        adapter: "openai-chat",
+        apiKey: "sk-intl-key",
+        baseUrl: INTL_URL,
+      },
     },
   } as unknown as OcxConfig;
 }
 
 function collidingConfig(): OcxConfig {
   const config = migratableConfig();
-  config.providers["alibaba-token-plan-intl"] = { adapter: "openai-chat", apiKey: "sk-other" } as never;
+  config.providers["alibaba-token-plan-intl"] = {
+    adapter: "openai-chat",
+    apiKey: "sk-other",
+  } as never;
   return config;
 }
 
@@ -34,8 +42,13 @@ test("backs up strictly before saving, exactly once, when the projection changed
   const saved: OcxConfig[] = [];
   const result = runAlibabaRegionStartupMigration(migratableConfig(), {
     project: projectAlibabaRegionMigration,
-    backup: () => { order.push("backup"); },
-    save: config => { order.push("save"); saved.push(config); },
+    backup: () => {
+      order.push("backup");
+    },
+    save: (config) => {
+      order.push("save");
+      saved.push(config);
+    },
   });
   expect(order).toEqual(["backup", "save"]);
   expect(saved).toHaveLength(1);
@@ -48,12 +61,18 @@ test("a no-op never backs up or saves, but a collision still warns", () => {
   const saved: OcxConfig[] = [];
   const warnings: string[] = [];
   const originalWarn = console.warn;
-  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
   try {
     runAlibabaRegionStartupMigration(collidingConfig(), {
       project: projectAlibabaRegionMigration,
-      backup: () => { order.push("backup"); },
-      save: config => { saved.push(config); },
+      backup: () => {
+        order.push("backup");
+      },
+      save: (config) => {
+        saved.push(config);
+      },
     });
   } finally {
     console.warn = originalWarn;
@@ -68,13 +87,19 @@ test("an account namespace collision warns without backing up or saving", () => 
   const order: string[] = [];
   const warnings: string[] = [];
   const originalWarn = console.warn;
-  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
   try {
     const config = namespaceCollidingConfig();
     const result = runAlibabaRegionStartupMigration(config, {
       project: projectAlibabaRegionMigration,
-      backup: () => { order.push("backup"); },
-      save: () => { order.push("save"); },
+      backup: () => {
+        order.push("backup");
+      },
+      save: () => {
+        order.push("save");
+      },
     });
     expect(result).toBe(config);
   } finally {
@@ -82,17 +107,25 @@ test("an account namespace collision warns without backing up or saving", () => 
   }
   expect(order).toEqual([]);
   expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain("reserved by a configured Codex account namespace");
+  expect(warnings[0]).toContain(
+    "reserved by a configured Codex account namespace",
+  );
 });
 
 test("a backup failure prevents the migration from saving", () => {
   // The fail-closed posture: no rollback point, no credential rewrite. The throw
   // propagates out of startServer, the same stance the OpenAI tier migration takes.
   const saved: OcxConfig[] = [];
-  expect(() => runAlibabaRegionStartupMigration(migratableConfig(), {
-    project: projectAlibabaRegionMigration,
-    backup: () => { throw new AlibabaBackupIntegrityError("disk full"); },
-    save: config => { saved.push(config); },
-  })).toThrow(AlibabaBackupIntegrityError);
+  expect(() =>
+    runAlibabaRegionStartupMigration(migratableConfig(), {
+      project: projectAlibabaRegionMigration,
+      backup: () => {
+        throw new AlibabaBackupIntegrityError("disk full");
+      },
+      save: (config) => {
+        saved.push(config);
+      },
+    }),
+  ).toThrow(AlibabaBackupIntegrityError);
   expect(saved).toEqual([]);
 });

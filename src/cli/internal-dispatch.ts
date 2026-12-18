@@ -1,4 +1,5 @@
-export type InternalCliCommand = "__tray-start" | "__tray-restart" | "__startup-health";
+export type InternalCliCommand =
+  "__tray-start" | "__tray-restart" | "__startup-health";
 
 export interface InternalCliHandlers {
   trayStart: () => void | Promise<void>;
@@ -12,9 +13,13 @@ export async function dispatchInternalCliCommand(
   handlers: InternalCliHandlers,
 ): Promise<void> {
   switch (command) {
-    case "__tray-start": return void await handlers.trayStart();
-    case "__tray-restart": return void await handlers.trayRestart();
-    case "__startup-health": return void await handlers.startupHealth();
-    default: throw new Error(`Unsupported internal CLI command: ${String(command)}`);
+    case "__tray-start":
+      return void (await handlers.trayStart());
+    case "__tray-restart":
+      return void (await handlers.trayRestart());
+    case "__startup-health":
+      return void (await handlers.startupHealth());
+    default:
+      throw new Error(`Unsupported internal CLI command: ${String(command)}`);
   }
 }

@@ -27,52 +27,68 @@ describe("decodeRequestBody", () => {
 
   test("rejects identity bodies over the shared byte cap", () => {
     const over = new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1);
-    expect(() => decodeRequestBody(over, "identity")).toThrow(DecompressedBodyTooLargeError);
-    expect(() => decodeRequestBody(over, null)).toThrow(DecompressedBodyTooLargeError);
+    expect(() => decodeRequestBody(over, "identity")).toThrow(
+      DecompressedBodyTooLargeError,
+    );
+    expect(() => decodeRequestBody(over, null)).toThrow(
+      DecompressedBodyTooLargeError,
+    );
   });
 
   test("round-trips zstd (the codex enable_request_compression encoding)", () => {
     const compressed = Bun.zstdCompressSync(PAYLOAD_BYTES);
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "zstd"))).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "zstd")),
+    ).toBe(JSON.stringify(PAYLOAD));
   });
 
   test("round-trips gzip and x-gzip", () => {
     const compressed = Bun.gzipSync(PAYLOAD_BYTES);
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "gzip"))).toBe(JSON.stringify(PAYLOAD));
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "x-gzip"))).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "gzip")),
+    ).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "x-gzip")),
+    ).toBe(JSON.stringify(PAYLOAD));
   });
 
   test("round-trips deflate", () => {
     const compressed = Bun.deflateSync(PAYLOAD_BYTES);
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "deflate"))).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "deflate")),
+    ).toBe(JSON.stringify(PAYLOAD));
   });
 
   test("is case/whitespace tolerant on the encoding token", () => {
     const compressed = Bun.zstdCompressSync(PAYLOAD_BYTES);
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "  ZSTD "))).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "  ZSTD ")),
+    ).toBe(JSON.stringify(PAYLOAD));
   });
 
   test("rejects unknown and multi-codings instead of guessing", () => {
-    expect(() => decodeRequestBody(PAYLOAD_BYTES, "br")).toThrow(UnsupportedContentEncodingError);
-    expect(() => decodeRequestBody(PAYLOAD_BYTES, "zstd, gzip")).toThrow(UnsupportedContentEncodingError);
+    expect(() => decodeRequestBody(PAYLOAD_BYTES, "br")).toThrow(
+      UnsupportedContentEncodingError,
+    );
+    expect(() => decodeRequestBody(PAYLOAD_BYTES, "zstd, gzip")).toThrow(
+      UnsupportedContentEncodingError,
+    );
   });
 
   test("throws on garbage compressed input", () => {
-    expect(() => decodeRequestBody(new TextEncoder().encode("not zstd"), "zstd")).toThrow();
+    expect(() =>
+      decodeRequestBody(new TextEncoder().encode("not zstd"), "zstd"),
+    ).toThrow();
   });
 
-  test(
-    "caps decompressed size",
-    () => {
-      // A highly compressible body larger than the cap after inflation.
-      const big = new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1024);
-      const compressed = Bun.zstdCompressSync(big);
-      expect(() => decodeRequestBody(compressed, "zstd")).toThrow(
-        DecompressedBodyTooLargeError,
-      );
-    },
-    15_000,
-  );
+  test("caps decompressed size", () => {
+    // A highly compressible body larger than the cap after inflation.
+    const big = new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1024);
+    const compressed = Bun.zstdCompressSync(big);
+    expect(() => decodeRequestBody(compressed, "zstd")).toThrow(
+      DecompressedBodyTooLargeError,
+    );
+  }, 15_000);
 
   test("aborts DURING inflation via maxOutputLength — activation per codec (injected cap)", () => {
     // Review finding (PR #96): the cap must fire inside zlib, not after full allocation.
@@ -80,15 +96,23 @@ describe("decodeRequestBody", () => {
     // ERR_BUFFER_TOO_LARGE -> DecompressedBodyTooLargeError path.
     const CAP = 1024;
     const inflates64k = new Uint8Array(64 * 1024);
-    expect(() => decodeRequestBody(Bun.zstdCompressSync(inflates64k), "zstd", CAP)).toThrow(DecompressedBodyTooLargeError);
-    expect(() => decodeRequestBody(Bun.gzipSync(inflates64k), "gzip", CAP)).toThrow(DecompressedBodyTooLargeError);
-    expect(() => decodeRequestBody(Bun.deflateSync(inflates64k), "deflate", CAP)).toThrow(DecompressedBodyTooLargeError);
+    expect(() =>
+      decodeRequestBody(Bun.zstdCompressSync(inflates64k), "zstd", CAP),
+    ).toThrow(DecompressedBodyTooLargeError);
+    expect(() =>
+      decodeRequestBody(Bun.gzipSync(inflates64k), "gzip", CAP),
+    ).toThrow(DecompressedBodyTooLargeError);
+    expect(() =>
+      decodeRequestBody(Bun.deflateSync(inflates64k), "deflate", CAP),
+    ).toThrow(DecompressedBodyTooLargeError);
   });
 
   test("injected cap still admits bodies within the limit", () => {
     const CAP = 1024 * 1024;
     const compressed = Bun.zstdCompressSync(PAYLOAD_BYTES);
-    expect(new TextDecoder().decode(decodeRequestBody(compressed, "zstd", CAP))).toBe(JSON.stringify(PAYLOAD));
+    expect(
+      new TextDecoder().decode(decodeRequestBody(compressed, "zstd", CAP)),
+    ).toBe(JSON.stringify(PAYLOAD));
   });
 
   test("decodes image-heavy bodies that exceed the old 64MB cap (regression)", () => {
@@ -99,7 +123,9 @@ describe("decodeRequestBody", () => {
     expect(between.byteLength).toBeGreaterThan(OLD_CAP);
     expect(between.byteLength).toBeLessThan(MAX_DECOMPRESSED_BODY_BYTES);
     const compressed = Bun.zstdCompressSync(between);
-    expect(decodeRequestBody(compressed, "zstd").byteLength).toBe(between.byteLength);
+    expect(decodeRequestBody(compressed, "zstd").byteLength).toBe(
+      between.byteLength,
+    );
   });
 });
 
@@ -116,7 +142,10 @@ describe("readJsonRequestBody", () => {
   test("parses a zstd-compressed request (codex HTTP fallback under Design B)", async () => {
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
-      headers: { "content-type": "application/json", "content-encoding": "zstd" },
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "zstd",
+      },
       body: Bun.zstdCompressSync(PAYLOAD_BYTES),
     });
     expect(await readJsonRequestBody(req)).toEqual(PAYLOAD);
@@ -125,7 +154,10 @@ describe("readJsonRequestBody", () => {
   test("parses a gzip-compressed request", async () => {
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
-      headers: { "content-type": "application/json", "content-encoding": "gzip" },
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "gzip",
+      },
       body: Bun.gzipSync(PAYLOAD_BYTES),
     });
     expect(await readJsonRequestBody(req)).toEqual(PAYLOAD);
@@ -137,17 +169,26 @@ describe("readJsonRequestBody", () => {
       headers: { "content-type": "application/json", "content-encoding": "br" },
       body: PAYLOAD_BYTES,
     });
-    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(UnsupportedContentEncodingError);
+    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
+      UnsupportedContentEncodingError,
+    );
   });
 
   test("surfaces DecompressedBodyTooLargeError (mapped to 413, not a generic 400) for oversized bodies", async () => {
-    const big = Bun.zstdCompressSync(new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1024));
+    const big = Bun.zstdCompressSync(
+      new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1024),
+    );
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
-      headers: { "content-type": "application/json", "content-encoding": "zstd" },
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "zstd",
+      },
       body: big,
     });
-    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(DecompressedBodyTooLargeError);
+    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
+      DecompressedBodyTooLargeError,
+    );
   });
 
   test("surfaces DecompressedBodyTooLargeError for oversized identity bodies too", async () => {
@@ -156,14 +197,16 @@ describe("readJsonRequestBody", () => {
       headers: { "content-type": "application/json" },
       body: new Uint8Array(MAX_DECOMPRESSED_BODY_BYTES + 1),
     });
-    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(DecompressedBodyTooLargeError);
+    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
+      DecompressedBodyTooLargeError,
+    );
   });
 
   test("preserves SyntaxError for malformed identity JSON", async () => {
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: "{\"model\":",
+      body: '{"model":',
     });
     await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(SyntaxError);
   });
@@ -171,8 +214,11 @@ describe("readJsonRequestBody", () => {
   test("preserves SyntaxError for malformed compressed JSON", async () => {
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
-      headers: { "content-type": "application/json", "content-encoding": "zstd" },
-      body: Bun.zstdCompressSync(new TextEncoder().encode("{\"model\":")),
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "zstd",
+      },
+      body: Bun.zstdCompressSync(new TextEncoder().encode('{"model":')),
     });
     await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(SyntaxError);
   });
@@ -189,7 +235,9 @@ describe("readJsonRequestBody", () => {
       },
       body: PAYLOAD_BYTES,
     });
-    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(CompressedBodyTooLargeError);
+    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
+      CompressedBodyTooLargeError,
+    );
   });
 
   test("rejects a streamed wire body that crosses the compressed cap", async () => {
@@ -211,17 +259,24 @@ describe("readJsonRequestBody", () => {
       // Bun Request requires duplex for streamed bodies.
       duplex: "half",
     } as RequestInit & { duplex: "half" });
-    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(CompressedBodyTooLargeError);
+    await expect(readJsonRequestBody(req)).rejects.toBeInstanceOf(
+      CompressedBodyTooLargeError,
+    );
     // Cancellation must stop the producer well short of an unbounded body.
     expect(produced).toBeLessThanOrEqual(MAX_COMPRESSED_BODY_BYTES + CHUNK * 4);
   });
 
   test("wire body at the compressed cap still reaches the decoder", async () => {
     const compressed = Bun.zstdCompressSync(PAYLOAD_BYTES);
-    expect(compressed.byteLength).toBeLessThanOrEqual(MAX_COMPRESSED_BODY_BYTES);
+    expect(compressed.byteLength).toBeLessThanOrEqual(
+      MAX_COMPRESSED_BODY_BYTES,
+    );
     const req = new Request("http://localhost/v1/responses", {
       method: "POST",
-      headers: { "content-type": "application/json", "content-encoding": "zstd" },
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "zstd",
+      },
       body: compressed,
     });
     expect(await readJsonRequestBody(req)).toEqual(PAYLOAD);

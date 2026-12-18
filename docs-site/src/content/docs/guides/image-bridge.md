@@ -46,13 +46,13 @@ Image Bridge options live under `images` in `~/.opencodex/config.json`. Bridging
 }
 ```
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `bridgeEnabled` | `false` | Master switch. Set `true` to enable bridging. Off by default to avoid unexpected xAI charges. |
-| `bridgeModel` | `grok-imagine-image-quality` | The xAI image model id to send prompts to. |
-| `maxRounds` | `3` | Maximum image-generation loop iterations per turn. Floored to an integer and clamped to `[0, 10]`; non-finite values fall back to `3`. |
-| `timeoutMs` | `60000` | Per-call xAI deadline in milliseconds. Finite positive values are floored and passed to the xAI request. |
-| `artifactsKeepCount` | `200` | Maximum number of files retained under `artifacts/`. When exceeded, the oldest files are deleted after each fulfilled call. Set to `0` or a negative value to disable pruning. |
+| Option               | Default                      | Description                                                                                                                                                                    |
+| -------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bridgeEnabled`      | `false`                      | Master switch. Set `true` to enable bridging. Off by default to avoid unexpected xAI charges.                                                                                  |
+| `bridgeModel`        | `grok-imagine-image-quality` | The xAI image model id to send prompts to.                                                                                                                                     |
+| `maxRounds`          | `3`                          | Maximum image-generation loop iterations per turn. Floored to an integer and clamped to `[0, 10]`; non-finite values fall back to `3`.                                         |
+| `timeoutMs`          | `60000`                      | Per-call xAI deadline in milliseconds. Finite positive values are floored and passed to the xAI request.                                                                       |
+| `artifactsKeepCount` | `200`                        | Maximum number of files retained under `artifacts/`. When exceeded, the oldest files are deleted after each fulfilled call. Set to `0` or a negative value to disable pruning. |
 
 ## Artifact Retention
 

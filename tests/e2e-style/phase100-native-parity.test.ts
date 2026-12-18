@@ -3,7 +3,11 @@ import { bridgeToResponsesSSE } from "../../src/bridge";
 import { buildCatalogEntries } from "../../src/codex/catalog";
 import { parseRequest } from "../../src/responses/parser";
 import { planWebSearch } from "../../src/web-search";
-import type { AdapterEvent, OcxConfig, OcxProviderConfig } from "../../src/types";
+import type {
+  AdapterEvent,
+  OcxConfig,
+  OcxProviderConfig,
+} from "../../src/types";
 
 function nativeTemplate(): Record<string, unknown> {
   return {
@@ -13,7 +17,9 @@ function nativeTemplate(): Record<string, unknown> {
     priority: 1,
     visibility: "list",
     base_instructions: "You are Codex, a coding agent based on GPT-5.",
-    model_messages: { instructions_template: "You are Codex, a coding agent based on GPT-5." },
+    model_messages: {
+      instructions_template: "You are Codex, a coding agent based on GPT-5.",
+    },
     tool_mode: "code",
     multi_agent_version: "v2",
     use_responses_lite: true,
@@ -33,7 +39,9 @@ async function* replay(events: AdapterEvent[]): AsyncGenerator<AdapterEvent> {
   for (const event of events) yield event;
 }
 
-async function collectSse(stream: ReadableStream<Uint8Array>): Promise<{ event?: string; data: Record<string, unknown> }[]> {
+async function collectSse(
+  stream: ReadableStream<Uint8Array>,
+): Promise<{ event?: string; data: Record<string, unknown> }[]> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -42,14 +50,18 @@ async function collectSse(stream: ReadableStream<Uint8Array>): Promise<{ event?:
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
-  return text.split("\n\n")
-    .map(frame => frame.trim())
-    .filter(frame => frame.length > 0 && frame !== "data: [DONE]")
-    .map(frame => {
+  return text
+    .split("\n\n")
+    .map((frame) => frame.trim())
+    .filter((frame) => frame.length > 0 && frame !== "data: [DONE]")
+    .map((frame) => {
       const lines = frame.split("\n");
-      const event = lines.find(line => line.startsWith("event: "))?.slice(7);
-      const dataLine = lines.find(line => line.startsWith("data: "));
-      return { event, data: JSON.parse(dataLine?.slice(6) ?? "{}") as Record<string, unknown> };
+      const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
+      const dataLine = lines.find((line) => line.startsWith("data: "));
+      return {
+        event,
+        data: JSON.parse(dataLine?.slice(6) ?? "{}") as Record<string, unknown>,
+      };
     });
 }
 
@@ -75,10 +87,16 @@ describe("Phase 100 Codex-native parity smoke", () => {
       },
     };
 
-    const catalog = buildCatalogEntries(nativeTemplate(), ["gpt-5.5"], [
-      { provider: "opencode-go", id: "deepseek-v4-pro" },
-    ], undefined, false);
-    const routed = catalog.find(entry => entry.slug === "opencode-go/deepseek-v4-pro");
+    const catalog = buildCatalogEntries(
+      nativeTemplate(),
+      ["gpt-5.5"],
+      [{ provider: "opencode-go", id: "deepseek-v4-pro" }],
+      undefined,
+      false,
+    );
+    const routed = catalog.find(
+      (entry) => entry.slug === "opencode-go/deepseek-v4-pro",
+    );
     expect(routed).toMatchObject({
       web_search_tool_type: "text_and_image",
       supports_search_tool: true,
@@ -98,8 +116,11 @@ describe("Phase 100 Codex-native parity smoke", () => {
         { type: "tool_search", description: "Load extra tools" },
       ],
     });
-    expect(parsed._webSearch).toMatchObject({ type: "web_search", search_context_size: "medium" });
-    expect(parsed.context.tools?.some(tool => tool.toolSearch)).toBe(true);
+    expect(parsed._webSearch).toMatchObject({
+      type: "web_search",
+      search_context_size: "medium",
+    });
+    expect(parsed.context.tools?.some((tool) => tool.toolSearch)).toBe(true);
 
     const searchPlan = planWebSearch(
       config,
@@ -123,10 +144,16 @@ describe("Phase 100 Codex-native parity smoke", () => {
       },
     });
 
-    const frames = await collectSse(bridgeToResponsesSSE(replay([
-      { type: "error", message: "Your input exceeds the context window" },
-    ]), "deepseek-v4-pro"));
-    const failed = frames.find(frame => frame.event === "response.failed")?.data.response as Record<string, unknown>;
+    const frames = await collectSse(
+      bridgeToResponsesSSE(
+        replay([
+          { type: "error", message: "Your input exceeds the context window" },
+        ]),
+        "deepseek-v4-pro",
+      ),
+    );
+    const failed = frames.find((frame) => frame.event === "response.failed")
+      ?.data.response as Record<string, unknown>;
     expect(failed.error).toMatchObject({
       code: "context_length_exceeded",
       type: "invalid_request_error",

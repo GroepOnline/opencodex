@@ -15,7 +15,8 @@ import type { AuthDetectResult, AuthSourceId } from "./auth-detect";
 
 export type MarkerMode = "proxy" | "subscription";
 
-export type AuthModeOrigin = "manual" | "auto-present" | "auto-absent" | "auto-unknown";
+export type AuthModeOrigin =
+  "manual" | "auto-present" | "auto-absent" | "auto-unknown";
 
 export interface ResolvedAuthMode {
   /** Does the owned dummy marker get injected. NOT a claim about native auth. */
@@ -34,10 +35,15 @@ export interface ResolvedAuthMode {
  * subscriber into proxy mode on a failed read (denied keychain, unreadable file) is
  * the worst outcome this feature can produce.
  */
-export function resolveClaudeAuthMode(config: OcxConfig, detection: AuthDetectResult): ResolvedAuthMode {
+export function resolveClaudeAuthMode(
+  config: OcxConfig,
+  detection: AuthDetectResult,
+): ResolvedAuthMode {
   const authMode = config.claudeCode?.authMode;
-  if (authMode === "proxy") return { markerMode: "proxy", origin: "manual", detection };
-  if (authMode === "subscription") return { markerMode: "subscription", origin: "manual", detection };
+  if (authMode === "proxy")
+    return { markerMode: "proxy", origin: "manual", detection };
+  if (authMode === "subscription")
+    return { markerMode: "subscription", origin: "manual", detection };
 
   switch (detection.presence) {
     case "present":

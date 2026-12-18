@@ -11,7 +11,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 for (const loc of ["de", "ko", "zh", "ru", "ja"]) {
   const path = join(root, "src", "i18n", `${loc}.ts`);
   let text = readFileSync(path, "utf8");
-  const missing = Object.entries(en).filter(([key]) => !text.includes(`"${key}":`));
+  const missing = Object.entries(en).filter(
+    ([key]) => !text.includes(`"${key}":`),
+  );
   if (missing.length === 0) {
     console.log(`${loc}: up to date`);
     continue;

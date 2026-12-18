@@ -1,6 +1,13 @@
-import { commandInvocation, type ResolveDeps, type SpawnInvocation } from "../lib/win-exec";
+import {
+  commandInvocation,
+  type ResolveDeps,
+  type SpawnInvocation,
+} from "../lib/win-exec";
 
-export function isSpawnableCodexCandidate(path: string, platform: NodeJS.Platform = process.platform): boolean {
+export function isSpawnableCodexCandidate(
+  path: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
   if (platform !== "win32") return true;
   return /\.(cmd|bat|exe|com)$/i.test(path);
 }

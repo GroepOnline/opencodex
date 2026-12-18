@@ -126,7 +126,11 @@ export default function Subagents({ apiBase }: { apiBase: string }) {
 
   if (loading)
     return (
-      <div className="ocx-page-root" role="status" style={{ display: "flex", alignItems: "center", gap: 10, padding: 8 }}>
+      <div
+        className="ocx-page-root"
+        role="status"
+        style={{ display: "flex", alignItems: "center", gap: 10, padding: 8 }}
+      >
         <Spinner />
         {t("sub.loading")}
       </div>

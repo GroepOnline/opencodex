@@ -23,7 +23,9 @@ export type BuildApiAccessEndpointsOptions = {
 
 function isWildcardBindHost(hostname: string | undefined): boolean {
   const trimmed = (hostname ?? "").trim();
-  return !trimmed || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]";
+  return (
+    !trimmed || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]"
+  );
 }
 
 /** Bracket bare IPv6 literals for URL authority composition. */
@@ -75,12 +77,17 @@ export function resolveApiAccessBaseUrl(
     return `http://${probeHostname(config.hostname)}:${port}/v1`;
   }
 
-  const fromOrigin = opts.requestOrigin ? originBaseUrl(opts.requestOrigin) : null;
+  const fromOrigin = opts.requestOrigin
+    ? originBaseUrl(opts.requestOrigin)
+    : null;
   if (fromOrigin) return fromOrigin;
 
   if (opts.requestUrl) {
     try {
-      const url = typeof opts.requestUrl === "string" ? new URL(opts.requestUrl) : opts.requestUrl;
+      const url =
+        typeof opts.requestUrl === "string"
+          ? new URL(opts.requestUrl)
+          : opts.requestUrl;
       if (url.hostname && !isWildcardBindHost(url.hostname)) {
         return `${url.protocol}//${url.host}/v1`;
       }
@@ -98,7 +105,9 @@ export function resolveApiAccessBaseUrl(
         ? /\]:\d+$/.test(hostHeader)
         : /:\d+$/.test(hostHeader) && hostHeader.split(":").length === 2;
       const authority = hasPort
-        ? (hostHeader.startsWith("[") ? hostHeader : hostHeader)
+        ? hostHeader.startsWith("[")
+          ? hostHeader
+          : hostHeader
         : `${formatAuthorityHost(hostname)}:${port}`;
       return `http://${authority}/v1`;
     }
@@ -116,8 +125,14 @@ export function resolveApiAccessDisplayHost(
     return probeHostname(configHostname);
   }
   try {
-    return new URL(resolveApiAccessBaseUrl({ hostname: configHostname, port: 10100 }, opts)).hostname
-      || "127.0.0.1";
+    return (
+      new URL(
+        resolveApiAccessBaseUrl(
+          { hostname: configHostname, port: 10100 },
+          opts,
+        ),
+      ).hostname || "127.0.0.1"
+    );
   } catch {
     return "127.0.0.1";
   }

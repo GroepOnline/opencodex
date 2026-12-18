@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -107,7 +115,11 @@ describe("owned config uninstall", () => {
 
     try {
       expect(recordOwnedConfigPath(dir, linkedArtifacts)).toBe(true);
-      symlinkSync(external, linkedArtifacts, process.platform === "win32" ? "junction" : "dir");
+      symlinkSync(
+        external,
+        linkedArtifacts,
+        process.platform === "win32" ? "junction" : "dir",
+      );
 
       expect(removeOwnedConfigState(dir).status).toBe("removed");
       expect(readFileSync(join(external, "keep.bin"), "utf8")).toBe("external");
@@ -128,7 +140,9 @@ describe("owned config uninstall", () => {
       expect(recordOwnedConfigPath(dir, ownedPath)).toBe(true);
       writeFileSync(ownedPath, "{}\n");
       const manifestPath = join(dir, CONFIG_UNINSTALL_MANIFEST);
-      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { paths: string[] };
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+        paths: string[];
+      };
       manifest.paths = ["../keep.txt"];
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
 
@@ -141,7 +155,9 @@ describe("owned config uninstall", () => {
   });
 
   test("rejects linked ownership metadata without deleting owned state", () => {
-    const parent = mkdtempSync(join(tmpdir(), "ocx-uninstall-linked-metadata-"));
+    const parent = mkdtempSync(
+      join(tmpdir(), "ocx-uninstall-linked-metadata-"),
+    );
     const dir = join(parent, "config");
     const external = join(parent, "external");
     const ownedPath = join(dir, "config.json");

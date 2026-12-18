@@ -10,62 +10,82 @@ import {
   OpenAiEnableError,
 } from "../gui/src/provider-payload";
 import { SHIPPED_LOCALES } from "./helpers/shipped-locales";
-import { deriveProviderPresets, providerConfigSeed } from "../src/providers/derive";
+import {
+  deriveProviderPresets,
+  providerConfigSeed,
+} from "../src/providers/derive";
 import { PROVIDER_REGISTRY } from "../src/providers/registry";
 
 describe("provider dashboard payload", () => {
   test("keeps OpenAI in the account entry even when its provider is absent", () => {
-    expect(codexAccountProviderNames({
-      custom: { authMode: "forward" },
-      anthropic: { authMode: "oauth" },
-    })).toEqual(["openai", "custom"]);
-    expect(codexAccountProviderNames({
-      openai: { authMode: "forward" },
-    })).toEqual(["openai"]);
+    expect(
+      codexAccountProviderNames({
+        custom: { authMode: "forward" },
+        anthropic: { authMode: "oauth" },
+      }),
+    ).toEqual(["openai", "custom"]);
+    expect(
+      codexAccountProviderNames({
+        openai: { authMode: "forward" },
+      }),
+    ).toEqual(["openai"]);
   });
 
   test("rejects noncanonical OpenAI providers before enabling account login", () => {
     expect(openAiAccountProviderState(undefined)).toBe("absent");
-    expect(openAiAccountProviderState({
-      adapter: "openai-responses",
-      authMode: "forward",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-      disabled: true,
-    })).toBe("disabled");
-    expect(openAiAccountProviderState({
-      adapter: "openai-responses",
-      authMode: "forward",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-    })).toBe("ready");
-    expect(openAiAccountProviderState({
-      adapter: "openai-responses",
-      authMode: "key",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-      disabled: true,
-    })).toBe("invalid");
-    expect(openAiAccountProviderState({
-      adapter: "openai-chat",
-      authMode: "forward",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-      disabled: true,
-    })).toBe("invalid");
-    expect(openAiAccountProviderState({
-      adapter: "openai-responses",
-      authMode: "forward",
-      baseUrl: "https://api.openai.com/v1",
-      disabled: true,
-    })).toBe("invalid");
+    expect(
+      openAiAccountProviderState({
+        adapter: "openai-responses",
+        authMode: "forward",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        disabled: true,
+      }),
+    ).toBe("disabled");
+    expect(
+      openAiAccountProviderState({
+        adapter: "openai-responses",
+        authMode: "forward",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+      }),
+    ).toBe("ready");
+    expect(
+      openAiAccountProviderState({
+        adapter: "openai-responses",
+        authMode: "key",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        disabled: true,
+      }),
+    ).toBe("invalid");
+    expect(
+      openAiAccountProviderState({
+        adapter: "openai-chat",
+        authMode: "forward",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        disabled: true,
+      }),
+    ).toBe("invalid");
+    expect(
+      openAiAccountProviderState({
+        adapter: "openai-responses",
+        authMode: "forward",
+        baseUrl: "https://api.openai.com/v1",
+        disabled: true,
+      }),
+    ).toBe("invalid");
   });
 
   test("enables OpenAI through the existing provider preset and provider POST", async () => {
-    const requests: Array<{ path: string; method: string; body?: unknown }> = [];
-    const preset = deriveProviderPresets().find(row => row.id === "openai")!;
+    const requests: Array<{ path: string; method: string; body?: unknown }> =
+      [];
+    const preset = deriveProviderPresets().find((row) => row.id === "openai")!;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       requests.push({
         path: url.pathname,
         method: init?.method ?? "GET",
-        ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) } : {}),
+        ...(typeof init?.body === "string"
+          ? { body: JSON.parse(init.body) }
+          : {}),
       });
       if (url.pathname === "/api/provider-presets") {
         return Response.json({ providers: [preset] });
@@ -89,24 +109,29 @@ describe("provider dashboard payload", () => {
   });
 
   test("re-enables OpenAI without replacing its existing provider config", async () => {
-    const requests: Array<{ path: string; method: string; body?: unknown }> = [];
+    const requests: Array<{ path: string; method: string; body?: unknown }> =
+      [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       requests.push({
         path: `${url.pathname}${url.search}`,
         method: init?.method ?? "GET",
-        ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) } : {}),
+        ...(typeof init?.body === "string"
+          ? { body: JSON.parse(init.body) }
+          : {}),
       });
       return Response.json({ success: true });
     }) as typeof fetch;
 
     await ensureOpenAiProvider("http://localhost:10100", "disabled", fetchImpl);
 
-    expect(requests).toEqual([{
-      path: "/api/providers?name=openai",
-      method: "PATCH",
-      body: { disabled: false },
-    }]);
+    expect(requests).toEqual([
+      {
+        path: "/api/providers?name=openai",
+        method: "PATCH",
+        body: { disabled: false },
+      },
+    ]);
   });
 
   test("surfaces OpenAI enable failures as stable i18n keys", async () => {
@@ -123,7 +148,9 @@ describe("provider dashboard payload", () => {
       expect.unreachable("expected OpenAiEnableError");
     } catch (error) {
       expect(error).toBeInstanceOf(OpenAiEnableError);
-      expect((error as OpenAiEnableError).i18nKey).toBe("codexAuth.openaiPresetLoadFailed");
+      expect((error as OpenAiEnableError).i18nKey).toBe(
+        "codexAuth.openaiPresetLoadFailed",
+      );
     }
   });
 
@@ -141,19 +168,23 @@ describe("provider dashboard payload", () => {
       expect.unreachable("expected OpenAiEnableError");
     } catch (error) {
       expect(error).toBeInstanceOf(OpenAiEnableError);
-      expect((error as OpenAiEnableError).i18nKey).toBe("codexAuth.openaiPresetUnavailable");
+      expect((error as OpenAiEnableError).i18nKey).toBe(
+        "codexAuth.openaiPresetUnavailable",
+      );
     }
   });
 
   test("persists explicit API-key mode for built-in OAuth providers", () => {
-    expect(buildProviderPayload({
-      name: "xai",
-      adapter: " openai-chat ",
-      baseUrl: " https://api.x.ai/v1 ",
-      authMode: "key",
-      apiKey: " xai-key ",
-      defaultModel: " grok-4.5 ",
-    })).toEqual({
+    expect(
+      buildProviderPayload({
+        name: "xai",
+        adapter: " openai-chat ",
+        baseUrl: " https://api.x.ai/v1 ",
+        authMode: "key",
+        apiKey: " xai-key ",
+        defaultModel: " grok-4.5 ",
+      }),
+    ).toEqual({
       adapter: "openai-chat",
       baseUrl: "https://api.x.ai/v1",
       authMode: "key",
@@ -178,7 +209,9 @@ describe("provider dashboard payload", () => {
       apiKey: "gateway-key",
       apiKeyTransport: "bearer",
     });
-    expect(buildProviderPayload({ ...bearerGateway, adapter: "openai-chat" })).not.toHaveProperty("apiKeyTransport");
+    expect(
+      buildProviderPayload({ ...bearerGateway, adapter: "openai-chat" }),
+    ).not.toHaveProperty("apiKeyTransport");
   });
 
   test("does not persist secrets for forward or local modes", () => {
@@ -201,8 +234,8 @@ describe("provider dashboard payload", () => {
   });
 
   test("posts the immutable canonical OpenAI Pool seed under its reserved id", () => {
-    const preset = deriveProviderPresets().find(row => row.id === "openai")!;
-    const registry = PROVIDER_REGISTRY.find(row => row.id === "openai")!;
+    const preset = deriveProviderPresets().find((row) => row.id === "openai")!;
+    const registry = PROVIDER_REGISTRY.find((row) => row.id === "openai")!;
     const originalPreset = structuredClone(preset);
     const form = {
       name: "attacker-name",
@@ -213,7 +246,10 @@ describe("provider dashboard payload", () => {
       defaultModel: "attacker-model",
     };
     const result = buildProviderPostBody(preset, form);
-    expect(result).toEqual({ name: "openai", provider: providerConfigSeed(registry) });
+    expect(result).toEqual({
+      name: "openai",
+      provider: providerConfigSeed(registry),
+    });
     expect(preset).toEqual(originalPreset);
     expect(result.provider).not.toBe(preset.provider);
     expect(result.provider.codexAccountMode).toBe("pool");
@@ -224,35 +260,59 @@ describe("provider dashboard payload", () => {
   test.each([
     ["pool", "prov.openaiPoolDesc"],
     ["direct", "prov.openaiDirectDesc"],
-  ] as const)("reserved OpenAI %s mode uses localized copy and never API-key setup semantics", (mode, expectedKey) => {
-    const preset = { ...deriveProviderPresets().find(row => row.id === "openai")!, codexAccountMode: mode };
-    expect(isReservedCodexForwardPreset(preset)).toBe(true);
-    expect(codexPresetDescriptionKey(preset)).toBe(expectedKey);
-    for (const locale of Object.values(SHIPPED_LOCALES)) {
-      expect(locale[expectedKey].trim().length).toBeGreaterThan(0);
-      expect(locale[expectedKey]).not.toBe(preset.note);
-      expect(locale[expectedKey].toLowerCase()).not.toContain("api key");
-    }
-  });
+  ] as const)(
+    "reserved OpenAI %s mode uses localized copy and never API-key setup semantics",
+    (mode, expectedKey) => {
+      const preset = {
+        ...deriveProviderPresets().find((row) => row.id === "openai")!,
+        codexAccountMode: mode,
+      };
+      expect(isReservedCodexForwardPreset(preset)).toBe(true);
+      expect(codexPresetDescriptionKey(preset)).toBe(expectedKey);
+      for (const locale of Object.values(SHIPPED_LOCALES)) {
+        expect(locale[expectedKey].trim().length).toBeGreaterThan(0);
+        expect(locale[expectedKey]).not.toBe(preset.note);
+        expect(locale[expectedKey].toLowerCase()).not.toContain("api key");
+      }
+    },
+  );
 
   test("only OpenAI is reserved and missing mode resolves to Pool copy", () => {
     expect(isReservedCodexForwardPreset({ id: "openai-multi" })).toBe(false);
-    expect(deriveProviderPresets().find(row => row.id === "openai-multi")).toBeUndefined();
-    expect(codexPresetDescriptionKey({ id: "openai-multi", codexAccountMode: "direct" })).toBeNull();
-    expect(codexPresetDescriptionKey({ id: "openai" })).toBe("prov.openaiPoolDesc");
-    expect(codexPresetDescriptionKey({ id: "openai", codexAccountMode: "pool" })).toBe("prov.openaiPoolDesc");
-    expect(codexPresetDescriptionKey({ id: "openai", codexAccountMode: "direct" })).toBe("prov.openaiDirectDesc");
+    expect(
+      deriveProviderPresets().find((row) => row.id === "openai-multi"),
+    ).toBeUndefined();
+    expect(
+      codexPresetDescriptionKey({
+        id: "openai-multi",
+        codexAccountMode: "direct",
+      }),
+    ).toBeNull();
+    expect(codexPresetDescriptionKey({ id: "openai" })).toBe(
+      "prov.openaiPoolDesc",
+    );
+    expect(
+      codexPresetDescriptionKey({ id: "openai", codexAccountMode: "pool" }),
+    ).toBe("prov.openaiPoolDesc");
+    expect(
+      codexPresetDescriptionKey({ id: "openai", codexAccountMode: "direct" }),
+    ).toBe("prov.openaiDirectDesc");
   });
 
   test("reserved presets fail locally without a canonical seed", () => {
-    expect(() => buildProviderPostBody({ id: "openai" }, {
-      name: "openai",
-      adapter: "openai-responses",
-      baseUrl: "https://chatgpt.com/backend-api/codex",
-      authMode: "forward",
-      apiKey: "",
-      defaultModel: "",
-    })).toThrow("Missing canonical provider seed");
+    expect(() =>
+      buildProviderPostBody(
+        { id: "openai" },
+        {
+          name: "openai",
+          adapter: "openai-responses",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+          authMode: "forward",
+          apiKey: "",
+          defaultModel: "",
+        },
+      ),
+    ).toThrow("Missing canonical provider seed");
   });
 
   test("API and custom presets preserve form-owned names and payload behavior", () => {
@@ -271,7 +331,9 @@ describe("provider dashboard payload", () => {
   });
 
   test("built-in cloud presets include private-network access only when explicitly checked", () => {
-    const preset = deriveProviderPresets().find(row => row.id === "deepseek")!;
+    const preset = deriveProviderPresets().find(
+      (row) => row.id === "deepseek",
+    )!;
     const form = {
       name: preset.id,
       adapter: preset.adapter,
@@ -282,13 +344,17 @@ describe("provider dashboard payload", () => {
       allowPrivateNetwork: false,
     };
 
-    expect(buildProviderPostBody(preset, form).provider).not.toHaveProperty("allowPrivateNetwork");
-    expect(buildProviderPostBody(preset, { ...form, allowPrivateNetwork: true }).provider)
-      .toHaveProperty("allowPrivateNetwork", true);
+    expect(buildProviderPostBody(preset, form).provider).not.toHaveProperty(
+      "allowPrivateNetwork",
+    );
+    expect(
+      buildProviderPostBody(preset, { ...form, allowPrivateNetwork: true })
+        .provider,
+    ).toHaveProperty("allowPrivateNetwork", true);
   });
 
   test("reserved OpenAI payload never carries private-network access from form state", () => {
-    const preset = deriveProviderPresets().find(row => row.id === "openai")!;
+    const preset = deriveProviderPresets().find((row) => row.id === "openai")!;
     const result = buildProviderPostBody(preset, {
       name: "openai",
       adapter: "openai-responses",

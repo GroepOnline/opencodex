@@ -14,13 +14,22 @@ let previousLanguageDescriptor: PropertyDescriptor | undefined;
 let restoreGlobals: (() => void) | undefined;
 
 beforeEach(() => {
-  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, "language");
-  Object.defineProperty(globalThis.navigator, "language", { configurable: true, value: "en-US" });
+  previousLanguageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis.navigator,
+    "language",
+  );
+  Object.defineProperty(globalThis.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   const previous = {
     document: Object.getOwnPropertyDescriptor(globalThis, "document"),
     window: Object.getOwnPropertyDescriptor(globalThis, "window"),
     localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"),
-    actEnv: Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT"),
+    actEnv: Object.getOwnPropertyDescriptor(
+      globalThis,
+      "IS_REACT_ACT_ENVIRONMENT",
+    ),
   };
   restoreGlobals = () => {
     for (const [key, descriptor] of [
@@ -33,7 +42,11 @@ beforeEach(() => {
       else delete (globalThis as Record<string, unknown>)[key];
     }
     if (previousLanguageDescriptor) {
-      Object.defineProperty(globalThis.navigator, "language", previousLanguageDescriptor);
+      Object.defineProperty(
+        globalThis.navigator,
+        "language",
+        previousLanguageDescriptor,
+      );
     } else {
       delete (globalThis.navigator as { language?: string }).language;
     }
@@ -63,7 +76,11 @@ const CLAUDE_OK = {
   modelMap: {},
 };
 
-async function mountClaudeCode(): Promise<{ container: HTMLElement; root: Root; testWindow: Window }> {
+async function mountClaudeCode(): Promise<{
+  container: HTMLElement;
+  root: Root;
+  testWindow: Window;
+}> {
   const testWindow = new Window({ url: "http://localhost/" });
   const container = testWindow.document.createElement("div");
   testWindow.document.body.appendChild(container);
@@ -125,8 +142,9 @@ test("ClaudeCode save surfaces the server error message from a failed PUT", asyn
   const { container, root, testWindow } = await mountClaudeCode();
   try {
     expect(container.textContent).toContain("Claude Code");
-    const save = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => /save/i.test(button.textContent ?? ""));
+    const save = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => /save/i.test(button.textContent ?? ""));
     expect(save).toBeTruthy();
 
     await act(async () => {
@@ -152,15 +170,19 @@ test("ClaudeCode save treats an empty 200 body as success", async () => {
     }
     if (url.endsWith("/api/claude-code") && method === "PUT") {
       putCount += 1;
-      return new Response("", { status: 200, headers: { "Content-Type": "application/json" } });
+      return new Response("", {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
     return new Response(null, { status: 404 });
   }) as typeof fetch;
 
   const { container, root, testWindow } = await mountClaudeCode();
   try {
-    const save = [...container.querySelectorAll<HTMLButtonElement>("button")]
-      .find((button) => /save/i.test(button.textContent ?? ""));
+    const save = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((button) => /save/i.test(button.textContent ?? ""));
     expect(save).toBeTruthy();
 
     await act(async () => {
@@ -187,8 +209,11 @@ test("ClaudeCode helper model options render icon-backed model names", async () 
 
   const { container, root, testWindow } = await mountClaudeCode();
   try {
-    const helperSection = [...container.querySelectorAll<HTMLButtonElement>(".claudecode-workspace-rail-row")]
-      .find(button => button.textContent?.includes("Background helper model"));
+    const helperSection = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        ".claudecode-workspace-rail-row",
+      ),
+    ].find((button) => button.textContent?.includes("Background helper model"));
     expect(helperSection).toBeTruthy();
     await act(async () => {
       helperSection!.click();
@@ -205,8 +230,10 @@ test("ClaudeCode helper model options render icon-backed model names", async () 
       await Promise.resolve();
     });
 
-    const optionText = [...testWindow.document.querySelectorAll<HTMLElement>('[role="option"]')]
-      .map(option => option.textContent)
+    const optionText = [
+      ...testWindow.document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ]
+      .map((option) => option.textContent)
       .join("\n");
     expect(optionText).toContain("gpt-5.6-luna");
     expect(optionText).not.toContain("[object Object]");

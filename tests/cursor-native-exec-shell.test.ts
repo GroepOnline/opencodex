@@ -17,23 +17,34 @@ describe("shellStreamExec completion acknowledgement", () => {
     const execMsg = create(ExecServerMessageSchema, {
       id: 42,
       execId: "7",
-      message: { case: "shellStreamArgs", value: create(ShellArgsSchema, { command: "echo OCX_STREAM_OK" }) },
+      message: {
+        case: "shellStreamArgs",
+        value: create(ShellArgsSchema, { command: "echo OCX_STREAM_OK" }),
+      },
     });
 
     const replies = (await shellStreamExec(execMsg)).map(decodeClient);
-    const execMessages = replies.filter(r => r.message.case === "execClientMessage");
-    const cases = execMessages.map(r => (r.message.case === "execClientMessage" ? r.message.value.message.case : undefined));
+    const execMessages = replies.filter(
+      (r) => r.message.case === "execClientMessage",
+    );
+    const cases = execMessages.map((r) =>
+      r.message.case === "execClientMessage"
+        ? r.message.value.message.case
+        : undefined,
+    );
 
     // Stream events precede the structured result: start ... stdout ... exit, then shellResult.
     expect(cases[0]).toBe("shellStream");
     expect(cases.at(-1)).toBe("shellResult");
 
     const shellResult = execMessages.at(-1);
-    if (shellResult?.message.case !== "execClientMessage") throw new Error("missing exec client message");
+    if (shellResult?.message.case !== "execClientMessage")
+      throw new Error("missing exec client message");
     expect(shellResult.message.value.id).toBe(42);
     expect(shellResult.message.value.execId).toBe("7");
     const resultMsg = shellResult.message.value.message;
-    if (resultMsg.case !== "shellResult") throw new Error("missing shellResult");
+    if (resultMsg.case !== "shellResult")
+      throw new Error("missing shellResult");
     expect(resultMsg.value.result.case).toBe("success");
     if (resultMsg.value.result.case === "success") {
       expect(resultMsg.value.result.value.stdout).toContain("OCX_STREAM_OK");
@@ -55,11 +66,19 @@ describe("shellStreamExec completion acknowledgement", () => {
     const execMsg = create(ExecServerMessageSchema, {
       id: 9,
       execId: "3",
-      message: { case: "shellStreamArgs", value: create(ShellArgsSchema, { command: "exit 3" }) },
+      message: {
+        case: "shellStreamArgs",
+        value: create(ShellArgsSchema, { command: "exit 3" }),
+      },
     });
     const replies = (await shellStreamExec(execMsg)).map(decodeClient);
-    const shellResult = replies.filter(r => r.message.case === "execClientMessage").at(-1);
-    if (shellResult?.message.case !== "execClientMessage" || shellResult.message.value.message.case !== "shellResult") {
+    const shellResult = replies
+      .filter((r) => r.message.case === "execClientMessage")
+      .at(-1);
+    if (
+      shellResult?.message.case !== "execClientMessage" ||
+      shellResult.message.value.message.case !== "shellResult"
+    ) {
       throw new Error("missing shellResult");
     }
     expect(shellResult.message.value.message.value.result.case).toBe("failure");

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { createLiveCursorTransport, CursorMissingCredentialError, parseConnectEndStreamError, resolveCursorToken } from "../src/adapters/cursor/live-transport";
+import {
+  createLiveCursorTransport,
+  CursorMissingCredentialError,
+  parseConnectEndStreamError,
+  resolveCursorToken,
+} from "../src/adapters/cursor/live-transport";
 import { prepareCursorRunRequest } from "../src/adapters/cursor/protobuf-request";
 
 describe("Cursor live transport", () => {
@@ -7,10 +12,12 @@ describe("Cursor live transport", () => {
     const prev = process.env.OPENCODEX_CURSOR_TEST_TOKEN;
     delete process.env.OPENCODEX_CURSOR_TEST_TOKEN;
     try {
-      expect(() => createLiveCursorTransport({
-        provider: { adapter: "cursor", baseUrl: "https://api2.cursor.sh" },
-        headers: new Headers(),
-      })).toThrow(CursorMissingCredentialError);
+      expect(() =>
+        createLiveCursorTransport({
+          provider: { adapter: "cursor", baseUrl: "https://api2.cursor.sh" },
+          headers: new Headers(),
+        }),
+      ).toThrow(CursorMissingCredentialError);
     } finally {
       if (prev === undefined) delete process.env.OPENCODEX_CURSOR_TEST_TOKEN;
       else process.env.OPENCODEX_CURSOR_TEST_TOKEN = prev;
@@ -19,7 +26,11 @@ describe("Cursor live transport", () => {
 
   test("accepts provider apiKey without exposing it", () => {
     const transport = createLiveCursorTransport({
-      provider: { adapter: "cursor", baseUrl: "https://api2.cursor.sh", apiKey: "secret-cursor-token" },
+      provider: {
+        adapter: "cursor",
+        baseUrl: "https://api2.cursor.sh",
+        apiKey: "secret-cursor-token",
+      },
       headers: new Headers(),
     });
 
@@ -30,7 +41,11 @@ describe("Cursor live transport", () => {
 
   test("fails the turn when MCP preparation rejects", async () => {
     const transport = createLiveCursorTransport({
-      provider: { adapter: "cursor", baseUrl: "https://api2.cursor.sh", apiKey: "test-token" },
+      provider: {
+        adapter: "cursor",
+        baseUrl: "https://api2.cursor.sh",
+        apiKey: "test-token",
+      },
       headers: new Headers(),
     });
     const internals = transport as unknown as {
@@ -40,18 +55,22 @@ describe("Cursor live transport", () => {
       };
     };
     internals.mcpManager = {
-      listToolHandles: () => Promise.reject(new Error("fixture discovery failed")),
+      listToolHandles: () =>
+        Promise.reject(new Error("fixture discovery failed")),
       dispose: () => Promise.resolve(),
     };
 
-    const iterator = transport.run({
+    const stream = transport.run({
       modelId: "auto",
       conversationId: "mcp-preparation-failure",
       system: [],
       messages: [{ role: "user", content: "hello" }],
-    })[Symbol.asyncIterator]();
+    });
+    const iterator = stream[Symbol.asyncIterator]();
 
-    await expect(iterator.next()).rejects.toThrow("Cursor MCP preparation failed: fixture discovery failed");
+    await expect(iterator.next()).rejects.toThrow(
+      "Cursor MCP preparation failed: fixture discovery failed",
+    );
     await transport.close?.();
   });
 });
@@ -64,11 +83,15 @@ describe("Cursor end-stream classification", () => {
   });
 
   test("success trailer with metadata but no error resolves", () => {
-    expect(parseConnectEndStreamError(enc('{"metadata":{"a":["b"]}}'))).toBeNull();
+    expect(
+      parseConnectEndStreamError(enc('{"metadata":{"a":["b"]}}')),
+    ).toBeNull();
   });
 
   test("error trailer surfaces a Connect error", () => {
-    const err = parseConnectEndStreamError(enc('{"error":{"code":"unauthenticated","message":"bad token"}}'));
+    const err = parseConnectEndStreamError(
+      enc('{"error":{"code":"unauthenticated","message":"bad token"}}'),
+    );
     expect(err).toBeInstanceOf(Error);
     expect(err?.message).toContain("unauthenticated");
     expect(err?.message).toContain("bad token");
@@ -83,7 +106,11 @@ describe("Cursor token precedence (R2 gap-close guard)", () => {
   test("managed apiKey beats a forwarded Authorization header", () => {
     // The unauthenticated gap (devlog 350.98/99) reopens if this ever returns the client token.
     const token = resolveCursorToken(
-      { adapter: "cursor", baseUrl: "https://api2.cursor.sh", apiKey: "managed-oauth-token" },
+      {
+        adapter: "cursor",
+        baseUrl: "https://api2.cursor.sh",
+        apiKey: "managed-oauth-token",
+      },
       new Headers({ authorization: "Bearer client-forwarded-token" }),
     );
     expect(token).toBe("managed-oauth-token");
@@ -102,7 +129,10 @@ describe("Cursor token precedence (R2 gap-close guard)", () => {
     delete process.env.OPENCODEX_CURSOR_TEST_TOKEN;
     try {
       expect(() =>
-        resolveCursorToken({ adapter: "cursor", baseUrl: "https://api2.cursor.sh" }, new Headers()),
+        resolveCursorToken(
+          { adapter: "cursor", baseUrl: "https://api2.cursor.sh" },
+          new Headers(),
+        ),
       ).toThrow(CursorMissingCredentialError);
     } finally {
       if (prev === undefined) delete process.env.OPENCODEX_CURSOR_TEST_TOKEN;
@@ -117,7 +147,11 @@ describe("Cursor token precedence (R2 gap-close guard)", () => {
 describe("Cursor live transport context estimate wiring (#373)", () => {
   function makeTransport() {
     return createLiveCursorTransport({
-      provider: { adapter: "cursor", baseUrl: "https://api2.cursor.sh", apiKey: "test-token" },
+      provider: {
+        adapter: "cursor",
+        baseUrl: "https://api2.cursor.sh",
+        apiKey: "test-token",
+      },
       headers: new Headers(),
     });
   }
@@ -145,8 +179,12 @@ describe("Cursor live transport context estimate wiring (#373)", () => {
     };
 
     try {
-      for await (const _ of transport.run(request as never)) { /* not reached */ }
-    } catch { /* open() throws by design */ }
+      for await (const _ of transport.run(request as never)) {
+        /* not reached */
+      }
+    } catch {
+      /* open() throws by design */
+    }
     transport.close?.();
     return { encoded, estimate };
   }
@@ -169,7 +207,9 @@ describe("Cursor live transport context estimate wiring (#373)", () => {
     // this is exactly the post-restart case from #373.
     expect(estimate).toBeGreaterThan(0);
     // And it must match what the same payload produces on its own.
-    const prepared = prepareCursorRunRequest(baseRequest as never, { estimateInputTokens: true });
+    const prepared = prepareCursorRunRequest(baseRequest as never, {
+      estimateInputTokens: true,
+    });
     expect(estimate).toBe(prepared.estimatedInputTokens);
   });
 

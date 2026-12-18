@@ -19,6 +19,7 @@ adapter can replay safely.
 ## Decision
 
 [Decision Log]
+
 - 목적과 의도: Allow operators to set honest provider/model output-token fallbacks without changing explicit caller requests, and prevent internal web-search replay markers from becoming model-visible text.
 - 기존 구현 및 제약 조건: `openai-chat` only sent `max_tokens` from request `max_output_tokens`; provider config already had input/context metadata but no output fallback. Historical `web_search_call` replay was converted to `[web search performed: ...]` assistant text, which could be echoed when no sidecar plan was available.
 - 검토한 주요 대안: Force a global `max_tokens`; add provider-only defaults; add provider plus model-specific defaults; filter the marker from final output; convert replayed hosted search cells into synthetic tool calls.

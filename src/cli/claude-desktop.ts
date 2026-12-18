@@ -64,14 +64,23 @@ function printDesktopHelp(): void {
 }
 
 /** Run a Desktop library sync; `automatic` skips unconfigured installs instead of failing them. */
-async function runSync(options: ClaudeDesktopCommandOptions, automatic: boolean): Promise<number> {
+async function runSync(
+  options: ClaudeDesktopCommandOptions,
+  automatic: boolean,
+): Promise<number> {
   try {
     const { syncClaudeDesktopLibrary } = await import("../claude/desktop-sync");
-    const result = await (options.syncLibrary ?? (() => syncClaudeDesktopLibrary({ automatic })))();
-    console.log(`Claude Desktop: ${result.models} models ${result.status}. Active sessions were not restarted.`);
+    const result = await (
+      options.syncLibrary ?? (() => syncClaudeDesktopLibrary({ automatic }))
+    )();
+    console.log(
+      `Claude Desktop: ${result.models} models ${result.status}. Active sessions were not restarted.`,
+    );
     return 0;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : "Claude Desktop sync failed");
+    console.error(
+      error instanceof Error ? error.message : "Claude Desktop sync failed",
+    );
     return 1;
   }
 }
@@ -91,23 +100,46 @@ function describeError(error: unknown): string {
  * Inspect the applied Desktop library. `aliases` is the set of applied model aliases, or null when
  * the library is missing, malformed, or discovery-only (without a static model list).
  */
-function checkAppliedLibrary(): { check: DoctorCheck; aliases: Set<string> | null } {
-  const fail = (detail: string) => ({ check: { name: "library", status: "fail" as const, detail }, aliases: null });
+function checkAppliedLibrary(): {
+  check: DoctorCheck;
+  aliases: Set<string> | null;
+} {
+  const fail = (detail: string) => ({
+    check: { name: "library", status: "fail" as const, detail },
+    aliases: null,
+  });
   try {
     const libraryPath = resolveDesktop3pConfigLibraryPath();
     const applied = readAppliedDesktop3pLibrary();
-    if (!applied.ok) return fail(`${applied.error} (${libraryPath}); run: ocx claude desktop apply`);
-    const config = (applied.config && typeof applied.config === "object" ? applied.config : {}) as Record<string, unknown>;
+    if (!applied.ok)
+      return fail(
+        `${applied.error} (${libraryPath}); run: ocx claude desktop apply`,
+      );
+    const config = (
+      applied.config && typeof applied.config === "object" ? applied.config : {}
+    ) as Record<string, unknown>;
     const hasStaticAliases = Array.isArray(config.inferenceModels);
-    const entries = hasStaticAliases ? config.inferenceModels as unknown[] : [];
-    const models = entries.filter((model): model is Record<string, unknown> => !!model && typeof model === "object");
+    const entries = hasStaticAliases
+      ? (config.inferenceModels as unknown[])
+      : [];
+    const models = entries.filter(
+      (model): model is Record<string, unknown> =>
+        !!model && typeof model === "object",
+    );
     // A model without a usable name is corrupt library data, not something to hide from the report.
-    const unnamed = entries.length - models.filter(model => typeof model.name === "string" && model.name !== "").length;
+    const unnamed =
+      entries.length -
+      models.filter(
+        (model) => typeof model.name === "string" && model.name !== "",
+      ).length;
     if (unnamed > 0) {
-      return fail(`${unnamed} applied model(s) have no usable name (${libraryPath}); run: ocx claude desktop apply`);
+      return fail(
+        `${unnamed} applied model(s) have no usable name (${libraryPath}); run: ocx claude desktop apply`,
+      );
     }
-    const mode = config.modelDiscoveryEnabled === false ? "static" : "hybrid/discovery";
-    const oneM = models.filter(model => model.supports1m === true).length;
+    const mode =
+      config.modelDiscoveryEnabled === false ? "static" : "hybrid/discovery";
+    const oneM = models.filter((model) => model.supports1m === true).length;
     return {
       check: {
         name: "library",
@@ -116,7 +148,9 @@ function checkAppliedLibrary(): { check: DoctorCheck; aliases: Set<string> | nul
       },
       // Discovery-only libraries intentionally omit inferenceModels. Their model set comes from
       // the gateway; an empty alias set must not be mistaken for saved-profile drift.
-      aliases: hasStaticAliases ? new Set(models.map(model => model.name as string)) : null,
+      aliases: hasStaticAliases
+        ? new Set(models.map((model) => model.name as string))
+        : null,
     };
   } catch (error) {
     return fail(describeError(error));
@@ -127,11 +161,17 @@ function checkAppliedLibrary(): { check: DoctorCheck; aliases: Set<string> | nul
 async function checkProfileDrift(aliases: Set<string>): Promise<DoctorCheck> {
   try {
     const state = await buildClaudeDesktopState(loadConfig());
-    const expected = state.models.filter(model => model.available).map(model => model.assignment.alias);
-    const missing = expected.filter(alias => !aliases.has(alias));
-    const stale = [...aliases].filter(alias => !expected.includes(alias));
+    const expected = state.models
+      .filter((model) => model.available)
+      .map((model) => model.assignment.alias);
+    const missing = expected.filter((alias) => !aliases.has(alias));
+    const stale = [...aliases].filter((alias) => !expected.includes(alias));
     if (missing.length === 0 && stale.length === 0) {
-      return { name: "profile drift", status: "ok", detail: "applied library matches the saved profile" };
+      return {
+        name: "profile drift",
+        status: "ok",
+        detail: "applied library matches the saved profile",
+      };
     }
     return {
       name: "profile drift",
@@ -139,7 +179,11 @@ async function checkProfileDrift(aliases: Set<string>): Promise<DoctorCheck> {
       detail: `${missing.length} route(s) missing and ${stale.length} stale alias(es) in the applied library; run: ocx claude desktop apply`,
     };
   } catch (error) {
-    return { name: "profile drift", status: "warn", detail: `could not compare profile: ${describeError(error)}` };
+    return {
+      name: "profile drift",
+      status: "warn",
+      detail: `could not compare profile: ${describeError(error)}`,
+    };
   }
 }
 
@@ -148,15 +192,34 @@ function checkSyncLink(options: ClaudeDesktopCommandOptions): DoctorCheck {
   try {
     const protocol = getClaudeDesktopProtocolStatus(options.protocolOptions);
     if (protocol.status === "installed" && protocol.registered === false) {
-      return { name: "sync link", status: "warn", detail: "handler file installed but not the default for ocx-desktop://; run: ocx claude desktop protocol install" };
+      return {
+        name: "sync link",
+        status: "warn",
+        detail:
+          "handler file installed but not the default for ocx-desktop://; run: ocx claude desktop protocol install",
+      };
     }
     if (protocol.status === "installed" && protocol.registered === undefined) {
-      return { name: "sync link", status: "warn", detail: "handler installed, but default registration could not be verified; check: ocx claude desktop protocol status" };
+      return {
+        name: "sync link",
+        status: "warn",
+        detail:
+          "handler installed, but default registration could not be verified; check: ocx claude desktop protocol status",
+      };
     }
     if (protocol.status === "orphaned" || protocol.status === "missing") {
-      return { name: "sync link", status: "warn", detail: `${protocol.status}; run: ocx claude desktop protocol install` };
+      return {
+        name: "sync link",
+        status: "warn",
+        detail: `${protocol.status}; run: ocx claude desktop protocol install`,
+      };
     }
-    return { name: "sync link", status: "ok", detail: protocol.status === "absent" ? "not installed (optional)" : "installed" };
+    return {
+      name: "sync link",
+      status: "ok",
+      detail:
+        protocol.status === "absent" ? "not installed (optional)" : "installed",
+    };
   } catch (error) {
     return { name: "sync link", status: "fail", detail: describeError(error) };
   }
@@ -166,17 +229,31 @@ function checkSyncLink(options: ClaudeDesktopCommandOptions): DoctorCheck {
 async function checkGateway(): Promise<DoctorCheck> {
   try {
     const live = await findLiveProxy();
-    if (!live) return { name: "gateway", status: "warn", detail: "no running proxy; start it with: ocx start" };
+    if (!live)
+      return {
+        name: "gateway",
+        status: "warn",
+        detail: "no running proxy; start it with: ocx start",
+      };
     const origin = `http://${probeHostname(live.hostname)}:${live.port}`;
-    const response = await fetch(`${origin}/healthz`, { redirect: "error", signal: AbortSignal.timeout(3000) });
-    return { name: "gateway", status: response.ok ? "ok" : "fail", detail: `${origin} answered HTTP ${response.status}` };
+    const response = await fetch(`${origin}/healthz`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+    });
+    return {
+      name: "gateway",
+      status: response.ok ? "ok" : "fail",
+      detail: `${origin} answered HTTP ${response.status}`,
+    };
   } catch (error) {
     return { name: "gateway", status: "fail", detail: describeError(error) };
   }
 }
 
 /** Run every doctor check and return the results without printing, so each can be tested alone. */
-export async function collectClaudeDesktopDoctor(options: ClaudeDesktopCommandOptions = {}): Promise<DoctorCheck[]> {
+export async function collectClaudeDesktopDoctor(
+  options: ClaudeDesktopCommandOptions = {},
+): Promise<DoctorCheck[]> {
   const checks: DoctorCheck[] = [];
   const library = checkAppliedLibrary();
   checks.push(library.check);
@@ -187,14 +264,18 @@ export async function collectClaudeDesktopDoctor(options: ClaudeDesktopCommandOp
 }
 
 /** One-shot health report: applied library, profile drift, link handler and live gateway. */
-async function runDoctor(options: ClaudeDesktopCommandOptions, json: boolean): Promise<number> {
+async function runDoctor(
+  options: ClaudeDesktopCommandOptions,
+  json: boolean,
+): Promise<number> {
   const checks = await collectClaudeDesktopDoctor(options);
-  const failed = checks.some(check => check.status === "fail");
+  const failed = checks.some((check) => check.status === "fail");
   if (json) {
     console.log(JSON.stringify({ ok: !failed, checks }));
   } else {
     const icon = { ok: "✅", warn: "⚠️ ", fail: "❌" } as const;
-    for (const check of checks) console.log(`${icon[check.status]} ${check.name}: ${check.detail}`);
+    for (const check of checks)
+      console.log(`${icon[check.status]} ${check.name}: ${check.detail}`);
   }
   return failed ? 1 : 0;
 }
@@ -243,40 +324,61 @@ export async function handleClaudeDesktopCommand(
     const action = argv[1];
     try {
       if (action === "dispatch") {
-        if (argv.length !== 3) throw new Error("Usage: ocx claude desktop protocol dispatch <uri>");
+        if (argv.length !== 3)
+          throw new Error("Usage: ocx claude desktop protocol dispatch <uri>");
         assertClaudeDesktopProtocolUri(argv[2]!, options.protocolOptions);
         // Any web page can open this link: collapse bursts into one sync and never fail loudly
         // for an unconfigured install (automatic mode skips instead of erroring).
         if (!claimClaudeDesktopProtocolDispatch(options.protocolOptions)) {
-          console.log("Claude Desktop sync skipped: another sync was dispatched moments ago.");
+          console.log(
+            "Claude Desktop sync skipped: another sync was dispatched moments ago.",
+          );
           return 0;
         }
         return await runSync(options, true);
       }
       // Internal package-update hook; unlike install, it never opts an absent handler in.
       if (action === "__repair") {
-        if (argv.length !== 2) throw new Error("Usage: ocx claude desktop protocol __repair");
+        if (argv.length !== 2)
+          throw new Error("Usage: ocx claude desktop protocol __repair");
         const result = repairClaudeDesktopProtocol(options.protocolOptions);
         console.log(`Claude Desktop protocol: ${result.status}.`);
         return 0;
       }
-      if (argv.length !== 2 || !["install", "status", "uninstall"].includes(action ?? "")) {
-        throw new Error("Usage: ocx claude desktop protocol <install|status|uninstall>");
+      if (
+        argv.length !== 2 ||
+        !["install", "status", "uninstall"].includes(action ?? "")
+      ) {
+        throw new Error(
+          "Usage: ocx claude desktop protocol <install|status|uninstall>",
+        );
       }
-      const result = action === "install" ? installClaudeDesktopProtocol(options.protocolOptions)
-        : action === "uninstall" ? uninstallClaudeDesktopProtocol(options.protocolOptions)
-        : getClaudeDesktopProtocolStatus(options.protocolOptions);
+      const result =
+        action === "install"
+          ? installClaudeDesktopProtocol(options.protocolOptions)
+          : action === "uninstall"
+            ? uninstallClaudeDesktopProtocol(options.protocolOptions)
+            : getClaudeDesktopProtocolStatus(options.protocolOptions);
       console.log(`Claude Desktop protocol: ${result.status}.`);
       if (result.registered === false) {
-        console.log("The handler is installed but is not the default for ocx-desktop:// links; re-run: ocx claude desktop protocol install");
+        console.log(
+          "The handler is installed but is not the default for ocx-desktop:// links; re-run: ocx claude desktop protocol install",
+        );
       }
       if (result.status === "orphaned") {
-        console.log("An OCX-generated Desktop entry exists without ownership state; run install to adopt it or uninstall to remove it.");
+        console.log(
+          "An OCX-generated Desktop entry exists without ownership state; run install to adopt it or uninstall to remove it.",
+        );
       }
-      if (result.associationRemoved) console.log("Removed the ocx-desktop:// default-handler association.");
+      if (result.associationRemoved)
+        console.log("Removed the ocx-desktop:// default-handler association.");
       return 0;
     } catch (error) {
-      console.error(error instanceof Error ? error.message : "Claude Desktop protocol command failed");
+      console.error(
+        error instanceof Error
+          ? error.message
+          : "Claude Desktop protocol command failed",
+      );
       return 1;
     }
   }
@@ -326,7 +428,9 @@ export async function handleClaudeDesktopCommand(
         return 1;
       }
       console.log(`Claude Desktop 설정을 적용했습니다: ${result.path}`);
-      console.log("Active sessions were not restarted. Desktop may retain its current picker until it reloads configuration.");
+      console.log(
+        "Active sessions were not restarted. Desktop may retain its current picker until it reloads configuration.",
+      );
       return 0;
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));

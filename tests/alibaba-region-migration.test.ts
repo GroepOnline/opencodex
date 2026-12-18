@@ -7,7 +7,8 @@ import { projectAlibabaRegionMigration } from "../src/providers/alibaba-region-m
 import { routeModel } from "../src/router";
 import type { OcxConfig } from "../src/types";
 
-const INTL_URL = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
+const INTL_URL =
+  "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
 
 /** A config exhibiting the #457 mismatch: Beijing id, international endpoint. */
 function migratableConfig(): OcxConfig {
@@ -15,7 +16,11 @@ function migratableConfig(): OcxConfig {
     port: 10100,
     defaultProvider: "alibaba-token-plan",
     providers: {
-      "alibaba-token-plan": { adapter: "openai-chat", apiKey: "sk-intl-key", baseUrl: INTL_URL },
+      "alibaba-token-plan": {
+        adapter: "openai-chat",
+        apiKey: "sk-intl-key",
+        baseUrl: INTL_URL,
+      },
     },
   } as unknown as OcxConfig;
 }
@@ -45,8 +50,10 @@ test("moves a Beijing entry holding an international endpoint", () => {
   // The Beijing catalog did not come along: the intl registry contract applies,
   // so a Team-Edition-only model is present and routes.
   expect(moved.models).toContain("kimi-k2.7-code");
-  expect(routeModel(projection.config, "alibaba-token-plan-intl/kimi-k2.7-code").provider.baseUrl)
-    .toContain("ap-southeast-1");
+  expect(
+    routeModel(projection.config, "alibaba-token-plan-intl/kimi-k2.7-code")
+      .provider.baseUrl,
+  ).toContain("ap-southeast-1");
 });
 
 test("the migrated config survives a reload", () => {
@@ -54,7 +61,9 @@ test("the migrated config survives a reload", () => {
   // defaults — this is the assertion that catches it.
   const config = migratableConfig();
   (config as unknown as Record<string, unknown>).combos = {
-    fast: { targets: [{ provider: "alibaba-token-plan", model: "qwen3.7-max" }] },
+    fast: {
+      targets: [{ provider: "alibaba-token-plan", model: "qwen3.7-max" }],
+    },
   };
   const projection = projectAlibabaRegionMigration(config);
   expect(projection.changed).toBe(true);
@@ -65,8 +74,12 @@ test("the migrated config survives a reload", () => {
   try {
     saveConfig(projection.config);
     const reloaded = loadConfig();
-    expect(reloaded.providers["alibaba-token-plan-intl"]?.apiKey).toBe("sk-intl-key");
-    expect(reloaded.combos?.fast?.targets[0]?.provider).toBe("alibaba-token-plan-intl");
+    expect(reloaded.providers["alibaba-token-plan-intl"]?.apiKey).toBe(
+      "sk-intl-key",
+    );
+    expect(reloaded.combos?.fast?.targets[0]?.provider).toBe(
+      "alibaba-token-plan-intl",
+    );
   } finally {
     if (prev === undefined) delete process.env.OPENCODEX_HOME;
     else process.env.OPENCODEX_HOME = prev;
@@ -75,11 +88,20 @@ test("the migrated config survives a reload", () => {
 });
 
 test("a genuine Beijing config is untouched", () => {
-  for (const baseUrl of ["https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", undefined]) {
+  for (const baseUrl of [
+    "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    undefined,
+  ]) {
     const config = {
       port: 10100,
       defaultProvider: "alibaba-token-plan",
-      providers: { "alibaba-token-plan": { adapter: "openai-chat", apiKey: "sk-cn", ...(baseUrl ? { baseUrl } : {}) } },
+      providers: {
+        "alibaba-token-plan": {
+          adapter: "openai-chat",
+          apiKey: "sk-cn",
+          ...(baseUrl ? { baseUrl } : {}),
+        },
+      },
     } as unknown as OcxConfig;
     const before = structuredClone(config);
     const projection = projectAlibabaRegionMigration(config);
@@ -91,7 +113,10 @@ test("a genuine Beijing config is untouched", () => {
 
 test("refuses to merge when the intl entry exists, and says why", () => {
   const config = migratableConfig();
-  config.providers["alibaba-token-plan-intl"] = { adapter: "openai-chat", apiKey: "sk-other" } as never;
+  config.providers["alibaba-token-plan-intl"] = {
+    adapter: "openai-chat",
+    apiKey: "sk-other",
+  } as never;
   const before = structuredClone(config);
 
   const projection = projectAlibabaRegionMigration(config);
@@ -109,7 +134,9 @@ test("refuses to replace an account namespace with the intl provider", () => {
   expect(projection.changed).toBe(false);
   expect(projection.config).toEqual(before);
   expect(projection.warnings).toHaveLength(1);
-  expect(projection.warnings[0]).toContain("reserved by a configured Codex account namespace");
+  expect(projection.warnings[0]).toContain(
+    "reserved by a configured Codex account namespace",
+  );
   expect(projection.warnings[0]).toContain("Rename the account selector");
 });
 
@@ -123,7 +150,9 @@ test("refuses a mixed-case account namespace that owns the intl provider id", ()
   expect(projection.changed).toBe(false);
   expect(projection.config).toEqual(before);
   expect(projection.warnings).toHaveLength(1);
-  expect(projection.warnings[0]).toContain("reserved by a configured Codex account namespace");
+  expect(projection.warnings[0]).toContain(
+    "reserved by a configured Codex account namespace",
+  );
 });
 
 test("a namespace-blocked migration remains valid across reload", () => {
@@ -138,7 +167,9 @@ test("a namespace-blocked migration remains valid across reload", () => {
     const reloaded = loadConfig();
     expect(reloaded.providers["alibaba-token-plan"]).toBeDefined();
     expect(reloaded.providers["alibaba-token-plan-intl"]).toBeUndefined();
-    expect(reloaded.codexAccountNamespaces).toEqual({ "alibaba-token-plan-intl": "pool-a" });
+    expect(reloaded.codexAccountNamespaces).toEqual({
+      "alibaba-token-plan-intl": "pool-a",
+    });
   } finally {
     if (prev === undefined) delete process.env.OPENCODEX_HOME;
     else process.env.OPENCODEX_HOME = prev;
@@ -148,13 +179,18 @@ test("a namespace-blocked migration remains valid across reload", () => {
 
 test("aborts without changing anything when a destination key is occupied", () => {
   const config = migratableConfig();
-  config.providerContextCaps = { "alibaba-token-plan": 500_000, "alibaba-token-plan-intl": 900_000 };
+  config.providerContextCaps = {
+    "alibaba-token-plan": 500_000,
+    "alibaba-token-plan-intl": 900_000,
+  };
   const before = structuredClone(config);
 
   const projection = projectAlibabaRegionMigration(config);
   expect(projection.changed).toBe(false);
   expect(projection.config).toEqual(before);
-  expect(projection.warnings[0]).toContain("providerContextCaps.alibaba-token-plan-intl");
+  expect(projection.warnings[0]).toContain(
+    "providerContextCaps.alibaba-token-plan-intl",
+  );
 });
 
 test("is idempotent across repeated startups", () => {
@@ -167,9 +203,15 @@ test("is idempotent across repeated startups", () => {
 
 test("carries liveModels and a user-authored note, but not the Beijing catalog", () => {
   const config = migratableConfig();
-  Object.assign(config.providers["alibaba-token-plan"]!, { liveModels: true, note: "my own note" });
+  Object.assign(config.providers["alibaba-token-plan"]!, {
+    liveModels: true,
+    note: "my own note",
+  });
 
-  const moved = projectAlibabaRegionMigration(config).config.providers["alibaba-token-plan-intl"]!;
+  const moved =
+    projectAlibabaRegionMigration(config).config.providers[
+      "alibaba-token-plan-intl"
+    ]!;
   expect(moved.liveModels).toBe(true);
   expect(moved.note).toBe("my own note");
   expect(moved.models).toContain("kimi-k2.7-code");

@@ -16,6 +16,7 @@ catalog refreshes, and runtime side effects.
 ## Decision
 
 [Decision Log]
+
 - 목적과 의도: Make every non-visual dashboard management capability usable from a discoverable headless CLI.
 - 기존 구현 및 제약 조건: The dashboard already used validated `/api/*` management routes; CLI commands mixed direct config writes and one-off HTTP clients. Runtime ports can move, and management auth must follow the same identity and token rules as the dashboard.
 - 검토한 주요 대안: Duplicate all route validation in CLI modules; expose a generic raw HTTP command; use a shared management client and resource-oriented commands.

@@ -4,7 +4,9 @@ import { win32 } from "node:path";
 const CMD_META = /([()%!^"`<>&|;, *?])/g;
 
 function escapeCmdArg(arg) {
-  let out = String(arg).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1");
+  let out = String(arg)
+    .replace(/(\\*)"/g, '$1$1\\"')
+    .replace(/(\\*)$/, "$1$1");
   return `"${out}"`.replace(CMD_META, "^$1");
 }
 
@@ -31,7 +33,8 @@ function isCurrentDirectory(cwd, entry) {
 
 function cleanPathEntry(entry) {
   const trimmed = entry.trim();
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) return trimmed.slice(1, -1);
+  if (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    return trimmed.slice(1, -1);
   return trimmed;
 }
 

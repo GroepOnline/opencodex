@@ -14,7 +14,9 @@ describe("Cursor provider routing + standalone OAuth module", () => {
   });
 
   test("cursor is exposed through init and dashboard preset as an experimental OAuth provider", () => {
-    const cursor = buildInitProviders().find(provider => provider.id === "cursor");
+    const cursor = buildInitProviders().find(
+      (provider) => provider.id === "cursor",
+    );
 
     expect(cursor).toMatchObject({
       id: "cursor",
@@ -23,7 +25,9 @@ describe("Cursor provider routing + standalone OAuth module", () => {
       defaultModel: "auto",
     });
     expect(cursor?.label.toLowerCase()).toContain("experimental");
-    expect(deriveProviderPresets().find(preset => preset.id === "cursor")).toMatchObject({
+    expect(
+      deriveProviderPresets().find((preset) => preset.id === "cursor"),
+    ).toMatchObject({
       id: "cursor",
       adapter: "cursor",
       auth: "oauth",

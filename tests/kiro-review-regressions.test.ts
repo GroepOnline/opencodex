@@ -1,9 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getValidAccessTokenSnapshot, OAUTH_PROVIDERS, runLogin } from "../src/oauth";
+import {
+  getValidAccessTokenSnapshot,
+  OAUTH_PROVIDERS,
+  runLogin,
+} from "../src/oauth";
 import { loginKiro, refreshKiroToken } from "../src/oauth/kiro";
 import {
   inspectKiroCliSessionSnapshot,
@@ -11,7 +22,12 @@ import {
   readKiroCliSqliteCredential,
   restoreStaleKiroCliSessionRecovery,
 } from "../src/oauth/kiro-credentials";
-import { getAccountCredential, getAccountSet, saveCredential, setActiveAccount } from "../src/oauth/store";
+import {
+  getAccountCredential,
+  getAccountSet,
+  saveCredential,
+  setActiveAccount,
+} from "../src/oauth/store";
 import type { OAuthController, OAuthCredentials } from "../src/oauth/types";
 import type { OcxConfig } from "../src/types";
 
@@ -33,7 +49,7 @@ const ENV_KEYS = [
   "KIROCLI_DB_PATH",
   "KIROCLI_TOKEN_KEY",
 ] as const;
-const originalEnv = new Map(ENV_KEYS.map(key => [key, process.env[key]]));
+const originalEnv = new Map(ENV_KEYS.map((key) => [key, process.env[key]]));
 let tmp: string;
 
 function config(): OcxConfig {
@@ -50,8 +66,10 @@ function config(): OcxConfig {
  * `resolveKiroCliNativeSessionEntries` in src/oauth/kiro-credentials.ts.
  */
 function kiroCliDbDir(): string {
-  if (process.platform === "win32") return join(tmp, "AppData", "Local", "Kiro-Cli");
-  if (process.platform === "darwin") return join(tmp, "Library", "Application Support", "kiro-cli");
+  if (process.platform === "win32")
+    return join(tmp, "AppData", "Local", "Kiro-Cli");
+  if (process.platform === "darwin")
+    return join(tmp, "Library", "Application Support", "kiro-cli");
   return join(tmp, ".local", "share", "kiro-cli");
 }
 
@@ -98,7 +116,11 @@ function seedSqliteTokenDb(
   db.close();
 }
 
-function seedKiroCliDb(access: string, refresh: string, opts: { profileArn?: string; emptyAuthKv?: boolean } = {}): void {
+function seedKiroCliDb(
+  access: string,
+  refresh: string,
+  opts: { profileArn?: string; emptyAuthKv?: boolean } = {},
+): void {
   seedSqliteTokenDb(kiroCliDbPath(), access, refresh, opts);
 }
 
@@ -108,13 +130,20 @@ function rewriteRecoveryProcessInstance(processInstance: string): void {
   const headerEnd = payload.indexOf(0x0a);
   const ownerEnd = payload.indexOf(0x0a, headerEnd + 1);
   const instanceEnd = payload.indexOf(0x0a, ownerEnd + 1);
-  if (headerEnd < 0 || ownerEnd < 0 || instanceEnd < 0) throw new Error("unexpected Kiro recovery format");
-  expect(Number(payload.subarray(headerEnd + 1, ownerEnd).toString("utf8"))).toBe(process.pid);
-  writeFileSync(path, Buffer.concat([
-    payload.subarray(0, ownerEnd + 1),
-    Buffer.from(`${processInstance}\n`, "utf8"),
-    payload.subarray(instanceEnd + 1),
-  ]), { mode: 0o600 });
+  if (headerEnd < 0 || ownerEnd < 0 || instanceEnd < 0)
+    throw new Error("unexpected Kiro recovery format");
+  expect(
+    Number(payload.subarray(headerEnd + 1, ownerEnd).toString("utf8")),
+  ).toBe(process.pid);
+  writeFileSync(
+    path,
+    Buffer.concat([
+      payload.subarray(0, ownerEnd + 1),
+      Buffer.from(`${processInstance}\n`, "utf8"),
+      payload.subarray(instanceEnd + 1),
+    ]),
+    { mode: 0o600 },
+  );
 }
 
 beforeEach(() => {
@@ -139,14 +168,20 @@ describe("Kiro review regressions", () => {
   test("environment login keeps explicit request-routing metadata without borrowing local CLI state", async () => {
     process.env.KIRO_ACCESS_TOKEN = "aoa-env";
     process.env.KIRO_REFRESH_TOKEN = "rt-env";
-    process.env.KIRO_PROFILE_ARN = "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env";
+    process.env.KIRO_PROFILE_ARN =
+      "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env";
     process.env.KIRO_API_REGION = "eu-west-1";
     process.env.KIRO_REGION = "eu-central-1";
 
-    const credential = await runLogin("kiro", {} as OAuthController, undefined, {
-      loadConfig: config,
-      saveConfig: () => {},
-    });
+    const credential = await runLogin(
+      "kiro",
+      {} as OAuthController,
+      undefined,
+      {
+        loadConfig: config,
+        saveConfig: () => {},
+      },
+    );
     const snapshot = await getValidAccessTokenSnapshot("kiro");
 
     expect(credential).toMatchObject({
@@ -154,7 +189,8 @@ describe("Kiro review regressions", () => {
       refresh: "rt-env",
       source: "environment",
       kiro: {
-        profileArn: "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env",
+        profileArn:
+          "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env",
         apiRegion: "eu-west-1",
         ssoRegion: "eu-central-1",
       },
@@ -162,7 +198,8 @@ describe("Kiro review regressions", () => {
     expect(snapshot).toMatchObject({
       accessToken: "aoa-env",
       kiro: {
-        profileArn: "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env",
+        profileArn:
+          "arn:aws:codewhisperer:ap-southeast-2:123456789012:profile/env",
         apiRegion: "eu-west-1",
         ssoRegion: "eu-central-1",
       },
@@ -176,11 +213,14 @@ describe("Kiro review regressions", () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       seen.push(url);
-      return new Response(JSON.stringify({
-        accessToken: "aoa-refreshed",
-        refreshToken: "rt-refreshed",
-        expiresIn: 3600,
-      }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          accessToken: "aoa-refreshed",
+          refreshToken: "rt-refreshed",
+          expiresIn: 3600,
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     try {
       const fresh = await refreshKiroToken("rt-env", undefined, {
@@ -190,8 +230,16 @@ describe("Kiro review regressions", () => {
         source: "environment",
       });
       expect(fresh.access).toBe("aoa-refreshed");
-      expect(seen.some(url => url.includes("prod.eu-central-1.auth.desktop.kiro.dev"))).toBe(true);
-      expect(seen.some(url => url.includes("prod.us-east-1.auth.desktop.kiro.dev"))).toBe(false);
+      expect(
+        seen.some((url) =>
+          url.includes("prod.eu-central-1.auth.desktop.kiro.dev"),
+        ),
+      ).toBe(true);
+      expect(
+        seen.some((url) =>
+          url.includes("prod.us-east-1.auth.desktop.kiro.dev"),
+        ),
+      ).toBe(false);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -219,20 +267,27 @@ describe("Kiro review regressions", () => {
     const originalLogin = OAUTH_PROVIDERS.kiro.login;
     OAUTH_PROVIDERS.kiro.login = async () => rawCredential;
     try {
-      await expect(runLogin("kiro", {} as OAuthController, { forceLogin: true }, {
-        loadConfig: () => {
-          events.push("load-config");
-          return config();
-        },
-        saveConfig: () => {
-          events.push("save-config");
-          throw new Error("config write failed");
-        },
-        settleKiroLoginTransaction: (credential, persisted) => {
-          expect(credential).toBe(rawCredential);
-          events.push(`settle:${persisted}`);
-        },
-      })).rejects.toThrow("config write failed");
+      await expect(
+        runLogin(
+          "kiro",
+          {} as OAuthController,
+          { forceLogin: true },
+          {
+            loadConfig: () => {
+              events.push("load-config");
+              return config();
+            },
+            saveConfig: () => {
+              events.push("save-config");
+              throw new Error("config write failed");
+            },
+            settleKiroLoginTransaction: (credential, persisted) => {
+              expect(credential).toBe(rawCredential);
+              events.push(`settle:${persisted}`);
+            },
+          },
+        ),
+      ).rejects.toThrow("config write failed");
     } finally {
       OAUTH_PROVIDERS.kiro.login = originalLogin;
     }
@@ -252,49 +307,66 @@ describe("Kiro review regressions", () => {
     });
   });
 
-  test("forced login refuses custom import DB selectors that diverge from the CLI store", async () => {
-    seedKiroCliDb("aoa-primary", "rt-primary", {
-      profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/primary",
-    });
-    const custom = join(tmp, "custom-import.sqlite3");
-    seedSqliteTokenDb(custom, "aoa-custom", "rt-custom", {
-      profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/custom",
-    });
-    process.env.KIROCLI_DB_PATH = custom;
-    const calls: string[][] = [];
-    await expect(loginKiro({} as OAuthController, {
-      forceLogin: true,
-      cliRunner: async args => {
-        calls.push(args);
-        return { exitCode: 0, stdout: "" };
-      },
-    })).rejects.toThrow(/will not sign it out|KIROCLI_DB_PATH|KIRO_CLI_DB_FILE/);
-    expect(calls).toEqual([]);
-    expect(readFileSync(kiroCliDbPath()).length).toBeGreaterThan(0);
-    expect(inspectKiroCliSessionSnapshot()).toMatchObject({ blocked: true, snapshot: null });
-  }, { timeout: 20_000 });
+  test(
+    "forced login refuses custom import DB selectors that diverge from the CLI store",
+    async () => {
+      seedKiroCliDb("aoa-primary", "rt-primary", {
+        profileArn:
+          "arn:aws:codewhisperer:us-east-1:123456789012:profile/primary",
+      });
+      const custom = join(tmp, "custom-import.sqlite3");
+      seedSqliteTokenDb(custom, "aoa-custom", "rt-custom", {
+        profileArn:
+          "arn:aws:codewhisperer:us-east-1:123456789012:profile/custom",
+      });
+      process.env.KIROCLI_DB_PATH = custom;
+      const calls: string[][] = [];
+      await expect(
+        loginKiro({} as OAuthController, {
+          forceLogin: true,
+          cliRunner: async (args) => {
+            calls.push(args);
+            return { exitCode: 0, stdout: "" };
+          },
+        }),
+      ).rejects.toThrow(
+        /will not sign it out|KIROCLI_DB_PATH|KIRO_CLI_DB_FILE/,
+      );
+      expect(calls).toEqual([]);
+      expect(readFileSync(kiroCliDbPath()).length).toBeGreaterThan(0);
+      expect(inspectKiroCliSessionSnapshot()).toMatchObject({
+        blocked: true,
+        snapshot: null,
+      });
+    },
+    { timeout: 20_000 },
+  );
 
   test("forced login refuses when the primary CLI store exists but only a later fallback is readable", async () => {
     mkdirSync(join(kiroCliDbPath(), ".."), { recursive: true });
     writeFileSync(kiroCliDbPath(), "not-a-sqlite-database", { mode: 0o600 });
     seedSqliteTokenDb(amazonQDbPath(), "aoa-fallback", "rt-fallback", {
-      profileArn: "arn:aws:codewhisperer:us-east-1:123456789012:profile/fallback",
+      profileArn:
+        "arn:aws:codewhisperer:us-east-1:123456789012:profile/fallback",
     });
     const calls: string[][] = [];
-    await expect(loginKiro({} as OAuthController, {
-      forceLogin: true,
-      cliRunner: async args => {
-        calls.push(args);
-        return { exitCode: 0, stdout: "" };
-      },
-    })).rejects.toThrow(/will not sign it out/);
+    await expect(
+      loginKiro({} as OAuthController, {
+        forceLogin: true,
+        cliRunner: async (args) => {
+          calls.push(args);
+          return { exitCode: 0, stdout: "" };
+        },
+      }),
+    ).rejects.toThrow(/will not sign it out/);
     expect(calls).toEqual([]);
     expect(existsSync(kiroCliDbPath())).toBe(true);
     expect(readFileSync(kiroCliDbPath(), "utf8")).toBe("not-a-sqlite-database");
   });
 
   test("Add account binds a legacy identity-less Kiro row before switching and keeps it selectable", async () => {
-    const legacyArn = "arn:aws:codewhisperer:us-east-1:123456789012:profile/legacy";
+    const legacyArn =
+      "arn:aws:codewhisperer:us-east-1:123456789012:profile/legacy";
     const nextArn = "arn:aws:codewhisperer:us-east-1:123456789012:profile/next";
     seedKiroCliDb("aoa-legacy", "rt-legacy", { profileArn: legacyArn });
     await saveCredential("kiro", {
@@ -307,9 +379,12 @@ describe("Kiro review regressions", () => {
 
     const credential = await loginKiro({} as OAuthController, {
       forceLogin: true,
-      cliRunner: async args => {
+      cliRunner: async (args) => {
         if (args[0] === "whoami") {
-          return { exitCode: 0, stdout: JSON.stringify({ email: "legacy@example.test" }) };
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({ email: "legacy@example.test" }),
+          };
         }
         if (args[0] === "logout") {
           removeKiroCliDb();
@@ -345,7 +420,8 @@ describe("Kiro review regressions", () => {
       source: "local-cli",
     });
     const slotId = getAccountSet("kiro")!.activeAccountId;
-    const profileArn = "arn:aws:codewhisperer:us-east-1:123456789012:profile/same";
+    const profileArn =
+      "arn:aws:codewhisperer:us-east-1:123456789012:profile/same";
     const originalLogin = OAUTH_PROVIDERS.kiro.login;
     OAUTH_PROVIDERS.kiro.login = async () => ({
       access: "new-access",
@@ -357,10 +433,15 @@ describe("Kiro review regressions", () => {
       kiro: { profileArn },
     });
     try {
-      await runLogin("kiro", {} as OAuthController, { reauthAccountId: slotId }, {
-        loadConfig: config,
-        saveConfig: () => {},
-      });
+      await runLogin(
+        "kiro",
+        {} as OAuthController,
+        { reauthAccountId: slotId },
+        {
+          loadConfig: config,
+          saveConfig: () => {},
+        },
+      );
     } finally {
       OAUTH_PROVIDERS.kiro.login = originalLogin;
     }
@@ -385,7 +466,10 @@ describe("Kiro review regressions", () => {
     rewriteRecoveryProcessInstance("restarted-process-instance");
 
     expect(restoreStaleKiroCliSessionRecovery()).toBe(true);
-    expect(readKiroCliSqliteCredential()).toMatchObject({ access: "aoa-prior", refresh: "rt-prior" });
+    expect(readKiroCliSqliteCredential()).toMatchObject({
+      access: "aoa-prior",
+      refresh: "rt-prior",
+    });
     expect(existsSync(kiroCliRecoveryPath())).toBe(false);
   });
 });

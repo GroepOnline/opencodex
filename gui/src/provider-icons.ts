@@ -3,7 +3,7 @@ const PROVIDER_ICON_ALIASES: Record<string, string> = {
   "anthropic-apikey": "claude-color.svg",
   "azure-openai": "openai.svg",
   chatgpt: "openai.svg",
- "cloudflare-ai-gateway": "cloudflare-ai-gateway-color.svg",
+  "cloudflare-ai-gateway": "cloudflare-ai-gateway-color.svg",
   "cloudflare-workers-ai": "workersai-color.svg",
   cursor: "cursor-color.svg",
   deepseek: "deepseek-color.svg",
@@ -76,7 +76,7 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   openai: "OpenAI (Codex login)",
   "openai-apikey": "OpenAI API",
   "azure-openai": "Azure OpenAI",
- "cloudflare-ai-gateway": "Cloudflare AI Gateway",
+  "cloudflare-ai-gateway": "Cloudflare AI Gateway",
   "cloudflare-workers-ai": "Cloudflare Workers AI",
   nvidia: "NVIDIA NIM",
   ollama: "Ollama",
@@ -148,9 +148,15 @@ function providerIconAlias(provider: string): string | undefined {
  * when loaded through img. Render them as CSS masks using the current text color.
  */
 const LEGACY_MONO_ICONS = new Set([
-  "openai.svg", "groq-color.svg", "grok-color.svg", "firepass-color.svg",
-  "fireworks-color.svg", "copilot-color.svg", "github-copilot-color.svg",
-  "vercel-ai-gateway-color.svg", "vllm-color.svg",
+  "openai.svg",
+  "groq-color.svg",
+  "grok-color.svg",
+  "firepass-color.svg",
+  "fireworks-color.svg",
+  "copilot-color.svg",
+  "github-copilot-color.svg",
+  "vercel-ai-gateway-color.svg",
+  "vllm-color.svg",
 ]);
 
 export function isMonochromeProviderIcon(provider: string): boolean {
@@ -159,7 +165,10 @@ export function isMonochromeProviderIcon(provider: string): boolean {
 }
 
 /** Optional hints kept for call-site compatibility; resolution is name-based for now. */
-export function providerIconSrc(provider: string, _hints?: ProviderIconHints): string | undefined {
+export function providerIconSrc(
+  provider: string,
+  _hints?: ProviderIconHints,
+): string | undefined {
   void _hints;
   const icon = providerIconAlias(provider);
   return icon ? `/provider-icons/${icon}` : undefined;
@@ -173,7 +182,7 @@ export function formatProviderDisplayName(provider: string): string {
   if (provider === key && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(provider)) {
     return provider
       .split("-")
-      .map(part => (part ? part[0]!.toUpperCase() + part.slice(1) : part))
+      .map((part) => (part ? part[0]!.toUpperCase() + part.slice(1) : part))
       .join(" ");
   }
   return provider;
@@ -181,5 +190,8 @@ export function formatProviderDisplayName(provider: string): string {
 
 /** True for known registry/preset ids (hide ID/adapter/URL behind Advanced by default). */
 export function isCatalogProviderId(provider: string): boolean {
-  return Object.prototype.hasOwnProperty.call(PROVIDER_DISPLAY_NAMES, provider.toLowerCase());
+  return Object.prototype.hasOwnProperty.call(
+    PROVIDER_DISPLAY_NAMES,
+    provider.toLowerCase(),
+  );
 }

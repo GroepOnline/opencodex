@@ -21,23 +21,33 @@ function quota(overrides: Partial<AccountQuota>): AccountQuota {
 
 describe("buildQuotaRows (WP070)", () => {
   test("five-hour-only and weekly-only render single rows", () => {
-    expect(buildQuotaRows(quota({ fiveHourPercent: 12 }), null, t).map(r => r.limitLabel))
-      .toEqual(["quota.fiveHourLimit"]);
-    expect(buildQuotaRows(quota({ weeklyPercent: 30 }), null, t).map(r => r.limitLabel))
-      .toEqual(["quota.weeklyLimit"]);
+    expect(
+      buildQuotaRows(quota({ fiveHourPercent: 12 }), null, t).map(
+        (r) => r.limitLabel,
+      ),
+    ).toEqual(["quota.fiveHourLimit"]);
+    expect(
+      buildQuotaRows(quota({ weeklyPercent: 30 }), null, t).map(
+        (r) => r.limitLabel,
+      ),
+    ).toEqual(["quota.weeklyLimit"]);
   });
 
   test("dual and mixed windows order by RAW identity: 5h, weekly, cursor pools, monthly", () => {
-    const rows = buildQuotaRows(quota({
-      monthlyPercent: 70,
-      weeklyPercent: 40,
-      fiveHourPercent: 10,
-      customWindows: [
-        { label: "API usage", percent: 55 },
-        { label: "First-party models", percent: 25 },
-      ],
-    }), null, t);
-    expect(rows.map(r => r.limitLabel)).toEqual([
+    const rows = buildQuotaRows(
+      quota({
+        monthlyPercent: 70,
+        weeklyPercent: 40,
+        fiveHourPercent: 10,
+        customWindows: [
+          { label: "API usage", percent: 55 },
+          { label: "First-party models", percent: 25 },
+        ],
+      }),
+      null,
+      t,
+    );
+    expect(rows.map((r) => r.limitLabel)).toEqual([
       "quota.fiveHourLimit",
       "quota.weeklyLimit",
       "quota.cursorFirstParty",
@@ -47,33 +57,51 @@ describe("buildQuotaRows (WP070)", () => {
   });
 
   test("anthropic's raw 5h custom window ranks first even against standard weekly", () => {
-    const rows = buildQuotaRows(quota({
-      weeklyPercent: 40,
-      customWindows: [{ label: "5h", percent: 10 }],
-    }), null, t);
-    expect(rows.map(r => r.label)).toEqual(["5h", "codexAuth.weekly"]);
+    const rows = buildQuotaRows(
+      quota({
+        weeklyPercent: 40,
+        customWindows: [{ label: "5h", percent: 10 }],
+      }),
+      null,
+      t,
+    );
+    expect(rows.map((r) => r.label)).toEqual(["5h", "codexAuth.weekly"]);
   });
 
   test("unknown custom labels keep their raw text and sort last", () => {
-    const rows = buildQuotaRows(quota({
-      monthlyPercent: 5,
-      customWindows: [{ label: "Gem", percent: 1 }],
-    }), null, t);
-    expect(rows.map(r => r.label)).toEqual(["codexAuth.monthly", "Gem"]);
+    const rows = buildQuotaRows(
+      quota({
+        monthlyPercent: 5,
+        customWindows: [{ label: "Gem", percent: 1 }],
+      }),
+      null,
+      t,
+    );
+    expect(rows.map((r) => r.label)).toEqual(["codexAuth.monthly", "Gem"]);
   });
 
   test("Kimi total subscription credits use the localized quota label", () => {
-    const rows = buildQuotaRows(quota({
-      customWindows: [{ label: "Total subscription credits", percent: 1 }],
-    }), null, t);
-    expect(rows.map(r => r.label)).toEqual(["quota.totalSubscriptionCredits"]);
+    const rows = buildQuotaRows(
+      quota({
+        customWindows: [{ label: "Total subscription credits", percent: 1 }],
+      }),
+      null,
+      t,
+    );
+    expect(rows.map((r) => r.label)).toEqual([
+      "quota.totalSubscriptionCredits",
+    ]);
   });
 
   test("null and empty quotas produce no rows; 30-day plans strip to monthly", () => {
     expect(buildQuotaRows(null, null, t)).toEqual([]);
     expect(buildQuotaRows(quota({}), null, t)).toEqual([]);
-    const rows = buildQuotaRows(quota({ fiveHourPercent: 10, monthlyPercent: 60 }), "go", t);
-    expect(rows.map(r => r.limitLabel)).toEqual(["quota.monthlyLimit"]);
+    const rows = buildQuotaRows(
+      quota({ fiveHourPercent: 10, monthlyPercent: 60 }),
+      "go",
+      t,
+    );
+    expect(rows.map((r) => r.limitLabel)).toEqual(["quota.monthlyLimit"]);
   });
 });
 
@@ -81,11 +109,17 @@ describe("maxQuotaUtilisation", () => {
   test("mixed, absent, and custom values", () => {
     expect(maxQuotaUtilisation(null)).toBe(-1);
     expect(maxQuotaUtilisation(quota({}))).toBe(-1);
-    expect(maxQuotaUtilisation(quota({ weeklyPercent: 30, monthlyPercent: 80 }))).toBe(80);
-    expect(maxQuotaUtilisation(quota({
-      fiveHourPercent: 10,
-      customWindows: [{ label: "x", percent: 95 }],
-    }))).toBe(95);
+    expect(
+      maxQuotaUtilisation(quota({ weeklyPercent: 30, monthlyPercent: 80 })),
+    ).toBe(80);
+    expect(
+      maxQuotaUtilisation(
+        quota({
+          fiveHourPercent: 10,
+          customWindows: [{ label: "x", percent: 95 }],
+        }),
+      ),
+    ).toBe(95);
   });
 });
 
@@ -126,27 +160,41 @@ describe("formatResetFuture", () => {
   const NOW = new Date(2026, 6, 17, 12, 0, 0).getTime();
 
   test("branches: minutes, hours, today, tomorrow, date, date+year, past, invalid", () => {
-    expect(formatResetFuture(NOW + 30 * 60_000, t, "en", NOW)).toBe("quota.resetsRelativeMinutes:30");
-    expect(formatResetFuture(NOW + 3 * 3_600_000, t, "en", NOW)).toBe("quota.resetsRelativeHours:3");
+    expect(formatResetFuture(NOW + 30 * 60_000, t, "en", NOW)).toBe(
+      "quota.resetsRelativeMinutes:30",
+    );
+    expect(formatResetFuture(NOW + 3 * 3_600_000, t, "en", NOW)).toBe(
+      "quota.resetsRelativeHours:3",
+    );
     // Same calendar day but past the 12h relative window → today copy.
     const lateToday = new Date(2026, 6, 17, 23, 59).getTime();
-    expect(formatResetFuture(lateToday, t, "en", NOW)).toContain("quota.resetsToday");
+    expect(formatResetFuture(lateToday, t, "en", NOW)).toContain(
+      "quota.resetsToday",
+    );
     const tomorrow = new Date(2026, 6, 18, 9, 0).getTime();
-    expect(formatResetFuture(tomorrow, t, "en", NOW)).toContain("quota.resetsTomorrow");
+    expect(formatResetFuture(tomorrow, t, "en", NOW)).toContain(
+      "quota.resetsTomorrow",
+    );
     const nextWeek = new Date(2026, 6, 24, 9, 0).getTime();
-    expect(formatResetFuture(nextWeek, t, "en", NOW)).toContain("quota.resetsAt");
+    expect(formatResetFuture(nextWeek, t, "en", NOW)).toContain(
+      "quota.resetsAt",
+    );
     const nextYear = new Date(2027, 0, 2, 9, 0).getTime();
     const withYear = formatResetFuture(nextYear, t, "en", NOW);
     expect(withYear).toContain("quota.resetsAt");
     expect(withYear).toContain("2027");
     // Past dates fall back to the absolute form; invalid input is empty.
-    expect(formatResetFuture(NOW - 86_400_000, t, "en", NOW)).toContain("quota.resetsAt");
+    expect(formatResetFuture(NOW - 86_400_000, t, "en", NOW)).toContain(
+      "quota.resetsAt",
+    );
     expect(formatResetFuture(undefined, t, "en", NOW)).toBe("");
     expect(formatResetFuture(Number.NaN, t, "en", NOW)).toBe("");
   });
 
   test("seconds-epoch inputs are normalized to milliseconds", () => {
     const secs = Math.floor((NOW + 30 * 60_000) / 1000);
-    expect(formatResetFuture(secs, t, "en", NOW)).toBe("quota.resetsRelativeMinutes:30");
+    expect(formatResetFuture(secs, t, "en", NOW)).toBe(
+      "quota.resetsRelativeMinutes:30",
+    );
   });
 });

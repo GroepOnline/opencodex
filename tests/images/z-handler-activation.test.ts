@@ -36,7 +36,7 @@ let runTurnCalled = false;
 /** Controlled return value for the stubbed planWebSearch (truthy ⇒ web-search plan active). */
 let mockWsPlan: unknown = undefined;
 
-let handleResponses: typeof import("../../src/server/responses")["handleResponses"];
+let handleResponses: (typeof import("../../src/server/responses"))["handleResponses"];
 
 beforeAll(async () => {
   process.env.OPENCODEX_HOME = join(tmpdir(), "ocx-test-" + randomUUID());
@@ -47,18 +47,30 @@ beforeAll(async () => {
     resolveAdapter(provider: OcxProviderConfig) {
       const base = {
         name: "test",
-        buildRequest: async () => ({ url: provider.baseUrl, method: "POST", headers: {}, body: "" }),
+        buildRequest: async () => ({
+          url: provider.baseUrl,
+          method: "POST",
+          headers: {},
+          body: "",
+        }),
         async fetchResponse() {
-          return new Response("data: {\"type\":\"done\"}\n\n", {
-            status: 200, headers: { "content-type": "text/event-stream" },
+          return new Response('data: {"type":"done"}\n\n', {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
           });
         },
-        async *parseStream() { yield { type: "done" as const }; },
+        async *parseStream() {
+          yield { type: "done" as const };
+        },
       };
       if (useRunTurnAdapter) {
         return {
           ...base,
-          async runTurn(_parsed: unknown, _incoming: unknown, emit: (event: { type: string }) => void) {
+          async runTurn(
+            _parsed: unknown,
+            _incoming: unknown,
+            emit: (event: { type: string }) => void,
+          ) {
             runTurnCalled = true;
             emit({ type: "done" });
           },
@@ -73,19 +85,27 @@ beforeAll(async () => {
     ...actualLoop,
     runWithImageBridge: async () => {
       imageBridgeRun = true;
-      return new Response("data: {\"type\":\"done\"}\n\n", {
-        status: 200, headers: { "content-type": "text/event-stream" },
+      return new Response('data: {"type":"done"}\n\n', {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
       });
     },
   }));
 
   mock.module("../../src/web-search/index", () => ({
-    buildWebSearchTool: () => ({ name: "web_search", parameters: { type: "object", properties: {} } }),
+    buildWebSearchTool: () => ({
+      name: "web_search",
+      parameters: { type: "object", properties: {} },
+    }),
     WEB_SEARCH_TOOL_NAME: "web_search",
     extractHostedWebSearch: (tools: unknown[]) => {
       if (!Array.isArray(tools)) return undefined;
       for (const t of tools) {
-        if (t && typeof t === "object" && (t as Record<string, unknown>).type === "web_search") {
+        if (
+          t &&
+          typeof t === "object" &&
+          (t as Record<string, unknown>).type === "web_search"
+        ) {
           return { search_context_size: "medium" };
         }
       }
@@ -93,8 +113,9 @@ beforeAll(async () => {
     },
     runWithWebSearch: async () => {
       webSearchRun = true;
-      return new Response("data: {\"type\":\"done\"}\n\n", {
-        status: 200, headers: { "content-type": "text/event-stream" },
+      return new Response('data: {"type":"done"}\n\n', {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
       });
     },
     planWebSearch: () => mockWsPlan,
@@ -116,8 +137,17 @@ function makeConfig(): OcxConfig {
     port: 0,
     defaultProvider: "fixture",
     providers: {
-      fixture: { adapter: "openai-chat", baseUrl: "https://fixture.test/v1", authMode: "key", apiKey: "fixture-key" },
-      xai: { adapter: "openai-chat", baseUrl: "https://api.x.ai/v1", apiKey: "xai-test-token" },
+      fixture: {
+        adapter: "openai-chat",
+        baseUrl: "https://fixture.test/v1",
+        authMode: "key",
+        apiKey: "fixture-key",
+      },
+      xai: {
+        adapter: "openai-chat",
+        baseUrl: "https://api.x.ai/v1",
+        apiKey: "xai-test-token",
+      },
     },
     images: { bridgeEnabled: true },
   } as OcxConfig;
@@ -128,7 +158,12 @@ function post(stream: boolean, tools: unknown[]): Promise<Response> {
     new Request("http://localhost/v1/responses", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "fixture/model", input: "hello", stream, tools }),
+      body: JSON.stringify({
+        model: "fixture/model",
+        input: "hello",
+        stream,
+        tools,
+      }),
     }),
     makeConfig(),
     { model: "", provider: "" } as never,
@@ -138,31 +173,41 @@ function post(stream: boolean, tools: unknown[]): Promise<Response> {
 
 describe("image bridge dispatch priority (handler activation)", () => {
   test("stream=true + image_generation tool → image bridge activates and returns SSE", async () => {
-    imageBridgeRun = false; webSearchRun = false; mockWsPlan = undefined;
+    imageBridgeRun = false;
+    webSearchRun = false;
+    mockWsPlan = undefined;
     const res = await post(true, [{ type: "image_generation" }]);
     expect(imageBridgeRun).toBe(true);
     expect(res.headers.get("content-type")).toBe("text/event-stream");
   });
 
   test("stream=false + image_generation tool → 400 (bridge requires stream=true)", async () => {
-    imageBridgeRun = false; webSearchRun = false; mockWsPlan = undefined;
+    imageBridgeRun = false;
+    webSearchRun = false;
+    mockWsPlan = undefined;
     const res = await post(false, [{ type: "image_generation" }]);
     expect(res.status).toBe(400);
     expect(imageBridgeRun).toBe(false);
-    expect((await res.text())).toContain("image bridge requires stream=true");
+    expect(await res.text()).toContain("image bridge requires stream=true");
   });
 
   test("dual-tool (image_generation + web_search), both eligible → web-search wins, image bridge deferred", async () => {
-    imageBridgeRun = false; webSearchRun = false;
+    imageBridgeRun = false;
+    webSearchRun = false;
     mockWsPlan = { backend: "openai" };
-    const res = await post(true, [{ type: "web_search" }, { type: "image_generation" }]);
+    const res = await post(true, [
+      { type: "web_search" },
+      { type: "image_generation" },
+    ]);
     expect(webSearchRun).toBe(true);
     expect(imageBridgeRun).toBe(false);
     expect(res.headers.get("content-type")).toBe("text/event-stream");
   });
 
   test("routed compaction with image_generation tool → image bridge does NOT hijack compaction (#424)", async () => {
-    imageBridgeRun = false; webSearchRun = false; mockWsPlan = undefined;
+    imageBridgeRun = false;
+    webSearchRun = false;
+    mockWsPlan = undefined;
     const res = await handleResponses(
       new Request("http://localhost/v1/responses", {
         method: "POST",
@@ -183,11 +228,16 @@ describe("image bridge dispatch priority (handler activation)", () => {
   });
 
   test("dual-tool on a runTurn adapter → image bridge wins (web-search loop has no runTurn support)", async () => {
-    imageBridgeRun = false; webSearchRun = false; runTurnCalled = false;
+    imageBridgeRun = false;
+    webSearchRun = false;
+    runTurnCalled = false;
     useRunTurnAdapter = true;
     mockWsPlan = { backend: "openai" };
     try {
-      const res = await post(true, [{ type: "web_search" }, { type: "image_generation" }]);
+      const res = await post(true, [
+        { type: "web_search" },
+        { type: "image_generation" },
+      ]);
       expect(webSearchRun).toBe(false);
       expect(imageBridgeRun).toBe(true);
       expect(runTurnCalled).toBe(false);
@@ -198,7 +248,9 @@ describe("image bridge dispatch priority (handler activation)", () => {
   });
 
   test("image-only on a runTurn adapter → image bridge activates before runTurn early-return", async () => {
-    imageBridgeRun = false; webSearchRun = false; runTurnCalled = false;
+    imageBridgeRun = false;
+    webSearchRun = false;
+    runTurnCalled = false;
     useRunTurnAdapter = true;
     mockWsPlan = undefined;
     try {

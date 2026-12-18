@@ -1,7 +1,11 @@
 import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
-import type { OcxAssistantContentPart, OcxMessage, OcxToolResultMessage } from "../../types";
+import type {
+  OcxAssistantContentPart,
+  OcxMessage,
+  OcxToolResultMessage,
+} from "../../types";
 import { namespacedToolName } from "../../types";
 import type { CursorRunRequest } from "./types";
 import { isCursorExternalWireModel } from "./discovery";
@@ -108,21 +112,34 @@ function storedRootBlob(
     byteLength: data.byteLength,
     serialized,
     role,
-    ...(opts?.messageIndex !== undefined ? { messageIndex: opts.messageIndex } : {}),
+    ...(opts?.messageIndex !== undefined
+      ? { messageIndex: opts.messageIndex }
+      : {}),
     ...(opts?.text !== undefined ? { text: opts.text } : {}),
   };
 }
 
-function truncateToolResultBlob(entry: StoredRootBlob, maxBytes: number): StoredRootBlob | null {
+function truncateToolResultBlob(
+  entry: StoredRootBlob,
+  maxBytes: number,
+): StoredRootBlob | null {
   if (entry.byteLength <= maxBytes) return entry;
   if (entry.role !== "toolResult" || entry.text === undefined) return null;
   const marker = "\n…[truncated for Cursor external replay budget]";
   const encoded = encoder.encode(entry.text);
   // Leave headroom for JSON envelope (`role`/`content` wrapper) around the truncated text.
-  let keepBytes = Math.min(encoded.byteLength, Math.max(0, maxBytes - encoder.encode(marker).byteLength - 96));
+  let keepBytes = Math.min(
+    encoded.byteLength,
+    Math.max(0, maxBytes - encoder.encode(marker).byteLength - 96),
+  );
   for (let attempt = 0; attempt < 8; attempt++) {
     let end = keepBytes;
-    while (end > 0 && end < encoded.byteLength && (encoded[end]! & 0xc0) === 0x80) end -= 1;
+    while (
+      end > 0 &&
+      end < encoded.byteLength &&
+      (encoded[end]! & 0xc0) === 0x80
+    )
+      end -= 1;
     const truncated = `${decoder.decode(encoded.subarray(0, end))}${marker}`;
     const result = storedRootBlob(
       { role: "user", content: [{ type: "text", text: truncated }] },
@@ -142,14 +159,24 @@ function truncateToolResultBlob(entry: StoredRootBlob, maxBytes: number): Stored
 }
 
 function systemPromptBlobs(request: CursorRunRequest): StoredRootBlob[] {
-  const prompts = request.system.length > 0 ? [...request.system] : ["You are a helpful assistant."];
-  if (cursorRequestHasShellAlias(request.tools)) prompts.push(CURSOR_SHELL_ALIAS_SYSTEM_NOTE);
+  const prompts =
+    request.system.length > 0
+      ? [...request.system]
+      : ["You are a helpful assistant."];
+  if (cursorRequestHasShellAlias(request.tools))
+    prompts.push(CURSOR_SHELL_ALIAS_SYSTEM_NOTE);
   const cursorToolGuidance = buildCursorToolGuidanceSystemNote(
-    cursorToolsForActivePrompt(request.tools, activePromptText(request), request.toolChoice),
+    cursorToolsForActivePrompt(
+      request.tools,
+      activePromptText(request),
+      request.toolChoice,
+    ),
     request.toolChoice,
   );
   if (cursorToolGuidance) prompts.push(cursorToolGuidance);
-  return prompts.map(content => storedRootBlob({ role: "system", content }, "system"));
+  return prompts.map((content) =>
+    storedRootBlob({ role: "system", content }, "system"),
+  );
 }
 
 function assistantRootText(
@@ -158,8 +185,16 @@ function assistantRootText(
 ): string {
   if (typeof message.content === "string") return message.content;
   return message.content
-    .map(part => (part.type === "text" ? part.text : includeThinking && part.type === "thinking" ? part.thinking : undefined))
-    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .map((part) =>
+      part.type === "text"
+        ? part.text
+        : includeThinking && part.type === "thinking"
+          ? part.thinking
+          : undefined,
+    )
+    .filter(
+      (value): value is string => typeof value === "string" && value.length > 0,
+    )
     .join("\n");
 }
 
@@ -181,10 +216,10 @@ function rootPromptMessages(request: CursorRunRequest): {
   const messages = request.rawMessages;
   if (!messages?.length) {
     return {
-      ids: entries.map(entry => entry.id),
+      ids: entries.map((entry) => entry.id),
       byteLength: entries.reduce((sum, entry) => sum + entry.byteLength, 0),
       historyMessageStart: 0,
-      serialized: entries.map(entry => entry.serialized),
+      serialized: entries.map((entry) => entry.serialized),
     };
   }
 
@@ -202,31 +237,41 @@ function rootPromptMessages(request: CursorRunRequest): {
       // A bare string survives blob hydration but external workers reject the completed replay
       // before tokenization (`usedTokens: 0`, then invalid_argument).
       if (text.length > 0) {
-        entries.push(storedRootBlob({
-          role: "user",
-          content: [{ type: "text", text }],
-        }, "user", { messageIndex: i }));
+        entries.push(
+          storedRootBlob(
+            {
+              role: "user",
+              content: [{ type: "text", text }],
+            },
+            "user",
+            { messageIndex: i },
+          ),
+        );
       }
     } else if (message.role === "assistant") {
       // External Cursor clients do not replay hidden reasoning as assistant-visible prompt text.
       // Native Composer state can preserve it through ThinkingMessage/history structures.
       const text = assistantRootText(message, !externalModel).trim();
       if (text.length > 0) {
-        entries.push(storedRootBlob(
-          { role: "assistant", content: [{ type: "text", text }] },
-          "assistant",
-          { messageIndex: i },
-        ));
+        entries.push(
+          storedRootBlob(
+            { role: "assistant", content: [{ type: "text", text }] },
+            "assistant",
+            { messageIndex: i },
+          ),
+        );
       }
       // Assistant tool CALLS are intentionally NOT replayed as visible "[Tool Call]" text here.
     } else if (message.role === "toolResult") {
       const prefix = message.isError ? "[Tool Error]" : "[Tool Result]";
       const text = `${prefix}\n${toolResultToText(message)}`;
-      entries.push(storedRootBlob(
-        { role: "user", content: [{ type: "text", text }] },
-        "toolResult",
-        { messageIndex: i, text },
-      ));
+      entries.push(
+        storedRootBlob(
+          { role: "user", content: [{ type: "text", text }] },
+          "toolResult",
+          { messageIndex: i, text },
+        ),
+      );
     }
   }
 
@@ -235,18 +280,28 @@ function rootPromptMessages(request: CursorRunRequest): {
   if (externalModel) {
     const systemEntries = entries.slice(0, systemEntryCount);
     const history = entries.slice(systemEntryCount);
-    const systemBytes = systemEntries.reduce((sum, entry) => sum + entry.byteLength, 0);
-    const historyLimit = Math.max(0, CURSOR_EXTERNAL_ROOT_BLOB_LIMIT - systemEntryCount);
-    const historyBudget = Math.max(0, CURSOR_EXTERNAL_ROOT_BYTE_LIMIT - systemBytes);
+    const systemBytes = systemEntries.reduce(
+      (sum, entry) => sum + entry.byteLength,
+      0,
+    );
+    const historyLimit = Math.max(
+      0,
+      CURSOR_EXTERNAL_ROOT_BLOB_LIMIT - systemEntryCount,
+    );
+    const historyBudget = Math.max(
+      0,
+      CURSOR_EXTERNAL_ROOT_BYTE_LIMIT - systemBytes,
+    );
 
     // Retain the active trailing tool-result block when it fits (may truncate text).
     // If even a truncation marker cannot fit the remaining budget, omit it rather than
     // emitting an oversized root blob.
     let activeStart = history.length;
-    while (activeStart > 0 && history[activeStart - 1]?.role === "toolResult") activeStart -= 1;
+    while (activeStart > 0 && history[activeStart - 1]?.role === "toolResult")
+      activeStart -= 1;
     const active = history
       .slice(activeStart)
-      .map(entry => truncateToolResultBlob(entry, historyBudget))
+      .map((entry) => truncateToolResultBlob(entry, historyBudget))
       .filter((entry): entry is StoredRootBlob => entry !== null);
     let activeBytes = active.reduce((sum, entry) => sum + entry.byteLength, 0);
     while (active.length > 1 && activeBytes > historyBudget) {
@@ -275,8 +330,8 @@ function rootPromptMessages(request: CursorRunRequest): {
       const turn = prior.slice(turnStart, i + 1);
       const turnBytes = turn.reduce((sum, entry) => sum + entry.byteLength, 0);
       if (
-        keptPrior.length + active.length + turn.length > historyLimit
-        || priorBytes + activeBytes + turnBytes > historyBudget
+        keptPrior.length + active.length + turn.length > historyLimit ||
+        priorBytes + activeBytes + turnBytes > historyBudget
       ) {
         break;
       }
@@ -287,21 +342,26 @@ function rootPromptMessages(request: CursorRunRequest): {
 
     const historyEntries = [...keptPrior, ...active];
     // Guard against orphan assistant / toolResult at the start of the retained suffix.
-    while (historyEntries[0]?.role === "assistant" || historyEntries[0]?.role === "toolResult") {
+    while (
+      historyEntries[0]?.role === "assistant" ||
+      historyEntries[0]?.role === "toolResult"
+    ) {
       // Never drop the sole active tool-result block.
       if (historyEntries.length <= active.length) break;
       historyEntries.shift();
     }
     selected = [...systemEntries, ...historyEntries];
-    const firstKept = historyEntries.find(entry => entry.messageIndex !== undefined);
-    historyMessageStart = firstKept?.messageIndex ?? (messages.length);
+    const firstKept = historyEntries.find(
+      (entry) => entry.messageIndex !== undefined,
+    );
+    historyMessageStart = firstKept?.messageIndex ?? messages.length;
   }
 
   return {
-    ids: selected.map(entry => entry.id),
+    ids: selected.map((entry) => entry.id),
     byteLength: selected.reduce((sum, entry) => sum + entry.byteLength, 0),
     historyMessageStart,
-    serialized: selected.map(entry => entry.serialized),
+    serialized: selected.map((entry) => entry.serialized),
   };
 }
 
@@ -309,20 +369,27 @@ function contentText(message: OcxMessage): string {
   if (message.role === "toolResult") return toolResultToText(message);
   if (typeof message.content === "string") return message.content;
   return message.content
-    .map(part => {
+    .map((part) => {
       if (part.type === "text") return part.text;
       if (part.type === "thinking") return part.thinking;
-      if (part.type === "image") return `[image input unsupported by Cursor adapter phase 3: ${part.detail ?? "auto"}]`;
+      if (part.type === "image")
+        return `[image input unsupported by Cursor adapter phase 3: ${part.detail ?? "auto"}]`;
       return undefined;
     })
-    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .filter(
+      (value): value is string => typeof value === "string" && value.length > 0,
+    )
     .join("\n");
 }
 
 function contentToText(content: OcxToolResultMessage["content"]): string {
   if (typeof content === "string") return content;
   return content
-    .map(part => part.type === "text" ? part.text : `[image input unsupported by Cursor adapter phase 3: ${part.detail ?? "auto"}]`)
+    .map((part) =>
+      part.type === "text"
+        ? part.text
+        : `[image input unsupported by Cursor adapter phase 3: ${part.detail ?? "auto"}]`,
+    )
     .join("\n");
 }
 
@@ -345,30 +412,39 @@ function argBytes(value: unknown): Uint8Array {
   }
 }
 
-function toolCallStep(part: Extract<OcxAssistantContentPart, { type: "toolCall" }>, result?: OcxToolResultMessage): Uint8Array {
+function toolCallStep(
+  part: Extract<OcxAssistantContentPart, { type: "toolCall" }>,
+  result?: OcxToolResultMessage,
+): Uint8Array {
   const args: Record<string, Uint8Array> = {};
-  for (const [key, value] of Object.entries(part.arguments ?? {})) args[key] = argBytes(value);
+  for (const [key, value] of Object.entries(part.arguments ?? {}))
+    args[key] = argBytes(value);
   const toolName = namespacedToolName(part.namespace, part.name);
-  return storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-    message: {
-      case: "toolCall",
-      value: create(ToolCallSchema, {
-        tool: {
-          case: "mcpToolCall",
-          value: create(McpToolCallSchema, {
-            args: create(McpArgsSchema, {
-              name: toolName,
-              toolName,
-              toolCallId: part.id,
-              providerIdentifier: OCX_RESPONSES_TOOL_PROVIDER,
-              args,
-            }),
-            ...(result ? { result: toolResultPart(result) } : {}),
+  return storeCursorBlob(
+    toBinary(
+      ConversationStepSchema,
+      create(ConversationStepSchema, {
+        message: {
+          case: "toolCall",
+          value: create(ToolCallSchema, {
+            tool: {
+              case: "mcpToolCall",
+              value: create(McpToolCallSchema, {
+                args: create(McpArgsSchema, {
+                  name: toolName,
+                  toolName,
+                  toolCallId: part.id,
+                  providerIdentifier: OCX_RESPONSES_TOOL_PROVIDER,
+                  args,
+                }),
+                ...(result ? { result: toolResultPart(result) } : {}),
+              }),
+            },
           }),
         },
       }),
-    },
-  })));
+    ),
+  );
 }
 
 function toolResultPart(message: OcxToolResultMessage) {
@@ -377,9 +453,16 @@ function toolResultPart(message: OcxToolResultMessage) {
       case: "success",
       value: create(McpSuccessSchema, {
         isError: message.isError,
-        content: [create(McpToolResultContentItemSchema, {
-          content: { case: "text", value: create(McpTextContentSchema, { text: contentToText(message.content) }) },
-        })],
+        content: [
+          create(McpToolResultContentItemSchema, {
+            content: {
+              case: "text",
+              value: create(McpTextContentSchema, {
+                text: contentToText(message.content),
+              }),
+            },
+          }),
+        ],
       }),
     },
   });
@@ -388,20 +471,30 @@ function toolResultPart(message: OcxToolResultMessage) {
 function assistantStep(part: OcxAssistantContentPart): Uint8Array | undefined {
   if (part.type === "toolCall") return toolCallStep(part);
   if (part.type === "thinking") {
-    return storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-      message: {
-        case: "thinkingMessage",
-        value: create(ThinkingMessageSchema, { text: part.thinking }),
-      },
-    })));
+    return storeCursorBlob(
+      toBinary(
+        ConversationStepSchema,
+        create(ConversationStepSchema, {
+          message: {
+            case: "thinkingMessage",
+            value: create(ThinkingMessageSchema, { text: part.thinking }),
+          },
+        }),
+      ),
+    );
   }
   if (part.text.length === 0) return undefined;
-  return storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-    message: {
-      case: "assistantMessage",
-      value: create(AssistantMessageSchema, { text: part.text }),
-    },
-  })));
+  return storeCursorBlob(
+    toBinary(
+      ConversationStepSchema,
+      create(ConversationStepSchema, {
+        message: {
+          case: "assistantMessage",
+          value: create(AssistantMessageSchema, { text: part.text }),
+        },
+      }),
+    ),
+  );
 }
 
 function lastActionIndex(messages: readonly OcxMessage[] | undefined): number {
@@ -414,25 +507,40 @@ function lastActionIndex(messages: readonly OcxMessage[] | undefined): number {
   return -1;
 }
 
-function conversationTurns(request: CursorRunRequest, historyMessageStart = 0): Uint8Array[] {
+function conversationTurns(
+  request: CursorRunRequest,
+  historyMessageStart = 0,
+): Uint8Array[] {
   const messages = request.rawMessages;
   if (!messages?.length) return [];
   const end = lastActionIndex(messages);
   const externalModel = isCursorExternalWireModel(request.modelId);
-  const historyEnd = messages.at(-1)?.role === "toolResult" ? messages.length : Math.max(0, end);
+  const historyEnd =
+    messages.at(-1)?.role === "toolResult" ? messages.length : Math.max(0, end);
   const start = externalModel ? Math.max(0, historyMessageStart) : 0;
   const turns: Uint8Array[] = [];
   let current: { userMessage: Uint8Array; steps: Uint8Array[] } | undefined;
-  const pendingToolCalls = new Map<string, Extract<OcxAssistantContentPart, { type: "toolCall" }>>();
+  const pendingToolCalls = new Map<
+    string,
+    Extract<OcxAssistantContentPart, { type: "toolCall" }>
+  >();
   const flush = () => {
     if (!current) return;
-    for (const part of pendingToolCalls.values()) current.steps.push(toolCallStep(part));
-    turns.push(storeCursorBlob(toBinary(ConversationTurnStructureSchema, create(ConversationTurnStructureSchema, {
-      turn: {
-        case: "agentConversationTurn",
-        value: create(AgentConversationTurnStructureSchema, current),
-      },
-    }))));
+    for (const part of pendingToolCalls.values())
+      current.steps.push(toolCallStep(part));
+    turns.push(
+      storeCursorBlob(
+        toBinary(
+          ConversationTurnStructureSchema,
+          create(ConversationTurnStructureSchema, {
+            turn: {
+              case: "agentConversationTurn",
+              value: create(AgentConversationTurnStructureSchema, current),
+            },
+          }),
+        ),
+      ),
+    );
     current = undefined;
     pendingToolCalls.clear();
   };
@@ -446,12 +554,21 @@ function conversationTurns(request: CursorRunRequest, historyMessageStart = 0): 
           // ThinkingMessage structures are Composer state and cause external workers to hydrate
           // the blobs, reach stepCompleted, then reject the turn with invalid_argument.
           if (part.type === "text" && part.text.length > 0) {
-            current.steps.push(storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-              message: {
-                case: "assistantMessage",
-                value: create(AssistantMessageSchema, { text: part.text }),
-              },
-            }))));
+            current.steps.push(
+              storeCursorBlob(
+                toBinary(
+                  ConversationStepSchema,
+                  create(ConversationStepSchema, {
+                    message: {
+                      case: "assistantMessage",
+                      value: create(AssistantMessageSchema, {
+                        text: part.text,
+                      }),
+                    },
+                  }),
+                ),
+              ),
+            );
           }
           continue;
         }
@@ -468,12 +585,21 @@ function conversationTurns(request: CursorRunRequest, historyMessageStart = 0): 
       if (!current) continue;
       if (externalModel) {
         const prefix = message.isError ? "[Tool Error]" : "[Tool Result]";
-        current.steps.push(storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-          message: {
-            case: "assistantMessage",
-            value: create(AssistantMessageSchema, { text: `${prefix}\n${contentToText(message.content)}` }),
-          },
-        }))));
+        current.steps.push(
+          storeCursorBlob(
+            toBinary(
+              ConversationStepSchema,
+              create(ConversationStepSchema, {
+                message: {
+                  case: "assistantMessage",
+                  value: create(AssistantMessageSchema, {
+                    text: `${prefix}\n${contentToText(message.content)}`,
+                  }),
+                },
+              }),
+            ),
+          ),
+        );
         continue;
       }
       const priorCall = pendingToolCalls.get(message.toolCallId);
@@ -481,21 +607,35 @@ function conversationTurns(request: CursorRunRequest, historyMessageStart = 0): 
         current.steps.push(toolCallStep(priorCall, message));
         pendingToolCalls.delete(message.toolCallId);
       } else {
-        current.steps.push(storeCursorBlob(toBinary(ConversationStepSchema, create(ConversationStepSchema, {
-          message: {
-            case: "assistantMessage",
-            value: create(AssistantMessageSchema, { text: toolResultToText(message) }),
-          },
-        }))));
+        current.steps.push(
+          storeCursorBlob(
+            toBinary(
+              ConversationStepSchema,
+              create(ConversationStepSchema, {
+                message: {
+                  case: "assistantMessage",
+                  value: create(AssistantMessageSchema, {
+                    text: toolResultToText(message),
+                  }),
+                },
+              }),
+            ),
+          ),
+        );
       }
       continue;
     }
     flush();
     current = {
-      userMessage: storeCursorBlob(toBinary(UserMessageSchema, create(UserMessageSchema, {
-        text: contentText(message),
-        messageId: crypto.randomUUID(),
-      }))),
+      userMessage: storeCursorBlob(
+        toBinary(
+          UserMessageSchema,
+          create(UserMessageSchema, {
+            text: contentText(message),
+            messageId: crypto.randomUUID(),
+          }),
+        ),
+      ),
       steps: [],
     };
   }
@@ -524,7 +664,10 @@ export function activePromptText(request: CursorRunRequest): string {
 function modelVisibleToolText(definition: McpToolDefinition): string {
   let inputSchema: unknown;
   try {
-    inputSchema = toJson(ValueSchema, fromBinary(ValueSchema, definition.inputSchema));
+    inputSchema = toJson(
+      ValueSchema,
+      fromBinary(ValueSchema, definition.inputSchema),
+    );
   } catch {
     inputSchema = undefined;
   }
@@ -558,40 +701,54 @@ export function prepareCursorRunRequest(
 ): PreparedCursorRunRequest {
   const rawText = activePromptText(request);
   const lastRole = request.messages.at(-1)?.role;
-  const text = lastRole === "user" || lastRole === "developer"
-    ? appendCursorGenericToolUseHint(request.tools, rawText)
-    : rawText;
+  const text =
+    lastRole === "user" || lastRole === "developer"
+      ? appendCursorGenericToolUseHint(request.tools, rawText)
+      : rawText;
   // Tool-result-only turns resume the remembered Cursor conversation with results in history.
-  const lastRawIsToolResult = request.rawMessages?.at(-1)?.role === "toolResult";
-  const actionCase = !lastRawIsToolResult && text.trim().length > 0
-    ? "userMessageAction"
-    : "resumeAction";
+  const lastRawIsToolResult =
+    request.rawMessages?.at(-1)?.role === "toolResult";
+  const actionCase =
+    !lastRawIsToolResult && text.trim().length > 0
+      ? "userMessageAction"
+      : "resumeAction";
   const action = create(ConversationActionSchema, {
-    action: actionCase === "userMessageAction"
-      ? {
-          case: "userMessageAction",
-          value: create(UserMessageActionSchema, {
-            userMessage: create(UserMessageSchema, {
-              text,
-              messageId: crypto.randomUUID(),
+    action:
+      actionCase === "userMessageAction"
+        ? {
+            case: "userMessageAction",
+            value: create(UserMessageActionSchema, {
+              userMessage: create(UserMessageSchema, {
+                text,
+                messageId: crypto.randomUUID(),
+              }),
+              requestContext: buildRequestContext(),
             }),
-            requestContext: buildRequestContext(),
-          }),
-        }
-      : {
-          case: "resumeAction",
-          value: create(ResumeActionSchema, {
-            requestContext: buildRequestContext(),
-          }),
-        },
+          }
+        : {
+            case: "resumeAction",
+            value: create(ResumeActionSchema, {
+              requestContext: buildRequestContext(),
+            }),
+          },
   });
   const rootPromptMessagesState = rootPromptMessages(request);
   const rootPromptMessageIds = rootPromptMessagesState.ids;
-  const turnIds = conversationTurns(request, rootPromptMessagesState.historyMessageStart);
+  const turnIds = conversationTurns(
+    request,
+    rootPromptMessagesState.historyMessageStart,
+  );
   // Hoisted out of the mcp_tools spread below so the estimate can read the same
   // filtered definitions the wire carries. Both helpers are pure.
-  const visibleTools = cursorToolsForActivePrompt(request.tools, rawText, request.toolChoice);
-  const mcpToolDefs = buildCursorToolDefinitions(visibleTools, request.toolChoice);
+  const visibleTools = cursorToolsForActivePrompt(
+    request.tools,
+    rawText,
+    request.toolChoice,
+  );
+  const mcpToolDefs = buildCursorToolDefinitions(
+    visibleTools,
+    request.toolChoice,
+  );
   debugProviderDiagnostic("cursor", "run-request", {
     wireModel: request.modelId,
     action: actionCase,
@@ -631,16 +788,20 @@ export function prepareCursorRunRequest(
     // requested_model is currently a Cursor Router-only surface. External model clients still
     // send model_details alone; sending both makes external workers reach stepCompleted and then
     // reject the turn with invalid_argument.
-    ...(request.routingLevel ? {
-      requestedModel: create(RequestedModelSchema, {
-        modelId: request.modelId,
-        maxMode: false,
-        parameters: [create(RequestedModel_ModelParameterbytesSchema, {
-          id: CURSOR_ROUTING_LEVEL_PARAMETER_ID,
-          value: request.routingLevel,
-        })],
-      }),
-    } : {}),
+    ...(request.routingLevel
+      ? {
+          requestedModel: create(RequestedModelSchema, {
+            modelId: request.modelId,
+            maxMode: false,
+            parameters: [
+              create(RequestedModel_ModelParameterbytesSchema, {
+                id: CURSOR_ROUTING_LEVEL_PARAMETER_ID,
+                value: request.routingLevel,
+              }),
+            ],
+          }),
+        }
+      : {}),
     // Mirror the client (Responses) tool definitions into the top-level AgentRunRequest.mcp_tools
     // channel. Advertising them ONLY via native-exec `requestContextArgs` (RequestContext.tools) is
     // insufficient: cursor models report those tools as unavailable and fall back to native tools.
@@ -654,7 +815,9 @@ export function prepareCursorRunRequest(
     // the event-state `clientToolNames` use (live-transport.ts). Advertising the raw `request.tools`
     // here would let mcp_tools expose a tool that the event state does not recognize for a generic
     // tool-count prompt, so a call to it would be rejected as an unknown Responses tool.
-    ...(mcpToolDefs.length > 0 ? { mcpTools: create(McpToolsSchema, { mcpTools: mcpToolDefs }) } : {}),
+    ...(mcpToolDefs.length > 0
+      ? { mcpTools: create(McpToolsSchema, { mcpTools: mcpToolDefs }) }
+      : {}),
   });
 
   const message = create(AgentClientMessageSchema, {
@@ -672,7 +835,10 @@ export function prepareCursorRunRequest(
   ];
   return {
     bytes,
-    estimatedInputTokens: estimateTokens(modelVisibleParts.join("\n"), request.modelId),
+    estimatedInputTokens: estimateTokens(
+      modelVisibleParts.join("\n"),
+      request.modelId,
+    ),
   };
 }
 

@@ -1,11 +1,27 @@
 import type { CodexAccountMode, OcxConfig, OcxProviderConfig } from "./types";
-import { preservesPhysicalComboProvider, tryPickComboModel, type ComboPick } from "./combos";
+import {
+  preservesPhysicalComboProvider,
+  tryPickComboModel,
+  type ComboPick,
+} from "./combos";
 import { hasOwnProvider, resolveEnvValue } from "./config";
 import { assertProviderDestinationAllowed } from "./lib/destination-policy";
 import { redactSecretString, redactUrlForLog } from "./lib/redact";
-import { PROVIDER_REGISTRY, providerCodexAccountMode, providerMatchesRegistryTransport } from "./providers/registry";
-import { LEGACY_CHATGPT_PROVIDER_ID, LEGACY_OPENAI_MULTI_PROVIDER_ID, OPENAI_API_PROVIDER_ID, OPENAI_CODEX_PROVIDER_ID } from "./providers/openai-tiers";
-import { decodeRoutedModelId, encodeRoutedModelId } from "./providers/slug-codec";
+import {
+  PROVIDER_REGISTRY,
+  providerCodexAccountMode,
+  providerMatchesRegistryTransport,
+} from "./providers/registry";
+import {
+  LEGACY_CHATGPT_PROVIDER_ID,
+  LEGACY_OPENAI_MULTI_PROVIDER_ID,
+  OPENAI_API_PROVIDER_ID,
+  OPENAI_CODEX_PROVIDER_ID,
+} from "./providers/openai-tiers";
+import {
+  decodeRoutedModelId,
+  encodeRoutedModelId,
+} from "./providers/slug-codec";
 import { getStaleCached } from "./codex/model-cache";
 
 export interface RouteResult {
@@ -16,18 +32,17 @@ export interface RouteResult {
   combo?: ComboPick;
 }
 
-const MODEL_PROVIDER_PATTERNS: Array<{ providerNames: string[]; prefixes: string[] }> = [
+const MODEL_PROVIDER_PATTERNS: Array<{
+  providerNames: string[];
+  prefixes: string[];
+}> = [
   {
     providerNames: ["anthropic"],
-    prefixes: [
-    "claude-", "claude-sonnet-", "claude-opus-", "claude-haiku-",
-    ],
+    prefixes: ["claude-", "claude-sonnet-", "claude-opus-", "claude-haiku-"],
   },
   {
     providerNames: ["groq"],
-    prefixes: [
-    "llama-", "mixtral-", "gemma-",
-    ],
+    prefixes: ["llama-", "mixtral-", "gemma-"],
   },
 ];
 
@@ -37,11 +52,14 @@ const MODEL_PROVIDER_PATTERNS: Array<{ providerNames: string[]; prefixes: string
  * last-known-good live /models cache (may be empty on a cold start; decode then passes
  * unknown ids through unchanged for an honest upstream error).
  */
-export function knownModelIdsForProvider(provName: string, prov: OcxProviderConfig): string[] {
+export function knownModelIdsForProvider(
+  provName: string,
+  prov: OcxProviderConfig,
+): string[] {
   const ids = new Set<string>();
   for (const id of prov.models ?? []) ids.add(id);
   const registry = providerMatchesRegistryTransport(provName, prov)
-    ? PROVIDER_REGISTRY.find(entry => entry.id === provName)
+    ? PROVIDER_REGISTRY.find((entry) => entry.id === provName)
     : undefined;
   for (const id of registry?.models ?? []) ids.add(id);
   // Registry model-keyed hint maps double as known native ids (e.g. NVIDIA carries no
@@ -76,8 +94,10 @@ function mergeNestedRecord(
 ): Record<string, Record<string, string>> | undefined {
   if (!seed && !user) return undefined;
   const out: Record<string, Record<string, string>> = {};
-  for (const [key, value] of Object.entries(seed ?? {})) out[key] = { ...value };
-  for (const [key, value] of Object.entries(user ?? {})) out[key] = { ...(out[key] ?? {}), ...value };
+  for (const [key, value] of Object.entries(seed ?? {}))
+    out[key] = { ...value };
+  for (const [key, value] of Object.entries(user ?? {}))
+    out[key] = { ...(out[key] ?? {}), ...value };
   return out;
 }
 
@@ -104,7 +124,8 @@ function mergePositiveNumberCaps(
   if (!seed && !user) return undefined;
   const out = { ...(seed ?? {}) };
   for (const [key, value] of Object.entries(user ?? {})) {
-    out[key] = typeof out[key] === "number" ? Math.min(out[key]!, value) : value;
+    out[key] =
+      typeof out[key] === "number" ? Math.min(out[key]!, value) : value;
   }
   return out;
 }
@@ -163,7 +184,11 @@ const discardedBaseUrlWarnings = new Set<string>();
  * here would break configs that route fine today (a stale `baseUrl` left over from an earlier
  * provider is harmless whenever it names the same endpoint the registry pins).
  */
-function warnIfBaseUrlDiscarded(providerName: string, userBaseUrl: string, effectiveBaseUrl: string): void {
+function warnIfBaseUrlDiscarded(
+  providerName: string,
+  userBaseUrl: string,
+  effectiveBaseUrl: string,
+): void {
   if (isSameEndpoint(userBaseUrl, effectiveBaseUrl)) return;
   // Asymmetric on purpose. Past the guard above, `effectiveBaseUrl` is necessarily
   // `registryEntry.baseUrl`: the caller passes the resolved URL, and whenever that resolution
@@ -181,67 +206,152 @@ function warnIfBaseUrlDiscarded(providerName: string, userBaseUrl: string, effec
   console.warn(
     // Routing is what this warning speaks for: an adapter may adjust the endpoint again
     // downstream (kiro re-derives the region), so do not promise where the request lands.
-    `⚠️  config.json provider "${providerName}": configured baseUrl ${discarded} is ignored`
-    + ` because this provider's endpoint is fixed at ${effective}. A URL saved for a different`
-    + ` account or region is a common cause of 401s here — drop it, or use the provider whose endpoint matches.`,
+    `⚠️  config.json provider "${providerName}": configured baseUrl ${discarded} is ignored` +
+      ` because this provider's endpoint is fixed at ${effective}. A URL saved for a different` +
+      ` account or region is a common cause of 401s here — drop it, or use the provider whose endpoint matches.`,
   );
 }
 
 function usableResolvedApiKey(apiKey: string | undefined): string | undefined {
   const resolved = resolveEnvValue(apiKey);
-  return typeof resolved === "string" && resolved.trim().length > 0 ? resolved : undefined;
+  return typeof resolved === "string" && resolved.trim().length > 0
+    ? resolved
+    : undefined;
 }
 
-function routedProviderConfig(providerName: string, provider: OcxProviderConfig): OcxProviderConfig {
-  const registryEntry = PROVIDER_REGISTRY.find(entry => entry.id === providerName);
-  if (!registryEntry || !providerMatchesRegistryTransport(providerName, provider)) {
+function routedProviderConfig(
+  providerName: string,
+  provider: OcxProviderConfig,
+): OcxProviderConfig {
+  const registryEntry = PROVIDER_REGISTRY.find(
+    (entry) => entry.id === providerName,
+  );
+  if (
+    !registryEntry ||
+    !providerMatchesRegistryTransport(providerName, provider)
+  ) {
     assertProviderDestinationAllowed(providerName, provider);
     return { ...provider, apiKey: usableResolvedApiKey(provider.apiKey) };
   }
   const resolvedApiKey = usableResolvedApiKey(provider.apiKey);
-  const explicitKeyOverride = registryEntry.authKind === "oauth"
-    && registryEntry.allowKeyAuthOverride === true
-    && provider.authMode === "key"
-    && resolvedApiKey !== undefined;
+  const explicitKeyOverride =
+    registryEntry.authKind === "oauth" &&
+    registryEntry.allowKeyAuthOverride === true &&
+    provider.authMode === "key" &&
+    resolvedApiKey !== undefined;
   const canonicalAuthMode = explicitKeyOverride
     ? "key"
     : registryEntry.authKind === "forward" || registryEntry.authKind === "oauth"
       ? registryEntry.authKind
-    : provider.authMode === "forward" ? undefined : provider.authMode;
-  const reasoningEffortMap = mergeRecord(registryEntry.reasoningEffortMap, provider.reasoningEffortMap);
-  const modelReasoningEffortMap = mergeNestedRecord(registryEntry.modelReasoningEffortMap, provider.modelReasoningEffortMap);
-  const modelReasoningEfforts = mergeStringArrayRecord(registryEntry.modelReasoningEfforts, provider.modelReasoningEfforts);
-  const modelDefaultReasoningEfforts = mergeRecordFill(registryEntry.modelDefaultReasoningEfforts, provider.modelDefaultReasoningEfforts);
-  const modelContextWindows = providerName === OPENAI_API_PROVIDER_ID
-    ? mergePositiveNumberCaps(registryEntry.modelContextWindows, provider.modelContextWindows)
-    : mergeRecordFill(registryEntry.modelContextWindows, provider.modelContextWindows);
-  const modelInputModalities = mergeRecordFill(registryEntry.modelInputModalities, provider.modelInputModalities);
-  const modelMaxInputTokens = providerName === OPENAI_API_PROVIDER_ID
-    ? mergePositiveNumberCaps(registryEntry.modelMaxInputTokens, provider.modelMaxInputTokens)
-    : mergeRecordFill(registryEntry.modelMaxInputTokens, provider.modelMaxInputTokens);
-  const modelMaxOutputTokens = mergeRecordFill(registryEntry.modelMaxOutputTokens, provider.modelMaxOutputTokens);
-  const noVisionModels = mergeStringArray(registryEntry.noVisionModels, provider.noVisionModels);
-  const noReasoningModels = mergeStringArray(registryEntry.noReasoningModels, provider.noReasoningModels);
-  const noTemperatureModels = mergeStringArray(registryEntry.noTemperatureModels, provider.noTemperatureModels);
-  const noTopPModels = mergeStringArray(registryEntry.noTopPModels, provider.noTopPModels);
-  const noPenaltyModels = mergeStringArray(registryEntry.noPenaltyModels, provider.noPenaltyModels);
-  const autoToolChoiceOnlyModels = mergeStringArray(registryEntry.autoToolChoiceOnlyModels, provider.autoToolChoiceOnlyModels);
-  const preserveReasoningContentModels = mergeStringArray(registryEntry.preserveReasoningContentModels, provider.preserveReasoningContentModels);
-  const reasoningSplitModels = mergeStringArray(registryEntry.reasoningSplitModels, provider.reasoningSplitModels);
-  const thinkingToggleModels = mergeStringArray(registryEntry.thinkingToggleModels, provider.thinkingToggleModels);
-  const thinkingBudgetModels = mergeStringArray(registryEntry.thinkingBudgetModels, provider.thinkingBudgetModels);
+      : provider.authMode === "forward"
+        ? undefined
+        : provider.authMode;
+  const reasoningEffortMap = mergeRecord(
+    registryEntry.reasoningEffortMap,
+    provider.reasoningEffortMap,
+  );
+  const modelReasoningEffortMap = mergeNestedRecord(
+    registryEntry.modelReasoningEffortMap,
+    provider.modelReasoningEffortMap,
+  );
+  const modelReasoningEfforts = mergeStringArrayRecord(
+    registryEntry.modelReasoningEfforts,
+    provider.modelReasoningEfforts,
+  );
+  const modelDefaultReasoningEfforts = mergeRecordFill(
+    registryEntry.modelDefaultReasoningEfforts,
+    provider.modelDefaultReasoningEfforts,
+  );
+  const modelContextWindows =
+    providerName === OPENAI_API_PROVIDER_ID
+      ? mergePositiveNumberCaps(
+          registryEntry.modelContextWindows,
+          provider.modelContextWindows,
+        )
+      : mergeRecordFill(
+          registryEntry.modelContextWindows,
+          provider.modelContextWindows,
+        );
+  const modelInputModalities = mergeRecordFill(
+    registryEntry.modelInputModalities,
+    provider.modelInputModalities,
+  );
+  const modelMaxInputTokens =
+    providerName === OPENAI_API_PROVIDER_ID
+      ? mergePositiveNumberCaps(
+          registryEntry.modelMaxInputTokens,
+          provider.modelMaxInputTokens,
+        )
+      : mergeRecordFill(
+          registryEntry.modelMaxInputTokens,
+          provider.modelMaxInputTokens,
+        );
+  const modelMaxOutputTokens = mergeRecordFill(
+    registryEntry.modelMaxOutputTokens,
+    provider.modelMaxOutputTokens,
+  );
+  const noVisionModels = mergeStringArray(
+    registryEntry.noVisionModels,
+    provider.noVisionModels,
+  );
+  const noReasoningModels = mergeStringArray(
+    registryEntry.noReasoningModels,
+    provider.noReasoningModels,
+  );
+  const noTemperatureModels = mergeStringArray(
+    registryEntry.noTemperatureModels,
+    provider.noTemperatureModels,
+  );
+  const noTopPModels = mergeStringArray(
+    registryEntry.noTopPModels,
+    provider.noTopPModels,
+  );
+  const noPenaltyModels = mergeStringArray(
+    registryEntry.noPenaltyModels,
+    provider.noPenaltyModels,
+  );
+  const autoToolChoiceOnlyModels = mergeStringArray(
+    registryEntry.autoToolChoiceOnlyModels,
+    provider.autoToolChoiceOnlyModels,
+  );
+  const preserveReasoningContentModels = mergeStringArray(
+    registryEntry.preserveReasoningContentModels,
+    provider.preserveReasoningContentModels,
+  );
+  const reasoningSplitModels = mergeStringArray(
+    registryEntry.reasoningSplitModels,
+    provider.reasoningSplitModels,
+  );
+  const thinkingToggleModels = mergeStringArray(
+    registryEntry.thinkingToggleModels,
+    provider.thinkingToggleModels,
+  );
+  const thinkingBudgetModels = mergeStringArray(
+    registryEntry.thinkingBudgetModels,
+    provider.thinkingBudgetModels,
+  );
   const registryBaseUrlIsTemplate = /\{[^}]*\}/.test(registryEntry.baseUrl);
-  const userBaseUrl = typeof provider.baseUrl === "string" ? provider.baseUrl.trim() : "";
-  const userBaseUrlIsResolved = userBaseUrl.length > 0 && !/\{[^}]*\}/.test(userBaseUrl);
+  const userBaseUrl =
+    typeof provider.baseUrl === "string" ? provider.baseUrl.trim() : "";
+  const userBaseUrlIsResolved =
+    userBaseUrl.length > 0 && !/\{[^}]*\}/.test(userBaseUrl);
   if (registryEntry.allowBaseUrlOverride && !userBaseUrlIsResolved) {
-    throw new Error(`Invalid baseUrl for provider "${providerName}": expected a nonblank URL without unresolved placeholders`);
+    throw new Error(
+      `Invalid baseUrl for provider "${providerName}": expected a nonblank URL without unresolved placeholders`,
+    );
   }
   // Registry template URLs are presets; local/self-hosted entries opt in explicitly.
-  const baseUrl = (registryBaseUrlIsTemplate || registryEntry.allowBaseUrlOverride) && userBaseUrlIsResolved
-    ? userBaseUrl
-    : registryEntry.baseUrl;
-  if (userBaseUrlIsResolved) warnIfBaseUrlDiscarded(providerName, userBaseUrl, baseUrl);
-  assertProviderDestinationAllowed(providerName, { baseUrl, allowPrivateNetwork: provider.allowPrivateNetwork });
+  const baseUrl =
+    (registryBaseUrlIsTemplate || registryEntry.allowBaseUrlOverride) &&
+    userBaseUrlIsResolved
+      ? userBaseUrl
+      : registryEntry.baseUrl;
+  if (userBaseUrlIsResolved)
+    warnIfBaseUrlDiscarded(providerName, userBaseUrl, baseUrl);
+  assertProviderDestinationAllowed(providerName, {
+    baseUrl,
+    allowPrivateNetwork: provider.allowPrivateNetwork,
+  });
 
   return {
     ...provider,
@@ -252,19 +362,48 @@ function routedProviderConfig(providerName: string, provider: OcxProviderConfig)
     // Backfill the Google wire mode + Vertex project/location from the registry when the user
     // config omits them, so a minimal `google-vertex`/`google-antigravity` entry still routes
     // through the correct branch (CCA/Vertex) instead of falling back to AI Studio.
-    ...(provider.googleMode === undefined && registryEntry.googleMode !== undefined ? { googleMode: registryEntry.googleMode } : {}),
-    ...(provider.project === undefined && registryEntry.project !== undefined ? { project: registryEntry.project } : {}),
-    ...(provider.location === undefined && registryEntry.location !== undefined ? { location: registryEntry.location } : {}),
-    ...(provider.contextWindow === undefined && registryEntry.contextWindow !== undefined ? { contextWindow: registryEntry.contextWindow } : {}),
-    ...(provider.reasoningEfforts === undefined && registryEntry.reasoningEfforts !== undefined ? { reasoningEfforts: registryEntry.reasoningEfforts } : {}),
-    ...(provider.escapeBuiltinToolNames === undefined && registryEntry.escapeBuiltinToolNames !== undefined ? { escapeBuiltinToolNames: registryEntry.escapeBuiltinToolNames } : {}),
-    ...(provider.keyOptional === undefined && registryEntry.keyOptional !== undefined ? { keyOptional: registryEntry.keyOptional } : {}),
-    ...(provider.modelSuffixBracketStrip === undefined && registryEntry.modelSuffixBracketStrip !== undefined ? { modelSuffixBracketStrip: registryEntry.modelSuffixBracketStrip } : {}),
+    ...(provider.googleMode === undefined &&
+    registryEntry.googleMode !== undefined
+      ? { googleMode: registryEntry.googleMode }
+      : {}),
+    ...(provider.project === undefined && registryEntry.project !== undefined
+      ? { project: registryEntry.project }
+      : {}),
+    ...(provider.location === undefined && registryEntry.location !== undefined
+      ? { location: registryEntry.location }
+      : {}),
+    ...(provider.contextWindow === undefined &&
+    registryEntry.contextWindow !== undefined
+      ? { contextWindow: registryEntry.contextWindow }
+      : {}),
+    ...(provider.reasoningEfforts === undefined &&
+    registryEntry.reasoningEfforts !== undefined
+      ? { reasoningEfforts: registryEntry.reasoningEfforts }
+      : {}),
+    ...(provider.escapeBuiltinToolNames === undefined &&
+    registryEntry.escapeBuiltinToolNames !== undefined
+      ? { escapeBuiltinToolNames: registryEntry.escapeBuiltinToolNames }
+      : {}),
+    ...(provider.keyOptional === undefined &&
+    registryEntry.keyOptional !== undefined
+      ? { keyOptional: registryEntry.keyOptional }
+      : {}),
+    ...(provider.modelSuffixBracketStrip === undefined &&
+    registryEntry.modelSuffixBracketStrip !== undefined
+      ? { modelSuffixBracketStrip: registryEntry.modelSuffixBracketStrip }
+      : {}),
     // Scalar backfill: a persisted config created before the flag shipped inherits the registry
     // opt-in, while an explicit user `false` keeps overriding registry `true`.
-    ...(provider.parallelToolCalls === undefined && registryEntry.parallelToolCalls !== undefined ? { parallelToolCalls: registryEntry.parallelToolCalls } : {}),
-    ...(provider.promptCacheKey === undefined && registryEntry.promptCacheKey !== undefined ? { promptCacheKey: registryEntry.promptCacheKey } : {}),
-    ...(provider.defaultMaxOutputTokens === undefined && registryEntry.defaultMaxOutputTokens !== undefined
+    ...(provider.parallelToolCalls === undefined &&
+    registryEntry.parallelToolCalls !== undefined
+      ? { parallelToolCalls: registryEntry.parallelToolCalls }
+      : {}),
+    ...(provider.promptCacheKey === undefined &&
+    registryEntry.promptCacheKey !== undefined
+      ? { promptCacheKey: registryEntry.promptCacheKey }
+      : {}),
+    ...(provider.defaultMaxOutputTokens === undefined &&
+    registryEntry.defaultMaxOutputTokens !== undefined
       ? { defaultMaxOutputTokens: registryEntry.defaultMaxOutputTokens }
       : {}),
     ...(modelContextWindows ? { modelContextWindows } : {}),
@@ -281,23 +420,29 @@ function routedProviderConfig(providerName: string, provider: OcxProviderConfig)
     ...(noTopPModels ? { noTopPModels } : {}),
     ...(noPenaltyModels ? { noPenaltyModels } : {}),
     ...(autoToolChoiceOnlyModels ? { autoToolChoiceOnlyModels } : {}),
-    ...(preserveReasoningContentModels ? { preserveReasoningContentModels } : {}),
+    ...(preserveReasoningContentModels
+      ? { preserveReasoningContentModels }
+      : {}),
     ...(reasoningSplitModels ? { reasoningSplitModels } : {}),
     ...(thinkingToggleModels ? { thinkingToggleModels } : {}),
     ...(thinkingBudgetModels ? { thinkingBudgetModels } : {}),
   };
 }
 
-function activeProviderEntries(config: OcxConfig): [string, OcxProviderConfig][] {
-  return Object.entries(config.providers)
-    .filter(([name, provider]) => name !== LEGACY_CHATGPT_PROVIDER_ID && provider.disabled !== true);
+function activeProviderEntries(
+  config: OcxConfig,
+): [string, OcxProviderConfig][] {
+  return Object.entries(config.providers).filter(
+    ([name, provider]) =>
+      name !== LEGACY_CHATGPT_PROVIDER_ID && provider.disabled !== true,
+  );
 }
 
 export class NoEnabledOpenAiProviderError extends Error {
   constructor(modelId: string) {
     super(
-      `Model ${modelId} requires the canonical openai provider. `
-      + `Run: ocx provider add openai && ocx sync && ocx restart`,
+      `Model ${modelId} requires the canonical openai provider. ` +
+        `Run: ocx provider add openai && ocx sync && ocx restart`,
     );
     this.name = "NoEnabledOpenAiProviderError";
   }
@@ -307,8 +452,17 @@ function isBareOpenAiFamilyModel(modelId: string): boolean {
   return !modelId.includes("/") && /^(?:gpt-|o1-|o3-|o4-)/.test(modelId);
 }
 
-function routeResult(providerName: string, provider: OcxProviderConfig, modelId: string, config?: OcxConfig): RouteResult {
-  const codexAccountMode = providerCodexAccountMode(providerName, provider, config);
+function routeResult(
+  providerName: string,
+  provider: OcxProviderConfig,
+  modelId: string,
+  config?: OcxConfig,
+): RouteResult {
+  const codexAccountMode = providerCodexAccountMode(
+    providerName,
+    provider,
+    config,
+  );
   return {
     providerName,
     provider: routedProviderConfig(providerName, provider),
@@ -317,7 +471,11 @@ function routeResult(providerName: string, provider: OcxProviderConfig, modelId:
   };
 }
 
-function routeModelInternal(config: OcxConfig, modelId: string, bypassCombos: boolean): RouteResult {
+function routeModelInternal(
+  config: OcxConfig,
+  modelId: string,
+  bypassCombos: boolean,
+): RouteResult {
   if (!bypassCombos && !preservesPhysicalComboProvider(config)) {
     const combo = tryPickComboModel(config, modelId);
     if (combo) {
@@ -336,32 +494,45 @@ function routeModelInternal(config: OcxConfig, modelId: string, bypassCombos: bo
   const slash = modelId.indexOf("/");
   if (slash > 0) {
     const provName = modelId.slice(0, slash);
-    if (provName === LEGACY_CHATGPT_PROVIDER_ID || provName === LEGACY_OPENAI_MULTI_PROVIDER_ID) {
+    if (
+      provName === LEGACY_CHATGPT_PROVIDER_ID ||
+      provName === LEGACY_OPENAI_MULTI_PROVIDER_ID
+    ) {
       throw new Error(`No provider configured for model: ${modelId}`);
     }
     if (hasOwnProvider(config.providers, provName)) {
       const prov = config.providers[provName];
-      if (prov.disabled === true) throw new Error(`Provider is disabled: ${provName}`);
+      if (prov.disabled === true)
+        throw new Error(`Provider is disabled: ${provName}`);
       const known = knownModelIdsForProvider(provName, prov);
       // Self-namespaced native id — the vendor segment equals the provider id, so the FULL ref is
       // itself a known model (e.g. orcarouter/auto). Route it whole instead of stripping to the
       // remainder, which would send a bare `auto` the upstream cannot resolve.
-      if (known.includes(modelId)) return routeResult(provName, prov, modelId, config);
+      if (known.includes(modelId))
+        return routeResult(provName, prov, modelId, config);
       // Codex-facing alias ids (`provider/vendor-model`) decode back to the native
       // slash id via an exact known-id lookup; raw full-slash selectors keep working.
-      return routeResult(provName, prov, decodeRoutedModelId(modelId.slice(slash + 1), known));
+      return routeResult(
+        provName,
+        prov,
+        decodeRoutedModelId(modelId.slice(slash + 1), known),
+      );
     }
   }
 
   if (isBareOpenAiFamilyModel(modelId)) {
     const provider = config.providers[OPENAI_CODEX_PROVIDER_ID];
-    if (provider && provider.disabled !== true) return routeResult(OPENAI_CODEX_PROVIDER_ID, provider, modelId, config);
+    if (provider && provider.disabled !== true)
+      return routeResult(OPENAI_CODEX_PROVIDER_ID, provider, modelId, config);
     throw new NoEnabledOpenAiProviderError(modelId);
   }
 
   for (const [provName, prov] of activeProviderEntries(config)) {
-    if (prov.defaultModel === modelId
-      || (typeof prov.defaultModel === "string" && encodeRoutedModelId(prov.defaultModel) === modelId)) {
+    if (
+      prov.defaultModel === modelId ||
+      (typeof prov.defaultModel === "string" &&
+        encodeRoutedModelId(prov.defaultModel) === modelId)
+    ) {
       return routeResult(provName, prov, prov.defaultModel as string, config);
     }
   }
@@ -371,7 +542,9 @@ function routeModelInternal(config: OcxConfig, modelId: string, bypassCombos: bo
 
   for (const [provName, prov] of activeProviderEntries(config)) {
     if (prov.models && Array.isArray(prov.models)) {
-      const hit = (prov.models as string[]).find(id => id === modelId || encodeRoutedModelId(id) === modelId);
+      const hit = (prov.models as string[]).find(
+        (id) => id === modelId || encodeRoutedModelId(id) === modelId,
+      );
       if (hit !== undefined) return routeResult(provName, prov, hit, config);
     }
   }
@@ -381,7 +554,10 @@ function routeModelInternal(config: OcxConfig, modelId: string, bypassCombos: bo
   }
   if (hasOwnProvider(config.providers, config.defaultProvider)) {
     const defaultProv = config.providers[config.defaultProvider];
-    if (defaultProv.disabled === true) throw new Error(`Default provider is disabled: ${config.defaultProvider}`);
+    if (defaultProv.disabled === true)
+      throw new Error(
+        `Default provider is disabled: ${config.defaultProvider}`,
+      );
     return routeResult(config.defaultProvider, defaultProv, modelId, config);
   }
 
@@ -392,11 +568,17 @@ export function routeModel(config: OcxConfig, modelId: string): RouteResult {
   return routeModelInternal(config, modelId, false);
 }
 
-function routeByKnownModelPattern(config: OcxConfig, modelId: string): RouteResult | undefined {
+function routeByKnownModelPattern(
+  config: OcxConfig,
+  modelId: string,
+): RouteResult | undefined {
   for (const { providerNames, prefixes } of MODEL_PROVIDER_PATTERNS) {
-    if (prefixes.some(prefix => modelId.startsWith(prefix))) {
-      const matchingProvider = Object.entries(config.providers).find(
-        ([name]) => providerNames.some(providerName => name === providerName || name.startsWith(`${providerName}-`))
+    if (prefixes.some((prefix) => modelId.startsWith(prefix))) {
+      const matchingProvider = Object.entries(config.providers).find(([name]) =>
+        providerNames.some(
+          (providerName) =>
+            name === providerName || name.startsWith(`${providerName}-`),
+        ),
       );
       if (matchingProvider) {
         const [provName, prov] = matchingProvider;

@@ -46,7 +46,9 @@ function formatEntryBlock(entries: OAuthHealthEntry[]): string {
   const lines = ["OAuth health: warning"];
   for (const entry of notable) {
     const masked = maskAccountId(entry.accountId) ?? MASKED_ACCOUNT_FALLBACK;
-    lines.push(`  ${entry.provider}  ${masked}  ${describeHealth(entry.health)}`);
+    lines.push(
+      `  ${entry.provider}  ${masked}  ${describeHealth(entry.health)}`,
+    );
     if (entry.action) {
       lines.push(`    Action: ${entry.action}`);
     }

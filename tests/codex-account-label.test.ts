@@ -24,7 +24,12 @@ describe("codex account privacy labels", () => {
 
   test("preserves an existing valid label", () => {
     const labelled = withCodexAccountLogLabel(
-      { id: "pool-a", email: "pool-a@example.test", isMain: false, logLabel: "pabc123" },
+      {
+        id: "pool-a",
+        email: "pool-a@example.test",
+        isMain: false,
+        logLabel: "pabc123",
+      },
       [],
     );
     expect(labelled.logLabel).toBe("pabc123");
@@ -46,7 +51,15 @@ describe("codex account privacy labels", () => {
     expect(first).toBe(second);
     expect(first).toMatch(CODEX_ACCOUNT_LOG_LABEL_RE);
     expect(first).not.toContain(accountId);
-    expect(first).toBe(`p${createHash("sha256").update(accountId).digest("hex").slice(0, 6)}`);
-    expect(codexAccountLogLabel({ id: accountId, email: "raw@example.test", isMain: false })).toBe(first);
+    expect(first).toBe(
+      `p${createHash("sha256").update(accountId).digest("hex").slice(0, 6)}`,
+    );
+    expect(
+      codexAccountLogLabel({
+        id: accountId,
+        email: "raw@example.test",
+        isMain: false,
+      }),
+    ).toBe(first);
   });
 });

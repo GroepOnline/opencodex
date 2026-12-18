@@ -34,9 +34,14 @@ export class NoAvailableComboTargetsError extends Error {
   }
 }
 
-function targetProviderIsUsable(config: OcxConfig, target: OcxComboTarget): boolean {
-  return Object.hasOwn(config.providers, target.provider)
-    && config.providers[target.provider]?.disabled !== true;
+function targetProviderIsUsable(
+  config: OcxConfig,
+  target: OcxComboTarget,
+): boolean {
+  return (
+    Object.hasOwn(config.providers, target.provider) &&
+    config.providers[target.provider]?.disabled !== true
+  );
 }
 
 function smoothWeightedIndex(
@@ -80,9 +85,9 @@ export function pickComboTarget(
   if (!combo) throw new UnknownComboError(comboId);
   const excluded = new Set(options.exclude ?? []);
   const eligible = (target: Required<OcxComboTarget>): boolean =>
-    targetProviderIsUsable(config, target)
-    && !excluded.has(targetKey(target))
-    && (options.eligible?.(target) ?? true);
+    targetProviderIsUsable(config, target) &&
+    !excluded.has(targetKey(target)) &&
+    (options.eligible?.(target) ?? true);
 
   let targetIndex = -1;
   if (combo.strategy === "round-robin") {
@@ -92,7 +97,9 @@ export function pickComboTarget(
       selectionState.set(comboId, state);
     }
     if (state.activeKey) {
-      targetIndex = combo.targets.findIndex(target => targetKey(target) === state.activeKey && eligible(target));
+      targetIndex = combo.targets.findIndex(
+        (target) => targetKey(target) === state.activeKey && eligible(target),
+      );
       if (targetIndex < 0) {
         delete state.activeKey;
         state.successes = 0;
@@ -138,7 +145,10 @@ export function noteComboSuccess(
   }
 }
 
-export function noteComboFailure(comboId: string, target: OcxComboTarget): void {
+export function noteComboFailure(
+  comboId: string,
+  target: OcxComboTarget,
+): void {
   const state = selectionState.get(comboId);
   if (state?.activeKey === targetKey(target)) {
     delete state.activeKey;
@@ -161,8 +171,9 @@ export function advanceComboAfterFailure(
   return pickComboTarget(config, pick.comboId, {
     exclude: pick.attempted,
     rotateOnPick: options.rotateOnPick,
-    eligible: target => !isComboTargetInCooldown(pick.comboId, target, options.now)
-      && (options.eligible?.(target) ?? true),
+    eligible: (target) =>
+      !isComboTargetInCooldown(pick.comboId, target, options.now) &&
+      (options.eligible?.(target) ?? true),
   });
 }
 
@@ -174,7 +185,10 @@ export function clearComboSelectionState(comboId?: string): void {
   selectionState.delete(comboId);
 }
 
-export function tryPickComboModel(config: OcxConfig, modelId: string): ComboPick | null {
+export function tryPickComboModel(
+  config: OcxConfig,
+  modelId: string,
+): ComboPick | null {
   const comboId = resolveComboId(config, modelId);
   if (!comboId) return null;
   if (!getCombo(config, comboId)) throw new UnknownComboError(comboId);

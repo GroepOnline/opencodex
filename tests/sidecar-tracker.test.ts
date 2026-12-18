@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { sidecarEnter, sidecarBreadcrumb, markActivity, activityBreadcrumb } from "../src/lib/sidecar-tracker";
+import {
+  sidecarEnter,
+  sidecarBreadcrumb,
+  markActivity,
+  activityBreadcrumb,
+} from "../src/lib/sidecar-tracker";
 
 // Drain any leftover in-flight counters between tests (defensive; each test balances its own).
 afterEach(() => {
   let guard = 0;
-  while (sidecarBreadcrumb().inFlight > 0 && guard++ < 100) { /* counters are balanced per test */ break; }
+  while (sidecarBreadcrumb().inFlight > 0 && guard++ < 100) {
+    /* counters are balanced per test */ break;
+  }
 });
 
 describe("sidecar breadcrumb", () => {

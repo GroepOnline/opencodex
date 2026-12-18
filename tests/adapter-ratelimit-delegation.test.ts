@@ -10,7 +10,12 @@ import { createResponsesPassthroughAdapter } from "../src/adapters/openai-respon
 import type { OcxProviderConfig } from "../src/types";
 
 function prov(partial: Partial<OcxProviderConfig>): OcxProviderConfig {
-  return { adapter: "openai-chat", baseUrl: "https://x/v1", models: ["m"], ...partial } as OcxProviderConfig;
+  return {
+    adapter: "openai-chat",
+    baseUrl: "https://x/v1",
+    models: ["m"],
+    ...partial,
+  } as OcxProviderConfig;
 }
 
 function h(entries: Record<string, string>): Headers {
@@ -22,10 +27,13 @@ function h(entries: Record<string, string>): Headers {
 describe("adapter rateLimitFromHeaders delegation", () => {
   test("anthropic adapter delegates spend-cap parsing", () => {
     const a = createAnthropicAdapter(prov({}));
-    const info = a.rateLimitFromHeaders!(429, h({
-      "anthropic-ratelimit-requests-remaining": "0",
-      "anthropic-ratelimit-tokens-remaining": "0",
-    }));
+    const info = a.rateLimitFromHeaders!(
+      429,
+      h({
+        "anthropic-ratelimit-requests-remaining": "0",
+        "anthropic-ratelimit-tokens-remaining": "0",
+      }),
+    );
     expect(info!.hardCap).toBe(true);
     expect(info!.retryable).toBe(false);
   });

@@ -29,7 +29,9 @@ describe("Cursor Connect envelope framing", () => {
   test("encodes and decodes an uncompressed data frame", () => {
     const encoded = encodeConnectFrame(bytes(0x08, 0x96, 0x01));
 
-    expect(Array.from(encoded)).toEqual([0x00, 0x00, 0x00, 0x00, 0x03, 0x08, 0x96, 0x01]);
+    expect(Array.from(encoded)).toEqual([
+      0x00, 0x00, 0x00, 0x00, 0x03, 0x08, 0x96, 0x01,
+    ]);
 
     const decoded = decodeConnectFrame(encoded);
     expect(decoded.readBytes).toBe(8);
@@ -40,10 +42,15 @@ describe("Cursor Connect envelope framing", () => {
   });
 
   test("interprets compressed and end-stream flags", () => {
-    const encoded = encodeConnectFrame(bytes(0x7b, 0x7d), { compressed: true, endStream: true });
+    const encoded = encodeConnectFrame(bytes(0x7b, 0x7d), {
+      compressed: true,
+      endStream: true,
+    });
     const decoded = decodeConnectFrame(encoded);
 
-    expect(decoded.frame.flags).toBe(CONNECT_FLAG_COMPRESSED | CONNECT_FLAG_END_STREAM);
+    expect(decoded.frame.flags).toBe(
+      CONNECT_FLAG_COMPRESSED | CONNECT_FLAG_END_STREAM,
+    );
     expect(decoded.frame.compressed).toBe(true);
     expect(decoded.frame.endStream).toBe(true);
     expect(isConnectFrameCompressed(decoded.frame.flags)).toBe(true);
@@ -51,7 +58,10 @@ describe("Cursor Connect envelope framing", () => {
   });
 
   test("ORs boolean flags into explicit flags while preserving unknown bits", () => {
-    const encoded = encodeConnectFrame(bytes(0x01), { flags: 0x80, endStream: true });
+    const encoded = encodeConnectFrame(bytes(0x01), {
+      flags: 0x80,
+      endStream: true,
+    });
     const decoded = decodeConnectFrame(encoded);
 
     expect(decoded.frame.flags).toBe(0x80 | CONNECT_FLAG_END_STREAM);
@@ -66,8 +76,11 @@ describe("Cursor Connect envelope framing", () => {
     combined.set(second, first.length);
 
     const frames = decodeConnectFrames(combined);
-    expect(frames.map(frame => Array.from(frame.payload))).toEqual([[0x01], [0x02, 0x03]]);
-    expect(frames.map(frame => frame.endStream)).toEqual([false, true]);
+    expect(frames.map((frame) => Array.from(frame.payload))).toEqual([
+      [0x01],
+      [0x02, 0x03],
+    ]);
+    expect(frames.map((frame) => frame.endStream)).toEqual([false, true]);
   });
 
   test("returns null for incomplete header in tryDecodeConnectFrame", () => {
@@ -75,7 +88,10 @@ describe("Cursor Connect envelope framing", () => {
   });
 
   test("throws frame_incomplete for incomplete payload in decodeConnectFrame", () => {
-    expectFrameError(() => decodeConnectFrame(bytes(0x00, 0x00, 0x00, 0x00, 0x03, 0x01)), "frame_incomplete");
+    expectFrameError(
+      () => decodeConnectFrame(bytes(0x00, 0x00, 0x00, 0x00, 0x03, 0x01)),
+      "frame_incomplete",
+    );
   });
 
   test("throws frame_incomplete for trailing incomplete frame in decodeConnectFrames", () => {
@@ -96,7 +112,9 @@ describe("Cursor Connect envelope framing", () => {
     combined.set(partial, complete.length);
 
     const decoded = decodeAvailableConnectFrames(combined);
-    expect(decoded.frames.map(frame => Array.from(frame.payload))).toEqual([[0x01]]);
+    expect(decoded.frames.map((frame) => Array.from(frame.payload))).toEqual([
+      [0x01],
+    ]);
     expect(Array.from(decoded.remainder)).toEqual(Array.from(partial));
   });
 
@@ -107,11 +125,20 @@ describe("Cursor Connect envelope framing", () => {
   });
 
   test("throws invalid_flags for non-byte flags", () => {
-    expectFrameError(() => encodeConnectFrame(bytes(0x01), { flags: 0x100 }), "invalid_flags");
+    expectFrameError(
+      () => encodeConnectFrame(bytes(0x01), { flags: 0x100 }),
+      "invalid_flags",
+    );
   });
 
   test("throws invalid_offset for out-of-range offsets", () => {
-    expectFrameError(() => decodeConnectFrame(bytes(0x00), 2), "invalid_offset");
-    expectFrameError(() => tryDecodeConnectFrame(bytes(0x00), -1), "invalid_offset");
+    expectFrameError(
+      () => decodeConnectFrame(bytes(0x00), 2),
+      "invalid_offset",
+    );
+    expectFrameError(
+      () => tryDecodeConnectFrame(bytes(0x00), -1),
+      "invalid_offset",
+    );
   });
 });

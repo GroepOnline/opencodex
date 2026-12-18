@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -56,7 +62,9 @@ describe("truncateForDebug", () => {
   test("clamps and appends remaining-byte hint", () => {
     const big = "x".repeat(USAGE_DEBUG_BODY_SAMPLE_BYTES + 100);
     const clamped = truncateForDebug(big);
-    expect(clamped.startsWith("x".repeat(USAGE_DEBUG_BODY_SAMPLE_BYTES))).toBe(true);
+    expect(clamped.startsWith("x".repeat(USAGE_DEBUG_BODY_SAMPLE_BYTES))).toBe(
+      true,
+    );
     expect(clamped).toContain("... [+100 more]");
   });
 
@@ -82,7 +90,7 @@ describe("appendUsageDebug", () => {
       upstreamContentType: "text/event-stream",
       upstreamStatus: 200,
       bodyKind: "sse" as const,
-      bodySample: "data: {\"type\":\"response.completed\"}",
+      bodySample: 'data: {"type":"response.completed"}',
       extractedUsage: null,
     };
   }
@@ -105,10 +113,13 @@ describe("appendUsageDebug", () => {
   test("redacts body samples before writing JSONL", () => {
     appendUsageDebug({
       ...sample(),
-      bodySample: "data: {\"authorization\":\"Bearer usage-debug-token\",\"refreshToken\":\"refresh-debug-token\"}",
+      bodySample:
+        'data: {"authorization":"Bearer usage-debug-token","refreshToken":"refresh-debug-token"}',
     });
 
-    const lines = readFileSync(usageDebugPath(), "utf-8").split(/\r?\n/).filter(Boolean);
+    const lines = readFileSync(usageDebugPath(), "utf-8")
+      .split(/\r?\n/)
+      .filter(Boolean);
     const parsed = JSON.parse(lines[0]) as { bodySample: string };
     expect(parsed.bodySample).not.toContain("usage-debug-token");
     expect(parsed.bodySample).not.toContain("refresh-debug-token");
@@ -125,9 +136,17 @@ describe("appendUsageDebug", () => {
 
     const parsed = JSON.parse(readFileSync(usageDebugPath(), "utf-8")) as {
       bodySample: string;
-      extractedUsage: { inputTokens: number; outputTokens: number; estimated?: boolean };
+      extractedUsage: {
+        inputTokens: number;
+        outputTokens: number;
+        estimated?: boolean;
+      };
     };
-    expect(parsed.extractedUsage).toEqual({ inputTokens: 9, outputTokens: 4, estimated: true });
+    expect(parsed.extractedUsage).toEqual({
+      inputTokens: 9,
+      outputTokens: 4,
+      estimated: true,
+    });
     expect(parsed.bodySample).not.toContain("usage-debug-token");
     expect(parsed.bodySample).toContain("Bearer [REDACTED]");
   });

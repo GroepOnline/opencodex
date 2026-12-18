@@ -16,19 +16,19 @@ const SRC = join(import.meta.dir, "..", "src");
 
 /** Modules that hold a LIVE server config and must use the wrapper. */
 const GUARDED_FILES = [
-  "providers/api-keys.ts",       // request-path + management key pool
-  "providers/key-failover.ts",   // 429 rotation, reached mid-turn with no user action
-  "codex/routing.ts",            // account auto-switch during a turn
-  "codex/auth-api.ts",           // runtime account/quota persistence
-  "cli/claude-desktop.ts",       // CLI against a running service
+  "providers/api-keys.ts", // request-path + management key pool
+  "providers/key-failover.ts", // 429 rotation, reached mid-turn with no user action
+  "codex/routing.ts", // account auto-switch during a turn
+  "codex/auth-api.ts", // runtime account/quota persistence
+  "cli/claude-desktop.ts", // CLI against a running service
   "server/management-api.ts",
 ];
 
 function guardedManagementFiles(): string[] {
   const dir = join(SRC, "server", "management");
   return readdirSync(dir)
-    .filter(name => name.endsWith(".ts"))
-    .map(name => join("server", "management", name));
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => join("server", "management", name));
 }
 
 /** Bare `saveConfig(` calls, ignoring the guarded wrapper's own longer name. */
@@ -36,15 +36,16 @@ function bareSaveConfigCalls(text: string): string[] {
   return text
     .split("\n")
     .map((line, index) => ({ line: line.trim(), number: index + 1 }))
-    .filter(entry => /(?<![A-Za-z])saveConfig\s*\(/.test(entry.line))
-    .map(entry => `${entry.number}: ${entry.line}`);
+    .filter((entry) => /(?<![A-Za-z])saveConfig\s*\(/.test(entry.line))
+    .map((entry) => `${entry.number}: ${entry.line}`);
 }
 
 test("no live-config writer calls saveConfig directly", () => {
   const offenders: string[] = [];
   for (const relative of [...GUARDED_FILES, ...guardedManagementFiles()]) {
     const text = readFileSync(join(SRC, relative), "utf8");
-    for (const hit of bareSaveConfigCalls(text)) offenders.push(`${relative}:${hit}`);
+    for (const hit of bareSaveConfigCalls(text))
+      offenders.push(`${relative}:${hit}`);
   }
   expect(offenders).toEqual([]);
 });

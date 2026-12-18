@@ -50,7 +50,9 @@ export function DotMatrix({
             r={dotSize / size}
             fill={`url(#${id}-grad)`}
             opacity={0.35}
-            style={{ animation: `dmx-pulse 1.4s ${delay}s ease-in-out infinite` }}
+            style={{
+              animation: `dmx-pulse 1.4s ${delay}s ease-in-out infinite`,
+            }}
           />
         );
       })}

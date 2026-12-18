@@ -27,7 +27,10 @@ describe("safeConfigDTO credential-source surface", () => {
         },
       }),
     ) as {
-      providers: Record<string, { hasApiKey?: boolean; credentialSource?: string }>;
+      providers: Record<
+        string,
+        { hasApiKey?: boolean; credentialSource?: string }
+      >;
       inlineProviderSecrets: string[];
     };
 

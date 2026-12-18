@@ -8,7 +8,10 @@ export interface MapRow {
 
 /** Stable client key for list rows; works outside secure contexts (LAN HTTP). */
 export function newClientId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     try {
       return crypto.randomUUID();
     } catch {
@@ -16,14 +19,19 @@ export function newClientId(): string {
     }
   }
   const bytes = new Uint8Array(16);
-  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.getRandomValues === "function"
+  ) {
     crypto.getRandomValues(bytes);
   } else {
     for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
   }
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
@@ -66,7 +74,10 @@ export function formatCompactWindow(value: number, locale = "en"): string {
     const oneDecimal = millions.toFixed(1).replace(/\.0$/, "");
     // Exact million ladder values use locale-aware compact notation; off-ladder
     // values that would collide with "1M" keep a distinct k label.
-    if (Number.isInteger(millions) || Number(oneDecimal) * 1_000_000 === value) {
+    if (
+      Number.isInteger(millions) ||
+      Number(oneDecimal) * 1_000_000 === value
+    ) {
       return new Intl.NumberFormat(locale, {
         notation: "compact",
         compactDisplay: "short",

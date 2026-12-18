@@ -47,12 +47,12 @@ Add `videoBridgeEnabled: true` to your `images` config:
 }
 ```
 
-| Option | Default | Description |
-|--------|---------|-------------|
-| `videoBridgeEnabled` | `false` | Master switch. Must be explicitly enabled. |
-| `videoBridgeModel` | `"grok-imagine-video"` | xAI video model id. |
-| `videoMaxRounds` | `2` | Max video-gen rounds before forced final answer. |
-| `videoTimeoutMs` | `300000` (5 min) | Per-video timeout including polling. |
+| Option               | Default                | Description                                      |
+| -------------------- | ---------------------- | ------------------------------------------------ |
+| `videoBridgeEnabled` | `false`                | Master switch. Must be explicitly enabled.       |
+| `videoBridgeModel`   | `"grok-imagine-video"` | xAI video model id.                              |
+| `videoMaxRounds`     | `2`                    | Max video-gen rounds before forced final answer. |
+| `videoTimeoutMs`     | `300000` (5 min)       | Per-video timeout including polling.             |
 
 ## How It Works
 
@@ -67,12 +67,12 @@ Add `videoBridgeEnabled: true` to your `images` config:
 
 The `video_gen` tool accepts:
 
-| Parameter | Type | Range | Description |
-|-----------|------|-------|-------------|
-| `prompt` | string | required | Detailed video generation prompt |
-| `duration` | integer | 1-15 | Video length in seconds |
-| `resolution` | string | `"480p"`, `"720p"` | Video resolution |
-| `aspect_ratio` | string | 7 ratios | `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `3:2`, `2:3` |
+| Parameter      | Type    | Range              | Description                                       |
+| -------------- | ------- | ------------------ | ------------------------------------------------- |
+| `prompt`       | string  | required           | Detailed video generation prompt                  |
+| `duration`     | integer | 1-15               | Video length in seconds                           |
+| `resolution`   | string  | `"480p"`, `"720p"` | Video resolution                                  |
+| `aspect_ratio` | string  | 7 ratios           | `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `3:2`, `2:3` |
 
 ## Limitations
 

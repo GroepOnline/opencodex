@@ -39,10 +39,7 @@ export type PolicySchedule = StorageCleanupPolicy["schedule"];
 export type PolicyRunReason = "startup" | "schedule" | "manual";
 
 export type PolicySkipReason =
-  | "disabled"
-  | "not_due"
-  | "under_threshold"
-  | "nothing_selected";
+  "disabled" | "not_due" | "under_threshold" | "nothing_selected";
 
 export interface PolicyRunResult {
   ok: boolean;
@@ -85,30 +82,44 @@ export function defaultStorageCleanupPolicy(): StorageCleanupPolicy {
 }
 
 function isFiniteNonNegInt(n: unknown): n is number {
-  return typeof n === "number" && Number.isFinite(n) && n >= 0 && Math.floor(n) === n;
+  return (
+    typeof n === "number" && Number.isFinite(n) && n >= 0 && Math.floor(n) === n
+  );
 }
 
 function isFinitePositiveInt(n: unknown): n is number {
-  return typeof n === "number" && Number.isFinite(n) && n > 0 && Math.floor(n) === n;
+  return (
+    typeof n === "number" && Number.isFinite(n) && n > 0 && Math.floor(n) === n
+  );
 }
 
 /** True when target has exactly one of reduceToBytes / removeOldestPercent. */
-export function isValidPolicyTarget(target: StorageCleanupPolicy["target"]): boolean {
+export function isValidPolicyTarget(
+  target: StorageCleanupPolicy["target"],
+): boolean {
   if (!target || typeof target !== "object") return false;
   const reduce = (target as { reduceToBytes?: unknown }).reduceToBytes;
-  const percent = (target as { removeOldestPercent?: unknown }).removeOldestPercent;
+  const percent = (target as { removeOldestPercent?: unknown })
+    .removeOldestPercent;
   const hasReduce = reduce !== undefined;
   const hasPercent = percent !== undefined;
   if (hasReduce === hasPercent) return false; // none or both
   if (hasReduce) return isFiniteNonNegInt(reduce);
-  return typeof percent === "number" && Number.isFinite(percent) && percent > 0 && percent <= 100;
+  return (
+    typeof percent === "number" &&
+    Number.isFinite(percent) &&
+    percent > 0 &&
+    percent <= 100
+  );
 }
 
 /**
  * Normalize a partial/unknown policy into a complete StorageCleanupPolicy.
  * Never flips enabled to true unless the input explicitly sets enabled: true.
  */
-export function normalizeStorageCleanupPolicy(raw: unknown): StorageCleanupPolicy {
+export function normalizeStorageCleanupPolicy(
+  raw: unknown,
+): StorageCleanupPolicy {
   const base = defaultStorageCleanupPolicy();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
   const o = raw as Record<string, unknown>;
@@ -128,10 +139,17 @@ export function normalizeStorageCleanupPolicy(raw: unknown): StorageCleanupPolic
       const candidate = o.target as StorageCleanupPolicy["target"];
       if (isValidPolicyTarget(candidate)) {
         const reduce = (candidate as { reduceToBytes?: number }).reduceToBytes;
-        const percent = (candidate as { removeOldestPercent?: number }).removeOldestPercent;
-        target = reduce !== undefined
-          ? { reduceToBytes: reduce }
-          : { removeOldestPercent: Math.min(100, Math.max(1, Math.floor(percent!))) };
+        const percent = (candidate as { removeOldestPercent?: number })
+          .removeOldestPercent;
+        target =
+          reduce !== undefined
+            ? { reduceToBytes: reduce }
+            : {
+                removeOldestPercent: Math.min(
+                  100,
+                  Math.max(1, Math.floor(percent!)),
+                ),
+              };
       } else {
         // Fail closed: malformed persisted target must not become delete-oldest 25%.
         enabled = false;
@@ -142,7 +160,10 @@ export function normalizeStorageCleanupPolicy(raw: unknown): StorageCleanupPolic
   }
 
   const schedule: PolicySchedule =
-    o.schedule === "startup" || o.schedule === "daily" || o.schedule === "weekly" || o.schedule === "manual"
+    o.schedule === "startup" ||
+    o.schedule === "daily" ||
+    o.schedule === "weekly" ||
+    o.schedule === "manual"
       ? o.schedule
       : base.schedule;
 
@@ -152,9 +173,9 @@ export function normalizeStorageCleanupPolicy(raw: unknown): StorageCleanupPolic
   if (o.lastRun && typeof o.lastRun === "object" && !Array.isArray(o.lastRun)) {
     const lr = o.lastRun as Record<string, unknown>;
     if (
-      isFinitePositiveInt(lr.at)
-      && isFiniteNonNegInt(lr.freedBytes)
-      && isFiniteNonNegInt(lr.removed)
+      isFinitePositiveInt(lr.at) &&
+      isFiniteNonNegInt(lr.freedBytes) &&
+      isFiniteNonNegInt(lr.removed)
     ) {
       lastRun = { at: lr.at, freedBytes: lr.freedBytes, removed: lr.removed };
     }
@@ -195,17 +216,24 @@ export function parseStorageCleanupPolicyInput(
   if (o.enabled !== undefined && typeof o.enabled !== "boolean") {
     return { ok: false, error: "enabled must be a boolean" };
   }
-  if (o.mode !== undefined && o.mode !== "quarantine" && o.mode !== "permanent") {
+  if (
+    o.mode !== undefined &&
+    o.mode !== "quarantine" &&
+    o.mode !== "permanent"
+  ) {
     return { ok: false, error: "mode must be quarantine or permanent" };
   }
   if (
-    o.schedule !== undefined
-    && o.schedule !== "startup"
-    && o.schedule !== "daily"
-    && o.schedule !== "weekly"
-    && o.schedule !== "manual"
+    o.schedule !== undefined &&
+    o.schedule !== "startup" &&
+    o.schedule !== "daily" &&
+    o.schedule !== "weekly" &&
+    o.schedule !== "manual"
   ) {
-    return { ok: false, error: "schedule must be startup, daily, weekly, or manual" };
+    return {
+      ok: false,
+      error: "schedule must be startup, daily, weekly, or manual",
+    };
   }
 
   const merged: Record<string, unknown> = {
@@ -219,12 +247,20 @@ export function parseStorageCleanupPolicyInput(
   };
 
   if (o.trigger !== undefined) {
-    if (!o.trigger || typeof o.trigger !== "object" || Array.isArray(o.trigger)) {
+    if (
+      !o.trigger ||
+      typeof o.trigger !== "object" ||
+      Array.isArray(o.trigger)
+    ) {
       return { ok: false, error: "trigger must be an object" };
     }
-    const bytes = (o.trigger as { archivedBytesOver?: unknown }).archivedBytesOver;
+    const bytes = (o.trigger as { archivedBytesOver?: unknown })
+      .archivedBytesOver;
     if (!isFiniteNonNegInt(bytes)) {
-      return { ok: false, error: "trigger.archivedBytesOver must be a non-negative integer" };
+      return {
+        ok: false,
+        error: "trigger.archivedBytesOver must be a non-negative integer",
+      };
     }
   }
 
@@ -232,7 +268,8 @@ export function parseStorageCleanupPolicyInput(
     if (!isValidPolicyTarget(o.target as StorageCleanupPolicy["target"])) {
       return {
         ok: false,
-        error: "target must set exactly one of reduceToBytes (non-negative int) or removeOldestPercent (1-100)",
+        error:
+          "target must set exactly one of reduceToBytes (non-negative int) or removeOldestPercent (1-100)",
       };
     }
   }
@@ -242,9 +279,10 @@ export function parseStorageCleanupPolicyInput(
   // Recompute nextRun only when schedule newly becomes timed, or no valid nextRun exists.
   // Do not reset nextRun on every PUT that merely re-sends an unchanged schedule.
   if (
-    (policy.schedule === "daily" || policy.schedule === "weekly")
-    && o.nextRun === undefined
-    && (policy.nextRun === undefined || (o.schedule !== undefined && o.schedule !== prev.schedule))
+    (policy.schedule === "daily" || policy.schedule === "weekly") &&
+    o.nextRun === undefined &&
+    (policy.nextRun === undefined ||
+      (o.schedule !== undefined && o.schedule !== prev.schedule))
   ) {
     policy.nextRun = computeNextRun(policy.schedule, Date.now());
   }
@@ -259,7 +297,9 @@ export function readStorageCleanupPolicyFromConfig(): StorageCleanupPolicy {
   return normalizeStorageCleanupPolicy(loadConfig().storageCleanupPolicy);
 }
 
-export function writeStorageCleanupPolicyToConfig(policy: StorageCleanupPolicy): StorageCleanupPolicy {
+export function writeStorageCleanupPolicyToConfig(
+  policy: StorageCleanupPolicy,
+): StorageCleanupPolicy {
   const normalized = normalizeStorageCleanupPolicy(policy);
   const config = loadConfig();
   config.storageCleanupPolicy = normalized;
@@ -269,7 +309,10 @@ export function writeStorageCleanupPolicyToConfig(policy: StorageCleanupPolicy):
 }
 
 /** Wall-clock next run for daily/weekly. Startup/manual → undefined. */
-export function computeNextRun(schedule: PolicySchedule, now: number): number | undefined {
+export function computeNextRun(
+  schedule: PolicySchedule,
+  now: number,
+): number | undefined {
   if (schedule === "daily") return now + 24 * 60 * 60 * 1000;
   if (schedule === "weekly") return now + 7 * 24 * 60 * 60 * 1000;
   return undefined;
@@ -286,9 +329,11 @@ export function isPolicyDue(
   if (policy.schedule === "startup") {
     if (reason === "startup") return true;
     // Honor deferred nextRun (e.g. codex_busy at launch) on later scheduler ticks.
-    return reason === "schedule"
-      && policy.nextRun !== undefined
-      && now >= policy.nextRun;
+    return (
+      reason === "schedule" &&
+      policy.nextRun !== undefined &&
+      now >= policy.nextRun
+    );
   }
   // daily / weekly: due when nextRun unset or elapsed
   if (policy.nextRun === undefined) return true;
@@ -318,7 +363,10 @@ export function selectReduceToBytes(
  * Minimal percent in 1..100 such that `selectOldestPercent` returns at least `n` of `m`.
  * Returns 0 when n<=0, 100 when n>=m.
  */
-export function percentForAtLeastCount(totalCount: number, selectedCount: number): number {
+export function percentForAtLeastCount(
+  totalCount: number,
+  selectedCount: number,
+): number {
   if (selectedCount <= 0 || totalCount <= 0) return 0;
   if (selectedCount >= totalCount) return 100;
   for (let pct = 1; pct <= 100; pct++) {
@@ -347,11 +395,16 @@ export function selectPolicyPreview(
   const archivedBytes = all.reduce((sum, c) => sum + c.bytes, 0);
 
   const reduceTo = (policy.target as { reduceToBytes?: number }).reduceToBytes;
-  const removePct = (policy.target as { removeOldestPercent?: number }).removeOldestPercent;
+  const removePct = (policy.target as { removeOldestPercent?: number })
+    .removeOldestPercent;
 
   if (reduceTo !== undefined) {
     // Exact candidate set — do not approximate via percent (would over-delete).
-    const desired = selectReduceToBytesSkippingPendingRestore(all, reduceTo, codexHome);
+    const desired = selectReduceToBytesSkippingPendingRestore(
+      all,
+      reduceTo,
+      codexHome,
+    );
     const preview = previewExactArchivedCleanup(desired, codexHome);
     return {
       archivedBytes,
@@ -359,13 +412,17 @@ export function selectPolicyPreview(
       count: preview.count,
       bytes: preview.bytes,
       digest: preview.digest,
-      candidateRelPaths: preview.candidates.map(c => c.relPath),
+      candidateRelPaths: preview.candidates.map((c) => c.relPath),
     };
   }
 
   // Reuse the already-listed candidates — avoid a second archive directory walk.
   const percent = Math.min(100, Math.max(0, Math.floor(removePct ?? 0)));
-  const selected = selectOldestPercentSkippingPendingRestore(all, percent, codexHome);
+  const selected = selectOldestPercentSkippingPendingRestore(
+    all,
+    percent,
+    codexHome,
+  );
   return {
     archivedBytes,
     percent,
@@ -375,7 +432,10 @@ export function selectPolicyPreview(
   };
 }
 
-function advanceNextRun(policy: StorageCleanupPolicy, now: number): StorageCleanupPolicy {
+function advanceNextRun(
+  policy: StorageCleanupPolicy,
+  now: number,
+): StorageCleanupPolicy {
   const next = { ...policy };
   const nextRun = computeNextRun(policy.schedule, now);
   if (nextRun === undefined) delete next.nextRun;
@@ -383,7 +443,10 @@ function advanceNextRun(policy: StorageCleanupPolicy, now: number): StorageClean
   return next;
 }
 
-function deferBusy(policy: StorageCleanupPolicy, now: number): StorageCleanupPolicy {
+function deferBusy(
+  policy: StorageCleanupPolicy,
+  now: number,
+): StorageCleanupPolicy {
   return { ...policy, nextRun: now + BUSY_DEFER_MS };
 }
 
@@ -432,7 +495,11 @@ export function runStorageCleanupPolicy(deps: PolicyRunDeps): PolicyRunResult {
 
   const policy = normalizeStorageCleanupPolicy(load());
 
-  if (typeof deps.holdAfterLoadMs === "number" && Number.isFinite(deps.holdAfterLoadMs) && deps.holdAfterLoadMs > 0) {
+  if (
+    typeof deps.holdAfterLoadMs === "number" &&
+    Number.isFinite(deps.holdAfterLoadMs) &&
+    deps.holdAfterLoadMs > 0
+  ) {
     Bun.sleepSync(Math.floor(deps.holdAfterLoadMs));
   }
 
@@ -446,13 +513,19 @@ export function runStorageCleanupPolicy(deps: PolicyRunDeps): PolicyRunResult {
 
   const selection = selectPolicyPreview(policy, deps.codexHome);
   if (selection.archivedBytes <= policy.trigger.archivedBytesOver) {
-    const saved = commitPolicyRunMetadata(load, save, { now, nextRun: "advance" });
+    const saved = commitPolicyRunMetadata(load, save, {
+      now,
+      nextRun: "advance",
+    });
     logPolicyEvent("skip under_threshold");
     return { ok: true, skipped: "under_threshold", policy: saved };
   }
 
   if (selection.count === 0) {
-    const saved = commitPolicyRunMetadata(load, save, { now, nextRun: "advance" });
+    const saved = commitPolicyRunMetadata(load, save, {
+      now,
+      nextRun: "advance",
+    });
     logPolicyEvent("skip nothing_selected");
     return { ok: true, skipped: "nothing_selected", policy: saved };
   }
@@ -461,21 +534,36 @@ export function runStorageCleanupPolicy(deps: PolicyRunDeps): PolicyRunResult {
     percent: selection.percent,
     mode: policy.mode,
     digest: selection.digest,
-    ...(selection.candidateRelPaths ? { candidateRelPaths: selection.candidateRelPaths } : {}),
+    ...(selection.candidateRelPaths
+      ? { candidateRelPaths: selection.candidateRelPaths }
+      : {}),
     ...(deps.codexHome ? { codexHome: deps.codexHome } : {}),
-    ...(deps.busyTimeoutMs !== undefined ? { busyTimeoutMs: deps.busyTimeoutMs } : {}),
+    ...(deps.busyTimeoutMs !== undefined
+      ? { busyTimeoutMs: deps.busyTimeoutMs }
+      : {}),
     now,
   });
 
   if (!result.ok && result.error === "codex_busy") {
-    const saved = commitPolicyRunMetadata(load, save, { now, nextRun: "defer_busy" });
+    const saved = commitPolicyRunMetadata(load, save, {
+      now,
+      nextRun: "defer_busy",
+    });
     logPolicyEvent("defer codex_busy");
-    return { ok: false, deferred: "codex_busy", error: "codex_busy", policy: saved };
+    return {
+      ok: false,
+      deferred: "codex_busy",
+      error: "codex_busy",
+      policy: saved,
+    };
   }
 
   if (!result.ok) {
     // Non-busy failure: still advance schedule so we do not tight-loop.
-    const saved = commitPolicyRunMetadata(load, save, { now, nextRun: "advance" });
+    const saved = commitPolicyRunMetadata(load, save, {
+      now,
+      nextRun: "advance",
+    });
     logPolicyEvent(`fail ${result.error ?? "cleanup_failed"}`);
     return {
       ok: false,

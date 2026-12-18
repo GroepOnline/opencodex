@@ -32,9 +32,9 @@ To configure it by hand in `~/.opencodex/config.json`:
       "adapter": "openai-chat",
       "baseUrl": "https://api.omniroute.online/v1",
       "apiKey": "${OCX_OMNIROUTE_KEY}",
-      "defaultModel": "claude-sonnet-4-5-thinking"
-    }
-  }
+      "defaultModel": "claude-sonnet-4-5-thinking",
+    },
+  },
 }
 ```
 
@@ -55,13 +55,13 @@ OmniRoute exposes a large, frequently-changing catalog. opencodex ships a small 
 mirroring OmniRoute's own `@omniroute/opencode-provider` defaults, plus the `auto` virtual combo
 router:
 
-| Model id | Notes |
-| --- | --- |
-| `auto` | OmniRoute virtual combo router (available, **not** default) |
-| `cc/claude-opus-4-8` · `cc/claude-opus-4-7` · `cc/claude-sonnet-4-6` | Claude Code passthrough |
-| `cc/claude-haiku-4-5-20251001` | Claude Code passthrough (fast, non-reasoning) |
-| `claude-opus-4-5-thinking` · `claude-sonnet-4-5-thinking` | Claude with extended thinking (default seed) |
-| `gemini-3.1-pro-high` · `gemini-3-flash` | Gemini |
+| Model id                                                             | Notes                                                       |
+| -------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `auto`                                                               | OmniRoute virtual combo router (available, **not** default) |
+| `cc/claude-opus-4-8` · `cc/claude-opus-4-7` · `cc/claude-sonnet-4-6` | Claude Code passthrough                                     |
+| `cc/claude-haiku-4-5-20251001`                                       | Claude Code passthrough (fast, non-reasoning)               |
+| `claude-opus-4-5-thinking` · `claude-sonnet-4-5-thinking`            | Claude with extended thinking (default seed)                |
+| `gemini-3.1-pro-high` · `gemini-3-flash`                             | Gemini                                                      |
 
 The live `GET /v1/models` endpoint is the source of truth. To use any other OmniRoute model id
 (e.g. a DeepSeek, GLM or Kimi variant), type it into the model field or add it to the provider's
@@ -98,9 +98,9 @@ Then configure the OmniRoute provider with loopback + private-network opt-in + p
       "baseUrl": "http://127.0.0.1:20128/v1",
       "allowPrivateNetwork": true,
       "apiKey": "sk_omniroute",
-      "defaultModel": "claude-sonnet-4-5-thinking"
-    }
-  }
+      "defaultModel": "claude-sonnet-4-5-thinking",
+    },
+  },
 }
 ```
 

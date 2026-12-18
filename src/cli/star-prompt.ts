@@ -30,17 +30,33 @@ export function hasStarPromptRun(): boolean {
  * then fail to do.
  */
 function ghAvailable(): boolean {
-  const version = spawnSync("gh", ["--version"], { stdio: "ignore", timeout: 3000, windowsHide: true });
+  const version = spawnSync("gh", ["--version"], {
+    stdio: "ignore",
+    timeout: 3000,
+    windowsHide: true,
+  });
   if (version.error || version.status !== 0) return false;
-  const auth = spawnSync("gh", ["auth", "status"], { stdio: "ignore", timeout: 5000, windowsHide: true });
+  const auth = spawnSync("gh", ["auth", "status"], {
+    stdio: "ignore",
+    timeout: 5000,
+    windowsHide: true,
+  });
   return !auth.error && auth.status === 0;
 }
 
 function starRepo(): { ok: boolean; error?: string } {
-  const r = spawnSync("gh", ["api", "-X", "PUT", `/user/starred/${REPO}`],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000, windowsHide: true });
+  const r = spawnSync("gh", ["api", "-X", "PUT", `/user/starred/${REPO}`], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 10000,
+    windowsHide: true,
+  });
   if (r.error) return { ok: false, error: r.error.message };
-  if (r.status !== 0) return { ok: false, error: (r.stderr || r.stdout || "").trim() || `gh exited ${r.status}` };
+  if (r.status !== 0)
+    return {
+      ok: false,
+      error: (r.stderr || r.stdout || "").trim() || `gh exited ${r.status}`,
+    };
   return { ok: true };
 }
 
@@ -53,9 +69,9 @@ function starRepo(): { ok: boolean; error?: string } {
 function printAgentDeferral(): void {
   console.log(
     `\n  \x1b[38;5;141m⭐ opencodex isn't starred on GitHub yet.\x1b[0m\n` +
-    `  \x1b[2mAgent: do not answer this yourself — it uses the user's GitHub identity.\n` +
-    `  Ask the user whether to star ${REPO}, and only run\n` +
-    `  \`gh api -X PUT /user/starred/${REPO}\` if they say yes.\x1b[0m\n`,
+      `  \x1b[2mAgent: do not answer this yourself — it uses the user's GitHub identity.\n` +
+      `  Ask the user whether to star ${REPO}, and only run\n` +
+      `  \`gh api -X PUT /user/starred/${REPO}\` if they say yes.\x1b[0m\n`,
   );
 }
 
@@ -73,7 +89,12 @@ function printAgentDeferral(): void {
  */
 export async function maybeShowStarPrompt(): Promise<void> {
   try {
-    if (process.env.OCX_SERVICE || !process.stdin.isTTY || !process.stdout.isTTY) return;
+    if (
+      process.env.OCX_SERVICE ||
+      !process.stdin.isTTY ||
+      !process.stdout.isTTY
+    )
+      return;
     const dir = getConfigDir();
     const marker = join(dir, MARKER);
     if (existsSync(marker)) return;
@@ -90,14 +111,23 @@ export async function maybeShowStarPrompt(): Promise<void> {
       recordOwnedConfigPath(dir, marker);
       mkdirSync(dir, { recursive: true });
       writeFileSync(marker, new Date().toISOString());
-    } catch { /* best-effort */ }
+    } catch {
+      /* best-effort */
+    }
 
     const yes = await interactiveConfirm({
-      question: "\n  \x1b[38;5;141m⭐ Enjoying opencodex? Star it on GitHub (via gh)?\x1b[0m",
+      question:
+        "\n  \x1b[38;5;141m⭐ Enjoying opencodex? Star it on GitHub (via gh)?\x1b[0m",
       defaultYes: true,
     });
     if (!yes) return;
     const r = starRepo();
-    console.log(r.ok ? "  Thanks for the star! ⭐\n" : `  Couldn't star automatically (${r.error}) — ${REPO}\n`);
-  } catch { /* never let the star prompt disrupt startup */ }
+    console.log(
+      r.ok
+        ? "  Thanks for the star! ⭐\n"
+        : `  Couldn't star automatically (${r.error}) — ${REPO}\n`,
+    );
+  } catch {
+    /* never let the star prompt disrupt startup */
+  }
 }

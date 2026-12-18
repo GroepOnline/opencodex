@@ -4,7 +4,14 @@
  * native effort clamp on final route, pool account preview for native fallback,
  * encrypted native-only fallback, native passthrough terminal finalization.
  */
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,19 +30,18 @@ function urlHostMatches(url: string, domain: string): boolean {
   }
 }
 
-
 function urlHasHostAndPath(url: string, domain: string, path: string): boolean {
   try {
     const u = new URL(url);
-    return (u.hostname === domain || u.hostname.endsWith(`.${domain}`)) && u.pathname.startsWith(path);
+    return (
+      (u.hostname === domain || u.hostname.endsWith(`.${domain}`)) &&
+      u.pathname.startsWith(path)
+    );
   } catch {
     return false;
   }
 }
-import {
-  clearAccountQuota,
-  updateAccountQuota,
-} from "../src/codex/quota";
+import { clearAccountQuota, updateAccountQuota } from "../src/codex/quota";
 import {
   CODEX_QUOTA_PROBE_INTERVAL_MS,
   clearCodexUpstreamHealth,
@@ -100,21 +106,25 @@ function fernetFixture(ciphertextBytes = 16): string {
 const FERNET_TASK = fernetFixture();
 
 function encryptedAgentInput(): unknown[] {
-  return [{
-    type: "agent_message",
-    author: "/root",
-    recipient: "/root/worker",
-    content: [{ type: "encrypted_content", encrypted_content: FERNET_TASK }],
-  }];
+  return [
+    {
+      type: "agent_message",
+      author: "/root",
+      recipient: "/root/worker",
+      content: [{ type: "encrypted_content", encrypted_content: FERNET_TASK }],
+    },
+  ];
 }
 
 function readableAgentInput(): unknown[] {
-  return [{
-    type: "agent_message",
-    author: "/root",
-    recipient: "/root/worker",
-    content: [{ type: "input_text", text: "do the work" }],
-  }];
+  return [
+    {
+      type: "agent_message",
+      author: "/root",
+      recipient: "/root/worker",
+      content: [{ type: "input_text", text: "do the work" }],
+    },
+  ];
 }
 
 function spawnHeaders(extra: HeadersInit = {}): Headers {
@@ -126,7 +136,9 @@ function spawnHeaders(extra: HeadersInit = {}): Headers {
   });
 }
 
-function poolNativePlusRoutedConfig(overrides: Partial<OcxConfig> = {}): OcxConfig {
+function poolNativePlusRoutedConfig(
+  overrides: Partial<OcxConfig> = {},
+): OcxConfig {
   return {
     port: 0,
     defaultProvider: "openai",
@@ -154,13 +166,22 @@ function poolNativePlusRoutedConfig(overrides: Partial<OcxConfig> = {}): OcxConf
     },
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "pool_acc" },
+      {
+        id: "pool-a",
+        email: "pool@example.test",
+        isMain: false,
+        chatgptAccountId: "pool_acc",
+      },
     ],
     ...overrides,
   } as OcxConfig;
 }
 
-function installPoolCredential(accountId: string, chatgptAccountId: string, now: number): void {
+function installPoolCredential(
+  accountId: string,
+  chatgptAccountId: string,
+  now: number,
+): void {
   saveCodexAccountCredential(accountId, {
     accessToken: `${accountId}_token`,
     refreshToken: `${accountId}_refresh`,
@@ -232,7 +253,11 @@ describe("subagent fallback without primary auth cooldown failure", () => {
     recordCodexUpstreamOutcome(cfg, "pool-a", 429, { resetAt, now });
 
     const authPublications: Array<CodexAuthContext | undefined> = [];
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(
@@ -242,7 +267,9 @@ describe("subagent fallback without primary auth cooldown failure", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(true);
+    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(
+      true,
+    );
     expect(response.status).not.toBe(429);
     expect(getCodexUpstreamHealth("pool-a")?.probeLeaseId).toBeUndefined();
     // No auth is resolved before final route; routed final publishes undefined.
@@ -289,7 +316,8 @@ describe("subagent fallback without primary auth cooldown failure", () => {
     updateAccountQuota("pool-a", 20, undefined, 20);
     const resetAt = Math.floor((now + 4 * 24 * 60 * 60_000) / 1000);
     recordCodexUpstreamOutcome(cfg, "pool-a", 429, { resetAt, now });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("gpt-5.6-sol", "429", cfg, "pool-a");
 
     const probeAt = now + CODEX_QUOTA_PROBE_INTERVAL_MS;
@@ -297,7 +325,11 @@ describe("subagent fallback without primary auth cooldown failure", () => {
 
     let finalAuth: CodexAuthContext | undefined;
     const authPublications: Array<CodexAuthContext | undefined> = [];
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(
@@ -312,7 +344,11 @@ describe("subagent fallback without primary auth cooldown failure", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"))).toBe(true);
+    expect(
+      capture.urls.some((url) =>
+        urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"),
+      ),
+    ).toBe(true);
     expect(finalAuth).toMatchObject({ kind: "pool", accountId: "pool-a" });
     expect((finalAuth as { probeLeaseId?: string }).probeLeaseId).toBeTruthy();
     expect(authPublications).toHaveLength(1);
@@ -345,13 +381,19 @@ describe("subagent fallback without primary auth cooldown failure", () => {
       },
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "pool_acc" },
+        {
+          id: "pool-a",
+          email: "pool@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc",
+        },
       ],
     };
     updateAccountQuota("pool-a", 95, undefined, 20);
     const resetAt = Math.floor((now + 4 * 24 * 60 * 60_000) / 1000);
     recordCodexUpstreamOutcome(cfg, "pool-a", 429, { resetAt, now });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("xai/grok-4.5", "429", cfg);
 
     let fetchCalls = 0;
@@ -405,10 +447,15 @@ describe("subagent fallback final-route normalization", () => {
       subagentModelFallback: ["openai-apikey/gpt-5.6-sol-pro"],
       fastMode: true,
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("gpt-5.6-sol", "429", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
     const logCtx: RequestLogContext = { model: "", provider: "" };
 
@@ -426,7 +473,9 @@ describe("subagent fallback final-route normalization", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHostMatches(url, "api.openai.com"))).toBe(true);
+    expect(
+      capture.urls.some((url) => urlHostMatches(url, "api.openai.com")),
+    ).toBe(true);
     const body = JSON.parse(capture.bodies[0]!) as {
       model?: string;
       reasoning?: { effort?: string; mode?: string };
@@ -461,13 +510,22 @@ describe("subagent fallback final-route normalization", () => {
         },
       },
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("xai/grok-4.5", "429", cfg);
     noteSubagentModelFailure("grok-4.5", "429", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
-    const logCtx: RequestLogContext = { model: "", provider: "", requestedModel: "xai/grok-4.5" };
+    const logCtx: RequestLogContext = {
+      model: "",
+      provider: "",
+      requestedModel: "xai/grok-4.5",
+    };
 
     const response = await postSpawn(
       cfg,
@@ -482,7 +540,11 @@ describe("subagent fallback final-route normalization", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"))).toBe(true);
+    expect(
+      capture.urls.some((url) =>
+        urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"),
+      ),
+    ).toBe(true);
     const body = JSON.parse(capture.bodies[0]!) as {
       model?: string;
       reasoning?: { effort?: string };
@@ -511,11 +573,16 @@ describe("subagent fallback final-route normalization", () => {
         },
       },
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("xai/grok-4.5", "429", cfg);
     noteSubagentModelFailure("grok-4.5", "429", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(cfg, {
@@ -526,7 +593,9 @@ describe("subagent fallback final-route normalization", () => {
     });
 
     expect(response.status).toBe(200);
-    const body = JSON.parse(capture.bodies[0]!) as { reasoning?: { effort?: string } };
+    const body = JSON.parse(capture.bodies[0]!) as {
+      reasoning?: { effort?: string };
+    };
     expect(body.reasoning?.effort).toBe("max");
   });
 
@@ -548,10 +617,15 @@ describe("subagent fallback final-route normalization", () => {
       },
       subagentModelFallback: ["xai/grok-4.5"],
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("gpt-5.6-sol", "rate limit exceeded", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(cfg, {
@@ -562,8 +636,12 @@ describe("subagent fallback final-route normalization", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(true);
-    const body = JSON.parse(capture.bodies[0]!) as { reasoning?: { effort?: string } };
+    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(
+      true,
+    );
+    const body = JSON.parse(capture.bodies[0]!) as {
+      reasoning?: { effort?: string };
+    };
     // Routed adapters own effort mapping; the native clamp must not rewrite to xhigh.
     expect(body.reasoning?.effort).not.toBe("xhigh");
   });
@@ -590,7 +668,11 @@ describe("subagent fallback final-route normalization", () => {
       },
     });
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(cfg, {
@@ -603,7 +685,11 @@ describe("subagent fallback final-route normalization", () => {
       const body = await response.text();
       throw new Error(`expected 200, got ${response.status}: ${body}`);
     }
-    expect(capture.urls.some((url) => urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"))).toBe(true);
+    expect(
+      capture.urls.some((url) =>
+        urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"),
+      ),
+    ).toBe(true);
     expect(capture.bodies[0]).toContain(FERNET_TASK);
   });
 
@@ -625,10 +711,15 @@ describe("subagent fallback final-route normalization", () => {
       },
       subagentModelFallback: ["xai/grok-4.5"],
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("gpt-5.6-sol", "rate limit exceeded", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(cfg, {
@@ -638,7 +729,9 @@ describe("subagent fallback final-route normalization", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(true);
+    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(
+      true,
+    );
   });
 });
 
@@ -654,8 +747,18 @@ describe("native fallback account preview", () => {
       subagentModelFallback: ["gpt-5.6-terra"],
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "a@example.test", isMain: false, chatgptAccountId: "pool_acc_a" },
-        { id: "pool-b", email: "b@example.test", isMain: false, chatgptAccountId: "pool_acc_b" },
+        {
+          id: "pool-a",
+          email: "a@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_a",
+        },
+        {
+          id: "pool-b",
+          email: "b@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_b",
+        },
       ],
       providers: {
         xai: {
@@ -674,7 +777,8 @@ describe("native fallback account preview", () => {
     });
     updateAccountQuota("pool-a", 95, undefined, 20);
     updateAccountQuota("pool-b", 10, undefined, 20);
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("xai/grok-4.5", "429", cfg);
     noteSubagentModelFailure("grok-4.5", "429", cfg);
 
@@ -685,19 +789,33 @@ describe("native fallback account preview", () => {
     expect(getCodexUpstreamHealth("pool-b")?.probeLeaseId).toBeUndefined();
 
     let finalAuth: CodexAuthContext | undefined;
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(
       cfg,
       { model: "xai/grok-4.5", input: readableAgentInput(), stream: false },
-      { onCodexAuthContextResolved: (ctx) => { finalAuth = ctx; } },
+      {
+        onCodexAuthContextResolved: (ctx) => {
+          finalAuth = ctx;
+        },
+      },
     );
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"))).toBe(true);
+    expect(
+      capture.urls.some((url) =>
+        urlHasHostAndPath(url, "chatgpt.com", "/backend-api/codex"),
+      ),
+    ).toBe(true);
     expect(finalAuth).toMatchObject({ kind: "pool", accountId: "pool-b" });
-    expect(capture.auths.some((auth) => auth?.includes("pool-b_token"))).toBe(true);
+    expect(capture.auths.some((auth) => auth?.includes("pool-b_token"))).toBe(
+      true,
+    );
   });
 
   test("skips native fallback when every pool account is exhausted", async () => {
@@ -711,8 +829,18 @@ describe("native fallback account preview", () => {
       subagentModelFallback: ["gpt-5.6-terra", "xai/grok-3"],
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "a@example.test", isMain: false, chatgptAccountId: "pool_acc_a" },
-        { id: "pool-b", email: "b@example.test", isMain: false, chatgptAccountId: "pool_acc_b" },
+        {
+          id: "pool-a",
+          email: "a@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_a",
+        },
+        {
+          id: "pool-b",
+          email: "b@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_b",
+        },
       ],
       providers: {
         xai: {
@@ -731,11 +859,16 @@ describe("native fallback account preview", () => {
     });
     updateAccountQuota("pool-a", 95, undefined, 20);
     updateAccountQuota("pool-b", 90, undefined, 20);
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("xai/grok-4.5", "429", cfg);
     noteSubagentModelFailure("grok-4.5", "429", cfg);
 
-    const capture = { urls: [] as string[], bodies: [] as string[], auths: [] as Array<string | null> };
+    const capture = {
+      urls: [] as string[],
+      bodies: [] as string[],
+      auths: [] as Array<string | null>,
+    };
     mockUpstream(capture);
 
     const response = await postSpawn(cfg, {
@@ -745,8 +878,12 @@ describe("native fallback account preview", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(true);
-    expect(capture.urls.some((url) => urlHostMatches(url, "chatgpt.com"))).toBe(false);
+    expect(capture.urls.some((url) => urlHostMatches(url, "api.x.ai"))).toBe(
+      true,
+    );
+    expect(capture.urls.some((url) => urlHostMatches(url, "chatgpt.com"))).toBe(
+      false,
+    );
   });
 
   test("preview selection does not mutate affinity or acquire probe leases", async () => {
@@ -758,8 +895,18 @@ describe("native fallback account preview", () => {
       activeCodexAccountId: "pool-a",
       codexAccounts: [
         { id: "main", email: "main@example.test", isMain: true },
-        { id: "pool-a", email: "a@example.test", isMain: false, chatgptAccountId: "pool_acc_a" },
-        { id: "pool-b", email: "b@example.test", isMain: false, chatgptAccountId: "pool_acc_b" },
+        {
+          id: "pool-a",
+          email: "a@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_a",
+        },
+        {
+          id: "pool-b",
+          email: "b@example.test",
+          isMain: false,
+          chatgptAccountId: "pool_acc_b",
+        },
       ],
     });
     updateAccountQuota("pool-a", 95, undefined, 20);
@@ -803,7 +950,7 @@ describe("encrypted child native-only fallback", () => {
       input: encryptedAgentInput(),
       stream: false,
     });
-    const json = await response.json() as { error?: { code?: string } };
+    const json = (await response.json()) as { error?: { code?: string } };
     expect(response.status).toBe(400);
     expect(json.error?.code).toBe("unreadable_encrypted_agent_task");
     expect(fetchCalls).toBe(0);
@@ -830,7 +977,8 @@ describe("encrypted child native-only fallback", () => {
         },
       },
     });
-    const { noteSubagentModelFailure } = await import("../src/codex/subagent-model-fallback");
+    const { noteSubagentModelFailure } =
+      await import("../src/codex/subagent-model-fallback");
     noteSubagentModelFailure("gpt-5.6-terra", "429", cfg);
 
     const response = await postSpawn(cfg, {
@@ -912,9 +1060,15 @@ describe("native passthrough terminal finalization", () => {
     const terminals: ResponsesTerminalStatus[] = [];
     mockSseUpstream(sseBody);
 
-    const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+    const platformDescriptor = Object.getOwnPropertyDescriptor(
+      process,
+      "platform",
+    );
     // Force win32 so eager-relay decision path is reachable via streamMode override.
-    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    Object.defineProperty(process, "platform", {
+      value: "win32",
+      configurable: true,
+    });
     try {
       const response = await postSpawn(
         cfg,
@@ -932,13 +1086,17 @@ describe("native passthrough terminal finalization", () => {
         responseText,
       };
     } finally {
-      if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
+      if (platformDescriptor)
+        Object.defineProperty(process, "platform", platformDescriptor);
     }
   }
 
   for (const streamMode of ["legacy-tee", "eager-relay"] as const) {
     test(`${streamMode}: 429 failed records health and invokes terminal callback`, async () => {
-      const result = await runStreamingSpawn(streamMode, failedSse("rate limited", "rate_limit_error"));
+      const result = await runStreamingSpawn(
+        streamMode,
+        failedSse("rate limited", "rate_limit_error"),
+      );
       expect(result.terminals).toEqual(["failed"]);
       expect(result.healthBlocked).toBe(true);
       expect(result.responseText).toContain("response.failed");

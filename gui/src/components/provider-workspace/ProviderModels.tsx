@@ -11,7 +11,10 @@ import {
 } from "../../model-visibility";
 import type { WorkspaceItem } from "../../provider-workspace/catalog";
 import { filterModels } from "../../provider-workspace/report";
-import { formatRequestCount, formatTokenCount } from "../../provider-workspace/usage";
+import {
+  formatRequestCount,
+  formatTokenCount,
+} from "../../provider-workspace/usage";
 import { Switch } from "../../ui";
 import type { ProviderModelUsageRow } from "./types";
 import { refreshProviderModels } from "../../provider-workspace/refresh-models";
@@ -63,7 +66,9 @@ export default function ProviderModels({
   const [customModelsLoadFailed, setCustomModelsLoadFailed] = useState(false);
   const [customModelsLoadEpoch, setCustomModelsLoadEpoch] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [disabledNamespaced, setDisabledNamespaced] = useState<Set<string>>(new Set());
+  const [disabledNamespaced, setDisabledNamespaced] = useState<Set<string>>(
+    new Set(),
+  );
   const [catalogEpoch, setCatalogEpoch] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -91,16 +96,32 @@ export default function ProviderModels({
   }, [modelUsage]);
 
   const trimmedCustomModelId = customModelId.trim();
-  const customModelInvalid = !customModelsReady
-    || !trimmedCustomModelId
-    || trimmedCustomModelId.includes("/")
-    || availableModels.includes(trimmedCustomModelId)
-    || customModelIds.includes(trimmedCustomModelId)
-    || configuredModels.includes(trimmedCustomModelId)
-    || item.defaultModel === trimmedCustomModelId;
+  const customModelInvalid =
+    !customModelsReady ||
+    !trimmedCustomModelId ||
+    trimmedCustomModelId.includes("/") ||
+    availableModels.includes(trimmedCustomModelId) ||
+    customModelIds.includes(trimmedCustomModelId) ||
+    configuredModels.includes(trimmedCustomModelId) ||
+    item.defaultModel === trimmedCustomModelId;
   const models = useMemo(
-    () => filterModels(availableModels, item.defaultModel, query, configuredModels, customModelIds, hasLiveModels),
-    [availableModels, item.defaultModel, query, configuredModels, customModelIds, hasLiveModels],
+    () =>
+      filterModels(
+        availableModels,
+        item.defaultModel,
+        query,
+        configuredModels,
+        customModelIds,
+        hasLiveModels,
+      ),
+    [
+      availableModels,
+      item.defaultModel,
+      query,
+      configuredModels,
+      customModelIds,
+      hasLiveModels,
+    ],
   );
 
   useEffect(() => {
@@ -112,11 +133,16 @@ export default function ProviderModels({
         const rows: unknown = await response.json();
         if (!Array.isArray(rows)) throw new Error("Invalid custom model list");
         if (!active) return;
-        setCustomModelIds(rows.flatMap(row => {
-          if (!row || typeof row !== "object") return [];
-          const model = row as { provider?: unknown; modelId?: unknown };
-          return model.provider === item.name && typeof model.modelId === "string" ? [model.modelId] : [];
-        }));
+        setCustomModelIds(
+          rows.flatMap((row) => {
+            if (!row || typeof row !== "object") return [];
+            const model = row as { provider?: unknown; modelId?: unknown };
+            return model.provider === item.name &&
+              typeof model.modelId === "string"
+              ? [model.modelId]
+              : [];
+          }),
+        );
         setCustomModelsLoadFailed(false);
         setCustomError("");
         setCustomModelsReady(true);
@@ -129,7 +155,9 @@ export default function ProviderModels({
       }
     };
     void load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [apiBase, item.name, t, customModelsLoadEpoch]);
 
   useEffect(() => {
@@ -158,27 +186,34 @@ export default function ProviderModels({
       }
     };
     void load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [apiBase, item.name, catalogEpoch]);
 
   const retryCustomModels = () => {
     setCustomModelsReady(false);
     setCustomModelsLoadFailed(false);
     setCustomError("");
-    setCustomModelsLoadEpoch(epoch => epoch + 1);
+    setCustomModelsLoadEpoch((epoch) => epoch + 1);
   };
 
-  useEffect(() => () => {
-    if (copyResetRef.current != null) window.clearTimeout(copyResetRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (copyResetRef.current != null)
+        window.clearTimeout(copyResetRef.current);
+    },
+    [],
+  );
 
   const copyModelId = async (modelId: string) => {
     try {
       await navigator.clipboard.writeText(modelId);
       setCopiedId(modelId);
-      if (copyResetRef.current != null) window.clearTimeout(copyResetRef.current);
+      if (copyResetRef.current != null)
+        window.clearTimeout(copyResetRef.current);
       copyResetRef.current = window.setTimeout(() => {
-        setCopiedId(prev => (prev === modelId ? null : prev));
+        setCopiedId((prev) => (prev === modelId ? null : prev));
         copyResetRef.current = null;
       }, 1200);
     } catch {
@@ -192,23 +227,28 @@ export default function ProviderModels({
   // /api/models metadata) keeps toggles valid before the catalog fetch lands.
   const isNativeProvider = item.name === "openai";
 
-  const isModelOn = (modelId: string) => modelVisible(
-    selectedMap,
-    item.name,
-    modelId,
-    isNativeProvider,
-    disabledNamespaced.has(modelId) || disabledNamespaced.has(`${item.name}/${modelId}`),
-  );
+  const isModelOn = (modelId: string) =>
+    modelVisible(
+      selectedMap,
+      item.name,
+      modelId,
+      isNativeProvider,
+      disabledNamespaced.has(modelId) ||
+        disabledNamespaced.has(`${item.name}/${modelId}`),
+    );
 
   /** Returns whether the server accepted the change, so callers can roll back. */
-  const applyVisibility = async (targets: string[], enabled: boolean): Promise<boolean> => {
+  const applyVisibility = async (
+    targets: string[],
+    enabled: boolean,
+  ): Promise<boolean> => {
     setActionStatus("");
     try {
       const response = await putModelVisibility(
         apiBase,
         "models",
         item.name,
-        targets.map(id => ({ id, native: isNativeProvider })),
+        targets.map((id) => ({ id, native: isNativeProvider })),
         enabled,
       );
       if (!response.ok) {
@@ -218,7 +258,7 @@ export default function ProviderModels({
       }
       setActionOk(true);
       setActionStatus(t("models.applied"));
-      setCatalogEpoch(epoch => epoch + 1);
+      setCatalogEpoch((epoch) => epoch + 1);
       onRetryModels?.();
       return true;
     } catch {
@@ -234,7 +274,7 @@ export default function ProviderModels({
     setBusyId(modelId);
     const previousDisabled = disabledNamespaced;
     // Optimistic disabled-set update for snappy chips.
-    setDisabledNamespaced(prev => {
+    setDisabledNamespaced((prev) => {
       const nextSet = new Set(prev);
       const namespaced = isNativeProvider ? modelId : `${item.name}/${modelId}`;
       if (next) {
@@ -257,7 +297,7 @@ export default function ProviderModels({
     // Every model matching the current search, not just the render-capped
     // chips: the capped tail would otherwise keep its old visibility.
     const previousDisabled = disabledNamespaced;
-    setDisabledNamespaced(prev => {
+    setDisabledNamespaced((prev) => {
       const nextSet = new Set(prev);
       for (const id of models) {
         const namespaced = isNativeProvider ? id : `${item.name}/${id}`;
@@ -284,7 +324,7 @@ export default function ProviderModels({
       if (!result.ok) {
         setActionOk(false);
         setActionStatus(t("pws.fetchModelsFailed", { error: result.error }));
-        setCatalogEpoch(epoch => epoch + 1);
+        setCatalogEpoch((epoch) => epoch + 1);
         onRetryModels?.();
         return;
       }
@@ -294,9 +334,11 @@ export default function ProviderModels({
       } else if (result.source === "passthrough") {
         setActionStatus(t("pws.fetchModelsPassthrough"));
       } else {
-        setActionStatus(t("pws.fetchModelsOk", { count: result.count, provider: item.name }));
+        setActionStatus(
+          t("pws.fetchModelsOk", { count: result.count, provider: item.name }),
+        );
       }
-      setCatalogEpoch(epoch => epoch + 1);
+      setCatalogEpoch((epoch) => epoch + 1);
       onRetryModels?.();
     } catch {
       setActionOk(false);
@@ -315,10 +357,17 @@ export default function ProviderModels({
       const response = await fetch(`${apiBase}/api/custom-models`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: item.name, modelId: trimmedCustomModelId }),
+        body: JSON.stringify({
+          provider: item.name,
+          modelId: trimmedCustomModelId,
+        }),
       });
       if (response.ok) {
-        setCustomModelIds(ids => ids.includes(trimmedCustomModelId) ? ids : [...ids, trimmedCustomModelId]);
+        setCustomModelIds((ids) =>
+          ids.includes(trimmedCustomModelId)
+            ? ids
+            : [...ids, trimmedCustomModelId],
+        );
         setCustomModelId("");
         setCustomSuccess(t("models.customAdded"));
         onRetryModels?.();
@@ -332,17 +381,19 @@ export default function ProviderModels({
     }
   };
 
-  const emptyBase = availableModels.length === 0
-    && configuredModels.length === 0
-    && customModelIds.length === 0
-    && !item.defaultModel;
-  const showingConfiguredFallback = availableModels.length === 0 && configuredModels.length > 0;
+  const emptyBase =
+    availableModels.length === 0 &&
+    configuredModels.length === 0 &&
+    customModelIds.length === 0 &&
+    !item.defaultModel;
+  const showingConfiguredFallback =
+    availableModels.length === 0 && configuredModels.length > 0;
   const CHIP_RENDER_CAP = 300;
   const capped = models.length > CHIP_RENDER_CAP;
   const visibleModels = capped ? models.slice(0, CHIP_RENDER_CAP) : models;
   // Computed over every match, matching what the bulk buttons submit.
   const allOn = models.length > 0 && models.every(isModelOn);
-  const allOff = models.length > 0 && models.every(id => !isModelOn(id));
+  const allOff = models.length > 0 && models.every((id) => !isModelOn(id));
   const controlsBusy = Boolean(busyId) || bulkBusy || fetching;
   const providerDisabled = item.disabled === true;
 
@@ -352,13 +403,17 @@ export default function ProviderModels({
         <h3 className="pws-section-title">{t("pws.tab.models")}</h3>
         <div className="pws-models-head-actions">
           {models.length > 0 && (
-            <span className="muted">{t("pws.modelsAvailable", { count: models.length })}</span>
+            <span className="muted">
+              {t("pws.modelsAvailable", { count: models.length })}
+            </span>
           )}
           {item.name !== "openai" && item.authMode !== "forward" && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => { void fetchModels(); }}
+              onClick={() => {
+                void fetchModels();
+              }}
               disabled={controlsBusy}
             >
               {fetching ? t("pws.fetchingModels") : t("pws.fetchModels")}
@@ -367,7 +422,11 @@ export default function ProviderModels({
         </div>
       </div>
       {actionStatus && (
-        <p className="muted text-label" role="status" style={{ color: actionOk ? undefined : "var(--amber)" }}>
+        <p
+          className="muted text-label"
+          role="status"
+          style={{ color: actionOk ? undefined : "var(--amber)" }}
+        >
           {actionStatus}
         </p>
       )}
@@ -375,16 +434,25 @@ export default function ProviderModels({
         <div className="pws-inline-error" role="status">
           <span>{t("pws.modelsNeedsReauth")}</span>
           {onOpenAccounts && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenAccounts}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onOpenAccounts}
+            >
               {t("pws.tab.accounts")}
             </button>
           )}
         </div>
       )}
       {showingConfiguredFallback && !needsReauth && (
-        <p className="muted text-label" style={{ marginBottom: 10 }}>{t("pws.modelsConfiguredFallback")}</p>
+        <p className="muted text-label" style={{ marginBottom: 10 }}>
+          {t("pws.modelsConfiguredFallback")}
+        </p>
       )}
-      <label className="text-label pws-custom-model-label" htmlFor={`pws-custom-model-${item.name}`}>
+      <label
+        className="text-label pws-custom-model-label"
+        htmlFor={`pws-custom-model-${item.name}`}
+      >
         {t("models.customAdd")}
       </label>
       <div className="row pws-custom-model-row">
@@ -392,8 +460,10 @@ export default function ProviderModels({
           id={`pws-custom-model-${item.name}`}
           className="input"
           value={customModelId}
-          onChange={event => setCustomModelId(event.target.value)}
-          onKeyDown={event => { if (event.key === "Enter") void addCustomModel(); }}
+          onChange={(event) => setCustomModelId(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void addCustomModel();
+          }}
           placeholder={t("models.customFieldModelIdPlaceholder")}
           aria-label={t("models.customAdd")}
           disabled={customSaving}
@@ -401,18 +471,29 @@ export default function ProviderModels({
         <button
           type="button"
           className="btn btn-primary btn-sm"
-          onClick={() => { void addCustomModel(); }}
+          onClick={() => {
+            void addCustomModel();
+          }}
           disabled={customSaving || customModelInvalid}
         >
           {customSaving ? t("models.customSaving") : t("models.customAddBtn")}
         </button>
       </div>
-      {customSuccess && <p className="muted text-label" role="status">{customSuccess}</p>}
+      {customSuccess && (
+        <p className="muted text-label" role="status">
+          {customSuccess}
+        </p>
+      )}
       {customError && (
         <p className="pws-inline-error" role="alert">
           {customError}
           {customModelsLoadFailed && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={retryCustomModels} style={{ marginLeft: 8 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={retryCustomModels}
+              style={{ marginLeft: 8 }}
+            >
               {t("common.retry")}
             </button>
           )}
@@ -425,23 +506,34 @@ export default function ProviderModels({
             className="input pws-model-search"
             placeholder={t("pws.modelSearchPlaceholder")}
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             aria-label={t("pws.modelSearchPlaceholder")}
           />
           <div className="pws-models-bulk">
             <button
               type="button"
               className="btn btn-ghost btn-sm text-caption"
-              disabled={controlsBusy || allOn || models.length === 0 || providerDisabled}
-              onClick={() => { void bulkToggle(true); }}
+              disabled={
+                controlsBusy || allOn || models.length === 0 || providerDisabled
+              }
+              onClick={() => {
+                void bulkToggle(true);
+              }}
             >
               {t("models.allOn")}
             </button>
             <button
               type="button"
               className="btn btn-ghost btn-sm text-caption"
-              disabled={controlsBusy || allOff || models.length === 0 || providerDisabled}
-              onClick={() => { void bulkToggle(false); }}
+              disabled={
+                controlsBusy ||
+                allOff ||
+                models.length === 0 ||
+                providerDisabled
+              }
+              onClick={() => {
+                void bulkToggle(false);
+              }}
             >
               {t("models.allOff")}
             </button>
@@ -449,12 +541,18 @@ export default function ProviderModels({
         </div>
       )}
       {modelsLoading && emptyBase ? (
-        <p className="muted" role="status">{t("pws.modelsLoading")}</p>
+        <p className="muted" role="status">
+          {t("pws.modelsLoading")}
+        </p>
       ) : modelsLoadFailed && emptyBase ? (
         <div role="alert" className="pws-inline-error">
           <span>{t("pws.modelsLoadFailed")}</span>
           {onRetryModels && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onRetryModels}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onRetryModels}
+            >
               {t("pws.retry")}
             </button>
           )}
@@ -462,39 +560,62 @@ export default function ProviderModels({
       ) : emptyBase ? (
         <p className="muted">{t("pws.noModels")}</p>
       ) : models.length === 0 ? (
-        <p className="muted" role="status">{t("pws.noModelMatch")}</p>
+        <p className="muted" role="status">
+          {t("pws.noModelMatch")}
+        </p>
       ) : (
         <ul className="pws-model-list">
-          {visibleModels.map(modelId => {
+          {visibleModels.map((modelId) => {
             const isDefault = modelId === item.defaultModel;
             const on = isModelOn(modelId);
             const copied = copiedId === modelId;
-            const usage = usageById.get(modelId) ?? usageById.get(`${item.name}/${modelId}`);
+            const usage =
+              usageById.get(modelId) ??
+              usageById.get(`${item.name}/${modelId}`);
             const usageLabel = usage
               ? `${formatTokenCount(usage.totalTokens, locale)} · ${formatRequestCount(usage.requests, locale)}`
               : null;
             return (
-              <li key={modelId} className={`pws-model-chip${on ? "" : " pws-model-chip-off"}`}>
+              <li
+                key={modelId}
+                className={`pws-model-chip${on ? "" : " pws-model-chip-off"}`}
+              >
                 <Switch
                   on={on}
-                  onClick={() => { void toggleModel(modelId); }}
+                  onClick={() => {
+                    void toggleModel(modelId);
+                  }}
                   disabled={controlsBusy || providerDisabled}
                   label={modelId}
                 />
                 <button
                   type="button"
                   className="pws-model-chip-main"
-                  onClick={() => { void copyModelId(modelId); }}
+                  onClick={() => {
+                    void copyModelId(modelId);
+                  }}
                   title={usageLabel ? `${modelId} — ${usageLabel}` : modelId}
-                  aria-label={copied
-                    ? t("pws.modelCopiedFor", { model: modelId })
-                    : t("pws.copyModelIdFor", { model: modelId })}
+                  aria-label={
+                    copied
+                      ? t("pws.modelCopiedFor", { model: modelId })
+                      : t("pws.copyModelIdFor", { model: modelId })
+                  }
                 >
                   <span className="pws-model-id">{modelId}</span>
-                  {usageLabel ? <span className="pws-model-usage muted text-caption">{usageLabel}</span> : null}
+                  {usageLabel ? (
+                    <span className="pws-model-usage muted text-caption">
+                      {usageLabel}
+                    </span>
+                  ) : null}
                 </button>
-                {isDefault ? <span className="badge badge-muted pws-model-flag">{t("prov.defaultBadge")}</span> : null}
-                {busyId === modelId ? <span className="muted text-caption">…</span> : null}
+                {isDefault ? (
+                  <span className="badge badge-muted pws-model-flag">
+                    {t("prov.defaultBadge")}
+                  </span>
+                ) : null}
+                {busyId === modelId ? (
+                  <span className="muted text-caption">…</span>
+                ) : null}
               </li>
             );
           })}
@@ -502,7 +623,10 @@ export default function ProviderModels({
       )}
       {capped && (
         <p className="muted text-label" style={{ marginTop: 10 }}>
-          {t("pws.modelsTruncated", { shown: String(CHIP_RENDER_CAP), total: String(models.length) })}
+          {t("pws.modelsTruncated", {
+            shown: String(CHIP_RENDER_CAP),
+            total: String(models.length),
+          })}
         </p>
       )}
     </div>

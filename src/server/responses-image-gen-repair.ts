@@ -1,5 +1,8 @@
 import { collectResponsesToolGroups } from "../responses/tool-groups";
-import { relaySseWithPayloadRewrite, type SsePayloadRewrite } from "./sse-payload-rewrite";
+import {
+  relaySseWithPayloadRewrite,
+  type SsePayloadRewrite,
+} from "./sse-payload-rewrite";
 
 interface NamespacedTool {
   namespace: string;
@@ -32,12 +35,13 @@ export function imageGenToolCallAliases(
   for (const group of collectResponsesToolGroups(requestBody)) {
     for (const tool of group) {
       if (
-        !isPlainObject(tool)
-        || tool.type !== "function"
-        || typeof tool.name !== "string"
-        || !tool.name.startsWith(IMAGE_GEN_DOTTED_PREFIX)
-        || tool.name.length === IMAGE_GEN_DOTTED_PREFIX.length
-      ) continue;
+        !isPlainObject(tool) ||
+        tool.type !== "function" ||
+        typeof tool.name !== "string" ||
+        !tool.name.startsWith(IMAGE_GEN_DOTTED_PREFIX) ||
+        tool.name.length === IMAGE_GEN_DOTTED_PREFIX.length
+      )
+        continue;
       const localName = tool.name.slice(IMAGE_GEN_DOTTED_PREFIX.length);
       const target = { namespace: IMAGE_GEN_NAMESPACE, name: localName };
       aliases.set(`${IMAGE_GEN_NAMESPACE}__${localName}`, target);
@@ -54,12 +58,14 @@ function restoreImageGenCalls(
 ): { value: unknown; changed: boolean } {
   if (Array.isArray(value)) {
     let changed = false;
-    const restored = value.map(entry => {
+    const restored = value.map((entry) => {
       const result = restoreImageGenCalls(entry, aliases);
       changed ||= result.changed;
       return result.value;
     });
-    return changed ? { value: restored, changed: true } : { value, changed: false };
+    return changed
+      ? { value: restored, changed: true }
+      : { value, changed: false };
   }
   if (!isPlainObject(value)) return { value, changed: false };
 
@@ -72,13 +78,16 @@ function restoreImageGenCalls(
   }
 
   const name = typeof value.name === "string" ? value.name : undefined;
-  const target = value.type === "function_call" && name ? aliases.get(name) : undefined;
+  const target =
+    value.type === "function_call" && name ? aliases.get(name) : undefined;
   if (target) {
     restored.name = target.name;
     restored.namespace = target.namespace;
     changed = true;
   }
-  return changed ? { value: restored, changed: true } : { value, changed: false };
+  return changed
+    ? { value: restored, changed: true }
+    : { value, changed: false };
 }
 
 /** Restore image-gen function calls in a non-streaming Responses JSON document. */

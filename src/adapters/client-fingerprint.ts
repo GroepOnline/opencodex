@@ -34,7 +34,9 @@ export const CLAUDE_CODE_HEADERS: Record<string, string> = {
  */
 export function claudeCodeSessionId(token: string | undefined): string {
   const seed = token && token.length > 0 ? token : "opencodex-anon";
-  const h = createHash("sha256").update(`claude-code-session:${seed}`, "utf8").digest("hex");
+  const h = createHash("sha256")
+    .update(`claude-code-session:${seed}`, "utf8")
+    .digest("hex");
   // Shape the hash into a v4-looking UUID (version nibble 4, variant nibble 8-b).
   const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -53,7 +55,9 @@ export const ANTIGRAVITY_GOOG_API_CLIENT_UA = "google-api-nodejs-client/10.3.0";
  * `antigravity/cli/1.0.13 (aidev_client; os_type=darwin; arch=arm64)`.
  * A `GOOGLE_ANTIGRAVITY_USER_AGENT` override (set by the caller) takes precedence upstream.
  */
-export function antigravityUserAgent(version = ANTIGRAVITY_CLI_VERSION): string {
+export function antigravityUserAgent(
+  version = ANTIGRAVITY_CLI_VERSION,
+): string {
   const [osType, arch] = ANTIGRAVITY_CLI_PLATFORM.split("/");
   return `antigravity/cli/${version} (${ANTIGRAVITY_CLI_CLIENT_NAME}; os_type=${osType}; arch=${arch})`;
 }

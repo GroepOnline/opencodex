@@ -25,7 +25,10 @@ const repoRoot = dirname(
 const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function runStatusJson(opencodexHome: string) {
-  const env: NodeJS.ProcessEnv = { ...process.env, OPENCODEX_HOME: opencodexHome };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    OPENCODEX_HOME: opencodexHome,
+  };
   delete env.OCX_GATEWAY_MODE;
   return spawnSync(process.execPath, [cliPath, "status", "--json"], {
     cwd: repoRoot,

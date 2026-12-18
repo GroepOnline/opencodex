@@ -13,9 +13,16 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-function jwtWithExp(expSeconds: number, extra: Record<string, unknown> = {}): string {
-  const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
-  const payload = Buffer.from(JSON.stringify({ exp: expSeconds, ...extra })).toString("base64url");
+function jwtWithExp(
+  expSeconds: number,
+  extra: Record<string, unknown> = {},
+): string {
+  const header = Buffer.from(
+    JSON.stringify({ alg: "none", typ: "JWT" }),
+  ).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({ exp: expSeconds, ...extra }),
+  ).toString("base64url");
   return `${header}.${payload}.sig`;
 }
 
@@ -47,7 +54,10 @@ describe("Cursor OAuth core flow", () => {
     globalThis.fetch = (async () => {
       calls++;
       if (calls === 1) return new Response("", { status: 404 });
-      return new Response(JSON.stringify({ accessToken: "acc", refreshToken: "ref" }), { status: 200 });
+      return new Response(
+        JSON.stringify({ accessToken: "acc", refreshToken: "ref" }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     const out = await pollCursorAuth("uuid", "ver", undefined, 1);
     expect(out).toEqual({ accessToken: "acc", refreshToken: "ref" });
@@ -55,21 +65,29 @@ describe("Cursor OAuth core flow", () => {
   });
 
   test("pollCursorAuth throws when the success payload is missing tokens", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({}), { status: 200 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({}), { status: 200 })) as typeof fetch;
     await expect(pollCursorAuth("uuid", "ver", undefined, 1)).rejects.toThrow();
   });
 
   test("pollCursorAuth aborts promptly on a pre-aborted signal", async () => {
     const ctrl = new AbortController();
     ctrl.abort();
-    await expect(pollCursorAuth("uuid", "ver", ctrl.signal, 1)).rejects.toThrow(/cancel/i);
+    await expect(pollCursorAuth("uuid", "ver", ctrl.signal, 1)).rejects.toThrow(
+      /cancel/i,
+    );
   });
 
   test("refreshCursorToken posts the refresh token as a Bearer and returns new creds", async () => {
     let seenAuth = "";
     globalThis.fetch = (async (_url: string | URL, init?: RequestInit) => {
-      seenAuth = String((init?.headers as Record<string, string>)?.Authorization ?? "");
-      return new Response(JSON.stringify({ accessToken: "newAcc", refreshToken: "newRef" }), { status: 200 });
+      seenAuth = String(
+        (init?.headers as Record<string, string>)?.Authorization ?? "",
+      );
+      return new Response(
+        JSON.stringify({ accessToken: "newAcc", refreshToken: "newRef" }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     const out = await refreshCursorToken("rt");
     expect(seenAuth).toBe("Bearer rt");
@@ -78,14 +96,20 @@ describe("Cursor OAuth core flow", () => {
   });
 
   test("refreshCursorToken keeps the old refresh when the server omits it", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({ accessToken: "a2" }), { status: 200 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ accessToken: "a2" }), {
+        status: 200,
+      })) as typeof fetch;
     const out = await refreshCursorToken("keepme");
     expect(out.refresh).toBe("keepme");
   });
 
   test("refreshCursorToken throws on non-ok without leaking the token", async () => {
-    globalThis.fetch = (async () => new Response("nope", { status: 401 })) as typeof fetch;
-    const err = await refreshCursorToken("secret-rt").catch((e: unknown) => e as Error);
+    globalThis.fetch = (async () =>
+      new Response("nope", { status: 401 })) as typeof fetch;
+    const err = await refreshCursorToken("secret-rt").catch(
+      (e: unknown) => e as Error,
+    );
     expect(err).toBeInstanceOf(Error);
     expect(err.message).not.toContain("secret-rt");
   });
@@ -95,7 +119,10 @@ describe("Cursor OAuth core flow", () => {
     globalThis.fetch = (async () => {
       calls++;
       if (calls === 1) return new Response("busy", { status: 503 });
-      return new Response(JSON.stringify({ accessToken: "a3", refreshToken: "r3" }), { status: 200 });
+      return new Response(
+        JSON.stringify({ accessToken: "a3", refreshToken: "r3" }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     const out = await refreshCursorToken("rt");
     expect(calls).toBe(2);
@@ -107,7 +134,9 @@ describe("Cursor OAuth core flow", () => {
     globalThis.fetch = (async () => {
       calls++;
       if (calls === 1) throw new Error("ECONNRESET");
-      return new Response(JSON.stringify({ accessToken: "a4" }), { status: 200 });
+      return new Response(JSON.stringify({ accessToken: "a4" }), {
+        status: 200,
+      });
     }) as typeof fetch;
     const out = await refreshCursorToken("rt");
     expect(calls).toBe(2);
@@ -116,7 +145,10 @@ describe("Cursor OAuth core flow", () => {
 
   test("refreshCursorToken fails fast on a non-retryable 401 (single attempt)", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => { calls++; return new Response("no", { status: 401 }); }) as typeof fetch;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("no", { status: 401 });
+    }) as typeof fetch;
     await expect(refreshCursorToken("rt")).rejects.toThrow("401");
     expect(calls).toBe(1);
   });
@@ -137,10 +169,21 @@ describe("Cursor OAuth core flow", () => {
     let authedUrl = "";
     globalThis.fetch = (async () =>
       new Response(
-        JSON.stringify({ accessToken: jwtWithExp(Math.floor(Date.now() / 1000) + 3600), refreshToken: "ref" }),
+        JSON.stringify({
+          accessToken: jwtWithExp(Math.floor(Date.now() / 1000) + 3600),
+          refreshToken: "ref",
+        }),
         { status: 200 },
       )) as typeof fetch;
-    const creds = await loginCursor({ onAuth: ({ url }) => { authedUrl = url; }, onProgress: () => {} }, { pollBaseDelayMs: 1 });
+    const creds = await loginCursor(
+      {
+        onAuth: ({ url }) => {
+          authedUrl = url;
+        },
+        onProgress: () => {},
+      },
+      { pollBaseDelayMs: 1 },
+    );
     expect(authedUrl).toContain("cursor.com/loginDeepControl");
     expect(new URL(authedUrl).searchParams.has("prompt")).toBe(false);
     expect(creds.access).toBeTruthy();
@@ -152,7 +195,10 @@ describe("Cursor OAuth core flow", () => {
     let instructions = "";
     globalThis.fetch = (async () =>
       new Response(
-        JSON.stringify({ accessToken: jwtWithExp(Math.floor(Date.now() / 1000) + 3600), refreshToken: "ref" }),
+        JSON.stringify({
+          accessToken: jwtWithExp(Math.floor(Date.now() / 1000) + 3600),
+          refreshToken: "ref",
+        }),
         { status: 200 },
       )) as typeof fetch;
     await loginCursor(
@@ -165,13 +211,18 @@ describe("Cursor OAuth core flow", () => {
       },
       { forceAccountSelect: true, pollBaseDelayMs: 1 },
     );
-    expect(new URL(authedUrl).searchParams.get("prompt")).toBe("select_account");
+    expect(new URL(authedUrl).searchParams.get("prompt")).toBe(
+      "select_account",
+    );
     expect(instructions.toLowerCase()).toContain("choose");
   });
 
   test("credentialsFromCursorTokens extracts JWT sub as accountId for multiauth", () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
-    const access = jwtWithExp(exp, { sub: "google-oauth2|user_01ABC", email: "dev@example.com" });
+    const access = jwtWithExp(exp, {
+      sub: "google-oauth2|user_01ABC",
+      email: "dev@example.com",
+    });
     const creds = credentialsFromCursorTokens(access, "refresh-token");
     expect(creds.accountId).toBe("google-oauth2|user_01ABC");
     expect(creds.email).toBe("dev@example.com");
@@ -181,7 +232,11 @@ describe("Cursor OAuth core flow", () => {
   test("refreshCursorToken preserves accountId from the refreshed access token", async () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const access = jwtWithExp(exp, { sub: "google-oauth2|user_02XYZ" });
-    globalThis.fetch = (async () => new Response(JSON.stringify({ accessToken: access, refreshToken: "newRef" }), { status: 200 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({ accessToken: access, refreshToken: "newRef" }),
+        { status: 200 },
+      )) as typeof fetch;
     const out = await refreshCursorToken("rt");
     expect(out.accountId).toBe("google-oauth2|user_02XYZ");
     expect(out.refresh).toBe("newRef");

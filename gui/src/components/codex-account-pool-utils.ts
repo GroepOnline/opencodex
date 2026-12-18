@@ -12,5 +12,8 @@ export function formatCreditDateTime(iso: string, locale?: string): string {
 }
 
 export function daysUntil(iso: string): number {
-  return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
+  return Math.max(
+    0,
+    Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000),
+  );
 }

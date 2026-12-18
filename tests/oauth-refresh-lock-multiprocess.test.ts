@@ -3,10 +3,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  OAUTH_PROVIDERS,
-  refreshGenericAccountWithLock,
-} from "../src/oauth";
+import { OAUTH_PROVIDERS, refreshGenericAccountWithLock } from "../src/oauth";
 import {
   OAUTH_REFRESH_LOCK_WAIT_MS,
   createOAuthRefreshIntentLock,
@@ -15,7 +12,9 @@ import {
   saveCredential,
 } from "../src/oauth/store";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 const origHome = process.env.HOME;
 const origOcxHome = process.env.OPENCODEX_HOME;
 const origKimiRefresh = OAUTH_PROVIDERS.kimi!.refresh;
@@ -25,7 +24,10 @@ let tmp: string;
 const CURSOR_MAX_REFRESH_BOUND_MS = 15_000 * 3 + 5_000;
 
 beforeEach(() => {
-  tmp = join(tmpdir(), `oauth-lock-mp-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  tmp = join(
+    tmpdir(),
+    `oauth-lock-mp-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  );
   mkdirSync(tmp, { recursive: true });
   process.env.HOME = tmp;
   process.env.OPENCODEX_HOME = join(tmp, "ocx");
@@ -42,7 +44,9 @@ afterEach(() => {
 
 describe("OAuth refresh lock wait bound", () => {
   test("covers maximum Cursor refresh duration including retries", () => {
-    expect(OAUTH_REFRESH_LOCK_WAIT_MS).toBeGreaterThanOrEqual(CURSOR_MAX_REFRESH_BOUND_MS);
+    expect(OAUTH_REFRESH_LOCK_WAIT_MS).toBeGreaterThanOrEqual(
+      CURSOR_MAX_REFRESH_BOUND_MS,
+    );
   });
 });
 
@@ -104,7 +108,9 @@ describe("slow multi-process OAuth refresh lock", () => {
     const stale = getAccountCredential("kimi", accountId)!;
     OAUTH_PROVIDERS.kimi!.refresh = async () => {
       idpCalls++;
-      throw new Error("IdP must not be called after peer persisted a fresh credential");
+      throw new Error(
+        "IdP must not be called after peer persisted a fresh credential",
+      );
     };
 
     const started = Date.now();

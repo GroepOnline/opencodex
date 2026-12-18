@@ -9,7 +9,12 @@
  *
  * Lives outside cli.ts (which dispatches argv at module top level) so tests can import it.
  */
-import { loadConfig, readAlivePid, readRuntimePort, verifyPidIdentity } from "../config";
+import {
+  loadConfig,
+  readAlivePid,
+  readRuntimePort,
+  verifyPidIdentity,
+} from "../config";
 
 export interface HealthzIdentity {
   service?: unknown;
@@ -27,7 +32,9 @@ export interface LivenessIo {
    * Destructive callers only ever receive pids that passed this gate.
    */
   verifyPidFn?: (candidatePid: number) => number | null;
-  readRuntimeFn?: (pid?: number) => { pid?: number; port: number; hostname?: string } | null;
+  readRuntimeFn?: (
+    pid?: number,
+  ) => { pid?: number; port: number; hostname?: string } | null;
   configFn?: () => { port?: number; hostname?: string };
   timeoutMs?: number;
 }
@@ -49,7 +56,9 @@ export interface LiveProxy {
   uptime?: number;
 }
 
-function healthzMeta(body: HealthzIdentity | null): Pick<ProxyIdentity, "version" | "uptime"> {
+function healthzMeta(
+  body: HealthzIdentity | null,
+): Pick<ProxyIdentity, "version" | "uptime"> {
   return {
     ...(typeof body?.version === "string" ? { version: body.version } : {}),
     ...(typeof body?.uptime === "number" ? { uptime: body.uptime } : {}),
@@ -62,7 +71,13 @@ function healthzMeta(body: HealthzIdentity | null): Pick<ProxyIdentity, "version
  */
 export function probeHostname(hostname: string | undefined): string {
   const trimmed = (hostname ?? "").trim();
-  if (!trimmed || trimmed === "0.0.0.0" || trimmed === "::" || trimmed === "[::]") return "127.0.0.1";
+  if (
+    !trimmed ||
+    trimmed === "0.0.0.0" ||
+    trimmed === "::" ||
+    trimmed === "[::]"
+  )
+    return "127.0.0.1";
   if (trimmed.startsWith("[") && trimmed.endsWith("]")) return trimmed;
   return trimmed.includes(":") ? `[${trimmed}]` : trimmed;
 }
@@ -77,7 +92,11 @@ export function isOpencodexHealthz(body: HealthzIdentity | null): boolean {
   if (!body) return false;
   if (body.service === "opencodex") return true;
   if (body.service !== undefined) return false;
-  return body.status === "ok" && typeof body.version === "string" && typeof body.uptime === "number";
+  return (
+    body.status === "ok" &&
+    typeof body.version === "string" &&
+    typeof body.uptime === "number"
+  );
 }
 
 /** Identity-checked /healthz probe; null when unreachable, non-OK, or not our proxy. */
@@ -88,14 +107,22 @@ export async function proxyIdentityAt(
 ): Promise<ProxyIdentity | null> {
   const fetchFn = io.fetchFn ?? fetch;
   try {
-    const res = await fetchFn(`http://${probeHostname(opts.hostname)}:${port}/healthz`, {
-      signal: AbortSignal.timeout(io.timeoutMs ?? 750),
-    });
+    const res = await fetchFn(
+      `http://${probeHostname(opts.hostname)}:${port}/healthz`,
+      {
+        signal: AbortSignal.timeout(io.timeoutMs ?? 750),
+      },
+    );
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as HealthzIdentity | null;
     if (!isOpencodexHealthz(body)) return null;
     const pid = typeof body?.pid === "number" ? body.pid : null;
-    if (opts.expectedPid !== undefined && pid !== null && pid !== opts.expectedPid) return null;
+    if (
+      opts.expectedPid !== undefined &&
+      pid !== null &&
+      pid !== opts.expectedPid
+    )
+      return null;
     return { pid, ...healthzMeta(body) };
   } catch {
     return null;
@@ -107,7 +134,9 @@ export async function proxyIdentityAt(
  * the configured port ONLY when no runtime record answers, so a fallback-port proxy is
  * found and a foreign listener on the configured port is rejected.
  */
-export async function findLiveProxy(io: LivenessIo = {}): Promise<LiveProxy | null> {
+export async function findLiveProxy(
+  io: LivenessIo = {},
+): Promise<LiveProxy | null> {
   // Prefer the cheap alive-pid check: the Windows cmdline probe (WMIC/PowerShell) is too
   // expensive for waitForProxy's 150ms poll loop, and /healthz identity is the real trust gate.
   const readPidFn = io.readPidFn ?? readAlivePid;
@@ -130,7 +159,11 @@ export async function findLiveProxy(io: LivenessIo = {}): Promise<LiveProxy | nu
     const runtime = readRuntimeFn(pid);
     if (runtime?.port) {
       probedPort = runtime.port;
-      const identity = await proxyIdentityAt(runtime.port, { hostname: runtime.hostname, expectedPid: pid }, io);
+      const identity = await proxyIdentityAt(
+        runtime.port,
+        { hostname: runtime.hostname, expectedPid: pid },
+        io,
+      );
       if (identity) {
         // A health response can arrive through a local forward/tunnel. Its reported PID
         // therefore belongs to the endpoint host until the local process verifier proves
@@ -155,7 +188,11 @@ export async function findLiveProxy(io: LivenessIo = {}): Promise<LiveProxy | nu
   const record = readRuntimeFn();
   if (record?.port && record.port !== probedPort) {
     const expectedPid = typeof record.pid === "number" ? record.pid : undefined;
-    const identity = await proxyIdentityAt(record.port, { hostname: record.hostname, expectedPid }, io);
+    const identity = await proxyIdentityAt(
+      record.port,
+      { hostname: record.hostname, expectedPid },
+      io,
+    );
     // The runtime record and healthz can both describe a remote endpoint reached through
     // a forward. Only a PID that also passes local process identity verification is killable.
     if (identity) {
@@ -172,7 +209,11 @@ export async function findLiveProxy(io: LivenessIo = {}): Promise<LiveProxy | nu
 
   const config = configFn();
   const port = config.port ?? 10100;
-  const identity = await proxyIdentityAt(port, { hostname: config.hostname }, io);
+  const identity = await proxyIdentityAt(
+    port,
+    { hostname: config.hostname },
+    io,
+  );
   if (identity) {
     return {
       // Config-source discovery proves endpoint identity, not local socket ownership. A
@@ -196,7 +237,9 @@ export async function findLiveProxy(io: LivenessIo = {}): Promise<LiveProxy | nu
  * one bounded retry against the configured endpoint. Returned PIDs retain the same local
  * identity-verification guarantee as `findLiveProxy`.
  */
-export async function findReachableProxyForCli(io: LivenessIo = {}): Promise<LiveProxy | null> {
+export async function findReachableProxyForCli(
+  io: LivenessIo = {},
+): Promise<LiveProxy | null> {
   const live = await findLiveProxy(io);
   if (live) return live;
 
@@ -204,7 +247,11 @@ export async function findReachableProxyForCli(io: LivenessIo = {}): Promise<Liv
   const config = configFn();
   const port = config.port ?? 10100;
   const retryIo: LivenessIo = { ...io, timeoutMs: io.timeoutMs ?? 2000 };
-  const identity = await proxyIdentityAt(port, { hostname: config.hostname }, retryIo);
+  const identity = await proxyIdentityAt(
+    port,
+    { hostname: config.hostname },
+    retryIo,
+  );
   if (!identity) return null;
 
   // Same safety rule as the first config probe: reachability does not prove that a

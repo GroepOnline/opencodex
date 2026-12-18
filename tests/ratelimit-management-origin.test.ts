@@ -50,9 +50,11 @@ beforeEach(() => {
 afterEach(() => {
   if (previousHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousHome;
-  if (previousDataToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousDataToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousDataToken;
-  if (previousAdminToken === undefined) delete process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
+  if (previousAdminToken === undefined)
+    delete process.env.OPENCODEX_ADMIN_AUTH_TOKEN;
   else process.env.OPENCODEX_ADMIN_AUTH_TOKEN = previousAdminToken;
   if (testHome) rmSync(testHome, { recursive: true, force: true });
   testHome = "";
@@ -65,11 +67,16 @@ describe("management admission origin precedence", () => {
     try {
       // A valid admin credential from a rejected Origin must reach the management Origin guard,
       // not consume the post-auth limiter budget.
-      const rejectedBeforeExhaustion = await fetch(new URL("/api/config", server.url), {
-        headers: adminHeaders("http://evil.example"),
-      });
+      const rejectedBeforeExhaustion = await fetch(
+        new URL("/api/config", server.url),
+        {
+          headers: adminHeaders("http://evil.example"),
+        },
+      );
       expect(rejectedBeforeExhaustion.status).toBe(403);
-      expect(await rejectedBeforeExhaustion.json()).toEqual({ error: "cross-origin request blocked" });
+      expect(await rejectedBeforeExhaustion.json()).toEqual({
+        error: "cross-origin request blocked",
+      });
 
       // The rejected request did not charge the only token.
       const admitted = await fetch(new URL("/api/config", server.url), {
@@ -84,11 +91,16 @@ describe("management admission origin precedence", () => {
       expect(exhausted.status).toBe(429);
 
       // Even while exhausted, cross-origin rejection keeps its security precedence over 429.
-      const rejectedAfterExhaustion = await fetch(new URL("/api/config", server.url), {
-        headers: adminHeaders("http://evil.example"),
-      });
+      const rejectedAfterExhaustion = await fetch(
+        new URL("/api/config", server.url),
+        {
+          headers: adminHeaders("http://evil.example"),
+        },
+      );
       expect(rejectedAfterExhaustion.status).toBe(403);
-      expect(await rejectedAfterExhaustion.json()).toEqual({ error: "cross-origin request blocked" });
+      expect(await rejectedAfterExhaustion.json()).toEqual({
+        error: "cross-origin request blocked",
+      });
     } finally {
       await server.stop(true);
     }

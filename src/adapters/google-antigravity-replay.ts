@@ -39,10 +39,15 @@ function replayKey(model: string, sessionId: string): string {
 
 /** Recursively canonicalize a JSON value: object keys sorted, arrays preserved. */
 function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (value === null || typeof value !== "object")
+    return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const entries = Object.keys(value as Record<string, unknown>).sort()
-    .map(k => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`);
+  const entries = Object.keys(value as Record<string, unknown>)
+    .sort()
+    .map(
+      (k) =>
+        `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`,
+    );
   return `{${entries.join(",")}}`;
 }
 
@@ -60,10 +65,13 @@ function functionCallKey(name: unknown, args: unknown): string | undefined {
 
 function extractSignature(part: Record<string, unknown>): string | undefined {
   const direct = part.thoughtSignature ?? part.thought_signature;
-  if (typeof direct === "string" && direct.length >= MIN_SIGNATURE_LEN) return direct;
-  const extra = part.extra_content as { google?: { thought_signature?: unknown } } | undefined;
+  if (typeof direct === "string" && direct.length >= MIN_SIGNATURE_LEN)
+    return direct;
+  const extra = part.extra_content as
+    { google?: { thought_signature?: unknown } } | undefined;
   const nested = extra?.google?.thought_signature;
-  if (typeof nested === "string" && nested.length >= MIN_SIGNATURE_LEN) return nested;
+  if (typeof nested === "string" && nested.length >= MIN_SIGNATURE_LEN)
+    return nested;
   return undefined;
 }
 
@@ -86,20 +94,36 @@ export function antigravityUsesReplayCache(model: string): boolean {
  * multi-step tool loop keeps EVERY prior call's signature, not just the latest part-index slot.
  * `parts` is the already-unwrapped `response.candidates[0].content.parts`.
  */
-export function observeAntigravityReplay(model: string, sessionId: string, parts: unknown[]): void {
-  if (!antigravityUsesReplayCache(model) || !Array.isArray(parts) || parts.length === 0) return;
+export function observeAntigravityReplay(
+  model: string,
+  sessionId: string,
+  parts: unknown[],
+): void {
+  if (
+    !antigravityUsesReplayCache(model) ||
+    !Array.isArray(parts) ||
+    parts.length === 0
+  )
+    return;
   const key = replayKey(model, sessionId);
-  const entry = replayCache.get(key) ?? { byCall: new Map<string, string>(), expiresAtMs: 0 };
+  const entry = replayCache.get(key) ?? {
+    byCall: new Map<string, string>(),
+    expiresAtMs: 0,
+  };
   let changed = false;
   for (const raw of parts) {
     if (!raw || typeof raw !== "object") continue;
     const part = raw as Record<string, unknown>;
     const sig = extractSignature(part);
     if (!sig) continue;
-    const fc = part.functionCall as { name?: unknown; args?: unknown } | undefined;
+    const fc = part.functionCall as
+      { name?: unknown; args?: unknown } | undefined;
     const ck = fc ? functionCallKey(fc.name, fc.args) : undefined;
     if (!ck) continue; // only function-call signatures are replayable by identity
-    if (entry.byCall.get(ck) !== sig) { entry.byCall.set(ck, sig); changed = true; }
+    if (entry.byCall.get(ck) !== sig) {
+      entry.byCall.set(ck, sig);
+      changed = true;
+    }
   }
   if (!changed && replayCache.has(key)) return;
   entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
@@ -114,8 +138,13 @@ export function observeAntigravityReplay(model: string, sessionId: string, parts
  * because Gemini-3 rejects the entire turn (HTTP 400) on any uncovered functionCall part.
  * Returns the same array reference (mutated in place).
  */
-export function applyAntigravityReplay(model: string, sessionId: string, contents: unknown[]): unknown[] {
-  if (!antigravityUsesReplayCache(model) || !Array.isArray(contents)) return contents;
+export function applyAntigravityReplay(
+  model: string,
+  sessionId: string,
+  contents: unknown[],
+): unknown[] {
+  if (!antigravityUsesReplayCache(model) || !Array.isArray(contents))
+    return contents;
   const key = replayKey(model, sessionId);
   let entry = replayCache.get(key);
   if (entry && entry.expiresAtMs <= Date.now()) {
@@ -123,11 +152,18 @@ export function applyAntigravityReplay(model: string, sessionId: string, content
     entry = undefined;
   }
   for (const c of contents as { role?: string; parts?: unknown[] }[]) {
-    if (!c || typeof c !== "object" || c.role !== "model" || !Array.isArray(c.parts)) continue;
+    if (
+      !c ||
+      typeof c !== "object" ||
+      c.role !== "model" ||
+      !Array.isArray(c.parts)
+    )
+      continue;
     for (const raw of c.parts) {
       if (!raw || typeof raw !== "object") continue;
       const part = raw as Record<string, unknown>;
-      const fc = part.functionCall as { name?: unknown; args?: unknown } | undefined;
+      const fc = part.functionCall as
+        { name?: unknown; args?: unknown } | undefined;
       if (!fc) continue;
       const ck = functionCallKey(fc.name, fc.args);
       const cached = ck ? entry?.byCall.get(ck) : undefined;

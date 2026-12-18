@@ -8,7 +8,10 @@ test("Combos workspace composes rail and overview from named components", async 
     new URL("../src/components/combo-workspace-rail.tsx", import.meta.url),
   ).text();
   const overview = await Bun.file(
-    new URL("../src/components/combo-workspace-overview-panel.tsx", import.meta.url),
+    new URL(
+      "../src/components/combo-workspace-overview-panel.tsx",
+      import.meta.url,
+    ),
   ).text();
 
   expect(workspace).toContain("<ComboWorkspaceRoot");

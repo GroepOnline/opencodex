@@ -19,7 +19,12 @@ import { Panel } from "../components/primitives/panel";
  * unrecognised source id from a newer backend never renders a raw key.
  */
 function authSourceLabel(source: string | undefined, t: TFn): string {
-  const known = ["claude-json-oauth", "claude-credentials-file", "macos-keychain", "exported-env"];
+  const known = [
+    "claude-json-oauth",
+    "claude-credentials-file",
+    "macos-keychain",
+    "exported-env",
+  ];
   return source && known.includes(source)
     ? t(`claude.authSource.${source}` as TKey)
     : t("claude.authSource.unknown");
@@ -39,7 +44,10 @@ export function ClaudeCodeSettingsCard({
   const t = useT();
 
   return (
-    <Panel titleId="claude-code-settings-heading" className="panel claude-settings-panel">
+    <Panel
+      titleId="claude-code-settings-heading"
+      className="panel claude-settings-panel"
+    >
       <h3 id="claude-code-settings-heading" className="sr-only">
         {t("claude.workspace.settings")}
       </h3>
@@ -48,7 +56,11 @@ export function ClaudeCodeSettingsCard({
           <span className="title">{t("claude.enabledLabel")}</span>
           <span className="desc">{t("claude.enabledHint")}</span>
         </div>
-        <SettingToggle label={t("claude.enabledLabel")} checked={state.enabled} onChange={enabled => onStateChange({ ...state, enabled })} />
+        <SettingToggle
+          label={t("claude.enabledLabel")}
+          checked={state.enabled}
+          onChange={(enabled) => onStateChange({ ...state, enabled })}
+        />
       </div>
 
       <div className="setting-row">
@@ -61,10 +73,18 @@ export function ClaudeCodeSettingsCard({
             value={state.authMode}
             options={[
               { value: "auto", label: t("claude.authModeAuto") },
-              { value: "subscription", label: t("claude.authModeSubscription") },
+              {
+                value: "subscription",
+                label: t("claude.authModeSubscription"),
+              },
               { value: "proxy", label: t("claude.authModeProxy") },
             ]}
-            onChange={v => onStateChange({ ...state, authMode: v as ClaudeCodeState["authMode"] })}
+            onChange={(v) =>
+              onStateChange({
+                ...state,
+                authMode: v as ClaudeCodeState["authMode"],
+              })
+            }
             label={t("claude.authMode")}
             style={{ minWidth: 220 }}
             align="right"
@@ -74,19 +94,31 @@ export function ClaudeCodeSettingsCard({
       </div>
 
       {state.authModeOrigin && (
-        <div className={`claude-effective-auth${state.authModeOrigin === "auto-unknown" ? " warn" : ""}`} role="status">
-          <span className="claude-effective-auth-label">{t("claude.effectiveMode.label")}</span>
+        <div
+          className={`claude-effective-auth${state.authModeOrigin === "auto-unknown" ? " warn" : ""}`}
+          role="status"
+        >
+          <span className="claude-effective-auth-label">
+            {t("claude.effectiveMode.label")}
+          </span>
           <span>
             {state.authModeOrigin === "manual"
               ? t("claude.effectiveMode.manual", {
-                mode: state.markerMode === "proxy" ? t("claude.authModeProxy") : t("claude.authModeSubscription"),
-              })
+                  mode:
+                    state.markerMode === "proxy"
+                      ? t("claude.authModeProxy")
+                      : t("claude.authModeSubscription"),
+                })
               : state.authModeOrigin === "auto-present"
-                ? t("claude.effectiveMode.autoPresent", { source: authSourceLabel(state.authFoundBy, t) })
+                ? t("claude.effectiveMode.autoPresent", {
+                    source: authSourceLabel(state.authFoundBy, t),
+                  })
                 : state.authModeOrigin === "auto-absent"
                   ? t("claude.effectiveMode.autoAbsent")
                   : t("claude.effectiveMode.autoUnknown")}
-            {state.admissionKeyActive === true ? ` ${t("claude.effectiveMode.admissionKey")}` : ""}
+            {state.admissionKeyActive === true
+              ? ` ${t("claude.effectiveMode.admissionKey")}`
+              : ""}
           </span>
         </div>
       )}
@@ -94,7 +126,7 @@ export function ClaudeCodeSettingsCard({
       <AutoConnectSetting
         supported={state.autoConnectSupported}
         checked={state.systemEnv}
-        onChange={systemEnv => onStateChange({ ...state, systemEnv })}
+        onChange={(systemEnv) => onStateChange({ ...state, systemEnv })}
       />
 
       <div className="setting-row">
@@ -104,13 +136,20 @@ export function ClaudeCodeSettingsCard({
         </div>
         <div className="setting-controls">
           <Select
-            value={state.fastMode === null ? "auto" : state.fastMode ? "on" : "off"}
+            value={
+              state.fastMode === null ? "auto" : state.fastMode ? "on" : "off"
+            }
             options={[
               { value: "auto", label: t("claude.fastAuto") },
               { value: "on", label: t("claude.fastOn") },
               { value: "off", label: t("claude.fastOff") },
             ]}
-            onChange={v => onStateChange({ ...state, fastMode: v === "auto" ? null : v === "on" })}
+            onChange={(v) =>
+              onStateChange({
+                ...state,
+                fastMode: v === "auto" ? null : v === "on",
+              })
+            }
             label={t("claude.fastMode")}
             style={{ minWidth: 140 }}
             align="right"
@@ -123,9 +162,17 @@ export function ClaudeCodeSettingsCard({
         <div className="setting-label">
           <span className="title">{t("claude.autoContext")}</span>
           <span className="desc">{t("claude.autoContextDesc")}</span>
-          {state.maxContextTokens !== null && <span className="desc" style={{ color: "var(--muted)" }}>{t("claude.autoContextInert")}</span>}
+          {state.maxContextTokens !== null && (
+            <span className="desc" style={{ color: "var(--muted)" }}>
+              {t("claude.autoContextInert")}
+            </span>
+          )}
         </div>
-        <SettingToggle label={t("claude.autoContext")} checked={state.autoContext} onChange={autoContext => onStateChange({ ...state, autoContext })} />
+        <SettingToggle
+          label={t("claude.autoContext")}
+          checked={state.autoContext}
+          onChange={(autoContext) => onStateChange({ ...state, autoContext })}
+        />
       </div>
 
       {state.autoContext && (
@@ -133,13 +180,26 @@ export function ClaudeCodeSettingsCard({
           <div className="setting-label">
             <span className="title">{t("claude.autoCompactWindow")}</span>
             <span className="desc">{t("claude.autoCompactWindowDesc")}</span>
-            {state.autoCompactWindow !== null && <span className="desc" style={{ color: "var(--red)" }}>{t("claude.autoCompactWindowWarn")}</span>}
+            {state.autoCompactWindow !== null && (
+              <span className="desc" style={{ color: "var(--red)" }}>
+                {t("claude.autoCompactWindowWarn")}
+              </span>
+            )}
           </div>
           <div className="setting-controls">
             <Select
-              value={state.autoCompactWindow === null ? "" : String(state.autoCompactWindow)}
+              value={
+                state.autoCompactWindow === null
+                  ? ""
+                  : String(state.autoCompactWindow)
+              }
               options={autoCompactOptions}
-              onChange={v => onStateChange({ ...state, autoCompactWindow: v === "" ? null : Number(v) })}
+              onChange={(v) =>
+                onStateChange({
+                  ...state,
+                  autoCompactWindow: v === "" ? null : Number(v),
+                })
+              }
               label={t("claude.autoCompactWindow")}
               style={{ minWidth: 130 }}
               align="right"
@@ -154,7 +214,11 @@ export function ClaudeCodeSettingsCard({
           <span className="title">{t("claude.injectAgents")}</span>
           <span className="desc">{t("claude.injectAgentsDesc")}</span>
         </div>
-        <SettingToggle label={t("claude.injectAgents")} checked={state.injectAgents} onChange={injectAgents => onStateChange({ ...state, injectAgents })} />
+        <SettingToggle
+          label={t("claude.injectAgents")}
+          checked={state.injectAgents}
+          onChange={(injectAgents) => onStateChange({ ...state, injectAgents })}
+        />
       </div>
 
       {state.injectAgents && (
@@ -170,10 +234,12 @@ export function ClaudeCodeSettingsCard({
                 { value: "dynamic", label: t("claude.agentRoutingDynamic") },
                 { value: "pinned", label: t("claude.agentRoutingPinned") },
               ]}
-              onChange={agentRouting => onStateChange({
-                ...state,
-                agentRouting: agentRouting as ClaudeCodeState["agentRouting"],
-              })}
+              onChange={(agentRouting) =>
+                onStateChange({
+                  ...state,
+                  agentRouting: agentRouting as ClaudeCodeState["agentRouting"],
+                })
+              }
               label={t("claude.agentRouting")}
               style={{ minWidth: 220 }}
               align="right"
@@ -183,18 +249,31 @@ export function ClaudeCodeSettingsCard({
         </div>
       )}
 
-      {(["webSearchSidecar", "visionSidecar"] as const).map(key => {
+      {(["webSearchSidecar", "visionSidecar"] as const).map((key) => {
         const override = state[key];
-        const titleKey = key === "webSearchSidecar" ? "claude.webSearchSidecar" : "claude.visionSidecar";
-        const hintKey = key === "webSearchSidecar" ? "claude.webSearchSidecarHint" : "claude.visionSidecarHint";
+        const titleKey =
+          key === "webSearchSidecar"
+            ? "claude.webSearchSidecar"
+            : "claude.visionSidecar";
+        const hintKey =
+          key === "webSearchSidecar"
+            ? "claude.webSearchSidecarHint"
+            : "claude.visionSidecarHint";
         const listId = `claude-sidecar-models-${key}`;
         return (
-          <div className="setting-row" key={key} style={{ alignItems: "flex-start" }}>
+          <div
+            className="setting-row"
+            key={key}
+            style={{ alignItems: "flex-start" }}
+          >
             <div className="setting-label setting-copy" style={{ flex: 1 }}>
               <span className="title">{t(titleKey)}</span>
               <span className="desc">{t(hintKey)}</span>
             </div>
-            <div className="setting-controls" style={{ display: "flex", gap: 8 }}>
+            <div
+              className="setting-controls"
+              style={{ display: "flex", gap: 8 }}
+            >
               <Select
                 value={sidecarSelectValue(override)}
                 options={[
@@ -203,12 +282,15 @@ export function ClaudeCodeSettingsCard({
                   { value: "openai", label: t("dash.backendOpenAI") },
                   { value: "anthropic", label: t("dash.backendAnthropic") },
                 ]}
-                onChange={value => {
+                onChange={(value) => {
                   // Auto may exist as an empty in-memory draft so the model input
                   // stays enabled; empty Auto serializes to null on save.
                   onStateChange({
                     ...state,
-                    [key]: applySidecarBackendChange(override, value as SidecarSelectValue),
+                    [key]: applySidecarBackendChange(
+                      override,
+                      value as SidecarSelectValue,
+                    ),
                   });
                 }}
                 label={t("dash.sidecarBackend")}
@@ -217,7 +299,7 @@ export function ClaudeCodeSettingsCard({
               <input
                 className="input mono"
                 value={override?.model ?? ""}
-                onChange={e => {
+                onChange={(e) => {
                   onStateChange({
                     ...state,
                     [key]: applySidecarModelChange(override, e.target.value),
@@ -232,7 +314,7 @@ export function ClaudeCodeSettingsCard({
               />
               {override && (
                 <datalist id={listId}>
-                  {availableModels.map(m => (
+                  {availableModels.map((m) => (
                     <option key={m} value={m} />
                   ))}
                 </datalist>
@@ -245,16 +327,37 @@ export function ClaudeCodeSettingsCard({
   );
 }
 
-export function ClaudeCodeQuickstartSection({ manualEnv }: { manualEnv: string }) {
+export function ClaudeCodeQuickstartSection({
+  manualEnv,
+}: {
+  manualEnv: string;
+}) {
   const t = useT();
   return (
     <>
       <div className="h-section">{t("claude.quickstart")}</div>
-      <p className="muted text-label" style={{ margin: "0 0 8px" }}><Trans k="claude.quickstartHint" cmd="ocx claude" /></p>
-      <pre className="mono card" style={{ padding: "10px 14px", overflowX: "auto", margin: 0 }}>ocx claude</pre>
+      <p className="muted text-label" style={{ margin: "0 0 8px" }}>
+        <Trans k="claude.quickstartHint" cmd="ocx claude" />
+      </p>
+      <pre
+        className="mono card"
+        style={{ padding: "10px 14px", overflowX: "auto", margin: 0 }}
+      >
+        ocx claude
+      </pre>
       <details style={{ margin: "10px 0 0" }}>
-        <summary className="muted text-label" style={{ cursor: "pointer", padding: "2px 2px" }}>{t("claude.manualEnv")}</summary>
-        <pre className="mono card text-label" style={{ padding: "10px 14px", overflowX: "auto", margin: "6px 0 0" }}>{manualEnv}</pre>
+        <summary
+          className="muted text-label"
+          style={{ cursor: "pointer", padding: "2px 2px" }}
+        >
+          {t("claude.manualEnv")}
+        </summary>
+        <pre
+          className="mono card text-label"
+          style={{ padding: "10px 14px", overflowX: "auto", margin: "6px 0 0" }}
+        >
+          {manualEnv}
+        </pre>
       </details>
     </>
   );
@@ -270,8 +373,12 @@ export function ClaudeCodeModelMapSection({
   const t = useT();
   return (
     <>
-      <div className="h-section">{t("claude.modelMap")} <span className="count">{rows.length}</span></div>
-      <p className="muted text-label" style={{ margin: "0 0 8px" }}>{t("claude.modelMapHint")}</p>
+      <div className="h-section">
+        {t("claude.modelMap")} <span className="count">{rows.length}</span>
+      </div>
+      <p className="muted text-label" style={{ margin: "0 0 8px" }}>
+        {t("claude.modelMapHint")}
+      </p>
       <div className="stack" style={{ gap: 8 }}>
         {rows.map((row, i) => (
           <div key={row.id} className="row" style={{ gap: 8 }}>
@@ -280,27 +387,52 @@ export function ClaudeCodeModelMapSection({
               value={row.from}
               placeholder={t("claude.mapFrom")}
               aria-label={t("claude.mapFrom")}
-              onChange={e => onRowsChange(rows.map((r, j) => j === i ? { ...r, from: e.target.value } : r))}
+              onChange={(e) =>
+                onRowsChange(
+                  rows.map((r, j) =>
+                    j === i ? { ...r, from: e.target.value } : r,
+                  ),
+                )
+              }
               style={{ flex: 1 }}
             />
-            <span className="muted" aria-hidden>→</span>
+            <span className="muted" aria-hidden>
+              →
+            </span>
             <input
               className="input mono"
               value={row.to}
               placeholder={t("claude.mapTo")}
               aria-label={t("claude.mapTo")}
-              onChange={e => onRowsChange(rows.map((r, j) => j === i ? { ...r, to: e.target.value } : r))}
+              onChange={(e) =>
+                onRowsChange(
+                  rows.map((r, j) =>
+                    j === i ? { ...r, to: e.target.value } : r,
+                  ),
+                )
+              }
               style={{ flex: 1 }}
             />
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onRowsChange(rows.filter((_, j) => j !== i))}
-              aria-label={t("claude.removeMapping")} style={{ color: "var(--red)" }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon btn-sm"
+              onClick={() => onRowsChange(rows.filter((_, j) => j !== i))}
+              aria-label={t("claude.removeMapping")}
+              style={{ color: "var(--red)" }}
+            >
               <IconX />
             </button>
           </div>
         ))}
       </div>
       <div style={{ marginTop: 8 }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRowsChange([...rows, { id: newClientId(), from: "", to: "" }])}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() =>
+            onRowsChange([...rows, { id: newClientId(), from: "", to: "" }])
+          }
+        >
           <IconPlus /> {t("claude.addMapping")}
         </button>
       </div>
@@ -313,7 +445,9 @@ type AliasRow = { id: string; display_name: string };
 /** Sentinel bucket key for aliases whose display_name has no trailing `(provider)`. */
 const ALIAS_PROVIDER_OTHER = "etc";
 
-function groupAliasesByProvider(aliases: AliasRow[]): Array<[string, AliasRow[]]> {
+function groupAliasesByProvider(
+  aliases: AliasRow[],
+): Array<[string, AliasRow[]]> {
   const groups = new Map<string, AliasRow[]>();
   for (const alias of aliases) {
     const match = /\(([^)]+)\)\s*$/.exec(alias.display_name);
@@ -329,8 +463,12 @@ export function ClaudeCodeAliasesSection({ aliases }: { aliases: AliasRow[] }) {
   const t = useT();
   return (
     <div className="claude-aliases">
-      <div className="h-section">{t("claude.aliases")} <span className="count">{aliases.length}</span></div>
-      <p className="muted text-label claude-aliases-hint">{t("claude.aliasesHint")}</p>
+      <div className="h-section">
+        {t("claude.aliases")} <span className="count">{aliases.length}</span>
+      </div>
+      <p className="muted text-label claude-aliases-hint">
+        {t("claude.aliasesHint")}
+      </p>
       {aliases.length === 0 ? (
         <div className="muted text-label">{t("claude.none")}</div>
       ) : (
@@ -338,15 +476,21 @@ export function ClaudeCodeAliasesSection({ aliases }: { aliases: AliasRow[] }) {
           {groupAliasesByProvider(aliases).map(([provider, aliasRows]) => (
             <div key={provider} className="claude-aliases-group">
               <div className="claude-aliases-group-label">
-                {provider === ALIAS_PROVIDER_OTHER ? t("claude.aliasProviderOther") : provider}
-                <span className="claude-aliases-group-count">{aliasRows.length}</span>
+                {provider === ALIAS_PROVIDER_OTHER
+                  ? t("claude.aliasProviderOther")
+                  : provider}
+                <span className="claude-aliases-group-count">
+                  {aliasRows.length}
+                </span>
               </div>
               <div className="claude-aliases-chips">
-                {aliasRows.map(a => (
+                {aliasRows.map((a) => (
                   <span key={a.id} className="claude-aliases-chip">
                     <code className="claude-aliases-chip-id">{a.id}</code>
                     {a.display_name ? (
-                      <span className="claude-aliases-chip-name">{a.display_name}</span>
+                      <span className="claude-aliases-chip-name">
+                        {a.display_name}
+                      </span>
                     ) : null}
                   </span>
                 ))}

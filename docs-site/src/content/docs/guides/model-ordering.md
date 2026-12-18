@@ -17,12 +17,12 @@ it earlier in the picker. The implementation records this constraint directly in
 opencodex therefore controls featured placement by assigning lower priorities, not by relying on
 array position. The relevant priorities are:
 
-| Catalog entry | Priority | Source |
-| --- | ---: | --- |
-| `subagentModels[i]` | `i` (`0` through `4`) | The featured rank map in `src/codex/catalog/sync.ts` |
-| Other routed models | `5` | Routed entry creation in `src/codex/catalog/sync.ts` |
-| Native GPT slugs by default | `9` | Native entry creation in `src/codex/catalog/sync.ts` |
-| Unselected native models while a featured list exists | At least `featured.length + 100` | Native catalog merge in `src/codex/catalog/sync.ts` |
+| Catalog entry                                         |                         Priority | Source                                               |
+| ----------------------------------------------------- | -------------------------------: | ---------------------------------------------------- |
+| `subagentModels[i]`                                   |            `i` (`0` through `4`) | The featured rank map in `src/codex/catalog/sync.ts` |
+| Other routed models                                   |                              `5` | Routed entry creation in `src/codex/catalog/sync.ts` |
+| Native GPT slugs by default                           |                              `9` | Native entry creation in `src/codex/catalog/sync.ts` |
+| Unselected native models while a featured list exists | At least `featured.length + 100` | Native catalog merge in `src/codex/catalog/sync.ts`  |
 
 The management API limits `subagentModels` to five entries with `slice(0, 5)` in
 `src/server/management/agent-settings-routes.ts`. This matches the Codex `spawn_agent` surface, which
@@ -83,16 +83,16 @@ subagentModels = [
 
 The picker begins as follows:
 
-| Picker position | Model | Priority | Why it appears there |
-| ---: | --- | ---: | --- |
-| 1 | `gpt-5.5` | `0` | First `subagentModels` selection |
-| 2 | `opencode-go/glm-5.2` | `1` | Second selection, even though its provider sorts after `anthropic` |
-| 3 | `anthropic/claude-opus-4-6` | `2` | Third selection |
-| 4 | `gpt-5.6-sol` | `3` | Fourth selection |
-| 5 | `gpt-5.6-terra` | `4` | Fifth selection |
-| 6 | `anthropic/claude-fable-5` | `5` | First remaining routed id in provider/id alphabetical order |
-| 7 onward | Remaining routed models | `5` | Provider alphabetically, then model id alphabetically |
-| After routed models | Remaining native models | `featured.length + 100` or higher | Unselected natives are moved below the featured block |
+|     Picker position | Model                       |                          Priority | Why it appears there                                               |
+| ------------------: | --------------------------- | --------------------------------: | ------------------------------------------------------------------ |
+|                   1 | `gpt-5.5`                   |                               `0` | First `subagentModels` selection                                   |
+|                   2 | `opencode-go/glm-5.2`       |                               `1` | Second selection, even though its provider sorts after `anthropic` |
+|                   3 | `anthropic/claude-opus-4-6` |                               `2` | Third selection                                                    |
+|                   4 | `gpt-5.6-sol`               |                               `3` | Fourth selection                                                   |
+|                   5 | `gpt-5.6-terra`             |                               `4` | Fifth selection                                                    |
+|                   6 | `anthropic/claude-fable-5`  |                               `5` | First remaining routed id in provider/id alphabetical order        |
+|            7 onward | Remaining routed models     |                               `5` | Provider alphabetically, then model id alphabetically              |
+| After routed models | Remaining native models     | `featured.length + 100` or higher | Unselected natives are moved below the featured block              |
 
 The first five entries are the overrides advertised to `spawn_agent`; the rest continue in the
 normal picker order.

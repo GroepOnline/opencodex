@@ -9,12 +9,19 @@ import type { ProviderAdapter } from "../src/adapters/base";
 import type { AdapterEvent, OcxConfig, OcxProviderConfig } from "../src/types";
 
 const actualResolver = await import("../src/server/adapter-resolve");
-let adapterFactory: ((provider: OcxProviderConfig) => ProviderAdapter) | undefined;
+let adapterFactory:
+  ((provider: OcxProviderConfig) => ProviderAdapter) | undefined;
 
 mock.module("../src/server/adapter-resolve", () => ({
   ...actualResolver,
-  resolveAdapter(provider: OcxProviderConfig, cacheRetention?: "none" | "short" | "long") {
-    return adapterFactory?.(provider) ?? actualResolver.resolveAdapter(provider, cacheRetention);
+  resolveAdapter(
+    provider: OcxProviderConfig,
+    cacheRetention?: "none" | "short" | "long",
+  ) {
+    return (
+      adapterFactory?.(provider) ??
+      actualResolver.resolveAdapter(provider, cacheRetention)
+    );
   },
 }));
 
@@ -44,7 +51,11 @@ function post(comboAttempt = false): Promise<Response> {
     new Request("http://localhost/v1/responses", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "fixture/model", input: "hello", stream: true }),
+      body: JSON.stringify({
+        model: "fixture/model",
+        input: "hello",
+        stream: true,
+      }),
     }),
     config(),
     { model: "", provider: "" },
@@ -59,18 +70,30 @@ async function collectSSE(response: Response): Promise<string> {
 describe("streaming pre-commit retry", () => {
   test("leading error before any content retries once and streams the healthy second attempt", async () => {
     let attempts = 0;
-    adapterFactory = provider => ({
+    adapterFactory = (provider) => ({
       name: "test-fetch",
-      buildRequest: () => ({ url: provider.baseUrl, method: "POST", headers: {}, body: "" }),
+      buildRequest: () => ({
+        url: provider.baseUrl,
+        method: "POST",
+        headers: {},
+        body: "",
+      }),
       async fetchResponse(): Promise<Response> {
-        return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+        return new Response("", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
       },
       async *parseStream(response: Response): AsyncGenerator<AdapterEvent> {
         attempts += 1;
         if (attempts === 1) {
           // Simulate the dead socket: the response body carries no frames at all.
           await response.text();
-          yield { type: "error", message: "upstream stream ended without a terminal signal ([DONE] or finish_reason) — possible truncation" };
+          yield {
+            type: "error",
+            message:
+              "upstream stream ended without a terminal signal ([DONE] or finish_reason) — possible truncation",
+          };
           return;
         }
         yield { type: "text_delta", text: "recovered" };
@@ -87,32 +110,51 @@ describe("streaming pre-commit retry", () => {
 
   test("combo attempt returns 502 on a leading error so the hop engine owns recovery", async () => {
     let attempts = 0;
-    adapterFactory = provider => ({
+    adapterFactory = (provider) => ({
       name: "test-fetch",
-      buildRequest: () => ({ url: provider.baseUrl, method: "POST", headers: {}, body: "" }),
+      buildRequest: () => ({
+        url: provider.baseUrl,
+        method: "POST",
+        headers: {},
+        body: "",
+      }),
       async fetchResponse(): Promise<Response> {
-        return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+        return new Response("", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
       },
       async *parseStream(_response: Response): AsyncGenerator<AdapterEvent> {
         attempts += 1;
-        yield { type: "error", message: "upstream stream ended without a terminal signal" };
+        yield {
+          type: "error",
+          message: "upstream stream ended without a terminal signal",
+        };
       },
     });
 
     const response = await post(true);
     expect(response.status).toBe(502);
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message ?? "").toContain("before its first event");
     expect(attempts).toBe(1);
   });
 
   test("committed content never retries — a late error streams through untouched", async () => {
     let attempts = 0;
-    adapterFactory = provider => ({
+    adapterFactory = (provider) => ({
       name: "test-fetch",
-      buildRequest: () => ({ url: provider.baseUrl, method: "POST", headers: {}, body: "" }),
+      buildRequest: () => ({
+        url: provider.baseUrl,
+        method: "POST",
+        headers: {},
+        body: "",
+      }),
       async fetchResponse(): Promise<Response> {
-        return new Response("", { status: 200, headers: { "content-type": "text/event-stream" } });
+        return new Response("", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
       },
       async *parseStream(_response: Response): AsyncGenerator<AdapterEvent> {
         attempts += 1;

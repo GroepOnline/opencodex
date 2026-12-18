@@ -10,32 +10,54 @@ import { buildActiveAccountNeedsReauthMap } from "../src/hooks/useProviderAccoun
 
 describe("Codex callback aggregate path", () => {
   test("activePoolNeedsReauth (health-aware) is what the callback propagates", async () => {
-    const pool = await Bun.file(new URL("../src/components/CodexAccountPool.tsx", import.meta.url)).text();
+    const pool = await Bun.file(
+      new URL("../src/components/CodexAccountPool.tsx", import.meta.url),
+    ).text();
     expect(pool).toContain("accountNeedsReauth(activePoolAccount)");
-    expect(pool).toContain("onActiveNeedsReauthChange?.(activePoolNeedsReauth)");
-    expect(pool).toContain("[activePoolNeedsReauth, onActiveNeedsReauthChange]");
+    expect(pool).toContain(
+      "onActiveNeedsReauthChange?.(activePoolNeedsReauth)",
+    );
+    expect(pool).toContain(
+      "[activePoolNeedsReauth, onActiveNeedsReauthChange]",
+    );
     // Legacy-only controller flag must not be the callback dependency.
-    expect(pool).not.toContain("onActiveNeedsReauthChange?.(activeNeedsReauth)");
-    expect(pool).not.toMatch(/\[activeNeedsReauth,\s*onActiveNeedsReauthChange\]/);
+    expect(pool).not.toContain(
+      "onActiveNeedsReauthChange?.(activeNeedsReauth)",
+    );
+    expect(pool).not.toMatch(
+      /\[activeNeedsReauth,\s*onActiveNeedsReauthChange\]/,
+    );
   });
 
   test("shared Codex controller derives activeNeedsReauth from health as well", async () => {
-    const hook = await Bun.file(new URL("../src/hooks/useCodexAccountPool.ts", import.meta.url)).text();
-    expect(hook).toContain("const activeAccount = activePoolAccount ?? mainAccount");
-    expect(hook).toContain("!activeAccount?.paused && accountNeedsReauth(activeAccount)");
-    expect(hook).not.toMatch(/activePoolAccount\s*\?\s*Boolean\(activePoolAccount\.needsReauth\)/);
+    const hook = await Bun.file(
+      new URL("../src/hooks/useCodexAccountPool.ts", import.meta.url),
+    ).text();
+    expect(hook).toContain(
+      "const activeAccount = activePoolAccount ?? mainAccount",
+    );
+    expect(hook).toContain(
+      "!activeAccount?.paused && accountNeedsReauth(activeAccount)",
+    );
+    expect(hook).not.toMatch(
+      /activePoolAccount\s*\?\s*Boolean\(activePoolAccount\.needsReauth\)/,
+    );
   });
 
   test("health-only reauth_required marks the active Codex account", () => {
     // Mirrors CodexAccountPool's activePoolNeedsReauth / controller activeNeedsReauth.
-    expect(accountNeedsReauth({
-      needsReauth: undefined,
-      health: { status: "reauth_required", reason: "refresh_failed" },
-    })).toBe(true);
-    expect(accountNeedsReauth({
-      needsReauth: undefined,
-      health: { status: "healthy" },
-    })).toBe(false);
+    expect(
+      accountNeedsReauth({
+        needsReauth: undefined,
+        health: { status: "reauth_required", reason: "refresh_failed" },
+      }),
+    ).toBe(true);
+    expect(
+      accountNeedsReauth({
+        needsReauth: undefined,
+        health: { status: "healthy" },
+      }),
+    ).toBe(false);
   });
 });
 
@@ -77,7 +99,11 @@ describe("generic provider map aggregate path", () => {
         activeAccountId: "acct_active",
         accounts: [
           { id: "acct_active", active: true, health: { status: "healthy" } },
-          { id: "acct_stale", active: false, health: { status: "reauth_required" } },
+          {
+            id: "acct_stale",
+            active: false,
+            health: { status: "reauth_required" },
+          },
         ],
       },
     });

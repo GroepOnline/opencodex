@@ -4,7 +4,9 @@ export function readTheme(): Theme {
   try {
     const t = localStorage.getItem("ocx-theme");
     if (t === "light" || t === "dark") return t;
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return "system";
 }
 
@@ -17,5 +19,7 @@ export function applyTheme(next: Theme) {
       localStorage.setItem("ocx-theme", next);
       document.documentElement.setAttribute("data-theme", next);
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }

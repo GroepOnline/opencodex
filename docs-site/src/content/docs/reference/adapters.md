@@ -10,10 +10,10 @@ format. Every adapter implements the `ProviderAdapter` interface (`src/adapters/
 interface ProviderAdapter {
   name: string;
   buildRequest(parsed, incoming?): AdapterRequest | Promise<AdapterRequest>;
-  fetchResponse?(request, context): Promise<Response>;   // custom retry/transport
+  fetchResponse?(request, context): Promise<Response>; // custom retry/transport
   parseStream(response): AsyncGenerator<AdapterEvent>;
-  parseResponse?(response): Promise<AdapterEvent[]>;   // non-streaming
-  runTurn?(parsed, incoming, emit): Promise<void>;      // bidirectional transport
+  parseResponse?(response): Promise<AdapterEvent[]>; // non-streaming
+  runTurn?(parsed, incoming, emit): Promise<void>; // bidirectional transport
 }
 ```
 

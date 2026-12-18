@@ -14,7 +14,9 @@ describe("expandUserPath", () => {
   test("expands ~ and leading ~/ or ~\\ to the home directory", () => {
     expect(expandUserPath("~")).toBe(homedir());
     expect(expandUserPath("~/custom/dir")).toBe(join(homedir(), "custom/dir"));
-    expect(expandUserPath("~\\custom\\dir")).toBe(join(homedir(), "custom\\dir"));
+    expect(expandUserPath("~\\custom\\dir")).toBe(
+      join(homedir(), "custom\\dir"),
+    );
   });
 
   test("leaves ~user, absolute, relative, and %VAR%/$VAR paths untouched", () => {

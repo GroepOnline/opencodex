@@ -1,19 +1,28 @@
 import { readBoundedResponseBody } from "../lib/bounded-body";
 import { redactSecretString } from "../lib/redact";
 
-const ABSOLUTE_PATH_PATTERN = /(?:\/Users\/[^ "';,]+|\/home\/[^ "';,]+|\/root\/[^ "';,]*|[A-Za-z]:\\Users\\[^ "';,]+)/g;
+const ABSOLUTE_PATH_PATTERN =
+  /(?:\/Users\/[^ "';,]+|\/home\/[^ "';,]+|\/root\/[^ "';,]*|[A-Za-z]:\\Users\\[^ "';,]+)/g;
 
 export function sanitizeUpstreamErrorText(value: string): string {
-  return redactSecretString(value).replace(ABSOLUTE_PATH_PATTERN, "[REDACTED_PATH]");
+  return redactSecretString(value).replace(
+    ABSOLUTE_PATH_PATTERN,
+    "[REDACTED_PATH]",
+  );
 }
 
 export function safeUpstreamErrorString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined;
 }
 
-export function parseUpstreamJsonPayload(payloadText: string): unknown | undefined {
+export function parseUpstreamJsonPayload(
+  payloadText: string,
+): unknown | undefined {
   const trimmed = payloadText.trim();
-  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("["))) return undefined;
+  if (!trimmed || (!trimmed.startsWith("{") && !trimmed.startsWith("[")))
+    return undefined;
   try {
     return JSON.parse(trimmed) as unknown;
   } catch {
@@ -21,7 +30,10 @@ export function parseUpstreamJsonPayload(payloadText: string): unknown | undefin
   }
 }
 
-export async function readDisplaySafeErrorPayloadText(res: Response, signal?: AbortSignal): Promise<string> {
+export async function readDisplaySafeErrorPayloadText(
+  res: Response,
+  signal?: AbortSignal,
+): Promise<string> {
   try {
     const body = await readBoundedResponseBody(res, { signal });
     if (!body.displaySafe) return "";
@@ -69,24 +81,34 @@ function markerHits(payloadText: string, markers: readonly string[]): number {
   return hits;
 }
 
-export function extractCloudflareRayId(payloadText: string): string | undefined {
+export function extractCloudflareRayId(
+  payloadText: string,
+): string | undefined {
   // `__CF$cv$params={r:'<hex>'}` is unambiguous when present.
-  const params = payloadText.match(/__CF\$cv\$params\s*=\s*\{[^}]{0,160}?\br:\s*'([0-9a-f]{16,32})'/i);
+  const params = payloadText.match(
+    /__CF\$cv\$params\s*=\s*\{[^}]{0,160}?\br:\s*'([0-9a-f]{16,32})'/i,
+  );
   if (params) return params[1];
   // Otherwise scan forward from the visible label: the markup wrapping the ID
   // varies (<strong>, <a>, plain text), but no 16+ hex run sits that close to
   // it unless it *is* the Ray ID.
   const label = payloadText.search(/Cloudflare Ray ID/i);
   if (label >= 0) {
-    const hex = payloadText.slice(label, label + 200).match(/\b([0-9a-f]{16,32})\b/i);
+    const hex = payloadText
+      .slice(label, label + 200)
+      .match(/\b([0-9a-f]{16,32})\b/i);
     if (hex) return hex[1];
   }
   return undefined;
 }
 
-export function extractCloudflareErrorCode(payloadText: string): string | undefined {
+export function extractCloudflareErrorCode(
+  payloadText: string,
+): string | undefined {
   // CF prints both HTTP-shaped codes ("Error 521") and 1xxx zone codes ("Error 1016").
-  const labeled = payloadText.match(/\bError\s+(\d{3,4})\b/i) ?? payloadText.match(/error\s+code:?\s*(\d{3,4})/i);
+  const labeled =
+    payloadText.match(/\bError\s+(\d{3,4})\b/i) ??
+    payloadText.match(/error\s+code:?\s*(\d{3,4})/i);
   return labeled?.[1];
 }
 
@@ -96,11 +118,16 @@ export function isCloudflareBlockPayload(payloadText: string): boolean {
 }
 
 function isCloudflareBlockPage(payloadText: string): boolean {
-  return isCloudflareBlockPayload(payloadText)
-    && CLOUDFLARE_BLOCK_MARKERS.some(marker => payloadText.includes(marker));
+  return (
+    isCloudflareBlockPayload(payloadText) &&
+    CLOUDFLARE_BLOCK_MARKERS.some((marker) => payloadText.includes(marker))
+  );
 }
 
-export function sanitizeCloudflareBlockPayload(payloadText: string, status: number): string {
+export function sanitizeCloudflareBlockPayload(
+  payloadText: string,
+  status: number,
+): string {
   if (!isCloudflareBlockPayload(payloadText)) return payloadText;
   const correlation = `Ray ID: ${extractCloudflareRayId(payloadText) ?? "unknown"}.`;
   if (isCloudflareBlockPage(payloadText)) {
@@ -121,7 +148,10 @@ export function sanitizeCloudflareBlockPayload(payloadText: string, status: numb
 
 export async function normalizeUpstreamHttpErrorResponse(
   res: Response,
-  opts: { signal?: AbortSignal; formatMessage: (payloadText: string) => string | Promise<string> },
+  opts: {
+    signal?: AbortSignal;
+    formatMessage: (payloadText: string) => string | Promise<string>;
+  },
 ): Promise<Response> {
   if (res.ok) return res;
   const payloadText = await readDisplaySafeErrorPayloadText(res, opts.signal);

@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { createImageBudget, guessExtFromMagic, materializeInlineImage } from "../../src/images/artifacts";
+import {
+  createImageBudget,
+  guessExtFromMagic,
+  materializeInlineImage,
+} from "../../src/images/artifacts";
 import { getProviderRegistryEntry } from "../../src/providers/registry";
 import { createGoogleAdapter } from "../../src/adapters/google";
 import type { AdapterEvent, OcxProviderConfig } from "../../src/types";
@@ -25,33 +29,51 @@ afterAll(() => {
 });
 
 // 1x1 red PNG pixel in base64 (real PNG magic bytes: 89 50 4E 47)
-const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwADhQGAWjR9awAAAABJRU5ErkJggg==";
+const TINY_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwADhQGAWjR9awAAAABJRU5ErkJggg==";
 
 // Minimal JPEG byte stream (magic bytes FF D8 FF E0 ...) encoded as base64.
 const TINY_JPEG = "/9j/4AAQ";
 
 function sseResponse(chunks: unknown[]): Response {
-  const body = chunks.map(c => `data: ${JSON.stringify(c)}\n`).join("\n") + "\n";
-  return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+  const body =
+    chunks.map((c) => `data: ${JSON.stringify(c)}\n`).join("\n") + "\n";
+  return new Response(body, {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  });
 }
 
 function jsonResponse(obj: unknown): Response {
-  return new Response(JSON.stringify(obj), { status: 200, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(obj), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
 }
 
-async function collectStream(provider: OcxProviderConfig, chunks: unknown[]): Promise<AdapterEvent[]> {
+async function collectStream(
+  provider: OcxProviderConfig,
+  chunks: unknown[],
+): Promise<AdapterEvent[]> {
   const adapter = createGoogleAdapter(provider);
   const events: AdapterEvent[] = [];
-  for await (const ev of adapter.parseStream(sseResponse(chunks))) events.push(ev);
+  for await (const ev of adapter.parseStream(sseResponse(chunks)))
+    events.push(ev);
   return events;
 }
 
-const aiStudioProvider = { adapter: "google", baseUrl: "https://generativelanguage.googleapis.com", apiKey: "key" } as OcxProviderConfig;
+const aiStudioProvider = {
+  adapter: "google",
+  baseUrl: "https://generativelanguage.googleapis.com",
+  apiKey: "key",
+} as OcxProviderConfig;
 
 describe("guessExtFromMagic", () => {
   test("PNG magic bytes → png extension", () => {
     // PNG file header: 89 50 4E 47 0D 0A 1A 0A
-    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
     expect(guessExtFromMagic(pngBytes)).toBe("png");
   });
 
@@ -72,8 +94,12 @@ describe("guessExtFromMagic", () => {
 
   test("unrecognized magic bytes throw (no silent 'png' fallback)", () => {
     // Empty buffer and random bytes previously fell back to "png"; now they must throw.
-    expect(() => guessExtFromMagic(new Uint8Array())).toThrow("unrecognized image format");
-    expect(() => guessExtFromMagic(Buffer.from([0x00, 0x01, 0x02, 0x03]))).toThrow("unrecognized image format");
+    expect(() => guessExtFromMagic(new Uint8Array())).toThrow(
+      "unrecognized image format",
+    );
+    expect(() =>
+      guessExtFromMagic(Buffer.from([0x00, 0x01, 0x02, 0x03])),
+    ).toThrow("unrecognized image format");
   });
 
   test("truncated PNG signature (first 4 bytes only) is rejected", () => {
@@ -81,8 +107,12 @@ describe("guessExtFromMagic", () => {
     // 8-byte PNG signature (89 50 4E 47 0D 0A 1A 0A). The old startsWith("\x89PNG")
     // accepted malformed data with a truncated/fake signature. The full 8-byte
     // signature must now be validated.
-    const truncated = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x00]);
-    expect(() => guessExtFromMagic(truncated)).toThrow("unrecognized image format");
+    const truncated = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    expect(() => guessExtFromMagic(truncated)).toThrow(
+      "unrecognized image format",
+    );
     // First 4 bytes matching but followed by non-PNG data is also rejected.
     const fake = Buffer.from("\x89PNGXXXX", "latin1");
     expect(() => guessExtFromMagic(fake)).toThrow("unrecognized image format");
@@ -120,9 +150,13 @@ describe("materializeInlineImage", () => {
 
   test("extension follows real bytes, not an upstream MIME label", async () => {
     // TINY_PNG carries genuine PNG magic bytes → always .png regardless of label.
-    expect((await materializeInlineImage(TINY_PNG)).endsWith(".png")).toBe(true);
+    expect((await materializeInlineImage(TINY_PNG)).endsWith(".png")).toBe(
+      true,
+    );
     // TINY_JPEG carries genuine JPEG magic bytes → always .jpg.
-    expect((await materializeInlineImage(TINY_JPEG)).endsWith(".jpg")).toBe(true);
+    expect((await materializeInlineImage(TINY_JPEG)).endsWith(".jpg")).toBe(
+      true,
+    );
   });
 
   test("spoofed MIME: JPEG bytes that upstream declared as image/png → saved as .jpg", async () => {
@@ -153,64 +187,123 @@ describe("materializeInlineImage", () => {
   });
 
   test("throws on malformed nonempty base64 data", async () => {
-    await expect(materializeInlineImage("abc!")).rejects.toThrow("not valid base64");
-    await expect(materializeInlineImage("abc")).rejects.toThrow("not valid base64");
+    await expect(materializeInlineImage("abc!")).rejects.toThrow(
+      "not valid base64",
+    );
+    await expect(materializeInlineImage("abc")).rejects.toThrow(
+      "not valid base64",
+    );
   });
 
   test("enforces per-response budget", async () => {
     const budget = createImageBudget();
     budget.spent = 100 * 1024 * 1024; // already at cap
-    await expect(materializeInlineImage(TINY_PNG, budget)).rejects.toThrow("per-response");
+    await expect(materializeInlineImage(TINY_PNG, budget)).rejects.toThrow(
+      "per-response",
+    );
   });
 });
 
 describe("google adapter — inline image streaming", () => {
   test("yields markdown text_delta when a chunk contains inlineData", async () => {
     const events = await collectStream(aiStudioProvider, [
-      { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: TINY_PNG } }] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { inlineData: { mimeType: "image/png", data: TINY_PNG } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      },
     ]);
 
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     expect(textEvents[0].text).toMatch(/^\n!\[image\]\(.+\.png\)\n$/);
-    expect(events.some(e => e.type === "done")).toBe(true);
+    expect(events.some((e) => e.type === "done")).toBe(true);
   });
 
   test("behaves unchanged when no inlineData is present (regression)", async () => {
     const events = await collectStream(aiStudioProvider, [
       { candidates: [{ content: { parts: [{ text: "hello world" }] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2 } },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 3, candidatesTokenCount: 2 },
+      },
     ]);
 
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     expect(textEvents[0].text).toBe("hello world");
-    const done = events.find(e => e.type === "done") as Extract<AdapterEvent, { type: "done" }>;
+    const done = events.find((e) => e.type === "done") as Extract<
+      AdapterEvent,
+      { type: "done" }
+    >;
     expect(done.usage?.inputTokens).toBe(3);
     expect(done.usage?.outputTokens).toBe(2);
   });
 
   test("empty inlineData.data yields an error event but does not abort the stream", async () => {
     const events = await collectStream(aiStudioProvider, [
-      { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "" } }] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
+      {
+        candidates: [
+          {
+            content: {
+              parts: [{ inlineData: { mimeType: "image/png", data: "" } }],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      },
     ]);
-    expect(events.some(e => e.type === "error" && /materialize/.test(e.message))).toBe(true);
+    expect(
+      events.some((e) => e.type === "error" && /materialize/.test(e.message)),
+    ).toBe(true);
     // Stream still reaches a terminal done event.
-    expect(events.some(e => e.type === "done")).toBe(true);
+    expect(events.some((e) => e.type === "done")).toBe(true);
   });
 });
 
 describe("google adapter — inline image non-streaming", () => {
   test("parseResponse returns markdown text for inlineData parts", async () => {
     const adapter = createGoogleAdapter(aiStudioProvider);
-    const events = await adapter.parseResponse(jsonResponse({
-      candidates: [{ content: { parts: [{ text: "Here is a cat:" }, { inlineData: { mimeType: "image/jpeg", data: TINY_JPEG } }] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 10 },
-    }));
+    const events = await adapter.parseResponse(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: "Here is a cat:" },
+                { inlineData: { mimeType: "image/jpeg", data: TINY_JPEG } },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 10 },
+      }),
+    );
 
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(2);
     expect(textEvents[0].text).toBe("Here is a cat:");
     expect(textEvents[1].text).toMatch(/^\n!\[image\]\(.+\.jpg\)\n$/);
@@ -218,11 +311,22 @@ describe("google adapter — inline image non-streaming", () => {
 
   test("empty inlineData.data yields an error event, not a rejection", async () => {
     const adapter = createGoogleAdapter(aiStudioProvider);
-    const events = await adapter.parseResponse(jsonResponse({
-      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "" } }] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
-    }));
-    expect(events.some(e => e.type === "error" && /materialize/.test(e.message))).toBe(true);
+    const events = await adapter.parseResponse(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [{ inlineData: { mimeType: "image/png", data: "" } }],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      }),
+    );
+    expect(
+      events.some((e) => e.type === "error" && /materialize/.test(e.message)),
+    ).toBe(true);
   });
 });
 
@@ -270,11 +374,27 @@ describe("responseModalities gating", () => {
 describe("markdown emits authenticated opaque artifact URLs", () => {
   test("streaming: markdown uses /v1/opencodex/artifacts/<id>, not file: or host paths", async () => {
     const events = await collectStream(aiStudioProvider, [
-      { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: TINY_PNG } }] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { inlineData: { mimeType: "image/png", data: TINY_PNG } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      },
     ]);
 
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     const match = textEvents[0].text.match(/^\n!\[image\]\((.+)\)\n$/);
     expect(match).not.toBeNull();
@@ -290,12 +410,26 @@ describe("markdown emits authenticated opaque artifact URLs", () => {
 
   test("non-streaming: markdown uses /v1/opencodex/artifacts/<id>, not file: or host paths", async () => {
     const adapter = createGoogleAdapter(aiStudioProvider);
-    const events = await adapter.parseResponse(jsonResponse({
-      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/webp", data: TINY_PNG } }] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3 },
-    }));
+    const events = await adapter.parseResponse(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { inlineData: { mimeType: "image/webp", data: TINY_PNG } },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 2, candidatesTokenCount: 3 },
+      }),
+    );
 
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     const match = textEvents[0].text.match(/^\n!\[image\]\((.+)\)\n$/);
     expect(match).not.toBeNull();
@@ -326,10 +460,26 @@ describe("artifact markdown never leaks OPENCODEX_HOME paths", () => {
 
   test("streaming: no home/username path segments in markdown", async () => {
     const events = await collectStream(aiStudioProvider, [
-      { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: TINY_PNG } }] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { inlineData: { mimeType: "image/png", data: TINY_PNG } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      },
     ]);
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     const md = textEvents[0].text;
     expect(md).toContain("/v1/opencodex/artifacts/");
@@ -341,11 +491,25 @@ describe("artifact markdown never leaks OPENCODEX_HOME paths", () => {
 
   test("non-streaming: no home/username path segments in markdown", async () => {
     const adapter = createGoogleAdapter(aiStudioProvider);
-    const events = await adapter.parseResponse(jsonResponse({
-      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: TINY_PNG } }] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
-    }));
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
+    const events = await adapter.parseResponse(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { inlineData: { mimeType: "image/png", data: TINY_PNG } },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      }),
+    );
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
     expect(textEvents.length).toBe(1);
     const md = textEvents[0].text;
     expect(md).toContain("/v1/opencodex/artifacts/");
@@ -357,32 +521,72 @@ describe("artifact markdown never leaks OPENCODEX_HOME paths", () => {
 describe("malformed inlineData does not abort the stream", () => {
   test("streaming: sibling text + bad inline yields text_delta AND error event", async () => {
     const events = await collectStream(aiStudioProvider, [
-      { candidates: [{ content: { parts: [
-        { text: "before image" },
-        { inlineData: { mimeType: "image/png", data: "!!!not-base64!!!" } },
-      ] } }] },
-      { candidates: [{ finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: "before image" },
+                {
+                  inlineData: {
+                    mimeType: "image/png",
+                    data: "!!!not-base64!!!",
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [{ finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      },
     ]);
     // The text part before the bad image is still emitted.
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
-    expect(textEvents.some(e => e.text === "before image")).toBe(true);
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
+    expect(textEvents.some((e) => e.text === "before image")).toBe(true);
     // An error event is emitted for the bad image.
-    expect(events.some(e => e.type === "error" && /materialize/.test(e.message))).toBe(true);
+    expect(
+      events.some((e) => e.type === "error" && /materialize/.test(e.message)),
+    ).toBe(true);
     // The stream terminates normally.
-    expect(events.some(e => e.type === "done")).toBe(true);
+    expect(events.some((e) => e.type === "done")).toBe(true);
   });
 
   test("non-streaming: sibling text + bad inline yields text_delta AND error event", async () => {
     const adapter = createGoogleAdapter(aiStudioProvider);
-    const events = await adapter.parseResponse(jsonResponse({
-      candidates: [{ content: { parts: [
-        { text: "hello" },
-        { inlineData: { mimeType: "image/png", data: "!!!not-base64!!!" } },
-      ] }, finishReason: "STOP" }],
-      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
-    }));
-    const textEvents = events.filter(e => e.type === "text_delta") as Extract<AdapterEvent, { type: "text_delta" }>[];
-    expect(textEvents.some(e => e.text === "hello")).toBe(true);
-    expect(events.some(e => e.type === "error" && /materialize/.test(e.message))).toBe(true);
+    const events = await adapter.parseResponse(
+      jsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: "hello" },
+                {
+                  inlineData: {
+                    mimeType: "image/png",
+                    data: "!!!not-base64!!!",
+                  },
+                },
+              ],
+            },
+            finishReason: "STOP",
+          },
+        ],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+      }),
+    );
+    const textEvents = events.filter((e) => e.type === "text_delta") as Extract<
+      AdapterEvent,
+      { type: "text_delta" }
+    >[];
+    expect(textEvents.some((e) => e.text === "hello")).toBe(true);
+    expect(
+      events.some((e) => e.type === "error" && /materialize/.test(e.message)),
+    ).toBe(true);
   });
 });

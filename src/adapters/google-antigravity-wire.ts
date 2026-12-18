@@ -8,7 +8,8 @@ import { antigravityUserAgent } from "./client-fingerprint";
  * matches the OAuth credential — the prior literal `"antigravity"` was a giveaway no real client
  * sends. A `GOOGLE_ANTIGRAVITY_USER_AGENT` override still wins.
  */
-export const ANTIGRAVITY_REQUEST_UA = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT || antigravityUserAgent();
+export const ANTIGRAVITY_REQUEST_UA =
+  process.env.GOOGLE_ANTIGRAVITY_USER_AGENT || antigravityUserAgent();
 
 /**
  * Whether a stored `OcxToolCall.thoughtSignature` is a REAL upstream Gemini signature versus a
@@ -29,23 +30,35 @@ export const ANTIGRAVITY_REQUEST_UA = process.env.GOOGLE_ANTIGRAVITY_USER_AGENT 
 export function isLikelyRealThoughtSignature(sig: string | undefined): boolean {
   if (typeof sig !== "string" || sig.length < 16) return false;
   // Reject synthetic Responses/tool-call ids and Anthropic tool-use ids (`_` or `-` separators).
-  if (/^(fc|ctc|tsc|call|msg|rs|resp|reasoning|item|ws|toolu|tool|func|function)[-_]/i.test(sig)) return false;
+  if (
+    /^(fc|ctc|tsc|call|msg|rs|resp|reasoning|item|ws|toolu|tool|func|function)[-_]/i.test(
+      sig,
+    )
+  )
+    return false;
   // Real Gemini thought signatures are opaque base64/base64url blobs: only [A-Za-z0-9+/_=-].
   // Anything containing other characters (or whitespace) is not a real signature.
   return /^[A-Za-z0-9+/_=-]+$/.test(sig);
 }
 
-function firstUserText(parsed: Pick<OcxParsedRequest, "context">): string | undefined {
+function firstUserText(
+  parsed: Pick<OcxParsedRequest, "context">,
+): string | undefined {
   for (const msg of parsed.context.messages) {
     if (msg.role !== "user") continue;
     if (typeof msg.content === "string") return msg.content;
-    const first = (msg.content as OcxContentPart[]).find(p => p.type === "text" && typeof p.text === "string");
+    const first = (msg.content as OcxContentPart[]).find(
+      (p) => p.type === "text" && typeof p.text === "string",
+    );
     if (first && first.type === "text") return first.text;
   }
   return undefined;
 }
 
-const generatedSessionIds = new WeakMap<Pick<OcxParsedRequest, "context">, string>();
+const generatedSessionIds = new WeakMap<
+  Pick<OcxParsedRequest, "context">,
+  string
+>();
 
 /**
  * Deterministic Cloud Code Assist session id from the first user message text. Mirrors
@@ -85,8 +98,12 @@ interface GeminiContent {
 }
 
 function hasSignature(part: GeminiPart): boolean {
-  return typeof part.thoughtSignature === "string" && part.thoughtSignature.length > 0
-    || typeof part.thought_signature === "string" && part.thought_signature.length > 0;
+  return (
+    (typeof part.thoughtSignature === "string" &&
+      part.thoughtSignature.length > 0) ||
+    (typeof part.thought_signature === "string" &&
+      part.thought_signature.length > 0)
+  );
 }
 
 /**
@@ -95,7 +112,9 @@ function hasSignature(part: GeminiPart): boolean {
  * carry no valid signature (they would 400 upstream), and strip signature fields from non-model
  * (user) content. Mutates and returns `contents`.
  */
-export function sanitizeAntigravityClaudeSignatures(contents: unknown[]): unknown[] {
+export function sanitizeAntigravityClaudeSignatures(
+  contents: unknown[],
+): unknown[] {
   if (!Array.isArray(contents)) return contents;
   for (const raw of contents as GeminiContent[]) {
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.parts)) continue;
@@ -109,7 +128,9 @@ export function sanitizeAntigravityClaudeSignatures(contents: unknown[]): unknow
       continue;
     }
     // Model turn: drop thinking blocks lacking a valid signature.
-    raw.parts = raw.parts.filter(part => !(part.thought === true && !hasSignature(part)));
+    raw.parts = raw.parts.filter(
+      (part) => !(part.thought === true && !hasSignature(part)),
+    );
   }
   return contents;
 }

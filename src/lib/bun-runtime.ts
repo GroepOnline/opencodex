@@ -68,10 +68,20 @@ export function overrideBunPath(): string | null {
 
 export function durableBunRuntime(): DurableBunRuntime {
   const override = overrideBunPath();
-  if (override) return { path: override, source: "override", overrideEnv: BUN_OVERRIDE_ENV };
+  if (override)
+    return {
+      path: override,
+      source: "override",
+      overrideEnv: BUN_OVERRIDE_ENV,
+    };
   const bundled = bundledBunPath();
-  if (bundled) return { path: bundled, source: "bundled", overrideEnv: BUN_OVERRIDE_ENV };
-  return { path: process.execPath, source: "process", overrideEnv: BUN_OVERRIDE_ENV };
+  if (bundled)
+    return { path: bundled, source: "bundled", overrideEnv: BUN_OVERRIDE_ENV };
+  return {
+    path: process.execPath,
+    source: "process",
+    overrideEnv: BUN_OVERRIDE_ENV,
+  };
 }
 
 /**

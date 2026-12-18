@@ -44,10 +44,18 @@ afterEach(() => clearProviderFamilyCooldownsForTests());
 describe("provider-family cooldown", () => {
   test("classifies Azure by name, adapter, or canonical hostname", () => {
     const cfg = config();
-    expect(providerCooldownFamily("azure-a", cfg.providers["azure-a"])).toBe("azure:first.services.ai.azure.com");
-    expect(providerCooldownFamily("azure-alias", cfg.providers.other)).toBe("azure:example.test");
-    expect(providerCooldownFamily("foundry", cfg.providers["azure-a"])).toBe("azure:first.services.ai.azure.com");
-    expect(providerCooldownFamily("direct", cfg.providers.direct)).toBe("azure:example.test");
+    expect(providerCooldownFamily("azure-a", cfg.providers["azure-a"])).toBe(
+      "azure:first.services.ai.azure.com",
+    );
+    expect(providerCooldownFamily("azure-alias", cfg.providers.other)).toBe(
+      "azure:example.test",
+    );
+    expect(providerCooldownFamily("foundry", cfg.providers["azure-a"])).toBe(
+      "azure:first.services.ai.azure.com",
+    );
+    expect(providerCooldownFamily("direct", cfg.providers.direct)).toBe(
+      "azure:example.test",
+    );
     expect(providerCooldownFamily("other", cfg.providers.other)).toBeNull();
   });
 
@@ -57,9 +65,15 @@ describe("provider-family cooldown", () => {
     coolProviderFamilyAfter429(cfg, "azure-a", "120", now);
     expect(isProviderFamilyCooling(cfg, "azure-a", now + 60_000)).toBe(true);
     expect(isProviderFamilyCooling(cfg, "azure-b", now + 60_000)).toBe(true);
-    expect(isProviderFamilyCooling(cfg, "azure-other-resource", now + 60_000)).toBe(false);
+    expect(
+      isProviderFamilyCooling(cfg, "azure-other-resource", now + 60_000),
+    ).toBe(false);
     expect(isProviderFamilyCooling(cfg, "other", now + 60_000)).toBe(false);
-    const recovery = acquireProviderFamilyAdmission(cfg, "azure-b", now + 120_000);
+    const recovery = acquireProviderFamilyAdmission(
+      cfg,
+      "azure-b",
+      now + 120_000,
+    );
     expect(recovery.allowed).toBe(true);
     expect(recovery.allowed && recovery.recoveryLease).toBeDefined();
   });
@@ -69,7 +83,11 @@ describe("provider-family cooldown", () => {
     const now = 1_000;
     coolProviderFamilyAfter429(cfg, "azure-a", null, now);
     expect(isProviderFamilyCooling(cfg, "azure-b", now + 59_999)).toBe(true);
-    const recovery = acquireProviderFamilyAdmission(cfg, "azure-b", now + 60_000);
+    const recovery = acquireProviderFamilyAdmission(
+      cfg,
+      "azure-b",
+      now + 60_000,
+    );
     expect(recovery.allowed).toBe(true);
     expect(recovery.allowed && recovery.recoveryLease).toBeDefined();
   });
@@ -82,7 +100,9 @@ describe("provider-family cooldown", () => {
     const first = acquireProviderFamilyAdmission(cfg, "azure-a", now + 60_000);
     expect(first.allowed).toBe(true);
     expect(first.allowed && first.recoveryLease).toBeDefined();
-    expect(acquireProviderFamilyAdmission(cfg, "azure-b", now + 60_000)).toEqual({
+    expect(
+      acquireProviderFamilyAdmission(cfg, "azure-b", now + 60_000),
+    ).toEqual({
       allowed: false,
     });
     expect(isProviderFamilyCooling(cfg, "azure-b", now + 60_000)).toBe(true);
@@ -90,7 +110,9 @@ describe("provider-family cooldown", () => {
     if (!first.allowed) throw new Error("expected recovery lease");
     settleProviderFamilyRecovery(first.recoveryLease, true);
     expect(isProviderFamilyCooling(cfg, "azure-b", now + 60_001)).toBe(false);
-    expect(acquireProviderFamilyAdmission(cfg, "azure-b", now + 60_001)).toEqual({
+    expect(
+      acquireProviderFamilyAdmission(cfg, "azure-b", now + 60_001),
+    ).toEqual({
       allowed: true,
     });
   });

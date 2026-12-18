@@ -12,7 +12,8 @@ import { TRASH_DIR } from "./cleanup";
 // never change for this connection's lifetime, so it skips WAL/shm entirely — the
 // tradeoff is reading the last-checkpointed snapshot instead of blocking on a live writer,
 // which is the right tradeoff for a passive diagnostics scan that must never write.
-const IMMUTABLE_READONLY_FLAGS = constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI;
+const IMMUTABLE_READONLY_FLAGS =
+  constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI;
 
 /**
  * Read-only CODEX_HOME storage scanner — Phase 1 of the Storage page epic
@@ -119,14 +120,16 @@ function buildBucket(key: StorageBucketKey, files: FileEntry[]): StorageBucket {
   };
   for (const file of files) {
     bucket.bytes += file.bytes;
-    if (bucket.oldest === undefined || file.mtimeMs < bucket.oldest) bucket.oldest = file.mtimeMs;
-    if (bucket.newest === undefined || file.mtimeMs > bucket.newest) bucket.newest = file.mtimeMs;
+    if (bucket.oldest === undefined || file.mtimeMs < bucket.oldest)
+      bucket.oldest = file.mtimeMs;
+    if (bucket.newest === undefined || file.mtimeMs > bucket.newest)
+      bucket.newest = file.mtimeMs;
   }
   if (files.length > 0) {
     bucket.largest = [...files]
       .sort((a, b) => b.bytes - a.bytes)
       .slice(0, LARGEST_CAP)
-      .map(f => ({ path: f.relPath, bytes: f.bytes }));
+      .map((f) => ({ path: f.relPath, bytes: f.bytes }));
   }
   return bucket;
 }
@@ -143,7 +146,9 @@ function countRowsReadonly(dbPath: string, table: string): number | null {
     const uri = `${pathToFileURL(dbPath).href}?immutable=1`;
     const db = new Database(uri, IMMUTABLE_READONLY_FLAGS);
     try {
-      const row = db.query<{ n: number }, []>(`SELECT count(*) AS n FROM "${table}"`).get();
+      const row = db
+        .query<{ n: number }, []>(`SELECT count(*) AS n FROM "${table}"`)
+        .get();
       return row?.n ?? null;
     } finally {
       db.close();
@@ -169,7 +174,9 @@ function newestVersionedDb(names: string[], pattern: RegExp): string | null {
   return best;
 }
 
-export function scanStorage(codexHome: string = resolveCodexHomeDir()): StorageReport {
+export function scanStorage(
+  codexHome: string = resolveCodexHomeDir(),
+): StorageReport {
   const files: Record<StorageBucketKey, FileEntry[]> = {
     sessions: [],
     archived_sessions: [],
@@ -204,22 +211,36 @@ export function scanStorage(codexHome: string = resolveCodexHomeDir()): StorageR
       if (name === TRASH_DIR) continue;
       walkFiles(full, name, files[DIR_BUCKETS[name] ?? "other"]);
     } else if (stat.isFile()) {
-      const key: StorageBucketKey = STATE_DB_FILE.test(name) ? "state_db" : LOGS_DB_FILE.test(name) ? "logs_db" : "other";
-      files[key].push({ relPath: name, bytes: stat.size, mtimeMs: stat.mtimeMs });
+      const key: StorageBucketKey = STATE_DB_FILE.test(name)
+        ? "state_db"
+        : LOGS_DB_FILE.test(name)
+          ? "logs_db"
+          : "other";
+      files[key].push({
+        relPath: name,
+        bytes: stat.size,
+        mtimeMs: stat.mtimeMs,
+      });
     }
   }
 
-  const buckets = (Object.keys(files) as StorageBucketKey[]).map(key => buildBucket(key, files[key]));
+  const buckets = (Object.keys(files) as StorageBucketKey[]).map((key) =>
+    buildBucket(key, files[key]),
+  );
 
   const stateDbName = newestVersionedDb(rootNames, STATE_DB_FILE);
-  const stateBucket = buckets.find(b => b.key === "state_db");
+  const stateBucket = buckets.find((b) => b.key === "state_db");
   if (stateBucket && stateBucket.fileCount > 0) {
-    stateBucket.rows = stateDbName ? countRowsReadonly(join(codexHome, stateDbName), "threads") : null;
+    stateBucket.rows = stateDbName
+      ? countRowsReadonly(join(codexHome, stateDbName), "threads")
+      : null;
   }
   const logsDbName = newestVersionedDb(rootNames, LOGS_DB_FILE);
-  const logsBucket = buckets.find(b => b.key === "logs_db");
+  const logsBucket = buckets.find((b) => b.key === "logs_db");
   if (logsBucket && logsBucket.fileCount > 0) {
-    logsBucket.rows = logsDbName ? countRowsReadonly(join(codexHome, logsDbName), "logs") : null;
+    logsBucket.rows = logsDbName
+      ? countRowsReadonly(join(codexHome, logsDbName), "logs")
+      : null;
   }
 
   let totalBytes = 0;

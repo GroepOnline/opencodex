@@ -4,22 +4,35 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const cliSource = readFileSync(join(import.meta.dir, "..", "src", "cli", "index.ts"), "utf8");
-const helpSource = readFileSync(join(import.meta.dir, "..", "src", "cli", "help.ts"), "utf8");
+const cliSource = readFileSync(
+  join(import.meta.dir, "..", "src", "cli", "index.ts"),
+  "utf8",
+);
+const helpSource = readFileSync(
+  join(import.meta.dir, "..", "src", "cli", "help.ts"),
+  "utf8",
+);
 const repoRoot = join(import.meta.dir, "..");
 
 describe("ocx restore back", () => {
   test("restore/eject accept `back` to re-point codex at the RUNNING proxy only", () => {
-    const restoreCase = cliSource.slice(cliSource.indexOf('case "restore":'), cliSource.indexOf('case "recover-history":'));
+    const restoreCase = cliSource.slice(
+      cliSource.indexOf('case "restore":'),
+      cliSource.indexOf('case "recover-history":'),
+    );
 
     // The reverse switch must be liveness-gated (never inject a dead port) and reuse the
     // same inject path as `ocx start` — no parallel injector.
     expect(restoreCase).toContain('if (args[1] === "back")');
     expect(restoreCase).toContain("await findLiveProxy()");
     expect(restoreCase).toContain("await syncModelsToCodex(live.port)");
-    expect(restoreCase.indexOf("findLiveProxy()")).toBeLessThan(restoreCase.indexOf("syncModelsToCodex(live.port)"));
+    expect(restoreCase.indexOf("findLiveProxy()")).toBeLessThan(
+      restoreCase.indexOf("syncModelsToCodex(live.port)"),
+    );
     expect(restoreCase).toContain("if (!synced.ok)");
-    expect(restoreCase.indexOf("if (!synced.ok)")).toBeLessThan(restoreCase.indexOf("target.effectiveCodexHome"));
+    expect(restoreCase.indexOf("if (!synced.ok)")).toBeLessThan(
+      restoreCase.indexOf("target.effectiveCodexHome"),
+    );
     expect(restoreCase).toContain("target.effectiveCodexHome");
     // The forward switch reports incomplete marker cleanup instead of claiming native success.
     expect(restoreCase).toContain("restoreNativeCodex()");
@@ -28,7 +41,10 @@ describe("ocx restore back", () => {
   });
 
   test("sync propagates injection refusal as a nonzero CLI result", () => {
-    const syncCase = cliSource.slice(cliSource.indexOf('case "sync":'), cliSource.indexOf('case "v2":'));
+    const syncCase = cliSource.slice(
+      cliSource.indexOf('case "sync":'),
+      cliSource.indexOf('case "v2":'),
+    );
 
     expect(syncCase).toContain("await syncModelsToCodex");
     expect(syncCase).toContain("if (!synced.ok)");
@@ -39,28 +55,47 @@ describe("ocx restore back", () => {
     const codexHome = mkdtempSync(join(tmpdir(), "ocx-cli-sync-codex-"));
     const ocxHome = mkdtempSync(join(tmpdir(), "ocx-cli-sync-home-"));
     try {
-      writeFileSync(join(codexHome, "config.toml"), [
-        "# Managed by opencodex: native subagent defaults table",
-        "[agents]",
-        "# Managed by opencodex: native subagent default",
-        "",
-        'default_subagent_model = "gpt-5.6-sol"',
-        "",
-      ].join("\n"), "utf8");
-      writeFileSync(join(ocxHome, "config.json"), JSON.stringify({
-        providers: {},
-        defaultProvider: "openai",
-        checkForUpdates: false,
-      }), "utf8");
+      writeFileSync(
+        join(codexHome, "config.toml"),
+        [
+          "# Managed by opencodex: native subagent defaults table",
+          "[agents]",
+          "# Managed by opencodex: native subagent default",
+          "",
+          'default_subagent_model = "gpt-5.6-sol"',
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      writeFileSync(
+        join(ocxHome, "config.json"),
+        JSON.stringify({
+          providers: {},
+          defaultProvider: "openai",
+          checkForUpdates: false,
+        }),
+        "utf8",
+      );
 
-      const result = spawnSync(process.execPath, ["run", "src/cli/index.ts", "sync"], {
-        cwd: repoRoot,
-        env: { ...process.env, CODEX_HOME: codexHome, OPENCODEX_HOME: ocxHome, CI: "1" },
-        encoding: "utf8",
-      });
+      const result = spawnSync(
+        process.execPath,
+        ["run", "src/cli/index.ts", "sync"],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            CODEX_HOME: codexHome,
+            OPENCODEX_HOME: ocxHome,
+            CI: "1",
+          },
+          encoding: "utf8",
+        },
+      );
 
       expect(result.status).toBe(1);
-      expect(`${result.stdout}\n${result.stderr}`).toContain("Codex config injection refused");
+      expect(`${result.stdout}\n${result.stderr}`).toContain(
+        "Codex config injection refused",
+      );
       expect(result.stderr).toContain("Codex sync did not complete");
     } finally {
       rmSync(codexHome, { recursive: true, force: true });

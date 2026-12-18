@@ -13,7 +13,9 @@ export function serviceApiTokenFilePath(): string {
  * assigns it to process.env.OPENCODEX_API_AUTH_TOKEN. Loads only when the env token
  * is empty and OCX_API_TOKEN_FILE names a readable file.
  */
-export function loadServiceTokenFromFile(env: Record<string, string | undefined>): string | null {
+export function loadServiceTokenFromFile(
+  env: Record<string, string | undefined>,
+): string | null {
   if (env.OPENCODEX_API_AUTH_TOKEN?.trim()) return null;
   const file = trustedLaunchEnvValue("OCX_API_TOKEN_FILE", env)?.trim();
   if (!file) return null;

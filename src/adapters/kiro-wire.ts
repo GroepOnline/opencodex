@@ -9,7 +9,9 @@ let cachedFp: string | undefined;
 export function fingerprint(): string {
   if (cachedFp) return cachedFp;
   try {
-    cachedFp = createHash("sha256").update(`${hostname()}-${userInfo().username}-kiro`).digest("hex");
+    cachedFp = createHash("sha256")
+      .update(`${hostname()}-${userInfo().username}-kiro`)
+      .digest("hex");
   } catch {
     cachedFp = createHash("sha256").update("default-kiro").digest("hex");
   }
@@ -50,7 +52,12 @@ export function kiroToolName(wireName: string, used?: Set<string>): string {
   const cleaned = wireName.replace(/[^a-zA-Z0-9_-]/g, "_");
   // Conforming, non-empty, short, and not already claimed: pass through unchanged (the common case;
   // keeps names readable and round-trippable without a map lookup).
-  if (cleaned === wireName && cleaned.length >= 1 && cleaned.length <= 64 && !(used?.has(cleaned))) {
+  if (
+    cleaned === wireName &&
+    cleaned.length >= 1 &&
+    cleaned.length <= 64 &&
+    !used?.has(cleaned)
+  ) {
     used?.add(cleaned);
     return cleaned;
   }
@@ -62,9 +69,12 @@ export function kiroToolName(wireName: string, used?: Set<string>): string {
   const base = cleaned.slice(0, 55) || "tool";
   for (let salt = 0; ; salt++) {
     const hashInput = salt === 0 ? wireName : `${wireName}#${salt}`;
-    const suffix = createHash("sha256").update(hashInput).digest("hex").slice(0, 8);
+    const suffix = createHash("sha256")
+      .update(hashInput)
+      .digest("hex")
+      .slice(0, 8);
     const candidate = `${base}_${suffix}`;
-    if (!(used?.has(candidate))) {
+    if (!used?.has(candidate)) {
       used?.add(candidate);
       return candidate;
     }
@@ -85,7 +95,9 @@ export function createKiroToolNameRegistry(): KiroToolNameRegistry {
   return {
     alias(wireName: string): string {
       if (wireName === KIRO_COMPLETION_TOOL_NAME) {
-        throw new Error(`Kiro reserves the tool name ${JSON.stringify(KIRO_COMPLETION_TOOL_NAME)}`);
+        throw new Error(
+          `Kiro reserves the tool name ${JSON.stringify(KIRO_COMPLETION_TOOL_NAME)}`,
+        );
       }
       const existing = wireToKiro.get(wireName);
       if (existing) return existing;
@@ -122,8 +134,10 @@ export function stableConversationId(parsed: OcxParsedRequest): string {
 
 /** Kiro metadata is untrusted; keep only bounded, printable identifiers safe to persist/replay. */
 export function isValidKiroConversationId(value: unknown): value is string {
-  return typeof value === "string"
-    && value.length >= 1
-    && value.length <= 256
-    && /^[A-Za-z0-9._:-]+$/.test(value);
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= 256 &&
+    /^[A-Za-z0-9._:-]+$/.test(value)
+  );
 }

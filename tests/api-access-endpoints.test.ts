@@ -7,7 +7,9 @@ import {
 
 describe("buildApiAccessEndpoints", () => {
   test("builds the external gateway URLs from hostname and port", () => {
-    expect(buildApiAccessEndpoints({ hostname: "127.0.0.1", port: 10100 })).toEqual({
+    expect(
+      buildApiAccessEndpoints({ hostname: "127.0.0.1", port: 10100 }),
+    ).toEqual({
       baseUrl: "http://127.0.0.1:10100/v1",
       endpoint: "http://127.0.0.1:10100/v1/responses",
       responsesEndpoint: "http://127.0.0.1:10100/v1/responses",
@@ -43,36 +45,49 @@ describe("buildApiAccessEndpoints", () => {
   });
 
   test("wildcard binds fall back to loopback only without request context", () => {
-    expect(buildApiAccessEndpoints({ hostname: "0.0.0.0", port: 10100 }).baseUrl)
-      .toBe("http://127.0.0.1:10100/v1");
-    expect(buildApiAccessEndpoints({ hostname: "::", port: 10100 }).baseUrl)
-      .toBe("http://127.0.0.1:10100/v1");
+    expect(
+      buildApiAccessEndpoints({ hostname: "0.0.0.0", port: 10100 }).baseUrl,
+    ).toBe("http://127.0.0.1:10100/v1");
+    expect(
+      buildApiAccessEndpoints({ hostname: "::", port: 10100 }).baseUrl,
+    ).toBe("http://127.0.0.1:10100/v1");
   });
 
   test("wildcard binds publish the request host instead of 127.0.0.1", () => {
-    expect(resolveApiAccessBaseUrl(
-      { hostname: "0.0.0.0", port: 10100 },
-      { requestUrl: "http://192.168.1.50:10100/api/keys" },
-    )).toBe("http://192.168.1.50:10100/v1");
+    expect(
+      resolveApiAccessBaseUrl(
+        { hostname: "0.0.0.0", port: 10100 },
+        { requestUrl: "http://192.168.1.50:10100/api/keys" },
+      ),
+    ).toBe("http://192.168.1.50:10100/v1");
 
-    expect(buildApiAccessEndpoints(
-      { hostname: "0.0.0.0", port: 10100 },
-      { requestHost: "gateway.example:10100" },
-    ).baseUrl).toBe("http://gateway.example:10100/v1");
+    expect(
+      buildApiAccessEndpoints(
+        { hostname: "0.0.0.0", port: 10100 },
+        { requestHost: "gateway.example:10100" },
+      ).baseUrl,
+    ).toBe("http://gateway.example:10100/v1");
 
-    expect(buildApiAccessEndpoints(
-      { hostname: "::", port: 10100 },
-      { requestOrigin: "http://[2001:db8::1]:10100" },
-    ).baseUrl).toBe("http://[2001:db8::1]:10100/v1");
+    expect(
+      buildApiAccessEndpoints(
+        { hostname: "::", port: 10100 },
+        { requestOrigin: "http://[2001:db8::1]:10100" },
+      ).baseUrl,
+    ).toBe("http://[2001:db8::1]:10100/v1");
 
-    expect(buildApiAccessEndpoints(
-      { hostname: "::", port: 10100 },
-      { requestHost: "[2001:db8::1]:9999" },
-    ).baseUrl).toBe("http://[2001:db8::1]:9999/v1");
+    expect(
+      buildApiAccessEndpoints(
+        { hostname: "::", port: 10100 },
+        { requestHost: "[2001:db8::1]:9999" },
+      ).baseUrl,
+    ).toBe("http://[2001:db8::1]:9999/v1");
   });
 
   test("reflects disabled Claude inbound in API access metadata", () => {
-    expect(buildApiAccessEndpoints({ claudeCode: { enabled: false } }).claudeCodeEnabled).toBe(false);
+    expect(
+      buildApiAccessEndpoints({ claudeCode: { enabled: false } })
+        .claudeCodeEnabled,
+    ).toBe(false);
   });
 });
 

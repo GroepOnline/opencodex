@@ -27,6 +27,7 @@ environment and then reinstalled under the app home; changing only the current s
 the recorded service ownership.
 
 [Decision Log]
+
 - 목적과 의도: Make multi-home injection truthful without taking ownership of user environment variables.
 - 기존 구현 및 제약 조건: CODEX_HOME is an intentional override, but Orca exports it for its own bundled runtime and the Windows app reads a different home.
 - 검토한 주요 대안: Rewrite CODEX_HOME automatically, warn for every custom home, or detect only the Orca-owned signature and report the target path.
@@ -51,6 +52,7 @@ temporary files, symlinks, directories, and young/active writes are never touche
 are consumed incrementally and at most 512 stale files are attempted per process start.
 
 [Decision Log]
+
 - 목적과 의도: Bound disk and conversation-state retention after abrupt process termination.
 - 기존 구현 및 제약 조건: Ordinary write failures clean up immediately, but a killed process cannot run that path and Windows may temporarily lock files.
 - 검토한 주요 대안: Delete every `.tmp`, rely on manual cleanup, or recover only exact response-state remnants with age and PID guards.

@@ -1,4 +1,7 @@
-import { buildAuthenticatedProvenance, buildPublicProvenance } from "../build-provenance";
+import {
+  buildAuthenticatedProvenance,
+  buildPublicProvenance,
+} from "../build-provenance";
 import { MANAGEMENT_CONTRACT_VERSION } from "../contract-version";
 import { buildHealthContract } from "../health-contract";
 import { jsonResponse } from "../auth-cors";
@@ -13,14 +16,25 @@ export function buildProvenanceResponse(
   req?: Request,
 ): Response {
   const body = authenticated
-    ? buildAuthenticatedProvenance(config as unknown as Record<string, unknown>, listenPort, managementAuthAvailable)
-    : buildPublicProvenance(config as unknown as Record<string, unknown>, listenPort);
+    ? buildAuthenticatedProvenance(
+        config as unknown as Record<string, unknown>,
+        listenPort,
+        managementAuthAvailable,
+      )
+    : buildPublicProvenance(
+        config as unknown as Record<string, unknown>,
+        listenPort,
+      );
   return jsonResponse(body, 200, req, config);
 }
 
 export async function handleProvenanceRoutes(
   ctx: ManagementContext,
-  opts: { listenPort: number; managementAuthAvailable: boolean; authenticated: boolean },
+  opts: {
+    listenPort: number;
+    managementAuthAvailable: boolean;
+    authenticated: boolean;
+  },
 ): Promise<Response | null> {
   const { req, url, config } = ctx;
 
@@ -35,10 +49,15 @@ export async function handleProvenanceRoutes(
   }
 
   if (url.pathname === "/api/health" && req.method === "GET") {
-    return jsonResponse(buildHealthContract(config, {
-      managementAuthAvailable: opts.managementAuthAvailable,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    }), 200, req, config);
+    return jsonResponse(
+      buildHealthContract(config, {
+        managementAuthAvailable: opts.managementAuthAvailable,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      }),
+      200,
+      req,
+      config,
+    );
   }
 
   return null;

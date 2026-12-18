@@ -2,17 +2,30 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { clearAccountNeedsReauth, clearAccountQuota, updateAccountQuota } from "../src/codex/auth-api";
-import { clearCodexUpstreamHealth, clearThreadAccountMap } from "../src/codex/routing";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+  updateAccountQuota,
+} from "../src/codex/auth-api";
+import {
+  clearCodexUpstreamHealth,
+  clearThreadAccountMap,
+} from "../src/codex/routing";
 import { saveConfig } from "../src/config";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
-import { getDebugLogEntries, resetDebugLogBufferForTests } from "../src/lib/debug-log-buffer";
+import {
+  getDebugLogEntries,
+  resetDebugLogBufferForTests,
+} from "../src/lib/debug-log-buffer";
 import { resetDebugSettingsForTests } from "../src/lib/debug-settings";
 import { setDraining } from "../src/server/lifecycle";
 import { startServer } from "../src/server";
 import { formatPassthroughUpstreamError } from "../src/server/responses/passthrough-error";
 import type { OcxConfig, OcxParsedRequest } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const previousApiToken = process.env.OPENCODEX_API_AUTH_TOKEN;
 const previousOpencodexHome = process.env.OPENCODEX_HOME;
@@ -23,11 +36,19 @@ let isolatedCodexHome: IsolatedCodexHome | null = null;
 
 function redirectCanonicalCodexTo(baseUrl: string): void {
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-      const target = new URL(`${url.pathname.slice(prefix.length)}${url.search}`, baseUrl);
+      const target = new URL(
+        `${url.pathname.slice(prefix.length)}${url.search}`,
+        baseUrl,
+      );
       return originalGlobalFetch(target, init);
     }
     return originalGlobalFetch(input, init);
@@ -44,7 +65,8 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalGlobalFetch;
   setDraining(false);
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
@@ -66,7 +88,9 @@ describe("formatPassthroughUpstreamError (#452)", () => {
     const response = formatPassthroughUpstreamError(503, "");
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toContain("application/json");
-    const json = await response.json() as { error?: { message?: string; code?: string | null } };
+    const json = (await response.json()) as {
+      error?: { message?: string; code?: string | null };
+    };
     expect(json.error?.message?.trim().length).toBeGreaterThan(0);
     expect(json.error?.message).toContain("503");
     expect(json.error?.message?.toLowerCase()).not.toBe("unknown error");
@@ -86,29 +110,43 @@ describe("formatPassthroughUpstreamError (#452)", () => {
     // (see resolveClientRetryAfter / #507 review hardening).
     for (const bad of ["", "nope", "-1", "1e6", "not-a-delay"]) {
       const headers = new Headers({ "retry-after": bad });
-      const response = formatPassthroughUpstreamError(503, "", { headers, now: Date.now() });
+      const response = formatPassthroughUpstreamError(503, "", {
+        headers,
+        now: Date.now(),
+      });
       expect(response.headers.get("retry-after")).toBeNull();
     }
   });
 
   test("empty body preserves Retry-After: 0", async () => {
     const headers = new Headers({ "retry-after": "0" });
-    const response = formatPassthroughUpstreamError(503, "", { headers, now: Date.now() });
+    const response = formatPassthroughUpstreamError(503, "", {
+      headers,
+      now: Date.now(),
+    });
     expect(response.headers.get("retry-after")).toBe("0");
   });
 
   test("JSON with error.message is preserved for Codex", async () => {
-    const body = JSON.stringify({ error: { message: "no healthy upstream", type: "server_error" } });
+    const body = JSON.stringify({
+      error: { message: "no healthy upstream", type: "server_error" },
+    });
     const response = formatPassthroughUpstreamError(503, body);
     expect(response.status).toBe(503);
-    const json = await response.json() as { error?: { message?: string } };
+    const json = (await response.json()) as { error?: { message?: string } };
     expect(json.error?.message).toBe("no healthy upstream");
   });
 
   test("non-empty body without error.message is relayed verbatim with headers", async () => {
     const body = JSON.stringify({ detail: "overloaded" });
-    const headers = new Headers({ "content-type": "application/json", "x-pool-retry-test": "original" });
-    const response = formatPassthroughUpstreamError(400, body, { statusText: "Bad Request", headers });
+    const headers = new Headers({
+      "content-type": "application/json",
+      "x-pool-retry-test": "original",
+    });
+    const response = formatPassthroughUpstreamError(400, body, {
+      statusText: "Bad Request",
+      headers,
+    });
     expect(response.status).toBe(400);
     expect(response.headers.get("x-pool-retry-test")).toBe("original");
     expect(await response.text()).toBe(body);
@@ -150,7 +188,12 @@ async function withPoolPassthrough(
     },
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool-a@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+      {
+        id: "pool-a",
+        email: "pool-a@example.test",
+        isMain: false,
+        chatgptAccountId: "acct-pool-a",
+      },
     ],
     activeCodexAccountId: "pool-a",
   } as OcxConfig);
@@ -176,11 +219,21 @@ describe("passthrough empty 503 (#452)", () => {
     await withPoolPassthrough(
       () => new Response(null, { status: 503 }),
       async (serverUrl) => {
-        const response = await originalGlobalFetch(new URL("/v1/responses", serverUrl), {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
-          body: JSON.stringify({ model: "gpt-5.6-sol", input: "hi", stream: false }),
-        });
+        const response = await originalGlobalFetch(
+          new URL("/v1/responses", serverUrl),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer inbound-token",
+            },
+            body: JSON.stringify({
+              model: "gpt-5.6-sol",
+              input: "hi",
+              stream: false,
+            }),
+          },
+        );
         expect(response.status).toBe(503);
         const text = await response.text();
         expect(text.trim().length).toBeGreaterThan(0);
@@ -197,13 +250,25 @@ describe("passthrough empty 503 (#452)", () => {
       await withPoolPassthrough(
         () => new Response(null, { status, headers: { "Retry-After": "1" } }),
         async (serverUrl) => {
-          const response = await originalGlobalFetch(new URL("/v1/responses", serverUrl), {
-            method: "POST",
-            headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
-            body: JSON.stringify({ model: "gpt-5.6-sol", input: "hi", stream: false }),
-          });
+          const response = await originalGlobalFetch(
+            new URL("/v1/responses", serverUrl),
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                authorization: "Bearer inbound-token",
+              },
+              body: JSON.stringify({
+                model: "gpt-5.6-sol",
+                input: "hi",
+                stream: false,
+              }),
+            },
+          );
           expect(response.status).toBe(status);
-          expect(response.headers.get("content-type")).toContain("application/json");
+          expect(response.headers.get("content-type")).toContain(
+            "application/json",
+          );
           expect(response.headers.get("retry-after")).toBe("1");
         },
       );
@@ -212,13 +277,27 @@ describe("passthrough empty 503 (#452)", () => {
 
   test("direct /v1/responses drops invalid Retry-After on empty-body 503", async () => {
     await withPoolPassthrough(
-      () => new Response(null, { status: 503, headers: { "Retry-After": "not-a-delay" } }),
+      () =>
+        new Response(null, {
+          status: 503,
+          headers: { "Retry-After": "not-a-delay" },
+        }),
       async (serverUrl) => {
-        const response = await originalGlobalFetch(new URL("/v1/responses", serverUrl), {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
-          body: JSON.stringify({ model: "gpt-5.6-sol", input: "hi", stream: false }),
-        });
+        const response = await originalGlobalFetch(
+          new URL("/v1/responses", serverUrl),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer inbound-token",
+            },
+            body: JSON.stringify({
+              model: "gpt-5.6-sol",
+              input: "hi",
+              stream: false,
+            }),
+          },
+        );
         expect(response.status).toBe(503);
         expect(response.headers.get("retry-after")).toBeNull();
       },
@@ -227,19 +306,28 @@ describe("passthrough empty 503 (#452)", () => {
 
   test("/v1/chat/completions forwards Retry-After from empty-body upstream 429", async () => {
     await withPoolPassthrough(
-      () => new Response(null, { status: 429, headers: { "Retry-After": "3" } }),
+      () =>
+        new Response(null, { status: 429, headers: { "Retry-After": "3" } }),
       async (serverUrl) => {
-        const response = await originalGlobalFetch(new URL("/v1/chat/completions", serverUrl), {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer inbound-token" },
-          body: JSON.stringify({
-            model: "gpt-5.6-sol",
-            messages: [{ role: "user", content: "hi" }],
-            stream: false,
-          }),
-        });
+        const response = await originalGlobalFetch(
+          new URL("/v1/chat/completions", serverUrl),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer inbound-token",
+            },
+            body: JSON.stringify({
+              model: "gpt-5.6-sol",
+              messages: [{ role: "user", content: "hi" }],
+              stream: false,
+            }),
+          },
+        );
         expect(response.status).toBe(429);
-        expect(response.headers.get("content-type")).toContain("application/json");
+        expect(response.headers.get("content-type")).toContain(
+          "application/json",
+        );
         expect(response.headers.get("retry-after")).toBe("3");
       },
     );
@@ -248,7 +336,8 @@ describe("passthrough empty 503 (#452)", () => {
 
 describe("drain 503 JSON (#452)", () => {
   test("POST /v1/responses while draining returns JSON error body", async () => {
-    if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true, force: true });
+    if (existsSync(TEST_DIR))
+      rmSync(TEST_DIR, { recursive: true, force: true });
     mkdirSync(TEST_DIR, { recursive: true });
     process.env.OPENCODEX_HOME = TEST_DIR;
     delete process.env.OPENCODEX_API_AUTH_TOKEN;
@@ -268,14 +357,19 @@ describe("drain 503 JSON (#452)", () => {
     const server = startServer(0);
     try {
       setDraining(true);
-      const response = await originalGlobalFetch(new URL("/v1/responses", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "mimo-v2.5-pro", input: "hi" }),
-      });
+      const response = await originalGlobalFetch(
+        new URL("/v1/responses", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ model: "mimo-v2.5-pro", input: "hi" }),
+        },
+      );
       expect(response.status).toBe(503);
       expect(response.headers.get("retry-after")).toBe("5");
-      const json = await response.json() as { error?: { message?: string; code?: string | null } };
+      const json = (await response.json()) as {
+        error?: { message?: string; code?: string | null };
+      };
       expect(json.error?.message).toContain("shutting down");
       expect(json.error?.code).toBe("server_is_overloaded");
     } finally {
@@ -299,13 +393,22 @@ describe("openai-chat provider debug (#452)", () => {
       stream: true,
       context: {
         messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        tools: [{ type: "function", name: "shell_command", description: "run", parameters: { type: "object" } }],
+        tools: [
+          {
+            type: "function",
+            name: "shell_command",
+            description: "run",
+            parameters: { type: "object" },
+          },
+        ],
       },
       options: {},
     } as unknown as OcxParsedRequest;
     adapter.buildRequest(parsed);
-    const lines = getDebugLogEntries().map(e => e.line);
-    expect(lines.some(line => line.includes("[ocx:openai-chat:request]"))).toBe(true);
+    const lines = getDebugLogEntries().map((e) => e.line);
+    expect(
+      lines.some((line) => line.includes("[ocx:openai-chat:request]")),
+    ).toBe(true);
     expect(lines.join("\n")).toContain('"host":"api.xiaomimimo.com"');
     expect(lines.join("\n")).not.toContain("sk-secret-xiaomi-key");
     expect(lines.join("\n")).not.toContain("/v1/chat/completions");
@@ -329,7 +432,9 @@ describe("openai-chat provider debug (#452)", () => {
       options: {},
     } as unknown as OcxParsedRequest;
     adapter.buildRequest(parsed);
-    const joined = getDebugLogEntries().map(e => e.line).join("\n");
+    const joined = getDebugLogEntries()
+      .map((e) => e.line)
+      .join("\n");
     expect(joined).toContain("[ocx:openai-chat:request]");
     expect(joined).toContain('"host":"api.cloudflare.com"');
     expect(joined).not.toContain(accountId);

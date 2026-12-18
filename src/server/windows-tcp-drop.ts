@@ -14,7 +14,10 @@ export type TcpQuad = {
 };
 
 /** Parse netstat -ano rows whose local address uses `port`. Exported for tests. */
-export function parseTcpQuadsForLocalPort(output: string, port: number): TcpQuad[] {
+export function parseTcpQuadsForLocalPort(
+  output: string,
+  port: number,
+): TcpQuad[] {
   const rows: TcpQuad[] = [];
   const portSuffix = `:${port}`;
   for (const rawLine of output.split(/\r?\n/)) {
@@ -42,7 +45,8 @@ export function parseTcpQuadsForLocalPort(output: string, port: number): TcpQuad
 
 function stripPort(addr: string, port: number): string | null {
   const suffix = `:${port}`;
-  if (addr.endsWith(suffix)) return addr.slice(0, -suffix.length).replace(/^\[|\]$/g, "") || "0.0.0.0";
+  if (addr.endsWith(suffix))
+    return addr.slice(0, -suffix.length).replace(/^\[|\]$/g, "") || "0.0.0.0";
   return null;
 }
 
@@ -52,7 +56,10 @@ function splitHostPort(addr: string): { host: string; port: number } | null {
   }
   const m = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(addr);
   if (!m) return null;
-  return { host: (m[1] ?? m[2] ?? "0.0.0.0").replace(/^::ffff:/i, ""), port: Number(m[3]) };
+  return {
+    host: (m[1] ?? m[2] ?? "0.0.0.0").replace(/^::ffff:/i, ""),
+    port: Number(m[3]),
+  };
 }
 
 function ipv4ToWinUint32(addr: string): number | null {
@@ -62,13 +69,21 @@ function ipv4ToWinUint32(addr: string): number | null {
   if (isBareIpv6Address(host)) return null;
   if (host === "0.0.0.0" || host === "*") return 0;
   const parts = host.split(".").map(Number);
-  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-  return (parts[0]! | (parts[1]! << 8) | (parts[2]! << 16) | (parts[3]! << 24)) >>> 0;
+  if (
+    parts.length !== 4 ||
+    parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+  )
+    return null;
+  return (
+    (parts[0]! | (parts[1]! << 8) | (parts[2]! << 16) | (parts[3]! << 24)) >>> 0
+  );
 }
 
 /** True for bare IPv6 (including :: / ::1), false for dotted IPv4 and IPv4-mapped. */
 export function isBareIpv6Address(addr: string): boolean {
-  const host = String(addr || "").replace(/^\[|\]$/g, "").replace(/^::ffff:/i, "");
+  const host = String(addr || "")
+    .replace(/^\[|\]$/g, "")
+    .replace(/^::ffff:/i, "");
   if (!host) return false;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
   return host.includes(":");
@@ -109,12 +124,16 @@ function readNetstatAno(): string {
   const netstat = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\netstat.exe`;
   const cmd = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\cmd.exe`;
   try {
-    return execFileSync(cmd, ["/d", "/c", `chcp 437>nul & "${netstat}" -ano -p tcp`], {
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-      windowsHide: true,
-    });
+    return execFileSync(
+      cmd,
+      ["/d", "/c", `chcp 437>nul & "${netstat}" -ano -p tcp`],
+      {
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000,
+        windowsHide: true,
+      },
+    );
   } catch {
     return execFileSync(netstat, ["-ano", "-p", "tcp"], {
       encoding: "utf-8",
@@ -131,7 +150,9 @@ function readNetstatAno(): string {
  * Bare IPv6 rows (`::1`, `::`, etc.) are skipped (not coerced into IPv4 wildcards);
  * IPv6 TCB reclamation is unsupported on this path.
  */
-export function dropWindowsTcpRowsForLocalPort(port: number): WindowsTcpDropResult {
+export function dropWindowsTcpRowsForLocalPort(
+  port: number,
+): WindowsTcpDropResult {
   if (process.platform !== "win32" || !Number.isFinite(port) || port <= 0) {
     return { dropped: 0, skippedIpv6: 0 };
   }
@@ -152,7 +173,10 @@ export function dropWindowsTcpRowsForLocalPort(port: number): WindowsTcpDropResu
     const localDw = ipv4ToWinUint32(row.localAddr);
     const remoteDw = ipv4ToWinUint32(row.remoteAddr);
     if (localDw === null || remoteDw === null) {
-      if (isBareIpv6Address(row.localAddr) || isBareIpv6Address(row.remoteAddr)) {
+      if (
+        isBareIpv6Address(row.localAddr) ||
+        isBareIpv6Address(row.remoteAddr)
+      ) {
         skippedIpv6 += 1;
       }
       continue;

@@ -11,27 +11,28 @@ import { expect, test } from "bun:test";
  * cannot fail for the reason it exists. Whitespace normalization keeps a maintainer's
  * paragraph rewrap from breaking the suite over nothing.
  */
-const PARAGRAPH_START = "Source development requires the `bun` CLI on your `PATH`";
+const PARAGRAPH_START =
+  "Source development requires the `bun` CLI on your `PATH`";
 
 const CASES = [
   {
     path: "../CONTRIBUTING.md",
     paragraph:
-      "Source development requires the `bun` CLI on your `PATH`. The published npm package bundles its own"
-      + " Bun runtime for end users, but contributor commands such as `bun install`, `bun run test`, and"
-      + " `bun run prepush` run from your local Bun installation.",
+      "Source development requires the `bun` CLI on your `PATH`. The published npm package bundles its own" +
+      " Bun runtime for end users, but contributor commands such as `bun install`, `bun run test`, and" +
+      " `bun run prepush` run from your local Bun installation.",
   },
   {
     path: "../README.md",
     paragraph:
-      "Source development requires the `bun` CLI on your `PATH`. This is separate from the published npm"
-      + " package's bundled Bun runtime, which is used only by installed `ocx` commands.",
+      "Source development requires the `bun` CLI on your `PATH`. This is separate from the published npm" +
+      " package's bundled Bun runtime, which is used only by installed `ocx` commands.",
   },
   {
     path: "../docs-site/src/content/docs/contributing.md",
     paragraph:
-      "Source development requires the `bun` CLI on your `PATH`. The published npm package bundles its own"
-      + " Bun runtime for users, but this checkout's scripts run through your local Bun installation.",
+      "Source development requires the `bun` CLI on your `PATH`. The published npm package bundles its own" +
+      " Bun runtime for users, but this checkout's scripts run through your local Bun installation.",
   },
 ] as const;
 

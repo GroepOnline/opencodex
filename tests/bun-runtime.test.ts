@@ -2,7 +2,13 @@ import { describe, it, expect, afterAll } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isRealBunBinary, bundledBunPath, durableBunPath, durableBunRuntime, overrideBunPath } from "../src/lib/bun-runtime";
+import {
+  isRealBunBinary,
+  bundledBunPath,
+  durableBunPath,
+  durableBunRuntime,
+  overrideBunPath,
+} from "../src/lib/bun-runtime";
 
 const tmp = mkdtempSync(join(tmpdir(), "ocx-bun-runtime-"));
 const previousOverride = process.env.OPENCODEX_BUN_PATH;
@@ -16,7 +22,10 @@ describe("isRealBunBinary (size gate vs placeholder stub)", () => {
   it("rejects the ~450-byte ASCII placeholder stub", () => {
     const stub = join(tmp, "bun-stub.exe");
     // Mirrors the real stub: a small shell script that errors out.
-    writeFileSync(stub, 'echo "Error: Bun\'s postinstall script was not run." >&2\nexit 1\n');
+    writeFileSync(
+      stub,
+      'echo "Error: Bun\'s postinstall script was not run." >&2\nexit 1\n',
+    );
     expect(isRealBunBinary(stub)).toBe(false);
   });
 

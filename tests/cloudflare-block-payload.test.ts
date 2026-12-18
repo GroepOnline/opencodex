@@ -43,23 +43,37 @@ describe("cloudflare HTML in client-facing error messages", () => {
   });
 
   test("combo failure never echoes block HTML", async () => {
-    const failure = await consumeComboFailure(new Response(CF_BLOCK_HTML, { status: 403 }));
-    const body = await failure.response.json() as { error?: { message?: string } };
+    const failure = await consumeComboFailure(
+      new Response(CF_BLOCK_HTML, { status: 403 }),
+    );
+    const body = (await failure.response.json()) as {
+      error?: { message?: string };
+    };
     expect(body.error?.message).toContain("Cloudflare edge block");
     expect(body.error?.message).not.toContain("<!DOCTYPE");
     expect(failure.response.status).toBe(403);
   });
 
   test("combo failure reports an origin error page as such", async () => {
-    const failure = await consumeComboFailure(new Response(CF_ORIGIN_ERROR_HTML, { status: 521 }));
-    const body = await failure.response.json() as { error?: { message?: string } };
-    expect(body.error?.message).toContain("Cloudflare error page (HTTP 521, Error 521)");
-    expect(body.error?.message).not.toContain("rejected before reaching the provider");
+    const failure = await consumeComboFailure(
+      new Response(CF_ORIGIN_ERROR_HTML, { status: 521 }),
+    );
+    const body = (await failure.response.json()) as {
+      error?: { message?: string };
+    };
+    expect(body.error?.message).toContain(
+      "Cloudflare error page (HTTP 521, Error 521)",
+    );
+    expect(body.error?.message).not.toContain(
+      "rejected before reaching the provider",
+    );
     expect(body.error?.message).not.toContain("<!DOCTYPE");
   });
 
   test("openai-chat formatter still returns nothing for HTML bodies", () => {
-    expect(formatOpenAIChatErrorBody(403, new Headers(), CF_BLOCK_HTML)).toBe("");
+    expect(formatOpenAIChatErrorBody(403, new Headers(), CF_BLOCK_HTML)).toBe(
+      "",
+    );
   });
 
   test("passthrough relays a cloudflare page as plain text", async () => {
@@ -68,7 +82,9 @@ describe("cloudflare HTML in client-facing error messages", () => {
     });
     const text = await response.text();
     expect(response.status).toBe(403);
-    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("Content-Type")).toBe(
+      "text/plain; charset=utf-8",
+    );
     expect(text).toContain("Cloudflare edge block");
     expect(text).not.toContain("<!DOCTYPE");
   });
@@ -85,6 +101,8 @@ describe("cloudflare HTML in client-facing error messages", () => {
   test("ordinary provider JSON is passed through unchanged", () => {
     const json = `{"error":{"message":"rate limit","code":"RateLimitReached"}}`;
     expect(safeVertexHttpErrorMessage(429, json)).toContain("rate limit");
-    expect(safeKiroHttpErrorMessage(429, new Headers(), json)).toContain("rate limit");
+    expect(safeKiroHttpErrorMessage(429, new Headers(), json)).toContain(
+      "rate limit",
+    );
   });
 });

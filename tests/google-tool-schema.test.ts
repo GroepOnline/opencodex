@@ -49,9 +49,13 @@ describe("sanitizeGeminiToolParameters", () => {
     const props = out.properties as Record<string, Record<string, unknown>>;
     expect(props.message.encrypted).toBeUndefined();
     expect(props.message.type).toBe("string");
-    const inner = (props.nested.properties as Record<string, Record<string, unknown>>).inner;
+    const inner = (
+      props.nested.properties as Record<string, Record<string, unknown>>
+    ).inner;
     expect(inner.encrypted).toBeUndefined(); // `encrypted: false` is equally unsupported
-    expect((props.list.items as Record<string, unknown>).encrypted).toBeUndefined();
+    expect(
+      (props.list.items as Record<string, unknown>).encrypted,
+    ).toBeUndefined();
     expect(out.required).toEqual(["message"]);
     expect(JSON.stringify(input)).toBe(before); // input object is never mutated
   });
@@ -75,9 +79,14 @@ describe("sanitizeGeminiToolParameters", () => {
     });
     const props = out.properties as Record<string, Record<string, unknown>>;
     expect(props.token["x-mcp-header"]).toBeUndefined();
-    const nested = props.nested.properties as Record<string, Record<string, unknown>>;
+    const nested = props.nested.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
     expect(nested.trace["x-mcp-header"]).toBeUndefined();
-    expect((props.headers.items as Record<string, unknown>)["x-mcp-header"]).toBeUndefined();
+    expect(
+      (props.headers.items as Record<string, unknown>)["x-mcp-header"],
+    ).toBeUndefined();
     expect(props.token.type).toBe("string");
   });
 
@@ -148,11 +157,13 @@ describe("sanitizeGeminiToolParameters", () => {
   });
 
   test("deduplicates required names for Claude-on-Antigravity", () => {
-    expect(sanitizeGeminiToolParameters({
-      type: "object",
-      properties: { query: { type: "string" } },
-      required: ["query", "query", 42],
-    }).required).toEqual(["query"]);
+    expect(
+      sanitizeGeminiToolParameters({
+        type: "object",
+        properties: { query: { type: "string" } },
+        required: ["query", "query", 42],
+      }).required,
+    ).toEqual(["query"]);
   });
 
   test("drops size constraints outside the strict Google allowlist", () => {
@@ -160,8 +171,18 @@ describe("sanitizeGeminiToolParameters", () => {
       type: "object",
       properties: {
         text: { type: "string", minLength: -1, maxLength: -2 },
-        list: { type: "array", minItems: -1, maxItems: -2, items: { type: "string" } },
-        object: { type: "object", minProperties: -1, maxProperties: -2, properties: {} },
+        list: {
+          type: "array",
+          minItems: -1,
+          maxItems: -2,
+          items: { type: "string" },
+        },
+        object: {
+          type: "object",
+          minProperties: -1,
+          maxProperties: -2,
+          properties: {},
+        },
         zeroIsValid: { type: "string", minLength: 0 },
       },
     });
@@ -188,7 +209,8 @@ describe("sanitizeGeminiToolParameters", () => {
         },
       },
     });
-    const status = (out.properties as Record<string, Record<string, unknown>>).status;
+    const status = (out.properties as Record<string, Record<string, unknown>>)
+      .status;
     expect(status).toEqual({
       description: "New status for the task",
       type: "string",
@@ -211,7 +233,9 @@ describe("sanitizeGeminiToolParameters", () => {
         },
       },
     });
-    const occurrenceIds = (out.properties as Record<string, Record<string, unknown>>).occurrence_ids;
+    const occurrenceIds = (
+      out.properties as Record<string, Record<string, unknown>>
+    ).occurrence_ids;
     expect(occurrenceIds).toEqual({
       type: "array",
       items: { type: "string" },
@@ -233,7 +257,8 @@ describe("sanitizeGeminiToolParameters", () => {
         },
       },
     });
-    const value = (out.properties as Record<string, Record<string, unknown>>).value;
+    const value = (out.properties as Record<string, Record<string, unknown>>)
+      .value;
     expect(value).toEqual({ description: "A string or number." });
   });
 
@@ -242,12 +267,11 @@ describe("sanitizeGeminiToolParameters", () => {
       type: "object",
       properties: {},
     });
-    expect(sanitizeGeminiToolParameters({
-      anyOf: [
-        { type: "string" },
-        { type: "number" },
-      ],
-    })).toEqual({
+    expect(
+      sanitizeGeminiToolParameters({
+        anyOf: [{ type: "string" }, { type: "number" }],
+      }),
+    ).toEqual({
       type: "object",
       properties: {},
     });
@@ -287,10 +311,12 @@ describe("sanitizeGeminiToolParameters", () => {
   });
 
   test("falls back to an open object schema when hostile refs cannot be decoded", () => {
-    expect(sanitizeGeminiToolParameters({
-      $ref: "#/$defs/%E0%A4%A",
-      $defs: { safe: { type: "string" } },
-    })).toEqual({
+    expect(
+      sanitizeGeminiToolParameters({
+        $ref: "#/$defs/%E0%A4%A",
+        $defs: { safe: { type: "string" } },
+      }),
+    ).toEqual({
       type: "object",
       properties: {},
     });
@@ -312,10 +338,14 @@ describe("sanitizeGeminiToolParameters", () => {
   });
 
   test("preserves property names that overlap JavaScript prototype keys", () => {
-    const properties = JSON.parse('{"__proto__":{"type":"string"},"constructor":{"type":"number"}}');
+    const properties = JSON.parse(
+      '{"__proto__":{"type":"string"},"constructor":{"type":"number"}}',
+    );
     const out = sanitizeGeminiToolParameters({ type: "object", properties });
     const sanitized = out.properties as Record<string, unknown>;
-    expect(Object.prototype.hasOwnProperty.call(sanitized, "__proto__")).toBe(true);
+    expect(Object.prototype.hasOwnProperty.call(sanitized, "__proto__")).toBe(
+      true,
+    );
     expect(sanitized.__proto__).toEqual({ type: "string" });
     expect(sanitized.constructor).toEqual({ type: "number" });
   });
@@ -324,27 +354,44 @@ describe("sanitizeGeminiToolParameters", () => {
     const out = sanitizeGeminiToolParameters({
       type: "object",
       properties: { node: { $ref: "#/$defs/Node" } },
-      $defs: { Node: { type: "object", properties: { id: { type: "string" } } } },
+      $defs: {
+        Node: { type: "object", properties: { id: { type: "string" } } },
+      },
     });
     expect(out.$defs).toBeUndefined();
-    const node = (out.properties as Record<string, Record<string, unknown>>).node;
+    const node = (out.properties as Record<string, Record<string, unknown>>)
+      .node;
     expect(node.type).toBe("object");
-    expect((node.properties as Record<string, Record<string, unknown>>).id.type).toBe("string");
+    expect(
+      (node.properties as Record<string, Record<string, unknown>>).id.type,
+    ).toBe("string");
   });
 
   test("does not infinitely recurse on self-referential $defs", () => {
     const out = sanitizeGeminiToolParameters({
       type: "object",
       properties: { tree: { $ref: "#/$defs/Tree" } },
-      $defs: { Tree: { type: "object", properties: { child: { $ref: "#/$defs/Tree" } } } },
+      $defs: {
+        Tree: {
+          type: "object",
+          properties: { child: { $ref: "#/$defs/Tree" } },
+        },
+      },
     });
     expect(out.type).toBe("object");
-    const tree = (out.properties as Record<string, Record<string, unknown>>).tree;
+    const tree = (out.properties as Record<string, Record<string, unknown>>)
+      .tree;
     expect(tree.type).toBe("object");
   });
 
   test("falls back to an object schema for non-object input", () => {
-    expect(sanitizeGeminiToolParameters(undefined)).toEqual({ type: "object", properties: {} });
-    expect(sanitizeGeminiToolParameters("nope")).toEqual({ type: "object", properties: {} });
+    expect(sanitizeGeminiToolParameters(undefined)).toEqual({
+      type: "object",
+      properties: {},
+    });
+    expect(sanitizeGeminiToolParameters("nope")).toEqual({
+      type: "object",
+      properties: {},
+    });
   });
 });

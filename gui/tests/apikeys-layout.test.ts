@@ -2,16 +2,31 @@ import { expect, test } from "bun:test";
 import { localeDicts } from "./helpers/locales";
 
 async function apiKeysSources(): Promise<string> {
-  const page = await Bun.file(new URL("../src/pages/ApiKeys.tsx", import.meta.url)).text();
-  const panels = await Bun.file(new URL("../src/pages/api-keys-panels.tsx", import.meta.url)).text();
-  const workspace = await Bun.file(new URL("../src/components/apikeys-workspace/ApiKeysWorkspace.tsx", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/ApiKeys.tsx", import.meta.url),
+  ).text();
+  const panels = await Bun.file(
+    new URL("../src/pages/api-keys-panels.tsx", import.meta.url),
+  ).text();
+  const workspace = await Bun.file(
+    new URL(
+      "../src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
+      import.meta.url,
+    ),
+  ).text();
   return `${page}\n${panels}\n${workspace}`;
 }
 
 test("ApiKeys uses workspace shell (no classic layout toggle)", async () => {
-  const page = await Bun.file(new URL("../src/pages/ApiKeys.tsx", import.meta.url)).text();
-  const app = await Bun.file(new URL("../src/app/RouteOutlet.tsx", import.meta.url)).text();
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/ApiKeys.tsx", import.meta.url),
+  ).text();
+  const app = await Bun.file(
+    new URL("../src/app/RouteOutlet.tsx", import.meta.url),
+  ).text();
+  const css = await Bun.file(
+    new URL("../src/styles.css", import.meta.url),
+  ).text();
 
   expect(page).toContain("ApiKeysWorkspace");
   expect(page).not.toContain("viewMode");
@@ -28,9 +43,18 @@ test("ApiKeys uses workspace shell (no classic layout toggle)", async () => {
 });
 
 test("ApiKeys workspace avoids nested main and stacks via container query", async () => {
-  const src = await Bun.file(new URL("../src/components/apikeys-workspace/ApiKeysWorkspace.tsx", import.meta.url)).text();
-  const page = await Bun.file(new URL("../src/pages/ApiKeys.tsx", import.meta.url)).text();
-  const css = await Bun.file(new URL("../src/styles-apikeys-workspace.css", import.meta.url)).text();
+  const src = await Bun.file(
+    new URL(
+      "../src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
+      import.meta.url,
+    ),
+  ).text();
+  const page = await Bun.file(
+    new URL("../src/pages/ApiKeys.tsx", import.meta.url),
+  ).text();
+  const css = await Bun.file(
+    new URL("../src/styles-apikeys-workspace.css", import.meta.url),
+  ).text();
 
   expect(src).toContain('<section className="apikeys-workspace-main"');
   expect(src).not.toContain('<main className="apikeys-workspace-main"');
@@ -55,8 +79,15 @@ test("ApiKeys workspace avoids nested main and stacks via container query", asyn
 
 test("ApiKeys workspace keeps endpoint, generate, models, and usage panels", async () => {
   const src = await apiKeysSources();
-  const page = await Bun.file(new URL("../src/pages/ApiKeys.tsx", import.meta.url)).text();
-  const workspace = await Bun.file(new URL("../src/components/apikeys-workspace/ApiKeysWorkspace.tsx", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/ApiKeys.tsx", import.meta.url),
+  ).text();
+  const workspace = await Bun.file(
+    new URL(
+      "../src/components/apikeys-workspace/ApiKeysWorkspace.tsx",
+      import.meta.url,
+    ),
+  ).text();
 
   expect(src).toContain("ApiKeysEndpointsPanel");
   expect(src).toContain("ApiKeysManagePanel");
@@ -66,11 +97,11 @@ test("ApiKeys workspace keeps endpoint, generate, models, and usage panels", asy
   expect(src).toContain('t("api.generateTitle")');
   expect(src).toContain('t("api.usageChatTitle")');
   expect(src).toContain('t("api.usageResponsesTitle")');
-  expect(src).toContain('awi-usage-fold');
+  expect(src).toContain("awi-usage-fold");
   expect(src).toContain('t("api.workspace.usageExamples")');
   // Auth lives folded under Endpoints — not a separate overview card.
   expect(workspace).not.toContain("api-auth-list");
-  expect(src).toContain('awi-inline-fold');
+  expect(src).toContain("awi-inline-fold");
   expect(src).toContain('t("api.authTitle")');
   expect(src).toContain('t("api.authChatCompletions")');
 
@@ -78,7 +109,10 @@ test("ApiKeys workspace keeps endpoint, generate, models, and usage panels", asy
   expect(src.match(/api\.usageMessagesTitle/g)?.length).toBe(1);
   const messagesUsageIdx = src.indexOf('t("api.usageMessagesTitle")');
   expect(messagesUsageIdx).toBeGreaterThan(-1);
-  const gateOpenIdx = src.lastIndexOf("claudeCodeEnabled && (", messagesUsageIdx);
+  const gateOpenIdx = src.lastIndexOf(
+    "claudeCodeEnabled && (",
+    messagesUsageIdx,
+  );
   expect(gateOpenIdx).toBeGreaterThan(-1);
   const between = src.slice(gateOpenIdx, messagesUsageIdx);
   expect(between).not.toContain('t("api.usageChatTitle")');
@@ -102,13 +136,17 @@ test("apikeys workspace i18n keys resolve in every shipped locale", () => {
       "api.copyExampleHint",
       "api.exampleCopied",
     ] as const) {
-      expect(`${locale}:${key}:${dict[key] ?? ""}`).not.toBe(`${locale}:${key}:`);
+      expect(`${locale}:${key}:${dict[key] ?? ""}`).not.toBe(
+        `${locale}:${key}:`,
+      );
     }
   }
 });
 
 test("ApiKeys overview card list uses accessible semantic list elements without role=listitem", async () => {
-  const panels = await Bun.file(new URL("../src/pages/api-keys-panels.tsx", import.meta.url)).text();
+  const panels = await Bun.file(
+    new URL("../src/pages/api-keys-panels.tsx", import.meta.url),
+  ).text();
   expect(panels).toContain('<ul className="api-key-cards ocx-reveal-list">');
   expect(panels).toContain('<li key={k.id} className="api-key-card">');
   expect(panels).not.toContain('role="listitem"');

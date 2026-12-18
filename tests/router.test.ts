@@ -35,8 +35,12 @@ describe("routeModel registry effort defaults", () => {
     };
 
     expect(routeModel(xaiKey, "xai/grok-4.5").provider.authMode).toBe("key");
-    expect(routeModel(xaiDefault, "xai/grok-4.5").provider.authMode).toBe("oauth");
-    expect(routeModel(cursorKeyAttempt, "cursor/auto").provider.authMode).toBe("oauth");
+    expect(routeModel(xaiDefault, "xai/grok-4.5").provider.authMode).toBe(
+      "oauth",
+    );
+    expect(routeModel(cursorKeyAttempt, "cursor/auto").provider.authMode).toBe(
+      "oauth",
+    );
   });
 
   test("falls back to OAuth routing for allowKeyAuthOverride providers when the active key is unresolved", () => {
@@ -127,36 +131,94 @@ describe("routeModel registry effort defaults", () => {
   });
 
   test("routes bare OpenAI models only through canonical openai and stops terminally", () => {
-    const forward = { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" as const };
-    const api = { adapter: "openai-responses", baseUrl: "https://api.openai.com/v1", authMode: "key" as const, apiKey: "sk-test", defaultModel: "gpt-5.5" };
+    const forward = {
+      adapter: "openai-responses",
+      baseUrl: "https://chatgpt.com/backend-api/codex",
+      authMode: "forward" as const,
+    };
+    const api = {
+      adapter: "openai-responses",
+      baseUrl: "https://api.openai.com/v1",
+      authMode: "key" as const,
+      apiKey: "sk-test",
+      defaultModel: "gpt-5.5",
+    };
     const base: OcxConfig = {
       port: 10100,
       defaultProvider: "openai-apikey",
       providers: {
-        "openai-proxy": { adapter: "openai-chat", baseUrl: "https://proxy.example/v1", models: ["gpt-5.5"] },
+        "openai-proxy": {
+          adapter: "openai-chat",
+          baseUrl: "https://proxy.example/v1",
+          models: ["gpt-5.5"],
+        },
         "openai-apikey": api,
         openai: forward,
       },
     };
-    expect(routeModel(base, "gpt-5.5")).toMatchObject({ providerName: "openai", codexAccountMode: "pool" });
-    expect(routeModel({ ...base, providers: { ...base.providers, openai: { ...forward, codexAccountMode: "direct" } } }, "gpt-5.5"))
-      .toMatchObject({ providerName: "openai", codexAccountMode: "direct" });
-    expect(() => routeModel({ ...base, providers: { ...base.providers, openai: { ...forward, disabled: true } } }, "gpt-5.5"))
-      .toThrow(/requires the canonical openai provider/);
-    const unavailable = { ...base, providers: { "openai-proxy": base.providers["openai-proxy"] } };
-    expect(() => routeModel(unavailable, "gpt-5.5")).toThrow(/ocx provider add openai/);
+    expect(routeModel(base, "gpt-5.5")).toMatchObject({
+      providerName: "openai",
+      codexAccountMode: "pool",
+    });
+    expect(
+      routeModel(
+        {
+          ...base,
+          providers: {
+            ...base.providers,
+            openai: { ...forward, codexAccountMode: "direct" },
+          },
+        },
+        "gpt-5.5",
+      ),
+    ).toMatchObject({ providerName: "openai", codexAccountMode: "direct" });
+    expect(() =>
+      routeModel(
+        {
+          ...base,
+          providers: {
+            ...base.providers,
+            openai: { ...forward, disabled: true },
+          },
+        },
+        "gpt-5.5",
+      ),
+    ).toThrow(/requires the canonical openai provider/);
+    const unavailable = {
+      ...base,
+      providers: { "openai-proxy": base.providers["openai-proxy"] },
+    };
+    expect(() => routeModel(unavailable, "gpt-5.5")).toThrow(
+      /ocx provider add openai/,
+    );
   });
 
   test("rejects legacy chatgpt namespaces even when configured", () => {
     const config: OcxConfig = {
       port: 10100,
       defaultProvider: "chatgpt",
-      providers: { chatgpt: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward" } },
+      providers: {
+        chatgpt: {
+          adapter: "openai-responses",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+          authMode: "forward",
+        },
+      },
     };
-    expect(() => routeModel(config, "chatgpt/gpt-5.5")).toThrow("No provider configured");
-    expect(() => routeModel(config, "unknown-model")).toThrow("No provider configured");
-    const legacyMulti = { ...config, providers: { "openai-multi": config.providers.chatgpt }, defaultProvider: "openai-multi" };
-    expect(() => routeModel(legacyMulti, "openai-multi/gpt-5.5")).toThrow("No provider configured");
+    expect(() => routeModel(config, "chatgpt/gpt-5.5")).toThrow(
+      "No provider configured",
+    );
+    expect(() => routeModel(config, "unknown-model")).toThrow(
+      "No provider configured",
+    );
+    const legacyMulti = {
+      ...config,
+      providers: { "openai-multi": config.providers.chatgpt },
+      defaultProvider: "openai-multi",
+    };
+    expect(() => routeModel(legacyMulti, "openai-multi/gpt-5.5")).toThrow(
+      "No provider configured",
+    );
   });
 
   test("does not hydrate legacy xhigh to max maps for stale persisted ollama-cloud configs", () => {
@@ -176,8 +238,12 @@ describe("routeModel registry effort defaults", () => {
     const route = routeModel(config, "ollama-cloud/glm-5.2");
 
     expect(route.provider.reasoningEffortMap).toBeUndefined();
-    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe("xhigh");
-    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe("max");
+    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe(
+      "xhigh",
+    );
+    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe(
+      "max",
+    );
   });
 
   test("preserves user reasoning effort map overrides", () => {
@@ -197,7 +263,9 @@ describe("routeModel registry effort defaults", () => {
     const route = routeModel(config, "ollama-cloud/glm-5.2");
 
     expect(route.provider.reasoningEffortMap).toEqual({ xhigh: "high" });
-    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe("high");
+    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe(
+      "high",
+    );
   });
 
   test("leaves custom providers without registry entries unchanged", () => {
@@ -233,7 +301,9 @@ describe("routeModel registry effort defaults", () => {
       },
     };
 
-    expect(() => routeModel(config, "custom-local/glm-5.2")).toThrow("allowPrivateNetwork");
+    expect(() => routeModel(config, "custom-local/glm-5.2")).toThrow(
+      "allowPrivateNetwork",
+    );
   });
 
   test("allows trusted self-hosted presets and explicit private-network opt-in", () => {
@@ -248,7 +318,9 @@ describe("routeModel registry effort defaults", () => {
         },
       },
     };
-    expect(routeModel(trustedPreset, "litellm/gpt-4.1-mini").provider.baseUrl).toBe("http://192.168.1.9:4000/v1");
+    expect(
+      routeModel(trustedPreset, "litellm/gpt-4.1-mini").provider.baseUrl,
+    ).toBe("http://192.168.1.9:4000/v1");
 
     const optedIn: OcxConfig = {
       port: 10100,
@@ -262,7 +334,9 @@ describe("routeModel registry effort defaults", () => {
         },
       },
     };
-    expect(routeModel(optedIn, "custom-private/glm-5.2").provider.baseUrl).toBe("http://192.168.1.9:8080/v1");
+    expect(routeModel(optedIn, "custom-private/glm-5.2").provider.baseUrl).toBe(
+      "http://192.168.1.9:8080/v1",
+    );
   });
 
   test("blocks metadata endpoints even when private-network access is opted in", () => {
@@ -279,7 +353,9 @@ describe("routeModel registry effort defaults", () => {
       },
     };
 
-    expect(() => routeModel(config, "custom-metadata/glm-5.2")).toThrow("metadata");
+    expect(() => routeModel(config, "custom-metadata/glm-5.2")).toThrow(
+      "metadata",
+    );
   });
 
   test("does not hydrate legacy nested xhigh to max maps for stale persisted configs", () => {
@@ -300,8 +376,12 @@ describe("routeModel registry effort defaults", () => {
     // glm-5.2 itself must have NO alias map (identity labels incl. native `max`); the provider
     // still carries thinking-toggle alias maps for mimo/glm-5.x models, which is unrelated.
     expect(route.provider.modelReasoningEffortMap?.["glm-5.2"]).toBeUndefined();
-    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe("xhigh");
-    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe("max");
+    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe(
+      "xhigh",
+    );
+    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe(
+      "max",
+    );
   });
 
   test("hydrates registry model capability metadata for stale persisted Umans configs", () => {
@@ -320,10 +400,21 @@ describe("routeModel registry effort defaults", () => {
     const route = routeModel(config, "umans/umans-kimi-k2.7");
 
     expect(route.provider.escapeBuiltinToolNames).toBe(true);
-    expect(route.provider.modelContextWindows?.["umans-kimi-k2.7"]).toBe(262_144);
-    expect(route.provider.modelInputModalities?.["umans-kimi-k2.7"]).toEqual(["text", "image"]);
+    expect(route.provider.modelContextWindows?.["umans-kimi-k2.7"]).toBe(
+      262_144,
+    );
+    expect(route.provider.modelInputModalities?.["umans-kimi-k2.7"]).toEqual([
+      "text",
+      "image",
+    ]);
     expect(route.provider.noVisionModels).toContain("umans-glm-5.2");
-    expect(route.provider.modelReasoningEfforts?.["umans-kimi-k2.7"]).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(route.provider.modelReasoningEfforts?.["umans-kimi-k2.7"]).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
   });
 
   test("minimal persisted DeepSeek config inherits the registry text-only classification (issue #88)", () => {
@@ -342,7 +433,8 @@ describe("routeModel registry effort defaults", () => {
     const route = routeModel(config, "deepseek/deepseek-v4-flash");
 
     expect(route.provider.noVisionModels).toEqual([
-      "deepseek-v4-pro", "deepseek-v4-flash",
+      "deepseek-v4-pro",
+      "deepseek-v4-flash",
     ]);
   });
 
@@ -362,8 +454,12 @@ describe("routeModel registry effort defaults", () => {
 
     const route = routeModel(config, "opencode-go/glm-5.2");
 
-    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe("high");
-    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe("max");
+    expect(mapReasoningEffort(route.provider, route.modelId, "xhigh")).toBe(
+      "high",
+    );
+    expect(mapReasoningEffort(route.provider, route.modelId, "max")).toBe(
+      "max",
+    );
   });
 
   test("registry model limitation lists are preserved alongside user additions", () => {
@@ -400,7 +496,9 @@ describe("routeModel registry effort defaults", () => {
       },
     };
 
-    expect(() => routeModel(config, "constructor/model")).toThrow("No provider configured");
+    expect(() => routeModel(config, "constructor/model")).toThrow(
+      "No provider configured",
+    );
   });
 
   test("skips disabled providers during routing", () => {
@@ -426,7 +524,9 @@ describe("routeModel registry effort defaults", () => {
 
     expect(routeModel(config, "shared-model").providerName).toBe("active");
     expect(routeModel(config, "active-only").providerName).toBe("active");
-    expect(() => routeModel(config, "disabled/disabled-only")).toThrow("Provider is disabled");
+    expect(() => routeModel(config, "disabled/disabled-only")).toThrow(
+      "Provider is disabled",
+    );
   });
 });
 
@@ -453,9 +553,15 @@ describe("routeModel backfills google wire mode from the registry", () => {
       port: 10100,
       defaultProvider: "google-vertex",
       providers: {
-        "google-vertex": { adapter: "google", baseUrl: "https://aiplatform.googleapis.com", defaultModel: "gemini-3-pro" },
+        "google-vertex": {
+          adapter: "google",
+          baseUrl: "https://aiplatform.googleapis.com",
+          defaultModel: "gemini-3-pro",
+        },
       },
     };
-    expect(routeModel(config, "gemini-3-pro").provider.googleMode).toBe("vertex");
+    expect(routeModel(config, "gemini-3-pro").provider.googleMode).toBe(
+      "vertex",
+    );
   });
 });

@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
 
 // Issue #88: text-only input models (DeepSeek, ...) get "eyes" — the vision sidecar describes
@@ -42,12 +45,14 @@ afterEach(() => {
 });
 
 const PNG_DATA_URL = "data:image/png;base64,aGVsbG8taW1hZ2UtYnl0ZXM=";
-const CAPTION = "A red square logo with the word OPENCODEX in white monospace text.";
+const CAPTION =
+  "A red square logo with the word OPENCODEX in white monospace text.";
 
 /** Fake ChatGPT forward backend: answers /responses with an SSE caption stream. */
 function serveSidecar(onRequest: (req: Request, bodyText: string) => void) {
   return Bun.serve({
-    hostname: "127.0.0.1", port: 0,
+    hostname: "127.0.0.1",
+    port: 0,
     async fetch(req) {
       const bodyText = await req.text();
       onRequest(req, bodyText);
@@ -55,9 +60,12 @@ function serveSidecar(onRequest: (req: Request, bodyText: string) => void) {
         `data: ${JSON.stringify({ type: "response.output_text.delta", delta: CAPTION })}`,
         "",
         "data: [DONE]",
-        "", "",
+        "",
+        "",
       ].join("\n");
-      return new Response(sse, { headers: { "content-type": "text/event-stream" } });
+      return new Response(sse, {
+        headers: { "content-type": "text/event-stream" },
+      });
     },
   });
 }
@@ -65,25 +73,43 @@ function serveSidecar(onRequest: (req: Request, bodyText: string) => void) {
 /** Fake text-only upstream (openai-chat wire): records the forwarded body. */
 function serveUpstream(record: (bodyText: string) => void) {
   return Bun.serve({
-    hostname: "127.0.0.1", port: 0,
+    hostname: "127.0.0.1",
+    port: 0,
     async fetch(req) {
       record(await req.text());
-      return new Response(JSON.stringify({
-        id: "chatcmpl-vision-1", object: "chat.completion",
-        choices: [{ index: 0, message: { role: "assistant", content: "I see a red logo." }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
-      }), { headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-vision-1",
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "I see a red logo." },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
     },
   });
 }
 
 function baseRequest(model: string) {
   return {
-    model, stream: false,
-    input: [{ type: "message", role: "user", content: [
-      { type: "input_text", text: "what does this logo say?" },
-      { type: "input_image", image_url: PNG_DATA_URL },
-    ]}],
+    model,
+    stream: false,
+    input: [
+      {
+        type: "message",
+        role: "user",
+        content: [
+          { type: "input_text", text: "what does this logo say?" },
+          { type: "input_image", image_url: PNG_DATA_URL },
+        ],
+      },
+    ],
   };
 }
 
@@ -94,7 +120,9 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
     let sidecarAuth: string | null = null;
     let sidecarAccount: string | null = null;
     let sidecarHits = 0;
-    upstream = serveUpstream(b => { upstreamBody = b; });
+    upstream = serveUpstream((b) => {
+      upstreamBody = b;
+    });
     sidecar = serveSidecar((req, b) => {
       sidecarHits += 1;
       sidecarBody = b;
@@ -102,17 +130,31 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
       sidecarAccount = req.headers.get("chatgpt-account-id");
     });
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const requestUrl =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
       const url = new URL(requestUrl);
       const prefix = "/backend-api/codex";
       if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-        return originalFetch(new URL(`${url.pathname.slice(prefix.length)}${url.search}`, sidecar!.url), init);
+        return originalFetch(
+          new URL(
+            `${url.pathname.slice(prefix.length)}${url.search}`,
+            sidecar!.url,
+          ),
+          init,
+        );
       }
       return originalFetch(input, init);
     }) as typeof fetch;
 
     const config: OcxConfig = {
-      port: 0, hostname: "127.0.0.1", defaultProvider: "textonly", openaiProviderTierVersion: 2,
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "textonly",
+      openaiProviderTierVersion: 2,
       providers: {
         textonly: {
           adapter: "openai-chat",
@@ -132,7 +174,9 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
     saveConfig(config);
     const server = startServer(0);
     try {
-      const token = fakeChatGptJwt({ chatgpt_account_id: "acct-vision-sidecar" });
+      const token = fakeChatGptJwt({
+        chatgpt_account_id: "acct-vision-sidecar",
+      });
       const res = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
         headers: {
@@ -163,11 +207,18 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
   test("models outside noVisionModels keep their image untouched (no sidecar call)", async () => {
     let upstreamBody = "";
     let sidecarHits = 0;
-    upstream = serveUpstream(b => { upstreamBody = b; });
-    sidecar = serveSidecar(() => { sidecarHits += 1; });
+    upstream = serveUpstream((b) => {
+      upstreamBody = b;
+    });
+    sidecar = serveSidecar(() => {
+      sidecarHits += 1;
+    });
 
     const config: OcxConfig = {
-      port: 0, hostname: "127.0.0.1", defaultProvider: "seeing", openaiProviderTierVersion: 2,
+      port: 0,
+      hostname: "127.0.0.1",
+      defaultProvider: "seeing",
+      openaiProviderTierVersion: 2,
       providers: {
         seeing: {
           adapter: "openai-chat",
@@ -176,7 +227,11 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
           apiKey: "key-alpha-000111222333",
           noVisionModels: ["blind-model"],
         },
-        openai: { adapter: "openai-responses", authMode: "forward", baseUrl: "https://chatgpt.com/backend-api/codex" },
+        openai: {
+          adapter: "openai-responses",
+          authMode: "forward",
+          baseUrl: "https://chatgpt.com/backend-api/codex",
+        },
       },
     } as OcxConfig;
     saveConfig(config);
@@ -184,7 +239,10 @@ describe("vision sidecar fallback (issue #88, end-to-end)", () => {
     try {
       const res = await fetch(new URL("/v1/responses", server.url), {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: "Bearer forward-oauth-token" },
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer forward-oauth-token",
+        },
         body: JSON.stringify(baseRequest("seeing/vision-model")),
       });
       expect(res.status).toBe(200);

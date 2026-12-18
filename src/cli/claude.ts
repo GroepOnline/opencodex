@@ -9,7 +9,10 @@
 import { spawn } from "node:child_process";
 import { getConfigDir, loadConfig } from "../config";
 import { injectClaudeAgentDefs } from "../claude/agents-inject";
-import { effectiveModelEnv, resolveAutoContext } from "../claude/context-windows";
+import {
+  effectiveModelEnv,
+  resolveAutoContext,
+} from "../claude/context-windows";
 import { refreshGatewayModelCacheFromProxy } from "../claude/gateway-cache";
 import { syncClaudePersistentSessionEnv } from "../claude/persistent-session-env";
 import { prepareRecursiveClaudeLaunch } from "../claude/recursive-launch";
@@ -17,7 +20,15 @@ import { commandInvocation } from "../lib/win-exec";
 import { findLiveProxy } from "../server/proxy-liveness";
 import type { OcxConfig } from "../types";
 import { configuredAdminToken } from "../lib/admin-secrets";
-import { OWNED_TOKEN_MARKERS, PROXY_MARKER, ownAdmissionTokens, realAdmissionToken, defaultAuthDetectDeps, detectClaudeAuth, type AuthDetectDeps } from "../claude/auth-detect";
+import {
+  OWNED_TOKEN_MARKERS,
+  PROXY_MARKER,
+  ownAdmissionTokens,
+  realAdmissionToken,
+  defaultAuthDetectDeps,
+  detectClaudeAuth,
+  type AuthDetectDeps,
+} from "../claude/auth-detect";
 import { resolveClaudeAuthMode } from "../claude/auth-mode";
 import { resolveDataPlaneAdmissionToken } from "../lib/service-secrets";
 
@@ -37,8 +48,12 @@ export function attachClaudeAdmissionHeader(
   if (!token) return env;
   const existing = env.ANTHROPIC_CUSTOM_HEADERS?.trim();
   const lines = existing ? existing.split(/\r?\n/) : [];
-  if (lines.some(line => /^\s*x-opencodex-api-key\s*:/i.test(line))) return env;
-  env.ANTHROPIC_CUSTOM_HEADERS = [...lines, `x-opencodex-api-key: ${token}`].join("\n");
+  if (lines.some((line) => /^\s*x-opencodex-api-key\s*:/i.test(line)))
+    return env;
+  env.ANTHROPIC_CUSTOM_HEADERS = [
+    ...lines,
+    `x-opencodex-api-key: ${token}`,
+  ].join("\n");
   return env;
 }
 
@@ -47,15 +62,27 @@ export function attachClaudeAdmissionHeader(
  * launch. Remote/tunnelled deployments must terminate through a local forward;
  * an arbitrary ANTHROPIC_BASE_URL must never receive the service credential.
  */
-export function isManagedClaudeAdmissionRoute(baseUrl: string | undefined, port: number): boolean {
+export function isManagedClaudeAdmissionRoute(
+  baseUrl: string | undefined,
+  port: number,
+): boolean {
   if (!baseUrl) return false;
   try {
     const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      return false;
     const hostname = parsed.hostname.trim().toLowerCase().replace(/\.$/, "");
-    const loopback = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+    const loopback =
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "[::1]";
     if (!loopback) return false;
-    const effectivePort = parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
+    const effectivePort = parsed.port
+      ? Number(parsed.port)
+      : parsed.protocol === "https:"
+        ? 443
+        : 80;
     return effectivePort === port;
   } catch {
     return false;
@@ -63,10 +90,14 @@ export function isManagedClaudeAdmissionRoute(baseUrl: string | undefined, port:
 }
 
 /** Remove the OCX admission header while preserving unrelated custom headers. */
-export function stripClaudeAdmissionHeader(env: ClaudeLaunchEnv): ClaudeLaunchEnv {
+export function stripClaudeAdmissionHeader(
+  env: ClaudeLaunchEnv,
+): ClaudeLaunchEnv {
   const existing = env.ANTHROPIC_CUSTOM_HEADERS?.trim();
   if (!existing) return env;
-  const lines = existing.split(/\r?\n/).filter(line => !/^\s*x-opencodex-api-key\s*:/i.test(line));
+  const lines = existing
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*x-opencodex-api-key\s*:/i.test(line));
   if (lines.length > 0) env.ANTHROPIC_CUSTOM_HEADERS = lines.join("\n");
   else delete env.ANTHROPIC_CUSTOM_HEADERS;
   return env;
@@ -91,7 +122,7 @@ export function attachClaudeAdmissionHeaderForManagedRoute(
   attachClaudeAdmissionHeader(env, token);
   return (env.ANTHROPIC_CUSTOM_HEADERS ?? "")
     .split(/\r?\n/)
-    .some(line => /^\s*x-opencodex-api-key\s*:/i.test(line));
+    .some((line) => /^\s*x-opencodex-api-key\s*:/i.test(line));
 }
 
 /**
@@ -111,7 +142,9 @@ export function isClaudeProviderManagedByHost(
  * Injectable IO for tests. `env` is deliberately NOT injectable: it is bound to the
  * launch base so detection and the spawned process can never disagree (audit R3-3).
  */
-export type ClaudeEnvDeps = { authDetect?: Omit<Partial<AuthDetectDeps>, "env" | "ownTokens"> };
+export type ClaudeEnvDeps = {
+  authDetect?: Omit<Partial<AuthDetectDeps>, "env" | "ownTokens">;
+};
 
 /**
  * Pure env assembly (unit-tested): never sets ANTHROPIC_API_KEY (setting both
@@ -132,7 +165,10 @@ export function buildClaudeEnv(
   // stale marker left in place would suppress the admission key and then be removed,
   // leaving the child with no token at all (audit R2-1). It is opencodex state, never
   // user auth, so dropping it unconditionally is safe.
-  if (env.ANTHROPIC_AUTH_TOKEN && OWNED_TOKEN_MARKERS.has(env.ANTHROPIC_AUTH_TOKEN)) {
+  if (
+    env.ANTHROPIC_AUTH_TOKEN &&
+    OWNED_TOKEN_MARKERS.has(env.ANTHROPIC_AUTH_TOKEN)
+  ) {
     delete env.ANTHROPIC_AUTH_TOKEN;
   }
   // Step 1b — drop Anthropic credentials that the bundled Bun runtime synthesized from a
@@ -148,10 +184,13 @@ export function buildClaudeEnv(
   // and saw no pre-existing slots.
   const preBunSlots = base.OCX_PRE_BUN_ANTHROPIC_ENV;
   if (preBunSlots !== undefined) {
-    const exported = new Set(preBunSlots.split(",").filter(name => name.length > 0));
+    const exported = new Set(
+      preBunSlots.split(",").filter((name) => name.length > 0),
+    );
     for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const) {
       const value = env[name];
-      if (value !== undefined && value !== "" && !exported.has(name)) delete env[name];
+      if (value !== undefined && value !== "" && !exported.has(name))
+        delete env[name];
     }
   }
   // Never forward the seam itself to Claude Code.
@@ -166,10 +205,13 @@ export function buildClaudeEnv(
   if (existingBaseUrl) {
     try {
       const parsed = new URL(existingBaseUrl);
-      const isLoopback = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+      const isLoopback =
+        parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
       if (isLoopback && parsed.port !== "" && Number(parsed.port) !== port) {
         const replacement = `http://127.0.0.1:${port}`;
-        console.error(`⚠ Replacing stale opencodex ANTHROPIC_BASE_URL ${existingBaseUrl} with ${replacement}.`);
+        console.error(
+          `⚠ Replacing stale opencodex ANTHROPIC_BASE_URL ${existingBaseUrl} with ${replacement}.`,
+        );
         env.ANTHROPIC_BASE_URL = replacement;
       }
     } catch {
@@ -181,7 +223,10 @@ export function buildClaudeEnv(
   // the user's Claude login. Only inject a token when the proxy actually requires an
   // admission key; otherwise Claude Code keeps its own OAuth and sends it to us —
   // native claude models then pass through verbatim (see server/claude-messages.ts).
-  if ((config.apiKeys?.length ?? 0) > 0 && isManagedClaudeAdmissionRoute(env.ANTHROPIC_BASE_URL, port)) {
+  if (
+    (config.apiKeys?.length ?? 0) > 0 &&
+    isManagedClaudeAdmissionRoute(env.ANTHROPIC_BASE_URL, port)
+  ) {
     setDefault("ANTHROPIC_AUTH_TOKEN", config.apiKeys![0].key);
   }
   // Detection reads the SANITIZED launch env — the exact object spawned below — so the
@@ -193,17 +238,22 @@ export function buildClaudeEnv(
   // test fake cannot break that. `ownTokens` is bound last for the same reason: it is
   // config-derived, and a fake that replaced it could make our own admission key look
   // like user auth.
-  const resolved = resolveClaudeAuthMode(config, detectClaudeAuth({
-    ...defaultAuthDetectDeps(env as NodeJS.ProcessEnv),
-    ...(deps.authDetect ?? {}),
-    env: () => env as NodeJS.ProcessEnv,
-    ownTokens: ownAdmissionTokens(config),
-  }));
+  const resolved = resolveClaudeAuthMode(
+    config,
+    detectClaudeAuth({
+      ...defaultAuthDetectDeps(env as NodeJS.ProcessEnv),
+      ...(deps.authDetect ?? {}),
+      env: () => env as NodeJS.ProcessEnv,
+      ownTokens: ownAdmissionTokens(config),
+    }),
+  );
   if (!env.ANTHROPIC_AUTH_TOKEN && resolved.markerMode === "proxy") {
     env.ANTHROPIC_AUTH_TOKEN = PROXY_MARKER;
   }
   if (resolved.origin === "auto-unknown") {
-    console.error("⚠ Claude 인증을 확인하지 못했습니다 — 구독 방식으로 진행합니다. GUI에서 인증 모드를 직접 지정하면 이 판단을 덮어쓸 수 있습니다.");
+    console.error(
+      "⚠ Claude 인증을 확인하지 못했습니다 — 구독 방식으로 진행합니다. GUI에서 인증 모드를 직접 지정하면 이 판단을 덮어쓸 수 있습니다.",
+    );
   }
   // NOTE: do NOT set _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL here. While it enables
   // Design/Remote Control, it DISABLES gateway model discovery (Claude Code's eligibility
@@ -244,9 +294,11 @@ export function buildClaudeEnv(
   // legacy maxContextTokens pair above is set (resolveAutoContext handles that).
   // A user-exported value drives the marking predicate too (audit 021 #2) so the
   // [1m] marker and the compaction threshold can never separate.
-  const userAutoCompact = typeof base.CLAUDE_CODE_AUTO_COMPACT_WINDOW === "string" && base.CLAUDE_CODE_AUTO_COMPACT_WINDOW !== ""
-    ? base.CLAUDE_CODE_AUTO_COMPACT_WINDOW
-    : undefined;
+  const userAutoCompact =
+    typeof base.CLAUDE_CODE_AUTO_COMPACT_WINDOW === "string" &&
+    base.CLAUDE_CODE_AUTO_COMPACT_WINDOW !== ""
+      ? base.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+      : undefined;
   const auto = resolveAutoContext(config.claudeCode, userAutoCompact);
   if (auto.enabled) {
     setDefault("CLAUDE_CODE_AUTO_COMPACT_WINDOW", String(auto.compactWindow));
@@ -254,7 +306,9 @@ export function buildClaudeEnv(
   // Model slots (devlog 260712 B2): default + four tier defaults + legacy small-fast,
   // with automatic [1m] context-variant marking when the slot's target model has an
   // authoritative >=1M window (Claude Code then accounts 1M, compaction preserved).
-  for (const [name, value] of Object.entries(effectiveModelEnv(config.claudeCode, contextWindows, auto))) {
+  for (const [name, value] of Object.entries(
+    effectiveModelEnv(config.claudeCode, contextWindows, auto),
+  )) {
     setDefault(name, value);
   }
   return env;
@@ -274,10 +328,12 @@ export function claudeAdmissionToken(
   config: OcxConfig,
   processEnv: Record<string, string | undefined> = process.env,
 ): string | null {
-  return realAdmissionToken(env.ANTHROPIC_AUTH_TOKEN)
-    || realAdmissionToken(config.apiKeys?.[0]?.key)
-    || resolveDataPlaneAdmissionToken(processEnv)
-    || null;
+  return (
+    realAdmissionToken(env.ANTHROPIC_AUTH_TOKEN) ||
+    realAdmissionToken(config.apiKeys?.[0]?.key) ||
+    resolveDataPlaneAdmissionToken(processEnv) ||
+    null
+  );
 }
 
 /**
@@ -285,7 +341,11 @@ export function claudeAdmissionToken(
  * daemon registers every selector form — audit R3#1). 3s bound + management auth header.
  * (no [1m] marking, conservative).
  */
-export async function fetchClaudeContextWindows(config: OcxConfig, port: number, timeoutMs = 3_000): Promise<Record<string, number>> {
+export async function fetchClaudeContextWindows(
+  config: OcxConfig,
+  port: number,
+  timeoutMs = 3_000,
+): Promise<Record<string, number>> {
   try {
     const headers = new Headers();
     const token = configuredAdminToken();
@@ -295,10 +355,16 @@ export async function fetchClaudeContextWindows(config: OcxConfig, port: number,
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return {};
-    const body = await res.json() as { contextWindows?: Record<string, number> };
-    return body.contextWindows && typeof body.contextWindows === "object" ? body.contextWindows : {};
+    const body = (await res.json()) as {
+      contextWindows?: Record<string, number>;
+    };
+    return body.contextWindows && typeof body.contextWindows === "object"
+      ? body.contextWindows
+      : {};
   } catch {
-    console.error("⚠ 모델 컨텍스트 정보를 불러오지 못했습니다 — 1M 자동 표시는 이번 실행에서 생략됩니다.");
+    console.error(
+      "⚠ 모델 컨텍스트 정보를 불러오지 못했습니다 — 1M 자동 표시는 이번 실행에서 생략됩니다.",
+    );
     return {};
   }
 }
@@ -308,23 +374,28 @@ async function ensureProxyForClaude(): Promise<number | null> {
   if (live) return live.port;
   const cfgPort = loadConfig().port;
   const pinPort = typeof cfgPort === "number" && cfgPort > 0 ? cfgPort : 10100;
-  const child = spawn(process.execPath, [process.argv[1], "start", "--port", String(pinPort)], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    env: { ...process.env, OCX_SERVICE: "1" },
-  });
+  const child = spawn(
+    process.execPath,
+    [process.argv[1], "start", "--port", String(pinPort)],
+    {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: { ...process.env, OCX_SERVICE: "1" },
+    },
+  );
   child.unref();
   const deadline = Date.now() + 8_000;
   while (Date.now() < deadline) {
     const started = await findLiveProxy();
     if (started) return started.port;
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
   return null;
 }
 
-const CLAUDE_INSTALL_HINT = "❌ `claude` CLI not found. Install it first: npm install -g @anthropic-ai/claude-code";
+const CLAUDE_INSTALL_HINT =
+  "❌ `claude` CLI not found. Install it first: npm install -g @anthropic-ai/claude-code";
 
 /**
  * cmd.exe reports command-not-found as exit 9009 (the win32 launcher routes `.cmd`
@@ -336,13 +407,17 @@ export function claudeNotFoundHint(
   signal: NodeJS.Signals | null,
   platform: NodeJS.Platform = process.platform,
 ): string | null {
-  return platform === "win32" && code === 9009 && !signal ? CLAUDE_INSTALL_HINT : null;
+  return platform === "win32" && code === 9009 && !signal
+    ? CLAUDE_INSTALL_HINT
+    : null;
 }
 
 export async function cmdClaude(args: string[]): Promise<number> {
   const config = loadConfig();
   if (config.claudeCode?.enabled === false) {
-    console.error("Claude inbound is disabled (config.claudeCode.enabled=false — flip the Claude ON toggle in the GUI or edit config).");
+    console.error(
+      "Claude inbound is disabled (config.claudeCode.enabled=false — flip the Claude ON toggle in the GUI or edit config).",
+    );
     return 1;
   }
   const port = await ensureProxyForClaude();
@@ -370,11 +445,15 @@ export async function cmdClaude(args: string[]): Promise<number> {
     env.CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST = isClaudeProviderManagedByHost(
       env,
       managedAdmissionHeader ? dataPlaneAdmissionToken : null,
-    ) ? "1" : "0";
+    )
+      ? "1"
+      : "0";
   }
   const persistentEnv = syncClaudePersistentSessionEnv(env, getConfigDir());
   if (!persistentEnv.synced && persistentEnv.warning) {
-    console.error(`⚠ ${persistentEnv.warning}; Agent View workers may require respawn after fixing Claude settings.`);
+    console.error(
+      `⚠ ${persistentEnv.warning}; Agent View workers may require respawn after fixing Claude settings.`,
+    );
   }
 
   const recursiveLaunch = prepareRecursiveClaudeLaunch(env, {
@@ -383,16 +462,25 @@ export async function cmdClaude(args: string[]): Promise<number> {
     entryPath: process.argv[1],
   });
   if (recursiveLaunch.warning) {
-    console.error(`⚠ ${recursiveLaunch.warning}; descendant Claude CLIs may require manual 'ocx claude'.`);
+    console.error(
+      `⚠ ${recursiveLaunch.warning}; descendant Claude CLIs may require manual 'ocx claude'.`,
+    );
   }
   // Pre-write the CLI's gateway-model cache (devlog 030): without a token the CLI
   // never refreshes it, so the picker would keep showing yesterday's aliases.
   // Remote / tunnelled proxies require the data-plane admission key on /v1/models.
   const admissionToken = claudeAdmissionToken(env, config);
   try {
-    const cachePath = await refreshGatewayModelCacheFromProxy(port, 3_000, undefined, admissionToken);
+    const cachePath = await refreshGatewayModelCacheFromProxy(
+      port,
+      3_000,
+      undefined,
+      admissionToken,
+    );
     if (cachePath === null) {
-      console.error("⚠ Gateway model cache could not be refreshed; the model picker may be stale.");
+      console.error(
+        "⚠ Gateway model cache could not be refreshed; the model picker may be stale.",
+      );
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -402,14 +490,21 @@ export async function cmdClaude(args: string[]): Promise<number> {
   try {
     const written = injectClaudeAgentDefs(config, contextWindows);
     if (written === null) {
-      console.error("⚠ Claude agent definitions could not be synced; check ~/.claude/agents permissions.");
+      console.error(
+        "⚠ Claude agent definitions could not be synced; check ~/.claude/agents permissions.",
+      );
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`⚠ Claude agent definitions could not be synced: ${message}`);
   }
-  return await new Promise<number>(resolve => {
-    const inv = commandInvocation(recursiveLaunch.command, args, process.platform, { env: recursiveLaunch.env });
+  return await new Promise<number>((resolve) => {
+    const inv = commandInvocation(
+      recursiveLaunch.command,
+      args,
+      process.platform,
+      { env: recursiveLaunch.env },
+    );
     const child = spawn(inv.file, inv.args, {
       stdio: "inherit",
       env: recursiveLaunch.env as NodeJS.ProcessEnv,
@@ -426,7 +521,7 @@ export async function cmdClaude(args: string[]): Promise<number> {
     child.on("exit", (code, signal) => {
       const hint = claudeNotFoundHint(code, signal);
       if (hint) console.error(hint);
-      resolve(signal ? 1 : code ?? 0);
+      resolve(signal ? 1 : (code ?? 0));
     });
   });
 }

@@ -63,7 +63,11 @@ export function RequestActivityList({
       {entries.length > 0 ? (
         <DataList className="pws-dashboard-rows ocx-reveal-list">
           {entries.map((entry) => (
-            <RequestActivityRow key={requestKey(entry)} entry={entry} locale={locale} />
+            <RequestActivityRow
+              key={requestKey(entry)}
+              entry={entry}
+              locale={locale}
+            />
           ))}
         </DataList>
       ) : !failed ? (
@@ -72,12 +76,20 @@ export function RequestActivityList({
             <EmptyMedia variant="icon">
               {loaded ? <Activity aria-hidden /> : <Spinner />}
             </EmptyMedia>
-            <EmptyTitle>{loaded ? labels.emptyTitle : labels.loading}</EmptyTitle>
-            {loaded ? <EmptyDescription>{labels.empty}</EmptyDescription> : null}
+            <EmptyTitle>
+              {loaded ? labels.emptyTitle : labels.loading}
+            </EmptyTitle>
+            {loaded ? (
+              <EmptyDescription>{labels.empty}</EmptyDescription>
+            ) : null}
           </EmptyHeader>
           {loaded ? (
             <EmptyContent>
-              <a className="btn btn-ghost btn-sm" href="#verkeer" aria-label={labels.title}>
+              <a
+                className="btn btn-ghost btn-sm"
+                href="#verkeer"
+                aria-label={labels.title}
+              >
                 {labels.title}
               </a>
             </EmptyContent>
@@ -103,12 +115,18 @@ export function RequestActivityRow({
           locale={locale}
           className="traffic-col traffic-col--time traffic-time"
         />
-        <TrafficRowCells entry={entry} locale={locale} tokens={requestTokens(entry)} />
+        <TrafficRowCells
+          entry={entry}
+          locale={locale}
+          tokens={requestTokens(entry)}
+        />
       </div>
     </DataRow>
   );
 }
 
 function requestKey(entry: TrafficLogEntry): string {
-  return entry.requestId ?? `${entry.timestamp}-${entry.provider}-${entry.model}`;
+  return (
+    entry.requestId ?? `${entry.timestamp}-${entry.provider}-${entry.model}`
+  );
 }

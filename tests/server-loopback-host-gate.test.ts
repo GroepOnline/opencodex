@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { isAllowedRequestOrigin, isLoopbackRequestHost } from "../src/server/auth-cors";
+import {
+  isAllowedRequestOrigin,
+  isLoopbackRequestHost,
+} from "../src/server/auth-cors";
 import type { OcxConfig } from "../src/types";
 
 // A loopback bind: isApiAuthRequired() is false, so admission runs through the
@@ -74,25 +77,38 @@ describe("isAllowedRequestOrigin over a forwarded port", () => {
   test("a CLI with no Origin reaches the data plane through the forward", () => {
     // Codex CLI, Claude Code and curl send no Origin at all, so this path — not CORS —
     // is what made a forwarded proxy look completely dead.
-    expect(isAllowedRequestOrigin(request("localhost:20100"), loopbackConfig)).toBe(true);
+    expect(
+      isAllowedRequestOrigin(request("localhost:20100"), loopbackConfig),
+    ).toBe(true);
   });
 
   test("a browser Origin on the forwarded port is allowed", () => {
     expect(
-      isAllowedRequestOrigin(request("localhost:20100", "http://localhost:20100"), loopbackConfig),
+      isAllowedRequestOrigin(
+        request("localhost:20100", "http://localhost:20100"),
+        loopbackConfig,
+      ),
     ).toBe(true);
   });
 
   test("a non-loopback Host is still refused with and without an Origin", () => {
-    expect(isAllowedRequestOrigin(request("attacker.test:20100"), loopbackConfig)).toBe(false);
     expect(
-      isAllowedRequestOrigin(request("attacker.test:20100", "http://attacker.test:20100"), loopbackConfig),
+      isAllowedRequestOrigin(request("attacker.test:20100"), loopbackConfig),
+    ).toBe(false);
+    expect(
+      isAllowedRequestOrigin(
+        request("attacker.test:20100", "http://attacker.test:20100"),
+        loopbackConfig,
+      ),
     ).toBe(false);
   });
 
   test("a loopback Host with a non-loopback Origin is still refused", () => {
     expect(
-      isAllowedRequestOrigin(request("localhost:20100", "http://attacker.test"), loopbackConfig),
+      isAllowedRequestOrigin(
+        request("localhost:20100", "http://attacker.test"),
+        loopbackConfig,
+      ),
     ).toBe(false);
   });
 });

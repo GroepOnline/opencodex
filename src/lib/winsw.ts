@@ -15,7 +15,13 @@
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { expandUserPath, getConfigDir, loadConfig } from "../config";
@@ -27,7 +33,8 @@ import { parseGatewayMode } from "../server/gateway-mode";
 export const WINSW_VERSION = "2.12.0";
 export const WINSW_URL = `https://github.com/winsw/winsw/releases/download/v${WINSW_VERSION}/WinSW.NET461.exe`;
 /** SHA-256 of the official v2.12.0 WinSW.NET461.exe release asset (655872 bytes). */
-export const WINSW_SHA256 = "b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f";
+export const WINSW_SHA256 =
+  "b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f";
 
 /** SCM service id — distinct from the Task Scheduler task name (opencodex-proxy). */
 export const WINSW_SERVICE_ID = "opencodex-proxy-native";
@@ -74,11 +81,21 @@ export interface WinswEntry {
  * Task Scheduler wrapper / launchd / systemd: the SCM service environment lacks the
  * user's interactive PATH, which provider subprocesses may need.
  */
-export function buildWinswXml(entry: WinswEntry, env: NodeJS.ProcessEnv = process.env, port?: number): string {
+export function buildWinswXml(
+  entry: WinswEntry,
+  env: NodeJS.ProcessEnv = process.env,
+  port?: number,
+): string {
   const domain = env.USERDOMAIN?.trim() || ".";
   const user = env.USERNAME?.trim() || "";
   const listenPort = (() => {
-    if (typeof port === "number" && Number.isFinite(port) && port > 0 && port <= 65535) return Math.trunc(port);
+    if (
+      typeof port === "number" &&
+      Number.isFinite(port) &&
+      port > 0 &&
+      port <= 65535
+    )
+      return Math.trunc(port);
     const baked = env.OCX_BAKE_PORT?.trim();
     if (baked && /^\d+$/.test(baked)) {
       const n = Number(baked);
@@ -87,12 +104,24 @@ export function buildWinswXml(entry: WinswEntry, env: NodeJS.ProcessEnv = proces
     return loadConfig().port ?? 10100;
   })();
   // Services never bake `--port 0` (parsePortOption rejects it); treat as default.
-  const safeListenPort = listenPort > 0 && listenPort <= 65535 ? listenPort : 10100;
+  const safeListenPort =
+    listenPort > 0 && listenPort <= 65535 ? listenPort : 10100;
   // A key is trusted only if WinSW explicitly bakes it or it was present in
   // the installer environment. Never whitelist absent optional home overrides.
-  const systemEnvKeys = ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"];
-  const inheritedSystemKeys = systemEnvKeys.filter(name =>
-    Object.entries(env).some(([key, value]) => key.toUpperCase() === name && typeof value === "string" && value !== ""),
+  const systemEnvKeys = [
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "SYSTEMROOT",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+  ];
+  const inheritedSystemKeys = systemEnvKeys.filter((name) =>
+    Object.entries(env).some(
+      ([key, value]) =>
+        key.toUpperCase() === name && typeof value === "string" && value !== "",
+    ),
   );
   const gatewayMode = parseGatewayMode(env.OCX_GATEWAY_MODE);
   const trustedEnvNames = [
@@ -107,9 +136,15 @@ export function buildWinswXml(entry: WinswEntry, env: NodeJS.ProcessEnv = proces
     `  <env name="OCX_SERVICE" value="1"/>`,
     `  <env name="OCX_API_TOKEN_FILE" value="${xmlEscape(serviceApiTokenFilePath())}"/>`,
     `  <env name="PATH" value="${xmlEscape(env.PATH ?? "")}"/>`,
-    env.CODEX_HOME?.trim() ? `  <env name="CODEX_HOME" value="${xmlEscape(currentCodexHomeAbsolute())}"/>` : null,
-    env.OPENCODEX_HOME?.trim() ? `  <env name="OPENCODEX_HOME" value="${xmlEscape(getConfigDir())}"/>` : null,
-    gatewayMode ? `  <env name="OCX_GATEWAY_MODE" value="${gatewayMode}"/>` : null,
+    env.CODEX_HOME?.trim()
+      ? `  <env name="CODEX_HOME" value="${xmlEscape(currentCodexHomeAbsolute())}"/>`
+      : null,
+    env.OPENCODEX_HOME?.trim()
+      ? `  <env name="OPENCODEX_HOME" value="${xmlEscape(getConfigDir())}"/>`
+      : null,
+    gatewayMode
+      ? `  <env name="OCX_GATEWAY_MODE" value="${gatewayMode}"/>`
+      : null,
     `  <env name="OCX_PRE_BUN_TRUSTED_ENV" value="${trustedEnvNames.join(",")}"/>`,
   ].filter((line): line is string => Boolean(line));
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -144,13 +179,17 @@ export function sha256Hex(data: Uint8Array | Buffer): string {
  * Ensure the pinned WinSW binary exists locally; download + verify on first use.
  * Fail-closed: any hash mismatch deletes the file and throws.
  */
-export async function ensureWinswBinary(fetchImpl: typeof fetch = fetch): Promise<string> {
+export async function ensureWinswBinary(
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
   const exe = winswExePath();
   if (existsSync(exe)) {
     const digest = sha256Hex(readFileSync(exe));
     if (digest === WINSW_SHA256) return exe;
     unlinkSync(exe);
-    console.warn("⚠️  Existing WinSW binary failed hash verification; re-downloading.");
+    console.warn(
+      "⚠️  Existing WinSW binary failed hash verification; re-downloading.",
+    );
   }
   recordOwnedConfigPath(getConfigDir(), winswDir());
   if (!existsSync(winswDir())) mkdirSync(winswDir(), { recursive: true });
@@ -179,7 +218,11 @@ export async function ensureWinswBinary(fetchImpl: typeof fetch = fetch): Promis
 }
 
 function runWinsw(args: string[]): string {
-  return execFileSync(winswExePath(), args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true }).trim();
+  return execFileSync(winswExePath(), args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  }).trim();
 }
 
 /** `install /p` prompts for the service-account password on the console — stdin must be inherited. */
@@ -188,10 +231,20 @@ function runWinswInteractive(args: string[]): void {
 }
 
 function scQc(): string {
-  const sc = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "sc.exe");
-  return execFileSync(existsSync(sc) ? sc : "sc.exe", ["qc", WINSW_SERVICE_ID], {
-    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
-  });
+  const sc = join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "sc.exe",
+  );
+  return execFileSync(
+    existsSync(sc) ? sc : "sc.exe",
+    ["qc", WINSW_SERVICE_ID],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    },
+  );
 }
 
 export type WinswStatus = "started" | "stopped" | "nonexistent" | "unknown";
@@ -233,16 +286,23 @@ export function statusWinswRaw(): WinswStatus {
  * (query itself failed: access denied, sc.exe missing, ...). Only a confirmed
  * ERROR_SERVICE_DOES_NOT_EXIST may prove absence to lifecycle callers.
  */
-export function probeScmRegistration(run: () => string = queryScmForService): boolean | "error" {
+export function probeScmRegistration(
+  run: () => string = queryScmForService,
+): boolean | "error" {
   try {
     run();
     return true;
   } catch (err) {
-    const e = err as { status?: number | null; stderr?: string | Buffer | null; stdout?: string | Buffer | null; message?: string };
+    const e = err as {
+      status?: number | null;
+      stderr?: string | Buffer | null;
+      stdout?: string | Buffer | null;
+      message?: string;
+    };
     // sc.exe does not reliably channel the 1060 line — it can land on stderr OR stdout
     // depending on the host — so scan every captured stream and the error message.
     const text = [e.stderr, e.stdout, e.message]
-      .map(v => (typeof v === "string" ? v : ""))
+      .map((v) => (typeof v === "string" ? v : ""))
       .join("\n");
     // ERROR_SERVICE_DOES_NOT_EXIST: the numeric identifier 1060 is locale-invariant
     // (FALHA 1060 pt-BR, localized ko output, English FAILED 1060). The query is a
@@ -256,13 +316,19 @@ export function probeScmRegistration(run: () => string = queryScmForService): bo
 }
 
 function scExePath(): string {
-  const sc = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "sc.exe");
+  const sc = join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "sc.exe",
+  );
   return existsSync(sc) ? sc : "sc.exe";
 }
 
 function queryScmForService(): string {
   return execFileSync(scExePath(), ["query", WINSW_SERVICE_ID], {
-    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
 }
 
@@ -270,12 +336,22 @@ function queryScmForService(): string {
  * Verify the installed SCM service runs as the intended user, not LocalSystem (WinSW's
  * default when the XML account section is ignored/malformed). Rolls back on mismatch.
  */
-function assertServiceAccountApplied(env: NodeJS.ProcessEnv = process.env): void {
+function assertServiceAccountApplied(
+  env: NodeJS.ProcessEnv = process.env,
+): void {
   const qc = scQc();
-  const startName = /SERVICE_START_NAME\s*:\s*(.+)/i.exec(qc)?.[1]?.trim() ?? "";
+  const startName =
+    /SERVICE_START_NAME\s*:\s*(.+)/i.exec(qc)?.[1]?.trim() ?? "";
   const user = env.USERNAME?.trim() ?? "";
-  if (/localsystem/i.test(startName) || (user && !startName.toLowerCase().includes(user.toLowerCase()))) {
-    try { runWinsw(["uninstall"]); } catch { /* rollback is best-effort */ }
+  if (
+    /localsystem/i.test(startName) ||
+    (user && !startName.toLowerCase().includes(user.toLowerCase()))
+  ) {
+    try {
+      runWinsw(["uninstall"]);
+    } catch {
+      /* rollback is best-effort */
+    }
     throw new Error(
       `Native service was registered as "${startName || "unknown"}" instead of the current user; ` +
         "rolled back. Re-run `ocx service install --native` and enter the account credentials when prompted.",
@@ -297,9 +373,14 @@ export interface WinswInstallDeps {
  * `install /p` — assets are rewritten and the service restarted without re-prompting
  * credentials (WinSW `install` fails with "service already exists").
  */
-export async function installWinswService(entry: WinswEntry, deps: WinswInstallDeps = {}): Promise<void> {
+export async function installWinswService(
+  entry: WinswEntry,
+  deps: WinswInstallDeps = {},
+): Promise<void> {
   const ensureBinary = deps.ensureBinary ?? ensureWinswBinary;
-  const writeXml = deps.writeXml ?? ((path: string, content: string) => writeFileSync(path, content, "utf8"));
+  const writeXml =
+    deps.writeXml ??
+    ((path: string, content: string) => writeFileSync(path, content, "utf8"));
   const interactive = deps.interactive ?? runWinswInteractive;
   const run = deps.run ?? runWinsw;
   const verifyAccount = deps.verifyAccount ?? assertServiceAccountApplied;
@@ -323,13 +404,25 @@ export async function installWinswService(entry: WinswEntry, deps: WinswInstallD
   } else {
     // Use `stopwait` (not `stop`) so the SCM service fully stops before `start` — bare
     // `stop` only sends the stop request; `start` against a STOP_PENDING service fails.
-    try { run(["stopwait"]); } catch { /* already stopped */ }
+    try {
+      run(["stopwait"]);
+    } catch {
+      /* already stopped */
+    }
   }
   run(["start"]);
 }
 
-export function startWinswService(): void { runWinsw(["start"]); }
-export function stopWinswService(): void { try { runWinsw(["stopwait"]); } catch { /* not running */ } }
+export function startWinswService(): void {
+  runWinsw(["start"]);
+}
+export function stopWinswService(): void {
+  try {
+    runWinsw(["stopwait"]);
+  } catch {
+    /* not running */
+  }
+}
 export function uninstallWinswService(): void {
   if (!existsSync(winswExePath())) {
     // The binary is gone but the SCM registration can outlive it (quarantine, partial
@@ -347,18 +440,35 @@ export function uninstallWinswService(): void {
       }
       if (probe === true) {
         try {
-          execFileSync(scExePath(), ["stop", WINSW_SERVICE_ID], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-        } catch { /* not running */ }
-        execFileSync(scExePath(), ["delete", WINSW_SERVICE_ID], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+          execFileSync(scExePath(), ["stop", WINSW_SERVICE_ID], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            windowsHide: true,
+          });
+        } catch {
+          /* not running */
+        }
+        execFileSync(scExePath(), ["delete", WINSW_SERVICE_ID], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+        });
       }
     }
     return;
   }
-  try { runWinsw(["stopwait"]); } catch { /* not running */ }
-  try { runWinsw(["uninstall"]); } catch (err) {
+  try {
+    runWinsw(["stopwait"]);
+  } catch {
+    /* not running */
+  }
+  try {
+    runWinsw(["uninstall"]);
+  } catch (err) {
     // Surface the failure so the caller can decide; silent swallow hides UAC refusals.
     const msg = err instanceof Error ? err.message : String(err);
-    if (!msg.toLowerCase().includes("nonexistent")) throw new Error(`WinSW uninstall failed: ${msg}`, { cause: err });
+    if (!msg.toLowerCase().includes("nonexistent"))
+      throw new Error(`WinSW uninstall failed: ${msg}`, { cause: err });
     // "NonExistent" means already absent — that's fine.
   }
   // exe/xml intentionally retained for credential-free reinstall; `--purge` is out of scope.

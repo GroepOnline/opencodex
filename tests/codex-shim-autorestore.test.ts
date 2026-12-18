@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CodexShimAutoRestoreResult } from "../src/codex/shim";
@@ -10,19 +16,27 @@ import {
   skipsCodexShimAutoRestore,
   type CodexShimAutoRestoreCliDeps,
 } from "../src/cli/codex-shim-autorestore";
-import { autoRestoreCodexShim, CODEX_SHIM_STATE_MAX_BYTES, installCodexShim } from "../src/codex/shim";
+import {
+  autoRestoreCodexShim,
+  CODEX_SHIM_STATE_MAX_BYTES,
+  installCodexShim,
+} from "../src/codex/shim";
 
 const SHIM_MARKER = "opencodex codex autostart shim";
 
 function cliDeps(
   result: CodexShimAutoRestoreResult,
   overrides: Partial<CodexShimAutoRestoreCliDeps> = {},
-): { deps: CodexShimAutoRestoreCliDeps; warnings: string[]; readConfigCalls: () => number } {
+): {
+  deps: CodexShimAutoRestoreCliDeps;
+  warnings: string[];
+  readConfigCalls: () => number;
+} {
   const warnings: string[] = [];
   let configCalls = 0;
   const deps: CodexShimAutoRestoreCliDeps = {
     env: {},
-    warn: message => warnings.push(message),
+    warn: (message) => warnings.push(message),
     restore: () => result,
     readConfig: () => {
       configCalls += 1;
@@ -38,9 +52,13 @@ describe("Codex shim CLI auto-restore policy", () => {
     expect(skipsCodexShimAutoRestore("uninstall", ["uninstall"])).toBe(true);
     expect(skipsCodexShimAutoRestore("remove", ["remove"])).toBe(true);
     for (const subcommand of ["install", "uninstall", "remove"]) {
-      expect(skipsCodexShimAutoRestore("codex-shim", ["codex-shim", subcommand])).toBe(true);
+      expect(
+        skipsCodexShimAutoRestore("codex-shim", ["codex-shim", subcommand]),
+      ).toBe(true);
     }
-    expect(skipsCodexShimAutoRestore("codex-shim", ["codex-shim", "status"])).toBe(false);
+    expect(
+      skipsCodexShimAutoRestore("codex-shim", ["codex-shim", "status"]),
+    ).toBe(false);
     expect(skipsCodexShimAutoRestore("status", ["status"])).toBe(false);
   });
 
@@ -52,8 +70,13 @@ describe("Codex shim CLI auto-restore policy", () => {
       ["claude-desktop", ["claude-desktop", "sync"]],
       ["droid", ["droid", "exec", "--model", "custom:ocx-test"]],
     ] as const) {
-      const restore = () => { throw new Error("Codex launcher must not be touched"); };
-      const { deps, warnings, readConfigCalls } = cliDeps({ status: "healthy" }, { restore });
+      const restore = () => {
+        throw new Error("Codex launcher must not be touched");
+      };
+      const { deps, warnings, readConfigCalls } = cliDeps(
+        { status: "healthy" },
+        { restore },
+      );
       expect(skipsCodexShimAutoRestore(command, [...args])).toBe(true);
       maybeAutoRestoreCodexShim(command, [...args], deps);
       expect(warnings).toEqual([]);
@@ -64,33 +87,53 @@ describe("Codex shim CLI auto-restore policy", () => {
   });
 
   test("restore failure -> warning only, command succeeds", () => {
-    const { deps, warnings } = cliDeps({ status: "healthy" }, {
-      restore: () => { throw new Error("permission denied"); },
-    });
+    const { deps, warnings } = cliDeps(
+      { status: "healthy" },
+      {
+        restore: () => {
+          throw new Error("permission denied");
+        },
+      },
+    );
 
-    expect(maybeAutoRestoreCodexShim("status", ["status"], deps)).toBeUndefined();
+    expect(
+      maybeAutoRestoreCodexShim("status", ["status"], deps),
+    ).toBeUndefined();
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("continuing without it");
     expect(warnings[0]).toContain("ocx codex-shim install");
   });
 
   test("successful automatic repair warns exactly once", () => {
-    const { deps, warnings } = cliDeps({ status: "restored", message: "restored shim" });
+    const { deps, warnings } = cliDeps({
+      status: "restored",
+      message: "restored shim",
+    });
     maybeAutoRestoreCodexShim("status", ["status"], deps);
-    expect(warnings).toEqual([expect.stringContaining("automatic repair after Codex update")]);
+    expect(warnings).toEqual([
+      expect.stringContaining("automatic repair after Codex update"),
+    ]);
   });
 
   test("actionable mixed-sibling deferrals are logged while ordinary deferrals stay silent", () => {
     const { deps, warnings } = cliDeps({
       status: "deferred",
-      message: "tracked launcher siblings are in a mixed shim/replacement state",
+      message:
+        "tracked launcher siblings are in a mixed shim/replacement state",
     });
     maybeAutoRestoreCodexShim("status", ["status"], deps);
-    expect(warnings).toEqual([expect.stringContaining("mixed shim/replacement state")]);
+    expect(warnings).toEqual([
+      expect.stringContaining("mixed shim/replacement state"),
+    ]);
   });
 
   test("healthy, not-installed, disabled, and deferred outcomes stay silent and lazy", () => {
-    for (const status of ["healthy", "not-installed", "disabled", "deferred"] as const) {
+    for (const status of [
+      "healthy",
+      "not-installed",
+      "disabled",
+      "deferred",
+    ] as const) {
       const { deps, warnings, readConfigCalls } = cliDeps({ status });
       maybeAutoRestoreCodexShim("status", ["status"], deps);
       expect(warnings).toEqual([]);
@@ -99,20 +142,29 @@ describe("Codex shim CLI auto-restore policy", () => {
   });
 
   test("opt-out config and environment are evaluated lazily only for a candidate", () => {
-    for (const [configValue, env] of [[false, {}], [true, { OPENCODEX_CODEX_SHIM_AUTO_RESTORE: "0" }]] as const) {
+    for (const [configValue, env] of [
+      [false, {}],
+      [true, { OPENCODEX_CODEX_SHIM_AUTO_RESTORE: "0" }],
+    ] as const) {
       let enabledValue: boolean | undefined;
-      const { deps, warnings } = cliDeps({ status: "disabled" }, {
-        env,
-        restore: options => {
-          enabledValue = options.enabled();
-          return { status: enabledValue ? "deferred" : "disabled" };
+      const { deps, warnings } = cliDeps(
+        { status: "disabled" },
+        {
+          env,
+          restore: (options) => {
+            enabledValue = options.enabled();
+            return { status: enabledValue ? "deferred" : "disabled" };
+          },
+          readConfig: () => ({
+            config: {
+              ...getDefaultConfig(),
+              codexShimAutoRestore: configValue,
+            },
+            source: "file",
+            error: null,
+          }),
         },
-        readConfig: () => ({
-          config: { ...getDefaultConfig(), codexShimAutoRestore: configValue },
-          source: "file",
-          error: null,
-        }),
-      });
+      );
       maybeAutoRestoreCodexShim("status", ["status"], deps);
       expect(enabledValue).toBe(false);
       expect(warnings).toEqual([]);
@@ -125,15 +177,23 @@ describe("Codex shim CLI auto-restore policy", () => {
     try {
       process.env.OPENCODEX_HOME = home;
       const statePath = join(home, "codex-shim.json");
-      writeFileSync(statePath, Buffer.alloc(CODEX_SHIM_STATE_MAX_BYTES + 1, 0x20));
+      writeFileSync(
+        statePath,
+        Buffer.alloc(CODEX_SHIM_STATE_MAX_BYTES + 1, 0x20),
+      );
       const before = readFileSync(statePath);
-      const { deps, warnings, readConfigCalls } = cliDeps({ status: "healthy" }, {
-        restore: autoRestoreCodexShim,
-      });
+      const { deps, warnings, readConfigCalls } = cliDeps(
+        { status: "healthy" },
+        {
+          restore: autoRestoreCodexShim,
+        },
+      );
 
       maybeAutoRestoreCodexShim("status", ["status"], deps);
 
-      expect(warnings).toEqual([expect.stringContaining("exceeds the 1 MiB startup limit")]);
+      expect(warnings).toEqual([
+        expect.stringContaining("exceeds the 1 MiB startup limit"),
+      ]);
       expect(readConfigCalls()).toBe(0);
       expect(readFileSync(statePath)).toEqual(before);
     } finally {
@@ -162,10 +222,18 @@ describe("Codex shim CLI auto-restore policy", () => {
       chmodSync(wrapper, 0o755);
       await Bun.sleep(120);
 
-      const result = spawnSync(process.execPath, [join(import.meta.dir, "..", "src", "cli", "index.ts"), "codex-shim", "status"], {
-        encoding: "utf8",
-        env: { ...process.env, PATH: binDir, OPENCODEX_HOME: home },
-      });
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(import.meta.dir, "..", "src", "cli", "index.ts"),
+          "codex-shim",
+          "status",
+        ],
+        {
+          encoding: "utf8",
+          env: { ...process.env, PATH: binDir, OPENCODEX_HOME: home },
+        },
+      );
 
       expect(result.status).toBe(0);
       expect(result.stderr).toContain("automatic repair after Codex update");

@@ -14,7 +14,9 @@ export type PersistedSidecarOverride = {
 };
 
 /** Select value: any in-memory override without a backend is Auto (including empty drafts). */
-export function sidecarSelectValue(override?: SidecarOverride): SidecarSelectValue {
+export function sidecarSelectValue(
+  override?: SidecarOverride,
+): SidecarSelectValue {
   if (!override) return "inherit";
   return override.backend ?? "auto";
 }

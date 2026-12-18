@@ -1,6 +1,13 @@
 /** Usage-shape diagnostic JSONL. Enable with `ocx debug usage on` or OPENCODEX_USAGE_DEBUG=1. */
 
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { getConfigDir } from "../config";
 import { DEBUG_ENV } from "../lib/debug-settings";
@@ -33,7 +40,10 @@ export function usageDebugPath(): string {
   return join(getConfigDir(), "usage-debug.jsonl");
 }
 
-export function truncateForDebug(text: string, max = USAGE_DEBUG_BODY_SAMPLE_BYTES): string {
+export function truncateForDebug(
+  text: string,
+  max = USAGE_DEBUG_BODY_SAMPLE_BYTES,
+): string {
   const redacted = redactSecretString(text);
   if (redacted.length <= max) return redacted;
   const cut = redacted.slice(0, max);
@@ -45,16 +55,24 @@ function ensureUsageDebugDir(): void {
   const dir = getConfigDir();
   recordOwnedConfigPath(dir, usageDebugPath());
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try { chmodSync(dir, 0o700); } catch { /* best-effort */ }
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    /* best-effort */
+  }
 }
 
 function trimRollingFile(path: string): void {
   const text = readFileSync(path, "utf-8");
-  const lines = text.split(/\r?\n/).filter(line => line.length > 0);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0);
   if (lines.length <= USAGE_DEBUG_MAX_LINES) return;
   const kept = lines.slice(-USAGE_DEBUG_KEEP_LINES).join("\n") + "\n";
   writeFileSync(path, kept, { encoding: "utf-8", mode: 0o600 });
-  try { chmodSync(path, 0o600); } catch { /* best-effort */ }
+  try {
+    chmodSync(path, 0o600);
+  } catch {
+    /* best-effort */
+  }
 }
 
 export function appendUsageDebug(record: UsageDebugRecord): void {
@@ -62,8 +80,15 @@ export function appendUsageDebug(record: UsageDebugRecord): void {
     ensureUsageDebugDir();
     const path = usageDebugPath();
     const safeRecord = redactSecrets(record) as UsageDebugRecord;
-    appendFileSync(path, `${JSON.stringify(safeRecord)}\n`, { encoding: "utf-8", mode: 0o600 });
-    try { chmodSync(path, 0o600); } catch { /* best-effort */ }
+    appendFileSync(path, `${JSON.stringify(safeRecord)}\n`, {
+      encoding: "utf-8",
+      mode: 0o600,
+    });
+    try {
+      chmodSync(path, 0o600);
+    } catch {
+      /* best-effort */
+    }
     if (existsSync(path)) trimRollingFile(path);
   } catch {
     /* debug capture must never break the proxy */
@@ -71,7 +96,10 @@ export function appendUsageDebug(record: UsageDebugRecord): void {
 }
 
 /** Tail usage-debug.jsonl for GUI / management API (same shape as provider debug buffer). */
-export function getUsageDebugLogEntries(options?: { after?: number; limit?: number }): DebugLogEntry[] {
+export function getUsageDebugLogEntries(options?: {
+  after?: number;
+  limit?: number;
+}): DebugLogEntry[] {
   const after = options?.after ?? 0;
   const limit = options?.limit ?? 500;
   try {

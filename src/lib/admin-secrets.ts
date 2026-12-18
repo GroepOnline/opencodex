@@ -8,7 +8,9 @@ export function adminApiTokenFilePath(configDir = getConfigDir()): string {
   return join(configDir, ADMIN_TOKEN_FILE);
 }
 
-export function loadAdminTokenFromFile(configDir = getConfigDir()): string | null {
+export function loadAdminTokenFromFile(
+  configDir = getConfigDir(),
+): string | null {
   const path = adminApiTokenFilePath(configDir);
   try {
     const stat = lstatSync(path);
@@ -20,6 +22,11 @@ export function loadAdminTokenFromFile(configDir = getConfigDir()): string | nul
   }
 }
 
-export function configuredAdminToken(configDir = getConfigDir(), env: NodeJS.ProcessEnv = process.env): string | null {
-  return env.OPENCODEX_ADMIN_AUTH_TOKEN?.trim() || loadAdminTokenFromFile(configDir);
+export function configuredAdminToken(
+  configDir = getConfigDir(),
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  return (
+    env.OPENCODEX_ADMIN_AUTH_TOKEN?.trim() || loadAdminTokenFromFile(configDir)
+  );
 }

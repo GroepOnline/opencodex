@@ -8,25 +8,37 @@ import { Select } from "../src/ui";
 // viewport. The language menu is the explicit opt-out (portal={false} + placement="right") so its
 // glass fallback + mobile upward-placement CSS still apply as a .custom-select descendant.
 
-const globals = ["document", "window", "navigator", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previousGlobals: Record<(typeof globals)[number], unknown>;
 let testWindow: Window;
 
 beforeEach(() => {
-  previousGlobals = Object.fromEntries(globals.map((key) => [key, Reflect.get(globalThis, key)])) as typeof previousGlobals;
+  previousGlobals = Object.fromEntries(
+    globals.map((key) => [key, Reflect.get(globalThis, key)]),
+  ) as typeof previousGlobals;
   testWindow = new Window({ url: "http://localhost/" });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: testWindow.document },
     window: { configurable: true, value: testWindow },
     navigator: { configurable: true, value: testWindow.navigator },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterEach(() => {
   testWindow.close();
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previousGlobals[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previousGlobals[key],
+    });
   }
 });
 
@@ -35,7 +47,9 @@ const OPTIONS = [
   { value: "b", label: "Beta" },
 ];
 
-async function mountAndOpen(node: React.ReactElement): Promise<{ container: HTMLElement; root: Root }> {
+async function mountAndOpen(
+  node: React.ReactElement,
+): Promise<{ container: HTMLElement; root: Root }> {
   const { createRoot } = await import("react-dom/client");
   // A bounded, clipping card the Claude settings dropdowns live inside.
   const card = document.createElement("div");
@@ -48,8 +62,16 @@ async function mountAndOpen(node: React.ReactElement): Promise<{ container: HTML
     root.render(node);
   });
   // Open the dropdown by clicking the trigger.
-  const trigger = card.querySelector<HTMLButtonElement>("button.select-trigger");
-  await act(async () => { trigger?.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }) as unknown as MouseEvent); });
+  const trigger = card.querySelector<HTMLButtonElement>(
+    "button.select-trigger",
+  );
+  await act(async () => {
+    trigger?.dispatchEvent(
+      new testWindow.MouseEvent("click", {
+        bubbles: true,
+      }) as unknown as MouseEvent,
+    );
+  });
   return { container: card, root };
 }
 
@@ -63,20 +85,35 @@ test("a portal Select renders its dropdown under document.body, outside the clip
   expect(container.contains(listbox)).toBe(false);
   // Portaled dropdowns get the portal marker class and fixed positioning.
   expect(listbox?.className).toContain("select-dropdown-portal");
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });
 
 test("a non-portal Select (language-menu contract) stays inside .custom-select and keeps .select-dropdown-beside", async () => {
   const { container, root } = await mountAndOpen(
-    <Select value="a" options={OPTIONS} onChange={() => {}} label="Language" placement="right" portal={false} />,
+    <Select
+      value="a"
+      options={OPTIONS}
+      onChange={() => {}}
+      label="Language"
+      placement="right"
+      portal={false}
+    />,
   );
   // Not portaled: nothing lands directly under body outside the mount container.
-  const bodyListboxes = Array.from(document.body.querySelectorAll<HTMLElement>('[role="listbox"]'));
+  const bodyListboxes = Array.from(
+    document.body.querySelectorAll<HTMLElement>('[role="listbox"]'),
+  );
   expect(bodyListboxes.length).toBe(1);
   const listbox = bodyListboxes[0];
   // It remains a descendant of the .custom-select wrapper (contextual glass + mobile rules apply).
-  expect(container.querySelector(".custom-select")?.contains(listbox)).toBe(true);
+  expect(container.querySelector(".custom-select")?.contains(listbox)).toBe(
+    true,
+  );
   expect(listbox.className).toContain("select-dropdown-beside");
   expect(listbox.className).not.toContain("select-dropdown-portal");
-  await act(async () => { root.unmount(); });
+  await act(async () => {
+    root.unmount();
+  });
 });

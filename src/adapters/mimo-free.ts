@@ -8,7 +8,8 @@ import { createOpenAIChatAdapter } from "./openai-chat";
 import type { ProviderAdapter, AdapterRequest } from "./base";
 
 const BOOTSTRAP_URL = "https://api.xiaomimimo.com/api/free-ai/bootstrap";
-export const MIMO_CHAT_URL = "https://api.xiaomimimo.com/api/free-ai/openai/chat";
+export const MIMO_CHAT_URL =
+  "https://api.xiaomimimo.com/api/free-ai/openai/chat";
 
 /**
  * Anti-abuse gate: the free chat endpoint returns 403 "Illegal access" unless
@@ -25,7 +26,7 @@ const USER_AGENTS = [
 ];
 
 const JWT_FALLBACK_TTL_MS = 3_000_000; // 50 min
-const JWT_EXPIRY_BUFFER_MS = 300_000;  // 5 min early refresh
+const JWT_EXPIRY_BUFFER_MS = 300_000; // 5 min early refresh
 const BOOTSTRAP_TIMEOUT_MS = 15_000;
 
 // In-process JWT cache -- survives across requests, reset on restart.
@@ -57,13 +58,17 @@ export function getMimoClientId(): string {
         return stored;
       }
     }
-  } catch { /* fall through to regenerate */ }
+  } catch {
+    /* fall through to regenerate */
+  }
   const fresh = randomUUID();
   try {
     recordOwnedConfigPath(dir, file);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     writeFileSync(file, `${fresh}\n`, "utf8");
-  } catch { /* persist best-effort; still usable for this process */ }
+  } catch {
+    /* persist best-effort; still usable for this process */
+  }
   cachedClientId = fresh;
   return fresh;
 }
@@ -77,9 +82,13 @@ function parseJwtExp(jwt: string): number {
   try {
     const parts = jwt.split(".");
     if (parts.length < 2) return 0;
-    const payload = JSON.parse(Buffer.from(parts[1]!, "base64").toString()) as { exp?: number };
+    const payload = JSON.parse(Buffer.from(parts[1]!, "base64").toString()) as {
+      exp?: number;
+    };
     if (payload.exp) return payload.exp * 1000;
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return Date.now() + JWT_FALLBACK_TTL_MS;
 }
 
@@ -104,10 +113,14 @@ async function fetchJwt(signal?: AbortSignal): Promise<string> {
     signal: combined,
   });
   if (!response.ok) {
-    try { await response.body?.cancel(); } catch { /* already consumed */ }
+    try {
+      await response.body?.cancel();
+    } catch {
+      /* already consumed */
+    }
     throw new Error(`MiMo bootstrap failed: ${response.status}`);
   }
-  const data = await response.json() as { jwt?: string };
+  const data = (await response.json()) as { jwt?: string };
   if (!data.jwt) throw new Error("MiMo bootstrap returned no JWT");
   return data.jwt;
 }
@@ -148,10 +161,15 @@ export function injectMimoSystemMarker(body: unknown): unknown {
       typeof m === "object" &&
       (m as Record<string, unknown>)["role"] === "system" &&
       typeof (m as Record<string, unknown>)["content"] === "string" &&
-      ((m as Record<string, unknown>)["content"] as string).includes(MIMO_SYSTEM_MARKER),
+      ((m as Record<string, unknown>)["content"] as string).includes(
+        MIMO_SYSTEM_MARKER,
+      ),
   );
   if (hasMarker) return body;
-  return { ...parsed, messages: [{ role: "system", content: MIMO_SYSTEM_MARKER }, ...messages] };
+  return {
+    ...parsed,
+    messages: [{ role: "system", content: MIMO_SYSTEM_MARKER }, ...messages],
+  };
 }
 
 /**
@@ -161,7 +179,9 @@ export function injectMimoSystemMarker(body: unknown): unknown {
  *   3. Required headers (User-Agent, X-Mimo-Source, x-session-affinity).
  * On 401/403, flushes the JWT cache and retries once via fetchResponse.
  */
-export function createMimoFreeAdapter(provider: OcxProviderConfig): ProviderAdapter {
+export function createMimoFreeAdapter(
+  provider: OcxProviderConfig,
+): ProviderAdapter {
   const base = createOpenAIChatAdapter(provider);
   // Per-adapter session-affinity id (random, per process instance). CSPRNG —
   // Math.random is predictable (CodeQL insecure-randomness).
@@ -182,11 +202,11 @@ export function createMimoFreeAdapter(provider: OcxProviderConfig): ProviderAdap
 
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${jwt}`,
+        Authorization: `Bearer ${jwt}`,
         "X-Mimo-Source": "mimocode-cli-free",
         "User-Agent": randomUserAgent(),
         "x-session-affinity": sessionId,
-        "Accept": parsed.stream ? "text/event-stream" : "application/json",
+        Accept: parsed.stream ? "text/event-stream" : "application/json",
       };
 
       return {
@@ -211,12 +231,16 @@ export function createMimoFreeAdapter(provider: OcxProviderConfig): ProviderAdap
       // no documented token-expiry signature that would mark a 403 as retryable.
       if (response.status === 401) {
         // Drain the first response body before issuing the retry.
-        try { await response.body?.cancel(); } catch { /* already consumed */ }
+        try {
+          await response.body?.cancel();
+        } catch {
+          /* already consumed */
+        }
         resetMimoJwtCache();
         const freshJwt = await getMimoJwt(ctx?.abortSignal);
         const retryHeaders = {
           ...(request.headers as Record<string, string>),
-          "Authorization": `Bearer ${freshJwt}`,
+          Authorization: `Bearer ${freshJwt}`,
         };
         return fetch(request.url, {
           method: request.method,

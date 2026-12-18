@@ -2,26 +2,39 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { identityFromKimiTokens, refreshKimiToken } from "../src/oauth/kimi";
-import { getCredential, listAccounts, saveCredential } from "../src/oauth/store";
+import {
+  getCredential,
+  listAccounts,
+  saveCredential,
+} from "../src/oauth/store";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-kimi-oauth-identity-test");
 let previousOpencodexHome: string | undefined;
 
 function jwtWithClaims(claims: Record<string, unknown>): string {
-  const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
+  const header = Buffer.from(
+    JSON.stringify({ alg: "none", typ: "JWT" }),
+  ).toString("base64url");
   const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
   return `${header}.${payload}.sig`;
 }
 
 describe("Kimi OAuth JWT identity", () => {
   test("user_id becomes accountId", () => {
-    const access = jwtWithClaims({ user_id: "kimi-user-aaa", exp: 9_999_999_999 });
-    expect(identityFromKimiTokens(access)).toEqual({ accountId: "kimi-user-aaa" });
+    const access = jwtWithClaims({
+      user_id: "kimi-user-aaa",
+      exp: 9_999_999_999,
+    });
+    expect(identityFromKimiTokens(access)).toEqual({
+      accountId: "kimi-user-aaa",
+    });
   });
 
   test("sub is used when user_id is absent", () => {
     const access = jwtWithClaims({ sub: "kimi-sub-bbb" });
-    expect(identityFromKimiTokens(access)).toEqual({ accountId: "kimi-sub-bbb" });
+    expect(identityFromKimiTokens(access)).toEqual({
+      accountId: "kimi-sub-bbb",
+    });
   });
 
   test("user_id wins over sub", () => {
@@ -39,13 +52,17 @@ describe("Kimi OAuth JWT identity", () => {
   test("falls back to refresh JWT when access has no identity", () => {
     const access = jwtWithClaims({ scope: "coding" });
     const refresh = jwtWithClaims({ user_id: "from-refresh" });
-    expect(identityFromKimiTokens(access, refresh)).toEqual({ accountId: "from-refresh" });
+    expect(identityFromKimiTokens(access, refresh)).toEqual({
+      accountId: "from-refresh",
+    });
   });
 
   test("a refresh-token user_id beats an access-token sub (user_id preferred across tokens)", () => {
     const access = jwtWithClaims({ sub: "weak-sub" });
     const refresh = jwtWithClaims({ user_id: "strong-user-id" });
-    expect(identityFromKimiTokens(access, refresh).accountId).toBe("strong-user-id");
+    expect(identityFromKimiTokens(access, refresh).accountId).toBe(
+      "strong-user-id",
+    );
   });
 
   test("opaque tokens yield no identity", () => {
@@ -61,19 +78,28 @@ describe("Kimi token-response wiring (production parseTokenPayload path)", () =>
   });
 
   test("refreshKimiToken returns credentials carrying the JWT identity", async () => {
-    const access = jwtWithClaims({ user_id: "wired-user", email: ["W", String.fromCharCode(64), "Kimi.Example"].join("") });
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      access_token: access,
-      refresh_token: "rotated-refresh",
-      expires_in: 3600,
-    }), { status: 200 })) as typeof fetch;
+    const access = jwtWithClaims({
+      user_id: "wired-user",
+      email: ["W", String.fromCharCode(64), "Kimi.Example"].join(""),
+    });
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          access_token: access,
+          refresh_token: "rotated-refresh",
+          expires_in: 3600,
+        }),
+        { status: 200 },
+      )) as typeof fetch;
 
     const cred = await refreshKimiToken("old-refresh");
 
     expect(cred.access).toBe(access);
     expect(cred.refresh).toBe("rotated-refresh");
     expect(cred.accountId).toBe("wired-user");
-    expect(cred.email).toBe(["w", String.fromCharCode(64), "kimi.example"].join(""));
+    expect(cred.email).toBe(
+      ["w", String.fromCharCode(64), "kimi.example"].join(""),
+    );
   });
 });
 
@@ -156,7 +182,9 @@ describe("Kimi multiauth via saveCredential", () => {
     });
     expect(listAccounts("kimi").length).toBe(2);
     expect(getCredential("kimi")?.access).toBe("opaque-access");
-    expect(listAccounts("kimi").some(a => a.credential.accountId === "kimi-keep")).toBe(true);
+    expect(
+      listAccounts("kimi").some((a) => a.credential.accountId === "kimi-keep"),
+    ).toBe(true);
   });
 
   test("first identified login migrates the legacy identity-less row instead of duplicating it", async () => {

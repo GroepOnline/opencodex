@@ -1,4 +1,9 @@
-import { gunzipSync, inflateRawSync, inflateSync, zstdDecompressSync } from "node:zlib";
+import {
+  gunzipSync,
+  inflateRawSync,
+  inflateSync,
+  zstdDecompressSync,
+} from "node:zlib";
 
 /**
  * Request-body decompression for the /v1/responses data plane.
@@ -28,7 +33,8 @@ export const MAX_DECOMPRESSED_BODY_BYTES = 256 * 1024 * 1024;
  * of codec overhead, so the same ceiling plus a small margin never rejects a body that could
  * have decoded successfully.
  */
-export const MAX_COMPRESSED_BODY_BYTES = MAX_DECOMPRESSED_BODY_BYTES + 1024 * 1024;
+export const MAX_COMPRESSED_BODY_BYTES =
+  MAX_DECOMPRESSED_BODY_BYTES + 1024 * 1024;
 
 export class UnsupportedContentEncodingError extends Error {
   constructor(readonly encoding: string) {
@@ -37,30 +43,44 @@ export class UnsupportedContentEncodingError extends Error {
 }
 
 export class DecompressedBodyTooLargeError extends Error {
-  constructor(readonly bytes: number, limit: number = MAX_DECOMPRESSED_BODY_BYTES) {
+  constructor(
+    readonly bytes: number,
+    limit: number = MAX_DECOMPRESSED_BODY_BYTES,
+  ) {
     super(`Decompressed request body exceeds ${limit} bytes`);
   }
 }
 
 export class CompressedBodyTooLargeError extends Error {
-  constructor(readonly bytes: number, limit: number = MAX_COMPRESSED_BODY_BYTES) {
+  constructor(
+    readonly bytes: number,
+    limit: number = MAX_COMPRESSED_BODY_BYTES,
+  ) {
     super(`Compressed request body exceeds ${limit} bytes`);
   }
 }
 
-function assertBodySizeWithinLimit(body: Uint8Array, maxBytes: number): Uint8Array {
-  if (body.byteLength > maxBytes) throw new DecompressedBodyTooLargeError(body.byteLength, maxBytes);
+function assertBodySizeWithinLimit(
+  body: Uint8Array,
+  maxBytes: number,
+): Uint8Array {
+  if (body.byteLength > maxBytes)
+    throw new DecompressedBodyTooLargeError(body.byteLength, maxBytes);
   return body;
 }
 
-function inflateDeflateBody(compressed: Uint8Array<ArrayBuffer>, opts: { maxOutputLength: number }): Uint8Array {
+function inflateDeflateBody(
+  compressed: Uint8Array<ArrayBuffer>,
+  opts: { maxOutputLength: number },
+): Uint8Array {
   // HTTP "deflate" appears both zlib-wrapped and raw in the wild (Bun.deflateSync emits raw,
   // which the previous Bun.inflateSync accepted). Try zlib-wrapped first, fall back to raw —
   // but never swallow the size-cap abort.
   try {
     return inflateSync(compressed, opts);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE") throw err;
+    if ((err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE")
+      throw err;
     return inflateRawSync(compressed, opts);
   }
 }
@@ -71,7 +91,8 @@ export function decodeRequestBody(
   maxBytes: number = MAX_DECOMPRESSED_BODY_BYTES,
 ): Uint8Array {
   const encoding = (contentEncoding ?? "").trim().toLowerCase();
-  if (encoding === "" || encoding === "identity") return assertBodySizeWithinLimit(raw, maxBytes);
+  if (encoding === "" || encoding === "identity")
+    return assertBodySizeWithinLimit(raw, maxBytes);
   const compressed = raw as Uint8Array<ArrayBuffer>;
   // `maxOutputLength` makes zlib abort DURING inflation (ERR_BUFFER_TOO_LARGE), so a
   // decompression bomb never allocates beyond the cap — checking after the fact would
@@ -80,12 +101,16 @@ export function decodeRequestBody(
   let decoded: Uint8Array;
   try {
     if (encoding === "zstd") decoded = zstdDecompressSync(compressed, opts);
-    else if (encoding === "gzip" || encoding === "x-gzip") decoded = gunzipSync(compressed, opts);
-    else if (encoding === "deflate") decoded = inflateDeflateBody(compressed, opts);
+    else if (encoding === "gzip" || encoding === "x-gzip")
+      decoded = gunzipSync(compressed, opts);
+    else if (encoding === "deflate")
+      decoded = inflateDeflateBody(compressed, opts);
     // Multi-codings ("zstd, gzip") and unknown tokens are rejected rather than guessed.
     else throw new UnsupportedContentEncodingError(encoding);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE") {
+    if (
+      (err as NodeJS.ErrnoException | null)?.code === "ERR_BUFFER_TOO_LARGE"
+    ) {
       throw new DecompressedBodyTooLargeError(maxBytes + 1, maxBytes);
     }
     throw err;
@@ -94,7 +119,10 @@ export function decodeRequestBody(
 }
 
 /** Read the raw wire body with a hard byte cap so oversized payloads abort before full buffering. */
-async function readCappedRequestBody(req: Request, maxBytes: number): Promise<Uint8Array> {
+async function readCappedRequestBody(
+  req: Request,
+  maxBytes: number,
+): Promise<Uint8Array> {
   // A declared length over the cap fails fast without reading; the streamed count stays
   // authoritative because the header may be absent or wrong.
   const declared = Number(req.headers.get("content-length"));
@@ -137,6 +165,9 @@ async function readCappedRequestBody(req: Request, maxBytes: number): Promise<Ui
 /** Parse a JSON request body, transparently decoding compressed payloads. */
 export async function readJsonRequestBody(req: Request): Promise<unknown> {
   const encoding = req.headers.get("content-encoding");
-  const decoded = decodeRequestBody(await readCappedRequestBody(req, MAX_COMPRESSED_BODY_BYTES), encoding);
+  const decoded = decodeRequestBody(
+    await readCappedRequestBody(req, MAX_COMPRESSED_BODY_BYTES),
+    encoding,
+  );
   return JSON.parse(new TextDecoder().decode(decoded));
 }

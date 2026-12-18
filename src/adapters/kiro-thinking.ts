@@ -4,15 +4,19 @@ type ThinkingTag = "<thinking>" | "<think>" | "<reasoning>";
 type ParserState = "pre" | "thinking" | "streaming";
 
 const OPEN_TAGS: ThinkingTag[] = ["<thinking>", "<think>", "<reasoning>"];
-const MAX_OPEN_TAG = Math.max(...OPEN_TAGS.map(t => t.length));
-const MAX_CLOSE_TAG = Math.max(...OPEN_TAGS.map(t => `</${t.slice(1)}`.length));
+const MAX_OPEN_TAG = Math.max(...OPEN_TAGS.map((t) => t.length));
+const MAX_CLOSE_TAG = Math.max(
+  ...OPEN_TAGS.map((t) => `</${t.slice(1)}`.length),
+);
 
 function closeTagFor(openTag: ThinkingTag): string {
   return `</${openTag.slice(1)}`;
 }
 
 function isPossibleOpenTagPrefix(text: string): boolean {
-  return OPEN_TAGS.some(tag => tag.startsWith(text) && text.length < tag.length);
+  return OPEN_TAGS.some(
+    (tag) => tag.startsWith(text) && text.length < tag.length,
+  );
 }
 
 export class KiroThinkingParser {
@@ -30,7 +34,7 @@ export class KiroThinkingParser {
     }
     this.preBuffer += text;
     const stripped = this.preBuffer.trimStart();
-    const openTag = OPEN_TAGS.find(tag => stripped.startsWith(tag));
+    const openTag = OPEN_TAGS.find((tag) => stripped.startsWith(tag));
     if (openTag) {
       this.state = "thinking";
       this.closeTag = closeTagFor(openTag);
@@ -38,7 +42,8 @@ export class KiroThinkingParser {
       this.preBuffer = "";
       return this.drainThinking();
     }
-    if (stripped.length <= MAX_OPEN_TAG && isPossibleOpenTagPrefix(stripped)) return [];
+    if (stripped.length <= MAX_OPEN_TAG && isPossibleOpenTagPrefix(stripped))
+      return [];
     this.state = "streaming";
     const out = this.preBuffer;
     this.preBuffer = "";
@@ -70,7 +75,8 @@ export class KiroThinkingParser {
       this.thinkingBuffer = "";
       this.state = "streaming";
       const events: AdapterEvent[] = [];
-      if (thinking) events.push({ type: "reasoning_raw_delta", text: thinking });
+      if (thinking)
+        events.push({ type: "reasoning_raw_delta", text: thinking });
       if (after) events.push({ type: "text_delta", text: after });
       return events;
     }

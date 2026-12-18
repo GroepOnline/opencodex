@@ -1,19 +1,36 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { callXaiImages } from "../../src/images/xai-client";
 
 const PREV_HOME = process.env.OPENCODEX_HOME;
-beforeAll(() => { process.env.OPENCODEX_HOME = join(tmpdir(), "ocx-test-" + randomUUID()); });
-afterAll(() => { if (PREV_HOME === undefined) delete process.env.OPENCODEX_HOME; else process.env.OPENCODEX_HOME = PREV_HOME; });
+beforeAll(() => {
+  process.env.OPENCODEX_HOME = join(tmpdir(), "ocx-test-" + randomUUID());
+});
+afterAll(() => {
+  if (PREV_HOME === undefined) delete process.env.OPENCODEX_HOME;
+  else process.env.OPENCODEX_HOME = PREV_HOME;
+});
 
 const AUTH = { baseUrl: "https://api.x.ai", token: "test-token" };
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 /** Replace globalThis.fetch with a stub that captures the request and returns a canned response. */
-function stubFetch(status: number, body: unknown): { url: string; init?: RequestInit }[] {
+function stubFetch(
+  status: number,
+  body: unknown,
+): { url: string; init?: RequestInit }[] {
   const calls: { url: string; init?: RequestInit }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: input.toString(), init });
@@ -35,13 +52,19 @@ describe("callXaiImages", () => {
 
   test("with imageUrl → POST /images/edits", async () => {
     const calls = stubFetch(200, { data: [{ b64_json: "dGVzdA==" }] });
-    await callXaiImages({ prompt: "edit this", imageUrl: "https://example.com/img.png" }, AUTH);
+    await callXaiImages(
+      { prompt: "edit this", imageUrl: "https://example.com/img.png" },
+      AUTH,
+    );
     expect(calls[0]!.url).toContain("/images/edits");
   });
 
   test("request body has correct model, prompt, n", async () => {
     const calls = stubFetch(200, { data: [{ b64_json: "dGVzdA==" }] });
-    await callXaiImages({ prompt: "a dog", model: "grok-imagine-fast", n: 3 }, AUTH);
+    await callXaiImages(
+      { prompt: "a dog", model: "grok-imagine-fast", n: 3 },
+      AUTH,
+    );
     const body = JSON.parse((calls[0]!.init?.body as string) ?? "{}");
     expect(body.model).toBe("grok-imagine-fast");
     expect(body.prompt).toBe("a dog");
@@ -58,13 +81,18 @@ describe("callXaiImages", () => {
     globalThis.fetch = (async () => {
       const stream = new ReadableStream({
         start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"error":"rate limited"}'));
+          controller.enqueue(
+            new TextEncoder().encode('{"error":"rate limited"}'),
+          );
         },
         cancel() {
           cancelled = true;
         },
       });
-      return new Response(stream, { status: 429, headers: { "content-type": "application/json" } });
+      return new Response(stream, {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      });
     }) as typeof fetch;
     await expect(callXaiImages({ prompt: "x" }, AUTH)).rejects.toThrow("429");
     expect(cancelled).toBe(true);
@@ -105,27 +133,36 @@ describe("callXaiImages", () => {
     let seenSignal: AbortSignal | undefined;
     globalThis.fetch = (async (_input, init) => {
       seenSignal = init?.signal;
-      return new Response(JSON.stringify({ data: [{ b64_json: "dGVzdA==" }] }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ data: [{ b64_json: "dGVzdA==" }] }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }) as typeof fetch;
     await callXaiImages({ prompt: "x" }, AUTH, undefined, 50);
     expect(seenSignal).toBeDefined();
     expect(seenSignal!.aborted).toBe(false);
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 60));
     expect(seenSignal!.aborted).toBe(true);
   });
 
   test("trailing slash on baseUrl does not produce double-slash URL", async () => {
     const calls = stubFetch(200, { data: [{ b64_json: "dGVzdA==" }] });
-    await callXaiImages({ prompt: "x" }, { baseUrl: "https://api.x.ai/v1/", token: "test-token" });
+    await callXaiImages(
+      { prompt: "x" },
+      { baseUrl: "https://api.x.ai/v1/", token: "test-token" },
+    );
     expect(calls[0]!.url).toBe("https://api.x.ai/v1/images/generations");
   });
 
   test("size/quality mapped to aspect_ratio/resolution, no passthrough", async () => {
     const calls = stubFetch(200, { data: [{ b64_json: "dGVzdA==" }] });
-    await callXaiImages({ prompt: "x", size: "1024x1792", quality: "hd" }, AUTH);
+    await callXaiImages(
+      { prompt: "x", size: "1024x1792", quality: "hd" },
+      AUTH,
+    );
     const body = JSON.parse((calls[0]!.init?.body as string) ?? "{}");
     expect(body.aspect_ratio).toBe("9:16");
     expect(body.resolution).toBe("2k");

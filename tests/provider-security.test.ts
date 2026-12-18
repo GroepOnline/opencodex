@@ -23,7 +23,9 @@ const REF = "chefvault://providers/demo/prod";
 const TEST_TOKEN = "test-workload-bearer-token-32chars";
 
 function testClient(
-  overrides: Partial<ConstructorParameters<typeof ProviderSecurityClient>[0]> = {},
+  overrides: Partial<
+    ConstructorParameters<typeof ProviderSecurityClient>[0]
+  > = {},
 ): ProviderSecurityClient {
   return new ProviderSecurityClient({
     baseUrl: "http://vault.test",
@@ -34,7 +36,13 @@ function testClient(
 }
 
 function leaseResponse(
-  overrides: Partial<{ leaseId: string; secret: string; expiresAt: number; fencingToken: number; slotHint?: "active" | "next" | "retiring" }> = {},
+  overrides: Partial<{
+    leaseId: string;
+    secret: string;
+    expiresAt: number;
+    fencingToken: number;
+    slotHint?: "active" | "next" | "retiring";
+  }> = {},
 ) {
   return {
     leaseId: overrides.leaseId ?? "lease-1",
@@ -57,15 +65,23 @@ function mockFetch(handlers: {
       return handlers.healthz?.() ?? new Response("ok", { status: 200 });
     }
     if (url.endsWith("/provider-security/status")) {
-      return handlers.status?.() ?? Response.json({ ok: true }, { status: 200 });
+      return (
+        handlers.status?.() ?? Response.json({ ok: true }, { status: 200 })
+      );
     }
     if (url.endsWith("/v1/credentials/resolve")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
-      return handlers.resolve?.(body) ?? Response.json(leaseResponse(), { status: 200 });
+      return (
+        handlers.resolve?.(body) ??
+        Response.json(leaseResponse(), { status: 200 })
+      );
     }
     if (url.endsWith("/v1/credentials/renew")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
-      return handlers.renew?.(body) ?? Response.json(leaseResponse({ fencingToken: 2 }), { status: 200 });
+      return (
+        handlers.renew?.(body) ??
+        Response.json(leaseResponse({ fencingToken: 2 }), { status: 200 })
+      );
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -102,8 +118,16 @@ describe("credential slot transitions", () => {
   test("moves previous active lease to retiring on rotation", () => {
     const store = new CredentialSlotStore();
     const at = 1_700_000_000_000;
-    store.applyResolve(REF, leaseResponse({ leaseId: "a", fencingToken: 1 }), at);
-    store.applyResolve(REF, leaseResponse({ leaseId: "b", fencingToken: 2, secret: "skn2" }), at + 1);
+    store.applyResolve(
+      REF,
+      leaseResponse({ leaseId: "a", fencingToken: 1 }),
+      at,
+    );
+    store.applyResolve(
+      REF,
+      leaseResponse({ leaseId: "b", fencingToken: 2, secret: "skn2" }),
+      at + 1,
+    );
 
     const state = store.getState(REF)!;
     expect(state.slots.active?.leaseId).toBe("b");
@@ -114,8 +138,16 @@ describe("credential slot transitions", () => {
   test("promotes next slot to active", () => {
     const store = new CredentialSlotStore();
     const at = 1_700_000_000_000;
-    store.applyResolve(REF, leaseResponse({ leaseId: "active", fencingToken: 1 }), at);
-    store.applyResolve(REF, leaseResponse({ leaseId: "queued", fencingToken: 2, slotHint: "next" }), at + 1);
+    store.applyResolve(
+      REF,
+      leaseResponse({ leaseId: "active", fencingToken: 1 }),
+      at,
+    );
+    store.applyResolve(
+      REF,
+      leaseResponse({ leaseId: "queued", fencingToken: 2, slotHint: "next" }),
+      at + 1,
+    );
 
     const promoted = store.promoteNextToActive(REF, at + 2);
     expect(promoted?.leaseId).toBe("queued");
@@ -136,8 +168,9 @@ describe("credential slot transitions", () => {
   test("rejects stale fencing tokens", () => {
     const store = new CredentialSlotStore();
     store.applyResolve(REF, leaseResponse({ fencingToken: 5 }), Date.now());
-    expect(() => store.applyResolve(REF, leaseResponse({ fencingToken: 4 }), Date.now()))
-      .toThrow(ProviderSecurityError);
+    expect(() =>
+      store.applyResolve(REF, leaseResponse({ fencingToken: 4 }), Date.now()),
+    ).toThrow(ProviderSecurityError);
     let caught: unknown;
     try {
       store.applyResolve(REF, leaseResponse({ fencingToken: 3 }), Date.now());
@@ -159,7 +192,11 @@ describe("credential slot transitions", () => {
     store.applyResolve(REF, leaseResponse({ expiresAt: at + 4 * 60_000 }), at);
     const active = store.getState(REF)?.slots.active;
     expect(shouldRenewLease(active, at)).toBe(true);
-    store.applyResolve(REF, leaseResponse({ expiresAt: at + 60 * 60_000, fencingToken: 2 }), at);
+    store.applyResolve(
+      REF,
+      leaseResponse({ expiresAt: at + 60 * 60_000, fencingToken: 2 }),
+      at,
+    );
     const fresh = store.getState(REF)?.slots.active;
     expect(shouldRenewLease(fresh, at)).toBe(false);
   });
@@ -182,7 +219,11 @@ describe("degraded mode", () => {
       now: () => at,
       client: testClient({
         fetchImpl: mockFetch({
-          resolve: () => Response.json({ code: "stale", message: "should not resolve" }, { status: 503 }),
+          resolve: () =>
+            Response.json(
+              { code: "stale", message: "should not resolve" },
+              { status: 503 },
+            ),
         }),
       }),
     });
@@ -250,15 +291,27 @@ describe("degraded mode", () => {
         resolve: () => {
           calls += 1;
           if (calls === 1) {
-            return new Response(JSON.stringify({ message: "down" }), { status: 503 });
+            return new Response(JSON.stringify({ message: "down" }), {
+              status: 503,
+            });
           }
-          return Response.json(leaseResponse({ fencingToken: 1, leaseId: "fresh" }), { status: 200 });
+          return Response.json(
+            leaseResponse({ fencingToken: 1, leaseId: "fresh" }),
+            { status: 200 },
+          );
         },
       }),
     });
-    const resolver = new ProviderCredentialResolver({ slotStore: store, degraded, client, now: () => t });
+    const resolver = new ProviderCredentialResolver({
+      slotStore: store,
+      degraded,
+      client,
+      now: () => t,
+    });
 
-    await expect(resolver.resolveCredentialRef(REF)).rejects.toBeInstanceOf(ProviderSecurityError);
+    await expect(resolver.resolveCredentialRef(REF)).rejects.toBeInstanceOf(
+      ProviderSecurityError,
+    );
     expect(store.getMode(REF)).toBe("degraded");
 
     // Inside the recovery probe interval the gate stays closed and never touches the authority.
@@ -277,7 +330,11 @@ describe("degraded mode", () => {
 });
 
 describe("renewal failures", () => {
-  function renewingResolver(renew: () => Response, store: CredentialSlotStore, at: number) {
+  function renewingResolver(
+    renew: () => Response,
+    store: CredentialSlotStore,
+    at: number,
+  ) {
     return new ProviderCredentialResolver({
       slotStore: store,
       degraded: new DegradedModeController(store),
@@ -290,14 +347,24 @@ describe("renewal failures", () => {
     const store = new CredentialSlotStore();
     const at = 1_700_000_000_000;
     // Inside the renewal lead window but not yet expired: the old snapshot is still "usable".
-    store.applyResolve(REF, leaseResponse({ secret: "skrevoked", expiresAt: at + 60_000 }), at);
+    store.applyResolve(
+      REF,
+      leaseResponse({ secret: "skrevoked", expiresAt: at + 60_000 }),
+      at,
+    );
     const resolver = renewingResolver(
-      () => Response.json({ code: "revoked", message: "lease revoked" }, { status: 410 }),
+      () =>
+        Response.json(
+          { code: "revoked", message: "lease revoked" },
+          { status: 410 },
+        ),
       store,
       at,
     );
 
-    await expect(resolver.resolveCredentialRef(REF, { jitterMs: 0 })).rejects.toMatchObject({ code: "revoked" });
+    await expect(
+      resolver.resolveCredentialRef(REF, { jitterMs: 0 }),
+    ).rejects.toMatchObject({ code: "revoked" });
     expect(store.snapshotForRequest(REF, at)).toBeNull();
   });
 
@@ -305,15 +372,38 @@ describe("renewal failures", () => {
     const store = new CredentialSlotStore();
     const at = 1_700_000_000_000;
     // Rotation leaves the previous active lease in the retiring slot with its secret intact.
-    store.applyResolve(REF, leaseResponse({ leaseId: "old", secret: "skold", expiresAt: at + 60_000 }), at);
-    store.applyResolve(REF, leaseResponse({ leaseId: "new", secret: "sknew", fencingToken: 2, expiresAt: at + 60_000 }), at + 1);
+    store.applyResolve(
+      REF,
+      leaseResponse({
+        leaseId: "old",
+        secret: "skold",
+        expiresAt: at + 60_000,
+      }),
+      at,
+    );
+    store.applyResolve(
+      REF,
+      leaseResponse({
+        leaseId: "new",
+        secret: "sknew",
+        fencingToken: 2,
+        expiresAt: at + 60_000,
+      }),
+      at + 1,
+    );
     const resolver = renewingResolver(
-      () => Response.json({ code: "revoked", message: "lease revoked" }, { status: 410 }),
+      () =>
+        Response.json(
+          { code: "revoked", message: "lease revoked" },
+          { status: 410 },
+        ),
       store,
       at + 2,
     );
 
-    await expect(resolver.resolveCredentialRef(REF, { jitterMs: 0 })).rejects.toMatchObject({ code: "revoked" });
+    await expect(
+      resolver.resolveCredentialRef(REF, { jitterMs: 0 }),
+    ).rejects.toMatchObject({ code: "revoked" });
     expect(store.snapshotForRequest(REF, at + 2)).toBeNull();
     const slots = store.getState(REF)!.slots;
     for (const phase of ["active", "next", "retiring"] as const) {
@@ -326,7 +416,11 @@ describe("renewal failures", () => {
   test("a transient renewal failure keeps serving the cached lease", async () => {
     const store = new CredentialSlotStore();
     const at = 1_700_000_000_000;
-    store.applyResolve(REF, leaseResponse({ secret: "skcached", expiresAt: at + 60_000 }), at);
+    store.applyResolve(
+      REF,
+      leaseResponse({ secret: "skcached", expiresAt: at + 60_000 }),
+      at,
+    );
     const resolver = renewingResolver(
       () => new Response(JSON.stringify({ message: "down" }), { status: 503 }),
       store,
@@ -341,7 +435,11 @@ describe("renewal failures", () => {
   test("a renewal outage enters degraded mode and gates further renewal traffic", async () => {
     const store = new CredentialSlotStore();
     let t = 1_700_000_000_000;
-    store.applyResolve(REF, leaseResponse({ secret: "skcached", expiresAt: t + 120_000 }), t);
+    store.applyResolve(
+      REF,
+      leaseResponse({ secret: "skcached", expiresAt: t + 120_000 }),
+      t,
+    );
     let renewCalls = 0;
     let authorityUp = false;
     const resolver = new ProviderCredentialResolver({
@@ -353,9 +451,19 @@ describe("renewal failures", () => {
           renew: () => {
             renewCalls += 1;
             if (!authorityUp) {
-              return new Response(JSON.stringify({ message: "down" }), { status: 503 });
+              return new Response(JSON.stringify({ message: "down" }), {
+                status: 503,
+              });
             }
-            return Response.json(leaseResponse({ leaseId: "renewed", secret: "skfresh", fencingToken: 2, expiresAt: t + 120_000 }), { status: 200 });
+            return Response.json(
+              leaseResponse({
+                leaseId: "renewed",
+                secret: "skfresh",
+                fencingToken: 2,
+                expiresAt: t + 120_000,
+              }),
+              { status: 200 },
+            );
           },
         }),
       }),
@@ -438,14 +546,20 @@ describe("provider-security bearer auth", () => {
       }) as typeof fetch,
     });
 
-    await expect(client.resolveLease({ ref: REF })).rejects.toMatchObject({ code: "auth_required" });
+    await expect(client.resolveLease({ ref: REF })).rejects.toMatchObject({
+      code: "auth_required",
+    });
     expect(called).toBe(false);
   });
 
   test("maps HTTP 401 to auth_invalid", async () => {
     const client = testClient({
       fetchImpl: mockFetch({
-        resolve: () => Response.json({ code: "auth_invalid", message: "credential is not recognised" }, { status: 401 }),
+        resolve: () =>
+          Response.json(
+            { code: "auth_invalid", message: "credential is not recognised" },
+            { status: 401 },
+          ),
       }),
     });
 
@@ -458,10 +572,14 @@ describe("provider-security bearer auth", () => {
   test("maps HTTP 403 identity mismatch", async () => {
     const client = testClient({
       fetchImpl: mockFetch({
-        resolve: () => Response.json(
-          { code: "identity_assertion_mismatch", message: "asserted identity headers do not match" },
-          { status: 403 },
-        ),
+        resolve: () =>
+          Response.json(
+            {
+              code: "identity_assertion_mismatch",
+              message: "asserted identity headers do not match",
+            },
+            { status: 403 },
+          ),
       }),
     });
 
@@ -500,15 +618,28 @@ describe("provider-security bearer auth", () => {
       },
     };
 
-    const doctor = await collectProviderSecurityDoctorChecks(config, new ProviderCredentialResolver({
-      client: testClient({
-        token: undefined,
-        fetchImpl: mockFetch({ healthz: () => new Response("ok", { status: 200 }) }),
+    const doctor = await collectProviderSecurityDoctorChecks(
+      config,
+      new ProviderCredentialResolver({
+        client: testClient({
+          token: undefined,
+          fetchImpl: mockFetch({
+            healthz: () => new Response("ok", { status: 200 }),
+          }),
+        }),
       }),
-    }));
+    );
 
-    expect(doctor.some(c => c.level === "OK" && c.layer === "liveness")).toBe(true);
-    expect(doctor.some(c => c.level === "WARN" && c.message.includes("CHEF_PROVIDER_SECURITY_TOKEN"))).toBe(true);
+    expect(doctor.some((c) => c.level === "OK" && c.layer === "liveness")).toBe(
+      true,
+    );
+    expect(
+      doctor.some(
+        (c) =>
+          c.level === "WARN" &&
+          c.message.includes("CHEF_PROVIDER_SECURITY_TOKEN"),
+      ),
+    ).toBe(true);
   });
 
   test("doctor reports auth WARN on 401 status probe", async () => {
@@ -524,17 +655,31 @@ describe("provider-security bearer auth", () => {
       },
     };
 
-    const doctor = await collectProviderSecurityDoctorChecks(config, new ProviderCredentialResolver({
-      client: testClient({
-        fetchImpl: mockFetch({
-          healthz: () => new Response("ok", { status: 200 }),
-          status: () => Response.json({ code: "auth_invalid", message: "credential is not recognised" }, { status: 401 }),
+    const doctor = await collectProviderSecurityDoctorChecks(
+      config,
+      new ProviderCredentialResolver({
+        client: testClient({
+          fetchImpl: mockFetch({
+            healthz: () => new Response("ok", { status: 200 }),
+            status: () =>
+              Response.json(
+                {
+                  code: "auth_invalid",
+                  message: "credential is not recognised",
+                },
+                { status: 401 },
+              ),
+          }),
         }),
       }),
-    }));
+    );
 
-    expect(doctor.some(c => c.level === "OK" && c.layer === "liveness")).toBe(true);
-    expect(doctor.some(c => c.level === "WARN" && c.layer === "authenticated")).toBe(true);
+    expect(doctor.some((c) => c.level === "OK" && c.layer === "liveness")).toBe(
+      true,
+    );
+    expect(
+      doctor.some((c) => c.level === "WARN" && c.layer === "authenticated"),
+    ).toBe(true);
   });
 
   test("doctor makes no authority probe when no chefvault refs are configured", async () => {
@@ -551,14 +696,17 @@ describe("provider-security bearer auth", () => {
     };
 
     let fetchCalls = 0;
-    const doctor = await collectProviderSecurityDoctorChecks(config, new ProviderCredentialResolver({
-      client: testClient({
-        fetchImpl: (async () => {
-          fetchCalls += 1;
-          return new Response("ok", { status: 200 });
-        }) as typeof fetch,
+    const doctor = await collectProviderSecurityDoctorChecks(
+      config,
+      new ProviderCredentialResolver({
+        client: testClient({
+          fetchImpl: (async () => {
+            fetchCalls += 1;
+            return new Response("ok", { status: 200 });
+          }) as typeof fetch,
+        }),
       }),
-    }));
+    );
 
     expect(fetchCalls).toBe(0);
     expect(doctor).toEqual([
@@ -595,12 +743,17 @@ describe("redacted status serialization", () => {
     expect(serialized).not.toContain("secret");
     expect(report.providers[0]?.status.slots[0]?.leaseId).toBe("lease-1");
 
-    const doctor = await collectProviderSecurityDoctorChecks(config, new ProviderCredentialResolver({
-      slotStore: store,
-      client: testClient({
-        fetchImpl: mockFetch({ healthz: () => new Response("ok", { status: 200 }) }),
+    const doctor = await collectProviderSecurityDoctorChecks(
+      config,
+      new ProviderCredentialResolver({
+        slotStore: store,
+        client: testClient({
+          fetchImpl: mockFetch({
+            healthz: () => new Response("ok", { status: 200 }),
+          }),
+        }),
       }),
-    }));
+    );
     const doctorText = JSON.stringify(doctor);
     expect(doctorText).not.toContain("skfix");
   });
@@ -610,10 +763,13 @@ describe("data-plane credential failure redaction", () => {
   // Responses, compact, and Images all surface lease failures through providerCredentialFailure,
   // so redaction here covers every data-plane error body.
   test("scrubs bearer and secret material from authority error detail", () => {
-    const failure = providerCredentialFailure("demo", new ProviderSecurityError(
-      "authority_unavailable",
-      "upstream rejected Authorization: Bearer access-token-leaked-fixture (secret=access-token-secret-fixture)",
-    ));
+    const failure = providerCredentialFailure(
+      "demo",
+      new ProviderSecurityError(
+        "authority_unavailable",
+        "upstream rejected Authorization: Bearer access-token-leaked-fixture (secret=access-token-secret-fixture)",
+      ),
+    );
     expect(failure.status).toBe(503);
     expect(failure.type).toBe("api_error");
     expect(failure.message).not.toContain("access-token-leaked-fixture");
@@ -623,10 +779,13 @@ describe("data-plane credential failure redaction", () => {
   });
 
   test("scrubs credential material from denied-reference detail", () => {
-    const failure = providerCredentialFailure("demo", new ProviderSecurityError(
-      "revoked",
-      "lease revoked; last seen token: access-token-revoked-fixture",
-    ));
+    const failure = providerCredentialFailure(
+      "demo",
+      new ProviderSecurityError(
+        "revoked",
+        "lease revoked; last seen token: access-token-revoked-fixture",
+      ),
+    );
     expect(failure.status).toBe(401);
     expect(failure.type).toBe("authentication_error");
     expect(failure.message).not.toContain("access-token-revoked-fixture");

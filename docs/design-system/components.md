@@ -10,13 +10,13 @@
 
 ## Buttons
 
-| 변형 | 클래스 | 용도 |
-|---|---|---|
+| 변형    | 클래스             | 용도               |
+| ------- | ------------------ | ------------------ |
 | Primary | `.btn.btn-primary` | 저장, 로그인, 확정 |
-| Ghost | `.btn.btn-ghost` | 보조 액션, 취소 |
-| Danger | `.btn.btn-danger` | 삭제, 중단 |
-| Small | `.btn.btn-sm` | 필터, 행 내부 액션 |
-| Icon | `.btn-icon` | 닫기, 도움말, 제거 |
+| Ghost   | `.btn.btn-ghost`   | 보조 액션, 취소    |
+| Danger  | `.btn.btn-danger`  | 삭제, 중단         |
+| Small   | `.btn.btn-sm`      | 필터, 행 내부 액션 |
+| Icon    | `.btn-icon`        | 닫기, 도움말, 제거 |
 
 버튼은 기본적으로 control text와 medium weight를 사용한다. 액션 중요도는 크기가 아니라
 색상 변형으로 표현한다. 아이콘 전용 버튼에는 반드시 접근 가능한 label/title을 제공한다.

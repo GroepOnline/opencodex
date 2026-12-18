@@ -39,7 +39,8 @@ export interface IdleDeadline {
  *   (e.g. reader.cancel), keeping body-lifetime semantics unchanged.
  */
 export function idleDeadline(idleMs: number, onIdle: () => void): IdleDeadline {
-  if (idleMs <= 0) return { reset: () => {}, pause: () => {}, cancel: () => {} };
+  if (idleMs <= 0)
+    return { reset: () => {}, pause: () => {}, cancel: () => {} };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let done = false;
   const disarm = () => {
@@ -78,14 +79,19 @@ export function idleDeadline(idleMs: number, onIdle: () => void): IdleDeadline {
  * the body. `AbortSignal.any()` supplies that direct lifetime link while `clear()` owns only the
  * timer.
  */
-export function clearableDeadline(timeoutMs: number, parent?: AbortSignal): ClearableDeadline {
+export function clearableDeadline(
+  timeoutMs: number,
+  parent?: AbortSignal,
+): ClearableDeadline {
   const deadline = new AbortController();
   const timeoutReason = new DOMException("Timeout elapsed", "TimeoutError");
   let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
     timer = undefined;
     if (!deadline.signal.aborted) deadline.abort(timeoutReason);
   }, timeoutMs);
-  const signal = parent ? AbortSignal.any([parent, deadline.signal]) : deadline.signal;
+  const signal = parent
+    ? AbortSignal.any([parent, deadline.signal])
+    : deadline.signal;
 
   return {
     signal,
@@ -98,10 +104,14 @@ export function clearableDeadline(timeoutMs: number, parent?: AbortSignal): Clea
   };
 }
 
-export function signalWithTimeout(timeoutMs: number, parent?: AbortSignal): LinkedAbortSignal {
+export function signalWithTimeout(
+  timeoutMs: number,
+  parent?: AbortSignal,
+): LinkedAbortSignal {
   const controller = new AbortController();
   const timeout = setTimeout(() => {
-    if (!controller.signal.aborted) controller.abort(new DOMException("Timeout elapsed", "TimeoutError"));
+    if (!controller.signal.aborted)
+      controller.abort(new DOMException("Timeout elapsed", "TimeoutError"));
   }, timeoutMs);
 
   const abortFromParent = () => {
@@ -134,9 +144,14 @@ export function signalWithTimeout(timeoutMs: number, parent?: AbortSignal): Link
  * caller try/catch. Proactively cancelling the body on abort makes US the consumer that settles it,
  * so the rejection is absorbed. Returns a cleanup to detach the listener on the normal path.
  */
-export function cancelBodyOnAbort(body: ReadableStream<Uint8Array> | null, signal?: AbortSignal): () => void {
+export function cancelBodyOnAbort(
+  body: ReadableStream<Uint8Array> | null,
+  signal?: AbortSignal,
+): () => void {
   if (!body || !signal) return () => {};
-  const onAbort = () => { void body.cancel().catch(() => {}); };
+  const onAbort = () => {
+    void body.cancel().catch(() => {});
+  };
   if (signal.aborted) {
     onAbort();
     return () => {};

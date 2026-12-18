@@ -13,13 +13,24 @@ export function isLocalProvider(item: WorkspaceProvider): boolean {
   return item.authMode === "local" || hasLoopbackBaseUrl(item.baseUrl);
 }
 
-export const SELF_HOSTED_HINTS = ["ollama", "vllm", "lm-studio", "lmstudio", "litellm", "localai"];
+export const SELF_HOSTED_HINTS = [
+  "ollama",
+  "vllm",
+  "lm-studio",
+  "lmstudio",
+  "litellm",
+  "localai",
+];
 
-export function providerKind(item: WorkspaceProvider & { name?: string }): ProviderKind {
+export function providerKind(
+  item: WorkspaceProvider & { name?: string },
+): ProviderKind {
   const mode = (item.authMode ?? "").toLowerCase();
   if (mode === "oauth" || mode === "forward") return "login";
   if (isLocalProvider(item)) return "local";
-  const haystack = `${item.name ?? ""} ${item.adapter} ${item.baseUrl}`.toLowerCase();
-  if (SELF_HOSTED_HINTS.some(hint => haystack.includes(hint))) return "selfHosted";
+  const haystack =
+    `${item.name ?? ""} ${item.adapter} ${item.baseUrl}`.toLowerCase();
+  if (SELF_HOSTED_HINTS.some((hint) => haystack.includes(hint)))
+    return "selfHosted";
   return "cloud";
 }

@@ -1,12 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diagnoseCodexBundledPlugins, locateCurrentBundledMarketplace } from "../src/codex/plugins-doctor";
+import {
+  diagnoseCodexBundledPlugins,
+  locateCurrentBundledMarketplace,
+} from "../src/codex/plugins-doctor";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function makeConfig(body: string): { dir: string; configPath: string } {
@@ -33,12 +44,20 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
   });
 
   test("stale: local source that does not resolve to a manifest is flagged", () => {
-    const stalePath = join(tmpdir(), "Codex_1.0.0", "plugins", "openai-bundled");
+    const stalePath = join(
+      tmpdir(),
+      "Codex_1.0.0",
+      "plugins",
+      "openai-bundled",
+    );
     const { dir, configPath } = makeConfig(
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = ${JSON.stringify(stalePath)}\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.stale).toBe(true);
@@ -54,12 +73,19 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
   test("healthy: local source with a supported manifest resolves", () => {
     const marketRoot = mkdtempSync(join(tmpdir(), "ocx-bundled-root-"));
     mkdirSync(join(marketRoot, ".agents", "plugins"), { recursive: true });
-    writeFileSync(join(marketRoot, ".agents", "plugins", "marketplace.json"), "{}", "utf8");
+    writeFileSync(
+      join(marketRoot, ".agents", "plugins", "marketplace.json"),
+      "{}",
+      "utf8",
+    );
     const { dir, configPath } = makeConfig(
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = ${JSON.stringify(marketRoot)}\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.stale).toBe(false);
@@ -75,7 +101,10 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
   test("absent marketplace entry is present:false and not stale", () => {
     const { dir, configPath } = makeConfig(`model = "gpt-5"\n`);
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.present).toBe(false);
@@ -91,7 +120,10 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = "C:\\\\Users\\\\alice\\\\AppData\\\\Codex_1.2.3\\\\openai-bundled"\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.source).toContain("[USER]");
@@ -107,12 +139,15 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = "X:\\\\gone"\n\n[plugins."computer-use@openai-bundled"]\nenabled = true\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
-        const cu = result.bundledPlugins.find(p => p.id === "computer-use");
+        const cu = result.bundledPlugins.find((p) => p.id === "computer-use");
         expect(cu?.configured).toBe(true);
-        const chrome = result.bundledPlugins.find(p => p.id === "chrome");
+        const chrome = result.bundledPlugins.find((p) => p.id === "chrome");
         expect(chrome?.configured).toBe(false);
       }
     } finally {
@@ -125,7 +160,10 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled] # bundled\nsource_type = "local"\nsource = "X:\\\\gone"\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.present).toBe(true);
@@ -142,7 +180,10 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]  # x\r\nsource_type = "local"\r\nsource = "X:\\\\gone"\r\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.present).toBe(true);
@@ -159,7 +200,10 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]\r\nsource_type = "local"  # t\r\nsource = "X:\\\\gone"  # p\r\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.sourceType).toBe("local");
@@ -176,11 +220,20 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = "C:\\\\Users\\\\bob\\\\token\\\\my-email\\\\openai-bundled"\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         const src = (result.marketplace.source ?? "").toLowerCase();
-        for (const forbidden of ["token", "email", "apikey", "secret", "password"]) {
+        for (const forbidden of [
+          "token",
+          "email",
+          "apikey",
+          "secret",
+          "password",
+        ]) {
           expect(src).not.toContain(forbidden);
         }
       }
@@ -194,13 +247,18 @@ describe("diagnoseCodexBundledPlugins (direct, platform-injected)", () => {
       `[marketplaces.openai-bundled]\nsource_type = "git"\nsource = "https://example.com/repo"\n`,
     );
     try {
-      const result = diagnoseCodexBundledPlugins({ platform: "win32", configPath });
+      const result = diagnoseCodexBundledPlugins({
+        platform: "win32",
+        configPath,
+      });
       expect(result.applicable).toBe(true);
       if (result.applicable) {
         expect(result.marketplace.present).toBe(true);
         expect(result.marketplace.resolvesToManifest).toBe(false);
         expect(result.summary).not.toContain("ok:");
-        expect(result.summary.toLowerCase()).toContain("not a usable local source");
+        expect(result.summary.toLowerCase()).toContain(
+          "not a usable local source",
+        );
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -213,10 +271,17 @@ describe("locateCurrentBundledMarketplace (injected fs)", () => {
     const base = join("BASE");
     const env = { LOCALAPPDATA: base } as NodeJS.ProcessEnv;
     const appRoot = join(base, "Programs", "@openai", "codex");
-    const versioned = join(appRoot, "app-2.0.6", "plugins", "bundled-marketplaces", "openai-bundled");
+    const versioned = join(
+      appRoot,
+      "app-2.0.6",
+      "plugins",
+      "bundled-marketplaces",
+      "openai-bundled",
+    );
     const found = locateCurrentBundledMarketplace({
       env,
-      listDir: (dir: string) => (dir === appRoot ? ["app-2.0.5", "app-2.0.6"] : []),
+      listDir: (dir: string) =>
+        dir === appRoot ? ["app-2.0.5", "app-2.0.6"] : [],
       isManifestRoot: (dir: string) => dir === versioned,
       mtimeOf: () => 1,
     });
@@ -240,8 +305,13 @@ describe("diagnose path-mismatch (current vs registered)", () => {
     // the path-mismatch signal (not the "no longer resolves" branch).
     const registered = mkdtempSync(join(tmpdir(), "ocx-registered-"));
     mkdirSync(join(registered, ".agents", "plugins"), { recursive: true });
-    writeFileSync(join(registered, ".agents", "plugins", "marketplace.json"), "{}", "utf8");
-    const live = "C:\\Users\\bob\\AppData\\Local\\Programs\\@openai\\codex\\app-2.0.6\\plugins\\bundled-marketplaces\\openai-bundled";
+    writeFileSync(
+      join(registered, ".agents", "plugins", "marketplace.json"),
+      "{}",
+      "utf8",
+    );
+    const live =
+      "C:\\Users\\bob\\AppData\\Local\\Programs\\@openai\\codex\\app-2.0.6\\plugins\\bundled-marketplaces\\openai-bundled";
     const { dir, configPath } = makeConfig(
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = ${JSON.stringify(registered)}\n`,
     );
@@ -269,7 +339,11 @@ describe("diagnose path-mismatch (current vs registered)", () => {
   test("matching live and registered path is healthy (no mismatch)", () => {
     const shared = mkdtempSync(join(tmpdir(), "ocx-shared-"));
     mkdirSync(join(shared, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(shared, ".claude-plugin", "marketplace.json"), "{}", "utf8");
+    writeFileSync(
+      join(shared, ".claude-plugin", "marketplace.json"),
+      "{}",
+      "utf8",
+    );
     const { dir, configPath } = makeConfig(
       `[marketplaces.openai-bundled]\nsource_type = "local"\nsource = ${JSON.stringify(shared)}\n`,
     );
@@ -296,16 +370,31 @@ describe("ocx status --json codexPlugins (spawned, read-only)", () => {
     const opencodexHome = mkdtempSync(join(tmpdir(), "ocx-status-home-"));
     const codexHome = mkdtempSync(join(tmpdir(), "ocx-codex-home-"));
     writeFileSync(join(codexHome, "config.toml"), `model = "gpt-5"\n`, "utf8");
-    writeFileSync(join(opencodexHome, "config.json"), JSON.stringify({
-      port: 9, providers: {}, defaultProvider: "openai", codexAutoStart: false,
-    }), "utf8");
+    writeFileSync(
+      join(opencodexHome, "config.json"),
+      JSON.stringify({
+        port: 9,
+        providers: {},
+        defaultProvider: "openai",
+        codexAutoStart: false,
+      }),
+      "utf8",
+    );
     try {
       const before = readdirSync(codexHome).sort();
-      const result = spawnSync(process.execPath, [cliPath, "status", "--json"], {
-        cwd: repoRoot,
-        env: { ...process.env, OPENCODEX_HOME: opencodexHome, CODEX_HOME: codexHome },
-        encoding: "utf8",
-      });
+      const result = spawnSync(
+        process.execPath,
+        [cliPath, "status", "--json"],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            OPENCODEX_HOME: opencodexHome,
+            CODEX_HOME: codexHome,
+          },
+          encoding: "utf8",
+        },
+      );
       const after = readdirSync(codexHome).sort();
 
       expect(result.status).toBe(0);

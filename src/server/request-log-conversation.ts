@@ -17,7 +17,9 @@ function hasControlChars(value: string): boolean {
   return false;
 }
 
-function sanitizeConversationIdInput(raw: string | undefined | null): string | undefined {
+function sanitizeConversationIdInput(
+  raw: string | undefined | null,
+): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
@@ -31,10 +33,15 @@ function sanitizeConversationIdInput(raw: string | undefined | null): string | u
  * Cap / sanitize a correlation id for persistence.
  * Always hashes so client-controlled headers cannot land emails or short secrets in usage.jsonl.
  */
-export function normalizeLogConversationId(raw: string | undefined | null): string | undefined {
+export function normalizeLogConversationId(
+  raw: string | undefined | null,
+): string | undefined {
   const trimmed = sanitizeConversationIdInput(raw);
   if (!trimmed) return undefined;
-  return createHash("sha256").update(trimmed).digest("hex").slice(0, LOG_CONVERSATION_ID_LEN);
+  return createHash("sha256")
+    .update(trimmed)
+    .digest("hex")
+    .slice(0, LOG_CONVERSATION_ID_LEN);
 }
 
 /**
@@ -68,10 +75,10 @@ export function conversationIdFromResponsesRequest(input: {
   cursorConversationId?: string;
 }): string | undefined {
   return normalizeLogConversationId(
-    input.clientThreadId
-      ?? input.sessionIdHeader
-      ?? input.threadIdHeader
-      ?? input.cursorConversationId,
+    input.clientThreadId ??
+      input.sessionIdHeader ??
+      input.threadIdHeader ??
+      input.cursorConversationId,
   );
 }
 
@@ -97,7 +104,11 @@ export function conversationIdFromClaudeCacheKey(
   // the preimage via conversationIdFromClaudeMetadata instead.
   const trimmed = sanitizeConversationIdInput(promptCacheKey);
   if (!trimmed) return undefined;
-  if (trimmed.length === LOG_CONVERSATION_ID_LEN && /^[0-9a-f]+$/i.test(trimmed)) return trimmed.toLowerCase();
+  if (
+    trimmed.length === LOG_CONVERSATION_ID_LEN &&
+    /^[0-9a-f]+$/i.test(trimmed)
+  )
+    return trimmed.toLowerCase();
   return normalizeLogConversationId(trimmed);
 }
 
@@ -122,21 +133,37 @@ type TotalsSource = {
 };
 
 function rowTokenTotal(entry: TotalsSource): number | undefined {
-  if (typeof entry.totalTokens === "number" && Number.isFinite(entry.totalTokens) && entry.totalTokens >= 0) {
+  if (
+    typeof entry.totalTokens === "number" &&
+    Number.isFinite(entry.totalTokens) &&
+    entry.totalTokens >= 0
+  ) {
     return entry.totalTokens;
   }
   const usageTotal = entry.usage?.totalTokens;
-  if (typeof usageTotal === "number" && Number.isFinite(usageTotal) && usageTotal >= 0) return usageTotal;
+  if (
+    typeof usageTotal === "number" &&
+    Number.isFinite(usageTotal) &&
+    usageTotal >= 0
+  )
+    return usageTotal;
   const input = entry.usage?.inputTokens;
   const output = entry.usage?.outputTokens;
-  if (typeof input === "number" && typeof output === "number" && Number.isFinite(input) && Number.isFinite(output)) {
+  if (
+    typeof input === "number" &&
+    typeof output === "number" &&
+    Number.isFinite(input) &&
+    Number.isFinite(output)
+  ) {
     return Math.max(0, input) + Math.max(0, output);
   }
   return undefined;
 }
 
 /** Sum tokens/cost for the currently loaded log slice matching a conversation filter. */
-export function summarizeConversationLogs(entries: readonly TotalsSource[]): ConversationLogTotals {
+export function summarizeConversationLogs(
+  entries: readonly TotalsSource[],
+): ConversationLogTotals {
   let totalTokens = 0;
   let estimatedCostUsd = 0;
   let pricedRequests = 0;
@@ -150,7 +177,11 @@ export function summarizeConversationLogs(entries: readonly TotalsSource[]): Con
       continue;
     }
     const cost = entry.displayMetrics?.cost;
-    if (cost?.kind === "value" && Number.isFinite(cost.estimate.cost.total) && cost.estimate.cost.total >= 0) {
+    if (
+      cost?.kind === "value" &&
+      Number.isFinite(cost.estimate.cost.total) &&
+      cost.estimate.cost.total >= 0
+    ) {
       estimatedCostUsd += cost.estimate.cost.total;
       pricedRequests += 1;
       continue;

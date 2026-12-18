@@ -8,13 +8,22 @@ import type { OcxConfig } from "../src/types";
 
 test("ocx sync recognizes verified external OCX routing without a false warning or no-op cache restart", async () => {
   const logs: string[] = [];
-  const config = { port: 10100, defaultProvider: "openai", providers: {} } as OcxConfig;
+  const config = {
+    port: 10100,
+    defaultProvider: "openai",
+    providers: {},
+  } as OcxConfig;
   const result = await syncModelsToCodex(
     10100,
     config,
-    { log: line => logs.push(String(line)), error: line => logs.push(String(line)) },
     {
-      refreshCodexModelCatalog: async () => { throw new Error("should not refresh native catalog"); },
+      log: (line) => logs.push(String(line)),
+      error: (line) => logs.push(String(line)),
+    },
+    {
+      refreshCodexModelCatalog: async () => {
+        throw new Error("should not refresh native catalog");
+      },
       currentExternalCodexModelProvider: () => "ocx",
       injectCodexConfig: async () => ({
         success: true,
@@ -52,7 +61,7 @@ test("ocx sync is idempotent and repairs cache drift without rewriting unchanged
     const cachePath = join(root, "models_cache.json");
     const configText = [
       'model_provider = "ocx"',
-      '[model_providers.ocx]',
+      "[model_providers.ocx]",
       'base_url = "http://127.0.0.1:10100/v1"',
     ].join("\n");
     let catalogWrites = 0;
@@ -62,12 +71,16 @@ test("ocx sync is idempotent and repairs cache drift without rewriting unchanged
       catalogPath,
       cachePath,
       loadCatalog: () => ({
-        models: [{
-          slug: "gpt-5.6-sol",
-          display_name: "GPT-5.6-Sol",
-          base_instructions: "You are Codex.",
-          supported_reasoning_levels: [{ effort: "medium", description: "medium" }],
-        }],
+        models: [
+          {
+            slug: "gpt-5.6-sol",
+            display_name: "GPT-5.6-Sol",
+            base_instructions: "You are Codex.",
+            supported_reasoning_levels: [
+              { effort: "medium", description: "medium" },
+            ],
+          },
+        ],
       }),
       adminToken: () => "test-credential-not-sent-to-unknown-service",
       writeConfig: () => {},
@@ -78,16 +91,35 @@ test("ocx sync is idempotent and repairs cache drift without rewriting unchanged
       invalidateCache: () => {
         cacheWrites++;
         const models = JSON.parse(readFileSync(catalogPath, "utf8")).models;
-        writeFileSync(cachePath, JSON.stringify({ fetched_at: "2000-01-01T00:00:00Z", client_version: "0.0.0", models }));
+        writeFileSync(
+          cachePath,
+          JSON.stringify({
+            fetched_at: "2000-01-01T00:00:00Z",
+            client_version: "0.0.0",
+            models,
+          }),
+        );
         return true;
       },
       fetchImpl: (async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url.endsWith("/healthz")) return Response.json({ status: "ok", service: "opencodex" });
-        if (url.endsWith("/api/subagent-models")) return Response.json({ chosen: [] });
+        if (url.endsWith("/healthz"))
+          return Response.json({ status: "ok", service: "opencodex" });
+        if (url.endsWith("/api/subagent-models"))
+          return Response.json({ chosen: [] });
         return Response.json([
-          { provider: "openai", id: "gpt-5.6-sol", native: true, disabled: false },
-          { provider: "combo", id: "factory", namespaced: "combo/factory", disabled: false },
+          {
+            provider: "openai",
+            id: "gpt-5.6-sol",
+            native: true,
+            disabled: false,
+          },
+          {
+            provider: "combo",
+            id: "factory",
+            namespaced: "combo/factory",
+            disabled: false,
+          },
         ]);
       }) as typeof fetch,
     };

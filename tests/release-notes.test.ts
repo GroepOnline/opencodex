@@ -17,88 +17,104 @@ import {
 
 describe("matchingPreviewTag", () => {
   test("picks the newest matching preview tag for a stable version", () => {
-    expect(matchingPreviewTag("2.7.39", [
-      "v2.7.38-preview.20260724",
-      "v2.7.39-preview.20260724",
-      "v2.7.39-preview.20260725",
-      "v2.7.40-preview.20260725",
-      "v2.7.39",
-    ])).toBe("v2.7.39-preview.20260725");
+    expect(
+      matchingPreviewTag("2.7.39", [
+        "v2.7.38-preview.20260724",
+        "v2.7.39-preview.20260724",
+        "v2.7.39-preview.20260725",
+        "v2.7.40-preview.20260725",
+        "v2.7.39",
+      ]),
+    ).toBe("v2.7.39-preview.20260725");
   });
 
   test("returns null for preview versions and when no match exists", () => {
-    expect(matchingPreviewTag("2.7.39-preview.1", ["v2.7.39-preview.1"])).toBeNull();
-    expect(matchingPreviewTag("2.7.41", ["v2.7.40-preview.20260725"])).toBeNull();
+    expect(
+      matchingPreviewTag("2.7.39-preview.1", ["v2.7.39-preview.1"]),
+    ).toBeNull();
+    expect(
+      matchingPreviewTag("2.7.41", ["v2.7.40-preview.20260725"]),
+    ).toBeNull();
   });
 });
 
 describe("matchingPreviewTags", () => {
   test("returns all matching preview tags oldest to newest", () => {
-    expect(matchingPreviewTags("2.7.39", [
-      "v2.7.39-preview.20260725",
-      "v2.7.38-preview.20260724",
-      "v2.7.39-preview.20260724",
-      "v2.7.39",
-    ])).toEqual([
-      "v2.7.39-preview.20260724",
-      "v2.7.39-preview.20260725",
-    ]);
+    expect(
+      matchingPreviewTags("2.7.39", [
+        "v2.7.39-preview.20260725",
+        "v2.7.38-preview.20260724",
+        "v2.7.39-preview.20260724",
+        "v2.7.39",
+      ]),
+    ).toEqual(["v2.7.39-preview.20260724", "v2.7.39-preview.20260725"]);
   });
 
   test("orders same-day previews numerically, not lexicographically", () => {
-    expect(matchingPreviewTags("2.7.39", [
-      "v2.7.39-preview.20260725.10",
-      "v2.7.39-preview.20260725.2",
-    ])).toEqual([
-      "v2.7.39-preview.20260725.2",
-      "v2.7.39-preview.20260725.10",
-    ]);
+    expect(
+      matchingPreviewTags("2.7.39", [
+        "v2.7.39-preview.20260725.10",
+        "v2.7.39-preview.20260725.2",
+      ]),
+    ).toEqual(["v2.7.39-preview.20260725.2", "v2.7.39-preview.20260725.10"]);
   });
 });
 
 describe("previousReleaseNotesTag", () => {
   test("preview baselines the newest prior release of either channel", () => {
-    expect(previousReleaseNotesTag("2.7.43-preview.20260728", [
-      "v2.7.41-preview.20260726",
-      "v2.7.41",
-      "v2.7.42",
-      "v2.7.43-preview.20260728",
-    ])).toBe("v2.7.42");
+    expect(
+      previousReleaseNotesTag("2.7.43-preview.20260728", [
+        "v2.7.41-preview.20260726",
+        "v2.7.41",
+        "v2.7.42",
+        "v2.7.43-preview.20260728",
+      ]),
+    ).toBe("v2.7.42");
   });
 
   test("preview after preview (no stable in between) keeps the previous preview", () => {
-    expect(previousReleaseNotesTag("2.7.43-preview.20260729", [
-      "v2.7.42",
-      "v2.7.43-preview.20260728",
-      "v2.7.43-preview.20260729",
-    ])).toBe("v2.7.43-preview.20260728");
+    expect(
+      previousReleaseNotesTag("2.7.43-preview.20260729", [
+        "v2.7.42",
+        "v2.7.43-preview.20260728",
+        "v2.7.43-preview.20260729",
+      ]),
+    ).toBe("v2.7.43-preview.20260728");
   });
 
   test("stable baselines the newest prior stable only", () => {
-    expect(previousReleaseNotesTag("2.7.43", [
-      "v2.7.42",
-      "v2.7.43-preview.20260728",
-      "v2.7.43",
-    ])).toBe("v2.7.42");
+    expect(
+      previousReleaseNotesTag("2.7.43", [
+        "v2.7.42",
+        "v2.7.43-preview.20260728",
+        "v2.7.43",
+      ]),
+    ).toBe("v2.7.42");
   });
 
   test("returns null when no eligible prior tag exists", () => {
-    expect(previousReleaseNotesTag("2.7.43-preview.1", ["v2.7.43-preview.1"])).toBeNull();
+    expect(
+      previousReleaseNotesTag("2.7.43-preview.1", ["v2.7.43-preview.1"]),
+    ).toBeNull();
     expect(previousReleaseNotesTag("2.7.43", ["v2.7.43-preview.1"])).toBeNull();
   });
 
   test("ignores candidate tags newer than the target release", () => {
-    expect(previousReleaseNotesTag("2.7.43-preview.20260728", [
-      "v2.7.42",
-      "v2.8.0-preview.1",
-    ])).toBe("v2.7.42");
+    expect(
+      previousReleaseNotesTag("2.7.43-preview.20260728", [
+        "v2.7.42",
+        "v2.8.0-preview.1",
+      ]),
+    ).toBe("v2.7.42");
   });
 
   test("ranks a stable tag after its matching preview when both are prior", () => {
-    expect(previousReleaseNotesTag("2.7.43-preview.20260728", [
-      "v2.7.42-preview.20260727",
-      "v2.7.42",
-    ])).toBe("v2.7.42");
+    expect(
+      previousReleaseNotesTag("2.7.43-preview.20260728", [
+        "v2.7.42-preview.20260727",
+        "v2.7.42",
+      ]),
+    ).toBe("v2.7.42");
   });
 });
 
@@ -125,16 +141,18 @@ describe("stripCarriedReleaseNotes", () => {
       "",
     ].join("\n");
 
-    expect(stripCarriedReleaseNotes(body)).toBe([
-      "<!-- Release notes generated using configuration in .github/release.yml at abc -->",
-      "",
-      "## What's Changed",
-      "### Bug Fixes",
-      "* fix(release): full channel changelog by @Wibias in https://example.test/pull/364",
-      "",
-      "## New Contributors",
-      "* @someone made their first contribution",
-    ].join("\n"));
+    expect(stripCarriedReleaseNotes(body)).toBe(
+      [
+        "<!-- Release notes generated using configuration in .github/release.yml at abc -->",
+        "",
+        "## What's Changed",
+        "### Bug Fixes",
+        "* fix(release): full channel changelog by @Wibias in https://example.test/pull/364",
+        "",
+        "## New Contributors",
+        "* @someone made their first contribution",
+      ].join("\n"),
+    );
   });
 
   test("commits-only preview bodies strip to non-meaningful notes", () => {
@@ -161,7 +179,9 @@ describe("joinCarriedPreviewNotes", () => {
       "<!-- only comment -->",
       "## What's Changed\n* fix B",
     ]);
-    expect(joined).toBe("## What's Changed\n* fix A\n\n## What's Changed\n* fix B");
+    expect(joined).toBe(
+      "## What's Changed\n* fix A\n\n## What's Changed\n* fix B",
+    );
   });
 });
 
@@ -188,29 +208,39 @@ describe("selectNewestCarriedPreviewTag", () => {
   ].join("\n");
 
   test("keeps preview.1 as baseline when preview.2 is missing or empty", () => {
-    expect(selectNewestCarriedPreviewTag([
-      { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
-      { tag: "v1.0.0-preview.2", releaseBody: null },
-    ])).toBe("v1.0.0-preview.1");
+    expect(
+      selectNewestCarriedPreviewTag([
+        { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
+        { tag: "v1.0.0-preview.2", releaseBody: null },
+      ]),
+    ).toBe("v1.0.0-preview.1");
 
-    expect(selectNewestCarriedPreviewTag([
-      { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
-      { tag: "v1.0.0-preview.2", releaseBody: emptyBody },
-    ])).toBe("v1.0.0-preview.1");
+    expect(
+      selectNewestCarriedPreviewTag([
+        { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
+        { tag: "v1.0.0-preview.2", releaseBody: emptyBody },
+      ]),
+    ).toBe("v1.0.0-preview.1");
   });
 
   test("advances to preview.2 only when its body is meaningful", () => {
-    expect(selectNewestCarriedPreviewTag([
-      { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
-      { tag: "v1.0.0-preview.2", releaseBody: "## What's Changed\n* fix from preview.2" },
-    ])).toBe("v1.0.0-preview.2");
+    expect(
+      selectNewestCarriedPreviewTag([
+        { tag: "v1.0.0-preview.1", releaseBody: meaningfulBody },
+        {
+          tag: "v1.0.0-preview.2",
+          releaseBody: "## What's Changed\n* fix from preview.2",
+        },
+      ]),
+    ).toBe("v1.0.0-preview.2");
   });
 });
 
 describe("assembleReleaseNotes", () => {
   test("copies preview notes and appends only the since-preview delta", () => {
     const notes = assembleReleaseNotes({
-      npmMetadata: "Published to npm as `@groeponline/opencodex@2.7.39` with dist-tag `latest`.",
+      npmMetadata:
+        "Published to npm as `@groeponline/opencodex@2.7.39` with dist-tag `latest`.",
       carriedPreviewNotes: "## What's Changed\n### Bug Fixes\n* fix A",
       deltaPrNotes: "## What's Changed\n### Bug Fixes\n* fix B",
       commits: "- release: v2.7.39 (357acee6)",
@@ -221,16 +251,21 @@ describe("assembleReleaseNotes", () => {
 
     expect(notes).toContain("dist-tag `latest`");
     expect(notes).toContain("## What's Changed\n### Bug Fixes\n* fix A");
-    expect(notes).toContain("## Since preview\n\n## What's Changed\n### Bug Fixes\n* fix B");
+    expect(notes).toContain(
+      "## Since preview\n\n## What's Changed\n### Bug Fixes\n* fix B",
+    );
     expect(notes).toContain("## Commits\n\n- release: v2.7.39 (357acee6)");
-    expect(notes).toContain("**Full Changelog**: https://github.com/GroepOnline/opencodex/compare/v2.7.37...v2.7.39");
+    expect(notes).toContain(
+      "**Full Changelog**: https://github.com/GroepOnline/opencodex/compare/v2.7.37...v2.7.39",
+    );
   });
 
   test("omits empty generate-notes delta that is only the config comment", () => {
     const notes = assembleReleaseNotes({
       npmMetadata: "Published to npm as `@pkg@1.0.0` with dist-tag `latest`.",
       carriedPreviewNotes: "## What's Changed\n* fix A",
-      deltaPrNotes: "<!-- Release notes generated using configuration in .github/release.yml at abc -->\n\n\n**Full Changelog**: https://example/compare/a...b\n",
+      deltaPrNotes:
+        "<!-- Release notes generated using configuration in .github/release.yml at abc -->\n\n\n**Full Changelog**: https://example/compare/a...b\n",
       commits: "- release: v1.0.0 (abc)",
       compareFrom: "v0.9.0",
       compareTo: "v1.0.0",
@@ -239,13 +274,16 @@ describe("assembleReleaseNotes", () => {
 
     expect(notes).toContain("* fix A");
     expect(notes).not.toContain("## Since preview");
-    expect(notes).not.toContain("Full Changelog**: https://example/compare/a...b");
+    expect(notes).not.toContain(
+      "Full Changelog**: https://example/compare/a...b",
+    );
   });
 
   test("falls back to channel notes when no preview body is carried", () => {
     const notes = assembleReleaseNotes({
       npmMetadata: "Published to npm as `@pkg@1.0.0` with dist-tag `latest`.",
-      deltaPrNotes: "## What's Changed\n* feat X\n\n**Full Changelog**: https://example/compare/a...b",
+      deltaPrNotes:
+        "## What's Changed\n* feat X\n\n**Full Changelog**: https://example/compare/a...b",
       commits: "- feat X (abc1234)",
       compareFrom: "v0.9.0",
       compareTo: "v1.0.0",
@@ -262,9 +300,17 @@ describe("assembleReleaseNotes", () => {
 
 describe("parseTakeoverSourcePr", () => {
   test("matches common maintainer-takeover title forms", () => {
-    expect(parseTakeoverSourcePr("feat(images): Grok image bridge (maintainer takeover of #424)")).toBe(424);
-    expect(parseTakeoverSourcePr("feat(codex): account pause (takeover #565)")).toBe(565);
-    expect(parseTakeoverSourcePr("feat x", "Maintainer takeover of #424.")).toBe(424);
+    expect(
+      parseTakeoverSourcePr(
+        "feat(images): Grok image bridge (maintainer takeover of #424)",
+      ),
+    ).toBe(424);
+    expect(
+      parseTakeoverSourcePr("feat(codex): account pause (takeover #565)"),
+    ).toBe(565);
+    expect(
+      parseTakeoverSourcePr("feat x", "Maintainer takeover of #424."),
+    ).toBe(424);
     expect(parseTakeoverSourcePr("feat x", "no mention")).toBeNull();
   });
 });
@@ -344,7 +390,6 @@ describe("rewriteTakeoverCredits", () => {
   });
 });
 
-
 describe("capReleaseNotesBody", () => {
   test("leaves notes under the GitHub limit unchanged", () => {
     const notes = "npm metadata\n\ncompare link";
@@ -352,11 +397,14 @@ describe("capReleaseNotesBody", () => {
   });
 
   test("caps oversized notes while preserving the beginning and tail", () => {
-    const tail = "https://github.com/GroepOnline/opencodex/compare/v0.1.0...v1.0.0";
+    const tail =
+      "https://github.com/GroepOnline/opencodex/compare/v0.1.0...v1.0.0";
     const notes = "release heading\n" + "x".repeat(130_000) + tail;
     const capped = capReleaseNotesBody(notes);
 
-    expect(new TextEncoder().encode(capped).byteLength).toBeLessThanOrEqual(120_000);
+    expect(new TextEncoder().encode(capped).byteLength).toBeLessThanOrEqual(
+      120_000,
+    );
     expect(capped).toContain("Release notes truncated");
     expect(capped.startsWith("release heading")).toBe(true);
     expect(capped.endsWith(tail)).toBe(true);
@@ -364,7 +412,9 @@ describe("capReleaseNotesBody", () => {
 
   test("keeps UTF-8 output within the byte limit without splitting Unicode", () => {
     const capped = capReleaseNotesBody("😀".repeat(80_000), 120_000);
-    expect(new TextEncoder().encode(capped).byteLength).toBeLessThanOrEqual(120_000);
+    expect(new TextEncoder().encode(capped).byteLength).toBeLessThanOrEqual(
+      120_000,
+    );
     expect(capped).not.toContain("\uFFFD");
   });
 
@@ -376,6 +426,8 @@ describe("capReleaseNotesBody", () => {
       compareTo: "v1.0.0",
       repository: "GroepOnline/opencodex",
     });
-    expect(capped).toContain("https://github.com/GroepOnline/opencodex/compare/v0.1.0...v1.0.0");
+    expect(capped).toContain(
+      "https://github.com/GroepOnline/opencodex/compare/v0.1.0...v1.0.0",
+    );
   });
 });

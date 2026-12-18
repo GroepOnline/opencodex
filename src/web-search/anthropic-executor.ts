@@ -1,13 +1,24 @@
 import type { OcxProviderConfig } from "../types";
 import { getValidAccessToken } from "../oauth";
-import { ANTHROPIC_OAUTH_BETA, CLAUDE_CODE_SYSTEM_INSTRUCTION } from "../oauth/anthropic";
-import { CLAUDE_CODE_HEADERS, claudeCodeSessionId } from "../adapters/client-fingerprint";
+import {
+  ANTHROPIC_OAUTH_BETA,
+  CLAUDE_CODE_SYSTEM_INSTRUCTION,
+} from "../oauth/anthropic";
+import {
+  CLAUDE_CODE_HEADERS,
+  claudeCodeSessionId,
+} from "../adapters/client-fingerprint";
 import { signalWithTimeout, cancelBodyOnAbort } from "../lib/abort";
 import { redactSecretString } from "../lib/redact";
 import { sidecarEnter } from "../lib/sidecar-tracker";
 import { fetchWithResetRetry } from "../lib/upstream-retry";
 import type { WebSearchSource } from "./parse";
-import { BASE_INSTRUCTION, IMAGE_INSTRUCTION, type SidecarOutcome, type SidecarSettings } from "./executor";
+import {
+  BASE_INSTRUCTION,
+  IMAGE_INSTRUCTION,
+  type SidecarOutcome,
+  type SidecarSettings,
+} from "./executor";
 
 /** Hardcoded per-turn search bound handed to the server tool (mirrors the loop's maxSearches intent). */
 const ANTHROPIC_MAX_USES = 3;
@@ -26,18 +37,27 @@ function isRec(v: unknown): v is Record<string, unknown> {
  * `citations_delta` (web_search_result_location) contributes any additional cited URLs. A
  * `web_search_tool_result_error` content object yields no sources. Never throws.
  */
-export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOutcome> {
+export async function parseAnthropicSidecarSSE(
+  res: Response,
+): Promise<SidecarOutcome> {
   const sources: WebSearchSource[] = [];
   const seen = new Set<string>();
   const pushSource = (url: unknown, title: unknown): void => {
     if (typeof url !== "string" || url.length === 0 || seen.has(url)) return;
     seen.add(url);
-    sources.push(typeof title === "string" && title.length > 0 ? { url, title } : { url });
+    sources.push(
+      typeof title === "string" && title.length > 0 ? { url, title } : { url },
+    );
   };
 
   let text = "";
   let sawToolResultError = false;
-  if (!res.body) return { text: "", sources, error: "anthropic sidecar returned no response body" };
+  if (!res.body)
+    return {
+      text: "",
+      sources,
+      error: "anthropic sidecar returned no response body",
+    };
 
   const decoder = new TextDecoder();
   const reader = res.body.getReader();
@@ -50,9 +70,13 @@ export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOu
       if (block.type === "web_search_tool_result") {
         if (Array.isArray(block.content)) {
           for (const hit of block.content) {
-            if (isRec(hit) && hit.type === "web_search_result") pushSource(hit.url, hit.title);
+            if (isRec(hit) && hit.type === "web_search_result")
+              pushSource(hit.url, hit.title);
           }
-        } else if (isRec(block.content) && block.content.type === "web_search_tool_result_error") {
+        } else if (
+          isRec(block.content) &&
+          block.content.type === "web_search_tool_result_error"
+        ) {
           sawToolResultError = true;
         }
       }
@@ -62,7 +86,8 @@ export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOu
         text += delta.text;
       } else if (delta.type === "citations_delta") {
         const citation = isRec(delta.citation) ? delta.citation : {};
-        if (citation.type === "web_search_result_location") pushSource(citation.url, citation.title);
+        if (citation.type === "web_search_result_location")
+          pushSource(citation.url, citation.title);
       }
     }
   };
@@ -71,11 +96,16 @@ export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOu
   const processFrame = (rawFrame: string): void => {
     let dataLine = "";
     for (const line of rawFrame.split("\n")) {
-      if (line.startsWith("data:")) dataLine += line.slice(line.startsWith("data: ") ? 6 : 5);
+      if (line.startsWith("data:"))
+        dataLine += line.slice(line.startsWith("data: ") ? 6 : 5);
     }
     if (!dataLine || dataLine === "[DONE]") return;
     let data: unknown;
-    try { data = JSON.parse(dataLine); } catch { return; }
+    try {
+      data = JSON.parse(dataLine);
+    } catch {
+      return;
+    }
     if (isRec(data)) handleFrame(data);
   };
 
@@ -85,7 +115,10 @@ export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOu
       if (done) break;
       // Normalize CRLF on the ACCUMULATED buffer so a `\r\n` pair split across two network chunks
       // (chunk ends in `\r`, next starts with `\n`) still collapses to `\n` (audit round-2 F2).
-      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(
+        /\r\n/g,
+        "\n",
+      );
       let sep: number;
       while ((sep = buffer.indexOf("\n\n")) !== -1) {
         const rawFrame = buffer.slice(0, sep);
@@ -102,7 +135,13 @@ export async function parseAnthropicSidecarSSE(res: Response): Promise<SidecarOu
 
   const trimmed = text.trim();
   if (trimmed.length === 0) {
-    return { text: "", sources, error: sawToolResultError ? "anthropic web search returned an error result" : "anthropic sidecar produced no answer" };
+    return {
+      text: "",
+      sources,
+      error: sawToolResultError
+        ? "anthropic web search returned an error result"
+        : "anthropic sidecar produced no answer",
+    };
   }
   return { text: trimmed, sources };
 }
@@ -127,14 +166,18 @@ export async function runAnthropicWebSearch(
   try {
     token = await getValidAccessToken(providerName);
   } catch (e) {
-    return { text: "", sources: [], error: `anthropic sidecar auth failed: ${e instanceof Error ? e.message : String(e)}` };
+    return {
+      text: "",
+      sources: [],
+      error: `anthropic sidecar auth failed: ${e instanceof Error ? e.message : String(e)}`,
+    };
   }
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "anthropic-version": "2023-06-01",
-    "Accept": "text/event-stream",
+    Accept: "text/event-stream",
     "User-Agent": "@anthropic-ai/sdk/0.74.0",
-    "Authorization": `Bearer ${token}`,
+    Authorization: `Bearer ${token}`,
     "anthropic-beta": ANTHROPIC_OAUTH_BETA,
     ...CLAUDE_CODE_HEADERS,
     "X-Claude-Code-Session-Id": claudeCodeSessionId(token),
@@ -142,7 +185,9 @@ export async function runAnthropicWebSearch(
   };
   if (provider.headers) Object.assign(headers, provider.headers);
 
-  const instruction = settings.describeImages ? BASE_INSTRUCTION + IMAGE_INSTRUCTION : BASE_INSTRUCTION;
+  const instruction = settings.describeImages
+    ? BASE_INSTRUCTION + IMAGE_INSTRUCTION
+    : BASE_INSTRUCTION;
   const body = {
     model: settings.model,
     max_tokens: ANTHROPIC_MAX_TOKENS,
@@ -154,7 +199,13 @@ export async function runAnthropicWebSearch(
       { type: "text", text: instruction },
     ],
     messages: [{ role: "user", content: [{ type: "text", text: query }] }],
-    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: ANTHROPIC_MAX_USES }],
+    tools: [
+      {
+        type: "web_search_20250305",
+        name: "web_search",
+        max_uses: ANTHROPIC_MAX_USES,
+      },
+    ],
     stream: true,
   };
 
@@ -163,14 +214,29 @@ export async function runAnthropicWebSearch(
   const t0 = Date.now();
   try {
     const res = await fetchWithResetRetry(
-      () => fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: linkedSignal.signal }),
-      { abortSignal: linkedSignal.signal, label: "web-search-sidecar-anthropic" },
+      () =>
+        fetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: linkedSignal.signal,
+        }),
+      {
+        abortSignal: linkedSignal.signal,
+        label: "web-search-sidecar-anthropic",
+      },
     );
     if (!res.ok) {
       const t = await res.text().catch(() => "");
-      console.warn(`[web-search] anthropic sidecar HTTP ${res.status} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`);
+      console.warn(
+        `[web-search] anthropic sidecar HTTP ${res.status} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`,
+      );
       // Redact before surfacing: the body can echo auth headers/tokens (#398 review).
-      return { text: "", sources: [], error: `sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}` };
+      return {
+        text: "",
+        sources: [],
+        error: `sidecar HTTP ${res.status}: ${redactSecretString(t.slice(0, 200))}`,
+      };
     }
     const detachBodyGuard = cancelBodyOnAbort(res.body, linkedSignal.signal);
     try {
@@ -179,9 +245,18 @@ export async function runAnthropicWebSearch(
       detachBodyGuard();
     }
   } catch (e) {
-    const kind = e instanceof Error && e.name === "TimeoutError" ? "timeout" : "connect_error";
-    console.warn(`[web-search] anthropic sidecar ${kind} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`);
-    return { text: "", sources: [], error: e instanceof Error ? e.message : String(e) };
+    const kind =
+      e instanceof Error && e.name === "TimeoutError"
+        ? "timeout"
+        : "connect_error";
+    console.warn(
+      `[web-search] anthropic sidecar ${kind} for query "${query.slice(0, 80)}" (${Date.now() - t0}ms)`,
+    );
+    return {
+      text: "",
+      sources: [],
+      error: e instanceof Error ? e.message : String(e),
+    };
   } finally {
     sidecarExit();
     linkedSignal.cleanup();

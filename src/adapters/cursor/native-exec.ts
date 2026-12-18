@@ -29,7 +29,11 @@ import {
   writeExec,
 } from "./native-exec-fs";
 import { debugProviderDiagnostic } from "../../lib/debug";
-import { fetchExec, rejectFetchExecForPolicy, type CursorNativeNetworkDeps } from "./native-exec-network";
+import {
+  fetchExec,
+  rejectFetchExecForPolicy,
+  type CursorNativeNetworkDeps,
+} from "./native-exec-network";
 import {
   backgroundShellSpawnExec,
   rejectBackgroundShellSpawnExecForPolicy,
@@ -52,7 +56,8 @@ import { clientBytes, execBytes } from "./native-exec-common";
 import type { McpToolDefinition } from "./gen/agent_pb";
 import { OCX_RESPONSES_TOOL_PROVIDER } from "./tool-definitions";
 
-export type CursorNativeExecDeps = CursorNativeNetworkDeps & CursorNativeToolDeps;
+export type CursorNativeExecDeps = CursorNativeNetworkDeps &
+  CursorNativeToolDeps;
 
 /**
  * Execution context for a Cursor stream: the per-call executors plus the MCP tool definitions
@@ -68,7 +73,9 @@ export interface CursorNativeExecContext extends CursorNativeExecDeps {
   rejectNativeFileMutations?: boolean;
 }
 
-export function cursorUnsafeNativeLocalExecEnabled(input: Pick<CursorNativeExecContext, "unsafeAllowNativeLocalExec"> = {}): boolean {
+export function cursorUnsafeNativeLocalExecEnabled(
+  input: Pick<CursorNativeExecContext, "unsafeAllowNativeLocalExec"> = {},
+): boolean {
   return input.unsafeAllowNativeLocalExec === true;
 }
 
@@ -136,13 +143,27 @@ export function storeCursorBlob(data: Uint8Array): Uint8Array {
   return blobId;
 }
 
-export async function handleCursorNativeExec(execMsg: ExecServerMessage, deps: CursorNativeExecContext = {}): Promise<Uint8Array[]> {
+export async function handleCursorNativeExec(
+  execMsg: ExecServerMessage,
+  deps: CursorNativeExecContext = {},
+): Promise<Uint8Array[]> {
   const execCase = execMsg.message.case;
   if (execCase === "requestContextArgs") {
     const tools = [...(deps.mcpToolDefs ?? []), ...(deps.clientToolDefs ?? [])];
-    return [execBytes(execMsg, "requestContextResult", create(RequestContextResultSchema, {
-      result: { case: "success", value: create(RequestContextSuccessSchema, { requestContext: create(RequestContextSchema, { tools }) }) },
-    }))];
+    return [
+      execBytes(
+        execMsg,
+        "requestContextResult",
+        create(RequestContextResultSchema, {
+          result: {
+            case: "success",
+            value: create(RequestContextSuccessSchema, {
+              requestContext: create(RequestContextSchema, { tools }),
+            }),
+          },
+        }),
+      ),
+    ];
   }
   if (!cursorUnsafeNativeLocalExecEnabled(deps)) {
     if (execCase === "readArgs") return [rejectReadExecForPolicy(execMsg)];
@@ -151,53 +172,92 @@ export async function handleCursorNativeExec(execMsg: ExecServerMessage, deps: C
     if (execCase === "lsArgs") return [rejectLsExecForPolicy(execMsg)];
     if (execCase === "grepArgs") return [rejectGrepExecForPolicy(execMsg)];
     if (execCase === "shellArgs") return [rejectShellExecForPolicy(execMsg)];
-    if (execCase === "shellStreamArgs") return rejectShellStreamExecForPolicy(execMsg);
-    if (execCase === "backgroundShellSpawnArgs") return [rejectBackgroundShellSpawnExecForPolicy(execMsg)];
-    if (execCase === "writeShellStdinArgs") return [rejectWriteShellStdinExecForPolicy(execMsg)];
+    if (execCase === "shellStreamArgs")
+      return rejectShellStreamExecForPolicy(execMsg);
+    if (execCase === "backgroundShellSpawnArgs")
+      return [rejectBackgroundShellSpawnExecForPolicy(execMsg)];
+    if (execCase === "writeShellStdinArgs")
+      return [rejectWriteShellStdinExecForPolicy(execMsg)];
     if (execCase === "fetchArgs") return [rejectFetchExecForPolicy(execMsg)];
   }
   if (execCase === "readArgs") return [readExec(execMsg)];
-  if (execCase === "writeArgs") return [deps.rejectNativeFileMutations ? rejectWriteExecForApplyPatch(execMsg) : writeExec(execMsg)];
-  if (execCase === "deleteArgs") return [deps.rejectNativeFileMutations ? rejectDeleteExecForApplyPatch(execMsg) : deleteExec(execMsg)];
+  if (execCase === "writeArgs")
+    return [
+      deps.rejectNativeFileMutations
+        ? rejectWriteExecForApplyPatch(execMsg)
+        : writeExec(execMsg),
+    ];
+  if (execCase === "deleteArgs")
+    return [
+      deps.rejectNativeFileMutations
+        ? rejectDeleteExecForApplyPatch(execMsg)
+        : deleteExec(execMsg),
+    ];
   if (execCase === "lsArgs") return [lsExec(execMsg)];
   if (execCase === "grepArgs") return [grepExec(execMsg)];
   if (execCase === "shellArgs") return [shellExec(execMsg)];
   if (execCase === "shellStreamArgs") return shellStreamExec(execMsg);
-  if (execCase === "backgroundShellSpawnArgs") return [backgroundShellSpawnExec(execMsg)];
+  if (execCase === "backgroundShellSpawnArgs")
+    return [backgroundShellSpawnExec(execMsg)];
   if (execCase === "writeShellStdinArgs") return [writeShellStdinExec(execMsg)];
   if (execCase === "fetchArgs") return [await fetchExec(execMsg, deps)];
-  if (execCase === "mcpArgs" && execMsg.message.value.providerIdentifier === OCX_RESPONSES_TOOL_PROVIDER) {
-    return [execBytes(execMsg, "mcpResult", create(McpResultSchema, {
-      result: {
-        case: "error",
-        value: create(McpErrorSchema, { error: "Cursor requested a client Responses tool through the native exec channel; bridge suspension is not implemented." }),
-      },
-    }))];
+  if (
+    execCase === "mcpArgs" &&
+    execMsg.message.value.providerIdentifier === OCX_RESPONSES_TOOL_PROVIDER
+  ) {
+    return [
+      execBytes(
+        execMsg,
+        "mcpResult",
+        create(McpResultSchema, {
+          result: {
+            case: "error",
+            value: create(McpErrorSchema, {
+              error:
+                "Cursor requested a client Responses tool through the native exec channel; bridge suspension is not implemented.",
+            }),
+          },
+        }),
+      ),
+    ];
   }
   if (execCase === "mcpArgs") return [await mcpExec(execMsg, deps)];
-  if (execCase === "listMcpResourcesExecArgs") return [await listMcpResourcesExec(execMsg, deps)];
-  if (execCase === "readMcpResourceExecArgs") return [await readMcpResourceExec(execMsg, deps)];
-  if (execCase === "computerUseArgs") return [await computerUseExec(execMsg, deps)];
-  if (execCase === "recordScreenArgs") return [await recordScreenExec(execMsg, deps)];
+  if (execCase === "listMcpResourcesExecArgs")
+    return [await listMcpResourcesExec(execMsg, deps)];
+  if (execCase === "readMcpResourceExecArgs")
+    return [await readMcpResourceExec(execMsg, deps)];
+  if (execCase === "computerUseArgs")
+    return [await computerUseExec(execMsg, deps)];
+  if (execCase === "recordScreenArgs")
+    return [await recordScreenExec(execMsg, deps)];
   if (execCase === "diagnosticsArgs") {
     const path = execMsg.message.value.path;
-    return [execBytes(execMsg, "diagnosticsResult", create(DiagnosticsResultSchema, {
-      result: {
-        case: "error",
-        value: create(DiagnosticsErrorSchema, {
-          path,
-          error: "Diagnostics are not supported by the opencodex Cursor transport.",
+    return [
+      execBytes(
+        execMsg,
+        "diagnosticsResult",
+        create(DiagnosticsResultSchema, {
+          result: {
+            case: "error",
+            value: create(DiagnosticsErrorSchema, {
+              path,
+              error:
+                "Diagnostics are not supported by the opencodex Cursor transport.",
+            }),
+          },
         }),
-      },
-    }))];
+      ),
+    ];
   }
   // Unknown exec case — Cursor added a new native exec type that our protobuf definition does not
   // include yet. Return an empty reply so the stream stays alive instead of throwing (which kills
   // the entire gRPC connection via failAndClear). Same class of bug as #116.
-  debugProviderDiagnostic("cursor", "unknown-exec-case", { execCase: execCase ?? "unknown", execId: execMsg.execId });
+  debugProviderDiagnostic("cursor", "unknown-exec-case", {
+    execCase: execCase ?? "unknown",
+    execId: execMsg.execId,
+  });
   return [];
 }
-
 
 export function handleCursorNativeKv(kvMsg: KvServerMessage): Uint8Array {
   if (kvMsg.message.case === "getBlobArgs") {
@@ -207,7 +267,10 @@ export function handleCursorNativeKv(kvMsg: KvServerMessage): Uint8Array {
         case: "kvClientMessage",
         value: create(KvClientMessageSchema, {
           id: kvMsg.id,
-          message: { case: "getBlobResult", value: create(GetBlobResultSchema, blobData ? { blobData } : {}) },
+          message: {
+            case: "getBlobResult",
+            value: create(GetBlobResultSchema, blobData ? { blobData } : {}),
+          },
         }),
       },
     });
@@ -219,10 +282,18 @@ export function handleCursorNativeKv(kvMsg: KvServerMessage): Uint8Array {
         case: "kvClientMessage",
         value: create(KvClientMessageSchema, {
           id: kvMsg.id,
-          message: { case: "setBlobResult", value: create(SetBlobResultSchema, {}) },
+          message: {
+            case: "setBlobResult",
+            value: create(SetBlobResultSchema, {}),
+          },
         }),
       },
     });
   }
-  return clientBytes({ message: { case: "kvClientMessage", value: create(KvClientMessageSchema, { id: kvMsg.id }) } });
+  return clientBytes({
+    message: {
+      case: "kvClientMessage",
+      value: create(KvClientMessageSchema, { id: kvMsg.id }),
+    },
+  });
 }

@@ -11,11 +11,20 @@ import {
 export const textDecoder = new TextDecoder();
 export const textEncoder = new TextEncoder();
 
-export function clientBytes(message: Parameters<typeof create<typeof AgentClientMessageSchema>>[1]): Uint8Array {
-  return toBinary(AgentClientMessageSchema, create(AgentClientMessageSchema, message));
+export function clientBytes(
+  message: Parameters<typeof create<typeof AgentClientMessageSchema>>[1],
+): Uint8Array {
+  return toBinary(
+    AgentClientMessageSchema,
+    create(AgentClientMessageSchema, message),
+  );
 }
 
-export function execBytes(execMsg: ExecServerMessage, messageCase: ExecClientMessage["message"]["case"], value: unknown): Uint8Array {
+export function execBytes(
+  execMsg: ExecServerMessage,
+  messageCase: ExecClientMessage["message"]["case"],
+  value: unknown,
+): Uint8Array {
   return clientBytes({
     message: {
       case: "execClientMessage",
@@ -39,7 +48,10 @@ export function execStreamCloseBytes(execMsg: ExecServerMessage): Uint8Array {
     message: {
       case: "execClientControlMessage",
       value: create(ExecClientControlMessageSchema, {
-        message: { case: "streamClose", value: create(ExecClientStreamCloseSchema, { id: execMsg.id }) },
+        message: {
+          case: "streamClose",
+          value: create(ExecClientStreamCloseSchema, { id: execMsg.id }),
+        },
       }),
     },
   });

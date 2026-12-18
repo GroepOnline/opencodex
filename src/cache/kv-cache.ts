@@ -15,7 +15,14 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, renameSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  chmodSync,
+  renameSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { getConfigDir } from "../config";
 
@@ -75,7 +82,9 @@ function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj).sort();
-  const parts = keys.map(k => `${JSON.stringify(k)}:${stableStringify(obj[k])}`);
+  const parts = keys.map(
+    (k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`,
+  );
   return `{${parts.join(",")}}`;
 }
 
@@ -89,7 +98,11 @@ export function normalizeRequestBody(body: unknown): string | null {
   if (body === null || body === undefined) return null;
   try {
     const parsed = typeof body === "string" ? JSON.parse(body) : body;
-    if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
+    if (
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      parsed === null
+    ) {
       return typeof body === "string" ? body : stableStringify(body);
     }
     const cleaned: Record<string, unknown> = {};
@@ -121,7 +134,9 @@ export function cacheKeyFor(
   model: string,
   normalizedBody: string,
 ): string {
-  return createHash("sha256").update(`${endpoint}\0${provider}\0${model}\0${normalizedBody}`).digest("hex");
+  return createHash("sha256")
+    .update(`${endpoint}\0${provider}\0${model}\0${normalizedBody}`)
+    .digest("hex");
 }
 
 export class ResponseCache {
@@ -130,12 +145,22 @@ export class ResponseCache {
   private readonly persistPath: string | null;
   private persistTimer: ReturnType<typeof setInterval> | null = null;
   private sweeps = 0;
-  private stats: CacheStats = { hits: 0, misses: 0, stores: 0, evictions: 0, expired: 0, tooLarge: 0 };
+  private stats: CacheStats = {
+    hits: 0,
+    misses: 0,
+    stores: 0,
+    evictions: 0,
+    expired: 0,
+    tooLarge: 0,
+  };
 
   constructor(opts: Partial<ResponseCacheOptions> = {}, configDir?: string) {
     this.opts = {
       enabled: opts.enabled ?? false,
-      ttlMs: Math.min(Math.max(opts.ttlMs ?? DEFAULT_CACHE_TTL_MS, MIN_CACHE_TTL_MS), MAX_CACHE_TTL_MS),
+      ttlMs: Math.min(
+        Math.max(opts.ttlMs ?? DEFAULT_CACHE_TTL_MS, MIN_CACHE_TTL_MS),
+        MAX_CACHE_TTL_MS,
+      ),
       maxEntries: Math.max(opts.maxEntries ?? DEFAULT_CACHE_MAX_ENTRIES, 1),
       persist: opts.persist ?? false,
       maxBodyBytes: Math.max(opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES, 1),
@@ -246,7 +271,12 @@ export class ResponseCache {
   }
 
   /** Short key prefix for debug logs (never the full hash, never the body). */
-  static keyPrefix(endpoint: string, provider: string, model: string, normalizedBody: string): string {
+  static keyPrefix(
+    endpoint: string,
+    provider: string,
+    model: string,
+    normalizedBody: string,
+  ): string {
     return cacheKeyFor(endpoint, provider, model, normalizedBody).slice(0, 12);
   }
 
@@ -280,7 +310,9 @@ export class ResponseCache {
       }
       this.evictIfNeeded();
       if (loaded > 0) {
-        console.warn(`[kv-cache] warmed ${loaded} response-cache entries from disk`);
+        console.warn(
+          `[kv-cache] warmed ${loaded} response-cache entries from disk`,
+        );
       }
     } catch {
       // Missing/unreadable cache file is non-fatal.
@@ -291,8 +323,14 @@ export class ResponseCache {
     if (!this.persistPath) return;
     try {
       mkdirSync(dirname(this.persistPath), { recursive: true });
-      writeFileSync(this.persistPath, `${JSON.stringify(entry)}\n`, { flag: "a" });
-      try { chmodSync(this.persistPath, 0o600); } catch { /* best effort */ }
+      writeFileSync(this.persistPath, `${JSON.stringify(entry)}\n`, {
+        flag: "a",
+      });
+      try {
+        chmodSync(this.persistPath, 0o600);
+      } catch {
+        /* best effort */
+      }
     } catch {
       // A failed append must never break the request path.
     }
@@ -333,7 +371,8 @@ export class ResponseCache {
       }
     }, intervalMs);
     // Don't keep the event loop alive solely for the cache.
-    if (typeof this.persistTimer.unref === "function") this.persistTimer.unref();
+    if (typeof this.persistTimer.unref === "function")
+      this.persistTimer.unref();
   }
 
   stopSweep(): void {
@@ -352,12 +391,16 @@ export class ResponseCache {
     if (!this.persistPath || !existsSync(this.persistPath)) return;
     try {
       const lines = [...this.map.values()]
-        .filter(entry => entry.expiresAt > now)
-        .map(entry => `${JSON.stringify(entry)}\n`);
+        .filter((entry) => entry.expiresAt > now)
+        .map((entry) => `${JSON.stringify(entry)}\n`);
       const tmp = `${this.persistPath}.tmp`;
       writeFileSync(tmp, lines.join(""), { mode: 0o600 });
       renameSync(tmp, this.persistPath);
-      try { chmodSync(this.persistPath, 0o600); } catch { /* best effort */ }
+      try {
+        chmodSync(this.persistPath, 0o600);
+      } catch {
+        /* best effort */
+      }
     } catch {
       // A failed compaction is non-fatal; the next sweep retries.
     }
@@ -369,14 +412,23 @@ export class ResponseCache {
     if (this.persistPath && existsSync(this.persistPath)) {
       try {
         writeFileSync(this.persistPath, "", { mode: 0o600 });
-      } catch { /* best effort */ }
+      } catch {
+        /* best effort */
+      }
     }
   }
 }
 
 /** Build a ResponseCache from config (off unless explicitly enabled). */
 export function responseCacheFromConfig(
-  config: { responseCache?: { enabled?: boolean; ttlMs?: number; maxEntries?: number; persist?: boolean } },
+  config: {
+    responseCache?: {
+      enabled?: boolean;
+      ttlMs?: number;
+      maxEntries?: number;
+      persist?: boolean;
+    };
+  },
   configDir?: string,
 ): ResponseCache {
   return new ResponseCache(

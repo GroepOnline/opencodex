@@ -3,12 +3,19 @@ import {
   currentUserOwnedRootOpenaiBaseUrl,
   injectCodexConfig,
 } from "./inject";
-import { printProjectCodexConfigWarnings, groupProjectCodexConfigWarningsByPath, type ProjectCodexConfigWarning } from "./project-config-warnings";
+import {
+  printProjectCodexConfigWarnings,
+  groupProjectCodexConfigWarningsByPath,
+  type ProjectCodexConfigWarning,
+} from "./project-config-warnings";
 import { refreshCodexModelCatalog } from "./refresh";
 import { applyProxyEnv, loadConfig } from "../config";
 import type { OcxConfig } from "../types";
 import { collectOrcaCodexHomeDiagnostic } from "./home";
-import { summarizeComboCatalogOmissions, type ComboCatalogOmission } from "./catalog/aggregation";
+import {
+  summarizeComboCatalogOmissions,
+  type ComboCatalogOmission,
+} from "./catalog/aggregation";
 import { syncExternalOcxCatalog } from "./external-ocx-catalog";
 import { getCodexHome } from "./paths";
 import { activeDefaultCatalogPath } from "./catalog/parsing";
@@ -62,18 +69,32 @@ export async function syncModelsToCodex(
   deps: CodexSyncDeps = defaultDeps,
 ): Promise<CodexSyncResult> {
   if (deps === defaultDeps) {
-    try { getCodexHome(); } catch (error) {
-      const message = error instanceof Error ? error.message : "Codex home validation failed";
+    try {
+      getCodexHome();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Codex home validation failed";
       log?.error(message);
-      return { ok: false, added: 0, catalogPath: null, catalogExists: false,
-        catalogWritten: false, cacheSynced: false, message };
+      return {
+        ok: false,
+        added: 0,
+        catalogPath: null,
+        catalogExists: false,
+        catalogWritten: false,
+        cacheSynced: false,
+        message,
+      };
     }
   }
   const p = port ?? config.port ?? 10100;
-  const externalProvider = (deps.currentExternalCodexModelProvider ?? currentExternalCodexModelProvider)();
+  const externalProvider = (
+    deps.currentExternalCodexModelProvider ?? currentExternalCodexModelProvider
+  )();
   if (externalProvider) {
     try {
-      const remoteCatalog = await (deps.syncExternalOcxCatalog ?? syncExternalOcxCatalog)();
+      const remoteCatalog = await (
+        deps.syncExternalOcxCatalog ?? syncExternalOcxCatalog
+      )();
       if (remoteCatalog.handled) {
         // This provider already routes to a health-verified OCX proxy. The inject guard
         // deliberately preserves it, but its generic "NOT injected" warning is misleading
@@ -82,10 +103,18 @@ export async function syncModelsToCodex(
         const message = result.success
           ? `External OCX provider ${JSON.stringify(externalProvider)} verified; existing Codex routing preserved.`
           : result.message;
-        const change = remoteCatalog.catalogWritten || remoteCatalog.cacheSynced ? "updated" : "unchanged";
-        log?.log(`   ${remoteCatalog.models} models available from the central OCX catalog (${remoteCatalog.catalogPath}; ${change})`);
+        const change =
+          remoteCatalog.catalogWritten || remoteCatalog.cacheSynced
+            ? "updated"
+            : "unchanged";
+        log?.log(
+          `   ${remoteCatalog.models} models available from the central OCX catalog (${remoteCatalog.catalogPath}; ${change})`,
+        );
         log?.log(message);
-        reportCodexHomeTarget(log, deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic);
+        reportCodexHomeTarget(
+          log,
+          deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic,
+        );
         return {
           ok: result.success,
           added: remoteCatalog.models,
@@ -94,7 +123,12 @@ export async function syncModelsToCodex(
           catalogWritten: remoteCatalog.catalogWritten,
           cacheSynced: remoteCatalog.cacheSynced,
           message,
-          ...(result.nativeSubagentDefaultsWarning ? { nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning } : {}),
+          ...(result.nativeSubagentDefaultsWarning
+            ? {
+                nativeSubagentDefaultsWarning:
+                  result.nativeSubagentDefaultsWarning,
+              }
+            : {}),
         };
       }
     } catch (error) {
@@ -110,7 +144,10 @@ export async function syncModelsToCodex(
     }
     const result = await deps.injectCodexConfig(p, config, {});
     log?.log(result.message);
-    reportCodexHomeTarget(log, deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic);
+    reportCodexHomeTarget(
+      log,
+      deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic,
+    );
     return {
       ok: result.success,
       added: 0,
@@ -119,17 +156,25 @@ export async function syncModelsToCodex(
       catalogWritten: false,
       cacheSynced: false,
       message: result.message,
-      ...(result.nativeSubagentDefaultsWarning ? { nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning } : {}),
+      ...(result.nativeSubagentDefaultsWarning
+        ? {
+            nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning,
+          }
+        : {}),
     };
   }
 
-  const userOwnedBaseUrl =
-    (deps.currentUserOwnedRootOpenaiBaseUrl ?? currentUserOwnedRootOpenaiBaseUrl)();
+  const userOwnedBaseUrl = (
+    deps.currentUserOwnedRootOpenaiBaseUrl ?? currentUserOwnedRootOpenaiBaseUrl
+  )();
   if (userOwnedBaseUrl) {
     // Routing and catalog ownership are atomic. Never refresh a catalog before this check.
     const result = await deps.injectCodexConfig(p, config, {});
     log?.log(result.message);
-    reportCodexHomeTarget(log, deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic);
+    reportCodexHomeTarget(
+      log,
+      deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic,
+    );
     return {
       ok: result.success,
       added: 0,
@@ -138,7 +183,11 @@ export async function syncModelsToCodex(
       catalogWritten: false,
       cacheSynced: false,
       message: result.message,
-      ...(result.nativeSubagentDefaultsWarning ? { nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning } : {}),
+      ...(result.nativeSubagentDefaultsWarning
+        ? {
+            nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning,
+          }
+        : {}),
     };
   }
 
@@ -154,28 +203,32 @@ export async function syncModelsToCodex(
   const canonicalCatalogPath = activeDefaultCatalogPath();
 
   try {
-    const cat = await deps.refreshCodexModelCatalog(
-      config,
-      undefined,
-      { catalogPath: canonicalCatalogPath },
-    );
+    const cat = await deps.refreshCodexModelCatalog(config, undefined, {
+      catalogPath: canonicalCatalogPath,
+    });
     added = cat.added;
     catalogExists = cat.catalogExists;
     catalogWritten = cat.catalogWritten;
     cacheSynced = cat.cacheSynced;
     // Existence alone is not authority. A sync that validated identical desired
     // bytes is trusted too; arbitrary pre-existing user catalogs are not.
-    const managedCatalogReady = cat.catalogExists && (cat.catalogWritten || cat.catalogValidated === true);
+    const managedCatalogReady =
+      cat.catalogExists &&
+      (cat.catalogWritten || cat.catalogValidated === true);
     catalogPathForInjection = managedCatalogReady ? cat.path : null;
     catalogPath = catalogPathForInjection;
     comboOmissions = cat.comboOmissions ?? [];
     if (cat.added > 0 && cat.catalogWritten) {
-      log?.log(`   + ${cat.added} models appended to Codex catalog (${cat.path})`);
+      log?.log(
+        `   + ${cat.added} models appended to Codex catalog (${cat.path})`,
+      );
     } else if (!cat.catalogExists) {
-      warning = "catalog sync skipped: no Codex catalog source found; keeping Codex's native catalog.";
+      warning =
+        "catalog sync skipped: no Codex catalog source found; keeping Codex's native catalog.";
       log?.error(warning);
     } else if (!managedCatalogReady) {
-      warning = "catalog sync did not materialize the managed OCX catalog; keeping Codex's native catalog.";
+      warning =
+        "catalog sync did not materialize the managed OCX catalog; keeping Codex's native catalog.";
       log?.error(warning);
     }
     if (comboOmissions.length > 0) {
@@ -192,10 +245,17 @@ export async function syncModelsToCodex(
     log?.error(warning);
   }
 
-  const result = await deps.injectCodexConfig(p, config, { catalogPath: catalogPathForInjection });
+  const result = await deps.injectCodexConfig(p, config, {
+    catalogPath: catalogPathForInjection,
+  });
   log?.log(result.message);
-  reportCodexHomeTarget(log, deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic);
-  const projectConfigWarnings = printProjectCodexConfigWarnings(log, { cwd: process.cwd() });
+  reportCodexHomeTarget(
+    log,
+    deps.collectCodexHomeDiagnostic ?? collectOrcaCodexHomeDiagnostic,
+  );
+  const projectConfigWarnings = printProjectCodexConfigWarnings(log, {
+    cwd: process.cwd(),
+  });
   return {
     ok: result.success,
     added,
@@ -206,10 +266,16 @@ export async function syncModelsToCodex(
     message: result.message,
     ...(warning ? { warning } : {}),
     ...(comboOmissions.length > 0 ? { comboOmissions } : {}),
-    ...(result.nativeSubagentDefaultsWarning ? { nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning } : {}),
-    ...(projectConfigWarnings.length > 0 ? {
-      projectConfigWarnings,
-      projectConfigGrouped: groupProjectCodexConfigWarningsByPath(projectConfigWarnings),
-    } : {}),
+    ...(result.nativeSubagentDefaultsWarning
+      ? { nativeSubagentDefaultsWarning: result.nativeSubagentDefaultsWarning }
+      : {}),
+    ...(projectConfigWarnings.length > 0
+      ? {
+          projectConfigWarnings,
+          projectConfigGrouped: groupProjectCodexConfigWarningsByPath(
+            projectConfigWarnings,
+          ),
+        }
+      : {}),
   };
 }

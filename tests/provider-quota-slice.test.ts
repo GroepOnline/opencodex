@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearAccountQuota } from "../src/codex/quota";
 import { saveCredential } from "../src/oauth/store";
-import { clearProviderQuotaCache, fetchProviderQuotaReport } from "../src/providers/quota";
+import {
+  clearProviderQuotaCache,
+  fetchProviderQuotaReport,
+} from "../src/providers/quota";
 import type { OcxConfig } from "../src/types";
 
 const originalFetch = globalThis.fetch;
@@ -73,7 +76,10 @@ describe("fetchProviderQuotaReport (per-provider slice)", () => {
 
   test("disabled providers are unsupported without probing upstream", async () => {
     let fetchCount = 0;
-    globalThis.fetch = (async () => { fetchCount += 1; return new Response("{}", { status: 200 }); }) as typeof fetch;
+    globalThis.fetch = (async () => {
+      fetchCount += 1;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
     const res = await fetchProviderQuotaReport(testConfig(), "disabled_xai");
     expect(res.reports).toEqual([]);
     expect(res.unsupported).toBe(true);
@@ -90,18 +96,29 @@ describe("fetchProviderQuotaReport (per-provider slice)", () => {
   });
 
   test("a successful probe returns exactly one report, without error or unsupported", async () => {
-    await saveCredential("xai", { access: "xai-access-secret", refresh: "xai-refresh-secret", expires: Date.now() + 3600_000 });
+    await saveCredential("xai", {
+      access: "xai-access-secret",
+      refresh: "xai-refresh-secret",
+      expires: Date.now() + 3600_000,
+    });
     const seen: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       seen.push(url);
       if (url === "https://cli-chat-proxy.grok.com/v1/billing") {
-        return new Response(JSON.stringify({
-          config: { monthlyLimit: { val: 10_000 }, used: { val: 2_500 }, billingPeriodEnd: "2026-08-31T00:00:00Z" },
-        }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            config: {
+              monthlyLimit: { val: 10_000 },
+              used: { val: 2_500 },
+              billingPeriodEnd: "2026-08-31T00:00:00Z",
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }
       return new Response("not found", { status: 404 });
     }) as typeof fetch;
@@ -115,10 +132,14 @@ describe("fetchProviderQuotaReport (per-provider slice)", () => {
   });
 
   test("unknown provider throws so the route can answer 404", async () => {
-    await expect(fetchProviderQuotaReport(testConfig(), "nope")).rejects.toThrow("unknown provider: nope");
+    await expect(
+      fetchProviderQuotaReport(testConfig(), "nope"),
+    ).rejects.toThrow("unknown provider: nope");
   });
 
   test("inherited properties like constructor are rejected with 404", async () => {
-    await expect(fetchProviderQuotaReport(testConfig(), "constructor")).rejects.toThrow("unknown provider: constructor");
+    await expect(
+      fetchProviderQuotaReport(testConfig(), "constructor"),
+    ).rejects.toThrow("unknown provider: constructor");
   });
 });

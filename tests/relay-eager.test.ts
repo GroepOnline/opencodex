@@ -6,7 +6,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createSseInspector } from "../src/server/relay";
-import { relaySseEagerBounded, type EagerRelayHooks } from "../src/server/relay-eager";
+import {
+  relaySseEagerBounded,
+  type EagerRelayHooks,
+} from "../src/server/relay-eager";
 import type { RequestLogContext } from "../src/server/request-log";
 
 const enc = new TextEncoder();
@@ -15,8 +18,14 @@ function sse(event: string): Uint8Array {
   return enc.encode(`data: ${event}\n\n`);
 }
 
-const COMPLETED = JSON.stringify({ type: "response.completed", response: { id: "resp_1", status: "completed", output: [] } });
-const DELTA = JSON.stringify({ type: "response.output_text.delta", delta: "hi" });
+const COMPLETED = JSON.stringify({
+  type: "response.completed",
+  response: { id: "resp_1", status: "completed", output: [] },
+});
+const DELTA = JSON.stringify({
+  type: "response.output_text.delta",
+  delta: "hi",
+});
 
 type Recorded = {
   terminals: Array<{ status: string; httpStatus?: number }>;
@@ -26,19 +35,34 @@ type Recorded = {
   synthetics: string[];
 };
 
-function makeHooks(): { hooks: EagerRelayHooks; rec: Recorded; inspector: ReturnType<typeof createSseInspector> } {
-  const rec: Recorded = { terminals: [], completed: [], cancels: 0, dones: 0, synthetics: [] };
+function makeHooks(): {
+  hooks: EagerRelayHooks;
+  rec: Recorded;
+  inspector: ReturnType<typeof createSseInspector>;
+} {
+  const rec: Recorded = {
+    terminals: [],
+    completed: [],
+    cancels: 0,
+    dones: 0,
+    synthetics: [],
+  };
   const inspector = createSseInspector({
-    onTerminal: (status, httpStatus) => rec.terminals.push({ status, httpStatus }),
-    onCompletedResponse: r => rec.completed.push(r),
+    onTerminal: (status, httpStatus) =>
+      rec.terminals.push({ status, httpStatus }),
+    onCompletedResponse: (r) => rec.completed.push(r),
   });
   const hooks: EagerRelayHooks = {
-    inspectChunk: c => inspector.feed(c),
+    inspectChunk: (c) => inspector.feed(c),
     finishInspection: () => inspector.finish(),
     sawTerminal: () => inspector.reported(),
-    onSynthetic: kind => rec.synthetics.push(kind),
-    onClientCancel: () => { rec.cancels += 1; },
-    onDone: () => { rec.dones += 1; },
+    onSynthetic: (kind) => rec.synthetics.push(kind),
+    onClientCancel: () => {
+      rec.cancels += 1;
+    },
+    onDone: () => {
+      rec.dones += 1;
+    },
   };
   return { hooks, rec, inspector };
 }
@@ -52,33 +76,70 @@ function controlledUpstream(): {
   pullCount: () => number;
 } {
   let pulls = 0;
-  const pending: Array<{ resolve: (r: ReadableStreamReadResult<Uint8Array>) => void }> = [];
-  const queue: Array<{ kind: "chunk"; value: Uint8Array } | { kind: "close" } | { kind: "fail"; err: Error }> = [];
+  const pending: Array<{
+    resolve: (r: ReadableStreamReadResult<Uint8Array>) => void;
+  }> = [];
+  const queue: Array<
+    | { kind: "chunk"; value: Uint8Array }
+    | { kind: "close" }
+    | { kind: "fail"; err: Error }
+  > = [];
   const controllerQueue: Uint8Array[] = [];
   let closed = false;
   let failure: Error | null = null;
   let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
   const flush = () => {
     if (!controllerRef) return;
-    while (controllerQueue.length) controllerRef.enqueue(controllerQueue.shift()!);
-    if (failure) { try { controllerRef.error(failure); } catch { /* done */ } return; }
-    if (closed) { try { controllerRef.close(); } catch { /* done */ } }
+    while (controllerQueue.length)
+      controllerRef.enqueue(controllerQueue.shift()!);
+    if (failure) {
+      try {
+        controllerRef.error(failure);
+      } catch {
+        /* done */
+      }
+      return;
+    }
+    if (closed) {
+      try {
+        controllerRef.close();
+      } catch {
+        /* done */
+      }
+    }
   };
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) { controllerRef = controller; flush(); },
-    pull() { pulls += 1; },
-  }, { highWaterMark: 0 });
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller) {
+        controllerRef = controller;
+        flush();
+      },
+      pull() {
+        pulls += 1;
+      },
+    },
+    { highWaterMark: 0 },
+  );
   return {
     stream,
-    push: chunk => { controllerQueue.push(chunk); flush(); },
-    close: () => { closed = true; flush(); },
-    fail: err => { failure = err; flush(); },
+    push: (chunk) => {
+      controllerQueue.push(chunk);
+      flush();
+    },
+    close: () => {
+      closed = true;
+      flush();
+    },
+    fail: (err) => {
+      failure = err;
+      flush();
+    },
     pullCount: () => pulls,
   };
 }
 
 async function settle(ms = 0): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, ms));
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -93,7 +154,9 @@ async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
   return text;
 }
 
-async function readAllBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+async function readAllBytes(
+  stream: ReadableStream<Uint8Array>,
+): Promise<Uint8Array> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -113,7 +176,9 @@ async function readAllBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Ar
 }
 
 function joinBytes(chunks: Uint8Array[]): Uint8Array {
-  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
+  const joined = new Uint8Array(
+    chunks.reduce((total, chunk) => total + chunk.byteLength, 0),
+  );
   let offset = 0;
   for (const chunk of chunks) {
     joined.set(chunk, offset);
@@ -134,7 +199,9 @@ describe("relaySseEagerBounded — side-effect parity", () => {
     const text = await readAll(relayed);
     await settle();
     expect(text).toContain("response.completed");
-    expect(rec.terminals).toEqual([{ status: "completed", httpStatus: undefined }]);
+    expect(rec.terminals).toEqual([
+      { status: "completed", httpStatus: undefined },
+    ]);
     expect(rec.completed.length).toBe(1);
     expect(rec.dones).toBe(1);
     expect(rec.cancels).toBe(0);
@@ -144,7 +211,11 @@ describe("relaySseEagerBounded — side-effect parity", () => {
   test("(a2) clean end without terminal → synthetic incomplete via onSynthetic", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks);
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+    );
     up.push(sse(DELTA));
     up.close();
     await readAll(relayed);
@@ -156,22 +227,41 @@ describe("relaySseEagerBounded — side-effect parity", () => {
   test("eager relay backfills missing completed output before passthrough persistence (#334)", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks);
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+    );
     const frames = [
-      sse(JSON.stringify({
-        type: "response.output_item.done",
-        output_index: 0,
-        item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] },
-      })),
-      sse(JSON.stringify({
-        type: "response.output_item.done",
-        output_index: 1,
-        item: { type: "function_call", call_id: "call_eager", name: "lookup", arguments: "{}" },
-      })),
-      sse(JSON.stringify({
-        type: "response.completed",
-        response: { id: "resp_334_eager", status: "completed" },
-      })),
+      sse(
+        JSON.stringify({
+          type: "response.output_item.done",
+          output_index: 0,
+          item: {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "hello" }],
+          },
+        }),
+      ),
+      sse(
+        JSON.stringify({
+          type: "response.output_item.done",
+          output_index: 1,
+          item: {
+            type: "function_call",
+            call_id: "call_eager",
+            name: "lookup",
+            arguments: "{}",
+          },
+        }),
+      ),
+      sse(
+        JSON.stringify({
+          type: "response.completed",
+          response: { id: "resp_334_eager", status: "completed" },
+        }),
+      ),
     ];
     for (const frame of frames) up.push(frame);
     up.close();
@@ -182,32 +272,58 @@ describe("relaySseEagerBounded — side-effect parity", () => {
     const wireText = new TextDecoder().decode(clientBytes);
     expect(wireText).not.toContain('"output":');
     expect(rec.completed).toHaveLength(1);
-    expect((rec.completed[0] as { output: Array<{ type: string }> }).output.map(item => item.type))
-      .toEqual(["message", "function_call"]);
+    expect(
+      (rec.completed[0] as { output: Array<{ type: string }> }).output.map(
+        (item) => item.type,
+      ),
+    ).toEqual(["message", "function_call"]);
     expect(rec.dones).toBe(1);
   });
 
   test("malformed SSE payload is skipped before a valid completed response (#334) — eager relay subcase", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks);
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+    );
     up.push(enc.encode("data: {not-json}\n\n"));
-    up.push(sse(JSON.stringify({
-      type: "response.output_item.done",
-      output_index: 0,
-      item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "survived" }] },
-    })));
-    up.push(sse(JSON.stringify({
-      type: "response.completed",
-      response: { id: "resp_334_eager_malformed", status: "completed", output: [] },
-    })));
+    up.push(
+      sse(
+        JSON.stringify({
+          type: "response.output_item.done",
+          output_index: 0,
+          item: {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "survived" }],
+          },
+        }),
+      ),
+    );
+    up.push(
+      sse(
+        JSON.stringify({
+          type: "response.completed",
+          response: {
+            id: "resp_334_eager_malformed",
+            status: "completed",
+            output: [],
+          },
+        }),
+      ),
+    );
     up.close();
 
     await readAll(relayed);
     await settle();
     expect(rec.completed).toHaveLength(1);
-    expect((rec.completed[0] as { output: Array<{ type: string }> }).output.map(item => item.type))
-      .toEqual(["message"]);
+    expect(
+      (rec.completed[0] as { output: Array<{ type: string }> }).output.map(
+        (item) => item.type,
+      ),
+    ).toEqual(["message"]);
   });
 });
 
@@ -215,9 +331,14 @@ describe("relaySseEagerBounded — bounded queue", () => {
   test("(b) producer pauses at byte cap and resumes on client read", async () => {
     const { hooks } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks, {
-      maxQueueBytes: 16,
-    });
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+      {
+        maxQueueBytes: 16,
+      },
+    );
     const reader = relayed.getReader();
     // 3 chunks of 12 bytes: after chunk 2 (24 bytes queued > 16) the producer pauses.
     const chunk = enc.encode("x".repeat(12));
@@ -239,10 +360,15 @@ describe("relaySseEagerBounded — bounded queue", () => {
   test("(f) cancel while paused wakes the gate — onDone fires, no deadlock", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks, {
-      maxQueueBytes: 8,
-      postCancelDrainMs: 30,
-    });
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+      {
+        maxQueueBytes: 8,
+        postCancelDrainMs: 30,
+      },
+    );
     const reader = relayed.getReader();
     up.push(enc.encode("x".repeat(32))); // exceeds cap immediately → producer pauses
     await settle(10);
@@ -272,16 +398,23 @@ describe("relaySseEagerBounded — #44 cancel semantics", () => {
   test("(c) post-cancel late terminal → recorded as completed, onClientCancel NOT fired", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks, {
-      postCancelDrainMs: 5_000,
-    });
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+      {
+        postCancelDrainMs: 5_000,
+      },
+    );
     const reader = relayed.getReader();
     up.push(sse(DELTA));
     await settle(5);
     await reader.cancel(); // client walks away mid-stream
     up.push(sse(COMPLETED)); // terminal arrives during discard-drain
     await settle(20);
-    expect(rec.terminals).toEqual([{ status: "completed", httpStatus: undefined }]);
+    expect(rec.terminals).toEqual([
+      { status: "completed", httpStatus: undefined },
+    ]);
     expect(rec.cancels).toBe(0);
     expect(rec.dones).toBe(1);
   });
@@ -328,7 +461,11 @@ describe("relaySseEagerBounded — error paths", () => {
   test("(e) mid-stream upstream error → synthetic failed + onDone", async () => {
     const { hooks, rec } = makeHooks();
     const up = controlledUpstream();
-    const relayed = relaySseEagerBounded(up.stream, new AbortController(), hooks);
+    const relayed = relaySseEagerBounded(
+      up.stream,
+      new AbortController(),
+      hooks,
+    );
     const reader = relayed.getReader();
     up.push(sse(DELTA));
     up.fail(new Error("socket reset"));
@@ -360,26 +497,36 @@ describe("relaySseEagerBounded — error paths", () => {
 
 describe("createSseInspector — extraction locks (h)", () => {
   test("logCtx SSE inspection stops after terminal (reported gate)", () => {
-    const logCtx = { transportPhase: "handshake" } as unknown as RequestLogContext;
+    const logCtx = {
+      transportPhase: "handshake",
+    } as unknown as RequestLogContext;
     const seen: string[] = [];
     const origInspect = logCtx as unknown as Record<string, unknown>;
     void origInspect;
     const inspector = createSseInspector({
-      onTerminal: () => { seen.push("terminal"); },
+      onTerminal: () => {
+        seen.push("terminal");
+      },
       logCtx,
     });
     inspector.feed(sse(COMPLETED));
     expect(inspector.reported()).toBe(true);
-    expect((logCtx as unknown as { transportPhase?: string }).transportPhase).toBe("terminal_sse");
-    expect((logCtx as unknown as { terminalSource?: string }).terminalSource).toBe("upstream");
+    expect(
+      (logCtx as unknown as { transportPhase?: string }).transportPhase,
+    ).toBe("terminal_sse");
+    expect(
+      (logCtx as unknown as { terminalSource?: string }).terminalSource,
+    ).toBe("upstream");
   });
 
   test("done-flush trailing scan is skipped once reported", () => {
     const completed: unknown[] = [];
     const terminals: string[] = [];
     const inspector = createSseInspector({
-      onTerminal: s => { terminals.push(s); },
-      onCompletedResponse: r => completed.push(r),
+      onTerminal: (s) => {
+        terminals.push(s);
+      },
+      onCompletedResponse: (r) => completed.push(r),
     });
     inspector.feed(sse(COMPLETED));
     expect(terminals).toEqual(["completed"]);
@@ -393,8 +540,10 @@ describe("createSseInspector — extraction locks (h)", () => {
   test("per-block onCompletedResponse continues firing after reported", () => {
     const completed: unknown[] = [];
     const inspector = createSseInspector({
-      onTerminal: () => { /* recorded */ },
-      onCompletedResponse: r => completed.push(r),
+      onTerminal: () => {
+        /* recorded */
+      },
+      onCompletedResponse: (r) => completed.push(r),
     });
     inspector.feed(sse(COMPLETED));
     inspector.feed(sse(COMPLETED)); // complete SSE block after terminal

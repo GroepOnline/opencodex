@@ -33,7 +33,7 @@ name = "OCX gpt-5.6-sol"
 - **Removed on teardown:** `ocx stop`, `ocx eject`, `ocx uninstall`, and graceful
   non-service daemon shutdown strip the fenced block and restore your file
   byte-for-byte. Under a service manager, teardown goes through `ocx stop`/`ocx
-  uninstall` (service-mode processes intentionally keep the block across respawns).
+uninstall` (service-mode processes intentionally keep the block across respawns).
 - **Conflict-safe:** aliases already defined by your own `[model.*]` tables are respected
   (opencodex suffixes its own entries); a damaged fence (begin marker without end marker)
   refuses any automatic change and asks for manual repair.
@@ -123,7 +123,7 @@ the id `grok-4.5`. Generated aliases avoid dots entirely for this reason.
   a refreshed block reaches an open session without a restart. To confirm what Grok parsed,
   run `grok inspect`: it lists the config sources it loaded and warns about any field it
   rejected. It does not print the resolved model list. Note that a single TOML error
-  invalidates the *entire* user config layer, which is why opencodex writes the file
+  invalidates the _entire_ user config layer, which is why opencodex writes the file
   atomically — Grok never sees a half-written config.
 - **Catalog updates:** the fenced block reflects the catalog at injection time. After
   adding providers or models, run `ocx ensure` (or restart the proxy) to refresh it.

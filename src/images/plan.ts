@@ -2,18 +2,25 @@ import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../types";
 import type { ImageBridgePlan, VideoBridgePlan } from "./types";
 import { tryResolveProviderApiKey } from "../providers/credential";
 import { getProviderRegistryEntry } from "../providers/registry";
-import { IMAGE_GEN_TOOL_NAME, VIDEO_GEN_TOOL_NAME, isVideoGenName } from "./synthetic-tool";
+import {
+  IMAGE_GEN_TOOL_NAME,
+  VIDEO_GEN_TOOL_NAME,
+  isVideoGenName,
+} from "./synthetic-tool";
 
 const DEFAULT_MODEL = "grok-imagine-image-quality";
 /** Absolute ceiling for `images.timeoutMs` (matches /v1/images relay budget). */
 export const MAX_IMAGE_TIMEOUT_MS = 300_000;
 
 function clampImageTimeoutMs(value: unknown): number | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+    return undefined;
   return Math.max(1, Math.min(MAX_IMAGE_TIMEOUT_MS, Math.floor(value)));
 }
 
-export function findXaiProvider(config: OcxConfig): { name: string; provider: OcxProviderConfig } | undefined {
+export function findXaiProvider(
+  config: OcxConfig,
+): { name: string; provider: OcxProviderConfig } | undefined {
   // Primary: well-known name "xai"
   const xai = config.providers["xai"];
   if (xai && xai.disabled !== true) return { name: "xai", provider: xai };
@@ -22,8 +29,11 @@ export function findXaiProvider(config: OcxConfig): { name: string; provider: Oc
     if (p.disabled) continue;
     try {
       const host = new URL(p.baseUrl).hostname;
-      if (host === "api.x.ai" || host === "cli-chat-proxy.grok.com") return { name, provider: p };
-    } catch { /* invalid baseUrl */ }
+      if (host === "api.x.ai" || host === "cli-chat-proxy.grok.com")
+        return { name, provider: p };
+    } catch {
+      /* invalid baseUrl */
+    }
   }
   return undefined;
 }
@@ -33,7 +43,9 @@ export function findXaiProvider(config: OcxConfig): { name: string; provider: Oc
  * OAuth / Grok CLI proxy transport is not used here (that path is chat-oriented and not a
  * supported Images transport), so oauth-only configs deliberately do not arm the bridge.
  */
-export async function resolveXaiImageApiKey(provider: OcxProviderConfig): Promise<string | undefined> {
+export async function resolveXaiImageApiKey(
+  provider: OcxProviderConfig,
+): Promise<string | undefined> {
   if (provider.authMode === "oauth") return undefined;
   // Covers both inline keys and chefvault:// references, so a reference-backed xAI provider
   // arms the bridge instead of silently looking unconfigured.
@@ -48,7 +60,13 @@ export async function planImageBridge(
   if (config.images?.bridgeEnabled !== true) return undefined;
   if (!parsed._imageGeneration) return undefined;
   // Don't intercept for OpenAI native passthrough
-  const host = (() => { try { return new URL(routedProvider.baseUrl).hostname; } catch { return ""; } })();
+  const host = (() => {
+    try {
+      return new URL(routedProvider.baseUrl).hostname;
+    } catch {
+      return "";
+    }
+  })();
   if (host === "api.openai.com") return undefined;
   const found = findXaiProvider(config);
   if (!found) return undefined;
@@ -56,18 +74,24 @@ export async function planImageBridge(
   if (!token) return undefined;
   // Pin the baseUrl to the registry entry, ignoring any config-level baseUrl override.
   const registryEntry = getProviderRegistryEntry("xai");
-  const pinnedBaseUrl = (registryEntry?.baseUrl ?? "https://api.x.ai/v1").replace(/\/+$/, "");
+  const pinnedBaseUrl = (
+    registryEntry?.baseUrl ?? "https://api.x.ai/v1"
+  ).replace(/\/+$/, "");
   // The synthetic tool injected into the conversation is named IMAGE_GEN_TOOL_NAME,
   // which is what the model will actually call. Merge it with any original hosted tool names.
   const toolNames = new Set(parsed._imageGeneration.toolNames);
   toolNames.add(IMAGE_GEN_TOOL_NAME);
   const original = parsed._imageGeneration.originalTool;
-  const hostedSize = typeof original?.size === "string" ? original.size : undefined;
-  const hostedQuality = typeof original?.quality === "string" ? original.quality : undefined;
+  const hostedSize =
+    typeof original?.size === "string" ? original.size : undefined;
+  const hostedQuality =
+    typeof original?.quality === "string" ? original.quality : undefined;
   const timeoutMs = clampImageTimeoutMs(config.images?.timeoutMs);
   const keepRaw = config.images?.artifactsKeepCount;
   const artifactsKeepCount =
-    typeof keepRaw === "number" && Number.isFinite(keepRaw) ? Math.floor(keepRaw) : undefined;
+    typeof keepRaw === "number" && Number.isFinite(keepRaw)
+      ? Math.floor(keepRaw)
+      : undefined;
   return {
     provider: found.provider,
     auth: { baseUrl: pinnedBaseUrl, token },
@@ -97,7 +121,13 @@ export async function planVideoBridge(
 ): Promise<VideoBridgePlan | undefined> {
   if (config.images?.videoBridgeEnabled !== true) return undefined;
   // Don't intercept for OpenAI native passthrough
-  const host = (() => { try { return new URL(routedProvider.baseUrl).hostname; } catch { return ""; } })();
+  const host = (() => {
+    try {
+      return new URL(routedProvider.baseUrl).hostname;
+    } catch {
+      return "";
+    }
+  })();
   if (host === "api.openai.com") return undefined;
   const found = findXaiProvider(config);
   if (!found) return undefined;
@@ -105,7 +135,9 @@ export async function planVideoBridge(
   if (!token) return undefined;
   // Pin the baseUrl to the registry entry, ignoring any config-level baseUrl override.
   const registryEntry = getProviderRegistryEntry("xai");
-  const pinnedBaseUrl = (registryEntry?.baseUrl ?? "https://api.x.ai/v1").replace(/\/+$/, "");
+  const pinnedBaseUrl = (
+    registryEntry?.baseUrl ?? "https://api.x.ai/v1"
+  ).replace(/\/+$/, "");
   const toolNames = new Set<string>();
   toolNames.add(VIDEO_GEN_TOOL_NAME);
   // Collect any existing function tools whose name matches a video_gen alias
@@ -113,8 +145,10 @@ export async function planVideoBridge(
   for (const t of parsed.context?.tools ?? []) {
     // Skip namespaced tools — a namespaced MCP video_gen must not be intercepted.
     if (t.namespace) continue;
-    const fnName = typeof t.name === "string" ? t.name
-      : (t as unknown as { function?: { name?: string } }).function?.name;
+    const fnName =
+      typeof t.name === "string"
+        ? t.name
+        : (t as unknown as { function?: { name?: string } }).function?.name;
     if (typeof fnName === "string" && isVideoGenName(fnName)) {
       toolNames.add(fnName);
     }
@@ -122,7 +156,9 @@ export async function planVideoBridge(
   const timeoutMs = clampImageTimeoutMs(config.images?.videoTimeoutMs);
   const keepRaw = config.images?.artifactsKeepCount;
   const artifactsKeepCount =
-    typeof keepRaw === "number" && Number.isFinite(keepRaw) ? Math.floor(keepRaw) : undefined;
+    typeof keepRaw === "number" && Number.isFinite(keepRaw)
+      ? Math.floor(keepRaw)
+      : undefined;
   return {
     provider: found.provider,
     auth: { baseUrl: pinnedBaseUrl, token },

@@ -50,9 +50,8 @@ const KIRO_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 // gpt-5.6-sol and claude-opus-5 send these values through Kiro's verified native effort fields
 // (`reasoning.effort` and `output_config.effort` respectively). Other models map them to bounded
 // thinking instructions until their native effort support is verified.
-export const KIRO_MODEL_REASONING_EFFORTS: Record<string, string[]> = Object.fromEntries(
-  KIRO_MODELS.map(id => [id, KIRO_REASONING_EFFORTS]),
-);
+export const KIRO_MODEL_REASONING_EFFORTS: Record<string, string[]> =
+  Object.fromEntries(KIRO_MODELS.map((id) => [id, KIRO_REASONING_EFFORTS]));
 
 export function normalizeKiroModelId(id: string): string {
   let model = id.trim().toLowerCase();
@@ -62,6 +61,9 @@ export function normalizeKiroModelId(id: string): string {
   model = model.replace(/-\d{8}$/, "");
   model = model.replace(/-(low|medium|high|xhigh|max)$/, "");
   model = model.replace(/(\d+)-(\d+)/g, "$1.$2");
-  model = model.replace(/^claude-([\d.]+)-(sonnet|opus|haiku)$/, "claude-$2-$1");
+  model = model.replace(
+    /^claude-([\d.]+)-(sonnet|opus|haiku)$/,
+    "claude-$2-$1",
+  );
   return model;
 }

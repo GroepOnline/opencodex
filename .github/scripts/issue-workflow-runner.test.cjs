@@ -16,8 +16,14 @@ describe("lightweight issue automation runner contract", () => {
   for (const [filename, expectedJobs] of issueAutomation) {
     it(`${filename} uses portable hosted runners for every job`, () => {
       const source = fs.readFileSync(path.join(workflows, filename), "utf8");
-      const runners = [...source.matchAll(/^    runs-on:\s*(.+)$/gm)].map((m) => m[1].trim());
-      assert.equal(runners.length, expectedJobs, "every job must define its runner explicitly");
+      const runners = [...source.matchAll(/^    runs-on:\s*(.+)$/gm)].map((m) =>
+        m[1].trim(),
+      );
+      assert.equal(
+        runners.length,
+        expectedJobs,
+        "every job must define its runner explicitly",
+      );
       assert.deepEqual(runners, Array(expectedJobs).fill("ubuntu-latest"));
       assert.doesNotMatch(source, /^\s*runs-on:\s*\[self-hosted,/m);
     });

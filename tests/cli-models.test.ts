@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repoRoot = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
+const repoRoot = dirname(
+  fileURLToPath(new URL("../package.json", import.meta.url)),
+);
 const cliPath = join(repoRoot, "src", "cli", "index.ts");
 
 function runCli(args: string[], env: Record<string, string> = {}) {
@@ -59,7 +61,9 @@ describe("ocx models", () => {
   test("models --provider filters to one provider", () => {
     const { dir } = freshConfig();
     try {
-      const result = runCli(["models", "--provider", "test"], { OPENCODEX_HOME: dir });
+      const result = runCli(["models", "--provider", "test"], {
+        OPENCODEX_HOME: dir,
+      });
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("test-model-1");
       expect(result.stdout).toContain("test:");
@@ -71,7 +75,9 @@ describe("ocx models", () => {
   test("models --provider rejects unknown provider", () => {
     const { dir } = freshConfig();
     try {
-      const result = runCli(["models", "--provider", "nonexistent"], { OPENCODEX_HOME: dir });
+      const result = runCli(["models", "--provider", "nonexistent"], {
+        OPENCODEX_HOME: dir,
+      });
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("not configured");
     } finally {
@@ -87,7 +93,9 @@ describe("ocx models", () => {
       const parsed = JSON.parse(result.stdout);
       expect(parsed.models).toBeArray();
       expect(parsed.models.length).toBeGreaterThan(0);
-      const testModels = parsed.models.filter((m: { provider: string }) => m.provider === "test");
+      const testModels = parsed.models.filter(
+        (m: { provider: string }) => m.provider === "test",
+      );
       expect(testModels.length).toBe(3);
       expect(testModels[0].isDefault).toBe(true);
     } finally {
@@ -98,10 +106,14 @@ describe("ocx models", () => {
   test("models --provider X --json combines flags", () => {
     const { dir } = freshConfig();
     try {
-      const result = runCli(["models", "--provider", "test", "--json"], { OPENCODEX_HOME: dir });
+      const result = runCli(["models", "--provider", "test", "--json"], {
+        OPENCODEX_HOME: dir,
+      });
       expect(result.status).toBe(0);
       const parsed = JSON.parse(result.stdout);
-      expect(parsed.models.every((m: { provider: string }) => m.provider === "test")).toBe(true);
+      expect(
+        parsed.models.every((m: { provider: string }) => m.provider === "test"),
+      ).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -145,12 +157,16 @@ describe("ocx models richer metadata", () => {
       const result = runCli(["models", "--json"], { OPENCODEX_HOME: dir });
       expect(result.status).toBe(0);
       const parsed = JSON.parse(result.stdout);
-      const modelA = parsed.models.find((m: { model: string }) => m.model === "model-a");
+      const modelA = parsed.models.find(
+        (m: { model: string }) => m.model === "model-a",
+      );
       expect(modelA.contextWindow).toBe(128000);
       expect(modelA.inputModalities).toEqual(["text", "image"]);
       expect(modelA.reasoningEfforts).toEqual(["low", "medium", "high"]);
 
-      const modelB = parsed.models.find((m: { model: string }) => m.model === "model-b");
+      const modelB = parsed.models.find(
+        (m: { model: string }) => m.model === "model-b",
+      );
       expect(modelB.contextWindow).toBe(32000);
       expect(modelB.inputModalities).toEqual(["text"]);
     } finally {

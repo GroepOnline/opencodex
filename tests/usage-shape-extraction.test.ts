@@ -1,13 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { usageFromResponsesPayload } from "../src/server";
-import { applyResponseLogMetadata, type RequestLogContext } from "../src/server/request-log";
+import {
+  applyResponseLogMetadata,
+  type RequestLogContext,
+} from "../src/server/request-log";
 
 describe("usageFromResponsesPayload", () => {
   test("bridge-reported usage wins over re-parsed wire payload (provenance guard)", () => {
     // The bridge always emits zero-default detail objects for strict clients; when
     // onUsage already recorded the raw adapter usage, SSE/JSON re-parsing must not
     // overwrite it with synthetic zeros (cache_detail_missing suppression).
-    const logCtx: RequestLogContext = { model: "m", provider: "p", usageFromBridge: true };
+    const logCtx: RequestLogContext = {
+      model: "m",
+      provider: "p",
+      usageFromBridge: true,
+    };
     logCtx.usage = { inputTokens: 10, outputTokens: 5 };
     applyResponseLogMetadata(logCtx, {
       response: {
@@ -26,9 +33,18 @@ describe("usageFromResponsesPayload", () => {
     // Without the bridge flag (native passthrough), wire parsing still applies.
     const passthroughCtx: RequestLogContext = { model: "m", provider: "p" };
     applyResponseLogMetadata(passthroughCtx, {
-      response: { usage: { input_tokens: 4, output_tokens: 2, input_tokens_details: { cached_tokens: 1 } } },
+      response: {
+        usage: {
+          input_tokens: 4,
+          output_tokens: 2,
+          input_tokens_details: { cached_tokens: 1 },
+        },
+      },
     });
-    expect(passthroughCtx.usage).toMatchObject({ inputTokens: 4, cachedInputTokens: 1 });
+    expect(passthroughCtx.usage).toMatchObject({
+      inputTokens: 4,
+      cachedInputTokens: 1,
+    });
   });
 
   test("returns undefined for null / wrong types / missing token pairs", () => {
@@ -36,9 +52,13 @@ describe("usageFromResponsesPayload", () => {
     expect(usageFromResponsesPayload(null)).toBeUndefined();
     expect(usageFromResponsesPayload("not-an-object")).toBeUndefined();
     expect(usageFromResponsesPayload({})).toBeUndefined();
-    expect(usageFromResponsesPayload({ input_tokens: "10", output_tokens: 5 })).toBeUndefined();
+    expect(
+      usageFromResponsesPayload({ input_tokens: "10", output_tokens: 5 }),
+    ).toBeUndefined();
     expect(usageFromResponsesPayload({ input_tokens: 10 })).toBeUndefined();
-    expect(usageFromResponsesPayload({ prompt_tokens: "1", completion_tokens: 2 })).toBeUndefined();
+    expect(
+      usageFromResponsesPayload({ prompt_tokens: "1", completion_tokens: 2 }),
+    ).toBeUndefined();
     expect(usageFromResponsesPayload({ prompt_tokens: 1 })).toBeUndefined();
   });
 
@@ -81,7 +101,9 @@ describe("usageFromResponsesPayload", () => {
   });
 
   test("ChatCompletions shape omits cached / reasoning when missing", () => {
-    expect(usageFromResponsesPayload({ prompt_tokens: 5, completion_tokens: 2 })).toEqual({
+    expect(
+      usageFromResponsesPayload({ prompt_tokens: 5, completion_tokens: 2 }),
+    ).toEqual({
       inputTokens: 5,
       outputTokens: 2,
     });

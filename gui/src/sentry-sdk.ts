@@ -1,5 +1,9 @@
 import * as Sentry from "@sentry/react";
-import { sanitizeSentryEnvelope, sanitizeSentryEvent, sentrySettings } from "./sentry";
+import {
+  sanitizeSentryEnvelope,
+  sanitizeSentryEvent,
+  sentrySettings,
+} from "./sentry";
 
 let enabled = false;
 
@@ -25,7 +29,10 @@ export function initSentry(): void {
       beforeSend: (event) => sanitizeSentryEvent(event, settings),
       beforeSendTransaction: () => null,
       transport: (options) => {
-        const transport = Sentry.makeFetchTransport({ ...options, fetchOptions: { credentials: "omit", referrerPolicy: "no-referrer" } });
+        const transport = Sentry.makeFetchTransport({
+          ...options,
+          fetchOptions: { credentials: "omit", referrerPolicy: "no-referrer" },
+        });
         return {
           flush: (timeout) => transport.flush(timeout),
           send: (envelope) => {

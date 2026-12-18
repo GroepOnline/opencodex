@@ -5,7 +5,10 @@ import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n/provider";
 import ProviderAuthPanel from "../src/components/provider-workspace/ProviderAuthPanel";
 import type { WorkspaceItem } from "../src/provider-workspace/catalog";
-import type { LoginHint, ProviderAuthHandlers } from "../src/components/provider-workspace/types";
+import type {
+  LoginHint,
+  ProviderAuthHandlers,
+} from "../src/components/provider-workspace/types";
 
 import { seedDicts } from "./helpers/locales";
 
@@ -19,9 +22,16 @@ await seedDicts();
  * authorization URL when the browser failed to open.
  */
 
-const AUTH_URL = "https://auth.example.test/oauth/authorize?client_id=abc&state=xyz";
+const AUTH_URL =
+  "https://auth.example.test/oauth/authorize?client_id=abc&state=xyz";
 
-const globals = ["document", "window", "navigator", "localStorage", "IS_REACT_ACT_ENVIRONMENT"] as const;
+const globals = [
+  "document",
+  "window",
+  "navigator",
+  "localStorage",
+  "IS_REACT_ACT_ENVIRONMENT",
+] as const;
 let previous: Record<(typeof globals)[number], unknown>;
 let win: Window;
 let host: HTMLElement;
@@ -52,22 +62,33 @@ function installClipboard(available: boolean) {
   Object.defineProperty(win.navigator, "clipboard", {
     configurable: true,
     value: available
-      ? { writeText: async (text: string) => { clipboardWrites.push(text); } }
+      ? {
+          writeText: async (text: string) => {
+            clipboardWrites.push(text);
+          },
+        }
       : undefined,
   });
 }
 
 beforeEach(() => {
-  previous = Object.fromEntries(globals.map((k) => [k, Reflect.get(globalThis, k)])) as typeof previous;
+  previous = Object.fromEntries(
+    globals.map((k) => [k, Reflect.get(globalThis, k)]),
+  ) as typeof previous;
   win = new Window({ url: "http://localhost/" });
-  Object.defineProperty(win.navigator, "language", { configurable: true, value: "en-US" });
+  Object.defineProperty(win.navigator, "language", {
+    configurable: true,
+    value: "en-US",
+  });
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: win.document },
     window: { configurable: true, value: win },
     navigator: { configurable: true, value: win.navigator },
     localStorage: { configurable: true, value: win.localStorage },
   });
-  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
   installClipboard(true);
   host = win.document.createElement("div") as unknown as HTMLElement;
   win.document.body.appendChild(host as never);
@@ -77,11 +98,16 @@ afterEach(async () => {
   jest.useRealTimers();
   if (root) {
     const current = root;
-    await act(async () => { current.unmount(); });
+    await act(async () => {
+      current.unmount();
+    });
     root = null;
   }
   for (const key of globals) {
-    Object.defineProperty(globalThis, key, { configurable: true, value: previous[key] });
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: previous[key],
+    });
   }
   await win.happyDOM?.close?.();
 });
@@ -117,7 +143,9 @@ test("login wait panel exposes the authorization URL and copies it", async () =>
   expect(host.textContent).toContain(AUTH_URL);
 
   await act(async () => {
-    copyLinkButton().dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    copyLinkButton().dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true }),
+    );
     await new Promise((r) => setTimeout(r, 0));
   });
 
@@ -130,7 +158,9 @@ test("clipboard-less context reports unavailability instead of a false success",
   await mountPanel({ provider: "claude", url: AUTH_URL });
 
   await act(async () => {
-    copyLinkButton().dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    copyLinkButton().dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true }),
+    );
     await new Promise((r) => setTimeout(r, 0));
   });
 
@@ -146,7 +176,7 @@ async function flushMicrotasks() {
   });
 }
 
- test("repeated copies keep the latest feedback for its full window", async () => {
+test("repeated copies keep the latest feedback for its full window", async () => {
   await mountPanel({ provider: "claude", url: AUTH_URL });
 
   // Virtual clock: the assertions care about wipe-timer overlap semantics,
@@ -154,13 +184,17 @@ async function flushMicrotasks() {
   jest.useFakeTimers();
 
   await act(async () => {
-    copyLinkButton().dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    copyLinkButton().dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true }),
+    );
     await flushMicrotasks();
   });
   // Second click lands inside the first click's 2.5s feedback window.
   await act(async () => {
     jest.advanceTimersByTime(200);
-    copyLinkButton().dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+    copyLinkButton().dispatchEvent(
+      new win.MouseEvent("click", { bubbles: true }),
+    );
     await flushMicrotasks();
   });
   expect(clipboardWrites).toEqual([AUTH_URL, AUTH_URL]);

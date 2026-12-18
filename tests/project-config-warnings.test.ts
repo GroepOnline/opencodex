@@ -255,10 +255,11 @@ name = "anthropic"
     // Parent discovery may legitimately find a real user config above TMPDIR, so
     // scope both assertions to the same fixture project. Keeping cwd outside
     // that project means it can only be discovered through the trust registry.
-    const collectFixtureWarnings = () => collectProjectCodexConfigWarnings({
-      cwd: testDir,
-      codexConfigPath,
-    }).filter((warning) => warning.path === projectConfigPath);
+    const collectFixtureWarnings = () =>
+      collectProjectCodexConfigWarnings({
+        cwd: testDir,
+        codexConfigPath,
+      }).filter((warning) => warning.path === projectConfigPath);
 
     // Prove this exact path is discoverable before testing its exclusion.
     setTrustLevel("trusted");

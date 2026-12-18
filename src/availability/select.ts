@@ -18,7 +18,11 @@ import {
   UnsupportedOAuthProviderError,
 } from "../oauth";
 import { redactSecretString } from "../lib/redact";
-import { providerCredentialFailure, providerCredentialRef, withResolvedProviderCredential } from "../providers/credential";
+import {
+  providerCredentialFailure,
+  providerCredentialRef,
+  withResolvedProviderCredential,
+} from "../providers/credential";
 import { resolveProviderTransport } from "../providers/xai-transport";
 import { findKeyPoolEntryId } from "../providers/api-keys";
 import { selectCodexCandidate } from "./codex-pool";
@@ -50,35 +54,67 @@ export type SelectCandidateOk = {
 };
 
 export type SelectCandidateFail =
-  | { ok: false; kind: "oauth-all-cooled"; pool: OauthPoolName; retryAfterSeconds: number | null }
+  | {
+      ok: false;
+      kind: "oauth-all-cooled";
+      pool: OauthPoolName;
+      retryAfterSeconds: number | null;
+    }
   | { ok: false; kind: "oauth-none"; pool: OauthPoolName }
   | { ok: false; kind: "oauth-unsupported"; message: string }
   | { ok: false; kind: "oauth-auth"; message: string }
   | { ok: false; kind: "key-all-cooled"; retryAfterSeconds: number }
   | { ok: false; kind: "vault"; status: number; type: string; message: string }
   | { ok: false; kind: "codex-cooldown"; error: CodexAccountCooldownError }
-  | { ok: false; kind: "codex-affinity-expired"; error: CodexThreadAffinityExpiredError }
-  | { ok: false; kind: "codex-reauth"; accountId: string; error: CodexAuthContextError }
+  | {
+      ok: false;
+      kind: "codex-affinity-expired";
+      error: CodexThreadAffinityExpiredError;
+    }
+  | {
+      ok: false;
+      kind: "codex-reauth";
+      accountId: string;
+      error: CodexAuthContextError;
+    }
   | { ok: false; kind: "codex-unusable" }
   | { ok: false; kind: "codex-pool-auth"; message: string }
   | { ok: false; kind: "codex-direct-auth"; message: string };
 
 export type SelectCandidateResult = SelectCandidateOk | SelectCandidateFail;
 
-function codexSelectFail(reason: Exclude<Awaited<ReturnType<typeof selectCodexCandidate>>, { ok: true }>): SelectCandidateFail {
+function codexSelectFail(
+  reason: Exclude<
+    Awaited<ReturnType<typeof selectCodexCandidate>>,
+    { ok: true }
+  >,
+): SelectCandidateFail {
   switch (reason.reason) {
     case "cooldown":
       return { ok: false, kind: "codex-cooldown", error: reason.error };
     case "affinity-expired":
       return { ok: false, kind: "codex-affinity-expired", error: reason.error };
     case "reauth":
-      return { ok: false, kind: "codex-reauth", accountId: reason.accountId, error: reason.error };
+      return {
+        ok: false,
+        kind: "codex-reauth",
+        accountId: reason.accountId,
+        error: reason.error,
+      };
     case "unusable":
       return { ok: false, kind: "codex-unusable" };
     case "pool-auth":
-      return { ok: false, kind: "codex-pool-auth", message: redactSecretString(reason.message) };
+      return {
+        ok: false,
+        kind: "codex-pool-auth",
+        message: redactSecretString(reason.message),
+      };
     case "direct-auth":
-      return { ok: false, kind: "codex-direct-auth", message: redactSecretString(reason.message) };
+      return {
+        ok: false,
+        kind: "codex-direct-auth",
+        message: redactSecretString(reason.message),
+      };
   }
 }
 
@@ -94,7 +130,9 @@ function failAfterCodex(
  * First pick for this attempt: Codex (when headers are supplied), then OAuth
  * pool, single-account OAuth, ChefVault lease, then key pool.
  */
-export async function selectCandidate(input: SelectCandidateInput): Promise<SelectCandidateResult> {
+export async function selectCandidate(
+  input: SelectCandidateInput,
+): Promise<SelectCandidateResult> {
   let provider = input.routedProvider;
   let logProvider: string | undefined;
   let oauthPool: SelectCandidateOk["oauthPool"];
@@ -134,7 +172,11 @@ export async function selectCandidate(input: SelectCandidateInput): Promise<Sele
         });
       }
       if (poolPick.kind === "none") {
-        return failAfterCodex(authCtx, { ok: false, kind: "oauth-none", pool: poolPick.pool });
+        return failAfterCodex(authCtx, {
+          ok: false,
+          kind: "oauth-none",
+          pool: poolPick.pool,
+        });
       }
       if (poolPick.kind === "selected") {
         provider = poolPick.hop.provider;
@@ -160,10 +202,15 @@ export async function selectCandidate(input: SelectCandidateInput): Promise<Sele
       return failAfterCodex(authCtx, {
         ok: false,
         kind: "oauth-auth",
-        message: redactSecretString(err instanceof Error ? err.message : String(err)),
+        message: redactSecretString(
+          err instanceof Error ? err.message : String(err),
+        ),
       });
     }
-  } else if (provider.authMode !== "forward" && providerCredentialRef(provider)) {
+  } else if (
+    provider.authMode !== "forward" &&
+    providerCredentialRef(provider)
+  ) {
     try {
       provider = await withResolvedProviderCredential(provider);
     } catch (err) {
@@ -186,13 +233,16 @@ export async function selectCandidate(input: SelectCandidateInput): Promise<Sele
       retryAfterSeconds: keyPick.retryAfterSeconds,
     });
   }
-  if (keyPick.kind === "selected") provider = { ...provider, apiKey: keyPick.apiKey };
+  if (keyPick.kind === "selected")
+    provider = { ...provider, apiKey: keyPick.apiKey };
 
   provider = resolveProviderTransport(
     input.providerName,
     provider,
     input.promptCacheKey,
-    input.providerName === "github-copilot" ? getOAuthCredentialApiBaseUrl(input.providerName) : undefined,
+    input.providerName === "github-copilot"
+      ? getOAuthCredentialApiBaseUrl(input.providerName)
+      : undefined,
   );
 
   const keyPoolSource = input.config.providers[input.providerName] ?? provider;

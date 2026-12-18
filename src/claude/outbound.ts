@@ -25,29 +25,54 @@ function uuid(): string {
 /** HTTP status -> Anthropic error taxonomy (010 amendment #4; full official table per devlog 100). */
 export function anthropicErrorType(status: number): string {
   switch (status) {
-    case 400: return "invalid_request_error";
-    case 401: return "authentication_error";
-    case 402: return "billing_error";
-    case 403: return "permission_error";
-    case 404: return "not_found_error";
-    case 409: return "conflict_error";
-    case 413: return "request_too_large";
-    case 429: return "rate_limit_error";
-    case 504: return "timeout_error";
-    case 529: return "overloaded_error";
-    default: return status >= 500 ? "api_error" : "invalid_request_error";
+    case 400:
+      return "invalid_request_error";
+    case 401:
+      return "authentication_error";
+    case 402:
+      return "billing_error";
+    case 403:
+      return "permission_error";
+    case 404:
+      return "not_found_error";
+    case 409:
+      return "conflict_error";
+    case 413:
+      return "request_too_large";
+    case 429:
+      return "rate_limit_error";
+    case 504:
+      return "timeout_error";
+    case 529:
+      return "overloaded_error";
+    default:
+      return status >= 500 ? "api_error" : "invalid_request_error";
   }
 }
 
-export function anthropicErrorBody(status: number, message: string, type?: string): Rec {
-  return { type: "error", error: { type: type ?? anthropicErrorType(status), message } };
+export function anthropicErrorBody(
+  status: number,
+  message: string,
+  type?: string,
+): Rec {
+  return {
+    type: "error",
+    error: { type: type ?? anthropicErrorType(status), message },
+  };
 }
 
-export function anthropicErrorResponse(status: number, message: string, type?: string): Response {
-  return new Response(stringifyHttpJson(anthropicErrorBody(status, message, type)), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+export function anthropicErrorResponse(
+  status: number,
+  message: string,
+  type?: string,
+): Response {
+  return new Response(
+    stringifyHttpJson(anthropicErrorBody(status, message, type)),
+    {
+      status,
+      headers: { "Content-Type": "application/json" },
+    },
+  );
 }
 
 /**
@@ -59,8 +84,12 @@ export function anthropicErrorResponse(status: number, message: string, type?: s
 export function anthropicUsage(usage: unknown, webSearchRequests = 0): Rec {
   const u = isRec(usage) ? usage : {};
   const details = isRec(u.input_tokens_details) ? u.input_tokens_details : {};
-  const cached = typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
-  const cacheWrite = typeof details.cache_write_tokens === "number" ? details.cache_write_tokens : 0;
+  const cached =
+    typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
+  const cacheWrite =
+    typeof details.cache_write_tokens === "number"
+      ? details.cache_write_tokens
+      : 0;
   const input = typeof u.input_tokens === "number" ? u.input_tokens : 0;
   const output = typeof u.output_tokens === "number" ? u.output_tokens : 0;
   return {
@@ -69,7 +98,9 @@ export function anthropicUsage(usage: unknown, webSearchRequests = 0): Rec {
     cache_read_input_tokens: cached,
     cache_creation_input_tokens: cacheWrite,
     // Only successful searches are billed/counted (Anthropic contract; Claude Code cost accounting).
-    ...(webSearchRequests > 0 ? { server_tool_use: { web_search_requests: webSearchRequests } } : {}),
+    ...(webSearchRequests > 0
+      ? { server_tool_use: { web_search_requests: webSearchRequests } }
+      : {}),
   };
 }
 
@@ -91,8 +122,11 @@ export function isClaudeWebSearchToolName(name: string): boolean {
 function normalizeWebSearchDomainList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const domains = value
-    .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
-    .map(entry => entry.trim());
+    .filter(
+      (entry): entry is string =>
+        typeof entry === "string" && entry.trim().length > 0,
+    )
+    .map((entry) => entry.trim());
   return domains.length > 0 ? domains : undefined;
 }
 
@@ -119,10 +153,17 @@ export function sanitizeWebSearchInput(input: unknown): Rec {
  * input (query/queries) and the web_search_tool_result content (hits, or the error
  * object when the search failed). Shared by the SSE and JSON translation paths.
  */
-function webSearchPairFromItem(item: Rec): { id: string; input: Rec; resultContent: unknown; completed: boolean } {
+function webSearchPairFromItem(item: Rec): {
+  id: string;
+  input: Rec;
+  resultContent: unknown;
+  completed: boolean;
+} {
   const action = isRec(item.action) ? item.action : {};
   const queries = Array.isArray(action.queries)
-    ? action.queries.filter((q): q is string => typeof q === "string" && q.length > 0)
+    ? action.queries.filter(
+        (q): q is string => typeof q === "string" && q.length > 0,
+      )
     : [];
   const query = typeof action.query === "string" ? action.query : "";
   const input = sanitizeWebSearchInput(
@@ -135,15 +176,25 @@ function webSearchPairFromItem(item: Rec): { id: string; input: Rec; resultConte
     if (Array.isArray(item.sources)) {
       for (const s of item.sources) {
         if (isRec(s) && typeof s.url === "string" && s.url.length > 0) {
-          hits.push({ type: "web_search_result", title: typeof s.title === "string" ? s.title : "", url: s.url });
+          hits.push({
+            type: "web_search_result",
+            title: typeof s.title === "string" ? s.title : "",
+            url: s.url,
+          });
         }
       }
     }
     resultContent = hits;
   } else {
-    resultContent = { type: "web_search_tool_result_error", error_code: "unavailable" };
+    resultContent = {
+      type: "web_search_tool_result_error",
+      error_code: "unavailable",
+    };
   }
-  const id = typeof item.id === "string" && item.id.length > 0 ? item.id : `srvtoolu_${uuid()}`;
+  const id =
+    typeof item.id === "string" && item.id.length > 0
+      ? item.id
+      : `srvtoolu_${uuid()}`;
   return { id, input, resultContent, completed };
 }
 
@@ -193,11 +244,15 @@ export function responsesSseToAnthropicSse(
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      const emit = (name: string, data: Rec) => controller.enqueue(encoder.encode(sseFrame(name, data)));
+      const emit = (name: string, data: Rec) =>
+        controller.enqueue(encoder.encode(sseFrame(name, data)));
       const ensureStarted = () => {
         if (started) return;
         started = true;
-        emit("message_start", { type: "message_start", message: messageSnapshot(model) });
+        emit("message_start", {
+          type: "message_start",
+          message: messageSnapshot(model),
+        });
         emit("ping", { type: "ping" });
       };
       // Idle keepalive (devlog 100): real Anthropic streams may interleave pings anywhere;
@@ -209,32 +264,49 @@ export function responsesSseToAnthropicSse(
           try {
             ensureStarted();
             emit("ping", { type: "ping" });
-          } catch { /* controller torn down; the read loop is ending anyway */ }
+          } catch {
+            /* controller torn down; the read loop is ending anyway */
+          }
         }, pingIntervalMs);
       }
       const closeOpenBlock = () => {
         if (!open) return;
-        if (open.kind === "tool_use" && open.bufferWebSearchArgs && !open.webSearchArgsEmitted) {
+        if (
+          open.kind === "tool_use" &&
+          open.bufferWebSearchArgs &&
+          !open.webSearchArgsEmitted
+        ) {
           // Emit sanitized args even if output_item.done never supplied a full arguments field
           // (finish/fail paths, or deltas-only streams).
           let parsed: unknown = {};
           const rawArgs = open.argsBuf ?? "";
-          try { parsed = rawArgs.length > 0 ? JSON.parse(rawArgs) : {}; } catch { parsed = {}; }
+          try {
+            parsed = rawArgs.length > 0 ? JSON.parse(rawArgs) : {};
+          } catch {
+            parsed = {};
+          }
           emit("content_block_delta", {
             type: "content_block_delta",
             index: open.index,
-            delta: { type: "input_json_delta", partial_json: JSON.stringify(sanitizeWebSearchInput(parsed)) },
+            delta: {
+              type: "input_json_delta",
+              partial_json: JSON.stringify(sanitizeWebSearchInput(parsed)),
+            },
           });
           open.webSearchArgsEmitted = true;
         }
         if (open.kind === "thinking") {
           // Synthetic signature: Claude Code accepts it (003 E6); inbound drops replays anyway.
           emit("content_block_delta", {
-            type: "content_block_delta", index: open.index,
+            type: "content_block_delta",
+            index: open.index,
             delta: { type: "signature_delta", signature: `ocx${Date.now()}` },
           });
         }
-        emit("content_block_stop", { type: "content_block_stop", index: open.index });
+        emit("content_block_stop", {
+          type: "content_block_stop",
+          index: open.index,
+        });
         open = null;
       };
       const ensureBlock = (kind: "text" | "thinking") => {
@@ -242,10 +314,15 @@ export function responsesSseToAnthropicSse(
         if (open && open.kind === kind) return;
         closeOpenBlock();
         const index = blockIndex++;
-        const contentBlock: Rec = kind === "text"
-          ? { type: "text", text: "" }
-          : { type: "thinking", thinking: "", signature: "" };
-        emit("content_block_start", { type: "content_block_start", index, content_block: contentBlock });
+        const contentBlock: Rec =
+          kind === "text"
+            ? { type: "text", text: "" }
+            : { type: "thinking", thinking: "", signature: "" };
+        emit("content_block_start", {
+          type: "content_block_start",
+          index,
+          content_block: contentBlock,
+        });
         open = { kind, index };
       };
       const finish = (stopReason: string, usage: unknown) => {
@@ -266,12 +343,19 @@ export function responsesSseToAnthropicSse(
       // (devlog/_plan/260716_claudecode_hardening/020). On win32 mid-stream socket
       // resets reach the reader catch (no failed-tail relay) and stay api_error —
       // same as today, deliberate residual.
-      const fail = (status: number, message: string, upstreamDerived = false) => {
+      const fail = (
+        status: number,
+        message: string,
+        upstreamDerived = false,
+      ) => {
         if (terminated) return;
         terminated = true;
         ensureStarted();
         closeOpenBlock();
-        const type = upstreamDerived && isTransientUpstreamStatus(status) ? "overloaded_error" : undefined;
+        const type =
+          upstreamDerived && isTransientUpstreamStatus(status)
+            ? "overloaded_error"
+            : undefined;
         emit("error", anthropicErrorBody(status, message, type));
       };
 
@@ -285,20 +369,24 @@ export function responsesSseToAnthropicSse(
             emit("ping", { type: "ping" });
             break;
           case "response.output_text.delta": {
-            if (typeof data.delta !== "string" || data.delta.length === 0) break;
+            if (typeof data.delta !== "string" || data.delta.length === 0)
+              break;
             ensureBlock("text");
             emit("content_block_delta", {
-              type: "content_block_delta", index: open!.index,
+              type: "content_block_delta",
+              index: open!.index,
               delta: { type: "text_delta", text: data.delta },
             });
             break;
           }
           case "response.reasoning_summary_text.delta":
           case "response.reasoning_text.delta": {
-            if (typeof data.delta !== "string" || data.delta.length === 0) break;
+            if (typeof data.delta !== "string" || data.delta.length === 0)
+              break;
             ensureBlock("thinking");
             emit("content_block_delta", {
-              type: "content_block_delta", index: open!.index,
+              type: "content_block_delta",
+              index: open!.index,
               delta: { type: "thinking_delta", thinking: data.delta },
             });
             break;
@@ -313,10 +401,14 @@ export function responsesSseToAnthropicSse(
             const name = typeof item.name === "string" ? item.name : "";
             const bufferWebSearchArgs = isClaudeWebSearchToolName(name);
             emit("content_block_start", {
-              type: "content_block_start", index,
+              type: "content_block_start",
+              index,
               content_block: {
                 type: "tool_use",
-                id: typeof item.call_id === "string" ? item.call_id : `toolu_${uuid()}`,
+                id:
+                  typeof item.call_id === "string"
+                    ? item.call_id
+                    : `toolu_${uuid()}`,
                 name,
                 input: {},
               },
@@ -332,14 +424,16 @@ export function responsesSseToAnthropicSse(
             break;
           }
           case "response.function_call_arguments.delta": {
-            if (typeof data.delta !== "string" || data.delta.length === 0) break;
+            if (typeof data.delta !== "string" || data.delta.length === 0)
+              break;
             if (!open || open.kind !== "tool_use") break;
             if (open.bufferWebSearchArgs) {
               open.argsBuf = `${open.argsBuf ?? ""}${data.delta}`;
               break;
             }
             emit("content_block_delta", {
-              type: "content_block_delta", index: open.index,
+              type: "content_block_delta",
+              index: open.index,
               delta: { type: "input_json_delta", partial_json: data.delta },
             });
             break;
@@ -357,20 +451,40 @@ export function responsesSseToAnthropicSse(
               const pair = webSearchPairFromItem(item);
               const toolIndex = blockIndex++;
               emit("content_block_start", {
-                type: "content_block_start", index: toolIndex,
-                content_block: { type: "server_tool_use", id: pair.id, name: "web_search" },
+                type: "content_block_start",
+                index: toolIndex,
+                content_block: {
+                  type: "server_tool_use",
+                  id: pair.id,
+                  name: "web_search",
+                },
               });
               emit("content_block_delta", {
-                type: "content_block_delta", index: toolIndex,
-                delta: { type: "input_json_delta", partial_json: JSON.stringify(pair.input) },
+                type: "content_block_delta",
+                index: toolIndex,
+                delta: {
+                  type: "input_json_delta",
+                  partial_json: JSON.stringify(pair.input),
+                },
               });
-              emit("content_block_stop", { type: "content_block_stop", index: toolIndex });
+              emit("content_block_stop", {
+                type: "content_block_stop",
+                index: toolIndex,
+              });
               const resultIndex = blockIndex++;
               emit("content_block_start", {
-                type: "content_block_start", index: resultIndex,
-                content_block: { type: "web_search_tool_result", tool_use_id: pair.id, content: pair.resultContent },
+                type: "content_block_start",
+                index: resultIndex,
+                content_block: {
+                  type: "web_search_tool_result",
+                  tool_use_id: pair.id,
+                  content: pair.resultContent,
+                },
               });
-              emit("content_block_stop", { type: "content_block_stop", index: resultIndex });
+              emit("content_block_stop", {
+                type: "content_block_stop",
+                index: resultIndex,
+              });
               if (pair.completed) webSearchRequests++;
               break;
             }
@@ -379,22 +493,34 @@ export function responsesSseToAnthropicSse(
             // the next block; function_call items must close here so tool input parses).
             if (open.kind === "tool_use" && item.type === "function_call") {
               if (open.bufferWebSearchArgs && !open.webSearchArgsEmitted) {
-                const rawArgs = typeof item.arguments === "string" && item.arguments.length > 0
-                  ? item.arguments
-                  : (open.argsBuf ?? "");
+                const rawArgs =
+                  typeof item.arguments === "string" &&
+                  item.arguments.length > 0
+                    ? item.arguments
+                    : (open.argsBuf ?? "");
                 let parsed: unknown = {};
-                try { parsed = rawArgs.length > 0 ? JSON.parse(rawArgs) : {}; } catch { parsed = {}; }
+                try {
+                  parsed = rawArgs.length > 0 ? JSON.parse(rawArgs) : {};
+                } catch {
+                  parsed = {};
+                }
                 emit("content_block_delta", {
                   type: "content_block_delta",
                   index: open.index,
-                  delta: { type: "input_json_delta", partial_json: JSON.stringify(sanitizeWebSearchInput(parsed)) },
+                  delta: {
+                    type: "input_json_delta",
+                    partial_json: JSON.stringify(
+                      sanitizeWebSearchInput(parsed),
+                    ),
+                  },
                 });
                 open.webSearchArgsEmitted = true;
               }
               closeOpenBlock();
-            }
-            else if (open.kind === "text" && item.type === "message") closeOpenBlock();
-            else if (open.kind === "thinking" && item.type === "reasoning") closeOpenBlock();
+            } else if (open.kind === "text" && item.type === "message")
+              closeOpenBlock();
+            else if (open.kind === "thinking" && item.type === "reasoning")
+              closeOpenBlock();
             break;
           }
           case "response.completed": {
@@ -408,15 +534,18 @@ export function responsesSseToAnthropicSse(
           }
           case "response.incomplete": {
             const response = isRec(data.response) ? data.response : {};
-            const details = isRec(response.incomplete_details) ? response.incomplete_details : {};
+            const details = isRec(response.incomplete_details)
+              ? response.incomplete_details
+              : {};
             if (details.reason === "max_output_tokens") {
               finish("max_tokens", response.usage);
             } else if (details.reason === "content_filter") {
               finish("refusal", response.usage);
             } else {
-              const message = typeof details.message === "string" && details.message.trim()
-                ? details.message
-                : `upstream response was incomplete${typeof details.reason === "string" ? ` (${details.reason})` : ""}`;
+              const message =
+                typeof details.message === "string" && details.message.trim()
+                  ? details.message
+                  : `upstream response was incomplete${typeof details.reason === "string" ? ` (${details.reason})` : ""}`;
               fail(529, message, true);
             }
             break;
@@ -424,8 +553,12 @@ export function responsesSseToAnthropicSse(
           case "response.failed": {
             const response = isRec(data.response) ? data.response : {};
             const error = isRec(response.error) ? response.error : {};
-            const message = typeof error.message === "string" ? error.message : "upstream request failed";
-            const status = typeof error.status === "number" ? error.status : 500;
+            const message =
+              typeof error.message === "string"
+                ? error.message
+                : "upstream request failed";
+            const status =
+              typeof error.status === "number" ? error.status : 500;
             // status-absent response.failed (relaySseWithFailedTail synthetic tail) defaults
             // to 500, which is in the transient set — the mid-stream reset shape maps to
             // overloaded_error by design.
@@ -451,16 +584,22 @@ export function responsesSseToAnthropicSse(
               let eventName = "";
               let dataLine = "";
               for (const line of rawFrame.split("\n")) {
-                if (line.startsWith("event: ")) eventName = line.slice(7).trim();
+                if (line.startsWith("event: "))
+                  eventName = line.slice(7).trim();
                 else if (line.startsWith("data: ")) dataLine += line.slice(6);
               }
               if (!dataLine) continue;
               let data: unknown;
-              try { data = JSON.parse(dataLine); } catch { continue; }
+              try {
+                data = JSON.parse(dataLine);
+              } catch {
+                continue;
+              }
               if (!isRec(data)) continue;
               // Responses-compatible gateways may omit the optional SSE event field
               // while retaining the event name in the JSON payload's required type.
-              const resolvedEventName = eventName || (typeof data.type === "string" ? data.type : "");
+              const resolvedEventName =
+                eventName || (typeof data.type === "string" ? data.type : "");
               if (!resolvedEventName || terminated) continue;
               handleFrame(resolvedEventName, data);
             }
@@ -469,7 +608,12 @@ export function responsesSseToAnthropicSse(
           // gateways that close such streams politely hand Claude Code an empty/partial
           // turn with no retryable error — CLIProxyAPI#2189 failure pattern). Fail closed
           // with a mid-stream Anthropic error event so the client can retry.
-          if (!cancelled) fail(502, "upstream stream ended before a terminal frame (truncated response)", true);
+          if (!cancelled)
+            fail(
+              502,
+              "upstream stream ended before a terminal frame (truncated response)",
+              true,
+            );
         } catch (err) {
           fail(500, err instanceof Error ? err.message : String(err));
         } finally {
@@ -488,7 +632,10 @@ export function responsesSseToAnthropicSse(
 }
 
 /** Non-streaming: /v1/responses JSON -> Anthropic message JSON. */
-export function responsesJsonToAnthropicMessage(json: unknown, model: string): Rec {
+export function responsesJsonToAnthropicMessage(
+  json: unknown,
+  model: string,
+): Rec {
   const body = isRec(json) ? json : {};
   const output = Array.isArray(body.output) ? body.output : [];
   const content: Rec[] = [];
@@ -501,7 +648,12 @@ export function responsesJsonToAnthropicMessage(json: unknown, model: string): R
       case "message": {
         if (!Array.isArray(raw.content)) break;
         for (const part of raw.content) {
-          if (isRec(part) && part.type === "output_text" && typeof part.text === "string" && part.text.length > 0) {
+          if (
+            isRec(part) &&
+            part.type === "output_text" &&
+            typeof part.text === "string" &&
+            part.text.length > 0
+          ) {
             content.push({ type: "text", text: part.text });
           }
         }
@@ -511,16 +663,22 @@ export function responsesJsonToAnthropicMessage(json: unknown, model: string): R
         const parts: string[] = [];
         if (Array.isArray(raw.summary)) {
           for (const s of raw.summary) {
-            if (isRec(s) && typeof s.text === "string" && s.text.length > 0) parts.push(s.text);
+            if (isRec(s) && typeof s.text === "string" && s.text.length > 0)
+              parts.push(s.text);
           }
         }
         if (Array.isArray(raw.content)) {
           for (const s of raw.content) {
-            if (isRec(s) && typeof s.text === "string" && s.text.length > 0) parts.push(s.text);
+            if (isRec(s) && typeof s.text === "string" && s.text.length > 0)
+              parts.push(s.text);
           }
         }
         if (parts.length > 0) {
-          content.push({ type: "thinking", thinking: parts.join("\n\n"), signature: `ocx${Date.now()}` });
+          content.push({
+            type: "thinking",
+            thinking: parts.join("\n\n"),
+            signature: `ocx${Date.now()}`,
+          });
         }
         break;
       }
@@ -528,22 +686,37 @@ export function responsesJsonToAnthropicMessage(json: unknown, model: string): R
         sawToolUse = true;
         let input: unknown = {};
         if (typeof raw.arguments === "string" && raw.arguments.length > 0) {
-          try { input = JSON.parse(raw.arguments); } catch { input = {}; }
+          try {
+            input = JSON.parse(raw.arguments);
+          } catch {
+            input = {};
+          }
         }
         const name = typeof raw.name === "string" ? raw.name : "";
         content.push({
           type: "tool_use",
           id: typeof raw.call_id === "string" ? raw.call_id : `toolu_${uuid()}`,
           name,
-          input: isClaudeWebSearchToolName(name) ? sanitizeWebSearchInput(input) : input,
+          input: isClaudeWebSearchToolName(name)
+            ? sanitizeWebSearchInput(input)
+            : input,
         });
         break;
       }
       case "web_search_call": {
         // Server-side search: emit the Anthropic pair. Does NOT set sawToolUse.
         const pair = webSearchPairFromItem(raw);
-        content.push({ type: "server_tool_use", id: pair.id, name: "web_search", input: pair.input });
-        content.push({ type: "web_search_tool_result", tool_use_id: pair.id, content: pair.resultContent });
+        content.push({
+          type: "server_tool_use",
+          id: pair.id,
+          name: "web_search",
+          input: pair.input,
+        });
+        content.push({
+          type: "web_search_tool_result",
+          tool_use_id: pair.id,
+          content: pair.resultContent,
+        });
         if (pair.completed) webSearchRequests++;
         break;
       }
@@ -553,22 +726,32 @@ export function responsesJsonToAnthropicMessage(json: unknown, model: string): R
   }
 
   const details = isRec(body.incomplete_details) ? body.incomplete_details : {};
-  if (body.status === "incomplete"
-    && details.reason !== "max_output_tokens"
-    && details.reason !== "content_filter") {
-    const message = typeof details.message === "string" && details.message.trim()
-      ? details.message
-      : `upstream response was incomplete${typeof details.reason === "string" ? ` (${details.reason})` : ""}`;
+  if (
+    body.status === "incomplete" &&
+    details.reason !== "max_output_tokens" &&
+    details.reason !== "content_filter"
+  ) {
+    const message =
+      typeof details.message === "string" && details.message.trim()
+        ? details.message
+        : `upstream response was incomplete${typeof details.reason === "string" ? ` (${details.reason})` : ""}`;
     return anthropicErrorBody(529, message, "overloaded_error");
   }
   if (body.status === "completed" && body.end_turn === false && !sawToolUse) {
-    return anthropicErrorBody(529, "upstream turn ended without a final answer", "overloaded_error");
+    return anthropicErrorBody(
+      529,
+      "upstream turn ended without a final answer",
+      "overloaded_error",
+    );
   }
-  const stopReason = body.status === "incomplete" && details.reason === "max_output_tokens"
-    ? "max_tokens"
-    : body.status === "incomplete" && details.reason === "content_filter"
-      ? "refusal"
-    : sawToolUse ? "tool_use" : "end_turn";
+  const stopReason =
+    body.status === "incomplete" && details.reason === "max_output_tokens"
+      ? "max_tokens"
+      : body.status === "incomplete" && details.reason === "content_filter"
+        ? "refusal"
+        : sawToolUse
+          ? "tool_use"
+          : "end_turn";
 
   return {
     id: `msg_${uuid()}`,
@@ -588,7 +771,10 @@ export function responsesJsonToAnthropicMessage(json: unknown, model: string): R
  * (routed adapters do not support non-stream turns), so the translated stream is
  * aggregated here instead of translating a JSON body.
  */
-export async function collectAnthropicMessage(stream: ReadableStream<Uint8Array>, model: string): Promise<Rec> {
+export async function collectAnthropicMessage(
+  stream: ReadableStream<Uint8Array>,
+  model: string,
+): Promise<Rec> {
   const decoder = new TextDecoder();
   const reader = stream.getReader();
   let buffer = "";
@@ -603,7 +789,11 @@ export async function collectAnthropicMessage(stream: ReadableStream<Uint8Array>
     if (!openBlock) return;
     // server_tool_use streams its query via input_json_delta exactly like tool_use (audit F3).
     if (openBlock.type === "tool_use" || openBlock.type === "server_tool_use") {
-      try { openBlock.input = toolJson.length > 0 ? JSON.parse(toolJson) : {}; } catch { openBlock.input = {}; }
+      try {
+        openBlock.input = toolJson.length > 0 ? JSON.parse(toolJson) : {};
+      } catch {
+        openBlock.input = {};
+      }
     }
     content.push(openBlock);
     openBlock = null;
@@ -621,11 +811,20 @@ export async function collectAnthropicMessage(stream: ReadableStream<Uint8Array>
         if (!openBlock) break;
         if (delta.type === "text_delta" && typeof delta.text === "string") {
           openBlock.text = `${openBlock.text ?? ""}${delta.text}`;
-        } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
+        } else if (
+          delta.type === "thinking_delta" &&
+          typeof delta.thinking === "string"
+        ) {
           openBlock.thinking = `${openBlock.thinking ?? ""}${delta.thinking}`;
-        } else if (delta.type === "signature_delta" && typeof delta.signature === "string") {
+        } else if (
+          delta.type === "signature_delta" &&
+          typeof delta.signature === "string"
+        ) {
           openBlock.signature = delta.signature;
-        } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string") {
+        } else if (
+          delta.type === "input_json_delta" &&
+          typeof delta.partial_json === "string"
+        ) {
           toolJson += delta.partial_json;
         }
         break;
@@ -635,7 +834,8 @@ export async function collectAnthropicMessage(stream: ReadableStream<Uint8Array>
         break;
       case "message_delta": {
         const delta = isRec(data.delta) ? data.delta : {};
-        if (typeof delta.stop_reason === "string") stopReason = delta.stop_reason;
+        if (typeof delta.stop_reason === "string")
+          stopReason = delta.stop_reason;
         if (isRec(data.usage)) usage = data.usage;
         break;
       }
@@ -664,7 +864,11 @@ export async function collectAnthropicMessage(stream: ReadableStream<Uint8Array>
         }
         if (!eventName || !dataLine) continue;
         let data: unknown;
-        try { data = JSON.parse(dataLine); } catch { continue; }
+        try {
+          data = JSON.parse(dataLine);
+        } catch {
+          continue;
+        }
         if (isRec(data)) handle(eventName, data);
       }
     }

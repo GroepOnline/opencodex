@@ -19,10 +19,14 @@ export function injectionDebugLog(line: string): void {
   console.log(line);
 }
 
-export function getInjectionDebugLogEntries(options?: { after?: number; limit?: number }): DebugLogEntry[] {
+export function getInjectionDebugLogEntries(options?: {
+  after?: number;
+  limit?: number;
+}): DebugLogEntry[] {
   const after = options?.after ?? 0;
   const limit = options?.limit ?? 500;
-  const filtered = after > 0 ? buffer.filter(entry => entry.seq > after) : buffer;
+  const filtered =
+    after > 0 ? buffer.filter((entry) => entry.seq > after) : buffer;
   if (filtered.length <= limit) return filtered;
   return filtered.slice(-limit);
 }

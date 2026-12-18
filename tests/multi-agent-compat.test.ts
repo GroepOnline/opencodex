@@ -7,11 +7,18 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { injectDeveloperMessage, multiAgentGuidanceText, sanitizeEncryptedContentInPlace } from "../src/server/responses";
+import {
+  injectDeveloperMessage,
+  multiAgentGuidanceText,
+  sanitizeEncryptedContentInPlace,
+} from "../src/server/responses";
 import { parseRequest } from "../src/responses/parser";
 import type { OcxParsedRequest } from "../src/types";
 import { effectiveSubagentRoster } from "../src/codex/catalog";
-import { clearDebugSettings, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  clearDebugSettings,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 import {
   getInjectionDebugLogEntries,
   resetInjectionDebugLogBufferForTests,
@@ -44,17 +51,25 @@ type CatalogFixtureModel = {
 
 /** Write an injected-catalog fixture into the active CODEX_HOME. */
 function catalogFixture(dir: string, models: CatalogFixtureModel[]): void {
-  writeFileSync(join(dir, "opencodex-catalog.json"), JSON.stringify({
-    models: models.map((model, index) => ({
-      slug: model.slug,
-      display_name: model.slug,
-      visibility: model.visibility ?? "list",
-      priority: model.priority ?? index,
-      multi_agent_version: model.multiAgentVersion === undefined ? "v2" : model.multiAgentVersion,
-      supported_reasoning_levels: (model.efforts ?? [])
-        .map(effort => ({ effort, description: effort })),
-    })),
-  }));
+  writeFileSync(
+    join(dir, "opencodex-catalog.json"),
+    JSON.stringify({
+      models: models.map((model, index) => ({
+        slug: model.slug,
+        display_name: model.slug,
+        visibility: model.visibility ?? "list",
+        priority: model.priority ?? index,
+        multi_agent_version:
+          model.multiAgentVersion === undefined
+            ? "v2"
+            : model.multiAgentVersion,
+        supported_reasoning_levels: (model.efforts ?? []).map((effort) => ({
+          effort,
+          description: effort,
+        })),
+      })),
+    }),
+  );
 }
 
 const V2_ON = "[features.multi_agent_v2]\nenabled = true\n";
@@ -80,10 +95,15 @@ function parsedFixture(over: {
 describe("multiAgentGuidanceText", () => {
   test("v1 tool surface + max injects the tagged Proactive text", async () => {
     codexHomeFixture(V2_OFF); // guidance fires regardless of v2 flag
-    const text = await multiAgentGuidanceText(parsedFixture({
-      reasoning: "max",
-      tools: [{ name: "spawn_agent", namespace: "agents" }, { name: "send_input", namespace: "agents" }],
-    }));
+    const text = await multiAgentGuidanceText(
+      parsedFixture({
+        reasoning: "max",
+        tools: [
+          { name: "spawn_agent", namespace: "agents" },
+          { name: "send_input", namespace: "agents" },
+        ],
+      }),
+    );
     expect(text).toContain("<multi_agent_mode>");
     expect(text).toContain("Proactive multi-agent delegation is active");
   });
@@ -91,30 +111,50 @@ describe("multiAgentGuidanceText", () => {
   test("v1 tool surface below the top tier stays silent", async () => {
     codexHomeFixture(V2_OFF);
     const v1Tools = [{ name: "spawn_agent", namespace: "agents" }];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "high", tools: v1Tools }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ tools: v1Tools }))).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "high", tools: v1Tools }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(parsedFixture({ tools: v1Tools })),
+    ).toBeNull();
   });
 
   test("v2 or non-agent tool surfaces stay silent even at max", async () => {
     codexHomeFixture(V2_OFF);
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: [{ name: "spawn_agent" }] }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: [{ name: "shell" }] }))).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: [{ name: "spawn_agent" }] }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: [{ name: "shell" }] }),
+      ),
+    ).toBeNull();
   });
 
   test("v2 built-in guidance is schema-agnostic and keeps fork rules", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{
-      slug: "anthropic/claude-sonnet-5",
-      efforts: ["low", "medium", "high", "xhigh"],
-    }]);
+    catalogFixture(dir, [
+      {
+        slug: "anthropic/claude-sonnet-5",
+        efforts: ["low", "medium", "high", "xhigh"],
+      },
+    ]);
 
     const text = await multiAgentGuidanceText(
       parsedFixture({ reasoning: "medium", tools: [{ name: "spawn_agent" }] }),
       { injectionModel: "anthropic/claude-sonnet-5" },
     );
 
-    expect(text).toContain("When the active spawn_agent tool supports optional");
-    expect(text).toContain("use only models listed for this collaboration surface");
+    expect(text).toContain(
+      "When the active spawn_agent tool supports optional",
+    );
+    expect(text).toContain(
+      "use only models listed for this collaboration surface",
+    );
     expect(text).toContain("fork_turns");
     expect(text).toContain('"none"');
     expect(text).not.toMatch(/hidden/i);
@@ -126,19 +166,44 @@ describe("multiAgentGuidanceText", () => {
   test("v2 roster is the configured intersection of the active spawn_agent candidates", async () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [
-      { slug: "gpt-5.6-sol", efforts: ["high", "max", "ultra"], priority: 0, multiAgentVersion: "v2" },
-      { slug: "gpt-5.5", efforts: ["low", "medium", "high"], priority: 1, multiAgentVersion: null },
-      { slug: "gpt-5.6-terra", efforts: ["high", "max", "ultra"], priority: 2, multiAgentVersion: "v2" },
-      { slug: "gpt-5.6-luna", efforts: ["high", "max"], priority: 3, multiAgentVersion: "v1" },
+      {
+        slug: "gpt-5.6-sol",
+        efforts: ["high", "max", "ultra"],
+        priority: 0,
+        multiAgentVersion: "v2",
+      },
+      {
+        slug: "gpt-5.5",
+        efforts: ["low", "medium", "high"],
+        priority: 1,
+        multiAgentVersion: null,
+      },
+      {
+        slug: "gpt-5.6-terra",
+        efforts: ["high", "max", "ultra"],
+        priority: 2,
+        multiAgentVersion: "v2",
+      },
+      {
+        slug: "gpt-5.6-luna",
+        efforts: ["high", "max"],
+        priority: 3,
+        multiAgentVersion: "v1",
+      },
     ]);
-    const configured = ["gpt-5.6-sol", "gpt-5.5", "gpt-5.6-terra", "gpt-5.6-luna"];
+    const configured = [
+      "gpt-5.6-sol",
+      "gpt-5.5",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna",
+    ];
 
     const effective = effectiveSubagentRoster(configured, "v2");
-    expect(effective.candidates.map(model => model.model)).toEqual([
+    expect(effective.candidates.map((model) => model.model)).toEqual([
       "gpt-5.6-sol",
       "gpt-5.6-terra",
     ]);
-    expect(effective.advertised.map(model => model.model)).toEqual([
+    expect(effective.advertised.map((model) => model.model)).toEqual([
       "gpt-5.6-sol",
       "gpt-5.6-terra",
     ]);
@@ -152,7 +217,9 @@ describe("multiAgentGuidanceText", () => {
     expect(text).not.toContain('"gpt-5.5"');
     expect(text).not.toContain('"gpt-5.6-luna"');
     for (const advertised of effective.advertised) {
-      expect(effective.candidates.map(model => model.model)).toContain(advertised.model);
+      expect(effective.candidates.map((model) => model.model)).toContain(
+        advertised.model,
+      );
     }
   });
 
@@ -162,8 +229,18 @@ describe("multiAgentGuidanceText", () => {
       { slug: "provider/vendor-model", efforts: ["high"], priority: 0 },
       { slug: "eligible-a", efforts: ["high"], priority: 1 },
       { slug: "eligible-b", efforts: ["high"], priority: 1 },
-      { slug: "hidden-model", efforts: ["high"], visibility: "hide", priority: 2 },
-      { slug: "v1-model", efforts: ["high"], priority: 3, multiAgentVersion: "v1" },
+      {
+        slug: "hidden-model",
+        efforts: ["high"],
+        visibility: "hide",
+        priority: 2,
+      },
+      {
+        slug: "v1-model",
+        efforts: ["high"],
+        priority: 3,
+        multiAgentVersion: "v1",
+      },
       { slug: "filler-a", efforts: ["high"], priority: 4 },
       { slug: "filler-b", efforts: ["high"], priority: 5 },
       { slug: "displaced-model", efforts: ["high"], priority: 6 },
@@ -177,19 +254,33 @@ describe("multiAgentGuidanceText", () => {
     ];
 
     const effective = effectiveSubagentRoster(configured, "v2");
-    expect(effective.candidates.map(model => model.model)).toEqual([
+    expect(effective.candidates.map((model) => model.model)).toEqual([
       "provider/vendor-model",
       "eligible-a",
       "eligible-b",
       "filler-a",
       "filler-b",
     ]);
-    expect(effective.advertised.map(model => model.model)).toEqual(["provider/vendor-model"]);
+    expect(effective.advertised.map((model) => model.model)).toEqual([
+      "provider/vendor-model",
+    ]);
     expect(effective.excluded).toEqual([
-      { configured: "hidden-model", catalogModel: "hidden-model", reason: "picker_hidden" },
-      { configured: "v1-model", catalogModel: "v1-model", reason: "surface_incompatible" },
+      {
+        configured: "hidden-model",
+        catalogModel: "hidden-model",
+        reason: "picker_hidden",
+      },
+      {
+        configured: "v1-model",
+        catalogModel: "v1-model",
+        reason: "surface_incompatible",
+      },
       { configured: "missing-model", reason: "missing_catalog_entry" },
-      { configured: "displaced-model", catalogModel: "displaced-model", reason: "outside_display_limit" },
+      {
+        configured: "displaced-model",
+        catalogModel: "displaced-model",
+        reason: "outside_display_limit",
+      },
     ]);
 
     setDebugSettings({ injection: false });
@@ -205,7 +296,9 @@ describe("multiAgentGuidanceText", () => {
       parsedFixture({ tools: [{ name: "spawn_agent" }] }),
       { subagentModels: configured },
     );
-    const lines = getInjectionDebugLogEntries().map(entry => entry.line).join("\n");
+    const lines = getInjectionDebugLogEntries()
+      .map((entry) => entry.line)
+      .join("\n");
     expect(lines).toContain("hidden-model:picker_hidden");
     expect(lines).toContain("v1-model:surface_incompatible");
     expect(lines).toContain("missing-model:missing_catalog_entry");
@@ -215,29 +308,45 @@ describe("multiAgentGuidanceText", () => {
   test("built-in preferred model is canonical and limited to active candidates", async () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [
-      { slug: "provider/vendor-model", efforts: ["high"], priority: 0, multiAgentVersion: "v2" },
-      { slug: "gpt-5.5", efforts: ["high"], priority: 1, multiAgentVersion: null },
+      {
+        slug: "provider/vendor-model",
+        efforts: ["high"],
+        priority: 0,
+        multiAgentVersion: "v2",
+      },
+      {
+        slug: "gpt-5.5",
+        efforts: ["high"],
+        priority: 1,
+        multiAgentVersion: null,
+      },
     ]);
 
-    expect(await multiAgentGuidanceText(
-      parsedFixture({ tools: [{ name: "spawn_agent" }] }),
-      { injectionModel: "gpt-5.5" },
-    )).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ tools: [{ name: "spawn_agent" }] }),
+        { injectionModel: "gpt-5.5" },
+      ),
+    ).toBeNull();
 
     const eligible = await multiAgentGuidanceText(
       parsedFixture({ tools: [{ name: "spawn_agent" }] }),
       { injectionModel: "provider/vendor/model", injectionEffort: "high" },
     );
-    expect(eligible).toContain('Preferred sub-agent: model "provider/vendor-model", reasoning_effort "high"');
+    expect(eligible).toContain(
+      'Preferred sub-agent: model "provider/vendor-model", reasoning_effort "high"',
+    );
     expect(eligible).not.toContain('model "provider/vendor/model"');
   });
 
   test("NATIVE v2 wire shape (collaboration namespace + v2 companions) is classified v2", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{
-      slug: "anthropic/claude-sonnet-5",
-      efforts: ["low", "medium", "high", "xhigh"],
-    }]);
+    catalogFixture(dir, [
+      {
+        slug: "anthropic/claude-sonnet-5",
+        efforts: ["low", "medium", "high", "xhigh"],
+      },
+    ]);
     // The ChatGPT backend registers reserved namespaced collab tools:
     // collaboration.spawn_agent + send_message/followup_task/wait_agent/... (spec_plan.rs)
     const nativeV2 = [
@@ -255,12 +364,18 @@ describe("multiAgentGuidanceText", () => {
     expect(text).toContain("fork_turns");
     expect(text).not.toContain("Proactive multi-agent delegation is active");
     // and WITHOUT an injectionModel it stays silent (codex-rs owns the v2 Proactive text)
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "ultra", tools: nativeV2 }))).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "ultra", tools: nativeV2 }),
+      ),
+    ).toBeNull();
   });
 
   test("responses_lite WS shape: tools inside input additional_tools are seen (real Codex Desktop capture)", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{ slug: "gpt-5.6-terra", efforts: ["high", "max", "ultra"] }]);
+    catalogFixture(dir, [
+      { slug: "gpt-5.6-terra", efforts: ["high", "max", "ultra"] },
+    ]);
     // Shape captured live from Codex Desktop 0.143.0 (responses_websockets lite): NO body.tools;
     // an input item {type:"additional_tools", role, tools:[...]} carries the tool specs.
     const parsed = parseRequest({
@@ -273,30 +388,80 @@ describe("multiAgentGuidanceText", () => {
           role: "developer",
           tools: [
             { type: "custom", name: "exec", description: "..." },
-            { type: "function", name: "wait", description: "...", parameters: {} },
-            { type: "namespace", name: "collaboration", description: "...", tools: [
-              { type: "function", name: "followup_task", description: "...", parameters: {} },
-              { type: "function", name: "interrupt_agent", description: "...", parameters: {} },
-              { type: "function", name: "list_agents", description: "...", parameters: {} },
-              { type: "function", name: "send_message", description: "...", parameters: {} },
-              { type: "function", name: "spawn_agent", description: "...", parameters: {} },
-              { type: "function", name: "wait_agent", description: "...", parameters: {} },
-            ] },
+            {
+              type: "function",
+              name: "wait",
+              description: "...",
+              parameters: {},
+            },
+            {
+              type: "namespace",
+              name: "collaboration",
+              description: "...",
+              tools: [
+                {
+                  type: "function",
+                  name: "followup_task",
+                  description: "...",
+                  parameters: {},
+                },
+                {
+                  type: "function",
+                  name: "interrupt_agent",
+                  description: "...",
+                  parameters: {},
+                },
+                {
+                  type: "function",
+                  name: "list_agents",
+                  description: "...",
+                  parameters: {},
+                },
+                {
+                  type: "function",
+                  name: "send_message",
+                  description: "...",
+                  parameters: {},
+                },
+                {
+                  type: "function",
+                  name: "spawn_agent",
+                  description: "...",
+                  parameters: {},
+                },
+                {
+                  type: "function",
+                  name: "wait_agent",
+                  description: "...",
+                  parameters: {},
+                },
+              ],
+            },
           ],
         },
-        { type: "message", role: "user", content: [{ type: "input_text", text: "gpt-5.6-terra 호출해봐" }] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "gpt-5.6-terra 호출해봐" }],
+        },
       ],
     });
-    const names = (parsed.context.tools ?? []).map(t => (t.namespace ? `${t.namespace}.${t.name}` : t.name));
+    const names = (parsed.context.tools ?? []).map((t) =>
+      t.namespace ? `${t.namespace}.${t.name}` : t.name,
+    );
     expect(names).toContain("collaboration.spawn_agent");
     const text = await multiAgentGuidanceText(parsed, {
       injectionModel: "gpt-5.6-sol",
       injectionEffort: "xhigh",
       subagentModels: ["gpt-5.6-terra"],
     });
-    expect(text).toContain("When the active spawn_agent tool supports optional");
+    expect(text).toContain(
+      "When the active spawn_agent tool supports optional",
+    );
     expect(text).not.toMatch(/hidden|not in the schema|never claim/i);
-    expect(text).toContain('(reasoning_effort high/max/ultra): "gpt-5.6-terra"');
+    expect(text).toContain(
+      '(reasoning_effort high/max/ultra): "gpt-5.6-terra"',
+    );
   });
 
   test("v1 wire shape (multi_agent_v1 namespace + send_input) still classifies v1", async () => {
@@ -307,7 +472,9 @@ describe("multiAgentGuidanceText", () => {
       { name: "wait_agent", namespace: "multi_agent_v1" },
       { name: "close_agent", namespace: "multi_agent_v1" },
     ];
-    const text = await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: v1Tools }));
+    const text = await multiAgentGuidanceText(
+      parsedFixture({ reasoning: "max", tools: v1Tools }),
+    );
     expect(text).toContain("Proactive multi-agent delegation is active");
   });
 
@@ -315,9 +482,16 @@ describe("multiAgentGuidanceText", () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [
       { slug: "gpt-5.6-sol", efforts: ["high", "max", "ultra"] },
-      { slug: "anthropic/claude-sonnet-5", efforts: ["low", "medium", "high", "xhigh"] },
+      {
+        slug: "anthropic/claude-sonnet-5",
+        efforts: ["low", "medium", "high", "xhigh"],
+      },
     ]);
-    const roster = ["gpt-5.6-sol", "anthropic/claude-sonnet-5", "missing/model"];
+    const roster = [
+      "gpt-5.6-sol",
+      "anthropic/claude-sonnet-5",
+      "missing/model",
+    ];
     const v2 = await multiAgentGuidanceText(
       parsedFixture({ tools: [{ name: "spawn_agent" }] }),
       { injectionModel: "anthropic/claude-sonnet-5", subagentModels: roster },
@@ -328,7 +502,13 @@ describe("multiAgentGuidanceText", () => {
     expect(v2).not.toContain("missing/model"); // not in the catalog -> omitted
 
     const v1 = await multiAgentGuidanceText(
-      parsedFixture({ reasoning: "max", tools: [{ name: "spawn_agent", namespace: "multi_agent_v1" }, { name: "send_input", namespace: "multi_agent_v1" }] }),
+      parsedFixture({
+        reasoning: "max",
+        tools: [
+          { name: "spawn_agent", namespace: "multi_agent_v1" },
+          { name: "send_input", namespace: "multi_agent_v1" },
+        ],
+      }),
       { subagentModels: roster },
     );
     expect(v1).toContain("Proactive multi-agent delegation is active");
@@ -338,31 +518,55 @@ describe("multiAgentGuidanceText", () => {
   test("roster is silent when unset or nothing resolves in the catalog", async () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [{ slug: "gpt-5.5", efforts: ["low", "medium"] }]);
-    const v1Tools = [{ name: "spawn_agent", namespace: "multi_agent_v1" }, { name: "send_input", namespace: "multi_agent_v1" }];
-    const unset = await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: v1Tools }));
+    const v1Tools = [
+      { name: "spawn_agent", namespace: "multi_agent_v1" },
+      { name: "send_input", namespace: "multi_agent_v1" },
+    ];
+    const unset = await multiAgentGuidanceText(
+      parsedFixture({ reasoning: "max", tools: v1Tools }),
+    );
     expect(unset).not.toContain("Available models");
     // an UNRESOLVED roster does not fire guidance on v2 either
-    expect(await multiAgentGuidanceText(parsedFixture({ tools: [{ name: "spawn_agent" }] }), { subagentModels: ["nope/none"] })).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ tools: [{ name: "spawn_agent" }] }),
+        { subagentModels: ["nope/none"] },
+      ),
+    ).toBeNull();
   });
 
   test("v2 surface + eligible injectionModel + injectionEffort names both", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{
-      slug: "opencode-go/glm-5.2",
-      efforts: ["low", "medium", "high", "xhigh"],
-    }]);
+    catalogFixture(dir, [
+      {
+        slug: "opencode-go/glm-5.2",
+        efforts: ["low", "medium", "high", "xhigh"],
+      },
+    ]);
     const text = await multiAgentGuidanceText(
       parsedFixture({ tools: [{ name: "spawn_agent" }] }),
       { injectionModel: "opencode-go/glm-5.2", injectionEffort: "xhigh" },
     );
-    expect(text).toContain('Preferred sub-agent: model "opencode-go/glm-5.2", reasoning_effort "xhigh"');
+    expect(text).toContain(
+      'Preferred sub-agent: model "opencode-go/glm-5.2", reasoning_effort "xhigh"',
+    );
   });
 
   test("injectionPrompt preserves raw model and substitutes only the effective roster", async () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [
-      { slug: "gpt-5.6-terra", efforts: ["high", "max"], priority: 0, multiAgentVersion: "v2" },
-      { slug: "gpt-5.6-luna", efforts: ["high", "max"], priority: 1, multiAgentVersion: "v1" },
+      {
+        slug: "gpt-5.6-terra",
+        efforts: ["high", "max"],
+        priority: 0,
+        multiAgentVersion: "v2",
+      },
+      {
+        slug: "gpt-5.6-luna",
+        efforts: ["high", "max"],
+        priority: 1,
+        multiAgentVersion: "v1",
+      },
     ]);
     const custom = "CUSTOM model={{model}} effort={{effort}}{{roster}}";
     const text = await multiAgentGuidanceText(
@@ -376,8 +580,8 @@ describe("multiAgentGuidanceText", () => {
     );
 
     expect(text).toBe(
-      '<multi_agent_mode>CUSTOM model=raw/preferred-model effort=max'
-        + ' Available models (reasoning_effort high/max): "gpt-5.6-terra".</multi_agent_mode>',
+      "<multi_agent_mode>CUSTOM model=raw/preferred-model effort=max" +
+        ' Available models (reasoning_effort high/max): "gpt-5.6-terra".</multi_agent_mode>',
     );
     expect(text).not.toContain("gpt-5.6-luna");
   });
@@ -387,7 +591,10 @@ describe("multiAgentGuidanceText", () => {
       parsedFixture({ tools: [{ name: "spawn_agent" }] }),
       {
         injectionPrompt: "FALLBACK={{fallback}}",
-        subagentModelFallback: ["alibaba-token-plan/qwen3.8-max-preview", "kimi/k3"],
+        subagentModelFallback: [
+          "alibaba-token-plan/qwen3.8-max-preview",
+          "kimi/k3",
+        ],
       },
     );
     expect(text).toContain("FALLBACK=");
@@ -399,63 +606,110 @@ describe("multiAgentGuidanceText", () => {
     codexHomeFixture(V2_ON);
     const custom = "CUSTOM RULES model={{model}} effort={{effort}}{{roster}}";
     const v1 = await multiAgentGuidanceText(
-      parsedFixture({ reasoning: "max", tools: [{ name: "spawn_agent", namespace: "multi_agent_v1" }, { name: "send_input", namespace: "multi_agent_v1" }] }),
+      parsedFixture({
+        reasoning: "max",
+        tools: [
+          { name: "spawn_agent", namespace: "multi_agent_v1" },
+          { name: "send_input", namespace: "multi_agent_v1" },
+        ],
+      }),
       { injectionPrompt: "V1 BODY {{model}}|{{effort}}|{{roster}}" },
     );
     // v1 ignores injectionPrompt entirely — it only mirrors the upstream Proactive text
     expect(v1).toContain("Proactive multi-agent delegation is active");
     expect(v1).not.toContain("V1 BODY");
     // gates unchanged: custom prompt does NOT make a bare v2 surface fire
-    expect(await multiAgentGuidanceText(parsedFixture({ tools: [{ name: "spawn_agent" }] }), { injectionPrompt: custom })).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ tools: [{ name: "spawn_agent" }] }),
+        { injectionPrompt: custom },
+      ),
+    ).toBeNull();
   });
 
   test("v2 surface without injectionModel AND without roster stays silent at every effort", async () => {
     codexHomeFixture(V2_ON);
     const v2Tools = [{ name: "spawn_agent" }];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "ultra", tools: v2Tools }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: v2Tools }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "medium", tools: v2Tools }))).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "ultra", tools: v2Tools }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: v2Tools }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "medium", tools: v2Tools }),
+      ),
+    ).toBeNull();
   });
 
   test("v2 surface + roster alone (no injectionModel) fires with the argument-acceptance preamble", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{ slug: "gpt-5.6-terra", efforts: ["high", "max", "ultra"] }]);
+    catalogFixture(dir, [
+      { slug: "gpt-5.6-terra", efforts: ["high", "max", "ultra"] },
+    ]);
     const text = await multiAgentGuidanceText(
       parsedFixture({ reasoning: "medium", tools: [{ name: "spawn_agent" }] }),
       { subagentModels: ["gpt-5.6-terra"] },
     );
-    expect(text).toContain("When the active spawn_agent tool supports optional");
+    expect(text).toContain(
+      "When the active spawn_agent tool supports optional",
+    );
     expect(text).not.toMatch(/hidden|not in the schema|never claim/i);
-    expect(text).toContain('(reasoning_effort high/max/ultra): "gpt-5.6-terra"');
+    expect(text).toContain(
+      '(reasoning_effort high/max/ultra): "gpt-5.6-terra"',
+    );
     expect(text).not.toContain("Preferred sub-agent");
   });
 
   test("ambiguous mixed surface (both spawn shapes) stays silent even with injectionModel", async () => {
     codexHomeFixture(V2_ON);
-    const mixed = [{ name: "spawn_agent" }, { name: "spawn_agent", namespace: "agents" }];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: mixed }), { injectionModel: "anthropic/claude-sonnet-5" })).toBeNull();
+    const mixed = [
+      { name: "spawn_agent" },
+      { name: "spawn_agent", namespace: "agents" },
+    ];
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: mixed }),
+        { injectionModel: "anthropic/claude-sonnet-5" },
+      ),
+    ).toBeNull();
     // contradictory companions (v1 send_input + v2 send_message) also veto
     const contradictory = [
       { name: "spawn_agent", namespace: "collaboration" },
       { name: "send_input", namespace: "collaboration" },
       { name: "send_message", namespace: "collaboration" },
     ];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: contradictory }), { injectionModel: "anthropic/claude-sonnet-5" })).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: contradictory }),
+        { injectionModel: "anthropic/claude-sonnet-5" },
+      ),
+    ).toBeNull();
   });
 
   test("v2 flag off still fires guidance (ultra is always-on)", async () => {
     codexHomeFixture(V2_OFF);
-    const text = await multiAgentGuidanceText(parsedFixture({
-      reasoning: "max",
-      tools: [{ name: "spawn_agent", namespace: "agents" }],
-    }));
+    const text = await multiAgentGuidanceText(
+      parsedFixture({
+        reasoning: "max",
+        tools: [{ name: "spawn_agent", namespace: "agents" }],
+      }),
+    );
     expect(text).toContain("<multi_agent_mode>");
   });
 
   test("v1 at max carries ONLY the Proactive text — no designation payload", async () => {
     codexHomeFixture(V2_OFF);
     const text = await multiAgentGuidanceText(
-      parsedFixture({ reasoning: "max", tools: [{ name: "spawn_agent", namespace: "agents" }] }),
+      parsedFixture({
+        reasoning: "max",
+        tools: [{ name: "spawn_agent", namespace: "agents" }],
+      }),
       {
         injectionModel: "anthropic/claude-sonnet-5",
         injectionEffort: "xhigh",
@@ -471,36 +725,80 @@ describe("multiAgentGuidanceText", () => {
   test("v1 injectionModel does NOT relax the top-tier gate", async () => {
     codexHomeFixture(V2_OFF);
     const v1Tools = [{ name: "spawn_agent", namespace: "agents" }];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "high", tools: v1Tools }), { injectionModel: "opencode-go/glm-5.2" })).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ tools: v1Tools }), { injectionModel: "anthropic/claude-opus-4-6" })).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "high", tools: v1Tools }),
+        { injectionModel: "opencode-go/glm-5.2" },
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(parsedFixture({ tools: v1Tools }), {
+        injectionModel: "anthropic/claude-opus-4-6",
+      }),
+    ).toBeNull();
   });
 
   test("without injectionModel, low effort stays silent", async () => {
     codexHomeFixture(V2_OFF);
     const v1Tools = [{ name: "spawn_agent", namespace: "agents" }];
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "high", tools: v1Tools }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "medium", tools: v1Tools }))).toBeNull();
-    expect(await multiAgentGuidanceText(parsedFixture({ reasoning: "max", tools: v1Tools }))).not.toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "high", tools: v1Tools }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "medium", tools: v1Tools }),
+      ),
+    ).toBeNull();
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ reasoning: "max", tools: v1Tools }),
+      ),
+    ).not.toBeNull();
   });
 
   test("v2 body stays within the 700-char budget with a full 5-model roster", async () => {
     const dir = codexHomeFixture(V2_ON);
     catalogFixture(dir, [
-      { slug: "gpt-5.5", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "opencode-go/glm-5.2", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "anthropic/claude-opus-4-6", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "gpt-5.6-sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "gpt-5.6-terra", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+      {
+        slug: "gpt-5.5",
+        efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+      },
+      {
+        slug: "opencode-go/glm-5.2",
+        efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+      },
+      {
+        slug: "anthropic/claude-opus-4-6",
+        efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+      },
+      {
+        slug: "gpt-5.6-sol",
+        efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+      },
+      {
+        slug: "gpt-5.6-terra",
+        efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+      },
     ]);
     const text = await multiAgentGuidanceText(
       parsedFixture({ reasoning: "high", tools: [{ name: "spawn_agent" }] }),
       {
         injectionModel: "gpt-5.6-sol",
         injectionEffort: "xhigh",
-        subagentModels: ["gpt-5.5", "opencode-go/glm-5.2", "anthropic/claude-opus-4-6", "gpt-5.6-sol", "gpt-5.6-terra"],
+        subagentModels: [
+          "gpt-5.5",
+          "opencode-go/glm-5.2",
+          "anthropic/claude-opus-4-6",
+          "gpt-5.6-sol",
+          "gpt-5.6-terra",
+        ],
       },
     );
-    const body = text!.replace(/^<multi_agent_mode>/, "").replace(/<\/multi_agent_mode>$/, "");
+    const body = text!
+      .replace(/^<multi_agent_mode>/, "")
+      .replace(/<\/multi_agent_mode>$/, "");
     expect(body.length).toBeLessThanOrEqual(700);
     expect(body).toContain("Available models"); // roster fits inside the budget
   });
@@ -533,7 +831,9 @@ describe("multiAgentGuidanceText", () => {
       {
         resolveEffectiveSubagentRoster: () => {
           rosterCalls += 1;
-          throw new Error("catalog resolver must not run while guidance is disabled");
+          throw new Error(
+            "catalog resolver must not run while guidance is disabled",
+          );
         },
       },
     );
@@ -543,12 +843,14 @@ describe("multiAgentGuidanceText", () => {
 
   test("unset and true preserve identical v1 and v2 guidance", async () => {
     const dir = codexHomeFixture(V2_ON);
-    catalogFixture(dir, [{
-      slug: "gpt-5.6-terra",
-      efforts: ["high", "max"],
-      priority: 0,
-      multiAgentVersion: "v2",
-    }]);
+    catalogFixture(dir, [
+      {
+        slug: "gpt-5.6-terra",
+        efforts: ["high", "max"],
+        priority: 0,
+        multiAgentVersion: "v2",
+      },
+    ]);
     const v1 = parsedFixture({
       reasoning: "max",
       tools: [
@@ -564,13 +866,17 @@ describe("multiAgentGuidanceText", () => {
       injectionModel: "gpt-5.6-terra",
       subagentModels: ["gpt-5.6-terra"],
     };
-    expect(await multiAgentGuidanceText(
-      parsedFixture({ tools: [{ name: "spawn_agent" }] }),
-      v2Options,
-    )).toBe(await multiAgentGuidanceText(
-      parsedFixture({ tools: [{ name: "spawn_agent" }] }),
-      { ...v2Options, multiAgentGuidanceEnabled: true },
-    ));
+    expect(
+      await multiAgentGuidanceText(
+        parsedFixture({ tools: [{ name: "spawn_agent" }] }),
+        v2Options,
+      ),
+    ).toBe(
+      await multiAgentGuidanceText(
+        parsedFixture({ tools: [{ name: "spawn_agent" }] }),
+        { ...v2Options, multiAgentGuidanceEnabled: true },
+      ),
+    );
   });
 });
 
@@ -581,16 +887,27 @@ describe("injectDeveloperMessage", () => {
     role: "developer",
     content: [{ type: "input_text", text }],
   });
-  const countExact = (input: unknown[], text = guidance): number => input.filter(item => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
-    const record = item as Record<string, unknown>;
-    if (record.type !== "message" || record.role !== "developer" || !Array.isArray(record.content)) return false;
-    if (record.content.length !== 1) return false;
-    const part = record.content[0];
-    return !!part && typeof part === "object" && !Array.isArray(part)
-      && (part as Record<string, unknown>).type === "input_text"
-      && (part as Record<string, unknown>).text === text;
-  }).length;
+  const countExact = (input: unknown[], text = guidance): number =>
+    input.filter((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item))
+        return false;
+      const record = item as Record<string, unknown>;
+      if (
+        record.type !== "message" ||
+        record.role !== "developer" ||
+        !Array.isArray(record.content)
+      )
+        return false;
+      if (record.content.length !== 1) return false;
+      const part = record.content[0];
+      return (
+        !!part &&
+        typeof part === "object" &&
+        !Array.isArray(part) &&
+        (part as Record<string, unknown>).type === "input_text" &&
+        (part as Record<string, unknown>).text === text
+      );
+    }).length;
 
   test("appends to both the parsed messages and the raw passthrough input", () => {
     const parsed = parsedFixture({ reasoning: "max" });
@@ -633,16 +950,38 @@ describe("injectDeveloperMessage", () => {
       ["non-record item", null],
       ["wrong type", { ...generatedItem(), type: "other" }],
       ["wrong role", { ...generatedItem(), role: "user" }],
-      ["non-array content", { type: "message", role: "developer", content: "guidance text" }],
-      ["wrong content length", { type: "message", role: "developer", content: [] }],
-      ["non-record part", { type: "message", role: "developer", content: [null] }],
-      ["wrong part type", { type: "message", role: "developer", content: [{ type: "output_text", text: guidance }] }],
+      [
+        "non-array content",
+        { type: "message", role: "developer", content: "guidance text" },
+      ],
+      [
+        "wrong content length",
+        { type: "message", role: "developer", content: [] },
+      ],
+      [
+        "non-record part",
+        { type: "message", role: "developer", content: [null] },
+      ],
+      [
+        "wrong part type",
+        {
+          type: "message",
+          role: "developer",
+          content: [{ type: "output_text", text: guidance }],
+        },
+      ],
       ["different text", generatedItem("different guidance")],
-      ["extra content part", {
-        type: "message",
-        role: "developer",
-        content: [{ type: "input_text", text: guidance }, { type: "input_text", text: "extra" }],
-      }],
+      [
+        "extra content part",
+        {
+          type: "message",
+          role: "developer",
+          content: [
+            { type: "input_text", text: guidance },
+            { type: "input_text", text: "extra" },
+          ],
+        },
+      ],
     ];
 
     for (const [label, nearMatch] of nearMatches) {
@@ -651,8 +990,13 @@ describe("injectDeveloperMessage", () => {
       injectDeveloperMessage(parsed, guidance);
       const rawInput = (parsed._rawBody as { input: unknown[] }).input;
       expect(countExact(rawInput), label).toBe(1);
-      expect(parsed.context.messages.filter(message => message.role === "developer" && message.content === guidance), label)
-        .toHaveLength(1);
+      expect(
+        parsed.context.messages.filter(
+          (message) =>
+            message.role === "developer" && message.content === guidance,
+        ),
+        label,
+      ).toHaveLength(1);
     }
   });
 
@@ -669,8 +1013,12 @@ describe("injectDeveloperMessage", () => {
 
     const rawInput = (parsed._rawBody as { input: unknown[] }).input;
     expect(countExact(rawInput)).toBe(2);
-    expect(parsed.context.messages.filter(message => message.role === "developer" && message.content === guidance))
-      .toHaveLength(1);
+    expect(
+      parsed.context.messages.filter(
+        (message) =>
+          message.role === "developer" && message.content === guidance,
+      ),
+    ).toHaveLength(1);
   });
 });
 
@@ -686,22 +1034,44 @@ describe("sanitizeEncryptedContentInPlace", () => {
   test("plaintext parked in encrypted slots becomes input_text; real blobs survive", () => {
     const blob = "gAAAAAB".padEnd(120, "Qw1_-=");
     const input = [
-      { type: "message", role: "user", content: [
-        { type: "encrypted_content", encrypted_content: "[CXC-LEAF-GUARD] plain text with spaces" },
-        { type: "input_text", text: "untouched" },
-      ] },
-      { type: "function_call_output", call_id: "c1", output: { content: [
-        { type: "encrypted_content", encrypted_content: blob },
-        { type: "encrypted_content", encrypted_content: "short" },
-      ] } },
+      {
+        type: "message",
+        role: "user",
+        content: [
+          {
+            type: "encrypted_content",
+            encrypted_content: "[CXC-LEAF-GUARD] plain text with spaces",
+          },
+          { type: "input_text", text: "untouched" },
+        ],
+      },
+      {
+        type: "function_call_output",
+        call_id: "c1",
+        output: {
+          content: [
+            { type: "encrypted_content", encrypted_content: blob },
+            { type: "encrypted_content", encrypted_content: "short" },
+          ],
+        },
+      },
     ];
     const rewritten = sanitizeEncryptedContentInPlace(input);
     expect(rewritten).toBe(2);
-    const msgParts = (input[0] as { content: Array<Record<string, unknown>> }).content;
-    expect(msgParts[0]).toEqual({ type: "input_text", text: "[CXC-LEAF-GUARD] plain text with spaces" });
+    const msgParts = (input[0] as { content: Array<Record<string, unknown>> })
+      .content;
+    expect(msgParts[0]).toEqual({
+      type: "input_text",
+      text: "[CXC-LEAF-GUARD] plain text with spaces",
+    });
     expect(msgParts[1]).toEqual({ type: "input_text", text: "untouched" });
-    const outParts = ((input[1] as { output: { content: Array<Record<string, unknown>> } }).output).content;
-    expect(outParts[0]).toEqual({ type: "encrypted_content", encrypted_content: blob });
+    const outParts = (
+      input[1] as { output: { content: Array<Record<string, unknown>> } }
+    ).output.content;
+    expect(outParts[0]).toEqual({
+      type: "encrypted_content",
+      encrypted_content: blob,
+    });
     expect(outParts[1]).toEqual({ type: "input_text", text: "short" });
   });
 
@@ -713,27 +1083,47 @@ describe("sanitizeEncryptedContentInPlace", () => {
   test("mixed slot (hook preamble + embedded Fernet task) splits into text + encrypted parts", () => {
     const fernet = fernetFixture();
     const input = [
-      { type: "message", role: "user", content: [
-        { type: "encrypted_content", encrypted_content: `[CXC-LEAF-GUARD] follow the rules.\n\n${fernet}` },
-      ] },
+      {
+        type: "message",
+        role: "user",
+        content: [
+          {
+            type: "encrypted_content",
+            encrypted_content: `[CXC-LEAF-GUARD] follow the rules.\n\n${fernet}`,
+          },
+        ],
+      },
     ];
     expect(sanitizeEncryptedContentInPlace(input)).toBe(1);
-    const parts = (input[0] as { content: Array<Record<string, unknown>> }).content;
+    const parts = (input[0] as { content: Array<Record<string, unknown>> })
+      .content;
     expect(parts).toHaveLength(2);
-    expect(parts[0]).toEqual({ type: "input_text", text: "[CXC-LEAF-GUARD] follow the rules.\n\n" });
-    expect(parts[1]).toEqual({ type: "encrypted_content", encrypted_content: fernet });
+    expect(parts[0]).toEqual({
+      type: "input_text",
+      text: "[CXC-LEAF-GUARD] follow the rules.\n\n",
+    });
+    expect(parts[1]).toEqual({
+      type: "encrypted_content",
+      encrypted_content: fernet,
+    });
   });
 
   test("pure Fernet slot stays byte-identical", () => {
     const fernet = fernetFixture();
     const input = [
-      { type: "message", role: "user", content: [
-        { type: "encrypted_content", encrypted_content: fernet },
-      ] },
+      {
+        type: "message",
+        role: "user",
+        content: [{ type: "encrypted_content", encrypted_content: fernet }],
+      },
     ];
     expect(sanitizeEncryptedContentInPlace(input)).toBe(0);
-    const parts = (input[0] as { content: Array<Record<string, unknown>> }).content;
-    expect(parts[0]).toEqual({ type: "encrypted_content", encrypted_content: fernet });
+    const parts = (input[0] as { content: Array<Record<string, unknown>> })
+      .content;
+    expect(parts[0]).toEqual({
+      type: "encrypted_content",
+      encrypted_content: fernet,
+    });
   });
 });
 
@@ -745,22 +1135,40 @@ describe("spawn-message delivery (agent_message + encrypted slot)", () => {
     const body = {
       model: "anthropic/claude-fable-5",
       input: [
-        { type: "message", role: "user", content: [{ type: "input_text", text: "env context" }] },
-        { type: "agent_message", author: "/root", recipient: "/root/worker", content: [
-          { type: "input_text", text: "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n" },
-          { type: "encrypted_content", encrypted_content: "TASK: build the thing exactly as specified." },
-        ] },
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "env context" }],
+        },
+        {
+          type: "agent_message",
+          author: "/root",
+          recipient: "/root/worker",
+          content: [
+            {
+              type: "input_text",
+              text: "Message Type: NEW_TASK\nTask name: /root/worker\nSender: /root\nPayload:\n",
+            },
+            {
+              type: "encrypted_content",
+              encrypted_content: "TASK: build the thing exactly as specified.",
+            },
+          ],
+        },
       ],
     };
     expect(sanitizeEncryptedContentInPlace(body.input)).toBe(1);
     expect(body.input[1]).toMatchObject({ type: "message", role: "user" });
     const parsed = parseRequest(body);
-    const users = parsed.context.messages.filter(m => m.role === "user");
+    const users = parsed.context.messages.filter((m) => m.role === "user");
     expect(users).toHaveLength(2);
     const content = users[1].content;
-    const flat = typeof content === "string"
-      ? content
-      : (content as Array<{ type: string; text?: string }>).map(p => p.text ?? "").join("");
+    const flat =
+      typeof content === "string"
+        ? content
+        : (content as Array<{ type: string; text?: string }>)
+            .map((p) => p.text ?? "")
+            .join("");
     expect(flat).toContain("Message Type: NEW_TASK");
     expect(flat).toContain("TASK: build the thing exactly as specified.");
   });

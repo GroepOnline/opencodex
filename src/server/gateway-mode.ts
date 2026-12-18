@@ -18,7 +18,11 @@
  * Default stays "local": every ordinary install keeps running its own gateway.
  */
 
-import { isOpencodexHealthz, probeHostname, type HealthzIdentity } from "./proxy-liveness";
+import {
+  isOpencodexHealthz,
+  probeHostname,
+  type HealthzIdentity,
+} from "./proxy-liveness";
 
 export type GatewayMode = "local" | "external";
 
@@ -186,7 +190,8 @@ export async function superviseExternalGateway(
   const log = options.log ?? ((line: string) => console.log(line));
   const sleep =
     options.sleep ??
-    ((milliseconds: number) => sleepUnlessAborted(milliseconds, options.signal));
+    ((milliseconds: number) =>
+      sleepUnlessAborted(milliseconds, options.signal));
   const maxChecks = options.maxChecks ?? Number.POSITIVE_INFINITY;
   let lastUp: boolean | undefined;
   let checks = 0;

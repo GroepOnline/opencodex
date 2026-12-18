@@ -1,4 +1,8 @@
-import { KNOWN_VIEW_HASHES, LEGACY_HASH_HEADS, VALID_VIEWS } from "./app-routing";
+import {
+  KNOWN_VIEW_HASHES,
+  LEGACY_HASH_HEADS,
+  VALID_VIEWS,
+} from "./app-routing";
 
 /**
  * Known hash routes for $current_url. Anything else is treated as sensitive/unknown
@@ -28,7 +32,9 @@ const KNOWN_PAGE_HEADS = new Set<string>([
  * Minimized $current_url: origin + pathname + only a known hash route.
  * Drops the query string and any unknown hash contents.
  */
-export function sanitizedCurrentUrl(loc: Pick<Location, "origin" | "pathname" | "hash">): string {
+export function sanitizedCurrentUrl(
+  loc: Pick<Location, "origin" | "pathname" | "hash">,
+): string {
   const base = `${loc.origin}${loc.pathname}`;
   const hashRoute = loc.hash.replace(/^#\/?(.*)$/, "$1").replace(/^\/+/, "");
   if (!hashRoute) return base;

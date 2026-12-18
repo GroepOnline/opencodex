@@ -194,7 +194,11 @@ function resolveSection(body, headings) {
  * Soft-pass only — unstructured length alone is not enough, and a single
  * arbitrary heading must not bypass the quality gate (Codex on #564).
  */
-function hasSubstantialStructuredContent(body, minSectionLen = 40, minRichSections = 2) {
+function hasSubstantialStructuredContent(
+  body,
+  minSectionLen = 40,
+  minRichSections = 2,
+) {
   if (typeof body !== "string") return false;
   const lines = body.split("\n");
   let capturing = false;
@@ -308,7 +312,8 @@ function detectIssueKindFromContent(issue) {
   const titleLower = title.toLowerCase();
 
   // Provider compatibility: distinct headings.
-  if (countHeadings(body, PROVIDER_HEADINGS) >= 3) return "provider-compatibility";
+  if (countHeadings(body, PROVIDER_HEADINGS) >= 3)
+    return "provider-compatibility";
 
   // Documentation: distinct headings.
   if (countHeadings(body, DOCS_HEADINGS) >= 2) return "documentation";
@@ -337,12 +342,18 @@ function detectIssueKindFromContent(issue) {
   }
 
   // Legacy feature form: title prefix or old headings.
-  if (titleLower.startsWith("[feature]:") || countHeadings(body, FEATURE_LEGACY_HEADINGS) >= 2) {
+  if (
+    titleLower.startsWith("[feature]:") ||
+    countHeadings(body, FEATURE_LEGACY_HEADINGS) >= 2
+  ) {
     return "feature";
   }
 
   // Legacy bug form: title prefix or old headings (Summary + Reproduction).
-  if (titleLower.startsWith("[bug]:") || countHeadings(body, BUG_LEGACY_HEADINGS) >= 2) {
+  if (
+    titleLower.startsWith("[bug]:") ||
+    countHeadings(body, BUG_LEGACY_HEADINGS) >= 2
+  ) {
     // Only classify as bug when there is supporting evidence (label or prefix)
     // to avoid false positives on generic issues that happen to have those words.
     if (titleLower.startsWith("[bug]:") || labels.includes("bug")) return "bug";
@@ -475,7 +486,9 @@ function hasConcreteDetail(text) {
   return (
     /\d/.test(c) ||
     /[`{}\[\]<>/\\]/.test(c) ||
-    /\b(ocx|config|api|cli|dashboard|provider|proxy|route|endpoint|workflow|command)\b/i.test(c)
+    /\b(ocx|config|api|cli|dashboard|provider|proxy|route|endpoint|workflow|command)\b/i.test(
+      c,
+    )
   );
 }
 
@@ -558,7 +571,10 @@ function looksLikeUntemplatedBugReport(issue) {
   // Body-level signals for heading-free freeform dumps.
   const signalRe =
     /\b(repro(?:duce|duction| steps)?|stack\s*traces?|traceback|segfault|panic|exception|error\s*output|ECONNREFUSED|SIGSEGV)\b/i;
-  if (signalRe.test(body) && (hasDescription || hasReproduction || hasLogOrError || nearMissCount >= 1)) {
+  if (
+    signalRe.test(body) &&
+    (hasDescription || hasReproduction || hasLogOrError || nearMissCount >= 1)
+  ) {
     return true;
   }
   return false;
@@ -583,9 +599,7 @@ function untemplatedIssueFailure(issue) {
     };
   }
   return {
-    reasons: [
-      "This issue does not use a recognized issue template.",
-    ],
+    reasons: ["This issue does not use a recognized issue template."],
     guidance: [
       "Open a new issue with the Bug report, Feature request, Documentation, or Provider compatibility template.",
       "Or edit this issue so the body uses the template section headings for the kind of report you are filing.",
@@ -632,30 +646,41 @@ function validateIssue(issue) {
     if (isEmpty(goal)) emptyCore.push("goal / problem");
     // blocker and example are only required when those headings exist.
     // On the legacy / translated forms these sections may be absent (null).
-    if (blocker !== null && isEmpty(blocker)) emptyCore.push("current limitation");
+    if (blocker !== null && isEmpty(blocker))
+      emptyCore.push("current limitation");
     if (isEmpty(behaviour)) emptyCore.push("expected behaviour");
     if (example !== null && isPlaceholder(example)) {
-      reasons.push("Example usage or interface contains placeholder text instead of a concrete example.");
-      guidance.push("Add a real CLI command, config snippet, API exchange, or before/after workflow example.");
+      reasons.push(
+        "Example usage or interface contains placeholder text instead of a concrete example.",
+      );
+      guidance.push(
+        "Add a real CLI command, config snippet, API exchange, or before/after workflow example.",
+      );
     } else if (example !== null && isEmpty(example)) {
       emptyCore.push("example usage");
     }
 
     const mappedHeadingPresent =
-      goal !== null || blocker !== null || behaviour !== null || example !== null;
+      goal !== null ||
+      blocker !== null ||
+      behaviour !== null ||
+      example !== null;
 
     if (emptyCore.length > 0) {
       // Soft-pass rich non-template bodies once kind is already feature (title
       // prefix, enhancement label, or stored kind). Do not require the title to
       // keep a `[Feature]:` prefix — maintainer retitles must not re-arm closure.
       const canSoftPass =
-        !mappedHeadingPresent &&
-        hasSubstantialStructuredContent(body);
+        !mappedHeadingPresent && hasSubstantialStructuredContent(body);
       if (canSoftPass) {
         softPass = true;
       } else {
-        reasons.push(`Required sections are missing or empty: ${emptyCore.join(", ")}.`);
-        guidance.push("Fill in each required section with specific detail about your workflow.");
+        reasons.push(
+          `Required sections are missing or empty: ${emptyCore.join(", ")}.`,
+        );
+        guidance.push(
+          "Fill in each required section with specific detail about your workflow.",
+        );
       }
     }
 
@@ -663,7 +688,9 @@ function validateIssue(issue) {
       const nonEmpty = coreSections.filter((s) => !isEmpty(s));
       if (nonEmpty.length >= 2 && allSameCanonical(nonEmpty)) {
         reasons.push("All core sections contain the same content.");
-        guidance.push("Each section should describe a different aspect: goal, limitation, expected behaviour, and a concrete example.");
+        guidance.push(
+          "Each section should describe a different aspect: goal, limitation, expected behaviour, and a concrete example.",
+        );
       }
 
       if (nonEmpty.length >= 2 && allRepeatTitle(nonEmpty, title)) {
@@ -678,12 +705,19 @@ function validateIssue(issue) {
     }
 
     const terseSections = [];
-    if (goal !== null && isTooTerseFeatureSection(goal)) terseSections.push("goal / problem");
-    if (blocker !== null && isTooTerseFeatureSection(blocker)) terseSections.push("current limitation");
-    if (behaviour !== null && isTooTerseFeatureSection(behaviour)) terseSections.push("expected behaviour");
+    if (goal !== null && isTooTerseFeatureSection(goal))
+      terseSections.push("goal / problem");
+    if (blocker !== null && isTooTerseFeatureSection(blocker))
+      terseSections.push("current limitation");
+    if (behaviour !== null && isTooTerseFeatureSection(behaviour))
+      terseSections.push("expected behaviour");
     if (terseSections.length > 0) {
-      reasons.push(`Required sections are too vague to act on: ${terseSections.join(", ")}.`);
-      guidance.push("Describe the workflow, limitation, and expected behaviour with enough detail for someone to implement or evaluate the request.");
+      reasons.push(
+        `Required sections are too vague to act on: ${terseSections.join(", ")}.`,
+      );
+      guidance.push(
+        "Describe the workflow, limitation, and expected behaviour with enough detail for someone to implement or evaluate the request.",
+      );
     }
   }
 
@@ -691,7 +725,8 @@ function validateIssue(issue) {
     const summary = extractSection(body, "Summary");
     const repro = extractSection(body, "Reproduction");
     const version = extractSection(body, "Version");
-    const os = extractSection(body, "Operating system") ?? extractSection(body, "OS");
+    const os =
+      extractSection(body, "Operating system") ?? extractSection(body, "OS");
     // New Bug report template always includes Client or integration.
     const isNewBugForm = extractSection(body, "Client or integration") !== null;
 
@@ -723,14 +758,18 @@ function validateIssue(issue) {
         guidance.push("List the exact steps to reproduce the problem.");
       } else if (!softPass && isTooTerseBugReproduction(repro)) {
         reasons.push("Reproduction is too vague to act on.");
-        guidance.push("List exact steps, commands, and the observed failure — not only a short phrase.");
+        guidance.push(
+          "List exact steps, commands, and the observed failure — not only a short phrase.",
+        );
       }
     }
 
     // Version "Unknown" / "모름" / "idk" is never actionable, on any form.
     if (!softPass && version !== null && isUnusableVersion(version)) {
       reasons.push("Version is missing or unknown.");
-      guidance.push("Report the installed `@groeponline/opencodex` version (for example `2.7.42`) or a commit SHA from `ocx --version`.");
+      guidance.push(
+        "Report the installed `@groeponline/opencodex` version (for example `2.7.42`) or a commit SHA from `ocx --version`.",
+      );
     } else if (
       !softPass &&
       isNewBugForm &&
@@ -740,19 +779,25 @@ function validateIssue(issue) {
       // Legacy N/A / No response soft-pass stays only for bodies without
       // Client or integration.
       reasons.push("Version is missing.");
-      guidance.push("Add your OpenCodex version so we can reproduce the environment.");
+      guidance.push(
+        "Add your OpenCodex version so we can reproduce the environment.",
+      );
     }
 
     if (!softPass && isNewBugForm && os !== null && isUnusableVersion(os)) {
       reasons.push("Operating system is missing or unknown.");
-      guidance.push("Add your OS name and version (for example Windows 11 24H2).");
+      guidance.push(
+        "Add your OS name and version (for example Windows 11 24H2).",
+      );
     } else if (
       !softPass &&
       isNewBugForm &&
       (os === null || isEmpty(os) || isRawPlaceholder(os))
     ) {
       reasons.push("Operating system is missing.");
-      guidance.push("Add your OS name and version (for example Windows 11 24H2).");
+      guidance.push(
+        "Add your OS name and version (for example Windows 11 24H2).",
+      );
     }
 
     // Required environment fields removed after submission on bodies that are
@@ -771,19 +816,25 @@ function validateIssue(issue) {
       !isRawPlaceholder(os)
     ) {
       reasons.push("Version and Operating system are both missing.");
-      guidance.push("Add your OpenCodex version and OS so we can reproduce the environment.");
+      guidance.push(
+        "Add your OpenCodex version and OS so we can reproduce the environment.",
+      );
     }
 
     if (!softPass) {
       const nonEmpty = [summary, repro].filter((s) => !isEmpty(s));
       if (nonEmpty.length >= 2 && allSameCanonical(nonEmpty)) {
         reasons.push("Summary and Reproduction contain the same content.");
-        guidance.push("Summary should describe the symptom; Reproduction should list the exact steps.");
+        guidance.push(
+          "Summary should describe the symptom; Reproduction should list the exact steps.",
+        );
       }
 
       if (nonEmpty.length >= 1 && allRepeatTitle(nonEmpty, title)) {
         reasons.push("Summary and Reproduction merely repeat the title.");
-        guidance.push("Add detail beyond the title: what you observed, what you expected, and the exact steps.");
+        guidance.push(
+          "Add detail beyond the title: what you observed, what you expected, and the exact steps.",
+        );
       }
 
       if (nonEmpty.length > 0 && nonEmpty.every(isPlaceholder)) {
@@ -796,7 +847,10 @@ function validateIssue(issue) {
   if (kind === "provider-compatibility") {
     const current = extractSection(body, "Current behaviour");
     const expected = extractSection(body, "Expected behaviour");
-    const repro = extractSection(body, "Minimal redacted request or reproduction");
+    const repro = extractSection(
+      body,
+      "Minimal redacted request or reproduction",
+    );
     const response = extractSection(body, "Actual response or error");
     const docs = extractSection(body, "Upstream documentation");
 
@@ -807,67 +861,113 @@ function validateIssue(issue) {
     const provider = extractSection(body, "Provider or upstream service");
     const version = extractSection(body, "OpenCodex version");
     const endpoint = extractSection(body, "Endpoint or capability");
-    if (provider !== null && isEmpty(provider)) emptyCore.push("provider or upstream service");
-    if (version !== null && isRawPlaceholder(version) === false && isEmpty(version)) emptyCore.push("OpenCodex version");
-    if (endpoint !== null && isEmpty(endpoint)) emptyCore.push("endpoint or capability");
+    if (provider !== null && isEmpty(provider))
+      emptyCore.push("provider or upstream service");
+    if (
+      version !== null &&
+      isRawPlaceholder(version) === false &&
+      isEmpty(version)
+    )
+      emptyCore.push("OpenCodex version");
+    if (endpoint !== null && isEmpty(endpoint))
+      emptyCore.push("endpoint or capability");
     if (emptyCore.length > 0) {
       // Same soft-pass as bug/feature: label- or maintainer-scoped provider
       // reports often use non-English structured headings after a retitle.
       const mappedHeadingPresent =
-        current !== null || expected !== null || repro !== null || response !== null || docs !== null ||
-        provider !== null || version !== null || endpoint !== null;
+        current !== null ||
+        expected !== null ||
+        repro !== null ||
+        response !== null ||
+        docs !== null ||
+        provider !== null ||
+        version !== null ||
+        endpoint !== null;
       const canSoftPass =
-        !mappedHeadingPresent &&
-        hasSubstantialStructuredContent(body);
+        !mappedHeadingPresent && hasSubstantialStructuredContent(body);
       if (canSoftPass) {
         softPass = true;
       } else {
-        reasons.push(`Required sections are missing or empty: ${emptyCore.join(", ")}.`);
+        reasons.push(
+          `Required sections are missing or empty: ${emptyCore.join(", ")}.`,
+        );
         guidance.push("Describe both the current and expected behaviour.");
       }
     }
 
-    if (!softPass && !isEmpty(current) && !isEmpty(expected) && canonicalise(current) === canonicalise(expected)) {
+    if (
+      !softPass &&
+      !isEmpty(current) &&
+      !isEmpty(expected) &&
+      canonicalise(current) === canonicalise(expected)
+    ) {
       reasons.push("Current and expected behaviour are effectively identical.");
-      guidance.push("Explain the difference between what happens now and what should happen.");
+      guidance.push(
+        "Explain the difference between what happens now and what should happen.",
+      );
     }
 
-    const allSections = [current, expected, repro, response].filter((s) => !isEmpty(s));
-    if (!softPass && allSections.length >= 2 && allRepeatTitle(allSections, title)) {
+    const allSections = [current, expected, repro, response].filter(
+      (s) => !isEmpty(s),
+    );
+    if (
+      !softPass &&
+      allSections.length >= 2 &&
+      allRepeatTitle(allSections, title)
+    ) {
       reasons.push("All sections merely repeat the issue title.");
       guidance.push("Add specific detail in each section.");
     }
 
     if (!softPass && isEmpty(repro) && isEmpty(response)) {
-      reasons.push("Both the request/reproduction and the actual response/error are absent.");
-      guidance.push("Include at least a minimal redacted request or the actual error output.");
+      reasons.push(
+        "Both the request/reproduction and the actual response/error are absent.",
+      );
+      guidance.push(
+        "Include at least a minimal redacted request or the actual error output.",
+      );
     }
 
     if (!softPass && isEmpty(docs)) {
-      reasons.push("Upstream documentation is empty without stating that no public specification exists.");
-      guidance.push("Add a URL to the provider specification, or state that no public spec exists.");
+      reasons.push(
+        "Upstream documentation is empty without stating that no public specification exists.",
+      );
+      guidance.push(
+        "Add a URL to the provider specification, or state that no public spec exists.",
+      );
     }
   }
 
   if (kind === "documentation") {
     const location = extractSection(body, "Documentation location");
     const problem = extractSection(body, "What is wrong or missing?");
-    const expected = extractSection(body, "What should the documentation explain instead?");
+    const expected = extractSection(
+      body,
+      "What should the documentation explain instead?",
+    );
 
     if (isEmpty(location) && isEmpty(problem)) {
-      reasons.push("Documentation location and problem description are both missing.");
-      guidance.push("Point to the exact documentation page and describe what is wrong.");
+      reasons.push(
+        "Documentation location and problem description are both missing.",
+      );
+      guidance.push(
+        "Point to the exact documentation page and describe what is wrong.",
+      );
     }
 
     const nonEmpty = [location, problem, expected].filter((s) => !isEmpty(s));
     if (nonEmpty.length >= 1 && allRepeatTitle(nonEmpty, title)) {
       reasons.push("The body merely repeats the title.");
-      guidance.push("Add detail: the exact URL or path, what is wrong, and what it should say.");
+      guidance.push(
+        "Add detail: the exact URL or path, what is wrong, and what it should say.",
+      );
     }
 
     if (nonEmpty.length > 0 && nonEmpty.every(isPlaceholder)) {
       reasons.push("Required sections contain only placeholder text.");
-      guidance.push("Replace placeholder text with the actual documentation problem.");
+      guidance.push(
+        "Replace placeholder text with the actual documentation problem.",
+      );
     }
   }
 
@@ -914,7 +1014,8 @@ function shouldReopen(botState, issue, maintainerOverride) {
   if (issue.state_reason !== botState.stateReason) return false;
   // Only reopen if the bot itself was the last actor to close the issue.
   // A human closing it (even with the same timestamp) means intentional closure.
-  if (issue.closed_by && issue.closed_by !== "github-actions[bot]") return false;
+  if (issue.closed_by && issue.closed_by !== "github-actions[bot]")
+    return false;
   return true;
 }
 
@@ -944,7 +1045,11 @@ function rejectsWorkflowDispatchPullRequest(issue, issueNumber, eventName) {
  * @param {string|null|undefined} defaultBranch
  * @returns {string|null}
  */
-function rejectsWorkflowDispatchNonDefaultBranch(eventName, ref, defaultBranch) {
+function rejectsWorkflowDispatchNonDefaultBranch(
+  eventName,
+  ref,
+  defaultBranch,
+) {
   if (eventName !== "workflow_dispatch") return null;
   if (!defaultBranch || typeof defaultBranch !== "string") {
     return "workflow_dispatch requires repository.default_branch to be available.";

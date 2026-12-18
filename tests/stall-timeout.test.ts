@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_STALL_TIMEOUT_SEC, resolveStallTimeoutSec } from "../src/stall-timeout";
+import {
+  DEFAULT_STALL_TIMEOUT_SEC,
+  resolveStallTimeoutSec,
+} from "../src/stall-timeout";
 
 describe("resolveStallTimeoutSec", () => {
   test("defaults to 300 seconds when unset", () => {

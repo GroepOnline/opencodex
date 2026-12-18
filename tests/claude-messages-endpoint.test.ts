@@ -1131,9 +1131,12 @@ test("dynamic messages keep their virtual combo out of persistence during key fa
       });
     },
   });
-  const config = mockConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`, {
-    agentRouting: "dynamic",
-  });
+  const config = mockConfig(
+    `${upstream.url.toString().replace(/\/$/, "")}/v1`,
+    {
+      agentRouting: "dynamic",
+    },
+  );
   config.providers.mock.models = ["test-model"];
   config.providers.mock.apiKey = "fixture-key-a";
   config.providers.mock.apiKeyPool = [
@@ -1168,7 +1171,9 @@ test("dynamic messages keep their virtual combo out of persistence during key fa
     await response.text();
     expect(seenAuth).toEqual(["Bearer fixture-key-a", "Bearer fixture-key-b"]);
 
-    const persisted = JSON.parse(await Bun.file(join(testDir, "config.json")).text()) as OcxConfig;
+    const persisted = JSON.parse(
+      await Bun.file(join(testDir, "config.json")).text(),
+    ) as OcxConfig;
     expect(persisted.providers.mock.apiKey).toBe("fixture-key-b");
     expect(Object.keys(persisted.combos ?? {})).not.toContainEqual(
       expect.stringContaining("claude-agent-dynamic"),
@@ -1181,16 +1186,22 @@ test("dynamic messages keep their virtual combo out of persistence during key fa
 
 test("a pinned literal dynamic route remains a model id for messages and count_tokens", async () => {
   const upstream = mockChatUpstreamCapturing();
-  const config = mockConfig(`${upstream.server.url.toString().replace(/\/$/, "")}/v1`, {
-    agentRouting: "pinned",
-  });
+  const config = mockConfig(
+    `${upstream.server.url.toString().replace(/\/$/, "")}/v1`,
+    {
+      agentRouting: "pinned",
+    },
+  );
   config.providers.mock.models = ["dynamic"];
   saveConfig(config);
   const server = startServer(0);
   try {
     const messages = await fetch(new URL("/v1/messages", server.url), {
       method: "POST",
-      headers: { "content-type": "application/json", "anthropic-version": "2023-06-01" },
+      headers: {
+        "content-type": "application/json",
+        "anthropic-version": "2023-06-01",
+      },
       body: JSON.stringify({
         model: "claude-haiku-4-5",
         max_tokens: 32,
@@ -1203,17 +1214,22 @@ test("a pinned literal dynamic route remains a model id for messages and count_t
     await messages.text();
     expect(upstream.captured[0]?.model).toBe("dynamic");
 
-    const count = await handleClaudeCountTokens(new Request("http://localhost/v1/messages/count_tokens", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5",
-        system: "<!-- ocx-route: dynamic -->",
-        messages: [{ role: "user", content: "count me" }],
+    const count = await handleClaudeCountTokens(
+      new Request("http://localhost/v1/messages/count_tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-haiku-4-5",
+          system: "<!-- ocx-route: dynamic -->",
+          messages: [{ role: "user", content: "count me" }],
+        }),
       }),
-    }), config);
+      config,
+    );
     expect(count.status).toBe(200);
-    expect(await count.json()).toMatchObject({ input_tokens: expect.any(Number) });
+    expect(await count.json()).toMatchObject({
+      input_tokens: expect.any(Number),
+    });
   } finally {
     server.stop(true);
     upstream.server.stop(true);
@@ -1221,19 +1237,22 @@ test("a pinned literal dynamic route remains a model id for messages and count_t
 });
 
 test("count_tokens validates dynamic agent routing like messages", async () => {
-  const countWith = (config: OcxConfig) => handleClaudeCountTokens(new Request(
-    "http://localhost/v1/messages/count_tokens",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-haiku-4-5",
-        system: "<!-- ocx-route-mode: dynamic -->",
-        messages: [{ role: "user", content: "count me" }],
+  const countWith = (config: OcxConfig) =>
+    handleClaudeCountTokens(
+      new Request("http://localhost/v1/messages/count_tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-haiku-4-5",
+          system: "<!-- ocx-route-mode: dynamic -->",
+          messages: [{ role: "user", content: "count me" }],
+        }),
       }),
-    },
-  ), config);
-  const enabled = mockConfig("http://127.0.0.1:1/v1", { agentRouting: "dynamic" });
+      config,
+    );
+  const enabled = mockConfig("http://127.0.0.1:1/v1", {
+    agentRouting: "dynamic",
+  });
   enabled.providers.openai = {
     adapter: "openai-responses",
     baseUrl: "https://chatgpt.com/backend-api/codex",
@@ -1249,13 +1268,17 @@ test("count_tokens validates dynamic agent routing like messages", async () => {
   emptyConfig.subagentModels = [];
   const empty = await countWith(emptyConfig);
   expect(empty.status).toBe(400);
-  expect((await empty.json() as AnthropicErrorFixture).error.message)
-    .toContain("no usable featured models");
+  expect(
+    ((await empty.json()) as AnthropicErrorFixture).error.message,
+  ).toContain("no usable featured models");
 
-  const disabled = await countWith(mockConfig("http://127.0.0.1/v1", { agentRouting: "pinned" }));
+  const disabled = await countWith(
+    mockConfig("http://127.0.0.1/v1", { agentRouting: "pinned" }),
+  );
   expect(disabled.status).toBe(400);
-  expect((await disabled.json() as AnthropicErrorFixture).error.message)
-    .toContain("not enabled");
+  expect(
+    ((await disabled.json()) as AnthropicErrorFixture).error.message,
+  ).toContain("not enabled");
 });
 
 test("claudeCode.enabled=false -> 403 permission_error on both routes", async () => {
@@ -1331,21 +1354,27 @@ test("concurrent dynamic generated agents reserve different round-robin backends
   const upstream = Bun.serve({
     port: 0,
     async fetch(req) {
-      const body = await req.json() as { model?: string };
+      const body = (await req.json()) as { model?: string };
       captured.push(body.model ?? "");
       arrivals += 1;
       if (arrivals === 2) release.resolve();
       await release.promise;
-      return new Response([
-        `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "ok" } }] })}\n\n`,
-        `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\n`,
-        "data: [DONE]\n\n",
-      ].join(""), { headers: { "Content-Type": "text/event-stream" } });
+      return new Response(
+        [
+          `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "ok" } }] })}\n\n`,
+          `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\n`,
+          "data: [DONE]\n\n",
+        ].join(""),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
     },
   });
-  const config = mockConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`, {
-    agentRouting: "dynamic",
-  });
+  const config = mockConfig(
+    `${upstream.url.toString().replace(/\/$/, "")}/v1`,
+    {
+      agentRouting: "dynamic",
+    },
+  );
   config.providers.mock.models = ["first", "second"];
   config.subagentModels = ["mock/first", "mock/second"];
   saveConfig(config);
@@ -1363,8 +1392,8 @@ test("concurrent dynamic generated agents reserve different round-robin backends
       postMessages(server.url.toString(), body),
     ];
     const responses = await Promise.all(requests);
-    expect(responses.map(response => response.status)).toEqual([200, 200]);
-    await Promise.all(responses.map(response => response.text()));
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    await Promise.all(responses.map((response) => response.text()));
     expect(captured.sort()).toEqual(["first", "second"]);
   } finally {
     server.stop(true);
@@ -1381,7 +1410,7 @@ test("dynamic routing applies target-specific native request policy after select
     port: 0,
     async fetch(req) {
       captured.push({
-        body: await req.json() as Record<string, unknown>,
+        body: (await req.json()) as Record<string, unknown>,
         headers: Object.fromEntries(req.headers),
       });
       const frames = [
@@ -1389,10 +1418,14 @@ test("dynamic routing applies target-specific native request policy after select
         `event: response.output_text.delta\ndata: ${JSON.stringify({ delta: "ok" })}\n\n`,
         `event: response.completed\ndata: ${JSON.stringify({ response: { id: "resp_dynamic", status: "completed", output: [], usage: { input_tokens: 1, output_tokens: 1 } } })}\n\n`,
       ];
-      return new Response(frames.join(""), { headers: { "Content-Type": "text/event-stream" } });
+      return new Response(frames.join(""), {
+        headers: { "Content-Type": "text/event-stream" },
+      });
     },
   });
-  const config = mockConfig("http://127.0.0.1:1/v1", { agentRouting: "dynamic" });
+  const config = mockConfig("http://127.0.0.1:1/v1", {
+    agentRouting: "dynamic",
+  });
   config.providers.openai = {
     adapter: "openai-responses",
     baseUrl: "https://chatgpt.com/backend-api/codex",
@@ -1411,7 +1444,10 @@ test("dynamic routing applies target-specific native request policy after select
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
       return originalFetch(
-        new URL(`${url.pathname.slice(prefix.length)}${url.search}`, upstream.url),
+        new URL(
+          `${url.pathname.slice(prefix.length)}${url.search}`,
+          upstream.url,
+        ),
         init,
       );
     }
@@ -1438,7 +1474,8 @@ test("dynamic routing applies target-specific native request policy after select
       stream: true,
       system: "<!-- ocx-route-mode: dynamic -->",
       metadata: {
-        user_id: "user_abc123_account__session_11111111-2222-3333-4444-555555555555",
+        user_id:
+          "user_abc123_account__session_11111111-2222-3333-4444-555555555555",
       },
       messages: [{ role: "user", content: "hi" }],
     });
@@ -1461,9 +1498,12 @@ test("dynamic routing applies target-specific native request policy after select
 
 test("dynamic routing strips effort only after selecting a definitive no-effort target", async () => {
   const { server: upstream, captured } = mockChatUpstreamCapturing();
-  const config = mockConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`, {
-    agentRouting: "dynamic",
-  });
+  const config = mockConfig(
+    `${upstream.url.toString().replace(/\/$/, "")}/v1`,
+    {
+      agentRouting: "dynamic",
+    },
+  );
   config.providers.mock.models = ["test-model"];
   config.providers.mock.noReasoningModels = ["test-model"];
   config.subagentModels = ["mock/test-model"];
@@ -1493,9 +1533,12 @@ test("dynamic routing strips effort only after selecting a definitive no-effort 
 
 test("dynamic generated agent applies its effort directive to the selected backend", async () => {
   const { server: upstream, captured } = mockChatUpstreamCapturing();
-  const config = mockConfig(`${upstream.url.toString().replace(/\/$/, "")}/v1`, {
-    agentRouting: "dynamic",
-  });
+  const config = mockConfig(
+    `${upstream.url.toString().replace(/\/$/, "")}/v1`,
+    {
+      agentRouting: "dynamic",
+    },
+  );
   config.providers.mock.models = ["test-model"];
   config.subagentModels = ["mock/test-model"];
   saveConfig(config);

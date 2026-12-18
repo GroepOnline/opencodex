@@ -18,7 +18,8 @@ const INDIRECTION_VARS = ["LOCALAPPDATA", "APPDATA", "USERPROFILE"] as const;
 /** True when `prefix` matches a leading whole-component span of `path` (case-insensitive). */
 function isComponentPrefix(path: string, prefix: string): boolean {
   if (path.length < prefix.length) return false;
-  if (path.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return false;
+  if (path.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase())
+    return false;
   if (path.length === prefix.length) return true;
   const next = path[prefix.length];
   return next === "\\" || next === "/";
@@ -28,7 +29,10 @@ function isComponentPrefix(path: string, prefix: string): boolean {
  * Split a Windows path into an env-token prefix and the remaining literal suffix.
  * Returns `token: ""` (and the full path as `rest`) when no known prefix applies.
  */
-export function splitWindowsEnvPrefix(path: string, env: WindowsEnvMap = process.env): { token: string; rest: string } {
+export function splitWindowsEnvPrefix(
+  path: string,
+  env: WindowsEnvMap = process.env,
+): { token: string; rest: string } {
   let best: { name: string; value: string } | null = null;
   for (const name of INDIRECTION_VARS) {
     const raw = env[name]?.trim();
@@ -63,6 +67,8 @@ export function windowsEnvIndirectBatchPathList(
 ): string {
   return value
     .split(";")
-    .map(part => (part ? windowsEnvIndirectBatchValue(part, escape, env) : part))
+    .map((part) =>
+      part ? windowsEnvIndirectBatchValue(part, escape, env) : part,
+    )
     .join(";");
 }

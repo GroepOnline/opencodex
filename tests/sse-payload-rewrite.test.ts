@@ -47,7 +47,9 @@ describe("SSE payload rewrite composition", () => {
     let imageGenCalls = 0;
     let itemIdCalls = 0;
     const imageGen = createImageGenCallRestoreRewrite(
-      new Map([["image_gen__imagegen", { namespace: "image_gen", name: "imagegen" }]]),
+      new Map([
+        ["image_gen__imagegen", { namespace: "image_gen", name: "imagegen" }],
+      ]),
     )!;
     const itemId = createResponsesItemIdPayloadRewrite({
       message: ["msg_0"],
@@ -65,7 +67,9 @@ describe("SSE payload rewrite composition", () => {
       },
     );
 
-    const out = await readAll(relaySseWithPayloadRewrite(streamFromText(upstream), composed));
+    const out = await readAll(
+      relaySseWithPayloadRewrite(streamFromText(upstream), composed),
+    );
     expect(imageGenCalls).toBe(3);
     expect(itemIdCalls).toBe(3);
     expect(imageGenCalls).toBe(itemIdCalls);
@@ -73,9 +77,15 @@ describe("SSE payload rewrite composition", () => {
     const events = out
       .trim()
       .split(/\r?\n\r?\n/)
-      .map(block => block.split(/\r?\n/).find(line => line.startsWith("data:"))?.slice(5).trim())
+      .map((block) =>
+        block
+          .split(/\r?\n/)
+          .find((line) => line.startsWith("data:"))
+          ?.slice(5)
+          .trim(),
+      )
       .filter((payload): payload is string => !!payload)
-      .map(payload => JSON.parse(payload) as Record<string, unknown>);
+      .map((payload) => JSON.parse(payload) as Record<string, unknown>);
 
     const messageAdded = events[0].item as Record<string, unknown>;
     expect(messageAdded.id).toMatch(/^msg_ocx_[0-9a-f]+_0$/);
@@ -87,7 +97,9 @@ describe("SSE payload rewrite composition", () => {
       call_id: "call_1",
     });
 
-    const completed = events[2].response as { output: Record<string, unknown>[] };
+    const completed = events[2].response as {
+      output: Record<string, unknown>[];
+    };
     expect(completed.output[0].id).toBe(messageAdded.id);
     expect(completed.output[1]).toMatchObject({
       name: "imagegen",

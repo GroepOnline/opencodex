@@ -7,7 +7,9 @@ import { localeDicts } from "./helpers/locales";
  */
 
 test("Subagents mounts the denser workspace as the only layout", async () => {
-  const page = await Bun.file(new URL("../src/pages/Subagents.tsx", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/Subagents.tsx", import.meta.url),
+  ).text();
 
   expect(page).toContain("SubagentsWorkspace");
   expect(page).toContain("subagents-workspace");
@@ -23,9 +25,14 @@ test("Subagents mounts the denser workspace as the only layout", async () => {
 });
 
 test("Subagents keeps the featured-slot contract: 5 slots, reorder, remove, save", async () => {
-  const page = await Bun.file(new URL("../src/pages/Subagents.tsx", import.meta.url)).text();
+  const page = await Bun.file(
+    new URL("../src/pages/Subagents.tsx", import.meta.url),
+  ).text();
   const workspace = await Bun.file(
-    new URL("../src/components/subagents-workspace/SubagentsWorkspace.tsx", import.meta.url),
+    new URL(
+      "../src/components/subagents-workspace/SubagentsWorkspace.tsx",
+      import.meta.url,
+    ),
   ).text();
 
   // Five-slot cap is a single exported FEATURED_MAX shared by page and workspace.
@@ -45,21 +52,32 @@ test("Subagents keeps the featured-slot contract: 5 slots, reorder, remove, save
 });
 
 test("Subagents workspace assets and i18n keys are present", async () => {
-  const css = await Bun.file(new URL("../src/styles.css", import.meta.url)).text();
+  const css = await Bun.file(
+    new URL("../src/styles.css", import.meta.url),
+  ).text();
   expect(css).toContain("styles-subagents-workspace.css");
 
   const workspaceComponent = Bun.file(
-    new URL("../src/components/subagents-workspace/SubagentsWorkspace.tsx", import.meta.url),
+    new URL(
+      "../src/components/subagents-workspace/SubagentsWorkspace.tsx",
+      import.meta.url,
+    ),
   );
   expect(await workspaceComponent.exists()).toBe(true);
 
-  const workspaceCss = Bun.file(new URL("../src/styles-subagents-workspace.css", import.meta.url));
+  const workspaceCss = Bun.file(
+    new URL("../src/styles-subagents-workspace.css", import.meta.url),
+  );
   expect(await workspaceCss.exists()).toBe(true);
 
   // Every shipped locale resolves the Workspace-only strings. The gate follows the
   // registry (en/nl) and reads resolved dictionaries, since nl spreads en.
   for (const [locale, dict] of localeDicts()) {
-    expect(`${locale}:${dict["sub.workspace.allModels"] ?? ""}`).not.toBe(`${locale}:`);
-    expect(`${locale}:${dict["sub.workspace.mainAria"] ?? ""}`).not.toBe(`${locale}:`);
+    expect(`${locale}:${dict["sub.workspace.allModels"] ?? ""}`).not.toBe(
+      `${locale}:`,
+    );
+    expect(`${locale}:${dict["sub.workspace.mainAria"] ?? ""}`).not.toBe(
+      `${locale}:`,
+    );
   }
 });

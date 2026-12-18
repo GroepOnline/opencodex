@@ -12,7 +12,9 @@ export function ProgressTrack({
   fillClassName?: string;
 }) {
   const safeMax = Number.isFinite(max) && max > 0 ? max : 100;
-  const safeValue = Number.isFinite(value) ? Math.min(safeMax, Math.max(0, value)) : 0;
+  const safeValue = Number.isFinite(value)
+    ? Math.min(safeMax, Math.max(0, value))
+    : 0;
   const percentage = (safeValue / safeMax) * 100;
 
   return (

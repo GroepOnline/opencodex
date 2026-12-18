@@ -37,7 +37,9 @@ describe("combo child request headers", () => {
           body: JSON.stringify(childBody),
         }),
       ),
-    ).rejects.toThrow(/Unknown frame descriptor|Invalid JSON|Unexpected token/i);
+    ).rejects.toThrow(
+      /Unknown frame descriptor|Invalid JSON|Unexpected token/i,
+    );
 
     const fixedHeaders = buildComboChildHeaders(parent.headers);
     expect(fixedHeaders.has("content-length")).toBe(false);

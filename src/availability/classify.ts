@@ -15,8 +15,12 @@ export type AvailabilityDecision = "hop" | "surface";
  * account-pool rotation all use this; key-pool rotation additionally requires
  * {@link isAccountPoolHopStatus}.
  */
-export function classifyAttempt(evidence: AttemptEvidence): AvailabilityDecision {
-  return comboFailureDecision(evidence.status, evidence.message, { code: evidence.code }) === "hop"
+export function classifyAttempt(
+  evidence: AttemptEvidence,
+): AvailabilityDecision {
+  return comboFailureDecision(evidence.status, evidence.message, {
+    code: evidence.code,
+  }) === "hop"
     ? "hop"
     : "surface";
 }

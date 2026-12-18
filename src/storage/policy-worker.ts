@@ -20,16 +20,19 @@ interface RunMessage {
 function isRunMessage(data: unknown): data is RunMessage {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
   const o = data as Record<string, unknown>;
-  return o.type === "run"
-    && typeof o.requestId === "string"
-    && (o.reason === "startup" || o.reason === "schedule" || o.reason === "manual");
+  return (
+    o.type === "run" &&
+    typeof o.requestId === "string" &&
+    (o.reason === "startup" || o.reason === "schedule" || o.reason === "manual")
+  );
 }
 
 declare const self: Worker;
 
 self.onmessage = (event: MessageEvent<unknown>) => {
   if (!isRunMessage(event.data)) return;
-  const { requestId, reason, force, codexHome, busyTimeoutMs, blockMs, env } = event.data;
+  const { requestId, reason, force, codexHome, busyTimeoutMs, blockMs, env } =
+    event.data;
   try {
     if (env?.CODEX_HOME) process.env.CODEX_HOME = env.CODEX_HOME;
     if (env?.OPENCODEX_HOME) process.env.OPENCODEX_HOME = env.OPENCODEX_HOME;

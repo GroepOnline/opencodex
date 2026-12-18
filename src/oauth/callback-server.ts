@@ -31,7 +31,8 @@ const CALLBACK_RESPONSE_HEADERS = {
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
 } as const;
 
 /** Constant-time comparison for CSRF state values. */
@@ -46,8 +47,12 @@ function stateEquals(actual: string, expected: string): boolean {
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  return s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ] ?? c,
   );
 }
 
@@ -67,8 +72,14 @@ export type CallbackResult = { code: string; state: string };
  * we historically bound IPv4-only — the browser then hits refusal/timeouts/wrong server.
  * When advertising `localhost` over an IPv4 loopback bind, also bind `::1` best-effort.
  */
-export function loopbackBindHostnames(callbackHostname: string, bindHostname: string): string[] {
-  if (callbackHostname.trim().toLowerCase() === "localhost" && bindHostname === "127.0.0.1") {
+export function loopbackBindHostnames(
+  callbackHostname: string,
+  bindHostname: string,
+): string[] {
+  if (
+    callbackHostname.trim().toLowerCase() === "localhost" &&
+    bindHostname === "127.0.0.1"
+  ) {
     return ["127.0.0.1", "::1"];
   }
   return [bindHostname];
@@ -111,16 +122,25 @@ export abstract class OAuthCallbackFlow {
     }
     this.preferredPort = preferredPortOrOptions.preferredPort;
     this.callbackPath = preferredPortOrOptions.callbackPath ?? CALLBACK_PATH;
-    this.callbackHostname = preferredPortOrOptions.callbackHostname ?? DEFAULT_HOSTNAME;
-    this.callbackBindHostname = preferredPortOrOptions.callbackBindHostname ?? DEFAULT_BIND_HOSTNAME;
+    this.callbackHostname =
+      preferredPortOrOptions.callbackHostname ?? DEFAULT_HOSTNAME;
+    this.callbackBindHostname =
+      preferredPortOrOptions.callbackBindHostname ?? DEFAULT_BIND_HOSTNAME;
     this.redirectUri = preferredPortOrOptions.redirectUri;
   }
 
   /** Build provider-specific authorization URL. */
-  abstract generateAuthUrl(state: string, redirectUri: string): Promise<{ url: string; instructions?: string }>;
+  abstract generateAuthUrl(
+    state: string,
+    redirectUri: string,
+  ): Promise<{ url: string; instructions?: string }>;
 
   /** Exchange authorization code for OAuth tokens. */
-  abstract exchangeToken(code: string, state: string, redirectUri: string): Promise<OAuthCredentials>;
+  abstract exchangeToken(
+    code: string,
+    state: string,
+    redirectUri: string,
+  ): Promise<OAuthCredentials>;
 
   /** Generate CSRF state token. */
   generateState(): string {
@@ -136,7 +156,10 @@ export abstract class OAuthCallbackFlow {
     const state = this.generateState();
     const { servers, redirectUri } = await this.#startCallbackServer(state);
     try {
-      const { url: authUrl, instructions } = await this.generateAuthUrl(state, redirectUri);
+      const { url: authUrl, instructions } = await this.generateAuthUrl(
+        state,
+        redirectUri,
+      );
       this.ctrl.onAuth?.({ url: authUrl, instructions });
       this.ctrl.onProgress?.("Waiting for browser authentication...");
       const { code } = await this.#waitForCallback(state);
@@ -147,7 +170,9 @@ export abstract class OAuthCallbackFlow {
     }
   }
 
-  async #startCallbackServer(expectedState: string): Promise<{ servers: BunServer[]; redirectUri: string }> {
+  async #startCallbackServer(
+    expectedState: string,
+  ): Promise<{ servers: BunServer[]; redirectUri: string }> {
     try {
       const servers = this.#createServers(this.preferredPort, expectedState);
       if (this.redirectUri) {
@@ -164,19 +189,36 @@ export abstract class OAuthCallbackFlow {
       const servers = this.#createServers(0, expectedState);
       const actualPort = servers[0].port;
       const redirectUri = `http://${this.callbackHostname}:${actualPort}${this.callbackPath}`;
-      this.ctrl.onProgress?.(`Preferred port ${this.preferredPort} unavailable, using port ${actualPort}`);
+      this.ctrl.onProgress?.(
+        `Preferred port ${this.preferredPort} unavailable, using port ${actualPort}`,
+      );
       return { servers, redirectUri };
     }
   }
 
   #createServers(port: number, expectedState: string): BunServer[] {
     const fetch = (req: Request) => this.#handleCallback(req, expectedState);
-    const [primaryHost, ...extraHosts] = loopbackBindHostnames(this.callbackHostname, this.callbackBindHostname);
-    const primary = Bun.serve({ hostname: primaryHost, port, reusePort: false, fetch });
+    const [primaryHost, ...extraHosts] = loopbackBindHostnames(
+      this.callbackHostname,
+      this.callbackBindHostname,
+    );
+    const primary = Bun.serve({
+      hostname: primaryHost,
+      port,
+      reusePort: false,
+      fetch,
+    });
     const servers = [primary];
     for (const host of extraHosts) {
       try {
-        servers.push(Bun.serve({ hostname: host, port: primary.port, reusePort: false, fetch }));
+        servers.push(
+          Bun.serve({
+            hostname: host,
+            port: primary.port,
+            reusePort: false,
+            fetch,
+          }),
+        );
       } catch (err) {
         // extraHosts is only non-empty when we advertise ambiguous `localhost`. A foreign
         // process HOLDING the IPv6 loopback port could then receive the browser's OAuth
@@ -197,7 +239,10 @@ export abstract class OAuthCallbackFlow {
     if (url.pathname !== this.callbackPath) {
       return new Response("Not Found", {
         status: 404,
-        headers: { ...CALLBACK_RESPONSE_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+        headers: {
+          ...CALLBACK_RESPONSE_HEADERS,
+          "Content-Type": "text/plain; charset=utf-8",
+        },
       });
     }
 
@@ -237,13 +282,18 @@ export abstract class OAuthCallbackFlow {
 
     return new Response(ok ? SUCCESS_HTML : errorHtml(errMessage), {
       status: ok ? 200 : consumeFlow ? 500 : 400,
-      headers: { ...CALLBACK_RESPONSE_HEADERS, "Content-Type": "text/html; charset=utf-8" },
+      headers: {
+        ...CALLBACK_RESPONSE_HEADERS,
+        "Content-Type": "text/html; charset=utf-8",
+      },
     });
   }
 
   #waitForCallback(expectedState: string): Promise<CallbackResult> {
     const timeoutSignal = AbortSignal.timeout(DEFAULT_TIMEOUT);
-    const signal = this.ctrl.signal ? AbortSignal.any([this.ctrl.signal, timeoutSignal]) : timeoutSignal;
+    const signal = this.ctrl.signal
+      ? AbortSignal.any([this.ctrl.signal, timeoutSignal])
+      : timeoutSignal;
 
     const callbackPromise = new Promise<CallbackResult>((resolve, reject) => {
       this.#callbackResolve = resolve;
@@ -264,9 +314,15 @@ export abstract class OAuthCallbackFlow {
             callbackPromise,
             requestManualInput(expectedState)
               .then((input): CallbackResult | null => {
-                const validated = validateManualCallbackInput(input, expectedState);
+                const validated = validateManualCallbackInput(
+                  input,
+                  expectedState,
+                );
                 if (!validated.ok) return null;
-                return { code: validated.code, state: validated.state ?? expectedState };
+                return {
+                  code: validated.code,
+                  state: validated.state ?? expectedState,
+                };
               })
               .catch((): CallbackResult | null => null),
           ]);
@@ -286,7 +342,11 @@ export abstract class OAuthCallbackFlow {
  * `kind` records the syntactic shape so callers can enforce state on authorization
  * responses (url/query) while exempting raw in-session codes.
  */
-export function parseCallbackInput(input: string): { kind: "url" | "query" | "raw"; code?: string; state?: string } {
+export function parseCallbackInput(input: string): {
+  kind: "url" | "query" | "raw";
+  code?: string;
+  state?: string;
+} {
   const value = input.trim();
   if (!value) return { kind: "raw" };
 
@@ -316,8 +376,7 @@ export function parseCallbackInput(input: string): { kind: "url" | "query" | "ra
 }
 
 export type ManualCallbackValidation =
-  | { ok: true; code: string; state?: string }
-  | { ok: false; error: string };
+  { ok: true; code: string; state?: string } | { ok: false; error: string };
 
 /**
  * Validate a pasted redirect URL / query string / raw code against this login attempt's CSRF
@@ -332,18 +391,38 @@ export type ManualCallbackValidation =
  * When `expectedState` is unknown (an early paste before the flow registered it) state checks are
  * skipped here and re-run once the flow is waiting.
  */
-export function validateManualCallbackInput(input: string, expectedState?: string): ManualCallbackValidation {
+export function validateManualCallbackInput(
+  input: string,
+  expectedState?: string,
+): ManualCallbackValidation {
   const parsed = parseCallbackInput(input);
-  if (!parsed.code) return { ok: false, error: "no authorization code found in input" };
+  if (!parsed.code)
+    return { ok: false, error: "no authorization code found in input" };
   if (expectedState) {
     if (parsed.kind !== "raw") {
-      if (parsed.state === undefined) return { ok: false, error: "redirect URL is missing the state parameter" };
+      if (parsed.state === undefined)
+        return {
+          ok: false,
+          error: "redirect URL is missing the state parameter",
+        };
       if (!stateEquals(parsed.state, expectedState)) {
-        return { ok: false, error: "state mismatch — paste the redirect URL from THIS login attempt" };
+        return {
+          ok: false,
+          error:
+            "state mismatch — paste the redirect URL from THIS login attempt",
+        };
       }
     } else if (parsed.state && !stateEquals(parsed.state, expectedState)) {
-      return { ok: false, error: "state mismatch — paste the redirect URL from THIS login attempt" };
+      return {
+        ok: false,
+        error:
+          "state mismatch — paste the redirect URL from THIS login attempt",
+      };
     }
   }
-  return { ok: true, code: parsed.code, ...(parsed.state ? { state: parsed.state } : {}) };
+  return {
+    ok: true,
+    code: parsed.code,
+    ...(parsed.state ? { state: parsed.state } : {}),
+  };
 }

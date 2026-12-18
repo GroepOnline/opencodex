@@ -13,7 +13,8 @@ const homes: string[] = [];
 afterEach(() => {
   if (originalHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = originalHome;
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+  for (const home of homes.splice(0))
+    rmSync(home, { recursive: true, force: true });
 });
 
 describe("OAuth provider reconciliation", () => {
@@ -70,7 +71,9 @@ describe("OAuth provider reconciliation", () => {
     });
 
     const persisted = loadConfig();
-    expect(persisted.providers["google-antigravity"]?.defaultModel).toBe("gemini-3.6-flash");
+    expect(persisted.providers["google-antigravity"]?.defaultModel).toBe(
+      "gemini-3.6-flash",
+    );
     expect(reconcileOAuthProviders(config)).toBe(false);
   });
 });

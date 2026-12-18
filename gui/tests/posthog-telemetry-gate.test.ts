@@ -12,7 +12,9 @@ describe("isPostHogTelemetryAllowed", () => {
   });
 
   test("blocks explicit localStorage opt-out", () => {
-    expect(isPostHogTelemetryAllowed(storage({ "ocx-posthog": "0" }), null)).toBe(false);
+    expect(
+      isPostHogTelemetryAllowed(storage({ "ocx-posthog": "0" }), null),
+    ).toBe(false);
   });
 
   test("blocks browser Do Not Track", () => {
@@ -20,7 +22,9 @@ describe("isPostHogTelemetryAllowed", () => {
   });
 
   test("opt-out wins even when DNT is off", () => {
-    expect(isPostHogTelemetryAllowed(storage({ "ocx-posthog": "0" }), "0")).toBe(false);
+    expect(
+      isPostHogTelemetryAllowed(storage({ "ocx-posthog": "0" }), "0"),
+    ).toBe(false);
   });
 
   test("allows telemetry when storage is null (privacy-preserving fallback)", () => {
@@ -34,7 +38,9 @@ describe("isPostHogTelemetryAllowed", () => {
 
   test("allows telemetry when storage throws (privacy-preserving fallback)", () => {
     const throwing = {
-      getItem: () => { throw new Error("blocked"); },
+      getItem: () => {
+        throw new Error("blocked");
+      },
     };
     expect(isPostHogTelemetryAllowed(throwing, null)).toBe(true);
     expect(isPostHogTelemetryAllowed(throwing, "0")).toBe(true);
@@ -42,7 +48,9 @@ describe("isPostHogTelemetryAllowed", () => {
 
   test("blocks telemetry when storage throws and DNT is on", () => {
     const throwing = {
-      getItem: () => { throw new Error("blocked"); },
+      getItem: () => {
+        throw new Error("blocked");
+      },
     };
     expect(isPostHogTelemetryAllowed(throwing, "1")).toBe(false);
   });

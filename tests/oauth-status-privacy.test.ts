@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { getLoginStatus, getValidAccessToken, UnsupportedOAuthProviderError } from "../src/oauth";
+import {
+  getLoginStatus,
+  getValidAccessToken,
+  UnsupportedOAuthProviderError,
+} from "../src/oauth";
 import { saveCredential } from "../src/oauth/store";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-oauth-status-privacy-test");
@@ -42,16 +53,20 @@ describe("OAuth status privacy", () => {
   });
 
   test("saveCredential persists only the credential allowlist", async () => {
-    writeFileSync(join(TEST_DIR, "auth.json"), JSON.stringify({
-      legacy: {
-        access: "legacy-access",
-        refresh: "legacy-refresh",
-        expires: Date.now() + 60_000,
-        source: "attacker-controlled-source",
-        prompt: "legacy prompt",
-        headers: { authorization: "Bearer legacy" },
-      },
-    }), "utf8");
+    writeFileSync(
+      join(TEST_DIR, "auth.json"),
+      JSON.stringify({
+        legacy: {
+          access: "legacy-access",
+          refresh: "legacy-refresh",
+          expires: Date.now() + 60_000,
+          source: "attacker-controlled-source",
+          prompt: "legacy prompt",
+          headers: { authorization: "Bearer legacy" },
+        },
+      }),
+      "utf8",
+    );
 
     await saveCredential("xai", {
       access: "access-token",
@@ -70,7 +85,7 @@ describe("OAuth status privacy", () => {
     expect(stored).toContain("access-token");
     expect(stored).toContain("refresh-token");
     expect(stored).toContain("legacy-access");
-    expect(stored).toContain("\"source\": \"credential-file\"");
+    expect(stored).toContain('"source": "credential-file"');
     expect(stored).not.toContain("attacker-controlled-source");
     expect(stored).not.toContain("legacy prompt");
     expect(stored).not.toContain("Bearer legacy");
@@ -80,14 +95,18 @@ describe("OAuth status privacy", () => {
   });
 
   test("getLoginStatus ignores invalid legacy source metadata", async () => {
-    writeFileSync(join(TEST_DIR, "auth.json"), JSON.stringify({
-      xai: {
-        access: "access-token",
-        refresh: "refresh-token",
-        expires: Date.now() + 60_000,
-        source: "oauth<script>",
-      },
-    }), "utf8");
+    writeFileSync(
+      join(TEST_DIR, "auth.json"),
+      JSON.stringify({
+        xai: {
+          access: "access-token",
+          refresh: "refresh-token",
+          expires: Date.now() + 60_000,
+          source: "oauth<script>",
+        },
+      }),
+      "utf8",
+    );
 
     const status = getLoginStatus("xai");
 
@@ -103,7 +122,9 @@ describe("OAuth status privacy", () => {
       expires: Date.now() + 60_000,
     });
 
-    await expect(getValidAccessToken("removed-provider")).rejects.toBeInstanceOf(UnsupportedOAuthProviderError);
+    await expect(
+      getValidAccessToken("removed-provider"),
+    ).rejects.toBeInstanceOf(UnsupportedOAuthProviderError);
   });
 
   test("malformed oauth token store is backed up before a new credential save overwrites it", async () => {
@@ -116,8 +137,12 @@ describe("OAuth status privacy", () => {
       expires: Date.now() + 60_000,
     });
 
-    const backups = readdirSync(TEST_DIR).filter(name => name.startsWith("auth.json.invalid-"));
+    const backups = readdirSync(TEST_DIR).filter((name) =>
+      name.startsWith("auth.json.invalid-"),
+    );
     expect(backups).toHaveLength(1);
-    expect(readFileSync(join(TEST_DIR, backups[0]), "utf8")).toBe("{not valid json");
+    expect(readFileSync(join(TEST_DIR, backups[0]), "utf8")).toBe(
+      "{not valid json",
+    );
   });
 });

@@ -24,13 +24,24 @@ function parseIntHeader(headers: Headers, name: string): number | null {
 }
 
 /** Anthropic rate-limit signaling (see https://docs.anthropic.com/rate-limits). */
-export function parseAnthropicRateLimit(status: number, headers: Headers): AdapterRateLimitInfo | null {
+export function parseAnthropicRateLimit(
+  status: number,
+  headers: Headers,
+): AdapterRateLimitInfo | null {
   const retryAfter = headers.get("retry-after");
-  const requestsRemaining = parseIntHeader(headers, "anthropic-ratelimit-requests-remaining");
-  const tokensRemaining = parseIntHeader(headers, "anthropic-ratelimit-tokens-remaining");
-  const hasAnthropicSignal = requestsRemaining !== null || tokensRemaining !== null
-    || headers.has("anthropic-ratelimit-requests-limit")
-    || headers.has("anthropic-ratelimit-tokens-limit");
+  const requestsRemaining = parseIntHeader(
+    headers,
+    "anthropic-ratelimit-requests-remaining",
+  );
+  const tokensRemaining = parseIntHeader(
+    headers,
+    "anthropic-ratelimit-tokens-remaining",
+  );
+  const hasAnthropicSignal =
+    requestsRemaining !== null ||
+    tokensRemaining !== null ||
+    headers.has("anthropic-ratelimit-requests-limit") ||
+    headers.has("anthropic-ratelimit-tokens-limit");
 
   if (status === 529) {
     return {
@@ -46,7 +57,8 @@ export function parseAnthropicRateLimit(status: number, headers: Headers): Adapt
     // Per-account spend/credit cap: 429 WITHOUT a retry-after and the window fully exhausted.
     // This is a hard cap — rotating the key will not help and must NOT be retried.
     const noRetry = retryAfter === null;
-    const exhaustedWindow = requestsRemaining !== null && requestsRemaining <= 0;
+    const exhaustedWindow =
+      requestsRemaining !== null && requestsRemaining <= 0;
     if (noRetry && exhaustedWindow) {
       return {
         retryable: false,
@@ -66,7 +78,13 @@ export function parseAnthropicRateLimit(status: number, headers: Headers): Adapt
 
   if (status === 402) {
     // Account/billing exhausted — cool the attempted key, do not rotate-endlessly.
-    return { retryable: false, hardCap: true, retryAfterSec: null, requestsRemaining, tokensRemaining };
+    return {
+      retryable: false,
+      hardCap: true,
+      retryAfterSec: null,
+      requestsRemaining,
+      tokensRemaining,
+    };
   }
 
   if (!hasAnthropicSignal) return null;
@@ -74,11 +92,23 @@ export function parseAnthropicRateLimit(status: number, headers: Headers): Adapt
 }
 
 /** OpenAI / OpenAI-compatible rate-limit signaling. */
-export function parseOpenAIRateLimit(status: number, headers: Headers): AdapterRateLimitInfo | null {
+export function parseOpenAIRateLimit(
+  status: number,
+  headers: Headers,
+): AdapterRateLimitInfo | null {
   const retryAfter = headers.get("retry-after");
-  const requestsRemaining = parseIntHeader(headers, "x-ratelimit-remaining-requests");
-  const tokensRemaining = parseIntHeader(headers, "x-ratelimit-remaining-tokens");
-  const hasSignal = requestsRemaining !== null || tokensRemaining !== null || retryAfter !== null;
+  const requestsRemaining = parseIntHeader(
+    headers,
+    "x-ratelimit-remaining-requests",
+  );
+  const tokensRemaining = parseIntHeader(
+    headers,
+    "x-ratelimit-remaining-tokens",
+  );
+  const hasSignal =
+    requestsRemaining !== null ||
+    tokensRemaining !== null ||
+    retryAfter !== null;
 
   if (status === 429 || status === 529) {
     return {
@@ -90,14 +120,23 @@ export function parseOpenAIRateLimit(status: number, headers: Headers): AdapterR
     };
   }
   if (status === 402) {
-    return { retryable: false, hardCap: true, retryAfterSec: null, requestsRemaining, tokensRemaining };
+    return {
+      retryable: false,
+      hardCap: true,
+      retryAfterSec: null,
+      requestsRemaining,
+      tokensRemaining,
+    };
   }
   if (!hasSignal) return null;
   return { retryable: false, requestsRemaining, tokensRemaining };
 }
 
 /** Generic fallback: honors `retry-after` and treats 429/529 as retryable. */
-export function parseGenericRateLimit(status: number, headers: Headers): AdapterRateLimitInfo | null {
+export function parseGenericRateLimit(
+  status: number,
+  headers: Headers,
+): AdapterRateLimitInfo | null {
   const retryAfter = headers.get("retry-after");
   if (status === 429 || status === 529) {
     return {
@@ -124,7 +163,11 @@ export function parseProviderRateLimit(
 ): AdapterRateLimitInfo | null {
   const id = providerId.toLowerCase();
   if (id.includes("anthropic")) return parseAnthropicRateLimit(status, headers);
-  if (id.includes("openai") || id.includes("openrouter") || id.includes("azure")) {
+  if (
+    id.includes("openai") ||
+    id.includes("openrouter") ||
+    id.includes("azure")
+  ) {
     return parseOpenAIRateLimit(status, headers);
   }
   return parseGenericRateLimit(status, headers);
@@ -140,7 +183,12 @@ export function rateLimitForFailure(
   providerName: string,
   status: number,
   headers: Headers,
-  adapter?: { rateLimitFromHeaders?: (status: number, headers: Headers) => AdapterRateLimitInfo | null },
+  adapter?: {
+    rateLimitFromHeaders?: (
+      status: number,
+      headers: Headers,
+    ) => AdapterRateLimitInfo | null;
+  },
 ): AdapterRateLimitInfo | null {
   const fromAdapter = adapter?.rateLimitFromHeaders?.(status, headers);
   if (fromAdapter) return fromAdapter;
@@ -151,7 +199,10 @@ export function rateLimitForFailure(
  * Parse a Retry-After value (seconds, or HTTP-date) into seconds from `now`.
  * Returns null when the value is absent or unparseable.
  */
-export function parseRetryAfterToSec(value: string | null, now = Date.now()): number | null {
+export function parseRetryAfterToSec(
+  value: string | null,
+  now = Date.now(),
+): number | null {
   if (value === null) return null;
   const text = value.trim();
   if (!text) return null;

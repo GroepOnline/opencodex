@@ -7,10 +7,10 @@ earlier three-tier implementation. The replacement contract and its verification
 
 ## Public provider contract
 
-| Provider id | Product route | Credential owner | Account selection |
-| --- | --- | --- | --- |
-| `openai` | Codex login | current caller/main login plus the hardened Codex account store | `codexAccountMode` is `"pool"` or `"direct"`; missing mode defaults to Pool |
-| `openai-apikey` | OpenAI API | configured API key or active key-pool entry | no Codex-account lookup or fallback |
+| Provider id     | Product route | Credential owner                                                | Account selection                                                           |
+| --------------- | ------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `openai`        | Codex login   | current caller/main login plus the hardened Codex account store | `codexAccountMode` is `"pool"` or `"direct"`; missing mode defaults to Pool |
+| `openai-apikey` | OpenAI API    | configured API key or active key-pool entry                     | no Codex-account lookup or fallback                                         |
 
 `openai` is one provider identity with one bare native model group. Pool is the default for fresh
 and mode-less configs. It runs the main-plus-added affinity, quota, cooldown, health, and failover

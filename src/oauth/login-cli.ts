@@ -3,7 +3,12 @@ import { openUrl } from "../lib/open-url";
 import { loadConfig, saveConfig } from "../config";
 import { findLiveProxy, probeHostname } from "../server/proxy-liveness";
 import { isPublicOAuthProvider, listOAuthProviders, runLogin } from "./index";
-import { KEY_LOGIN_PROVIDERS, isKeyLoginProvider, validateApiKey, type KeyLoginProvider } from "./key-providers";
+import {
+  KEY_LOGIN_PROVIDERS,
+  isKeyLoginProvider,
+  validateApiKey,
+  type KeyLoginProvider,
+} from "./key-providers";
 import type { OcxProviderConfig } from "../types";
 import { configuredAdminToken } from "../lib/admin-secrets";
 import { codexAccountNamespaceProviderCollisionError } from "../codex/account-namespace-match";
@@ -16,17 +21,23 @@ export function runningProxyUpdateHeaders(): Headers {
 }
 
 /** Push the new provider into a running proxy's live config so it routes without a restart. */
-export async function notifyRunningProxy(name: string, provider: unknown): Promise<void> {
+export async function notifyRunningProxy(
+  name: string,
+  provider: unknown,
+): Promise<void> {
   // Identity-checked runtime-port lookup: reaches a fallback-port proxy and avoids
   // posting credentials-adjacent config to whatever else answers on config.port.
   const live = await findLiveProxy();
   if (!live) return;
   try {
-    await fetch(`http://${probeHostname(live.hostname)}:${live.port}/api/providers`, {
-      method: "POST",
-      headers: runningProxyUpdateHeaders(),
-      body: JSON.stringify({ name, provider }),
-    });
+    await fetch(
+      `http://${probeHostname(live.hostname)}:${live.port}/api/providers`,
+      {
+        method: "POST",
+        headers: runningProxyUpdateHeaders(),
+        body: JSON.stringify({ name, provider }),
+      },
+    );
   } catch {
     /* proxy unreachable; disk config loads on next start */
   }
@@ -39,7 +50,9 @@ export async function notifyRunningProxy(name: string, provider: unknown): Promi
  * Must not send `OAUTH_PROVIDERS[name].providerConfig`: POST /api/providers replaces the
  * live entry and saves it, which would drop the preserved key billing state.
  */
-export async function notifyRunningProxyAfterOAuthLogin(name: string): Promise<void> {
+export async function notifyRunningProxyAfterOAuthLogin(
+  name: string,
+): Promise<void> {
   const provider = loadConfig().providers[name];
   if (!provider) return;
   await notifyRunningProxy(name, provider);
@@ -58,7 +71,10 @@ export async function handleLogin(provider?: string): Promise<void> {
 }
 
 async function handleOAuthLogin(name: string): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
   try {
     await runLogin(name, {
       onAuth: ({ url, instructions }) => {
@@ -68,7 +84,12 @@ async function handleOAuthLogin(name: string): Promise<void> {
       },
       onProgress: (m) => console.log(`   ${m}`),
       onManualCodeInput: () =>
-        new Promise((res) => rl.question("Paste redirect URL or code (or wait for browser): ", res)),
+        new Promise((res) =>
+          rl.question(
+            "Paste redirect URL or code (or wait for browser): ",
+            res,
+          ),
+        ),
     });
   } finally {
     rl.close();
@@ -77,54 +98,120 @@ async function handleOAuthLogin(name: string): Promise<void> {
   console.log(`\n✅ Logged in to ${name}. Try: ocx sync`);
 }
 
-export function providerConfigFromKeyLoginProvider(def: KeyLoginProvider, key: string, baseUrlOverride?: string): OcxProviderConfig {
+export function providerConfigFromKeyLoginProvider(
+  def: KeyLoginProvider,
+  key: string,
+  baseUrlOverride?: string,
+): OcxProviderConfig {
   return {
     adapter: def.adapter,
     baseUrl: baseUrlOverride ?? def.baseUrl,
     apiKey: key,
-    ...(def.apiKeyTransport !== undefined ? { apiKeyTransport: def.apiKeyTransport } : {}),
+    ...(def.apiKeyTransport !== undefined
+      ? { apiKeyTransport: def.apiKeyTransport }
+      : {}),
     ...(def.defaultModel ? { defaultModel: def.defaultModel } : {}),
     ...(def.models ? { models: [...def.models] } : {}),
-    ...(def.contextWindow !== undefined ? { contextWindow: def.contextWindow } : {}),
-    ...(def.modelContextWindows ? { modelContextWindows: { ...def.modelContextWindows } } : {}),
-    ...(def.modelMaxInputTokens ? { modelMaxInputTokens: { ...def.modelMaxInputTokens } } : {}),
-    ...(def.defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens: def.defaultMaxOutputTokens } : {}),
-    ...(def.modelMaxOutputTokens ? { modelMaxOutputTokens: { ...def.modelMaxOutputTokens } } : {}),
-    ...(def.modelInputModalities ? { modelInputModalities: cloneRecordOfArrays(def.modelInputModalities) } : {}),
-    ...(def.reasoningEfforts ? { reasoningEfforts: [...def.reasoningEfforts] } : {}),
-    ...(def.modelReasoningEfforts ? { modelReasoningEfforts: cloneRecordOfArrays(def.modelReasoningEfforts) } : {}),
-    ...(def.reasoningEffortMap ? { reasoningEffortMap: { ...def.reasoningEffortMap } } : {}),
-    ...(def.modelReasoningEffortMap ? { modelReasoningEffortMap: cloneNestedRecord(def.modelReasoningEffortMap) } : {}),
+    ...(def.contextWindow !== undefined
+      ? { contextWindow: def.contextWindow }
+      : {}),
+    ...(def.modelContextWindows
+      ? { modelContextWindows: { ...def.modelContextWindows } }
+      : {}),
+    ...(def.modelMaxInputTokens
+      ? { modelMaxInputTokens: { ...def.modelMaxInputTokens } }
+      : {}),
+    ...(def.defaultMaxOutputTokens !== undefined
+      ? { defaultMaxOutputTokens: def.defaultMaxOutputTokens }
+      : {}),
+    ...(def.modelMaxOutputTokens
+      ? { modelMaxOutputTokens: { ...def.modelMaxOutputTokens } }
+      : {}),
+    ...(def.modelInputModalities
+      ? { modelInputModalities: cloneRecordOfArrays(def.modelInputModalities) }
+      : {}),
+    ...(def.reasoningEfforts
+      ? { reasoningEfforts: [...def.reasoningEfforts] }
+      : {}),
+    ...(def.modelReasoningEfforts
+      ? {
+          modelReasoningEfforts: cloneRecordOfArrays(def.modelReasoningEfforts),
+        }
+      : {}),
+    ...(def.reasoningEffortMap
+      ? { reasoningEffortMap: { ...def.reasoningEffortMap } }
+      : {}),
+    ...(def.modelReasoningEffortMap
+      ? {
+          modelReasoningEffortMap: cloneNestedRecord(
+            def.modelReasoningEffortMap,
+          ),
+        }
+      : {}),
     ...(def.noVisionModels ? { noVisionModels: [...def.noVisionModels] } : {}),
-    ...(def.noReasoningModels ? { noReasoningModels: [...def.noReasoningModels] } : {}),
-    ...(def.noTemperatureModels ? { noTemperatureModels: [...def.noTemperatureModels] } : {}),
+    ...(def.noReasoningModels
+      ? { noReasoningModels: [...def.noReasoningModels] }
+      : {}),
+    ...(def.noTemperatureModels
+      ? { noTemperatureModels: [...def.noTemperatureModels] }
+      : {}),
     ...(def.noTopPModels ? { noTopPModels: [...def.noTopPModels] } : {}),
-    ...(def.noPenaltyModels ? { noPenaltyModels: [...def.noPenaltyModels] } : {}),
-    ...(def.autoToolChoiceOnlyModels ? { autoToolChoiceOnlyModels: [...def.autoToolChoiceOnlyModels] } : {}),
-    ...(def.preserveReasoningContentModels ? { preserveReasoningContentModels: [...def.preserveReasoningContentModels] } : {}),
-    ...(def.escapeBuiltinToolNames !== undefined ? { escapeBuiltinToolNames: def.escapeBuiltinToolNames } : {}),
+    ...(def.noPenaltyModels
+      ? { noPenaltyModels: [...def.noPenaltyModels] }
+      : {}),
+    ...(def.autoToolChoiceOnlyModels
+      ? { autoToolChoiceOnlyModels: [...def.autoToolChoiceOnlyModels] }
+      : {}),
+    ...(def.preserveReasoningContentModels
+      ? {
+          preserveReasoningContentModels: [
+            ...def.preserveReasoningContentModels,
+          ],
+        }
+      : {}),
+    ...(def.escapeBuiltinToolNames !== undefined
+      ? { escapeBuiltinToolNames: def.escapeBuiltinToolNames }
+      : {}),
   };
 }
 
 async function handleKeyLogin(name: string): Promise<void> {
   const def = KEY_LOGIN_PROVIDERS[name];
   const preflightConfig = loadConfig();
-  const namespaceCollision = codexAccountNamespaceProviderCollisionError(preflightConfig.codexAccountNamespaces, name);
+  const namespaceCollision = codexAccountNamespaceProviderCollisionError(
+    preflightConfig.codexAccountNamespaces,
+    name,
+  );
   if (namespaceCollision) {
     console.error(`Error: ${namespaceCollision}.`);
     process.exit(1);
   }
-  console.log(`\n🔑 ${def.label} — opening ${def.dashboardUrl} so you can create/copy an API key...`);
+  console.log(
+    `\n🔑 ${def.label} — opening ${def.dashboardUrl} so you can create/copy an API key...`,
+  );
   openUrl(def.dashboardUrl);
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const key = (await new Promise<string>((res) => rl.question(`Paste your ${def.label} API key: `, res))).trim();
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  const key = (
+    await new Promise<string>((res) =>
+      rl.question(`Paste your ${def.label} API key: `, res),
+    )
+  ).trim();
   // Template URL with placeholders needs resolution before saving.
   let baseUrl = def.baseUrl;
   if (/\{[^}]*\}/.test(baseUrl)) {
-    const resolved = (await new Promise<string>((res) => rl.question(`Your endpoint URL (${baseUrl}): `, res))).trim();
+    const resolved = (
+      await new Promise<string>((res) =>
+        rl.question(`Your endpoint URL (${baseUrl}): `, res),
+      )
+    ).trim();
     if (!resolved) {
       rl.close();
-      console.error("A resolved URL is required — replace the {placeholder} with your actual value.");
+      console.error(
+        "A resolved URL is required — replace the {placeholder} with your actual value.",
+      );
       process.exit(1);
     }
     baseUrl = resolved;
@@ -136,14 +223,23 @@ async function handleKeyLogin(name: string): Promise<void> {
   }
   process.stdout.write("   validating… ");
   const valid = await validateApiKey(name, { ...def, baseUrl }, key);
-  console.log(valid === true ? "valid ✅" : valid === false ? "INVALID ❌" : "couldn't validate (may still work)");
+  console.log(
+    valid === true
+      ? "valid ✅"
+      : valid === false
+        ? "INVALID ❌"
+        : "couldn't validate (may still work)",
+  );
   if (valid === false) {
     console.error("Provider rejected the key. Not saved.");
     process.exit(1);
   }
   const provider = providerConfigFromKeyLoginProvider(def, key, baseUrl);
   const config = loadConfig();
-  const commitCollision = codexAccountNamespaceProviderCollisionError(config.codexAccountNamespaces, name);
+  const commitCollision = codexAccountNamespaceProviderCollisionError(
+    config.codexAccountNamespaces,
+    name,
+  );
   if (commitCollision) {
     console.error(`Error: ${commitCollision}.`);
     process.exit(1);
@@ -154,10 +250,18 @@ async function handleKeyLogin(name: string): Promise<void> {
   console.log(`✅ ${def.label} added. Try: ocx sync`);
 }
 
-function cloneRecordOfArrays(input: Record<string, string[]>): Record<string, string[]> {
-  return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, [...value]]));
+function cloneRecordOfArrays(
+  input: Record<string, string[]>,
+): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, [...value]]),
+  );
 }
 
-function cloneNestedRecord(input: Record<string, Record<string, string>>): Record<string, Record<string, string>> {
-  return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, { ...value }]));
+function cloneNestedRecord(
+  input: Record<string, Record<string, string>>,
+): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, { ...value }]),
+  );
 }

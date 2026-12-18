@@ -38,61 +38,100 @@ describe("Windows tray packaging and command safety", () => {
   });
 
   test("quotes metacharacter and Unicode paths without shell interpolation", () => {
-    const powershellCommand = buildWindowsTrayRunCommand(entry, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    const powershellCommand = buildWindowsTrayRunCommand(
+      entry,
+      "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    );
     expect(powershellCommand).toContain(`-File "${entry.script}"`);
-    expect(powershellCommand).toContain(`-OpenCodexHome "${entry.opencodexHome}"`);
+    expect(powershellCommand).toContain(
+      `-OpenCodexHome "${entry.opencodexHome}"`,
+    );
     expect(powershellCommand).not.toContain("cmd /c");
     expect(powershellCommand).not.toContain("-Command");
   });
 
   test("rejects quote and control-character path injection", () => {
-    expect(() => windowsTrayProcessArgs({ ...entry, opencodexHome: 'C:\\bad" -Command whoami' })).toThrow();
-    expect(() => windowsTrayProcessArgs({ ...entry, cli: "C:\\bad\r\nwhoami" })).toThrow();
+    expect(() =>
+      windowsTrayProcessArgs({
+        ...entry,
+        opencodexHome: 'C:\\bad" -Command whoami',
+      }),
+    ).toThrow();
+    expect(() =>
+      windowsTrayProcessArgs({ ...entry, cli: "C:\\bad\r\nwhoami" }),
+    ).toThrow();
   });
 
   test("never trusts state-selected executable or deletion paths", () => {
     const home = "C:\\Users\\Test\\.opencodex";
-    expect(windowsTrayStatePathsOwned({
-      opencodexHome: home,
-      script: join(home, "opencodex-tray.ps1"),
-      launcherPath: join(home, "opencodex-tray.vbs"),
-    }, home)).toBe(true);
-    expect(windowsTrayStatePathsOwned({
-      opencodexHome: home,
-      script: "C:\\attacker\\payload.ps1",
-    }, home)).toBe(false);
-    expect(windowsTrayStatePathsOwned({
-      opencodexHome: home,
-      script: join(home, "opencodex-tray.ps1"),
-      launcherPath: "C:\\victim\\document.txt",
-    }, home)).toBe(false);
+    expect(
+      windowsTrayStatePathsOwned(
+        {
+          opencodexHome: home,
+          script: join(home, "opencodex-tray.ps1"),
+          launcherPath: join(home, "opencodex-tray.vbs"),
+        },
+        home,
+      ),
+    ).toBe(true);
+    expect(
+      windowsTrayStatePathsOwned(
+        {
+          opencodexHome: home,
+          script: "C:\\attacker\\payload.ps1",
+        },
+        home,
+      ),
+    ).toBe(false);
+    expect(
+      windowsTrayStatePathsOwned(
+        {
+          opencodexHome: home,
+          script: join(home, "opencodex-tray.ps1"),
+          launcherPath: "C:\\victim\\document.txt",
+        },
+        home,
+      ),
+    ).toBe(false);
   });
 
   test("treats a live unregistered tray as stale so uninstall cannot skip it", () => {
-    expect(windowsTrayRegistrationIsStale({
-      registered: false,
-      registrationOwned: false,
-      running: true,
-      heartbeatFresh: true,
-    })).toBe(true);
-    expect(windowsTrayRegistrationIsStale({
-      registered: false,
-      registrationOwned: false,
-      running: false,
-      heartbeatFresh: false,
-    })).toBe(false);
+    expect(
+      windowsTrayRegistrationIsStale({
+        registered: false,
+        registrationOwned: false,
+        running: true,
+        heartbeatFresh: true,
+      }),
+    ).toBe(true);
+    expect(
+      windowsTrayRegistrationIsStale({
+        registered: false,
+        registrationOwned: false,
+        running: false,
+        heartbeatFresh: false,
+      }),
+    ).toBe(false);
   });
 
   test("normalizes equivalent homes to one owned Run value", () => {
-    expect(windowsTrayRunValue("C:\\Users\\Test\\.opencodex"))
-      .toBe(windowsTrayRunValue("C:\\Users\\Test\\.opencodex\\."));
+    expect(windowsTrayRunValue("C:\\Users\\Test\\.opencodex")).toBe(
+      windowsTrayRunValue("C:\\Users\\Test\\.opencodex\\."),
+    );
   });
 
   test("treats an unexpected registry type or unreadable value as foreign", () => {
     const value = "OpenCodexTray-test";
     const command = '"C:\\Windows\\powershell.exe" -File "C:\\tray.ps1"';
-    expect(parseWindowsTrayRunValue(`    ${value}    REG_SZ    ${command}`, value)).toBe(command);
-    expect(parseWindowsTrayRunValue(`    ${value}    REG_EXPAND_SZ    ${command}`, value)).not.toBe(command);
+    expect(
+      parseWindowsTrayRunValue(`    ${value}    REG_SZ    ${command}`, value),
+    ).toBe(command);
+    expect(
+      parseWindowsTrayRunValue(
+        `    ${value}    REG_EXPAND_SZ    ${command}`,
+        value,
+      ),
+    ).not.toBe(command);
     expect(parseWindowsTrayRunValue("unexpected output", value)).not.toBeNull();
   });
 
@@ -103,43 +142,61 @@ describe("Windows tray packaging and command safety", () => {
       "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
     ].join("\r\n");
     expect(windowsRegistryParentShowsRunKey(parent)).toBe(true);
-    expect(windowsRegistryParentShowsRunKey(parent.replace(/\\Run\r?\n?$/, ""))).toBe(false);
+    expect(
+      windowsRegistryParentShowsRunKey(parent.replace(/\\Run\r?\n?$/, "")),
+    ).toBe(false);
   });
 
   test("fails closed when registry absence cannot be proven", async () => {
     const value = "OpenCodexTray-test";
-    const statusError = (status: number) => Object.assign(new Error(`reg exit ${status}`), { status });
-    const codeError = (code: number) => Object.assign(new Error(`reg exit ${code}`), { code });
+    const statusError = (status: number) =>
+      Object.assign(new Error(`reg exit ${status}`), { status });
+    const codeError = (code: number) =>
+      Object.assign(new Error(`reg exit ${code}`), { code });
 
-    expect(readWindowsTrayRunValueWithRunner(value, args => {
-      if (args.includes("/v")) throw statusError(1);
-      if (args[1]?.endsWith("\\Run")) return "readable";
-      throw new Error("unexpected query");
-    })).toBeNull();
-    expect(() => readWindowsTrayRunValueWithRunner(value, () => { throw statusError(5); }))
-      .toThrow("refusing to change persistence");
-    expect(() => readWindowsTrayRunValueWithRunner(value, args => {
-      if (args.includes("/v")) throw statusError(1);
-      throw statusError(5);
-    })).toThrow("refusing to change persistence");
+    expect(
+      readWindowsTrayRunValueWithRunner(value, (args) => {
+        if (args.includes("/v")) throw statusError(1);
+        if (args[1]?.endsWith("\\Run")) return "readable";
+        throw new Error("unexpected query");
+      }),
+    ).toBeNull();
+    expect(() =>
+      readWindowsTrayRunValueWithRunner(value, () => {
+        throw statusError(5);
+      }),
+    ).toThrow("refusing to change persistence");
+    expect(() =>
+      readWindowsTrayRunValueWithRunner(value, (args) => {
+        if (args.includes("/v")) throw statusError(1);
+        throw statusError(5);
+      }),
+    ).toThrow("refusing to change persistence");
 
-    await expect(readWindowsTrayRunValueWithAsyncRunner(value, async args => {
-      if (args.includes("/v")) throw codeError(1);
-      if (args[1]?.endsWith("\\Run")) return "readable";
-      throw new Error("unexpected query");
-    })).resolves.toBeNull();
-    await expect(readWindowsTrayRunValueWithAsyncRunner(value, async () => { throw codeError(5); }))
-      .rejects.toThrow("Unable to verify Windows tray registry status");
-    await expect(readWindowsTrayRunValueWithAsyncRunner(value, async args => {
-      if (args.includes("/v")) throw codeError(1);
-      throw codeError(5);
-    })).rejects.toThrow("Unable to verify Windows tray registry status");
+    await expect(
+      readWindowsTrayRunValueWithAsyncRunner(value, async (args) => {
+        if (args.includes("/v")) throw codeError(1);
+        if (args[1]?.endsWith("\\Run")) return "readable";
+        throw new Error("unexpected query");
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      readWindowsTrayRunValueWithAsyncRunner(value, async () => {
+        throw codeError(5);
+      }),
+    ).rejects.toThrow("Unable to verify Windows tray registry status");
+    await expect(
+      readWindowsTrayRunValueWithAsyncRunner(value, async (args) => {
+        if (args.includes("/v")) throw codeError(1);
+        throw codeError(5);
+      }),
+    ).rejects.toThrow("Unable to verify Windows tray registry status");
   });
 
   test("proves a missing Run key only through the readable parent path", async () => {
     const value = "OpenCodexTray-test";
     const syncCalls: string[][] = [];
-    const syncResult = readWindowsTrayRunValueWithRunner(value, args => {
+    const syncResult = readWindowsTrayRunValueWithRunner(value, (args) => {
       syncCalls.push(args);
       if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
         throw Object.assign(new Error("missing"), { status: 1 });
@@ -148,54 +205,86 @@ describe("Windows tray packaging and command safety", () => {
     });
     expect(syncResult).toBeNull();
     expect(syncCalls).toEqual([
-      ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", value, "/reg:64"],
-      ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/reg:64"],
-      ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion", "/reg:64"],
+      [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "/v",
+        value,
+        "/reg:64",
+      ],
+      [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "/reg:64",
+      ],
+      [
+        "query",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion",
+        "/reg:64",
+      ],
     ]);
 
     const asyncCalls: string[][] = [];
-    const asyncResult = await readWindowsTrayRunValueWithAsyncRunner(value, async args => {
-      asyncCalls.push(args);
-      if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
-        throw Object.assign(new Error("missing"), { code: 1 });
-      }
-      return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer";
-    });
+    const asyncResult = await readWindowsTrayRunValueWithAsyncRunner(
+      value,
+      async (args) => {
+        asyncCalls.push(args);
+        if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
+          throw Object.assign(new Error("missing"), { code: 1 });
+        }
+        return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer";
+      },
+    );
     expect(asyncResult).toBeNull();
     expect(asyncCalls).toEqual(syncCalls);
 
-    expect(() => readWindowsTrayRunValueWithRunner(value, args => {
-      if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
-        throw Object.assign(new Error("unreadable"), { status: 1 });
-      }
-      return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    })).toThrow("refusing to change persistence");
+    expect(() =>
+      readWindowsTrayRunValueWithRunner(value, (args) => {
+        if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
+          throw Object.assign(new Error("unreadable"), { status: 1 });
+        }
+        return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+      }),
+    ).toThrow("refusing to change persistence");
 
-    await expect(readWindowsTrayRunValueWithAsyncRunner(value, async args => {
-      if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
-        throw Object.assign(new Error("unreadable"), { code: 1 });
-      }
-      return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    })).rejects.toThrow("Unable to verify Windows tray registry status");
+    await expect(
+      readWindowsTrayRunValueWithAsyncRunner(value, async (args) => {
+        if (args.includes("/v") || args[1]?.endsWith("\\Run")) {
+          throw Object.assign(new Error("unreadable"), { code: 1 });
+        }
+        return "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+      }),
+    ).rejects.toThrow("Unable to verify Windows tray registry status");
 
     const parentFailureSync = (args: string[]): string => {
-      if (args.includes("/v") || args[1]?.endsWith("\\Run")) throw Object.assign(new Error("missing"), { status: 1 });
+      if (args.includes("/v") || args[1]?.endsWith("\\Run"))
+        throw Object.assign(new Error("missing"), { status: 1 });
       throw Object.assign(new Error("parent unreadable"), { status: 5 });
     };
-    expect(() => readWindowsTrayRunValueWithRunner(value, parentFailureSync))
-      .toThrow("refusing to change persistence");
-    await expect(readWindowsTrayRunValueWithAsyncRunner(value, async args => {
-      if (args.includes("/v") || args[1]?.endsWith("\\Run")) throw Object.assign(new Error("missing"), { code: 1 });
-      throw Object.assign(new Error("parent unreadable"), { code: 5 });
-    })).rejects.toThrow("Unable to verify Windows tray registry status");
+    expect(() =>
+      readWindowsTrayRunValueWithRunner(value, parentFailureSync),
+    ).toThrow("refusing to change persistence");
+    await expect(
+      readWindowsTrayRunValueWithAsyncRunner(value, async (args) => {
+        if (args.includes("/v") || args[1]?.endsWith("\\Run"))
+          throw Object.assign(new Error("missing"), { code: 1 });
+        throw Object.assign(new Error("parent unreadable"), { code: 5 });
+      }),
+    ).rejects.toThrow("Unable to verify Windows tray registry status");
   });
 
   test("PowerShell controller uses mutex/event shutdown and bans command evaluation", () => {
-    const typescript = readFileSync(join(import.meta.dir, "..", "src", "tray", "windows.ts"), "utf8");
-    const source = readFileSync(join(import.meta.dir, "..", "src", "tray", "windows-tray.ps1"), "utf8");
+    const typescript = readFileSync(
+      join(import.meta.dir, "..", "src", "tray", "windows.ts"),
+      "utf8",
+    );
+    const source = readFileSync(
+      join(import.meta.dir, "..", "src", "tray", "windows-tray.ps1"),
+      "utf8",
+    );
     expect(typescript).not.toContain("\u0000");
     expect(typescript).toContain("OCX_TRAY_ENTRY_B64");
-    expect(typescript).toContain('detached: true');
+    expect(typescript).toContain("detached: true");
     expect(source).toContain("System.Threading.Mutex");
     expect(source).toContain("System.Threading.EventWaitHandle");
     expect(source).toContain("GetFullPath");
@@ -228,18 +317,20 @@ describe("Windows tray packaging and command safety", () => {
     if (process.platform !== "win32") return;
     const url = new URL("http://localhost/api/windows-tray");
     let timerFired = false;
-    const timer = setTimeout(() => { timerFired = true; }, 0);
-    const responsePromise = handleManagementAPI(
-      new Request(url),
-      url,
-      { port: 10100, providers: {}, defaultProvider: "openai" } as OcxConfig,
-    );
+    const timer = setTimeout(() => {
+      timerFired = true;
+    }, 0);
+    const responsePromise = handleManagementAPI(new Request(url), url, {
+      port: 10100,
+      providers: {},
+      defaultProvider: "openai",
+    } as OcxConfig);
     await Bun.sleep(50);
     expect(timerFired).toBe(true);
     clearTimeout(timer);
     const response = await responsePromise;
     expect(response?.status).toBe(200);
-    const body = await response!.json() as Record<string, unknown>;
+    const body = (await response!.json()) as Record<string, unknown>;
     expect(body.supported).toBe(true);
     expect(typeof body.installed).toBe("boolean");
     expect(typeof body.running).toBe("boolean");
@@ -251,7 +342,9 @@ describe("Windows tray packaging and command safety", () => {
     expect(tray).toContain('join(getConfigDir(), "opencodex-tray.ps1")');
     expect(tray).toContain('join(import.meta.dir, "assets", name)');
     expect(tray).toContain("installedTrayIconPaths()");
-    expect(tray).toContain("const hardened = hardenSecretPath(temporary, { required: true })");
+    expect(tray).toContain(
+      "const hardened = hardenSecretPath(temporary, { required: true })",
+    );
     expect(tray).toContain("if (!hardened.ok)");
     expect(tray).toContain("if (!hardenedDir.ok)");
     expect(tray).toContain("refusing to replace its persistent script");
@@ -260,14 +353,18 @@ describe("Windows tray packaging and command safety", () => {
     expect(tray).toContain("previousScriptBytes");
     expect(tray).toContain('windowsTrayProcessArgs(currentEntry(), "Stop")');
     expect(tray).not.toContain("spawnTray(state)");
-    expect(tray).toContain("return readWindowsTrayRunValueWithRunner(runValue, runRegistry)");
-    expect(tray).toContain("return readWindowsTrayRunValueWithAsyncRunner(runValue, runRegistryAsync)");
+    expect(tray).toContain(
+      "return readWindowsTrayRunValueWithRunner(runValue, runRegistry)",
+    );
+    expect(tray).toContain(
+      "return readWindowsTrayRunValueWithAsyncRunner(runValue, runRegistryAsync)",
+    );
 
     const updateSources = [
       join(root, "src", "update", "index.ts"),
       join(root, "src", "update", "job.ts"),
       join(root, "bin", "ocx.mjs"),
-    ].map(path => readFileSync(path, "utf8"));
+    ].map((path) => readFileSync(path, "utf8"));
     for (const source of updateSources) {
       expect(source).toContain("tray");
       expect(source).toContain("stop");

@@ -35,9 +35,11 @@ export function formatPassthroughUpstreamError(
   const payload = sanitizeCloudflareBlockPayload(bodyText, status);
   const trimmed = payload.trim();
   // Replacing an HTML edge page with plain text must not leave a text/html type behind.
-  const relayContentType = payload !== bodyText ? "text/plain; charset=utf-8" : undefined;
+  const relayContentType =
+    payload !== bodyText ? "text/plain; charset=utf-8" : undefined;
   const now = options?.now ?? Date.now();
-  const upstreamRetryAfter = options?.headers?.get("retry-after")?.trim() || undefined;
+  const upstreamRetryAfter =
+    options?.headers?.get("retry-after")?.trim() || undefined;
   const originalValid = validateClientRetryAfterHeader(upstreamRetryAfter, now);
   const resolved = resolveClientRetryAfter({
     status,
@@ -48,9 +50,10 @@ export function formatPassthroughUpstreamError(
 
   if (trimmed) {
     const needsSet = resolved !== undefined && upstreamRetryAfter !== resolved;
-    const needsDelete = resolved === undefined
-      && upstreamRetryAfter !== undefined
-      && originalValid === undefined;
+    const needsDelete =
+      resolved === undefined &&
+      upstreamRetryAfter !== undefined &&
+      originalValid === undefined;
 
     if (!needsSet && !needsDelete) {
       const headers = options?.headers

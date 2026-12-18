@@ -84,8 +84,12 @@ export function ProviderUsageList({
             <EmptyMedia variant="icon">
               {loaded ? <Server aria-hidden /> : <Spinner />}
             </EmptyMedia>
-            <EmptyTitle>{loaded ? (labels.emptyTitle ?? labels.empty) : labels.loading}</EmptyTitle>
-            {loaded ? <EmptyDescription>{labels.empty}</EmptyDescription> : null}
+            <EmptyTitle>
+              {loaded ? (labels.emptyTitle ?? labels.empty) : labels.loading}
+            </EmptyTitle>
+            {loaded ? (
+              <EmptyDescription>{labels.empty}</EmptyDescription>
+            ) : null}
           </EmptyHeader>
           {loaded ? (
             <EmptyContent>

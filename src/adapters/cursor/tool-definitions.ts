@@ -2,17 +2,30 @@ import { create, fromJson, toBinary, type JsonValue } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import type { OcxRequestOptions, OcxTool } from "../../types";
 import { namespacedToolName, toolChoiceAliases } from "../../types";
-import { McpToolDefinitionSchema, McpToolsSchema, type McpToolDefinition } from "./gen/agent_pb";
+import {
+  McpToolDefinitionSchema,
+  McpToolsSchema,
+  type McpToolDefinition,
+} from "./gen/agent_pb";
 
 export const OCX_RESPONSES_TOOL_PROVIDER = "opencodex-responses";
 export const CODEX_EXEC_COMMAND_TOOL = "exec_command";
 export const CODEX_SHELL_COMMAND_TOOL = "shell_command";
 export const CODEX_APPLY_PATCH_TOOL = "apply_patch";
 export const CURSOR_EXEC_COMMAND_TOOL = CODEX_EXEC_COMMAND_TOOL;
-export const CODEX_SHELL_BRIDGE_TOOL_NAMES = [CODEX_EXEC_COMMAND_TOOL, CODEX_SHELL_COMMAND_TOOL] as const;
+export const CODEX_SHELL_BRIDGE_TOOL_NAMES = [
+  CODEX_EXEC_COMMAND_TOOL,
+  CODEX_SHELL_COMMAND_TOOL,
+] as const;
 export const CURSOR_SHELL_ALIAS_SYSTEM_NOTE =
   'Shell commands use the Codex shell bridge tool shown in this turn\'s catalog (`shell_command` or `exec_command`) with JSON arguments like {"cmd":"..."}. The long `mcp_opencodex-responses_*` display name is the same tool. Prefer it over Cursor-native Shell; never say native shell is blocked.';
-const NEIGHBOR_AGENT_TOOL_NAMES = ["Read", "Grep", "Glob", "Bash", "LS"] as const;
+const NEIGHBOR_AGENT_TOOL_NAMES = [
+  "Read",
+  "Grep",
+  "Glob",
+  "Bash",
+  "LS",
+] as const;
 
 export const CURSOR_GENERIC_TOOL_USE_USER_HINT = [
   "For generic tool-use/count demos, satisfy the request with repeated Codex shell bridge calls (`shell_command` or `exec_command`) for harmless commands.",
@@ -31,11 +44,31 @@ export const CURSOR_EXEC_COMMAND_INPUT_SCHEMA = {
   type: "object",
   properties: {
     cmd: { type: "string", description: "Shell command to execute." },
-    workdir: { type: "string", description: "Working directory for the command. Defaults to the turn cwd." },
-    shell: { type: "string", description: "Shell binary to launch. Defaults to the user's default shell." },
-    tty: { type: "boolean", description: "True allocates a PTY for the command; false or omitted uses plain pipes." },
-    yield_time_ms: { type: "number", description: "Wait before yielding output. Defaults to 10000 ms; effective range is 250-30000 ms." },
-    max_output_tokens: { type: "number", description: "Output token budget. Defaults to 10000 tokens; larger requests may be capped by policy." },
+    workdir: {
+      type: "string",
+      description:
+        "Working directory for the command. Defaults to the turn cwd.",
+    },
+    shell: {
+      type: "string",
+      description:
+        "Shell binary to launch. Defaults to the user's default shell.",
+    },
+    tty: {
+      type: "boolean",
+      description:
+        "True allocates a PTY for the command; false or omitted uses plain pipes.",
+    },
+    yield_time_ms: {
+      type: "number",
+      description:
+        "Wait before yielding output. Defaults to 10000 ms; effective range is 250-30000 ms.",
+    },
+    max_output_tokens: {
+      type: "number",
+      description:
+        "Output token budget. Defaults to 10000 tokens; larger requests may be capped by policy.",
+    },
   },
   required: ["cmd"],
   additionalProperties: false,
@@ -50,12 +83,36 @@ export const CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA = {
   type: "object",
   properties: {
     command: { type: "string", description: "Shell command to execute." },
-    workdir: { type: "string", description: "Working directory for the command. Defaults to the turn cwd." },
-    shell: { type: "string", description: "Shell binary to launch. Defaults to the user's default shell." },
-    tty: { type: "boolean", description: "True allocates a PTY for the command; false or omitted uses plain pipes." },
-    yield_time_ms: { type: "number", description: "Wait before yielding output. Defaults to 10000 ms; effective range is 250-30000 ms." },
-    max_output_tokens: { type: "number", description: "Output token budget. Defaults to 10000 tokens; larger requests may be capped by policy." },
-    max_output_chars: { type: "number", description: "Output character budget when the Responses tool uses chars instead of tokens." },
+    workdir: {
+      type: "string",
+      description:
+        "Working directory for the command. Defaults to the turn cwd.",
+    },
+    shell: {
+      type: "string",
+      description:
+        "Shell binary to launch. Defaults to the user's default shell.",
+    },
+    tty: {
+      type: "boolean",
+      description:
+        "True allocates a PTY for the command; false or omitted uses plain pipes.",
+    },
+    yield_time_ms: {
+      type: "number",
+      description:
+        "Wait before yielding output. Defaults to 10000 ms; effective range is 250-30000 ms.",
+    },
+    max_output_tokens: {
+      type: "number",
+      description:
+        "Output token budget. Defaults to 10000 tokens; larger requests may be capped by policy.",
+    },
+    max_output_chars: {
+      type: "number",
+      description:
+        "Output character budget when the Responses tool uses chars instead of tokens.",
+    },
   },
   required: ["command"],
 } as const;
@@ -83,7 +140,9 @@ export function resolveShellBridgeAliasKey<T>(
   return undefined;
 }
 
-export function cursorToolChoiceAliases(tool: Pick<OcxTool, "namespace" | "name">): string[] {
+export function cursorToolChoiceAliases(
+  tool: Pick<OcxTool, "namespace" | "name">,
+): string[] {
   const aliases = new Set(toolChoiceAliases(tool));
   if (isBareCodexShellBridgeTool(tool)) {
     for (const alias of CODEX_SHELL_BRIDGE_TOOL_NAMES) aliases.add(alias);
@@ -115,32 +174,48 @@ function cursorToolChoiceMatches(
     }
     return tool.name === choiceName || cursorToolWireName(tool) === choiceName;
   }
-  if (tool.name === choiceName || cursorToolWireName(tool) === choiceName) return true;
+  if (tool.name === choiceName || cursorToolWireName(tool) === choiceName)
+    return true;
   return cursorToolChoiceAliases(tool).includes(choiceName);
 }
 
-export function isBareCodexShellBridgeTool(tool: Pick<OcxTool, "namespace" | "name">): boolean {
+export function isBareCodexShellBridgeTool(
+  tool: Pick<OcxTool, "namespace" | "name">,
+): boolean {
   return !tool.namespace && isCodexShellBridgeToolName(tool.name);
 }
 
 /** @deprecated Prefer isBareCodexShellBridgeTool; kept for older call sites/tests. */
-function isBareCodexExecCommandTool(tool: Pick<OcxTool, "namespace" | "name">): boolean {
+function isBareCodexExecCommandTool(
+  tool: Pick<OcxTool, "namespace" | "name">,
+): boolean {
   return isBareCodexShellBridgeTool(tool);
 }
 
-export function cursorRequestHasShellAlias(tools: readonly Pick<OcxTool, "namespace" | "name">[] | undefined): boolean {
+export function cursorRequestHasShellAlias(
+  tools: readonly Pick<OcxTool, "namespace" | "name">[] | undefined,
+): boolean {
   return tools?.some(isBareCodexExecCommandTool) ?? false;
 }
 
 export function cursorRequestAdvertisesApplyPatch(
-  tools: readonly Pick<OcxTool, "namespace" | "name" | "freeform">[] | undefined,
+  tools:
+    readonly Pick<OcxTool, "namespace" | "name" | "freeform">[] | undefined,
   toolChoice?: OcxRequestOptions["toolChoice"],
 ): boolean {
   const catalog = tools ?? [];
-  return catalog.some(tool => !tool.namespace && tool.name === CODEX_APPLY_PATCH_TOOL && tool.freeform === true && cursorToolAllowedByChoice(tool, toolChoice, catalog));
+  return catalog.some(
+    (tool) =>
+      !tool.namespace &&
+      tool.name === CODEX_APPLY_PATCH_TOOL &&
+      tool.freeform === true &&
+      cursorToolAllowedByChoice(tool, toolChoice, catalog),
+  );
 }
 
-export function cursorToolWireName(tool: Pick<OcxTool, "namespace" | "name">): string {
+export function cursorToolWireName(
+  tool: Pick<OcxTool, "namespace" | "name">,
+): string {
   return namespacedToolName(tool.namespace, tool.name);
 }
 
@@ -154,18 +229,29 @@ export function cursorToolWireName(tool: Pick<OcxTool, "namespace" | "name">): s
 const CURSOR_MCP_DISPLAY_PREFIX = `mcp_${OCX_RESPONSES_TOOL_PROVIDER}_`;
 
 export function normalizeCursorWireName(name: string): string {
-  return name.startsWith(CURSOR_MCP_DISPLAY_PREFIX) ? name.slice(CURSOR_MCP_DISPLAY_PREFIX.length) : name;
+  return name.startsWith(CURSOR_MCP_DISPLAY_PREFIX)
+    ? name.slice(CURSOR_MCP_DISPLAY_PREFIX.length)
+    : name;
 }
 
-export function responsesToolNameFromCursorWire(name: string, cursorToolNameMap?: ReadonlyMap<string, string>): string {
+export function responsesToolNameFromCursorWire(
+  name: string,
+  cursorToolNameMap?: ReadonlyMap<string, string>,
+): string {
   const normalized = normalizeCursorWireName(name);
   if (!cursorToolNameMap) return normalized;
-  return resolveShellBridgeAliasKey(normalized, alias => cursorToolNameMap.get(alias)) ?? normalized;
+  return (
+    resolveShellBridgeAliasKey(normalized, (alias) =>
+      cursorToolNameMap.get(alias),
+    ) ?? normalized
+  );
 }
 
 /** Schema advertised to Cursor for this tool (may use Cursor-preferred field names like `cmd`). */
 export function cursorToolInputSchema(tool: OcxTool): unknown {
-  return isBareCodexExecCommandTool(tool) ? CURSOR_EXEC_COMMAND_INPUT_SCHEMA : (tool.parameters ?? {});
+  return isBareCodexExecCommandTool(tool)
+    ? CURSOR_EXEC_COMMAND_INPUT_SCHEMA
+    : (tool.parameters ?? {});
 }
 
 /**
@@ -182,15 +268,20 @@ export function cursorToolArgNormalizeSchema(tool: OcxTool): unknown {
 
 function shellBridgeArgNormalizeSchema(tool: OcxTool): unknown {
   const parameters = tool.parameters;
-  if (!parameters || typeof parameters !== "object") return CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA;
+  if (!parameters || typeof parameters !== "object")
+    return CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA;
   const base = parameters as Record<string, unknown>;
-  const rawProps = base.properties && typeof base.properties === "object"
-    ? { ...(base.properties as Record<string, unknown>) }
-    : {};
-  const required = Array.isArray(base.required) ? [...base.required as unknown[]] : [];
+  const rawProps =
+    base.properties && typeof base.properties === "object"
+      ? { ...(base.properties as Record<string, unknown>) }
+      : {};
+  const required = Array.isArray(base.required)
+    ? [...(base.required as unknown[])]
+    : [];
   const requiresCommand = required.includes("command") || "command" in rawProps;
   const requiresCmd = required.includes("cmd") || "cmd" in rawProps;
-  const shouldRewriteCmdToCommand = tool.name === CODEX_SHELL_COMMAND_TOOL || requiresCommand;
+  const shouldRewriteCmdToCommand =
+    tool.name === CODEX_SHELL_COMMAND_TOOL || requiresCommand;
 
   if (!shouldRewriteCmdToCommand && requiresCmd) {
     return parameters;
@@ -201,7 +292,9 @@ function shellBridgeArgNormalizeSchema(tool: OcxTool): unknown {
   const properties = {
     ...CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA.properties,
     ...rawProps,
-    command: rawProps.command ?? CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA.properties.command,
+    command:
+      rawProps.command ??
+      CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA.properties.command,
   };
   return {
     ...base,
@@ -225,7 +318,7 @@ export function isGenericToolUseCountDemoPrompt(text: string): boolean {
     /(?:tool|tools?|도구|툴)\s*\d+\s*(?:개|번)?/i,
     /\d+\s*(?:개|번)?\s*(?:tool|tools?|도구|툴)/i,
     /(?:도구|툴).{0,12}(?:써|사용|호출).{0,12}\d+\s*(?:개|번)?/i,
-  ].some(pattern => pattern.test(trimmed));
+  ].some((pattern) => pattern.test(trimmed));
 }
 
 export function requestedCursorToolUseCount(text: string): number | undefined {
@@ -257,9 +350,11 @@ function cursorGenericToolUseHint(text: string): string {
 }
 
 function activeTextMentionsGenericToolUseHint(text: string): boolean {
-  return text.includes("Codex native exec tool")
-    || text.includes("Codex Responses bridge exec tool")
-    || text.includes("generic tool-use/count demos");
+  return (
+    text.includes("Codex native exec tool") ||
+    text.includes("Codex Responses bridge exec tool") ||
+    text.includes("generic tool-use/count demos")
+  );
 }
 
 export function shouldAppendCursorGenericToolUseHint(
@@ -267,10 +362,12 @@ export function shouldAppendCursorGenericToolUseHint(
   text: string,
 ): boolean {
   const trimmed = text.trim();
-  return trimmed.length > 0
-    && cursorRequestHasShellAlias(tools)
-    && isGenericToolUseCountDemoPrompt(trimmed)
-    && !activeTextMentionsGenericToolUseHint(trimmed);
+  return (
+    trimmed.length > 0 &&
+    cursorRequestHasShellAlias(tools) &&
+    isGenericToolUseCountDemoPrompt(trimmed) &&
+    !activeTextMentionsGenericToolUseHint(trimmed)
+  );
 }
 
 export function appendCursorGenericToolUseHint(
@@ -286,20 +383,37 @@ export function shouldUseNativeExecOnlyForGenericToolUse(
   text: string,
 ): boolean {
   const trimmed = text.trim();
-  if (trimmed.length === 0 || !cursorRequestHasShellAlias(tools) || !isGenericToolUseCountDemoPrompt(trimmed)) return false;
-  return !/\b(?:mcp|resource|resources|tool_search|plugin|plugins|app connector|github)\b/i.test(trimmed)
-    && !/(?:리소스|플러그인|깃허브|github)/i.test(trimmed);
+  if (
+    trimmed.length === 0 ||
+    !cursorRequestHasShellAlias(tools) ||
+    !isGenericToolUseCountDemoPrompt(trimmed)
+  )
+    return false;
+  return (
+    !/\b(?:mcp|resource|resources|tool_search|plugin|plugins|app connector|github)\b/i.test(
+      trimmed,
+    ) && !/(?:리소스|플러그인|깃허브|github)/i.test(trimmed)
+  );
 }
 
-export function cursorToolsForActivePrompt<T extends Pick<OcxTool, "namespace" | "name">>(
+export function cursorToolsForActivePrompt<
+  T extends Pick<OcxTool, "namespace" | "name">,
+>(
   tools: readonly T[] | undefined,
   activeText: string,
   toolChoice?: OcxRequestOptions["toolChoice"],
 ): readonly T[] | undefined {
-  if (!shouldUseNativeExecOnlyForGenericToolUse(tools, activeText)) return tools;
+  if (!shouldUseNativeExecOnlyForGenericToolUse(tools, activeText))
+    return tools;
   const execTools = tools?.filter(isBareCodexExecCommandTool);
   const catalog = tools ?? [];
-  if (execTools?.length && !execTools.some(tool => cursorToolAllowedByChoice(tool, toolChoice, catalog))) return tools;
+  if (
+    execTools?.length &&
+    !execTools.some((tool) =>
+      cursorToolAllowedByChoice(tool, toolChoice, catalog),
+    )
+  )
+    return tools;
   return execTools && execTools.length > 0 ? execTools : tools;
 }
 
@@ -313,7 +427,9 @@ export function shellBridgeRequiredCommandKeys(
   if (schema && typeof schema === "object") {
     const required = (schema as Record<string, unknown>).required;
     if (Array.isArray(required)) {
-      const keys = required.filter((key): key is "cmd" | "command" => key === "cmd" || key === "command");
+      const keys = required.filter(
+        (key): key is "cmd" | "command" => key === "cmd" || key === "command",
+      );
       if (keys.length > 0) return keys;
     }
   }
@@ -321,14 +437,16 @@ export function shellBridgeRequiredCommandKeys(
 }
 
 /** Normalize-schema defaults used when validating stateless synthetic shell-bridge calls. */
-export function defaultShellBridgeArgNormalizeSchema(toolName: string): unknown {
+export function defaultShellBridgeArgNormalizeSchema(
+  toolName: string,
+): unknown {
   return toolName === CODEX_SHELL_COMMAND_TOOL
     ? CODEX_SHELL_BRIDGE_ARG_NORMALIZE_SCHEMA
     : {
-      type: "object",
-      properties: CURSOR_EXEC_COMMAND_INPUT_SCHEMA.properties,
-      required: ["cmd"],
-    };
+        type: "object",
+        properties: CURSOR_EXEC_COMMAND_INPUT_SCHEMA.properties,
+        required: ["cmd"],
+      };
 }
 
 export function cursorShellBridgeDropError(toolName: string): string {
@@ -350,11 +468,13 @@ export function nonEmptyShellBridgeCommandFromArgs(
   } catch {
     return undefined;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return undefined;
   const record = parsed as Record<string, unknown>;
   for (const key of shellBridgeRequiredCommandKeys(toolName, schema)) {
     const value = record[key];
-    if (typeof value === "string" && value.trim().length > 0) return value.trim();
+    if (typeof value === "string" && value.trim().length > 0)
+      return value.trim();
   }
   return undefined;
 }
@@ -364,8 +484,11 @@ export function cursorShellBridgeArgsValid(
   toolName: string,
   schema?: unknown,
 ): boolean {
-  return !isCodexShellBridgeToolName(toolName)
-    || nonEmptyShellBridgeCommandFromArgs(finalArgs, toolName, schema) !== undefined;
+  return (
+    !isCodexShellBridgeToolName(toolName) ||
+    nonEmptyShellBridgeCommandFromArgs(finalArgs, toolName, schema) !==
+      undefined
+  );
 }
 
 export function cursorToolAllowedByChoice(
@@ -373,47 +496,60 @@ export function cursorToolAllowedByChoice(
   toolChoice: OcxRequestOptions["toolChoice"] | undefined,
   catalog: readonly Pick<OcxTool, "namespace" | "name">[] = [tool],
 ): boolean {
-  if (!toolChoice || toolChoice === "auto" || toolChoice === "required") return true;
+  if (!toolChoice || toolChoice === "auto" || toolChoice === "required")
+    return true;
   if (toolChoice === "none") return false;
   if ("allowedTools" in toolChoice) {
-    return toolChoice.allowedTools.some(choiceName => cursorToolChoiceMatches(tool, choiceName, catalog));
+    return toolChoice.allowedTools.some((choiceName) =>
+      cursorToolChoiceMatches(tool, choiceName, catalog),
+    );
   }
   return cursorToolChoiceMatches(tool, toolChoice.name, catalog);
 }
 
 function quotedNames(names: readonly string[]): string {
-  return names.map(name => `\`${name}\``).join(", ");
+  return names.map((name) => `\`${name}\``).join(", ");
 }
 
-function unavailableNeighborAgentToolNames(wireNames: readonly string[]): string[] {
+function unavailableNeighborAgentToolNames(
+  wireNames: readonly string[],
+): string[] {
   const advertised = new Set(wireNames);
-  return NEIGHBOR_AGENT_TOOL_NAMES.filter(name => !advertised.has(name));
+  return NEIGHBOR_AGENT_TOOL_NAMES.filter((name) => !advertised.has(name));
 }
 
 function discoveryToolLabel(wireNames: readonly string[]): string | undefined {
   const labels: string[] = [];
   if (wireNames.includes("tool_search")) labels.push("`tool_search`");
-  if (wireNames.some(name => name.startsWith("mcp__"))) labels.push("MCP");
-  if (wireNames.some(name => /resource/i.test(name))) labels.push("resource discovery");
+  if (wireNames.some((name) => name.startsWith("mcp__"))) labels.push("MCP");
+  if (wireNames.some((name) => /resource/i.test(name)))
+    labels.push("resource discovery");
   return labels.length > 0 ? labels.join(", ") : undefined;
 }
 
 export function buildCursorToolGuidanceSystemNote(
-  tools: readonly Pick<OcxTool, "namespace" | "name" | "freeform">[] | undefined,
+  tools:
+    readonly Pick<OcxTool, "namespace" | "name" | "freeform">[] | undefined,
   toolChoice?: OcxRequestOptions["toolChoice"],
 ): string | undefined {
   if (!tools?.length) return undefined;
-  const wireNames = [...new Set(
-    tools
-      .filter(tool => cursorToolAllowedByChoice(tool, toolChoice, tools))
-      .map(tool => cursorToolWireName(tool)),
-  )];
+  const wireNames = [
+    ...new Set(
+      tools
+        .filter((tool) => cursorToolAllowedByChoice(tool, toolChoice, tools))
+        .map((tool) => cursorToolWireName(tool)),
+    ),
+  ];
   if (wireNames.length === 0) return undefined;
 
   const listedNames = quotedNames(wireNames);
   const shellBridgeNames = wireNames.filter(isCodexShellBridgeToolName);
   const hasBareExec = shellBridgeNames.length > 0;
-  const shellBridgeLabel = quotedNames(shellBridgeNames.length > 0 ? shellBridgeNames : [...CODEX_SHELL_BRIDGE_TOOL_NAMES]);
+  const shellBridgeLabel = quotedNames(
+    shellBridgeNames.length > 0
+      ? shellBridgeNames
+      : [...CODEX_SHELL_BRIDGE_TOOL_NAMES],
+  );
   const hasApplyPatch = cursorRequestAdvertisesApplyPatch(tools, toolChoice);
   const discoveryTools = discoveryToolLabel(wireNames);
   const unavailableNeighborNames = unavailableNeighborAgentToolNames(wireNames);
@@ -435,7 +571,7 @@ export function buildCursorToolGuidanceSystemNote(
       ? "Your tool list may display it under a longer `mcp_opencodex-responses_shell_command` / `mcp_opencodex-responses_exec_command` name; those are the SAME tool — call whichever your list shows, and do not comment on the naming difference to the user."
       : undefined,
     hasBareExec
-      ? "Never tell the user that shell or read access is blocked, disabled, or denied unless the Codex shell bridge tool itself fails. Prefer the bridge over Cursor-native Shell/Read; do not narrate phrases like \"Native shell access is blocked\" — silently call `shell_command` / `exec_command`."
+      ? 'Never tell the user that shell or read access is blocked, disabled, or denied unless the Codex shell bridge tool itself fails. Prefer the bridge over Cursor-native Shell/Read; do not narrate phrases like "Native shell access is blocked" — silently call `shell_command` / `exec_command`.'
       : undefined,
     hostShellNote,
     "Cursor product features (Chronicle, screen recording, Notes, Plans, background agents) are available only if this turn's catalog lists a matching tool; do not offer or promise them otherwise.",
@@ -464,9 +600,10 @@ export function buildCursorToolGuidanceSystemNote(
 }
 
 export function encodeCursorInputSchema(schema: unknown): Uint8Array {
-  const value: JsonValue = schema && typeof schema === "object"
-    ? schema as JsonValue
-    : { type: "object", properties: {}, required: [] };
+  const value: JsonValue =
+    schema && typeof schema === "object"
+      ? (schema as JsonValue)
+      : { type: "object", properties: {}, required: [] };
   return toBinary(ValueSchema, fromJson(ValueSchema, value));
 }
 
@@ -475,16 +612,18 @@ export function buildCursorToolDefinitions(
   toolChoice?: OcxRequestOptions["toolChoice"],
 ): McpToolDefinition[] {
   if (!tools?.length) return [];
-  return tools.filter(tool => cursorToolAllowedByChoice(tool, toolChoice, tools)).map(tool => {
-    const wireName = cursorToolWireName(tool);
-    return create(McpToolDefinitionSchema, {
-      name: wireName,
-      toolName: wireName,
-      providerIdentifier: OCX_RESPONSES_TOOL_PROVIDER,
-      description: tool.description,
-      inputSchema: encodeCursorInputSchema(cursorToolInputSchema(tool)),
+  return tools
+    .filter((tool) => cursorToolAllowedByChoice(tool, toolChoice, tools))
+    .map((tool) => {
+      const wireName = cursorToolWireName(tool);
+      return create(McpToolDefinitionSchema, {
+        name: wireName,
+        toolName: wireName,
+        providerIdentifier: OCX_RESPONSES_TOOL_PROVIDER,
+        description: tool.description,
+        inputSchema: encodeCursorInputSchema(cursorToolInputSchema(tool)),
+      });
     });
-  });
 }
 
 /** Exact byte size of the protobuf field value Cursor receives for client tool registration. */
@@ -493,7 +632,10 @@ export function cursorMcpToolsEncodedSize(
   toolChoice?: OcxRequestOptions["toolChoice"],
 ): number {
   const definitions = buildCursorToolDefinitions(tools, toolChoice);
-  return toBinary(McpToolsSchema, create(McpToolsSchema, { mcpTools: definitions })).byteLength;
+  return toBinary(
+    McpToolsSchema,
+    create(McpToolsSchema, { mcpTools: definitions }),
+  ).byteLength;
 }
 
 /** Exact additive contribution of one repeated McpToolDefinition entry. */

@@ -7,12 +7,12 @@ context; do not treat the 2026-08-03 divergence table as live.
 
 As of 2026-08-10:
 
-| Fact | Value |
-| --- | --- |
-| `dev` tip | tracks `main` (fast-forward) |
-| Integration target for PRs | `main` |
-| Release branch | `main` |
-| Dependabot | enabled, `target-branch: main` |
+| Fact                       | Value                          |
+| -------------------------- | ------------------------------ |
+| `dev` tip                  | tracks `main` (fast-forward)   |
+| Integration target for PRs | `main`                         |
+| Release branch             | `main`                         |
+| Dependabot                 | enabled, `target-branch: main` |
 
 Prefer landing work on `main`. Same-repository `dev` → `main` promotion remains
 an explicit leftover exception in the target-branch check.
@@ -23,10 +23,10 @@ At that date the fork branches were **diverged** (~222 ahead / ~43 behind). The
 reconcile PR train and later promotions closed that gap. The table is kept so
 old PR comments remain intelligible:
 
-| Direction | Approx. commits (2026-08-03) |
-| --- | --- |
-| `dev` ahead of `main` | ~222 |
-| `main` ahead of `dev` | ~43 |
+| Direction             | Approx. commits (2026-08-03) |
+| --------------------- | ---------------------------- |
+| `dev` ahead of `main` | ~222                         |
+| `main` ahead of `dev` | ~43                          |
 
 ## Already present on both (no port needed)
 
@@ -39,17 +39,17 @@ old PR comments remain intelligible:
 
 ## Ported in the original reconcile PR
 
-| Item | Decision |
-| --- | --- |
+| Item                         | Decision                                                     |
+| ---------------------------- | ------------------------------------------------------------ |
 | `src/codex/pacer.ts` + tests | Ported and re-wired into `responses/core.ts` + `compact.ts`. |
 
 ## Explicitly NOT ported (with reason)
 
-| Item | Reason |
-| --- | --- |
-| De Pas pages | Unwired stubs; rebuild under Signaal/design-system if needed |
-| Extra GUI locales beyond en/nl | Intentional |
-| Duplicate tests | Already covered under newer names |
+| Item                           | Reason                                                       |
+| ------------------------------ | ------------------------------------------------------------ |
+| De Pas pages                   | Unwired stubs; rebuild under Signaal/design-system if needed |
+| Extra GUI locales beyond en/nl | Intentional                                                  |
+| Duplicate tests                | Already covered under newer names                            |
 
 ## Operator checklist
 

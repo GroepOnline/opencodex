@@ -8,7 +8,11 @@ import {
   OAUTH_PROVIDERS,
 } from "../src/oauth";
 import type { OAuthCredentials } from "../src/oauth/types";
-import { getAccountCredential, getAccountSet, saveCredential } from "../src/oauth/store";
+import {
+  getAccountCredential,
+  getAccountSet,
+  saveCredential,
+} from "../src/oauth/store";
 
 const origHome = process.env.HOME;
 const origOcxHome = process.env.OPENCODEX_HOME;
@@ -16,7 +20,10 @@ const origKimiRefresh = OAUTH_PROVIDERS.kimi!.refresh;
 let tmp: string;
 
 beforeEach(() => {
-  tmp = join(tmpdir(), `oauth-generic-lock-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  tmp = join(
+    tmpdir(),
+    `oauth-generic-lock-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  );
   mkdirSync(tmp, { recursive: true });
   process.env.HOME = tmp;
   process.env.OPENCODEX_HOME = join(tmp, "ocx");
@@ -62,13 +69,17 @@ describe("generic OAuth refresh lock + CAS", () => {
     }));
 
     const results = await Promise.all(
-      Array.from({ length: 10 }, () => getValidAccessTokenForAccount("kimi", accountId)),
+      Array.from({ length: 10 }, () =>
+        getValidAccessTokenForAccount("kimi", accountId),
+      ),
     );
 
     expect(new Set(results).size).toBe(1);
     expect(results[0]).toBe("kimi-fresh");
     expect(tracker.calls()).toBe(1);
-    expect(getAccountCredential("kimi", accountId)?.refresh).toBe("rotated-refresh");
+    expect(getAccountCredential("kimi", accountId)?.refresh).toBe(
+      "rotated-refresh",
+    );
   });
 
   test("failed refresh clears single-flight so a later call can retry", async () => {
@@ -84,15 +95,21 @@ describe("generic OAuth refresh lock + CAS", () => {
       };
     };
 
-    await expect(getValidAccessTokenForAccount("kimi", accountId)).rejects.toThrow("network down");
-    await expect(getValidAccessTokenForAccount("kimi", accountId)).resolves.toBe("kimi-recovered");
+    await expect(
+      getValidAccessTokenForAccount("kimi", accountId),
+    ).rejects.toThrow("network down");
+    await expect(
+      getValidAccessTokenForAccount("kimi", accountId),
+    ).resolves.toBe("kimi-recovered");
     expect(refreshCalls).toBe(2);
   });
 
   test("after lock acquire, a newer disk credential is adopted without a second IdP call", async () => {
     const accountId = await seedExpiredKimi();
     let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const tracker = stubKimiRefresh(async () => {
       await gate;
       return {
@@ -115,19 +132,24 @@ describe("generic OAuth refresh lock + CAS", () => {
 
     await expect(pending).resolves.toBe("writer-fresh");
     expect(tracker.calls()).toBe(1);
-    expect(getAccountCredential("kimi", accountId)?.refresh).toBe("writer-refresh");
+    expect(getAccountCredential("kimi", accountId)?.refresh).toBe(
+      "writer-refresh",
+    );
   });
 
   test("older refresh result cannot overwrite newer stored token", async () => {
     const accountId = await seedExpiredKimi();
     let reject!: () => void;
     let started!: () => void;
-    const began = new Promise<void>(resolve => { started = resolve; });
+    const began = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const tracker = stubKimiRefresh(
-      () => new Promise<OAuthCredentials>((_, rejectPromise) => {
-        started();
-        reject = () => rejectPromise(new Error("late idp failure"));
-      }),
+      () =>
+        new Promise<OAuthCredentials>((_, rejectPromise) => {
+          started();
+          reject = () => rejectPromise(new Error("late idp failure"));
+        }),
     );
 
     const pending = getValidAccessTokenForAccount("kimi", accountId);
@@ -140,14 +162,20 @@ describe("generic OAuth refresh lock + CAS", () => {
     });
     reject();
     await expect(pending).rejects.toThrow("late idp failure");
-    expect(getAccountCredential("kimi", accountId)?.access).toBe("newer-writer");
-    expect(getAccountCredential("kimi", accountId)?.refresh).toBe("newer-refresh");
+    expect(getAccountCredential("kimi", accountId)?.access).toBe(
+      "newer-writer",
+    );
+    expect(getAccountCredential("kimi", accountId)?.refresh).toBe(
+      "newer-refresh",
+    );
   });
 
   test("late refresh result adopts superseding fresh credential via CAS", async () => {
     const accountId = await seedExpiredKimi();
     let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const tracker = stubKimiRefresh(async () => {
       await gate;
       return {
@@ -169,7 +197,9 @@ describe("generic OAuth refresh lock + CAS", () => {
     release();
 
     await expect(pending).resolves.toBe("superseding-writer");
-    expect(getAccountCredential("kimi", accountId)?.refresh).toBe("superseding-refresh");
+    expect(getAccountCredential("kimi", accountId)?.refresh).toBe(
+      "superseding-refresh",
+    );
     expect(tracker.calls()).toBe(1);
   });
 
@@ -197,6 +227,9 @@ describe("generic OAuth refresh lock + CAS", () => {
 
     await expect(pending).rejects.toBeInstanceOf(OAuthLoginRequiredError);
     expect(getAccountCredential("kimi", accountId)?.access).toBe("replacement");
-    expect(getAccountSet("kimi")!.accounts.find(a => a.id === accountId)!.needsReauth).toBeUndefined();
+    expect(
+      getAccountSet("kimi")!.accounts.find((a) => a.id === accountId)!
+        .needsReauth,
+    ).toBeUndefined();
   });
 });

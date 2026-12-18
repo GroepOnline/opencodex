@@ -22,12 +22,21 @@ let home: string;
 let previousHome: string | undefined;
 
 function writeDiskConfig(patch: Record<string, unknown>): void {
-  const current = JSON.parse(readFileSync(getConfigPath(), "utf8")) as Record<string, unknown>;
-  writeFileSync(getConfigPath(), JSON.stringify({ ...current, ...patch }, null, 2) + "\n");
+  const current = JSON.parse(readFileSync(getConfigPath(), "utf8")) as Record<
+    string,
+    unknown
+  >;
+  writeFileSync(
+    getConfigPath(),
+    JSON.stringify({ ...current, ...patch }, null, 2) + "\n",
+  );
 }
 
 function diskConfig(): Record<string, unknown> {
-  return JSON.parse(readFileSync(getConfigPath(), "utf8")) as Record<string, unknown>;
+  return JSON.parse(readFileSync(getConfigPath(), "utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
 beforeEach(() => {
@@ -37,7 +46,14 @@ beforeEach(() => {
   saveConfig({
     port: 10100,
     defaultProvider: "test",
-    providers: { test: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:1/v1", apiKey: "k", allowPrivateNetwork: true } },
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+    },
     claudeCode: { authMode: "subscription" },
   } as unknown as OcxConfig);
 });
@@ -55,7 +71,9 @@ test("a hand edit made while the service holds memory survives a guarded save", 
 
   saveConfigPreservingClaudeCode(live);
 
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
   expect(live.claudeCode?.authMode).toBe("proxy");
 });
 
@@ -69,12 +87,16 @@ test("an unrelated save does not clobber the hand edit", () => {
   live.disabledModels = ["test/one"];
   saveConfigPreservingClaudeCode(live);
 
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
   expect(diskConfig().disabledModels).toEqual(["test/one"]);
 });
 
 test("an unrelated save does not resurrect an invalid persisted subagent effort", () => {
-  writeDiskConfig({ claudeCode: { authMode: "subscription", subagentEffort: "ultra" } });
+  writeDiskConfig({
+    claudeCode: { authMode: "subscription", subagentEffort: "ultra" },
+  });
   const live = loadConfig();
   armClaudeCodeBaseline(live);
 
@@ -88,12 +110,14 @@ test("an unrelated save does not resurrect an invalid persisted subagent effort"
 // R3-2: arming must be eager. A lazy "arm on first save" loses exactly this edit.
 test("an edit made before the first save still survives", () => {
   const live = loadConfig();
-  armClaudeCodeBaseline(live);           // startup
-  writeDiskConfig({ claudeCode: { authMode: "proxy" } });  // user edits, no save yet
+  armClaudeCodeBaseline(live); // startup
+  writeDiskConfig({ claudeCode: { authMode: "proxy" } }); // user edits, no save yet
   live.port = 10101;
-  saveConfigPreservingClaudeCode(live);  // the service's FIRST save
+  saveConfigPreservingClaudeCode(live); // the service's FIRST save
 
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 // R3-2: the baseline is per instance, so an unrelated loadConfig() cannot refresh it.
@@ -102,11 +126,13 @@ test("an unrelated loadConfig does not refresh the armed baseline", () => {
   armClaudeCodeBaseline(live);
   writeDiskConfig({ claudeCode: { authMode: "proxy" } });
 
-  const other = loadConfig();            // some CLI path elsewhere
+  const other = loadConfig(); // some CLI path elsewhere
   expect(other.claudeCode?.authMode).toBe("proxy");
 
   saveConfigPreservingClaudeCode(live);
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 // R4-1: the request path. A 429 mid-turn rotates a key and saves, with no user action.
@@ -129,7 +155,9 @@ test("a 429 key rotation does not clobber the hand edit", async () => {
 
   const rotated = rotateKeyOn429(live, "pool", null, Date.now(), "key-a");
   expect(rotated?.apiKey).toBe("key-b");
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 // Both sides changed: ours wins and the baseline rebases, so the NEXT edit starts fresh.
@@ -140,13 +168,17 @@ test("our own change wins a conflict and rebases the baseline", () => {
   live.claudeCode = { authMode: "subscription", systemEnv: true };
 
   saveConfigPreservingClaudeCode(live);
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("subscription");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "subscription",
+  );
 
   // Rebased: a fresh hand edit on top of OUR value is preserved by the next save.
   writeDiskConfig({ claudeCode: { authMode: "proxy", systemEnv: true } });
   live.port = 10102;
   saveConfigPreservingClaudeCode(live);
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 test("OAuth reconciliation keeps a pending live Claude subtree authoritative", () => {
@@ -162,12 +194,18 @@ test("OAuth reconciliation keeps a pending live Claude subtree authoritative", (
 
   reconcileLiveConfigFromDisk(live, persistedBaseline);
 
-  expect(live.claudeCode).toEqual({ authMode: "subscription", systemEnv: true });
+  expect(live.claudeCode).toEqual({
+    authMode: "subscription",
+    systemEnv: true,
+  });
   expect(live.disabledModels).toEqual(["pending/model"]);
   expect(live.contextCapValue).toBe(240_000);
 
   saveConfigPreservingClaudeCode(live);
-  expect(diskConfig().claudeCode).toEqual({ authMode: "subscription", systemEnv: true });
+  expect(diskConfig().claudeCode).toEqual({
+    authMode: "subscription",
+    systemEnv: true,
+  });
   expect(diskConfig().disabledModels).toEqual(["pending/model"]);
   expect(diskConfig().contextCapValue).toBe(240_000);
 });
@@ -191,12 +229,16 @@ test("a key-order-only difference is not treated as an external edit", () => {
   live.claudeCode = { authMode: "subscription", systemEnv: true };
   saveConfig(live);
   armClaudeCodeBaseline(live);
-  writeDiskConfig({ claudeCode: { systemEnv: true, authMode: "subscription" } });
+  writeDiskConfig({
+    claudeCode: { systemEnv: true, authMode: "subscription" },
+  });
 
   live.claudeCode = { authMode: "proxy", systemEnv: true };
   saveConfigPreservingClaudeCode(live);
   // No spurious "their edit wins" branch: our real change lands.
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 test("an unreadable config file never fails the save", () => {
@@ -206,7 +248,9 @@ test("an unreadable config file never fails the save", () => {
 
   live.claudeCode = { authMode: "proxy" };
   expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("proxy");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "proxy",
+  );
 });
 
 // An UNARMED config (a short-lived CLI load) behaves exactly like the old saveConfig.
@@ -216,7 +260,9 @@ test("an unarmed config saves without reconciliation", () => {
 
   live.claudeCode = { authMode: "subscription" };
   saveConfigPreservingClaudeCode(live);
-  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe("subscription");
+  expect((diskConfig().claudeCode as Record<string, unknown>).authMode).toBe(
+    "subscription",
+  );
 });
 
 // DOCUMENTED RESIDUAL, asserted so it cannot drift into an assumed guarantee: only the
@@ -224,9 +270,19 @@ test("an unarmed config saves without reconciliation", () => {
 test("a providers hand edit is NOT preserved", () => {
   const live = loadConfig();
   armClaudeCodeBaseline(live);
-  writeDiskConfig({ providers: { handEdited: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:2/v1", allowPrivateNetwork: true } } });
+  writeDiskConfig({
+    providers: {
+      handEdited: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:2/v1",
+        allowPrivateNetwork: true,
+      },
+    },
+  });
 
   live.port = 10103;
   saveConfigPreservingClaudeCode(live);
-  expect(Object.keys(diskConfig().providers as Record<string, unknown>)).toEqual(["test"]);
+  expect(
+    Object.keys(diskConfig().providers as Record<string, unknown>),
+  ).toEqual(["test"]);
 });

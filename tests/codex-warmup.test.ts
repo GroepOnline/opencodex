@@ -4,7 +4,10 @@ import { CodexWarmupError, warmCodexAccount } from "../src/codex/warmup";
 const originalFetch = globalThis.fetch;
 
 function sseResponse(frames: string, status = 200): Response {
-  return new Response(frames, { status, headers: { "Content-Type": "text/event-stream" } });
+  return new Response(frames, {
+    status,
+    headers: { "Content-Type": "text/event-stream" },
+  });
 }
 
 afterEach(() => {
@@ -16,22 +19,36 @@ describe("codex warmup", () => {
     let body: Record<string, unknown> | undefined;
     let auth: string | null = null;
     let account: string | null = null;
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       const headers = new Headers(init?.headers);
       auth = headers.get("authorization");
       account = headers.get("chatgpt-account-id");
-      return sseResponse('event: response.completed\ndata: {"type":"response.completed"}\n\n');
+      return sseResponse(
+        'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+      );
     }) as typeof fetch;
 
-    await warmCodexAccount({ accessToken: "access-test", chatgptAccountId: "acct-test" });
+    await warmCodexAccount({
+      accessToken: "access-test",
+      chatgptAccountId: "acct-test",
+    });
 
     expect(auth).toBe("Bearer access-test");
     expect(account).toBe("acct-test");
     expect(body).toMatchObject({
       model: "gpt-5.4-mini",
       instructions: "Reply with OK.",
-      input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] }],
+      input: [
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "hi" }],
+        },
+      ],
       stream: true,
       store: false,
     });
@@ -39,50 +56,94 @@ describe("codex warmup", () => {
   });
 
   test("rejects streamed failure terminal", async () => {
-    globalThis.fetch = (async () => sseResponse('event: response.failed\ndata: {"type":"response.failed"}\n\n')) as typeof fetch;
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }))
-      .rejects.toMatchObject({ name: "CodexWarmupError", code: "stream_failed" });
+    globalThis.fetch = (async () =>
+      sseResponse(
+        'event: response.failed\ndata: {"type":"response.failed"}\n\n',
+      )) as typeof fetch;
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).rejects.toMatchObject({
+      name: "CodexWarmupError",
+      code: "stream_failed",
+    });
   });
 
   test("rejects streamed incomplete and error terminals", async () => {
-    globalThis.fetch = (async () => sseResponse('event: response.incomplete\ndata: {"type":"response.incomplete"}\n\n')) as typeof fetch;
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }))
-      .rejects.toMatchObject({ name: "CodexWarmupError", code: "stream_incomplete" });
+    globalThis.fetch = (async () =>
+      sseResponse(
+        'event: response.incomplete\ndata: {"type":"response.incomplete"}\n\n',
+      )) as typeof fetch;
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).rejects.toMatchObject({
+      name: "CodexWarmupError",
+      code: "stream_incomplete",
+    });
 
-    globalThis.fetch = (async () => sseResponse('event: error\ndata: {"type":"error"}\n\n')) as typeof fetch;
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }))
-      .rejects.toMatchObject({ name: "CodexWarmupError", code: "stream_error" });
+    globalThis.fetch = (async () =>
+      sseResponse('event: error\ndata: {"type":"error"}\n\n')) as typeof fetch;
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).rejects.toMatchObject({ name: "CodexWarmupError", code: "stream_error" });
   });
 
   test("accepts CRLF framing split across reads and data without a space", async () => {
     const encoder = new TextEncoder();
-    globalThis.fetch = (async () => new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(encoder.encode('event: response.created\r\ndata:{"type":"response.created"}\r'));
-        controller.enqueue(encoder.encode('\n\r\nevent: response.completed\r\ndata:{"type":"response.completed"}\r\n\r\n'));
-        controller.close();
-      },
-    }), { status: 200, headers: { "Content-Type": "text/event-stream" } })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'event: response.created\r\ndata:{"type":"response.created"}\r',
+              ),
+            );
+            controller.enqueue(
+              encoder.encode(
+                '\n\r\nevent: response.completed\r\ndata:{"type":"response.completed"}\r\n\r\n',
+              ),
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } },
+      )) as typeof fetch;
 
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" })).resolves.toBeUndefined();
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).resolves.toBeUndefined();
   });
 
   test("rejects malformed SSE JSON", async () => {
-    globalThis.fetch = (async () => sseResponse("event: response.completed\ndata: {not-json}\n\n")) as typeof fetch;
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }))
-      .rejects.toMatchObject({ name: "CodexWarmupError", code: "invalid_sse" });
+    globalThis.fetch = (async () =>
+      sseResponse(
+        "event: response.completed\ndata: {not-json}\n\n",
+      )) as typeof fetch;
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).rejects.toMatchObject({ name: "CodexWarmupError", code: "invalid_sse" });
   });
 
   test("rejects EOF before success terminal", async () => {
-    globalThis.fetch = (async () => sseResponse('event: response.created\ndata: {"type":"response.created"}\n\n')) as typeof fetch;
-    await expect(warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }))
-      .rejects.toMatchObject({ name: "CodexWarmupError", code: "no_terminal" });
+    globalThis.fetch = (async () =>
+      sseResponse(
+        'event: response.created\ndata: {"type":"response.created"}\n\n',
+      )) as typeof fetch;
+    await expect(
+      warmCodexAccount({ accessToken: "a", chatgptAccountId: "c" }),
+    ).rejects.toMatchObject({ name: "CodexWarmupError", code: "no_terminal" });
   });
 
   test("rejects HTTP auth/session errors without exposing token material", async () => {
-    globalThis.fetch = (async () => new Response("sensitive-access-token revoked", { status: 401 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response("sensitive-access-token revoked", {
+        status: 401,
+      })) as typeof fetch;
     try {
-      await warmCodexAccount({ accessToken: "sensitive-access-token", chatgptAccountId: "sensitive-account-id" });
+      await warmCodexAccount({
+        accessToken: "sensitive-access-token",
+        chatgptAccountId: "sensitive-account-id",
+      });
       throw new Error("expected warmup to reject");
     } catch (err) {
       expect(err).toBeInstanceOf(CodexWarmupError);

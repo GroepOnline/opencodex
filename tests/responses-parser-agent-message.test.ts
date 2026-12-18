@@ -89,7 +89,10 @@ describe("Responses parser agent_message boundaries", () => {
       arguments: { command: "echo ok" },
     });
     // Responses item ids must not be copied onto thoughtSignature (Antigravity rejects them).
-    expect((secondAssistant.content[1] as { thoughtSignature?: string }).thoughtSignature).toBeUndefined();
+    expect(
+      (secondAssistant.content[1] as { thoughtSignature?: string })
+        .thoughtSignature,
+    ).toBeUndefined();
 
     expect(messages[2]).toMatchObject({
       role: "toolResult",

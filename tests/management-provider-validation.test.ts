@@ -1,11 +1,36 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { managementFetch as fetch, ManagementRequest as Request } from "./helpers/management-auth";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  spyOn,
+  test,
+} from "bun:test";
+import {
+  managementFetch as fetch,
+  ManagementRequest as Request,
+} from "./helpers/management-auth";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
 import { getTrackedCodexWebSocketCountForAccount } from "../src/codex/websocket-registry";
-import { clearAccountNeedsReauth, clearAccountQuota, getAccountQuota, isAccountNeedsReauth, markAccountNeedsReauth, updateAccountQuota } from "../src/codex/auth-api";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+  getAccountQuota,
+  isAccountNeedsReauth,
+  markAccountNeedsReauth,
+  updateAccountQuota,
+} from "../src/codex/auth-api";
 import {
   CODEX_THREAD_AFFINITY_IDLE_TTL_MS,
   clearCodexUpstreamHealth,
@@ -30,10 +55,16 @@ import {
   startServer,
 } from "../src/server";
 import { handleManagementAPI } from "../src/server/management-api";
-import { clearModelCache, markProviderDiscoveryFailed } from "../src/codex/model-cache";
+import {
+  clearModelCache,
+  markProviderDiscoveryFailed,
+} from "../src/codex/model-cache";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 import * as destinationPolicy from "../src/lib/destination-policy";
 
 // Full-suite Windows load: startServer + multi-step provider PATCH/GET flows exceed the
@@ -47,7 +78,9 @@ const originalGlobalFetch = globalThis.fetch;
 // ".tmp-server-auth-test" literal verbatim, so both files deleted and recreated the same
 // directory while pointing OPENCODEX_HOME at it. See the comment in server-auth.test.ts for
 // the full failure mode; mkdtempSync also covers two concurrent runs of this file alone.
-const TEST_DIR = mkdtempSync(join(tmpdir(), "ocx-management-provider-validation-"));
+const TEST_DIR = mkdtempSync(
+  join(tmpdir(), "ocx-management-provider-validation-"),
+);
 let isolatedCodexHome: IsolatedCodexHome | null = null;
 
 function config(hostname?: string): OcxConfig {
@@ -82,11 +115,19 @@ function poolProviders(): OcxConfig["providers"] {
 
 function redirectCanonicalCodexTo(baseUrl: string): void {
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-      const target = new URL(`${url.pathname.slice(prefix.length)}${url.search}`, baseUrl);
+      const target = new URL(
+        `${url.pathname.slice(prefix.length)}${url.search}`,
+        baseUrl,
+      );
       return originalGlobalFetch(target, init);
     }
     return originalGlobalFetch(input, init);
@@ -96,7 +137,12 @@ function redirectCanonicalCodexTo(baseUrl: string): void {
 function stubModelDiscoveryFor(...origins: string[]): void {
   const allowed = new Set(origins);
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     if (allowed.has(url.origin) && url.pathname.endsWith("/models")) {
       return Promise.resolve(Response.json({ data: [] }));
@@ -111,7 +157,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalGlobalFetch;
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
@@ -125,7 +172,10 @@ afterEach(() => {
 
 describe("provider management validation", () => {
   test("provider discovery status is additive and omitted before an attempt", async () => {
-    markProviderDiscoveryFailed("auth-broken", { reason: "http", httpStatus: 401 });
+    markProviderDiscoveryFailed("auth-broken", {
+      reason: "http",
+      httpStatus: 401,
+    });
     try {
       const requestUrl = new URL("http://127.0.0.1/api/providers");
       const response = await handleManagementAPI(
@@ -149,14 +199,19 @@ describe("provider management validation", () => {
           },
         },
       );
-      const providers = await response!.json() as Array<Record<string, unknown>>;
+      const providers = (await response!.json()) as Array<
+        Record<string, unknown>
+      >;
 
-      expect(providers).toContainEqual(expect.objectContaining({
-        name: "auth-broken",
-        discovery: { status: "failed", reason: "http", httpStatus: 401 },
-      }));
-      expect(providers.find(provider => provider.name === "not-attempted"))
-        .not.toHaveProperty("discovery");
+      expect(providers).toContainEqual(
+        expect.objectContaining({
+          name: "auth-broken",
+          discovery: { status: "failed", reason: "http", httpStatus: 401 },
+        }),
+      );
+      expect(
+        providers.find((provider) => provider.name === "not-attempted"),
+      ).not.toHaveProperty("discovery");
     } finally {
       clearModelCache();
     }
@@ -177,9 +232,17 @@ describe("provider management validation", () => {
     const before = structuredClone(cfg.providers["google-antigravity"]);
 
     const requestUrl = new URL("http://127.0.0.1/api/providers");
-    const response = await handleManagementAPI(new Request(requestUrl), requestUrl, cfg);
-    const providers = await response!.json() as Array<Record<string, unknown>>;
-    const entry = providers.find(provider => provider.name === "google-antigravity");
+    const response = await handleManagementAPI(
+      new Request(requestUrl),
+      requestUrl,
+      cfg,
+    );
+    const providers = (await response!.json()) as Array<
+      Record<string, unknown>
+    >;
+    const entry = providers.find(
+      (provider) => provider.name === "google-antigravity",
+    );
 
     expect(entry).toMatchObject({
       name: "google-antigravity",
@@ -245,18 +308,27 @@ describe("provider management validation", () => {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             name: "custom-runtime",
-            provider: { adapter: "openai-chat", baseUrl: "https://api.example.test/v1", [field]: true },
+            provider: {
+              adapter: "openai-chat",
+              baseUrl: "https://api.example.test/v1",
+              [field]: true,
+            },
           }),
         });
         expect(response.status).toBe(400);
-        expect(await response.json()).toMatchObject({ error: expect.stringContaining("runtime field") });
+        expect(await response.json()).toMatchObject({
+          error: expect.stringContaining("runtime field"),
+        });
       }
 
       for (const mode of ["pool", "direct"] as const) {
         const accepted = await fetch(new URL("/api/providers", server.url), {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: "openai", provider: { ...canonicalDirect, codexAccountMode: mode } }),
+          body: JSON.stringify({
+            name: "openai",
+            provider: { ...canonicalDirect, codexAccountMode: mode },
+          }),
         });
         expect(accepted.status).toBe(200);
       }
@@ -264,12 +336,21 @@ describe("provider management validation", () => {
       const legacyMulti = await fetch(new URL("/api/providers", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: "openai-multi", provider: canonicalDirect }),
+        body: JSON.stringify({
+          name: "openai-multi",
+          provider: canonicalDirect,
+        }),
       });
       expect(legacyMulti.status).toBe(400);
 
       for (const [, provider] of [
-        ["base", { ...canonicalDirect, baseUrl: "https://attacker.example/backend-api/codex" }],
+        [
+          "base",
+          {
+            ...canonicalDirect,
+            baseUrl: "https://attacker.example/backend-api/codex",
+          },
+        ],
         ["mode", { ...canonicalDirect, authMode: "key" }],
         ["map", { ...canonicalDirect, modelContextWindows: { "gpt-5.6": 1 } }],
         ["header", { ...canonicalDirect, headers: { "x-forged": "value" } }],
@@ -283,40 +364,63 @@ describe("provider management validation", () => {
         expect(response.status).toBe(400);
       }
 
-      const acceptedCustom = await fetch(new URL("/api/providers", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: "custom-max-input",
-          provider: { adapter: "openai-chat", baseUrl: "https://api.example.test/v1", modelMaxInputTokens: { model: 1000 } },
-        }),
-      });
+      const acceptedCustom = await fetch(
+        new URL("/api/providers", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "custom-max-input",
+            provider: {
+              adapter: "openai-chat",
+              baseUrl: "https://api.example.test/v1",
+              modelMaxInputTokens: { model: 1000 },
+            },
+          }),
+        },
+      );
       expect(acceptedCustom.status).toBe(200);
-      for (const invalid of [null, [], { model: 0 }, { model: -1 }, { model: 1.5 }, { model: "1000" }]) {
+      for (const invalid of [
+        null,
+        [],
+        { model: 0 },
+        { model: -1 },
+        { model: 1.5 },
+        { model: "1000" },
+      ]) {
         const rejected = await fetch(new URL("/api/providers", server.url), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             name: "custom-max-input",
-            provider: { adapter: "openai-chat", baseUrl: "https://api.example.test/v1", modelMaxInputTokens: invalid },
+            provider: {
+              adapter: "openai-chat",
+              baseUrl: "https://api.example.test/v1",
+              modelMaxInputTokens: invalid,
+            },
           }),
         });
         expect(rejected.status).toBe(400);
       }
-      expect(loadConfig().providers["custom-max-input"].modelMaxInputTokens).toEqual({ model: 1000 });
+      expect(
+        loadConfig().providers["custom-max-input"].modelMaxInputTokens,
+      ).toEqual({ model: 1000 });
 
-      const acceptedSummaryCapability = await fetch(new URL("/api/providers", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: "custom-summary-capability",
-          provider: {
-            adapter: "openai-responses",
-            baseUrl: "https://api.example.test/v1",
-            modelSupportsReasoningSummaries: { strict: false },
-          },
-        }),
-      });
+      const acceptedSummaryCapability = await fetch(
+        new URL("/api/providers", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "custom-summary-capability",
+            provider: {
+              adapter: "openai-responses",
+              baseUrl: "https://api.example.test/v1",
+              modelSupportsReasoningSummaries: { strict: false },
+            },
+          }),
+        },
+      );
       expect(acceptedSummaryCapability.status).toBe(200);
       for (const invalid of [[], { strict: "false" }, { "": false }]) {
         const rejected = await fetch(new URL("/api/providers", server.url), {
@@ -333,21 +437,27 @@ describe("provider management validation", () => {
         });
         expect(rejected.status).toBe(400);
       }
-      expect(loadConfig().providers["custom-summary-capability"].modelSupportsReasoningSummaries).toEqual({ strict: false });
+      expect(
+        loadConfig().providers["custom-summary-capability"]
+          .modelSupportsReasoningSummaries,
+      ).toEqual({ strict: false });
 
-      const acceptedSummaryDelivery = await fetch(new URL("/api/providers", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: "custom-summary-delivery",
-          provider: {
-            adapter: "openai-responses",
-            baseUrl: "https://api.example.test/v1",
-            modelSupportsReasoningSummaries: { summary: true },
-            modelReasoningSummaryDelivery: { summary: "sequential" },
-          },
-        }),
-      });
+      const acceptedSummaryDelivery = await fetch(
+        new URL("/api/providers", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "custom-summary-delivery",
+            provider: {
+              adapter: "openai-responses",
+              baseUrl: "https://api.example.test/v1",
+              modelSupportsReasoningSummaries: { summary: true },
+              modelReasoningSummaryDelivery: { summary: "sequential" },
+            },
+          }),
+        },
+      );
       expect(acceptedSummaryDelivery.status).toBe(200);
       for (const provider of [
         {
@@ -369,20 +479,26 @@ describe("provider management validation", () => {
         });
         expect(rejected.status).toBe(400);
       }
-      expect(loadConfig().providers["custom-summary-delivery"].modelReasoningSummaryDelivery).toEqual({ summary: "sequential" });
+      expect(
+        loadConfig().providers["custom-summary-delivery"]
+          .modelReasoningSummaryDelivery,
+      ).toEqual({ summary: "sequential" });
 
-      const acceptedModelAdapters = await fetch(new URL("/api/providers", server.url), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: "custom-mixed-gateway",
-          provider: {
-            adapter: "openai-chat",
-            baseUrl: "https://api.example.test/v1",
-            modelAdapters: { "grok-4.5": "openai-responses" },
-          },
-        }),
-      });
+      const acceptedModelAdapters = await fetch(
+        new URL("/api/providers", server.url),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: "custom-mixed-gateway",
+            provider: {
+              adapter: "openai-chat",
+              baseUrl: "https://api.example.test/v1",
+              modelAdapters: { "grok-4.5": "openai-responses" },
+            },
+          }),
+        },
+      );
       expect(acceptedModelAdapters.status).toBe(200);
       for (const invalid of [
         [],
@@ -406,7 +522,9 @@ describe("provider management validation", () => {
         });
         expect(rejected.status).toBe(400);
       }
-      expect(loadConfig().providers["custom-mixed-gateway"].modelAdapters).toEqual({ "grok-4.5": "openai-responses" });
+      expect(
+        loadConfig().providers["custom-mixed-gateway"].modelAdapters,
+      ).toEqual({ "grok-4.5": "openai-responses" });
       const legacy = await fetch(new URL("/api/providers", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -414,22 +532,35 @@ describe("provider management validation", () => {
       });
       expect(legacy.status).toBe(400);
 
-      const dto = await fetch(new URL("/api/config", server.url)).then(response => response.json()) as {
+      const dto = (await fetch(new URL("/api/config", server.url)).then(
+        (response) => response.json(),
+      )) as {
         providers: Record<string, { codexAccountMode?: string }>;
       };
       expect(dto.providers.openai.codexAccountMode).toBe("direct");
       expect(dto.providers["openai-multi"]).toBeUndefined();
-      expect(dto.providers["custom-max-input"]).not.toHaveProperty("modelMaxInputTokens");
+      expect(dto.providers["custom-max-input"]).not.toHaveProperty(
+        "modelMaxInputTokens",
+      );
 
-      const presetResponse = await fetch(new URL("/api/provider-presets", server.url)).then(response => response.json()) as {
+      const presetResponse = (await fetch(
+        new URL("/api/provider-presets", server.url),
+      ).then((response) => response.json())) as {
         providers: ReturnType<typeof deriveProviderPresets>;
       };
       const openAiIds = presetResponse.providers
-        .map(preset => preset.id)
-        .filter(id => id === "chatgpt" || id === "openai" || id.startsWith("openai-"));
+        .map((preset) => preset.id)
+        .filter(
+          (id) =>
+            id === "chatgpt" || id === "openai" || id.startsWith("openai-"),
+        );
       expect(openAiIds).toEqual(["openai", "openai-apikey"]);
-      expect(presetResponse.providers.filter(row => !openAiIds.includes(row.id))).toEqual(
-        deriveProviderPresets().filter(row => !["openai", "openai-apikey"].includes(row.id)),
+      expect(
+        presetResponse.providers.filter((row) => !openAiIds.includes(row.id)),
+      ).toEqual(
+        deriveProviderPresets().filter(
+          (row) => !["openai", "openai-apikey"].includes(row.id),
+        ),
       );
     } finally {
       await server.stop(true);
@@ -458,7 +589,9 @@ describe("provider management validation", () => {
       });
       expect(response.status).toBe(200);
 
-      const saved = JSON.parse(readFileSync(join(TEST_DIR, "config.json"), "utf8")) as OcxConfig;
+      const saved = JSON.parse(
+        readFileSync(join(TEST_DIR, "config.json"), "utf8"),
+      ) as OcxConfig;
       expect(saved.providers["opencode-free"]).toBeDefined();
       expect(saved.providers["opencode-free"]?.headers).toBeUndefined();
       expect(saved.providers["opencode-free"]?.keyOptional).toBe(true);
@@ -487,27 +620,43 @@ describe("provider management validation", () => {
     });
     const server = startServer(0);
     try {
-      const put = (path: string, body: unknown) => fetch(new URL(path, server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const put = (path: string, body: unknown) =>
+        fetch(new URL(path, server.url), {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
 
-      expect((await put("/api/disabled-models", { models: [selected] })).status).toBe(200);
-      const modelRows = await fetch(new URL("/api/models", server.url)).then(response => response.json()) as Array<{
+      expect(
+        (await put("/api/disabled-models", { models: [selected] })).status,
+      ).toBe(200);
+      const modelRows = (await fetch(new URL("/api/models", server.url)).then(
+        (response) => response.json(),
+      )) as Array<{
         namespaced: string;
         disabled: boolean;
       }>;
-      expect(modelRows.find(row => row.namespaced === selected)).toMatchObject({ namespaced: selected, disabled: true });
+      expect(
+        modelRows.find((row) => row.namespaced === selected),
+      ).toMatchObject({ namespaced: selected, disabled: true });
 
-      expect((await put("/api/subagent-models", { models: [selected] })).status).toBe(200);
-      const subagent = await fetch(new URL("/api/subagent-models", server.url)).then(response => response.json()) as {
+      expect(
+        (await put("/api/subagent-models", { models: [selected] })).status,
+      ).toBe(200);
+      const subagent = (await fetch(
+        new URL("/api/subagent-models", server.url),
+      ).then((response) => response.json())) as {
         chosen: string[];
       };
       expect(subagent.chosen).toEqual([selected]);
 
-      expect((await put("/api/injection-model", { model: selected, effort: "high" })).status).toBe(200);
-      const injection = await fetch(new URL("/api/injection-model", server.url)).then(response => response.json()) as {
+      expect(
+        (await put("/api/injection-model", { model: selected, effort: "high" }))
+          .status,
+      ).toBe(200);
+      const injection = (await fetch(
+        new URL("/api/injection-model", server.url),
+      ).then((response) => response.json())) as {
         model: string | null;
         effort: string | null;
       };
@@ -584,10 +733,13 @@ describe("provider management validation", () => {
 
     expect(response?.status).toBe(409);
     expect(await response?.json()).toEqual({
-      error: "provider name must not collide with a configured Codex account namespace",
+      error:
+        "provider name must not collide with a configured Codex account namespace",
     });
     expect(cfg).toEqual(beforeMemory);
-    expect(readFileSync(join(TEST_DIR, "config.json"), "utf8")).toBe(beforeDisk);
+    expect(readFileSync(join(TEST_DIR, "config.json"), "utf8")).toBe(
+      beforeDisk,
+    );
   });
 
   test("provider management rejects base URLs with embedded credentials", async () => {
@@ -611,7 +763,9 @@ describe("provider management validation", () => {
       });
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
-        error: expect.stringContaining("baseUrl must not include embedded credentials"),
+        error: expect.stringContaining(
+          "baseUrl must not include embedded credentials",
+        ),
       });
     } finally {
       await server.stop(true);
@@ -700,7 +854,9 @@ describe("provider management validation", () => {
       });
 
       expect(response.status).toBe(200);
-      const saved = await fetch(new URL("/api/config", server.url)).then(r => r.json()) as {
+      const saved = (await fetch(new URL("/api/config", server.url)).then((r) =>
+        r.json(),
+      )) as {
         providers: Record<string, { allowPrivateNetwork?: boolean }>;
       };
       expect(saved.providers["custom-local"].allowPrivateNetwork).toBe(true);
@@ -731,13 +887,13 @@ describe("provider management validation", () => {
       });
 
       expect(response.status).toBe(400);
-     expect(await response.json()).toMatchObject({
-       error: expect.stringContaining("metadata"),
-     });
-   } finally {
-     await server.stop(true);
-   }
- });
+      expect(await response.json()).toMatchObject({
+        error: expect.stringContaining("metadata"),
+      });
+    } finally {
+      await server.stop(true);
+    }
+  });
 
   test("provider PATCH can enable allowPrivateNetwork and then change baseUrl to localhost", async () => {
     if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
@@ -754,30 +910,44 @@ describe("provider management validation", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: "patch-test",
-          provider: { adapter: "openai-chat", baseUrl: "https://api.example.com/v1" },
+          provider: {
+            adapter: "openai-chat",
+            baseUrl: "https://api.example.com/v1",
+          },
         }),
       });
       expect(createRes.status).toBe(200);
 
       // Step 2: PATCH allowPrivateNetwork to true
-      const patchRes = await fetch(new URL("/api/providers?name=patch-test", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ allowPrivateNetwork: true }),
-      });
+      const patchRes = await fetch(
+        new URL("/api/providers?name=patch-test", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ allowPrivateNetwork: true }),
+        },
+      );
       expect(patchRes.status).toBe(200);
 
       // Step 3: PATCH baseUrl to localhost — should succeed because flag is now true
-      const urlRes = await fetch(new URL("/api/providers?name=patch-test", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ baseUrl: "http://127.0.0.1:11434/v1" }),
-      });
+      const urlRes = await fetch(
+        new URL("/api/providers?name=patch-test", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ baseUrl: "http://127.0.0.1:11434/v1" }),
+        },
+      );
       expect(urlRes.status).toBe(200);
 
       // Verify the persisted state
-      const saved = await fetch(new URL("/api/config", server.url)).then(r => r.json()) as {
-        providers: Record<string, { allowPrivateNetwork?: boolean; baseUrl?: string }>;
+      const saved = (await fetch(new URL("/api/config", server.url)).then((r) =>
+        r.json(),
+      )) as {
+        providers: Record<
+          string,
+          { allowPrivateNetwork?: boolean; baseUrl?: string }
+        >;
       };
       expect(saved.providers["patch-test"].allowPrivateNetwork).toBe(true);
       expect(saved.providers["patch-test"].baseUrl).toContain("127.0.0.1");
@@ -801,16 +971,23 @@ describe("provider management validation", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: "private-toggle",
-          provider: { adapter: "openai-chat", baseUrl: "http://127.0.0.1:8080/v1", allowPrivateNetwork: true },
+          provider: {
+            adapter: "openai-chat",
+            baseUrl: "http://127.0.0.1:8080/v1",
+            allowPrivateNetwork: true,
+          },
         }),
       });
 
       // Try to disable the flag while keeping the private baseUrl — should be rejected
-      const patchRes = await fetch(new URL("/api/providers?name=private-toggle", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ allowPrivateNetwork: false }),
-      });
+      const patchRes = await fetch(
+        new URL("/api/providers?name=private-toggle", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ allowPrivateNetwork: false }),
+        },
+      );
       expect(patchRes.status).toBe(400);
       expect(await patchRes.json()).toMatchObject({
         error: expect.stringContaining("allowPrivateNetwork"),
@@ -823,30 +1000,53 @@ describe("provider management validation", () => {
   test("noReasoningModels PATCH validates and clears only the selected metadata", async () => {
     const initial = config("127.0.0.1");
     const target = {
-      adapter: "openai-responses", baseUrl: "https://api.example.com/v1",
-      apiKey: "fixture-provider-key", headers: { "X-Custom": "fixture-header" },
-      models: ["Kimi-K2.6", "gpt-5.5"], defaultModel: "gpt-5.5", liveModels: false,
+      adapter: "openai-responses",
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "fixture-provider-key",
+      headers: { "X-Custom": "fixture-header" },
+      models: ["Kimi-K2.6", "gpt-5.5"],
+      defaultModel: "gpt-5.5",
+      liveModels: false,
     };
     initial.providers["reasoning-toggle"] = target;
     saveConfig(initial);
     const server = startServer(0);
-    const patch = (body: unknown) => fetch(new URL("/api/providers?name=reasoning-toggle", server.url), {
-      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-    });
+    const patch = (body: unknown) =>
+      fetch(new URL("/api/providers?name=reasoning-toggle", server.url), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
     try {
       for (const invalid of [null, "Kimi-K2.6", {}, [1], [""], ["   "]]) {
         expect((await patch({ noReasoningModels: invalid })).status).toBe(400);
         expect(loadConfig().providers["reasoning-toggle"]).toEqual(target);
       }
-      expect((await patch({ noReasoningModels: [" Kimi-K2.6 ", "Kimi-K2.6"] })).status).toBe(200);
-      expect(loadConfig().providers["reasoning-toggle"]).toEqual({ ...target, noReasoningModels: ["Kimi-K2.6"] });
-      expect((await patch({ noReasoningModels: [], apiKey: "replacement-not-allowed" })).status).toBe(400);
+      expect(
+        (await patch({ noReasoningModels: [" Kimi-K2.6 ", "Kimi-K2.6"] }))
+          .status,
+      ).toBe(200);
+      expect(loadConfig().providers["reasoning-toggle"]).toEqual({
+        ...target,
+        noReasoningModels: ["Kimi-K2.6"],
+      });
+      expect(
+        (
+          await patch({
+            noReasoningModels: [],
+            apiKey: "replacement-not-allowed",
+          })
+        ).status,
+      ).toBe(400);
       expect(loadConfig().providers["reasoning-toggle"]).toEqual({
         ...target,
         noReasoningModels: ["Kimi-K2.6"],
       });
       expect((await patch({ noReasoningModels: [] })).status).toBe(200);
-      expect(loadConfig().providers["reasoning-toggle"]).toEqual({ ...target, noReasoningModels: [] });
+      expect(loadConfig().providers["reasoning-toggle"]).toEqual({
+        ...target,
+        noReasoningModels: [],
+      });
     } finally {
       server.stop(true);
     }
@@ -875,33 +1075,47 @@ describe("provider management validation", () => {
       });
       expect(createRes.status).toBe(200);
 
-      const invalid = await fetch(new URL("/api/providers?name=discovery-toggle", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ liveModels: "false" }),
-      });
+      const invalid = await fetch(
+        new URL("/api/providers?name=discovery-toggle", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ liveModels: "false" }),
+        },
+      );
       expect(invalid.status).toBe(400);
-      expect(await invalid.json()).toMatchObject({ error: "liveModels must be a boolean" });
-
-      const patchRes = await fetch(new URL("/api/providers?name=discovery-toggle", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ liveModels: false }),
+      expect(await invalid.json()).toMatchObject({
+        error: "liveModels must be a boolean",
       });
+
+      const patchRes = await fetch(
+        new URL("/api/providers?name=discovery-toggle", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ liveModels: false }),
+        },
+      );
       expect(patchRes.status).toBe(200);
 
-      const providers = await fetch(new URL("/api/providers", server.url)).then(response => response.json()) as Array<{
+      const providers = (await fetch(
+        new URL("/api/providers", server.url),
+      ).then((response) => response.json())) as Array<{
         name: string;
         liveModels: boolean;
         models: string[];
         authMode?: string;
       }>;
-      expect(providers.find(provider => provider.name === "discovery-toggle")).toMatchObject({
+      expect(
+        providers.find((provider) => provider.name === "discovery-toggle"),
+      ).toMatchObject({
         liveModels: false,
         models: [],
       });
 
-      const saved = await fetch(new URL("/api/config", server.url)).then(response => response.json()) as {
+      const saved = (await fetch(new URL("/api/config", server.url)).then(
+        (response) => response.json(),
+      )) as {
         providers: Record<string, { liveModels?: boolean }>;
       };
       expect(saved.providers["discovery-toggle"].liveModels).toBe(false);
@@ -910,7 +1124,7 @@ describe("provider management validation", () => {
     }
   });
 
- test("provider management rejects sensitive or injectable provider headers", async () => {
+  test("provider management rejects sensitive or injectable provider headers", async () => {
     if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true });
     mkdirSync(TEST_DIR, { recursive: true });
     process.env.OPENCODEX_HOME = TEST_DIR;
@@ -919,9 +1133,21 @@ describe("provider management validation", () => {
     const server = startServer(0);
     try {
       for (const { name, headers, message } of [
-        { name: "bad-auth", headers: { Authorization: "Bearer provider-secret" }, message: "sensitive header" },
-        { name: "bad-cookie", headers: { Cookie: "session=secret" }, message: "sensitive header" },
-        { name: "bad-injection", headers: { "X-Custom": "ok\r\nInjected: yes" }, message: "line breaks" },
+        {
+          name: "bad-auth",
+          headers: { Authorization: "Bearer provider-secret" },
+          message: "sensitive header",
+        },
+        {
+          name: "bad-cookie",
+          headers: { Cookie: "session=secret" },
+          message: "sensitive header",
+        },
+        {
+          name: "bad-injection",
+          headers: { "X-Custom": "ok\r\nInjected: yes" },
+          message: "line breaks",
+        },
       ]) {
         const response = await fetch(new URL("/api/providers", server.url), {
           method: "POST",
@@ -953,9 +1179,12 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL("/api/providers?name=constructor", server.url), {
-        method: "DELETE",
-      });
+      const response = await fetch(
+        new URL("/api/providers?name=constructor", server.url),
+        {
+          method: "DELETE",
+        },
+      );
       expect(response.status).toBe(404);
     } finally {
       await server.stop(true);
@@ -986,12 +1215,17 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL("/api/providers?name=removable", server.url), {
-        method: "DELETE",
-      });
+      const response = await fetch(
+        new URL("/api/providers?name=removable", server.url),
+        {
+          method: "DELETE",
+        },
+      );
       expect(response.status).toBe(200);
 
-      const caps = await fetch(new URL("/api/provider-context-caps", server.url));
+      const caps = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+      );
       expect(await caps.json()).toMatchObject({ caps: {} });
     } finally {
       await server.stop(true);
@@ -1023,28 +1257,46 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const disable = await fetch(new URL("/api/providers?name=extra", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: true }),
-      });
+      const disable = await fetch(
+        new URL("/api/providers?name=extra", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: true }),
+        },
+      );
       expect(disable.status).toBe(200);
-      expect(await disable.json()).toMatchObject({ success: true, name: "extra", disabled: true });
+      expect(await disable.json()).toMatchObject({
+        success: true,
+        name: "extra",
+        disabled: true,
+      });
 
-      const disabledConfig = await fetch(new URL("/api/config", server.url)).then(r => r.json()) as {
+      const disabledConfig = (await fetch(
+        new URL("/api/config", server.url),
+      ).then((r) => r.json())) as {
         providers: Record<string, { disabled?: boolean }>;
       };
       expect(disabledConfig.providers.extra.disabled).toBe(true);
 
-      const enable = await fetch(new URL("/api/providers?name=extra", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
+      const enable = await fetch(
+        new URL("/api/providers?name=extra", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
       expect(enable.status).toBe(200);
-      expect(await enable.json()).toMatchObject({ success: true, name: "extra", disabled: false });
+      expect(await enable.json()).toMatchObject({
+        success: true,
+        name: "extra",
+        disabled: false,
+      });
 
-      const enabledConfig = await fetch(new URL("/api/config", server.url)).then(r => r.json()) as {
+      const enabledConfig = (await fetch(
+        new URL("/api/config", server.url),
+      ).then((r) => r.json())) as {
         providers: Record<string, { disabled?: boolean }>;
       };
       expect(enabledConfig.providers.extra.disabled).toBe(false);
@@ -1061,11 +1313,14 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const response = await fetch(new URL("/api/providers?name=openai", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: true }),
-      });
+      const response = await fetch(
+        new URL("/api/providers?name=openai", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: true }),
+        },
+      );
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
         error: expect.stringContaining("cannot disable the default provider"),
@@ -1106,7 +1361,9 @@ describe("provider management validation", () => {
         }),
       });
       expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({ error: expect.stringContaining("codexAccountMode") });
+      expect(await response.json()).toMatchObject({
+        error: expect.stringContaining("codexAccountMode"),
+      });
 
       const direct = await fetch(new URL("/api/providers", server.url), {
         method: "POST",
@@ -1118,18 +1375,29 @@ describe("provider management validation", () => {
       const legacyMulti = await fetch(new URL("/api/providers", server.url), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: "openai-multi", provider: canonicalDirect }),
+        body: JSON.stringify({
+          name: "openai-multi",
+          provider: canonicalDirect,
+        }),
       });
       expect(legacyMulti.status).toBe(400);
 
-      for (const overlay of [{ disabled: true }, { selectedModels: ["gpt-5.6-sol"] }]) {
+      for (const overlay of [
+        { disabled: true },
+        { selectedModels: ["gpt-5.6-sol"] },
+      ]) {
         const forged = await fetch(new URL("/api/providers", server.url), {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: "openai", provider: { ...canonicalDirect, ...overlay } }),
+          body: JSON.stringify({
+            name: "openai",
+            provider: { ...canonicalDirect, ...overlay },
+          }),
         });
         expect(forged.status).toBe(400);
-        expect(await forged.json()).toMatchObject({ error: expect.stringContaining("canonical") });
+        expect(await forged.json()).toMatchObject({
+          error: expect.stringContaining("canonical"),
+        });
       }
     } finally {
       await server.stop(true);
@@ -1152,8 +1420,10 @@ describe("provider management validation", () => {
       },
     };
     saveConfig(liveConfig);
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError")
-      .mockResolvedValue(null);
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockResolvedValue(null);
 
     try {
       const post = (body: unknown) => {
@@ -1166,7 +1436,10 @@ describe("provider management validation", () => {
           refreshCodexCatalog: async () => undefined,
         });
       };
-      const canonical = await post({ name: "openai", provider: canonicalDirect });
+      const canonical = await post({
+        name: "openai",
+        provider: canonicalDirect,
+      });
       expect(canonical?.status).toBe(200);
       expect(resolvedError).toHaveBeenCalledWith(
         "openai",
@@ -1179,7 +1452,10 @@ describe("provider management validation", () => {
       );
       const custom = await post({
         name: "custom",
-        provider: { adapter: "openai-chat", baseUrl: "https://custom.example.test/v1" },
+        provider: {
+          adapter: "openai-chat",
+          baseUrl: "https://custom.example.test/v1",
+        },
       });
       expect(custom?.status).toBe(400);
       expect(resolvedError).toHaveBeenCalledWith(
@@ -1208,8 +1484,12 @@ describe("provider management validation", () => {
       },
     };
     saveConfig(liveConfig);
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError")
-      .mockResolvedValue("baseUrl hostname chatgpt.com resolves to a loopback address (127.0.0.1); set allowPrivateNetwork:true only for intentionally local/self-hosted providers");
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockResolvedValue(
+      "baseUrl hostname chatgpt.com resolves to a loopback address (127.0.0.1); set allowPrivateNetwork:true only for intentionally local/self-hosted providers",
+    );
 
     try {
       const request = new Request("http://127.0.0.1/api/providers", {
@@ -1217,18 +1497,21 @@ describe("provider management validation", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "openai", provider: canonicalDirect }),
       });
-      const response = await handleManagementAPI(request, new URL(request.url), liveConfig, {
-        refreshCodexCatalog: async () => undefined,
-      });
+      const response = await handleManagementAPI(
+        request,
+        new URL(request.url),
+        liveConfig,
+        {
+          refreshCodexCatalog: async () => undefined,
+        },
+      );
       expect(response?.status).toBe(400);
       expect(await response?.json()).toMatchObject({
         error: expect.stringContaining("loopback address"),
       });
-      expect(resolvedError).toHaveBeenCalledWith(
-        "openai",
-        expect.anything(),
-        { allowBenchmarkAddresses: true },
-      );
+      expect(resolvedError).toHaveBeenCalledWith("openai", expect.anything(), {
+        allowBenchmarkAddresses: true,
+      });
     } finally {
       resolvedError.mockRestore();
     }
@@ -1263,11 +1546,14 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const rejected = await fetch(new URL("/api/providers?name=openai", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
+      const rejected = await fetch(
+        new URL("/api/providers?name=openai", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
       expect(rejected.status).toBe(400);
       expect(await rejected.json()).toMatchObject({
         error: expect.stringContaining("canonical built-in provider"),
@@ -1312,13 +1598,20 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const enabled = await fetch(new URL("/api/providers?name=openai", server.url), {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
+      const enabled = await fetch(
+        new URL("/api/providers?name=openai", server.url),
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
       expect(enabled.status).toBe(200);
-      expect(await enabled.json()).toMatchObject({ success: true, name: "openai", disabled: false });
+      expect(await enabled.json()).toMatchObject({
+        success: true,
+        name: "openai",
+        disabled: false,
+      });
 
       const persisted = loadConfig();
       expect(persisted.providers.openai).toEqual({
@@ -1358,22 +1651,34 @@ describe("provider management validation", () => {
       },
     };
     saveConfig(liveConfig);
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError")
-      .mockImplementation(async (_name, provider, options) => {
-        expect(provider).toEqual({ baseUrl: "https://chatgpt.com/backend-api/codex" });
-        expect(options).toEqual({ allowBenchmarkAddresses: true });
-        return null; // pure 198.18/19 allowed by the policy opt-in
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async (_name, provider, options) => {
+      expect(provider).toEqual({
+        baseUrl: "https://chatgpt.com/backend-api/codex",
       });
+      expect(options).toEqual({ allowBenchmarkAddresses: true });
+      return null; // pure 198.18/19 allowed by the policy opt-in
+    });
 
     try {
-      const request = new Request("http://127.0.0.1/api/providers?name=openai", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
-      const response = await handleManagementAPI(request, new URL(request.url), liveConfig, {
-        refreshCodexCatalog: async () => undefined,
-      });
+      const request = new Request(
+        "http://127.0.0.1/api/providers?name=openai",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
+      const response = await handleManagementAPI(
+        request,
+        new URL(request.url),
+        liveConfig,
+        {
+          refreshCodexCatalog: async () => undefined,
+        },
+      );
       expect(response?.status).toBe(200);
       expect(resolvedError).toHaveBeenCalledTimes(1);
       expect(liveConfig.providers.openai?.disabled).toBeUndefined();
@@ -1414,7 +1719,10 @@ describe("provider management validation", () => {
       "baseUrl hostname chatgpt.com resolves to a private-network address (10.0.0.5); set allowPrivateNetwork:true only for intentionally local/self-hosted providers",
       "baseUrl hostname chatgpt.com resolves to a blocked metadata endpoint (169.254.169.254)",
     ];
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError");
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    );
 
     try {
       for (const error of failures) {
@@ -1422,14 +1730,22 @@ describe("provider management validation", () => {
         saveConfig(liveConfig);
         resolvedError.mockResolvedValueOnce(error);
 
-        const request = new Request("http://127.0.0.1/api/providers?name=openai", {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ disabled: false }),
-        });
-        const response = await handleManagementAPI(request, new URL(request.url), liveConfig, {
-          refreshCodexCatalog: async () => undefined,
-        });
+        const request = new Request(
+          "http://127.0.0.1/api/providers?name=openai",
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ disabled: false }),
+          },
+        );
+        const response = await handleManagementAPI(
+          request,
+          new URL(request.url),
+          liveConfig,
+          {
+            refreshCodexCatalog: async () => undefined,
+          },
+        );
         expect(response?.status).toBe(400);
         expect(await response?.json()).toMatchObject({ error });
         expect(liveConfig.providers.openai).toEqual(disabledCanonical);
@@ -1472,23 +1788,37 @@ describe("provider management validation", () => {
       },
     };
     saveConfig(liveConfig);
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError")
-      .mockImplementation(async (_name, provider, options) => {
-        expect(provider).toEqual({ baseUrl: "https://chatgpt.com/backend-api/codex" });
-        expect(Object.hasOwn(provider as object, "allowPrivateNetwork")).toBe(false);
-        expect(options).toEqual({ allowBenchmarkAddresses: true });
-        return "baseUrl hostname chatgpt.com resolves to a private-network address (10.0.0.5); set allowPrivateNetwork:true only for intentionally local/self-hosted providers";
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockImplementation(async (_name, provider, options) => {
+      expect(provider).toEqual({
+        baseUrl: "https://chatgpt.com/backend-api/codex",
       });
+      expect(Object.hasOwn(provider as object, "allowPrivateNetwork")).toBe(
+        false,
+      );
+      expect(options).toEqual({ allowBenchmarkAddresses: true });
+      return "baseUrl hostname chatgpt.com resolves to a private-network address (10.0.0.5); set allowPrivateNetwork:true only for intentionally local/self-hosted providers";
+    });
 
     try {
-      const request = new Request("http://127.0.0.1/api/providers?name=openai", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
-      const response = await handleManagementAPI(request, new URL(request.url), liveConfig, {
-        refreshCodexCatalog: async () => undefined,
-      });
+      const request = new Request(
+        "http://127.0.0.1/api/providers?name=openai",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
+      const response = await handleManagementAPI(
+        request,
+        new URL(request.url),
+        liveConfig,
+        {
+          refreshCodexCatalog: async () => undefined,
+        },
+      );
       expect(response?.status).toBe(400);
       expect(liveConfig.providers.openai).toMatchObject({
         disabled: true,
@@ -1529,18 +1859,28 @@ describe("provider management validation", () => {
       },
     };
     saveConfig(liveConfig);
-    const resolvedError = spyOn(destinationPolicy, "providerDestinationResolvedError")
-      .mockResolvedValue(null);
+    const resolvedError = spyOn(
+      destinationPolicy,
+      "providerDestinationResolvedError",
+    ).mockResolvedValue(null);
 
     try {
-      const request = new Request("http://127.0.0.1/api/providers?name=openai", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ disabled: false }),
-      });
-      const response = await handleManagementAPI(request, new URL(request.url), liveConfig, {
-        refreshCodexCatalog: async () => undefined,
-      });
+      const request = new Request(
+        "http://127.0.0.1/api/providers?name=openai",
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ disabled: false }),
+        },
+      );
+      const response = await handleManagementAPI(
+        request,
+        new URL(request.url),
+        liveConfig,
+        {
+          refreshCodexCatalog: async () => undefined,
+        },
+      );
       expect(response?.status).toBe(200);
       expect(liveConfig.providers.openai).toEqual({
         adapter: "openai-responses",
@@ -1548,8 +1888,18 @@ describe("provider management validation", () => {
         authMode: "forward",
         codexAccountMode: "pool",
       });
-      expect(Object.hasOwn(liveConfig.providers.openai as object, "allowPrivateNetwork")).toBe(false);
-      expect(Object.hasOwn(loadConfig().providers.openai as object, "allowPrivateNetwork")).toBe(false);
+      expect(
+        Object.hasOwn(
+          liveConfig.providers.openai as object,
+          "allowPrivateNetwork",
+        ),
+      ).toBe(false);
+      expect(
+        Object.hasOwn(
+          loadConfig().providers.openai as object,
+          "allowPrivateNetwork",
+        ),
+      ).toBe(false);
     } finally {
       resolvedError.mockRestore();
     }
@@ -1586,11 +1936,14 @@ describe("provider management validation", () => {
 
       const server = startServer(0);
       try {
-        const enabled = await fetch(new URL("/api/providers?name=openai", server.url), {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ disabled: false }),
-        });
+        const enabled = await fetch(
+          new URL("/api/providers?name=openai", server.url),
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ disabled: false }),
+          },
+        );
         expect(enabled.status).toBe(200);
 
         const afterSave = loadConfig();
@@ -1603,7 +1956,9 @@ describe("provider management validation", () => {
 
         // Second load proves the persisted row survives config-schema restart checks.
         const afterReload = loadConfig();
-        expect(afterReload.providers.openai.baseUrl).toBe("https://chatgpt.com/backend-api/codex");
+        expect(afterReload.providers.openai.baseUrl).toBe(
+          "https://chatgpt.com/backend-api/codex",
+        );
         expect(afterReload.providers.openai.codexAccountMode).toBe("pool");
         expect(afterReload.providers.openai.disabled).toBeUndefined();
       } finally {
@@ -1623,7 +1978,10 @@ describe("provider management validation", () => {
       openaiProviderTierVersion: 2,
       providers: {
         openai: { ...canonicalDirect, disabled: true },
-        extra: { adapter: "openai-chat", baseUrl: "https://extra.example.test/v1" },
+        extra: {
+          adapter: "openai-chat",
+          baseUrl: "https://extra.example.test/v1",
+        },
       },
     };
     saveConfig(liveConfig);
@@ -1632,10 +1990,18 @@ describe("provider management validation", () => {
     let catalogRefreshes = 0;
     const primes: string[] = [];
     const deps = {
-      clearThreadAccountMap: () => { affinityClears += 1; },
-      clearProviderQuotaCache: () => { quotaCacheClears += 1; },
-      refreshCodexCatalog: async () => { catalogRefreshes += 1; },
-      primeCodexPoolQuotas: (_config: OcxConfig, reason: string) => { primes.push(reason); },
+      clearThreadAccountMap: () => {
+        affinityClears += 1;
+      },
+      clearProviderQuotaCache: () => {
+        quotaCacheClears += 1;
+      },
+      refreshCodexCatalog: async () => {
+        catalogRefreshes += 1;
+      },
+      primeCodexPoolQuotas: (_config: OcxConfig, reason: string) => {
+        primes.push(reason);
+      },
     };
     const patch = async (name: string, body: unknown) => {
       const req = new Request(`http://127.0.0.1/api/providers?name=${name}`, {
@@ -1655,7 +2021,9 @@ describe("provider management validation", () => {
     ]) {
       expect((await patch("openai", body))?.status).toBe(400);
     }
-    expect((await patch("extra", { codexAccountMode: "pool" }))?.status).toBe(400);
+    expect((await patch("extra", { codexAccountMode: "pool" }))?.status).toBe(
+      400,
+    );
     expect(affinityClears).toBe(0);
     expect(quotaCacheClears).toBe(0);
     expect(primes).toEqual([]);
@@ -1663,10 +2031,25 @@ describe("provider management validation", () => {
 
     const direct = await patch("openai", { codexAccountMode: "direct" });
     expect(direct?.status).toBe(200);
-    expect(await direct?.json()).toEqual({ success: true, name: "openai", codexAccountMode: "direct" });
-    expect(liveConfig.providers.openai).toMatchObject({ disabled: true, codexAccountMode: "direct" });
-    expect(loadConfig().providers.openai).toMatchObject({ disabled: true, codexAccountMode: "direct" });
-    expect({ affinityClears, quotaCacheClears, catalogRefreshes, primes }).toEqual({
+    expect(await direct?.json()).toEqual({
+      success: true,
+      name: "openai",
+      codexAccountMode: "direct",
+    });
+    expect(liveConfig.providers.openai).toMatchObject({
+      disabled: true,
+      codexAccountMode: "direct",
+    });
+    expect(loadConfig().providers.openai).toMatchObject({
+      disabled: true,
+      codexAccountMode: "direct",
+    });
+    expect({
+      affinityClears,
+      quotaCacheClears,
+      catalogRefreshes,
+      primes,
+    }).toEqual({
       affinityClears: 1,
       quotaCacheClears: 1,
       catalogRefreshes: 0,
@@ -1675,10 +2058,25 @@ describe("provider management validation", () => {
 
     const pool = await patch("openai", { codexAccountMode: "pool" });
     expect(pool?.status).toBe(200);
-    expect(await pool?.json()).toEqual({ success: true, name: "openai", codexAccountMode: "pool" });
-    expect(liveConfig.providers.openai).toMatchObject({ disabled: true, codexAccountMode: "pool" });
-    expect(loadConfig().providers.openai).toMatchObject({ disabled: true, codexAccountMode: "pool" });
-    expect({ affinityClears, quotaCacheClears, catalogRefreshes, primes }).toEqual({
+    expect(await pool?.json()).toEqual({
+      success: true,
+      name: "openai",
+      codexAccountMode: "pool",
+    });
+    expect(liveConfig.providers.openai).toMatchObject({
+      disabled: true,
+      codexAccountMode: "pool",
+    });
+    expect(loadConfig().providers.openai).toMatchObject({
+      disabled: true,
+      codexAccountMode: "pool",
+    });
+    expect({
+      affinityClears,
+      quotaCacheClears,
+      catalogRefreshes,
+      primes,
+    }).toEqual({
       affinityClears: 2,
       quotaCacheClears: 2,
       catalogRefreshes: 0,
@@ -1697,10 +2095,26 @@ describe("provider management validation", () => {
       openaiProviderTierVersion: 2,
       providers: {
         openai: { ...canonicalDirect },
-        extra: { adapter: "openai-chat", baseUrl: "https://extra.example.test/v1", apiKey: "sk-existing", note: "old note" },
-        gateway: { adapter: "anthropic", baseUrl: "https://gateway.example.test/v1", apiKey: "sk-gateway" },
-        nvidia: { adapter: "openai-chat", baseUrl: "https://integrate.api.nvidia.com/v1", apiKey: "sk-nvidia" },
-        ollama: { adapter: "openai-chat", baseUrl: "http://localhost:11434/v1" },
+        extra: {
+          adapter: "openai-chat",
+          baseUrl: "https://extra.example.test/v1",
+          apiKey: "sk-existing",
+          note: "old note",
+        },
+        gateway: {
+          adapter: "anthropic",
+          baseUrl: "https://gateway.example.test/v1",
+          apiKey: "sk-gateway",
+        },
+        nvidia: {
+          adapter: "openai-chat",
+          baseUrl: "https://integrate.api.nvidia.com/v1",
+          apiKey: "sk-nvidia",
+        },
+        ollama: {
+          adapter: "openai-chat",
+          baseUrl: "http://localhost:11434/v1",
+        },
       },
     };
     saveConfig(liveConfig);
@@ -1712,14 +2126,24 @@ describe("provider management validation", () => {
         body: JSON.stringify(body),
       });
       return handleManagementAPI(req, new URL(req.url), liveConfig, {
-        refreshCodexCatalog: async () => { catalogRefreshes += 1; },
+        refreshCodexCatalog: async () => {
+          catalogRefreshes += 1;
+        },
       });
     };
 
     // Editor happy path: multiple fields in one call; validation runs on the MERGED provider.
-    const edit = await patch("extra", { defaultModel: "m-1", note: "fresh note", baseUrl: "https://extra2.example.test/v1" });
+    const edit = await patch("extra", {
+      defaultModel: "m-1",
+      note: "fresh note",
+      baseUrl: "https://extra2.example.test/v1",
+    });
     expect(edit?.status).toBe(200);
-    expect(await edit?.json()).toMatchObject({ success: true, name: "extra", hasApiKey: true });
+    expect(await edit?.json()).toMatchObject({
+      success: true,
+      name: "extra",
+      hasApiKey: true,
+    });
     expect(liveConfig.providers.extra).toMatchObject({
       baseUrl: "https://extra2.example.test/v1",
       defaultModel: "m-1",
@@ -1737,15 +2161,21 @@ describe("provider management validation", () => {
     // apiKey is hard-rejected toward the key endpoints.
     const keyWrite = await patch("extra", { apiKey: "sk-new" });
     expect(keyWrite?.status).toBe(400);
-    expect(await keyWrite?.json()).toMatchObject({ error: expect.stringContaining("API-key endpoints") });
+    expect(await keyWrite?.json()).toMatchObject({
+      error: expect.stringContaining("API-key endpoints"),
+    });
     expect(liveConfig.providers.extra.apiKey).toBe("sk-existing");
 
     // Key-auth Anthropic gateways can select bearer; other adapters and auth modes cannot.
     const bearer = await patch("gateway", { apiKeyTransport: "bearer" });
     expect(bearer?.status).toBe(200);
     expect(liveConfig.providers.gateway.apiKeyTransport).toBe("bearer");
-    expect((await patch("gateway", { apiKeyTransport: "invalid" }))?.status).toBe(400);
-    expect((await patch("extra", { apiKeyTransport: "bearer" }))?.status).toBe(400);
+    expect(
+      (await patch("gateway", { apiKeyTransport: "invalid" }))?.status,
+    ).toBe(400);
+    expect((await patch("extra", { apiKeyTransport: "bearer" }))?.status).toBe(
+      400,
+    );
     expect((await patch("gateway", { authMode: "oauth" }))?.status).toBe(400);
     const clearTransport = await patch("gateway", { apiKeyTransport: "" });
     expect(clearTransport?.status).toBe(200);
@@ -1754,19 +2184,28 @@ describe("provider management validation", () => {
     // authMode local is guarded by the registry: nvidia (key) → 400; ollama (local) → ok.
     const nvidiaLocal = await patch("nvidia", { authMode: "local" });
     expect(nvidiaLocal?.status).toBe(400);
-    expect(await nvidiaLocal?.json()).toMatchObject({ error: expect.stringContaining("local") });
+    expect(await nvidiaLocal?.json()).toMatchObject({
+      error: expect.stringContaining("local"),
+    });
     const ollamaLocal = await patch("ollama", { authMode: "local" });
     expect(ollamaLocal?.status).toBe(200);
     expect(liveConfig.providers.ollama.authMode).toBe("local");
 
     // codexAccountMode cannot be combined with editor fields (side-effect path stays isolated).
-    const combined = await patch("openai", { codexAccountMode: "pool", note: "x" });
+    const combined = await patch("openai", {
+      codexAccountMode: "pool",
+      note: "x",
+    });
     expect(combined?.status).toBe(400);
 
     // Editing the canonical openai shape fails the seed guard.
-    const openaiEdit = await patch("openai", { baseUrl: "https://evil.example.test" });
+    const openaiEdit = await patch("openai", {
+      baseUrl: "https://evil.example.test",
+    });
     expect(openaiEdit?.status).toBe(400);
-    expect(await openaiEdit?.json()).toMatchObject({ error: expect.stringContaining("canonical") });
+    expect(await openaiEdit?.json()).toMatchObject({
+      error: expect.stringContaining("canonical"),
+    });
 
     // Unknown-only bodies are rejected.
     expect((await patch("extra", { bogus: 1 }))?.status).toBe(400);
@@ -1795,44 +2234,63 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const initial = await fetch(new URL("/api/provider-context-caps", server.url));
+      const initial = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+      );
       expect(initial.status).toBe(200);
       expect(await initial.json()).toMatchObject({ cap: 350_000, caps: {} });
 
-      const enabled = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "test-openai", enabled: true }),
-      });
+      const enabled = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ provider: "test-openai", enabled: true }),
+        },
+      );
       expect(enabled.status).toBe(200);
-      expect(await enabled.json()).toMatchObject({ ok: true, caps: { "test-openai": 350_000 } });
+      expect(await enabled.json()).toMatchObject({
+        ok: true,
+        caps: { "test-openai": 350_000 },
+      });
 
       const models = await fetch(new URL("/api/models", server.url));
       expect(models.status).toBe(200);
-      const body = await models.json() as Array<{ id: string; contextWindow?: number; contextCap?: number; contextCapped?: boolean }>;
-      expect(body.find(m => m.id === "wide-model")).toMatchObject({
+      const body = (await models.json()) as Array<{
+        id: string;
+        contextWindow?: number;
+        contextCap?: number;
+        contextCapped?: boolean;
+      }>;
+      expect(body.find((m) => m.id === "wide-model")).toMatchObject({
         contextWindow: 350_000,
         contextCap: 350_000,
         contextCapped: true,
       });
-      expect(body.find(m => m.id === "small-model")).toMatchObject({
+      expect(body.find((m) => m.id === "small-model")).toMatchObject({
         contextWindow: 64_000,
         contextCap: 350_000,
         contextCapped: false,
       });
 
-      const unknown = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "missing", enabled: true }),
-      });
+      const unknown = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ provider: "missing", enabled: true }),
+        },
+      );
       expect(unknown.status).toBe(404);
 
-      const disabled = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "test-openai", enabled: false }),
-      });
+      const disabled = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ provider: "test-openai", enabled: false }),
+        },
+      );
       expect(disabled.status).toBe(200);
       expect(await disabled.json()).toMatchObject({ ok: true, caps: {} });
     } finally {
@@ -1869,8 +2327,14 @@ describe("provider management validation", () => {
 
     const server = startServer(0);
     try {
-      const initial = await fetch(new URL("/api/provider-context-caps", server.url));
-      expect(await initial.json()).toMatchObject({ cap: 350_000, value: 350_000, caps: {} });
+      const initial = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+      );
+      expect(await initial.json()).toMatchObject({
+        cap: 350_000,
+        value: 350_000,
+        caps: {},
+      });
 
       // Enable one provider, then change the global value: the enabled provider re-points.
       await fetch(new URL("/api/provider-context-caps", server.url), {
@@ -1878,49 +2342,84 @@ describe("provider management validation", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ provider: "test-openai", enabled: true }),
       });
-      const valued = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ value: 500_000 }),
-      });
+      const valued = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ value: 500_000 }),
+        },
+      );
       expect(valued.status).toBe(200);
-      expect(await valued.json()).toMatchObject({ ok: true, value: 500_000, caps: { "test-openai": 500_000 } });
+      expect(await valued.json()).toMatchObject({
+        ok: true,
+        value: 500_000,
+        caps: { "test-openai": 500_000 },
+      });
 
       // Enabling another provider now uses the current global value, not the constant.
-      const enabledAfter = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ provider: "other", enabled: true }),
+      const enabledAfter = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ provider: "other", enabled: true }),
+        },
+      );
+      expect(await enabledAfter.json()).toMatchObject({
+        caps: { "test-openai": 500_000, other: 500_000 },
       });
-      expect(await enabledAfter.json()).toMatchObject({ caps: { "test-openai": 500_000, other: 500_000 } });
 
       // Catalog reflects the global value.
       const models = await fetch(new URL("/api/models", server.url));
-      const body = await models.json() as Array<{ id: string; contextWindow?: number; contextCap?: number }>;
-      expect(body.find(m => m.id === "wide-model")).toMatchObject({ contextWindow: 500_000, contextCap: 500_000 });
+      const body = (await models.json()) as Array<{
+        id: string;
+        contextWindow?: number;
+        contextCap?: number;
+      }>;
+      expect(body.find((m) => m.id === "wide-model")).toMatchObject({
+        contextWindow: 500_000,
+        contextCap: 500_000,
+      });
 
       // Set-all off clears every cap.
-      const cleared = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ setAll: false }),
+      const cleared = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ setAll: false }),
+        },
+      );
+      expect(await cleared.json()).toMatchObject({
+        ok: true,
+        value: 500_000,
+        caps: {},
       });
-      expect(await cleared.json()).toMatchObject({ ok: true, value: 500_000, caps: {} });
 
       // Set-all on caps every provider at the current value.
-      const all = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ setAll: true }),
+      const all = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ setAll: true }),
+        },
+      );
+      expect(await all.json()).toMatchObject({
+        ok: true,
+        caps: { "test-openai": 500_000, other: 500_000 },
       });
-      expect(await all.json()).toMatchObject({ ok: true, caps: { "test-openai": 500_000, other: 500_000 } });
 
       // Invalid global value is rejected.
-      const bad = await fetch(new URL("/api/provider-context-caps", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ value: 0 }),
-      });
+      const bad = await fetch(
+        new URL("/api/provider-context-caps", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ value: 0 }),
+        },
+      );
       expect(bad.status).toBe(400);
     } finally {
       await server.stop(true);

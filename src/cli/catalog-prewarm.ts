@@ -16,9 +16,9 @@ export function scheduleCatalogPrewarm(deps: CatalogPrewarmDeps = {}): void {
   void Promise.resolve()
     .then(async () => {
       const load = deps.loadConfig ?? (await import("../config")).loadConfig;
-      const { gatherRoutedModels } = await (deps.importCatalog?.() ?? import("../codex/catalog"));
+      const { gatherRoutedModels } = await (deps.importCatalog?.() ??
+        import("../codex/catalog"));
       return gatherRoutedModels(load());
     })
     .catch(() => {});
 }
-

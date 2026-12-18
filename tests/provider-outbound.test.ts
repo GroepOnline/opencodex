@@ -5,8 +5,10 @@ import { join } from "node:path";
 import type { ProviderOutboundDependencies } from "../src/lib/provider-outbound";
 import { PROXY_ENV_KEYS } from "../src/lib/proxy-env";
 
-const proxyKeys = PROXY_ENV_KEYS.flatMap(key => [key, key.toLowerCase()]);
-const originalProxyEnv = Object.fromEntries(proxyKeys.map(key => [key, process.env[key]]));
+const proxyKeys = PROXY_ENV_KEYS.flatMap((key) => [key, key.toLowerCase()]);
+const originalProxyEnv = Object.fromEntries(
+  proxyKeys.map((key) => [key, process.env[key]]),
+);
 
 afterEach(() => {
   for (const key of proxyKeys) {
@@ -21,9 +23,17 @@ function directDependencies(
   options?: { privateNetwork?: boolean; address?: string },
 ): {
   dependencies: ProviderOutboundDependencies;
-  captured: { address?: string; rejectUnauthorized?: boolean; authorization?: string };
+  captured: {
+    address?: string;
+    rejectUnauthorized?: boolean;
+    authorization?: string;
+  };
 } {
-  const captured: { address?: string; rejectUnauthorized?: boolean; authorization?: string } = {};
+  const captured: {
+    address?: string;
+    rejectUnauthorized?: boolean;
+    authorization?: string;
+  } = {};
   const address = options?.address ?? "93.184.216.34";
   return {
     captured,
@@ -36,7 +46,9 @@ function directDependencies(
       pinnedGet: mock(async (_url, pinned, _signal, requestOptions) => {
         captured.address = pinned.address;
         captured.rejectUnauthorized = requestOptions?.rejectUnauthorized;
-        captured.authorization = new Headers(requestOptions?.headers).get("authorization") ?? undefined;
+        captured.authorization =
+          new Headers(requestOptions?.headers).get("authorization") ??
+          undefined;
         return response;
       }),
     },
@@ -46,11 +58,14 @@ function directDependencies(
 describe("provider outbound GET transport", () => {
   test("direct HTTPS connects only to the validated address with TLS verification", async () => {
     for (const key of proxyKeys) delete process.env[key];
-    const { providerOutboundGet } = await import("../src/lib/provider-outbound");
-    const { dependencies, captured } = directDependencies(new Response('{"data":[]}', {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }));
+    const { providerOutboundGet } =
+      await import("../src/lib/provider-outbound");
+    const { dependencies, captured } = directDependencies(
+      new Response('{"data":[]}', {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
 
     const response = await providerOutboundGet(
       "custom",
@@ -74,32 +89,43 @@ describe("provider outbound GET transport", () => {
     process.env.https_proxy = proxyUrl;
     process.env.NO_PROXY = "localhost,127.0.0.1,::1,[::1]";
     process.env.no_proxy = "localhost,127.0.0.1,::1,[::1]";
-    const { providerOutboundGet } = await import("../src/lib/provider-outbound");
-    const { dependencies, captured } = directDependencies(new Response(null, { status: 200 }), {
-      privateNetwork: true,
-      address: "192.168.1.50",
-    });
+    const { providerOutboundGet } =
+      await import("../src/lib/provider-outbound");
+    const { dependencies, captured } = directDependencies(
+      new Response(null, { status: 200 }),
+      {
+        privateNetwork: true,
+        address: "192.168.1.50",
+      },
+    );
 
-    await expect(providerOutboundGet(
-      "ollama-lan",
-      { baseUrl: "https://ollama.lan:11434/v1", allowPrivateNetwork: true },
-      "https://ollama.lan:11434/v1/models",
-      {},
-      dependencies,
-    )).rejects.toThrow(/add ollama\.lan to NO_PROXY/);
+    await expect(
+      providerOutboundGet(
+        "ollama-lan",
+        { baseUrl: "https://ollama.lan:11434/v1", allowPrivateNetwork: true },
+        "https://ollama.lan:11434/v1/models",
+        {},
+        dependencies,
+      ),
+    ).rejects.toThrow(/add ollama\.lan to NO_PROXY/);
     expect(captured.address).toBeUndefined();
   });
 
   test("direct redirects return the same credential-safe final-URL guidance", async () => {
     for (const key of proxyKeys) delete process.env[key];
-    const redirectTarget = new URL("https://final.example/v1/models?token=secret#fragment");
+    const redirectTarget = new URL(
+      "https://final.example/v1/models?token=secret#fragment",
+    );
     redirectTarget.username = "user";
     redirectTarget.password = "password";
-    const { providerOutboundGet, providerRedirectError } = await import("../src/lib/provider-outbound");
-    const { dependencies } = directDependencies(new Response(null, {
-      status: 302,
-      headers: { location: redirectTarget.toString() },
-    }));
+    const { providerOutboundGet, providerRedirectError } =
+      await import("../src/lib/provider-outbound");
+    const { dependencies } = directDependencies(
+      new Response(null, {
+        status: 302,
+        headers: { location: redirectTarget.toString() },
+      }),
+    );
     const requestUrl = "https://provider.example/v1/models";
 
     const response = await providerOutboundGet(
@@ -119,18 +145,21 @@ describe("provider outbound GET transport", () => {
 
   test("a per-provider fetch override remains the transport injection boundary", async () => {
     for (const key of proxyKeys) delete process.env[key];
-    const override = mock(async (_url: string | URL | Request, init?: RequestInit) => {
-      expect(init?.redirect).toBe("manual");
-      return new Response('{"data":[{"id":"override-model"}]}', {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }) as typeof fetch;
+    const override = mock(
+      async (_url: string | URL | Request, init?: RequestInit) => {
+        expect(init?.redirect).toBe("manual");
+        return new Response('{"data":[{"id":"override-model"}]}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    ) as typeof fetch;
     const provider = {
       baseUrl: "https://override.example/v1",
       fetch: override,
     } as { baseUrl: string; fetch: typeof fetch };
-    const { providerOutboundGet } = await import("../src/lib/provider-outbound");
+    const { providerOutboundGet } =
+      await import("../src/lib/provider-outbound");
 
     const response = await providerOutboundGet(
       "override",
@@ -144,18 +173,18 @@ describe("provider outbound GET transport", () => {
 
   test("proxy mode reaches one real proxy across outbound, connection-test, and model-discovery paths", async () => {
     const childHome = mkdtempSync(join(tmpdir(), "ocx-provider-proxy-e2e-"));
-    const child = Bun.spawn([
-      process.execPath,
-      "tests/fixtures/provider-outbound-e2e.ts",
-    ], {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        OPENCODEX_HOME: childHome,
+    const child = Bun.spawn(
+      [process.execPath, "tests/fixtures/provider-outbound-e2e.ts"],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          OPENCODEX_HOME: childHome,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
       },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    );
 
     try {
       const [stdout, stderr, exitCode] = await Promise.all([
@@ -164,7 +193,9 @@ describe("provider outbound GET transport", () => {
         child.exited,
       ]);
       if (exitCode !== 0) {
-        throw new Error(`provider outbound fixture exited ${exitCode}: ${stderr.trim()}`);
+        throw new Error(
+          `provider outbound fixture exited ${exitCode}: ${stderr.trim()}`,
+        );
       }
       const result = JSON.parse(stdout.trim()) as {
         outbound: { status: number; body: string };
@@ -179,18 +210,26 @@ describe("provider outbound GET transport", () => {
       };
 
       expect(result.outbound).toEqual({
-          status: 200,
-          body: '{"data":[{"id":"proxied-model"}]}',
+        status: 200,
+        body: '{"data":[{"id":"proxied-model"}]}',
       });
       expect(result.allProxy).toEqual({
         status: 200,
         body: '{"data":[{"id":"proxied-model"}]}',
       });
       expect(result.managementProxy.ok).toBe(false);
-      expect(String(result.managementProxy.error)).toContain("returned 302 redirect");
-      expect(String(result.managementProxy.error)).toContain("http://final.example/v1/models");
-      expect(String(result.managementProxy.error)).not.toContain("user:password");
-      expect(String(result.managementProxy.error)).not.toContain("token=secret");
+      expect(String(result.managementProxy.error)).toContain(
+        "returned 302 redirect",
+      );
+      expect(String(result.managementProxy.error)).toContain(
+        "http://final.example/v1/models",
+      );
+      expect(String(result.managementProxy.error)).not.toContain(
+        "user:password",
+      );
+      expect(String(result.managementProxy.error)).not.toContain(
+        "token=secret",
+      );
       expect(result.proxyModels).toEqual(["proxy-discovered-model"]);
       expect(result.managementNoProxy).toMatchObject({ ok: true, models: 1 });
       expect(result.managementDirect).toMatchObject({ ok: true, models: 1 });
@@ -201,7 +240,11 @@ describe("provider outbound GET transport", () => {
         "http://proxy-models.invalid/v1/models",
         "http://all-proxy-only.invalid/v1/models",
       ]);
-      expect(result.providerRequests).toEqual(["/v1/models", "/v1/models", "/v1/models"]);
+      expect(result.providerRequests).toEqual([
+        "/v1/models",
+        "/v1/models",
+        "/v1/models",
+      ]);
       expect(stderr).toContain("cannot be pinned locally");
     } finally {
       rmSync(childHome, { recursive: true, force: true });

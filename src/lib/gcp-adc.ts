@@ -23,7 +23,8 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 export type FetchImpl = typeof fetch;
 
 const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
-const METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
+const METADATA_TOKEN_URL =
+  "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 const JWT_BEARER_GRANT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 
@@ -99,11 +100,15 @@ function readJsonFile<T>(filePath: string): T | undefined {
   return JSON.parse(readFileSync(filePath, "utf8")) as T;
 }
 
-function loadAdcCredentials(): { source: string; creds: AdcFileCredentials } | undefined {
+function loadAdcCredentials():
+  { source: string; creds: AdcFileCredentials } | undefined {
   const gacPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
   if (gacPath) {
     const creds = readJsonFile<AdcFileCredentials>(gacPath);
-    if (!creds) throw new Error(`GOOGLE_APPLICATION_CREDENTIALS points to a missing file: ${gacPath}`);
+    if (!creds)
+      throw new Error(
+        `GOOGLE_APPLICATION_CREDENTIALS points to a missing file: ${gacPath}`,
+      );
     return { source: fileSourceTag("gac", gacPath), creds };
   }
   const userPath = userAdcPath();
@@ -127,7 +132,8 @@ function currentAdcSourceKey(): string {
 }
 
 function base64UrlEncode(bytes: Uint8Array | string): string {
-  const buf = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
+  const buf =
+    typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
   return buf.toString("base64url");
 }
 
@@ -138,10 +144,17 @@ function pemToPkcs8(pem: string): ArrayBuffer {
     .replace(/\s+/g, "");
   if (!body) throw new Error("Invalid PEM: empty body");
   const buf = Buffer.from(body, "base64");
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  return buf.buffer.slice(
+    buf.byteOffset,
+    buf.byteOffset + buf.byteLength,
+  ) as ArrayBuffer;
 }
 
-async function signJwtRs256(claims: Record<string, unknown>, privateKeyPem: string, keyId?: string): Promise<string> {
+async function signJwtRs256(
+  claims: Record<string, unknown>,
+  privateKeyPem: string,
+  keyId?: string,
+): Promise<string> {
   const header: Record<string, unknown> = { alg: "RS256", typ: "JWT" };
   if (keyId) header.kid = keyId;
   const payload = `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(claims))}`;
@@ -153,7 +166,11 @@ async function signJwtRs256(claims: Record<string, unknown>, privateKeyPem: stri
     ["sign"],
   );
   const signature = new Uint8Array(
-    await globalThis.crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(payload)),
+    await globalThis.crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      new TextEncoder().encode(payload),
+    ),
   );
   return `${payload}.${base64UrlEncode(signature)}`;
 }
@@ -164,7 +181,13 @@ function tokenRetryDelayMs(attempt: number): number {
 }
 
 function isRetryableTokenStatus(status: number): boolean {
-  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+  return (
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
 }
 
 function tokenTimeoutSignal(parent: AbortSignal | undefined): AbortSignal {
@@ -178,10 +201,15 @@ function tokenTimeoutSignal(parent: AbortSignal | undefined): AbortSignal {
  * bad grant) fail fast. The error message carries only the status code, never the response body
  * (which can leak grant/account details) or the token/key.
  */
-async function postForToken(body: URLSearchParams, signal: AbortSignal | undefined, fetchImpl: FetchImpl): Promise<TokenResponse> {
+async function postForToken(
+  body: URLSearchParams,
+  signal: AbortSignal | undefined,
+  fetchImpl: FetchImpl,
+): Promise<TokenResponse> {
   let lastError: unknown;
   for (let attempt = 0; attempt < TOKEN_ATTEMPTS; attempt++) {
-    if (signal?.aborted) throw signal.reason ?? new Error("Google OAuth token exchange aborted");
+    if (signal?.aborted)
+      throw signal.reason ?? new Error("Google OAuth token exchange aborted");
     let response: Response;
     try {
       response = await fetchImpl(OAUTH_TOKEN_URL, {
@@ -194,31 +222,62 @@ async function postForToken(body: URLSearchParams, signal: AbortSignal | undefin
       if (signal?.aborted) throw err;
       lastError = err;
       if (attempt === TOKEN_ATTEMPTS - 1) break;
-      await new Promise(resolve => setTimeout(resolve, tokenRetryDelayMs(attempt)));
+      await new Promise((resolve) =>
+        setTimeout(resolve, tokenRetryDelayMs(attempt)),
+      );
       continue;
     }
     if (response.ok) return (await response.json()) as TokenResponse;
-    if (!isRetryableTokenStatus(response.status) || attempt === TOKEN_ATTEMPTS - 1) {
-      throw new Error(`Google OAuth token exchange failed (${response.status})`);
+    if (
+      !isRetryableTokenStatus(response.status) ||
+      attempt === TOKEN_ATTEMPTS - 1
+    ) {
+      throw new Error(
+        `Google OAuth token exchange failed (${response.status})`,
+      );
     }
-    lastError = new Error(`Google OAuth token exchange failed (${response.status})`);
+    lastError = new Error(
+      `Google OAuth token exchange failed (${response.status})`,
+    );
     await response.body?.cancel().catch(() => {});
-    await new Promise(resolve => setTimeout(resolve, tokenRetryDelayMs(attempt)));
+    await new Promise((resolve) =>
+      setTimeout(resolve, tokenRetryDelayMs(attempt)),
+    );
   }
-  throw lastError instanceof Error ? lastError : new Error("Google OAuth token exchange failed");
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Google OAuth token exchange failed");
 }
 
-async function exchangeJwtForToken(creds: ServiceAccountCredentials, signal: AbortSignal | undefined, fetchImpl: FetchImpl): Promise<TokenResponse> {
+async function exchangeJwtForToken(
+  creds: ServiceAccountCredentials,
+  signal: AbortSignal | undefined,
+  fetchImpl: FetchImpl,
+): Promise<TokenResponse> {
   const now = Math.floor(Date.now() / 1000);
   const assertion = await signJwtRs256(
-    { iss: creds.client_email, scope: CLOUD_PLATFORM_SCOPE, aud: OAUTH_TOKEN_URL, exp: now + 3600, iat: now },
+    {
+      iss: creds.client_email,
+      scope: CLOUD_PLATFORM_SCOPE,
+      aud: OAUTH_TOKEN_URL,
+      exp: now + 3600,
+      iat: now,
+    },
     creds.private_key,
     creds.private_key_id,
   );
-  return postForToken(new URLSearchParams({ grant_type: JWT_BEARER_GRANT, assertion }), signal, fetchImpl);
+  return postForToken(
+    new URLSearchParams({ grant_type: JWT_BEARER_GRANT, assertion }),
+    signal,
+    fetchImpl,
+  );
 }
 
-async function exchangeRefreshToken(creds: AuthorizedUserCredentials, signal: AbortSignal | undefined, fetchImpl: FetchImpl): Promise<TokenResponse> {
+async function exchangeRefreshToken(
+  creds: AuthorizedUserCredentials,
+  signal: AbortSignal | undefined,
+  fetchImpl: FetchImpl,
+): Promise<TokenResponse> {
   return postForToken(
     new URLSearchParams({
       client_id: creds.client_id,
@@ -231,7 +290,10 @@ async function exchangeRefreshToken(creds: AuthorizedUserCredentials, signal: Ab
   );
 }
 
-async function fetchMetadataToken(signal: AbortSignal | undefined, fetchImpl: FetchImpl): Promise<TokenResponse | undefined> {
+async function fetchMetadataToken(
+  signal: AbortSignal | undefined,
+  fetchImpl: FetchImpl,
+): Promise<TokenResponse | undefined> {
   const timeout = AbortSignal.timeout(2000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
@@ -247,12 +309,16 @@ async function fetchMetadataToken(signal: AbortSignal | undefined, fetchImpl: Fe
   }
 }
 
-async function resolveAccessTokenUncached(signal: AbortSignal | undefined, fetchImpl: FetchImpl): Promise<{ source: string; token: TokenResponse }> {
+async function resolveAccessTokenUncached(
+  signal: AbortSignal | undefined,
+  fetchImpl: FetchImpl,
+): Promise<{ source: string; token: TokenResponse }> {
   const adc = loadAdcCredentials();
   if (adc) {
-    const token = adc.creds.type === "service_account"
-      ? await exchangeJwtForToken(adc.creds, signal, fetchImpl)
-      : await exchangeRefreshToken(adc.creds, signal, fetchImpl);
+    const token =
+      adc.creds.type === "service_account"
+        ? await exchangeJwtForToken(adc.creds, signal, fetchImpl)
+        : await exchangeRefreshToken(adc.creds, signal, fetchImpl);
     return { source: adc.source, token };
   }
   const metadata = await fetchMetadataToken(signal, fetchImpl);
@@ -263,7 +329,10 @@ async function resolveAccessTokenUncached(signal: AbortSignal | undefined, fetch
 }
 
 /** Returns a Bearer access token for the `Authorization` header on Vertex AI calls (cached + refreshed). */
-export async function getVertexAccessToken(options?: { signal?: AbortSignal; fetch?: FetchImpl }): Promise<string> {
+export async function getVertexAccessToken(options?: {
+  signal?: AbortSignal;
+  fetch?: FetchImpl;
+}): Promise<string> {
   const fetchImpl = options?.fetch ?? globalThis.fetch.bind(globalThis);
   const skew = getRefreshSkewMs();
   const now = Date.now();
@@ -272,7 +341,8 @@ export async function getVertexAccessToken(options?: { signal?: AbortSignal; fet
   // expired or now-stale (different-source) entries so a credential-source change is honored.
   const expectedSource = currentAdcSourceKey();
   for (const [source, cached] of tokenCache) {
-    if (source === expectedSource && cached.expiresAtMs - skew > now) return cached.token;
+    if (source === expectedSource && cached.expiresAtMs - skew > now)
+      return cached.token;
     if (cached.expiresAtMs - skew <= now) tokenCache.delete(source);
   }
 
@@ -284,7 +354,10 @@ export async function getVertexAccessToken(options?: { signal?: AbortSignal; fet
 
   const promise = (async () => {
     try {
-      const { source, token } = await resolveAccessTokenUncached(options?.signal, fetchImpl);
+      const { source, token } = await resolveAccessTokenUncached(
+        options?.signal,
+        fetchImpl,
+      );
       const expiresAtMs = Date.now() + Math.max(0, token.expires_in * 1000);
       tokenCache.set(source, { token: token.access_token, expiresAtMs });
       return token.access_token;

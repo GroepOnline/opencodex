@@ -301,15 +301,21 @@ describe("codex runtime health persistence", () => {
     });
 
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 1_000),
+    ).toBe(now + 120_000);
 
     writeMainAuth("main-account-two");
     simulateRestart();
-    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBeNull();
+    expect(
+      getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBeNull();
 
     writeMainAuth("main-account-one");
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000),
+    ).toBe(now + 120_000);
   });
 
   test("main restrictions hydrate when the desktop identity first becomes available", () => {
@@ -321,11 +327,15 @@ describe("codex runtime health persistence", () => {
 
     rmSync(join(codexHome, "auth.json"));
     simulateRestart();
-    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBeNull();
+    expect(
+      getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000),
+    ).toBeNull();
 
     writeMainAuth("main-account-one");
     expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBe(now + 120_000);
   });
 
   test("an in-process desktop identity switch preserves identity-bound persisted restrictions", () => {
@@ -339,16 +349,22 @@ describe("codex runtime health persistence", () => {
     expect(reconcileMainCodexAccountRuntimeState()).toBe(false);
     writeMainAuth("main-account-two");
     expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
-    expect(getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000)).toBeNull();
+    expect(
+      getCodexAccountHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, now + 1_000),
+    ).toBeNull();
     expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(false);
 
     writeMainAuth("main-account-one");
     expect(reconcileMainCodexAccountRuntimeState()).toBe(true);
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBe(now + 120_000);
     expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
 
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBe(now + 120_000);
     expect(isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)).toBe(true);
   });
 
@@ -368,11 +384,15 @@ describe("codex runtime health persistence", () => {
 
     writeMainAuth("main-account-one");
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBe(now + 120_000);
 
     writeMainAuth("main-account-two");
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(now + 1_000 + 240_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 2_000),
+    ).toBe(now + 1_000 + 240_000);
   });
 
   test("clearing the active desktop identity does not erase another identity's cooldown", () => {
@@ -388,11 +408,15 @@ describe("codex runtime health persistence", () => {
       retryAfter: "240",
       now: now + 1_000,
     });
-    expect(clearCodexAccountCooldown(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(true);
+    expect(clearCodexAccountCooldown(MAIN_CODEX_ACCOUNT_ID, now + 2_000)).toBe(
+      true,
+    );
 
     writeMainAuth("main-account-one");
     simulateRestart();
-    expect(getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000)).toBe(now + 120_000);
+    expect(
+      getCodexAccountCooldownUntil(MAIN_CODEX_ACCOUNT_ID, now + 3_000),
+    ).toBe(now + 120_000);
   });
 
   test("main reauthentication quarantine hydrates only for the same physical desktop identity", () => {

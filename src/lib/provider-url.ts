@@ -2,7 +2,8 @@
 export function publicProviderBaseUrl(baseUrl: string): string {
   try {
     const parsed = new URL(baseUrl.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "(invalid URL)";
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      return "(invalid URL)";
     parsed.username = "";
     parsed.password = "";
     parsed.search = "";

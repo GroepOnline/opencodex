@@ -35,20 +35,13 @@ function plan(input: OcxConfig) {
     stream: true,
     tools: [{ type: "web_search" }],
   });
-  return planWebSearch(
-    input,
-    parsed,
-    false,
-    routedProvider,
-    "model",
-    {
-      providerName: "openai",
-      provider: forwardProvider,
-      accountMode: "direct",
-      authContext: { kind: "main", accountId: null },
-      headers: new Headers({ authorization: "Bearer chatgpt" }),
-    },
-  );
+  return planWebSearch(input, parsed, false, routedProvider, "model", {
+    providerName: "openai",
+    provider: forwardProvider,
+    accountMode: "direct",
+    authContext: { kind: "main", accountId: null },
+    headers: new Headers({ authorization: "Bearer chatgpt" }),
+  });
 }
 
 describe("routed-model web-search inactivity timeout", () => {
@@ -74,34 +67,55 @@ describe("routed-model web-search inactivity timeout", () => {
   test("plan resolves default, explicit, and malformed values without materializing a missing field", () => {
     const defaults = config({ webSearchSidecar: {} });
     expect(plan(defaults)?.routedModelStallTimeoutMs).toBe(200_000);
-    expect(defaults.webSearchSidecar).not.toHaveProperty("routedModelStallTimeoutMs");
+    expect(defaults.webSearchSidecar).not.toHaveProperty(
+      "routedModelStallTimeoutMs",
+    );
 
-    expect(plan(config({
-      webSearchSidecar: { routedModelStallTimeoutMs: 240_000 },
-    }))?.routedModelStallTimeoutMs).toBe(240_000);
+    expect(
+      plan(
+        config({
+          webSearchSidecar: { routedModelStallTimeoutMs: 240_000 },
+        }),
+      )?.routedModelStallTimeoutMs,
+    ).toBe(240_000);
 
     const malformed = config({
-      webSearchSidecar: { routedModelStallTimeoutMs: "bad" as unknown as number },
+      webSearchSidecar: {
+        routedModelStallTimeoutMs: "bad" as unknown as number,
+      },
     });
     expect(plan(malformed)?.routedModelStallTimeoutMs).toBe(200_000);
     expect(malformed.webSearchSidecar?.routedModelStallTimeoutMs).toBe("bad");
   });
 
   test("bridge budget covers every timeout plus a thirty-second margin", () => {
-    expect(webSearchStallTimeoutSec(undefined, 200_000, 200_000, 200_000)).toBe(330);
-    expect(webSearchStallTimeoutSec(undefined, 200_000, 240_000, 200_000)).toBe(330);
+    expect(webSearchStallTimeoutSec(undefined, 200_000, 200_000, 200_000)).toBe(
+      330,
+    );
+    expect(webSearchStallTimeoutSec(undefined, 200_000, 240_000, 200_000)).toBe(
+      330,
+    );
     expect(webSearchStallTimeoutSec(600, 200_000, 240_000, 200_000)).toBe(630);
 
-    const maximum = webSearchStallTimeoutSec(undefined, 200_000, 2_147_483_647, 200_000);
+    const maximum = webSearchStallTimeoutSec(
+      undefined,
+      200_000,
+      2_147_483_647,
+      200_000,
+    );
     expect(maximum).toBe(2_147_514);
     expect(Number.isFinite(maximum)).toBe(true);
     expect(Number.isInteger(maximum)).toBe(true);
   });
 
   test("plan returns both resolved budgets", () => {
-    expect(plan(config({
-      webSearchSidecar: { routedModelStallTimeoutMs: 240_000 },
-    }))).toMatchObject({
+    expect(
+      plan(
+        config({
+          webSearchSidecar: { routedModelStallTimeoutMs: 240_000 },
+        }),
+      ),
+    ).toMatchObject({
       routedModelStallTimeoutMs: 240_000,
       stallTimeoutSec: 330,
     });

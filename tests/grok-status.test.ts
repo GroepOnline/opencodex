@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { injectGrokConfig } from "../src/grok/inject";
@@ -28,7 +34,11 @@ describe("readGrokStatus", () => {
   test("reports absent when a config exists but carries no managed fence", () => {
     const { root, grokHome } = tempGrokHome();
     try {
-      writeFileSync(join(grokHome, "config.toml"), '[model.mine]\nmodel = "my-model"\n', "utf8");
+      writeFileSync(
+        join(grokHome, "config.toml"),
+        '[model.mine]\nmodel = "my-model"\n',
+        "utf8",
+      );
       expect(readGrokStatus({ grokHome }).present).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -40,17 +50,23 @@ describe("readGrokStatus", () => {
   test("reads back what the injector wrote, including context windows", () => {
     const { root, grokHome } = tempGrokHome();
     try {
-      const result = injectGrokConfig(10190, [
-        { id: "gpt-5.6-sol", contextWindow: 372_000 },
-        { id: "cursor/grok-4.5", contextWindow: 500_000 },
-        { id: "no-window-model" },
-      ], { grokHome });
+      const result = injectGrokConfig(
+        10190,
+        [
+          { id: "gpt-5.6-sol", contextWindow: 372_000 },
+          { id: "cursor/grok-4.5", contextWindow: 500_000 },
+          { id: "no-window-model" },
+        ],
+        { grokHome },
+      );
       expect(result.ok).toBe(true);
 
       const status = readGrokStatus({ grokHome });
       expect(status.present).toBe(true);
       expect(status.baseUrl).toBe("http://127.0.0.1:10190/v1");
-      expect(status.models.map(m => `${m.id}:${m.contextWindow ?? "none"}`)).toEqual([
+      expect(
+        status.models.map((m) => `${m.id}:${m.contextWindow ?? "none"}`),
+      ).toEqual([
         "gpt-5.6-sol:372000",
         "cursor/grok-4.5:500000",
         "no-window-model:none",
@@ -65,13 +81,19 @@ describe("readGrokStatus", () => {
   test("ignores everything outside the managed fence", () => {
     const { root, grokHome } = tempGrokHome();
     try {
-      injectGrokConfig(10190, [{ id: "gpt-5.6-sol", contextWindow: 372_000 }], { grokHome });
+      injectGrokConfig(10190, [{ id: "gpt-5.6-sol", contextWindow: 372_000 }], {
+        grokHome,
+      });
       const path = join(grokHome, "config.toml");
       const existing = readFileSync(path, "utf8");
-      writeFileSync(path, `[model.private]\nmodel = "secret-model"\napi_key = "sk-user-secret"\n\n${existing}`, "utf8");
+      writeFileSync(
+        path,
+        `[model.private]\nmodel = "secret-model"\napi_key = "sk-user-secret"\n\n${existing}`,
+        "utf8",
+      );
 
       const status = readGrokStatus({ grokHome });
-      expect(status.models.map(m => m.id)).toEqual(["gpt-5.6-sol"]);
+      expect(status.models.map((m) => m.id)).toEqual(["gpt-5.6-sol"]);
       expect(JSON.stringify(status)).not.toContain("sk-user-secret");
       expect(JSON.stringify(status)).not.toContain("secret-model");
     } finally {
@@ -97,28 +119,49 @@ describe("Grok fence endpoint drift", () => {
   });
 
   test("stays quiet when the fence agrees with the live listener", () => {
-    expect(grokFenceEndpointDrift(
-      { present: true, baseUrl: "http://127.0.0.1:10100/v1" },
-      10100,
-    )).toBeNull();
+    expect(
+      grokFenceEndpointDrift(
+        { present: true, baseUrl: "http://127.0.0.1:10100/v1" },
+        10100,
+      ),
+    ).toBeNull();
   });
 
   // No fence, no live port, or an endpoint shape we never emit: there is nothing the user
   // could act on, and a false warning about their own config is worse than silence.
   test("stays quiet when there is nothing to compare", () => {
-    expect(grokFenceEndpointDrift({ present: false, baseUrl: null }, 10100)).toBeNull();
-    expect(grokFenceEndpointDrift({ present: true, baseUrl: "http://127.0.0.1:4179/v1" }, undefined)).toBeNull();
-    expect(grokFenceEndpointDrift({ present: true, baseUrl: "not a url" }, 10100)).toBeNull();
-    expect(grokFenceEndpointDrift({ present: true, baseUrl: "http://127.0.0.1/v1" }, 10100)).toBeNull();
+    expect(
+      grokFenceEndpointDrift({ present: false, baseUrl: null }, 10100),
+    ).toBeNull();
+    expect(
+      grokFenceEndpointDrift(
+        { present: true, baseUrl: "http://127.0.0.1:4179/v1" },
+        undefined,
+      ),
+    ).toBeNull();
+    expect(
+      grokFenceEndpointDrift({ present: true, baseUrl: "not a url" }, 10100),
+    ).toBeNull();
+    expect(
+      grokFenceEndpointDrift(
+        { present: true, baseUrl: "http://127.0.0.1/v1" },
+        10100,
+      ),
+    ).toBeNull();
   });
 
   test("reads the real fence a sync just wrote", () => {
     const { root, grokHome } = tempGrokHome();
     try {
-      injectGrokConfig(10100, [{ id: "gpt-5.6-sol", contextWindow: 372_000 }], { grokHome });
+      injectGrokConfig(10100, [{ id: "gpt-5.6-sol", contextWindow: 372_000 }], {
+        grokHome,
+      });
       const status = readGrokStatus({ grokHome });
       expect(grokFenceEndpointDrift(status, 10100)).toBeNull();
-      expect(grokFenceEndpointDrift(status, 4179)).toEqual({ fencePort: 10100, livePort: 4179 });
+      expect(grokFenceEndpointDrift(status, 4179)).toEqual({
+        fencePort: 10100,
+        livePort: 4179,
+      });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -11,23 +11,39 @@
  *  - nothing in the catalog build path calls this module; no auto-flip exists.
  */
 import { execFileSync } from "node:child_process";
-import { getLogicalMaxThreads, hasAgentsMaxThreads, isMultiAgentV2Enabled, transitionMultiAgentV2 } from "../codex/features";
+import {
+  getLogicalMaxThreads,
+  hasAgentsMaxThreads,
+  isMultiAgentV2Enabled,
+  transitionMultiAgentV2,
+} from "../codex/features";
 
 import { commandInvocation, type SpawnInvocation } from "../lib/win-exec";
 import { loadConfig, saveConfig } from "../config";
-import { resolveAndPersistCodexRuntime, type ResolveCodexRuntimeDeps } from "../codex/runtime";
+import {
+  resolveAndPersistCodexRuntime,
+  type ResolveCodexRuntimeDeps,
+} from "../codex/runtime";
 
 export interface V2CliDeps {
-  execFile?: (file: string, args: string[], options?: SpawnInvocation["options"]) => void;
+  execFile?: (
+    file: string,
+    args: string[],
+    options?: SpawnInvocation["options"],
+  ) => void;
   isEnabled?: typeof isMultiAgentV2Enabled;
   hasMaxThreads?: typeof hasAgentsMaxThreads;
   sync?: (port?: number) => Promise<unknown>;
   log?: Pick<Console, "log" | "error">;
 }
 
-export type CodexFeaturesInvocationDeps =
-  & Parameters<typeof commandInvocation>[3]
-  & Pick<ResolveCodexRuntimeDeps, "existsSync" | "execFileSync" | "configDir" | "readFileSync">;
+export type CodexFeaturesInvocationDeps = Parameters<
+  typeof commandInvocation
+>[3] &
+  Pick<
+    ResolveCodexRuntimeDeps,
+    "existsSync" | "execFileSync" | "configDir" | "readFileSync"
+  >;
 
 /**
  * Shared invocation for `codex features enable|disable multi_agent_v2` — the single
@@ -40,21 +56,34 @@ export function codexFeaturesInvocation(
   platform: NodeJS.Platform = process.platform,
   deps: CodexFeaturesInvocationDeps = {},
 ): SpawnInvocation {
-  const command = resolveAndPersistCodexRuntime({
-    env: deps.env ?? process.env,
+  const command =
+    resolveAndPersistCodexRuntime({
+      env: deps.env ?? process.env,
+      platform,
+      existsSync: deps.existsSync,
+      execFileSync: deps.execFileSync,
+      configDir: deps.configDir,
+      readFileSync: deps.readFileSync,
+    }).runtime.command || "codex";
+  return commandInvocation(
+    command,
+    ["features", action, "multi_agent_v2"],
     platform,
-    existsSync: deps.existsSync,
-    execFileSync: deps.execFileSync,
-    configDir: deps.configDir,
-    readFileSync: deps.readFileSync,
-  }).runtime.command || "codex";
-  return commandInvocation(command, ["features", action, "multi_agent_v2"], platform, deps);
+    deps,
+  );
 }
 
 function runCodexFeatures(action: "enable" | "disable", deps: V2CliDeps): void {
-  const exec = deps.execFile ?? ((file: string, args: string[], options?: SpawnInvocation["options"]) => {
-    execFileSync(file, args, { stdio: ["ignore", "pipe", "pipe"], timeout: 15_000, windowsHide: true, ...options });
-  });
+  const exec =
+    deps.execFile ??
+    ((file: string, args: string[], options?: SpawnInvocation["options"]) => {
+      execFileSync(file, args, {
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 15_000,
+        windowsHide: true,
+        ...options,
+      });
+    });
   const inv = codexFeaturesInvocation(action);
   exec(inv.file, inv.args, inv.options);
 }
@@ -67,13 +96,20 @@ export function v2StatusLine(enabled: boolean): string {
 
 export function multiAgentModeLine(mode: string): string {
   switch (mode) {
-    case "v1": return "multi_agent_mode: v1 — ALL models forced to v1 surface (upstream pins overridden)";
-    case "v2": return "multi_agent_mode: v2 — ALL models forced to v2 surface (upstream pins overridden)";
-    default: return "multi_agent_mode: default — upstream model pins respected (sol/terra=v2, luna=v1, rest=codex flag)";
+    case "v1":
+      return "multi_agent_mode: v1 — ALL models forced to v1 surface (upstream pins overridden)";
+    case "v2":
+      return "multi_agent_mode: v2 — ALL models forced to v2 surface (upstream pins overridden)";
+    default:
+      return "multi_agent_mode: default — upstream model pins respected (sol/terra=v2, luna=v1, rest=codex flag)";
   }
 }
 
-export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () => Promise<number | undefined>): Promise<number> {
+export async function cmdV2(
+  args: string[],
+  deps: V2CliDeps = {},
+  findPort?: () => Promise<number | undefined>,
+): Promise<number> {
   const log = deps.log ?? console;
   const isEnabled = deps.isEnabled ?? isMultiAgentV2Enabled;
   const hasMaxThreads = deps.hasMaxThreads ?? hasAgentsMaxThreads;
@@ -86,22 +122,35 @@ export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () 
     const threads = getLogicalMaxThreads();
     log.log(`max_threads: ${threads ?? "(unset — codex default)"}`);
     if (isEnabled() && hasMaxThreads()) {
-      log.log("WARNING: [agents] max_threads is set — codex refuses to start while multi_agent_v2 is enabled. Remove it from config.toml (concurrency lives in features.multi_agent_v2.max_concurrent_threads_per_session).");
+      log.log(
+        "WARNING: [agents] max_threads is set — codex refuses to start while multi_agent_v2 is enabled. Remove it from config.toml (concurrency lives in features.multi_agent_v2.max_concurrent_threads_per_session).",
+      );
     }
     return 0;
   }
   if (verb === "threads") {
     const value = Number((args[1] ?? "").trim());
     if (!Number.isInteger(value) || value < 1) {
-      log.error("v2 threads: pass an integer >= 1 (features.multi_agent_v2.max_concurrent_threads_per_session)");
+      log.error(
+        "v2 threads: pass an integer >= 1 (features.multi_agent_v2.max_concurrent_threads_per_session)",
+      );
       return 1;
     }
     const enabled = isEnabled();
-    const result = transitionMultiAgentV2(enabled, next => runCodexFeatures(next ? "enable" : "disable", deps), { threadLimit: value });
-    if (!result.ok) { log.error(`v2 threads: ${result.error}`); return 1; }
-    log.log(result.changed
-      ? `max_threads = ${value} (${enabled ? "v2" : "v1"}) — applies to new sessions.`
-      : `max_threads already ${value} — nothing to do.`);
+    const result = transitionMultiAgentV2(
+      enabled,
+      (next) => runCodexFeatures(next ? "enable" : "disable", deps),
+      { threadLimit: value },
+    );
+    if (!result.ok) {
+      log.error(`v2 threads: ${result.error}`);
+      return 1;
+    }
+    log.log(
+      result.changed
+        ? `max_threads = ${value} (${enabled ? "v2" : "v1"}) — applies to new sessions.`
+        : `max_threads already ${value} — nothing to do.`,
+    );
     return 0;
   }
   if (verb === "mode") {
@@ -113,7 +162,9 @@ export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () 
     const cfg = loadConfig();
     if (modeArg !== "default") {
       const target = modeArg === "v2";
-      const transition = transitionMultiAgentV2(target, enabled => runCodexFeatures(enabled ? "enable" : "disable", deps));
+      const transition = transitionMultiAgentV2(target, (enabled) =>
+        runCodexFeatures(enabled ? "enable" : "disable", deps),
+      );
       if (!transition.ok) {
         log.error(`multi-agent mode transition failed: ${transition.error}`);
         return 1;
@@ -123,25 +174,36 @@ export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () 
     else cfg.multiAgentMode = modeArg as "v1" | "v2";
     saveConfig(cfg);
     try {
-      const sync = deps.sync ?? (await import("../codex/sync")).syncModelsToCodex;
+      const sync =
+        deps.sync ?? (await import("../codex/sync")).syncModelsToCodex;
       await sync(findPort ? await findPort() : undefined);
     } catch (err) {
-      log.error(`catalog resync failed: ${err instanceof Error ? err.message : String(err)} — run 'ocx sync' manually.`);
+      log.error(
+        `catalog resync failed: ${err instanceof Error ? err.message : String(err)} — run 'ocx sync' manually.`,
+      );
       return 1;
     }
     log.log(multiAgentModeLine(modeArg));
-    log.log("Applies to NEW sessions; running sessions keep their pinned multi-agent version.");
+    log.log(
+      "Applies to NEW sessions; running sessions keep their pinned multi-agent version.",
+    );
     return 0;
   }
   if (verb !== "on" && verb !== "off") {
-    log.error(`v2: unknown verb '${verb}' (expected status|on|off|mode <v1|default|v2>|threads <n>)`);
+    log.error(
+      `v2: unknown verb '${verb}' (expected status|on|off|mode <v1|default|v2>|threads <n>)`,
+    );
     return 1;
   }
 
   const want = verb === "on";
-  const transition = transitionMultiAgentV2(want, enabled => runCodexFeatures(enabled ? "enable" : "disable", deps));
+  const transition = transitionMultiAgentV2(want, (enabled) =>
+    runCodexFeatures(enabled ? "enable" : "disable", deps),
+  );
   if (!transition.ok) {
-    log.error(`codex features ${want ? "enable" : "disable"} multi_agent_v2 failed: ${transition.error}`);
+    log.error(
+      `codex features ${want ? "enable" : "disable"} multi_agent_v2 failed: ${transition.error}`,
+    );
     return 1;
   }
   if (!transition.changed) {
@@ -155,10 +217,14 @@ export async function cmdV2(args: string[], deps: V2CliDeps = {}, findPort?: () 
     const sync = deps.sync ?? (await import("../codex/sync")).syncModelsToCodex;
     await sync(findPort ? await findPort() : undefined);
   } catch (err) {
-    log.error(`catalog resync failed (flag IS flipped): ${err instanceof Error ? err.message : String(err)} — run 'ocx sync' manually.`);
+    log.error(
+      `catalog resync failed (flag IS flipped): ${err instanceof Error ? err.message : String(err)} — run 'ocx sync' manually.`,
+    );
     return 1;
   }
   log.log(v2StatusLine(want));
-  log.log("Applies to NEW sessions; running sessions keep their pinned multi-agent version. Restart the Codex app (or wait out its picker cache) to see the ladder change.");
+  log.log(
+    "Applies to NEW sessions; running sessions keep their pinned multi-agent version. Restart the Codex app (or wait out its picker cache) to see the ladder change.",
+  );
   return 0;
 }

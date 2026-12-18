@@ -29,7 +29,11 @@ export function relayWithAbort(
         }
         controller.enqueue(value);
       } catch (err) {
-        try { controller.error(err); } catch { /* already torn down */ }
+        try {
+          controller.error(err);
+        } catch {
+          /* already torn down */
+        }
       }
     },
     cancel(reason) {
@@ -75,9 +79,15 @@ export function relaySseWithFailedTail(
         });
         try {
           // Leading blank line terminates a partial SSE block so the failed frame parses cleanly.
-          controller.enqueue(encoder.encode(`\n\nevent: response.failed\ndata: ${payload}\n\ndata: [DONE]\n\n`));
+          controller.enqueue(
+            encoder.encode(
+              `\n\nevent: response.failed\ndata: ${payload}\n\ndata: [DONE]\n\n`,
+            ),
+          );
           controller.close();
-        } catch { /* client already torn down */ }
+        } catch {
+          /* client already torn down */
+        }
         upstream.abort();
       }
     },
@@ -88,7 +98,9 @@ export function relaySseWithFailedTail(
   });
 }
 
-export function nextSseBlock(buffer: string): { block: string; rest: string } | null {
+export function nextSseBlock(
+  buffer: string,
+): { block: string; rest: string } | null {
   const match = buffer.match(/\r?\n\r?\n/);
   if (!match || match.index === undefined) return null;
   return {
@@ -107,7 +119,9 @@ export function sseDataPayload(block: string): string | null {
   return data.length > 0 ? data.join("\n") : null;
 }
 
-export function terminalStatusFromSsePayload(payload: string): ResponsesTerminalStatus | null {
+export function terminalStatusFromSsePayload(
+  payload: string,
+): ResponsesTerminalStatus | null {
   return terminalStatusFromSsePayloadInner(payload);
 }
 
@@ -116,26 +130,36 @@ export function isFirstOutputSsePayload(payload: string | null): boolean {
   if (!payload || payload === "[DONE]") return false;
   try {
     const event = JSON.parse(payload) as { type?: unknown; delta?: unknown };
-    return (event.type === "response.output_text.delta"
-      || event.type === "response.reasoning_summary_text.delta"
-      || event.type === "response.reasoning_text.delta")
-      && typeof event.delta === "string"
-      && event.delta.length > 0;
+    return (
+      (event.type === "response.output_text.delta" ||
+        event.type === "response.reasoning_summary_text.delta" ||
+        event.type === "response.reasoning_text.delta") &&
+      typeof event.delta === "string" &&
+      event.delta.length > 0
+    );
   } catch {
     return false;
   }
 }
 
-function createFirstOutputReporter(onFirstOutput?: () => void): (payload: string | null) => void {
+function createFirstOutputReporter(
+  onFirstOutput?: () => void,
+): (payload: string | null) => void {
   let reported = false;
-  return payload => {
+  return (payload) => {
     if (reported || !isFirstOutputSsePayload(payload)) return;
     reported = true;
-    try { onFirstOutput?.(); } catch { /* metrics must not break the stream */ }
+    try {
+      onFirstOutput?.();
+    } catch {
+      /* metrics must not break the stream */
+    }
   };
 }
 
-function terminalStatusFromSsePayloadInner(payload: string): ResponsesTerminalStatus | null {
+function terminalStatusFromSsePayloadInner(
+  payload: string,
+): ResponsesTerminalStatus | null {
   if (payload === "[DONE]") return null;
   try {
     const json = JSON.parse(payload) as { type?: unknown };
@@ -155,7 +179,9 @@ function terminalStatusFromSsePayloadInner(payload: string): ResponsesTerminalSt
 }
 
 /** Extract the response object from a `response.completed` SSE payload, or null. */
-export function completedResponseFromSsePayload(payload: string): { id?: unknown; output?: unknown; status?: unknown } | null {
+export function completedResponseFromSsePayload(
+  payload: string,
+): { id?: unknown; output?: unknown; status?: unknown } | null {
   if (payload === "[DONE]") return null;
   try {
     const json = JSON.parse(payload) as { type?: unknown; response?: unknown };
@@ -171,7 +197,8 @@ function completedResponseFromParsedEvent(
 ): { id?: unknown; output?: unknown; status?: unknown } | null {
   if (!json || json.type !== "response.completed") return null;
   const response = json.response;
-  if (!response || typeof response !== "object" || Array.isArray(response)) return null;
+  if (!response || typeof response !== "object" || Array.isArray(response))
+    return null;
   return response as { id?: unknown; output?: unknown; status?: unknown };
 }
 
@@ -226,7 +253,11 @@ export function trackSseForRequestLog(
         controller.enqueue(value);
       } catch (err) {
         if (!terminalReported) reportTerminal("incomplete");
-        try { controller.error(err); } catch { /* already torn down */ }
+        try {
+          controller.error(err);
+        } catch {
+          /* already torn down */
+        }
       }
     },
     cancel(reason) {
@@ -251,7 +282,10 @@ export function responseWithDeferredRequestLog(
     return response;
   }
   if (!response.body || !contentType.includes("text/event-stream")) {
-    if (response.body && (contentType.includes("application/json") || response.status >= 400)) {
+    if (
+      response.body &&
+      (contentType.includes("application/json") || response.status >= 400)
+    ) {
       const finalizeJsonLog = async () => {
         const text = await response.text();
         // Non-JSON error bodies: inspect/log only a bounded prefix (the stored
@@ -259,17 +293,37 @@ export function responseWithDeferredRequestLog(
         // client below, unchanged. JSON bodies keep full inspection (usage parsing).
         const isJson = contentType.includes("application/json");
         inspectResponseLogJson(logCtx, isJson ? text : text.slice(0, 8192));
-        addFinalRequestLog(requestId, start, logCtx, response.status, { closeReason: "non_stream" }, addLog);
+        addFinalRequestLog(
+          requestId,
+          start,
+          logCtx,
+          response.status,
+          { closeReason: "non_stream" },
+          addLog,
+        );
         return text;
       };
       const body = new ReadableStream<Uint8Array>({
         async start(controller) {
           try {
-            controller.enqueue(new TextEncoder().encode(await finalizeJsonLog()));
+            controller.enqueue(
+              new TextEncoder().encode(await finalizeJsonLog()),
+            );
             controller.close();
           } catch (err) {
-            addFinalRequestLog(requestId, start, logCtx, 502, { closeReason: "non_stream" }, addLog);
-            try { controller.error(err); } catch { /* already torn down */ }
+            addFinalRequestLog(
+              requestId,
+              start,
+              logCtx,
+              502,
+              { closeReason: "non_stream" },
+              addLog,
+            );
+            try {
+              controller.error(err);
+            } catch {
+              /* already torn down */
+            }
           }
         },
       });
@@ -282,25 +336,46 @@ export function responseWithDeferredRequestLog(
     if (isUsageDebugEnabled() && logCtx.usageDebugBodyKind === undefined) {
       logCtx.usageDebugBodyKind = response.body ? "other" : "none";
     }
-    addFinalRequestLog(requestId, start, logCtx, response.status, { closeReason: "non_stream" }, addLog);
+    addFinalRequestLog(
+      requestId,
+      start,
+      logCtx,
+      response.status,
+      { closeReason: "non_stream" },
+      addLog,
+    );
     return response;
   }
 
   let logged = false;
   const body = trackSseForRequestLog(
     response.body,
-    status => {
+    (status) => {
       if (logged) return;
       logged = true;
-      addFinalRequestLog(requestId, start, logCtx, httpStatusForRequestLogTerminal(status, logCtx), {
-        terminalStatus: status,
-        closeReason: "terminal",
-      }, addLog);
+      addFinalRequestLog(
+        requestId,
+        start,
+        logCtx,
+        httpStatusForRequestLogTerminal(status, logCtx),
+        {
+          terminalStatus: status,
+          closeReason: "terminal",
+        },
+        addLog,
+      );
     },
     () => {
       if (logged) return;
       logged = true;
-      addFinalRequestLog(requestId, start, logCtx, 499, { closeReason: "client_cancel" }, addLog);
+      addFinalRequestLog(
+        requestId,
+        start,
+        logCtx,
+        499,
+        { closeReason: "client_cancel" },
+        addLog,
+      );
     },
     logCtx,
     () => recordFirstOutput(logCtx, start),
@@ -385,7 +460,8 @@ export function relaySseWithHeartbeat(
         if (done) {
           buffer += decoder.decode();
           if (buffer.trim()) inspectPayload(sseDataPayload(buffer));
-          if (!terminalReported && !clientCancelled) reportTerminal("incomplete");
+          if (!terminalReported && !clientCancelled)
+            reportTerminal("incomplete");
           cleanup();
           controller.close();
           return;
@@ -395,7 +471,11 @@ export function relaySseWithHeartbeat(
       } catch (err) {
         if (!clientCancelled) reportTerminal("incomplete");
         cleanup();
-        try { controller.error(err); } catch { /* already torn down */ }
+        try {
+          controller.error(err);
+        } catch {
+          /* already torn down */
+        }
       }
     },
     cancel(reason) {
@@ -436,9 +516,16 @@ export type SseInspector = {
  *   the caller owns `cancelled` state and reads `reported()` to decide.
  */
 export function createSseInspector(handlers: {
-  onTerminal?: (status: ResponsesTerminalStatus, httpStatusOverride?: number) => void;
+  onTerminal?: (
+    status: ResponsesTerminalStatus,
+    httpStatusOverride?: number,
+  ) => void;
   logCtx?: RequestLogContext;
-  onCompletedResponse?: (response: { id?: unknown; output?: unknown; status?: unknown }) => void;
+  onCompletedResponse?: (response: {
+    id?: unknown;
+    output?: unknown;
+    status?: unknown;
+  }) => void;
   onFirstOutput?: () => void;
 }): SseInspector {
   const decoder = new TextDecoder();
@@ -451,7 +538,8 @@ export function createSseInspector(handlers: {
     : null;
 
   const scanPayload = (payload: string | null): void => {
-    if (!reported && handlers.logCtx) inspectResponseLogSsePayload(handlers.logCtx, payload);
+    if (!reported && handlers.logCtx)
+      inspectResponseLogSsePayload(handlers.logCtx, payload);
     reportFirstOutput(payload);
     if (!payload) return;
     if (!reported && handlers.onTerminal) {
@@ -466,29 +554,45 @@ export function createSseInspector(handlers: {
       }
     }
     if (handlers.onCompletedResponse) {
-      type ParsedSseEvent = { type?: unknown; output_index?: unknown; item?: unknown; response?: unknown };
+      type ParsedSseEvent = {
+        type?: unknown;
+        output_index?: unknown;
+        item?: unknown;
+        response?: unknown;
+      };
       let parsedEvent: ParsedSseEvent | null = null;
       try {
-        if (payload !== "[DONE]") parsedEvent = JSON.parse(payload) as ParsedSseEvent;
+        if (payload !== "[DONE]")
+          parsedEvent = JSON.parse(payload) as ParsedSseEvent;
       } catch {
         /* malformed SSE payloads remain best-effort/no-throw */
       }
-      const doneItem = parsedEvent?.type === "response.output_item.done" ? parsedEvent.item : undefined;
-      if (parsedEvent
-        && doneItem !== undefined
-        && Number.isInteger(parsedEvent.output_index)
-        && (parsedEvent.output_index as number) >= 0
-        && typeof doneItem === "object"
-        && doneItem !== null
-        && !Array.isArray(doneItem)
-        && typeof (doneItem as { type?: unknown }).type === "string") {
-        completedItemsByOutputIndex!.set(parsedEvent.output_index as number, doneItem);
+      const doneItem =
+        parsedEvent?.type === "response.output_item.done"
+          ? parsedEvent.item
+          : undefined;
+      if (
+        parsedEvent &&
+        doneItem !== undefined &&
+        Number.isInteger(parsedEvent.output_index) &&
+        (parsedEvent.output_index as number) >= 0 &&
+        typeof doneItem === "object" &&
+        doneItem !== null &&
+        !Array.isArray(doneItem) &&
+        typeof (doneItem as { type?: unknown }).type === "string"
+      ) {
+        completedItemsByOutputIndex!.set(
+          parsedEvent.output_index as number,
+          doneItem,
+        );
       }
 
       let response = completedResponseFromParsedEvent(parsedEvent);
-      if (response
-        && (!Array.isArray(response.output) || response.output.length === 0)
-        && completedItemsByOutputIndex!.size > 0) {
+      if (
+        response &&
+        (!Array.isArray(response.output) || response.output.length === 0) &&
+        completedItemsByOutputIndex!.size > 0
+      ) {
         response = {
           ...response,
           output: [...completedItemsByOutputIndex!.entries()]
@@ -523,16 +627,28 @@ export function createSseInspector(handlers: {
 
 export function consumeForInspection(
   body: ReadableStream<Uint8Array>,
-  onTerminal: (status: ResponsesTerminalStatus, httpStatusOverride?: number) => void,
+  onTerminal: (
+    status: ResponsesTerminalStatus,
+    httpStatusOverride?: number,
+  ) => void,
   signal?: AbortSignal,
   onDone?: () => void,
   logCtx?: RequestLogContext,
   onCancel?: () => void,
-  onCompletedResponse?: (response: { id?: unknown; output?: unknown; status?: unknown }) => void,
+  onCompletedResponse?: (response: {
+    id?: unknown;
+    output?: unknown;
+    status?: unknown;
+  }) => void,
   onFirstOutput?: () => void,
 ): void {
   const reader = body.getReader();
-  const inspector = createSseInspector({ onTerminal, logCtx, onCompletedResponse, onFirstOutput });
+  const inspector = createSseInspector({
+    onTerminal,
+    logCtx,
+    onCompletedResponse,
+    onFirstOutput,
+  });
   let cancelled = false;
   if (signal) {
     if (signal.aborted) {
@@ -545,13 +661,17 @@ export function consumeForInspection(
       onDone?.();
       return;
     }
-    signal.addEventListener("abort", () => {
-      // Mid-drain disconnect: record a client-cancel entry (idempotent downstream) instead of the
-      // suppressed onTerminal path. onDone still fires via pump()'s finally after the read rejects.
-      cancelled = true;
-      reader.cancel(signal.reason).catch(() => {});
-      onCancel?.();
-    }, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        // Mid-drain disconnect: record a client-cancel entry (idempotent downstream) instead of the
+        // suppressed onTerminal path. onDone still fires via pump()'s finally after the read rejects.
+        cancelled = true;
+        reader.cancel(signal.reason).catch(() => {});
+        onCancel?.();
+      },
+      { once: true },
+    );
   }
   const pump = async () => {
     try {
@@ -590,22 +710,34 @@ export function consumeForResponseLogMetadata(
   logCtx: RequestLogContext,
   signal?: AbortSignal,
   onDone?: () => void,
-  onCompletedResponse?: (response: { id?: unknown; output?: unknown; status?: unknown }) => void,
+  onCompletedResponse?: (response: {
+    id?: unknown;
+    output?: unknown;
+    status?: unknown;
+  }) => void,
   onFirstOutput?: () => void,
 ): void {
   const reader = body.getReader();
   // No onTerminal → the inspector's `reported` gate stays permanently false,
   // reproducing this consumer's unconditional logCtx inspection.
-  const inspector = createSseInspector({ logCtx, onCompletedResponse, onFirstOutput });
+  const inspector = createSseInspector({
+    logCtx,
+    onCompletedResponse,
+    onFirstOutput,
+  });
   if (signal) {
     if (signal.aborted) {
       reader.cancel(signal.reason).catch(() => {});
       onDone?.();
       return;
     }
-    signal.addEventListener("abort", () => {
-      reader.cancel(signal.reason).catch(() => {});
-    }, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        reader.cancel(signal.reason).catch(() => {});
+      },
+      { once: true },
+    );
   }
   const pump = async () => {
     try {

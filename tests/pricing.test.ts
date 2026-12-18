@@ -3,7 +3,10 @@ import { lookupPricing, estimateCostEur } from "../src/usage/pricing";
 
 describe("lookupPricing", () => {
   it("returns free for unknown provider", () => {
-    expect(lookupPricing("unknown-provider", "some-model")).toEqual({ inputPer1k: 0, outputPer1k: 0 });
+    expect(lookupPricing("unknown-provider", "some-model")).toEqual({
+      inputPer1k: 0,
+      outputPer1k: 0,
+    });
   });
 
   it("returns model-specific pricing when available", () => {
@@ -23,8 +26,14 @@ describe("lookupPricing", () => {
   });
 
   it("returns free for self-hosted providers (ollama, litellm)", () => {
-    expect(lookupPricing("ollama-cloud", "llama3")).toEqual({ inputPer1k: 0, outputPer1k: 0 });
-    expect(lookupPricing("litellm", "my-model")).toEqual({ inputPer1k: 0, outputPer1k: 0 });
+    expect(lookupPricing("ollama-cloud", "llama3")).toEqual({
+      inputPer1k: 0,
+      outputPer1k: 0,
+    });
+    expect(lookupPricing("litellm", "my-model")).toEqual({
+      inputPer1k: 0,
+      outputPer1k: 0,
+    });
   });
 });
 
@@ -37,8 +46,12 @@ describe("estimateCostEur", () => {
   });
 
   it("returns 0 for free providers", () => {
-    expect(estimateCostEur("omniroute", "any-model", 1_000_000, 1_000_000)).toBe(0);
-    expect(estimateCostEur("ollama-cloud", "llama3", 1_000_000, 1_000_000)).toBe(0);
+    expect(
+      estimateCostEur("omniroute", "any-model", 1_000_000, 1_000_000),
+    ).toBe(0);
+    expect(
+      estimateCostEur("ollama-cloud", "llama3", 1_000_000, 1_000_000),
+    ).toBe(0);
   });
 
   it("returns 0 for unknown providers", () => {

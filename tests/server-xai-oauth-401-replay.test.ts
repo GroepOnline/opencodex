@@ -8,7 +8,10 @@ import { saveCredential } from "../src/oauth/store";
 import { XAI_GROK_CLI_BASE_URL } from "../src/providers/xai-transport";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const TOKEN_ENDPOINT = "https://auth.x.ai/oauth/token";
 const CHAT_ENDPOINT = `${XAI_GROK_CLI_BASE_URL}/chat/completions`;
@@ -66,7 +69,13 @@ function successBody(text: string): string {
   return JSON.stringify({
     id: "chatcmpl-xai-401",
     object: "chat.completion",
-    choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: text },
+        finish_reason: "stop",
+      },
+    ],
     usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
   });
 }
@@ -75,39 +84,57 @@ async function post(server: ReturnType<typeof startServer>): Promise<Response> {
   return originalFetch(new URL("/v1/responses", server.url), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "xai/grok-4.5", input: "hello", stream: false }),
+    body: JSON.stringify({
+      model: "xai/grok-4.5",
+      input: "hello",
+      stream: false,
+    }),
   });
 }
 
-function installOAuthFetch(chatStatuses: number[]): { chatAuth: string[]; counts: { refresh: number } } {
+function installOAuthFetch(chatStatuses: number[]): {
+  chatAuth: string[];
+  counts: { refresh: number };
+} {
   const chatAuth: string[] = [];
   const counts = { refresh: 0 };
   globalThis.fetch = (async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url === XAI_OAUTH_DISCOVERY_URL) {
-      return new Response(JSON.stringify({
-        authorization_endpoint: "https://auth.x.ai/oauth/authorize",
-        token_endpoint: TOKEN_ENDPOINT,
-      }), { headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          authorization_endpoint: "https://auth.x.ai/oauth/authorize",
+          token_endpoint: TOKEN_ENDPOINT,
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
     }
     if (url === TOKEN_ENDPOINT) {
       counts.refresh += 1;
-      return new Response(JSON.stringify({
-        access_token: "fresh-access",
-        refresh_token: "fresh-refresh",
-        expires_in: 3600,
-      }), { headers: { "content-type": "application/json" } });
+      return new Response(
+        JSON.stringify({
+          access_token: "fresh-access",
+          refresh_token: "fresh-refresh",
+          expires_in: 3600,
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
     }
     if (url === CHAT_ENDPOINT) {
       chatAuth.push(new Headers(init?.headers).get("authorization") ?? "");
       const status = chatStatuses.shift() ?? 200;
       if (status === 401) {
-        return new Response(JSON.stringify({ error: { message: "rejected" } }), {
-          status: 401,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: { message: "rejected" } }),
+          {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }
-      return new Response(successBody("ok after refresh"), { headers: { "content-type": "application/json" } });
+      return new Response(successBody("ok after refresh"), {
+        headers: { "content-type": "application/json" },
+      });
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -123,10 +150,18 @@ describe("xAI OAuth upstream 401 replay", () => {
     try {
       const response = await post(server);
       expect(response.status).toBe(200);
-      const json = await response.json() as { output?: { type: string; content?: { text?: string }[] }[] };
-      expect(json.output?.find(item => item.type === "message")?.content?.[0]?.text).toBe("ok after refresh");
+      const json = (await response.json()) as {
+        output?: { type: string; content?: { text?: string }[] }[];
+      };
+      expect(
+        json.output?.find((item) => item.type === "message")?.content?.[0]
+          ?.text,
+      ).toBe("ok after refresh");
       expect(observed.counts.refresh).toBe(1);
-      expect(observed.chatAuth).toEqual(["Bearer rejected-access", "Bearer fresh-access"]);
+      expect(observed.chatAuth).toEqual([
+        "Bearer rejected-access",
+        "Bearer fresh-access",
+      ]);
     } finally {
       server.stop(true);
     }
@@ -139,11 +174,14 @@ describe("xAI OAuth upstream 401 replay", () => {
     const server = startServer(0);
     try {
       const response = await post(server);
-      const json = await response.json() as { error?: { message?: string } };
+      const json = (await response.json()) as { error?: { message?: string } };
       expect(response.status).toBe(401);
       expect(json.error?.message).toContain("Provider error 401");
       expect(observed.counts.refresh).toBe(1);
-      expect(observed.chatAuth).toEqual(["Bearer rejected-access", "Bearer fresh-access"]);
+      expect(observed.chatAuth).toEqual([
+        "Bearer rejected-access",
+        "Bearer fresh-access",
+      ]);
     } finally {
       server.stop(true);
     }
@@ -161,11 +199,16 @@ describe("xAI OAuth upstream 401 replay", () => {
       }
       if (url === "https://api.x.ai/v1/chat/completions") {
         chatCalls += 1;
-        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer xai-api-key");
-        return new Response(JSON.stringify({ error: { message: "key rejected" } }), {
-          status: 401,
-          headers: { "content-type": "application/json" },
-        });
+        expect(new Headers(init?.headers).get("authorization")).toBe(
+          "Bearer xai-api-key",
+        );
+        return new Response(
+          JSON.stringify({ error: { message: "key rejected" } }),
+          {
+            status: 401,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }
       return originalFetch(input, init);
     }) as typeof fetch;
@@ -185,29 +228,41 @@ describe("xAI OAuth upstream 401 replay", () => {
     saveConfig(xaiConfig());
     let refreshCalls = 0;
     let signalRefreshStarted!: () => void;
-    const refreshStarted = new Promise<void>(resolve => { signalRefreshStarted = resolve; });
+    const refreshStarted = new Promise<void>((resolve) => {
+      signalRefreshStarted = resolve;
+    });
     let releaseRefresh!: () => void;
-    const refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
     let releaseRejectedRequests!: () => void;
-    const rejectedRequestsReady = new Promise<void>(resolve => { releaseRejectedRequests = resolve; });
+    const rejectedRequestsReady = new Promise<void>((resolve) => {
+      releaseRejectedRequests = resolve;
+    });
     const attemptsByBearer = new Map<string, number>();
     globalThis.fetch = (async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url === XAI_OAUTH_DISCOVERY_URL) {
-        return new Response(JSON.stringify({
-          authorization_endpoint: "https://auth.x.ai/oauth/authorize",
-          token_endpoint: TOKEN_ENDPOINT,
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            authorization_endpoint: "https://auth.x.ai/oauth/authorize",
+            token_endpoint: TOKEN_ENDPOINT,
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       }
       if (url === TOKEN_ENDPOINT) {
         refreshCalls += 1;
         signalRefreshStarted();
         await refreshGate;
-        return new Response(JSON.stringify({
-          access_token: "fresh-access",
-          refresh_token: "fresh-refresh",
-          expires_in: 3600,
-        }), { headers: { "content-type": "application/json" } });
+        return new Response(
+          JSON.stringify({
+            access_token: "fresh-access",
+            refresh_token: "fresh-refresh",
+            expires_in: 3600,
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
       }
       if (url === CHAT_ENDPOINT) {
         const bearer = new Headers(init?.headers).get("authorization") ?? "";
@@ -215,12 +270,17 @@ describe("xAI OAuth upstream 401 replay", () => {
         if (bearer === "Bearer rejected-access") {
           if (attemptsByBearer.get(bearer) === 2) releaseRejectedRequests();
           await rejectedRequestsReady;
-          return new Response(JSON.stringify({ error: { message: "rejected" } }), {
-            status: 401,
-            headers: { "content-type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { message: "rejected" } }),
+            {
+              status: 401,
+              headers: { "content-type": "application/json" },
+            },
+          );
         }
-        return new Response(successBody("concurrent ok"), { headers: { "content-type": "application/json" } });
+        return new Response(successBody("concurrent ok"), {
+          headers: { "content-type": "application/json" },
+        });
       }
       return originalFetch(input, init);
     }) as typeof fetch;

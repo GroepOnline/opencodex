@@ -53,8 +53,20 @@ export async function refreshCodexModelCatalog(
   const catalogWritten = result.catalogWritten === true;
   const comboOmissions = result.comboOmissions ?? [];
   if (!catalogExists) {
-    return { ...result, catalogExists, catalogWritten: false, cacheSynced: false, comboOmissions };
+    return {
+      ...result,
+      catalogExists,
+      catalogWritten: false,
+      cacheSynced: false,
+      comboOmissions,
+    };
   }
   const cacheSynced = deps.invalidateCodexModelsCache(result.path);
-  return { ...result, catalogExists, catalogWritten, cacheSynced, comboOmissions };
+  return {
+    ...result,
+    catalogExists,
+    catalogWritten,
+    cacheSynced,
+    comboOmissions,
+  };
 }

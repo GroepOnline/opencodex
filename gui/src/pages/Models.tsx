@@ -163,7 +163,9 @@ export default function Models({ apiBase }: { apiBase: string }) {
   const [customFormModalities, setCustomFormModalities] = useState<string[]>([
     "text",
   ]);
-  const [customFormReasoningEfforts, setCustomFormReasoningEfforts] = useState<string[]>([]);
+  const [customFormReasoningEfforts, setCustomFormReasoningEfforts] = useState<
+    string[]
+  >([]);
   const [customSaving, setCustomSaving] = useState(false);
   const [customError, setCustomError] = useState("");
   const [selectedModelName, updateSelectedModelName] = useState<string | null>(
@@ -997,7 +999,9 @@ export default function Models({ apiBase }: { apiBase: string }) {
             displayName || undefined,
             contextWindow,
             customFormModalities.length > 0 ? customFormModalities : undefined,
-            customFormReasoningEfforts.length > 0 ? customFormReasoningEfforts : undefined,
+            customFormReasoningEfforts.length > 0
+              ? customFormReasoningEfforts
+              : undefined,
           );
         } else {
           void updateCustomModel(customModalId, {

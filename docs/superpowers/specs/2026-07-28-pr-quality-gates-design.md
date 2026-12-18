@@ -102,12 +102,12 @@ Do **not** skip description quality for maintainers (empty/bad bodies remain rej
 
 ### Reject when
 
-| Condition | Code / message key |
-| --- | --- |
-| Empty after strip | `empty` |
-| Placeholder-only | `placeholder` |
-| Escaped-newline malformed | `escaped_newlines` |
-| Not substantial by either path | `thin` |
+| Condition                      | Code / message key |
+| ------------------------------ | ------------------ |
+| Empty after strip              | `empty`            |
+| Placeholder-only               | `placeholder`      |
+| Escaped-newline malformed      | `escaped_newlines` |
+| Not substantial by either path | `thin`             |
 
 Reuse helpers from `issue-quality.cjs` where practical (placeholder / section richness), or duplicate minimal copies to avoid coupling PR and issue workflows if import paths are awkward in Actions. Prefer shared tiny helpers over drift.
 
@@ -135,11 +135,11 @@ Unchanged from #631: `contents: write` + `pull-requests: write` for draft GraphQ
 
 ## Testing
 
-| Layer | Coverage |
-| --- | --- |
-| `.github/scripts/pr-quality.test.cjs` | Pure rules: #644-like compare fixture fails ancestry; behind_main>0 passes; maintainer skip N/A at pure layer; empty / comment-only / escaped `\n` / thin / good structured / good unstructured bodies |
-| `enforce-pr-target.test.cjs` / harness | Workflow wires `synchronize`; calls quality module; `setFailed` when ancestry or description fails; soft-fail draft still; no checkout |
-| `tests/ci-workflows.test.ts` | Permissions + trigger types stay in sync |
+| Layer                                  | Coverage                                                                                                                                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.github/scripts/pr-quality.test.cjs`  | Pure rules: #644-like compare fixture fails ancestry; behind_main>0 passes; maintainer skip N/A at pure layer; empty / comment-only / escaped `\n` / thin / good structured / good unstructured bodies |
+| `enforce-pr-target.test.cjs` / harness | Workflow wires `synchronize`; calls quality module; `setFailed` when ancestry or description fails; soft-fail draft still; no checkout                                                                 |
+| `tests/ci-workflows.test.ts`           | Permissions + trigger types stay in sync                                                                                                                                                               |
 
 Offline fixtures only — no live GitHub in unit tests.
 
@@ -163,11 +163,11 @@ Offline fixtures only — no live GitHub in unit tests.
 
 ## Open constants (locked for v1)
 
-| Name | Value |
-| --- | --- |
-| `ANCESTRY_BEHIND_THRESHOLD` | `20` |
-| Min section length | `40` |
-| Min rich sections | `2` |
-| Unstructured min length | `120` |
-| Unstructured min blocks | `2` |
-| Release compare ref | `main` |
+| Name                        | Value  |
+| --------------------------- | ------ |
+| `ANCESTRY_BEHIND_THRESHOLD` | `20`   |
+| Min section length          | `40`   |
+| Min rich sections           | `2`    |
+| Unstructured min length     | `120`  |
+| Unstructured min blocks     | `2`    |
+| Release compare ref         | `main` |

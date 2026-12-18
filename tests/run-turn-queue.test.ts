@@ -1,16 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { createAdapterEventQueue, preflightAdapterEvents } from "../src/adapters/run-turn-queue";
+import {
+  createAdapterEventQueue,
+  preflightAdapterEvents,
+} from "../src/adapters/run-turn-queue";
 import type { AdapterEvent } from "../src/types";
 
-const text = (value: string): AdapterEvent => ({ type: "text_delta", text: value });
+const text = (value: string): AdapterEvent => ({
+  type: "text_delta",
+  text: value,
+});
 const heartbeat: AdapterEvent = { type: "heartbeat" };
 const done: AdapterEvent = { type: "done" };
 
-async function* events(values: readonly AdapterEvent[]): AsyncGenerator<AdapterEvent> {
+async function* events(
+  values: readonly AdapterEvent[],
+): AsyncGenerator<AdapterEvent> {
   for (const event of values) yield event;
 }
 
-async function collect(source: AsyncIterable<AdapterEvent>): Promise<AdapterEvent[]> {
+async function collect(
+  source: AsyncIterable<AdapterEvent>,
+): Promise<AdapterEvent[]> {
   const result: AdapterEvent[] = [];
   for await (const event of source) result.push(event);
   return result;
@@ -62,7 +72,9 @@ describe("run-turn adapter event queue", () => {
   test("aborts and closes with a terminal error when the default backlog cap is exceeded", async () => {
     let backlogExceeded = 0;
     const queue = createAdapterEventQueue({
-      onBacklogExceeded: () => { backlogExceeded += 1; },
+      onBacklogExceeded: () => {
+        backlogExceeded += 1;
+      },
     });
 
     for (let i = 0; i <= 1_024; i++) queue.push(text(String(i)));
@@ -83,7 +95,9 @@ describe("run-turn adapter event queue", () => {
   test("does not count direct handoff to an active consumer toward the backlog cap", async () => {
     let backlogExceeded = 0;
     const queue = createAdapterEventQueue({
-      onBacklogExceeded: () => { backlogExceeded += 1; },
+      onBacklogExceeded: () => {
+        backlogExceeded += 1;
+      },
     });
     const iterator = queue.stream()[Symbol.asyncIterator]();
     const received: AdapterEvent[] = [];
@@ -98,14 +112,19 @@ describe("run-turn adapter event queue", () => {
     queue.close();
 
     expect(backlogExceeded).toBe(0);
-    expect(received).toEqual(Array.from({ length: 2_000 }, (_, i) => text(String(i))));
+    expect(received).toEqual(
+      Array.from({ length: 2_000 }, (_, i) => text(String(i))),
+    );
     expect(await iterator.next()).toEqual({ done: true, value: undefined });
   });
 });
 
 describe("run-turn adapter event preflight", () => {
   test("heartbeat then error reports pre-commit failure without duplicate replay", async () => {
-    const error: AdapterEvent = { type: "error", message: "missing credential" };
+    const error: AdapterEvent = {
+      type: "error",
+      message: "missing credential",
+    };
     const preflight = await preflightAdapterEvents(events([heartbeat, error]));
     expect(preflight.error).toEqual(error);
     expect(preflight.empty).toBe(false);
@@ -156,7 +175,9 @@ describe("run-turn adapter event preflight", () => {
     const preflight = await preflightAdapterEvents(source());
     expect(preflight.error?.message).toBe("stop");
     expect(cancelled).toBe(1);
-    expect(await collect(preflight.stream)).toEqual([{ type: "error", message: "stop" }]);
+    expect(await collect(preflight.stream)).toEqual([
+      { type: "error", message: "stop" },
+    ]);
     expect(cancelled).toBe(1);
   });
 });

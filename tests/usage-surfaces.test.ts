@@ -13,7 +13,10 @@ import type { PersistedUsageEntry } from "../src/usage/log";
  * at write time.
  */
 
-function entry(surface: PersistedUsageEntry["surface"], model: string): PersistedUsageEntry {
+function entry(
+  surface: PersistedUsageEntry["surface"],
+  model: string,
+): PersistedUsageEntry {
   return {
     requestId: `req-${model}`,
     timestamp: Date.now(),
@@ -35,7 +38,9 @@ const ENTRIES: PersistedUsageEntry[] = [
 ];
 
 function modelsFor(surface: Parameters<typeof summarizeUsage>[3]): string[] {
-  return summarizeUsage(ENTRIES, "all", Date.now(), surface).models.map(m => m.model).sort();
+  return summarizeUsage(ENTRIES, "all", Date.now(), surface)
+    .models.map((m) => m.model)
+    .sort();
 }
 
 test("the four buckets are disjoint", () => {
@@ -44,7 +49,12 @@ test("the four buckets are disjoint", () => {
   // codex = the historical unlabelled bucket. Crucially it must NOT contain
   // claude-desktop anymore — that was the bug.
   expect(modelsFor("codex")).toEqual(["via-codex-cli"]);
-  expect(modelsFor("all")).toEqual(["via-claude-code", "via-codex-cli", "via-desktop", "via-grok"]);
+  expect(modelsFor("all")).toEqual([
+    "via-claude-code",
+    "via-codex-cli",
+    "via-desktop",
+    "via-grok",
+  ]);
 });
 
 test("parseUsageSurface accepts grok and still rejects unknown values", () => {
@@ -66,8 +76,8 @@ test("a grok surface survives the usage-log round trip", async () => {
     appendUsageEntry(entry("grok", "ocx-kimi-k3"));
     appendUsageEntry(entry(undefined, "plain-codex"));
     const entries = await readUsageEntries();
-    const grok = entries.find(e => e.model === "ocx-kimi-k3");
-    const plain = entries.find(e => e.model === "plain-codex");
+    const grok = entries.find((e) => e.model === "ocx-kimi-k3");
+    const plain = entries.find((e) => e.model === "plain-codex");
     expect(grok?.surface).toBe("grok");
     expect(plain?.surface).toBeUndefined();
   } finally {

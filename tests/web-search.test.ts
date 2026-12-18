@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { parseRequest } from "../src/responses/parser";
-import { planWebSearch, shouldResolveOpenAiWebSearchSidecar, webSearchStallTimeoutSec } from "../src/web-search";
+import {
+  planWebSearch,
+  shouldResolveOpenAiWebSearchSidecar,
+  webSearchStallTimeoutSec,
+} from "../src/web-search";
 import { runWithWebSearch } from "../src/web-search/loop";
 import { createOpenAIChatAdapter } from "../src/adapters/openai-chat";
 import { headersForCodexAuthContext } from "../src/codex/auth-context";
-import { listOpenAiForwardSidecarCandidates, resolveFirstUsableOpenAiSidecar } from "../src/providers/openai-sidecar";
+import {
+  listOpenAiForwardSidecarCandidates,
+  resolveFirstUsableOpenAiSidecar,
+} from "../src/providers/openai-sidecar";
 import type { AdapterEvent, OcxConfig, OcxProviderConfig } from "../src/types";
-import type { AdapterFetchContext, ProviderAdapter } from "../src/adapters/base";
+import type {
+  AdapterFetchContext,
+  ProviderAdapter,
+} from "../src/adapters/base";
 import type { OcxMessage, OcxParsedRequest } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
 
@@ -41,7 +51,12 @@ function parsedWithWebSearch() {
     stream: true,
     tools: [
       { type: "web_search", search_context_size: "medium" },
-      { type: "function", name: "read_file", description: "Read file", parameters: {} },
+      {
+        type: "function",
+        name: "read_file",
+        description: "Read file",
+        parameters: {},
+      },
     ],
   });
 }
@@ -60,11 +75,21 @@ describe("web-search sidecar planning", () => {
           codexAccountMode: "direct",
         },
       },
-      apiKeys: [{ id: "admission", name: "Admission", key: "proxy-secret", createdAt: "2026-07-17" }],
+      apiKeys: [
+        {
+          id: "admission",
+          name: "Admission",
+          key: "proxy-secret",
+          createdAt: "2026-07-17",
+        },
+      ],
     };
     const resolved = await resolveFirstUsableOpenAiSidecar(
       listOpenAiForwardSidecarCandidates(cfg),
-      new Headers({ authorization: "Bearer proxy-secret", "x-opencodex-api-key": "proxy-secret" }),
+      new Headers({
+        authorization: "Bearer proxy-secret",
+        "x-opencodex-api-key": "proxy-secret",
+      }),
       cfg,
     );
     expect(resolved).toBeUndefined();
@@ -86,7 +111,10 @@ describe("web-search sidecar planning", () => {
     };
     const opaque = await resolveFirstUsableOpenAiSidecar(
       listOpenAiForwardSidecarCandidates(cfg),
-      new Headers({ authorization: "Bearer sk-provider-secret", "chatgpt-account-id": "acct-forged" }),
+      new Headers({
+        authorization: "Bearer sk-provider-secret",
+        "chatgpt-account-id": "acct-forged",
+      }),
       cfg,
     );
     expect(opaque).toBeUndefined();
@@ -140,17 +168,36 @@ describe("web-search sidecar planning", () => {
 
   test("sidecar auth stays lazy when search is absent, disabled, or native-passthrough", () => {
     const parsed = parsedWithWebSearch();
-    expect(shouldResolveOpenAiWebSearchSidecar(config(), { ...parsed, _webSearch: undefined }, false)).toBe(false);
-    expect(shouldResolveOpenAiWebSearchSidecar(config({ webSearchSidecar: { enabled: false } }), parsed, false)).toBe(false);
-    expect(shouldResolveOpenAiWebSearchSidecar(config(), parsed, true)).toBe(false);
-    expect(shouldResolveOpenAiWebSearchSidecar(config(), parsed, false)).toBe(true);
+    expect(
+      shouldResolveOpenAiWebSearchSidecar(
+        config(),
+        { ...parsed, _webSearch: undefined },
+        false,
+      ),
+    ).toBe(false);
+    expect(
+      shouldResolveOpenAiWebSearchSidecar(
+        config({ webSearchSidecar: { enabled: false } }),
+        parsed,
+        false,
+      ),
+    ).toBe(false);
+    expect(shouldResolveOpenAiWebSearchSidecar(config(), parsed, true)).toBe(
+      false,
+    );
+    expect(shouldResolveOpenAiWebSearchSidecar(config(), parsed, false)).toBe(
+      true,
+    );
   });
 
   test("parseRequest stashes hosted web_search while keeping normal tools", () => {
     const parsed = parsedWithWebSearch();
 
-    expect(parsed._webSearch).toEqual({ type: "web_search", search_context_size: "medium" });
-    expect(parsed.context.tools?.map(t => t.name)).toEqual(["read_file"]);
+    expect(parsed._webSearch).toEqual({
+      type: "web_search",
+      search_context_size: "medium",
+    });
+    expect(parsed.context.tools?.map((t) => t.name)).toEqual(["read_file"]);
   });
 
   test("planWebSearch activates only for routed requests with forward auth and incoming authorization", () => {
@@ -180,8 +227,17 @@ describe("web-search sidecar planning", () => {
   test("planWebSearch activates for pool-selected headers even when raw inbound auth would be main", () => {
     const parsed = parsedWithWebSearch();
     const selectedHeaders = headersForCodexAuthContext(
-      new Headers({ authorization: "Bearer main-token", "chatgpt-account-id": "main_acc" }),
-      { kind: "pool", accountId: "pool-a", generation: 1, accessToken: "pool-token", chatgptAccountId: "pool_acc" },
+      new Headers({
+        authorization: "Bearer main-token",
+        "chatgpt-account-id": "main_acc",
+      }),
+      {
+        kind: "pool",
+        accountId: "pool-a",
+        generation: 1,
+        accessToken: "pool-token",
+        chatgptAccountId: "pool_acc",
+      },
     );
     const plan = planWebSearch(
       config(),
@@ -193,7 +249,13 @@ describe("web-search sidecar planning", () => {
         providerName: "openai",
         provider: forwardProvider,
         accountMode: "pool",
-        authContext: { kind: "pool", accountId: "pool-a", generation: 1, accessToken: "pool-token", chatgptAccountId: "pool_acc" },
+        authContext: {
+          kind: "pool",
+          accountId: "pool-a",
+          generation: 1,
+          accessToken: "pool-token",
+          chatgptAccountId: "pool_acc",
+        },
         headers: selectedHeaders,
       },
     );
@@ -206,17 +268,41 @@ describe("web-search sidecar planning", () => {
   test("planWebSearch suppresses sidecar predictably when prerequisites are absent", () => {
     const parsed = parsedWithWebSearch();
 
-    expect(planWebSearch(config(), parsed, true, routedProvider, "model")).toBeUndefined();
-    expect(planWebSearch(config(), parsed, false, routedProvider, "model")).toBeUndefined();
-    expect(planWebSearch(config({ webSearchSidecar: { enabled: false } }), parsed, false, routedProvider, "model")).toBeUndefined();
-    expect(planWebSearch(config(), { ...parsed, _webSearch: undefined }, false, routedProvider, "model")).toBeUndefined();
+    expect(
+      planWebSearch(config(), parsed, true, routedProvider, "model"),
+    ).toBeUndefined();
+    expect(
+      planWebSearch(config(), parsed, false, routedProvider, "model"),
+    ).toBeUndefined();
+    expect(
+      planWebSearch(
+        config({ webSearchSidecar: { enabled: false } }),
+        parsed,
+        false,
+        routedProvider,
+        "model",
+      ),
+    ).toBeUndefined();
+    expect(
+      planWebSearch(
+        config(),
+        { ...parsed, _webSearch: undefined },
+        false,
+        routedProvider,
+        "model",
+      ),
+    ).toBeUndefined();
   });
 });
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; });
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
-async function collectSse(stream: ReadableStream<Uint8Array>): Promise<{ event?: string; data: Record<string, unknown> }[]> {
+async function collectSse(
+  stream: ReadableStream<Uint8Array>,
+): Promise<{ event?: string; data: Record<string, unknown> }[]> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -225,14 +311,18 @@ async function collectSse(stream: ReadableStream<Uint8Array>): Promise<{ event?:
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
-  return text.split("\n\n")
-    .map(frame => frame.trim())
-    .filter(frame => frame.length > 0 && frame !== "data: [DONE]")
-    .map(frame => {
+  return text
+    .split("\n\n")
+    .map((frame) => frame.trim())
+    .filter((frame) => frame.length > 0 && frame !== "data: [DONE]")
+    .map((frame) => {
       const lines = frame.split("\n");
-      const event = lines.find(line => line.startsWith("event: "))?.slice(7);
-      const dataLine = lines.find(line => line.startsWith("data: "));
-      return { event, data: JSON.parse(dataLine?.slice(6) ?? "{}") as Record<string, unknown> };
+      const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
+      const dataLine = lines.find((line) => line.startsWith("data: "));
+      return {
+        event,
+        data: JSON.parse(dataLine?.slice(6) ?? "{}") as Record<string, unknown>,
+      };
     });
 }
 
@@ -241,7 +331,11 @@ function hangUntilAbort(ctx?: AdapterFetchContext): Promise<Response> {
   return new Promise((_resolve, reject) => {
     const rejectAborted = () => {
       const reason = signal?.reason;
-      reject(reason instanceof Error ? reason : new Error(reason ? String(reason) : "aborted"));
+      reject(
+        reason instanceof Error
+          ? reason
+          : new Error(reason ? String(reason) : "aborted"),
+      );
     };
     if (signal?.aborted) {
       rejectAborted();
@@ -256,13 +350,21 @@ function scriptedAdapter(firstPass: AdapterEvent[]): ProviderAdapter {
   let pass = 0;
   return {
     name: "mock",
-    buildRequest: () => ({ url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" }),
+    buildRequest: () => ({
+      url: "https://routed.test/v1/chat/completions",
+      method: "POST",
+      headers: {},
+      body: "{}",
+    }),
     async *parseStream() {
-      const events: AdapterEvent[] = pass++ === 0
-        ? firstPass
-        : [{ type: "text_delta", text: "final answer" }, { type: "done" }];
+      const events: AdapterEvent[] =
+        pass++ === 0
+          ? firstPass
+          : [{ type: "text_delta", text: "final answer" }, { type: "done" }];
       for (const event of events) yield event;
-      if (!events.some(event => event.type === "done" || event.type === "error")) {
+      if (
+        !events.some((event) => event.type === "done" || event.type === "error")
+      ) {
         yield { type: "done" };
       }
     },
@@ -275,10 +377,17 @@ function scriptedAdapter(firstPass: AdapterEvent[]): ProviderAdapter {
 describe("BUG-R86 routed web-search timeout semantics", () => {
   test("Kiro-style commentary streams before the iteration finishes", async () => {
     let releaseIteration: () => void = () => {};
-    const iterationGate = new Promise<void>(resolve => { releaseIteration = resolve; });
+    const iterationGate = new Promise<void>((resolve) => {
+      releaseIteration = resolve;
+    });
     const adapter: ProviderAdapter = {
       name: "kiro-commentary",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response("wire", { status: 200 }),
       async *parseStream() {
         yield { type: "text_delta", text: "Hi from Kiro", phase: "commentary" };
@@ -291,7 +400,12 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -304,10 +418,16 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     const decoder = new TextDecoder();
     let text = "";
     try {
-      for (let reads = 0; reads < 10 && !text.includes("Hi from Kiro"); reads++) {
+      for (
+        let reads = 0;
+        reads < 10 && !text.includes("Hi from Kiro");
+        reads++
+      ) {
         const result = await Promise.race([
           reader.read(),
-          new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), 250)),
+          new Promise<"timeout">((resolve) =>
+            setTimeout(() => resolve("timeout"), 250),
+          ),
         ]);
         expect(result).not.toBe("timeout");
         if (result === "timeout" || result.done) break;
@@ -360,14 +480,19 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
       selectedForwardHeaders: new Headers({ authorization: "Bearer token" }),
       settings: { model: "gpt-5.6-luna", reasoning: "low", timeoutMs: 30_000 },
       maxSearches: 1,
-      onRequestBuilt: request => {
+      onRequestBuilt: (request) => {
         reasoningLogs.push(request.reasoningLog);
         throw new Error("diagnostic hook failure must not abort delivery");
       },
@@ -376,22 +501,32 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     expect(response.status).toBe(200);
     const frames = await collectSse(response.body!);
     expect(seenStream).toEqual([true]);
-    expect(reasoningLogs).toEqual([{
-      effectiveEffort: "high",
-      wireField: "reasoning_effort",
-      wireValue: "high",
-    }]);
+    expect(reasoningLogs).toEqual([
+      {
+        effectiveEffort: "high",
+        wireField: "reasoning_effort",
+        wireValue: "high",
+      },
+    ]);
     expect(parseStreamCalls).toBe(1);
     expect(parseResponseCalls).toBe(0);
-    expect(frames.some(frame => frame.event === "response.completed")).toBe(true);
+    expect(frames.some((frame) => frame.event === "response.completed")).toBe(
+      true,
+    );
   });
 
   test("fast headers plus raw byte progress can outlive connectTimeoutMs", async () => {
-    const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+    const delay = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
     let bodyCancelled = 0;
     const adapter: ProviderAdapter = {
       name: "slow-healthy-stream",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async (_request, ctx) => {
         const body = new ReadableStream<Uint8Array>({
           async start(controller) {
@@ -406,7 +541,9 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
             }
             controller.close();
           },
-          cancel() { bodyCancelled++; },
+          cancel() {
+            bodyCancelled++;
+          },
         });
         return new Response(body, { status: 200 });
       },
@@ -417,13 +554,21 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
       },
       async parseResponse(response) {
         await response.text();
-        return [{ type: "text_delta", text: "legacy non-stream result" }, { type: "done" }];
+        return [
+          { type: "text_delta", text: "legacy non-stream result" },
+          { type: "done" },
+        ];
       },
     };
 
     const started = performance.now();
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -437,7 +582,9 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     const frames = await collectSse(response.body!);
     expect(performance.now() - started).toBeGreaterThanOrEqual(50);
     expect(bodyCancelled).toBe(0);
-    expect(frames.some(frame => frame.event === "response.completed")).toBe(true);
+    expect(frames.some((frame) => frame.event === "response.completed")).toBe(
+      true,
+    );
   }, 1_000);
 
   test("a buffered web_search followed by error never dispatches the hosted sidecar", async () => {
@@ -445,8 +592,8 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     globalThis.fetch = (async () => {
       sidecarCalls++;
       return new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"must not run"}\n\n'
-          + 'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"must not run"}\n\n' +
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
         { headers: { "Content-Type": "text/event-stream" } },
       );
     }) as typeof fetch;
@@ -455,7 +602,10 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     let responsePass = 0;
     const badPass: AdapterEvent[] = [
       { type: "tool_call_start", id: "call_bad", name: "web_search" },
-      { type: "tool_call_delta", arguments: JSON.stringify({ query: "must not run" }) },
+      {
+        type: "tool_call_delta",
+        arguments: JSON.stringify({ query: "must not run" }),
+      },
       { type: "tool_call_end" },
       { type: "error", message: "routed model failed" },
     ];
@@ -465,7 +615,12 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     ];
     const adapter: ProviderAdapter = {
       name: "search-then-error",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response("wire", { status: 200 }),
       async *parseStream() {
         const events = streamPass++ === 0 ? badPass : finalPass;
@@ -477,7 +632,12 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -489,17 +649,24 @@ describe("BUG-R86 routed web-search timeout semantics", () => {
     expect(response.status).toBe(200);
     const frames = await collectSse(response.body!);
     expect(sidecarCalls).toBe(0);
-    expect(frames.filter(frame => frame.event === "response.failed")).toHaveLength(1);
-    expect(frames.some(frame => frame.event === "response.completed")).toBe(false);
+    expect(
+      frames.filter((frame) => frame.event === "response.failed"),
+    ).toHaveLength(1);
+    expect(frames.some((frame) => frame.event === "response.completed")).toBe(
+      false,
+    );
   });
 });
 
 describe("web-search sidecar native web_search_call emission", () => {
   test("loop 429 triggers on429 rotation and succeeds with the rebuilt adapter", async () => {
-    globalThis.fetch = (() => Promise.resolve(new Response(
-      'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-      { headers: { "Content-Type": "text/event-stream" } },
-    ))) as typeof fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      )) as typeof fetch;
 
     // First adapter always 429s via fetchResponse; the rotated adapter answers.
     const reasoningLogs: unknown[] = [];
@@ -516,9 +683,20 @@ describe("web-search sidecar native web_search_call emission", () => {
           wireValue: "low",
         },
       }),
-      fetchResponse: async () => new Response("rate limited", { status: 429, headers: { "retry-after": "30" } }),
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "text_delta", text: "should not reach" }, { type: "done" }] as AdapterEvent[]; },
+      fetchResponse: async () =>
+        new Response("rate limited", {
+          status: 429,
+          headers: { "retry-after": "30" },
+        }),
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [
+          { type: "text_delta", text: "should not reach" },
+          { type: "done" },
+        ] as AdapterEvent[];
+      },
     };
     const rotatedAdapter: ProviderAdapter = {
       name: "mock-rotated",
@@ -538,19 +716,26 @@ describe("web-search sidecar native web_search_call emission", () => {
         yield { type: "text_delta", text: "answer from rotated key" };
         yield { type: "done" };
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
     let rotations = 0;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: firstAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
       selectedForwardHeaders: new Headers({ authorization: "Bearer token" }),
       settings: { model: "gpt-5.4-mini", reasoning: "low", timeoutMs: 30_000 },
       maxSearches: 1,
-      onRequestBuilt: request => reasoningLogs.push(request.reasoningLog),
+      onRequestBuilt: (request) => reasoningLogs.push(request.reasoningLog),
       on429: (retryAfter, hop) => {
         rotations++;
         expect(retryAfter).toBe("30");
@@ -561,9 +746,15 @@ describe("web-search sidecar native web_search_call emission", () => {
     });
     expect(response.status).toBe(200);
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
-    const output = completed.output as { type: string; content?: { text?: string }[] }[];
-    expect(output.find(o => o.type === "message")?.content?.[0]?.text).toBe("answer from rotated key");
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
+    const output = completed.output as {
+      type: string;
+      content?: { text?: string }[];
+    }[];
+    expect(output.find((o) => o.type === "message")?.content?.[0]?.text).toBe(
+      "answer from rotated key",
+    );
     expect(rotations).toBe(1);
     expect(reasoningLogs).toEqual([
       {
@@ -582,13 +773,27 @@ describe("web-search sidecar native web_search_call emission", () => {
   test("loop 429 with exhausted pool (on429 null) surfaces the provider error", async () => {
     const firstAdapter: ProviderAdapter = {
       name: "mock-429",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response("rate limited", { status: 429 }),
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "done" }] as AdapterEvent[]; },
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [{ type: "done" }] as AdapterEvent[];
+      },
     };
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: firstAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -598,34 +803,59 @@ describe("web-search sidecar native web_search_call emission", () => {
       on429: () => null,
     });
     expect(response.status).toBe(429);
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message ?? "").toContain("429");
   });
 
   test("loop 529 triggers on429 rotation and forwards the peeked body", async () => {
     const firstAdapter: ProviderAdapter = {
       name: "mock-529",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
-      fetchResponse: async () => new Response('{"type":"overloaded_error"}', {
-        status: 529,
-        headers: { "retry-after": "7" },
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
       }),
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "text_delta", text: "should not reach" }, { type: "done" }] as AdapterEvent[]; },
+      fetchResponse: async () =>
+        new Response('{"type":"overloaded_error"}', {
+          status: 529,
+          headers: { "retry-after": "7" },
+        }),
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [
+          { type: "text_delta", text: "should not reach" },
+          { type: "done" },
+        ] as AdapterEvent[];
+      },
     };
     const rotatedAdapter: ProviderAdapter = {
       name: "mock-rotated-529",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response("{}", { status: 200 }),
       async *parseStream() {
         yield { type: "text_delta", text: "answer after 529 hop" };
         yield { type: "done" };
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
     let rotations = 0;
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: firstAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -642,22 +872,42 @@ describe("web-search sidecar native web_search_call emission", () => {
     });
     expect(response.status).toBe(200);
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
-    const output = completed.output as { type: string; content?: { text?: string }[] }[];
-    expect(output.find(o => o.type === "message")?.content?.[0]?.text).toBe("answer after 529 hop");
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
+    const output = completed.output as {
+      type: string;
+      content?: { text?: string }[];
+    }[];
+    expect(output.find((o) => o.type === "message")?.content?.[0]?.text).toBe(
+      "answer after 529 hop",
+    );
     expect(rotations).toBe(1);
   });
 
   test("loop per-iteration timeout surfaces 504 instead of hanging", async () => {
     const hangingAdapter: ProviderAdapter = {
       name: "mock-hang",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: (_req, ctx) => hangUntilAbort(ctx),
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "done" }] as AdapterEvent[]; },
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [{ type: "done" }] as AdapterEvent[];
+      },
     };
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: hangingAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -667,7 +917,7 @@ describe("web-search sidecar native web_search_call emission", () => {
       connectTimeoutMs: 100,
     });
     expect(response.status).toBe(504);
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message ?? "").toContain("timeout");
   }, 1_000);
 
@@ -675,27 +925,50 @@ describe("web-search sidecar native web_search_call emission", () => {
     let firstSignal: AbortSignal | undefined;
     const firstAdapter: ProviderAdapter = {
       name: "mock-429",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async (_req, ctx) => {
         firstSignal = ctx?.abortSignal;
         return new Response("rate limited", { status: 429 });
       },
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "done" }] as AdapterEvent[]; },
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [{ type: "done" }] as AdapterEvent[];
+      },
     };
     const rotatedAdapter: ProviderAdapter = {
       name: "mock-rotated-hang",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: (_req, ctx) => {
         expect(ctx?.abortSignal).toBe(firstSignal);
         return hangUntilAbort(ctx);
       },
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "done" }] as AdapterEvent[]; },
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [{ type: "done" }] as AdapterEvent[];
+      },
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: firstAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -706,27 +979,43 @@ describe("web-search sidecar native web_search_call emission", () => {
       on429: () => rotatedAdapter,
     });
     expect(response.status).toBe(504);
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message ?? "").toContain("timeout");
   }, 1_000);
 
   test("loop propagates parent abort into a hanging iteration", async () => {
     const parent = new AbortController();
     let resolveSignal!: (signal: AbortSignal) => void;
-    const receivedSignal = new Promise<AbortSignal>(resolve => { resolveSignal = resolve; });
+    const receivedSignal = new Promise<AbortSignal>((resolve) => {
+      resolveSignal = resolve;
+    });
     const hangingAdapter: ProviderAdapter = {
       name: "mock-parent-abort",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: (_req, ctx) => {
         if (ctx?.abortSignal) resolveSignal(ctx.abortSignal);
         return hangUntilAbort(ctx);
       },
-      async *parseStream() { /* unused */ },
-      async parseResponse() { return [{ type: "done" }] as AdapterEvent[]; },
+      async *parseStream() {
+        /* unused */
+      },
+      async parseResponse() {
+        return [{ type: "done" }] as AdapterEvent[];
+      },
     };
 
     const pending = runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: hangingAdapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -742,19 +1031,22 @@ describe("web-search sidecar native web_search_call emission", () => {
     const response = await pending;
     expect(iterationSignal.aborted).toBe(true);
     expect(response.status).toBe(499);
-    const body = await response.json() as { error?: { message?: string } };
+    const body = (await response.json()) as { error?: { message?: string } };
     expect(body.error?.message).toBe("client closed request during web-search");
   }, 1_000);
 
   test("signed thinking before a web_search call survives into the replayed assistant turn", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const seenBodies: OcxMessage[][] = [];
@@ -763,7 +1055,12 @@ describe("web-search sidecar native web_search_call emission", () => {
       name: "mock",
       buildRequest: (p: OcxParsedRequest) => {
         seenBodies.push(p.context.messages);
-        return { url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" };
+        return {
+          url: "https://routed.test/v1/chat/completions",
+          method: "POST",
+          headers: {},
+          body: "{}",
+        };
       },
       async *parseStream() {
         pass++;
@@ -772,7 +1069,10 @@ describe("web-search sidecar native web_search_call emission", () => {
             { type: "thinking_delta", thinking: "I should search" },
             { type: "thinking_signature", signature: "RealSig1234567890==" },
             { type: "tool_call_start", id: "call_t", name: "web_search" },
-            { type: "tool_call_delta", arguments: JSON.stringify({ query: "docs" }) },
+            {
+              type: "tool_call_delta",
+              arguments: JSON.stringify({ query: "docs" }),
+            },
             { type: "tool_call_end" },
             { type: "done" },
           ];
@@ -782,11 +1082,18 @@ describe("web-search sidecar native web_search_call emission", () => {
         yield { type: "text_delta", text: "final" };
         yield { type: "done" };
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "look up docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "look up docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -798,10 +1105,18 @@ describe("web-search sidecar native web_search_call emission", () => {
 
     // The second iteration's request must replay the assistant turn as [thinking, toolCall].
     const replayMessages = seenBodies.at(-1)!;
-    const assistant = replayMessages.find(m => m.role === "assistant"
-      && Array.isArray(m.content) && (m.content as { type: string }[]).some(c => c.type === "toolCall"));
+    const assistant = replayMessages.find(
+      (m) =>
+        m.role === "assistant" &&
+        Array.isArray(m.content) &&
+        (m.content as { type: string }[]).some((c) => c.type === "toolCall"),
+    );
     expect(assistant).toBeDefined();
-    const content = assistant!.content as { type: string; thinking?: string; signature?: string }[];
+    const content = assistant!.content as {
+      type: string;
+      thinking?: string;
+      signature?: string;
+    }[];
     expect(content[0].type).toBe("thinking");
     expect(content[0].thinking).toBe("I should search");
     expect(content[0].signature).toBe("RealSig1234567890==");
@@ -814,12 +1129,15 @@ describe("web-search sidecar native web_search_call emission", () => {
   test("raw reasoning before a web_search call is replayed as an unsigned thinking part", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const seenBodies: OcxMessage[][] = [];
@@ -828,7 +1146,12 @@ describe("web-search sidecar native web_search_call emission", () => {
       name: "mock",
       buildRequest: (p: OcxParsedRequest) => {
         seenBodies.push(p.context.messages);
-        return { url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" };
+        return {
+          url: "https://routed.test/v1/chat/completions",
+          method: "POST",
+          headers: {},
+          body: "{}",
+        };
       },
       async *parseStream() {
         pass++;
@@ -837,7 +1160,10 @@ describe("web-search sidecar native web_search_call emission", () => {
             { type: "reasoning_raw_delta", text: "I should " },
             { type: "reasoning_raw_delta", text: "search the docs" },
             { type: "tool_call_start", id: "call_raw", name: "web_search" },
-            { type: "tool_call_delta", arguments: JSON.stringify({ query: "docs" }) },
+            {
+              type: "tool_call_delta",
+              arguments: JSON.stringify({ query: "docs" }),
+            },
             { type: "tool_call_end" },
             { type: "done" },
           ];
@@ -847,11 +1173,18 @@ describe("web-search sidecar native web_search_call emission", () => {
         yield { type: "text_delta", text: "final" };
         yield { type: "done" };
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "look up docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "look up docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -863,11 +1196,20 @@ describe("web-search sidecar native web_search_call emission", () => {
 
     // Locate the replayed turn by its tool-call id so unrelated history cannot satisfy this.
     const replayMessages = seenBodies.at(-1)!;
-    const assistant = replayMessages.find(m => m.role === "assistant"
-      && Array.isArray(m.content)
-      && (m.content as { type: string; id?: string }[]).some(c => c.type === "toolCall" && c.id === "call_raw"));
+    const assistant = replayMessages.find(
+      (m) =>
+        m.role === "assistant" &&
+        Array.isArray(m.content) &&
+        (m.content as { type: string; id?: string }[]).some(
+          (c) => c.type === "toolCall" && c.id === "call_raw",
+        ),
+    );
     expect(assistant).toBeDefined();
-    const content = assistant!.content as { type: string; thinking?: string; signature?: string }[];
+    const content = assistant!.content as {
+      type: string;
+      thinking?: string;
+      signature?: string;
+    }[];
     expect(content[0].type).toBe("thinking");
     expect(content[0].thinking).toBe("I should search the docs");
     // Raw reasoning is NOT signed: presenting it as signed would corrupt the Anthropic contract.
@@ -880,12 +1222,15 @@ describe("web-search sidecar native web_search_call emission", () => {
   test("multiple signed thinking blocks keep their own signatures across a web_search replay", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const seenBodies: OcxMessage[][] = [];
@@ -894,7 +1239,12 @@ describe("web-search sidecar native web_search_call emission", () => {
       name: "mock",
       buildRequest: (p: OcxParsedRequest) => {
         seenBodies.push(p.context.messages);
-        return { url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" };
+        return {
+          url: "https://routed.test/v1/chat/completions",
+          method: "POST",
+          headers: {},
+          body: "{}",
+        };
       },
       async *parseStream() {
         pass++;
@@ -907,7 +1257,10 @@ describe("web-search sidecar native web_search_call emission", () => {
             { type: "thinking_signature", signature: "RealSigBBBBBBBBBB==" },
             { type: "reasoning_raw_delta", text: "raw" },
             { type: "tool_call_start", id: "call_multi", name: "web_search" },
-            { type: "tool_call_delta", arguments: JSON.stringify({ query: "docs" }) },
+            {
+              type: "tool_call_delta",
+              arguments: JSON.stringify({ query: "docs" }),
+            },
             { type: "tool_call_end" },
             { type: "done" },
           ];
@@ -917,11 +1270,18 @@ describe("web-search sidecar native web_search_call emission", () => {
         yield { type: "text_delta", text: "final" };
         yield { type: "done" };
       },
-      async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+      async parseResponse() {
+        throw new Error("parseResponse must be unreachable");
+      },
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "look up docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "look up docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -932,15 +1292,37 @@ describe("web-search sidecar native web_search_call emission", () => {
     await collectSse(response.body!);
 
     const replayMessages = seenBodies.at(-1)!;
-    const assistant = replayMessages.find(m => m.role === "assistant"
-      && Array.isArray(m.content)
-      && (m.content as { type: string; id?: string }[]).some(c => c.type === "toolCall" && c.id === "call_multi"));
+    const assistant = replayMessages.find(
+      (m) =>
+        m.role === "assistant" &&
+        Array.isArray(m.content) &&
+        (m.content as { type: string; id?: string }[]).some(
+          (c) => c.type === "toolCall" && c.id === "call_multi",
+        ),
+    );
     expect(assistant).toBeDefined();
-    const content = assistant!.content as { type: string; thinking?: string; signature?: string; redacted?: string[] }[];
+    const content = assistant!.content as {
+      type: string;
+      thinking?: string;
+      signature?: string;
+      redacted?: string[];
+    }[];
     expect(content).toHaveLength(5);
-    expect(content[0]).toEqual({ type: "thinking", thinking: "", redacted: ["d1"] });
-    expect(content[1]).toEqual({ type: "thinking", thinking: "first", signature: "RealSigAAAAAAAAAA==" });
-    expect(content[2]).toEqual({ type: "thinking", thinking: "second", signature: "RealSigBBBBBBBBBB==" });
+    expect(content[0]).toEqual({
+      type: "thinking",
+      thinking: "",
+      redacted: ["d1"],
+    });
+    expect(content[1]).toEqual({
+      type: "thinking",
+      thinking: "first",
+      signature: "RealSigAAAAAAAAAA==",
+    });
+    expect(content[2]).toEqual({
+      type: "thinking",
+      thinking: "second",
+      signature: "RealSigBBBBBBBBBB==",
+    });
     expect(content[3]).toEqual({ type: "thinking", thinking: "raw" });
     expect(content[4].type).toBe("toolCall");
   });
@@ -955,23 +1337,32 @@ describe("web-search sidecar native web_search_call emission", () => {
     globalThis.fetch = ((input, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("https://routed.test/")) {
-        routedBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        routedBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+        );
         routedPass++;
-        const sse = routedPass === 1
-          ? 'data: {"choices":[{"delta":{"reasoning_content":"I should search the docs"}}]}\n\n'
-            + 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_ds","type":"function","function":{"name":"web_search","arguments":"{\\"query\\":\\"docs\\"}"}}]}}]}\n\n'
-            + 'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n'
-            + "data: [DONE]\n\n"
-          : 'data: {"choices":[{"delta":{"content":"final"}}]}\n\n'
-            + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n'
-            + "data: [DONE]\n\n";
-        return Promise.resolve(new Response(sse, { headers: { "Content-Type": "text/event-stream" } }));
+        const sse =
+          routedPass === 1
+            ? 'data: {"choices":[{"delta":{"reasoning_content":"I should search the docs"}}]}\n\n' +
+              'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_ds","type":"function","function":{"name":"web_search","arguments":"{\\"query\\":\\"docs\\"}"}}]}}]}\n\n' +
+              'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n' +
+              "data: [DONE]\n\n"
+            : 'data: {"choices":[{"delta":{"content":"final"}}]}\n\n' +
+              'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' +
+              "data: [DONE]\n\n";
+        return Promise.resolve(
+          new Response(sse, {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+        );
       }
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     // modelInList matches EXACTLY, so the provider list and the request model must agree verbatim.
@@ -983,7 +1374,12 @@ describe("web-search sidecar native web_search_call emission", () => {
     };
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "deepseek-v4-flash", input: "look up docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "deepseek-v4-flash",
+        input: "look up docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: createOpenAIChatAdapter(deepseekProvider),
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -995,10 +1391,16 @@ describe("web-search sidecar native web_search_call emission", () => {
 
     expect(routedBodies).toHaveLength(2);
     const replay = routedBodies[1]!.messages as {
-      role: string; content?: unknown; reasoning_content?: string;
+      role: string;
+      content?: unknown;
+      reasoning_content?: string;
       tool_calls?: { id: string; function: { name: string } }[];
     }[];
-    const assistant = replay.find(m => m.role === "assistant" && m.tool_calls?.some(tc => tc.id === "call_ds"));
+    const assistant = replay.find(
+      (m) =>
+        m.role === "assistant" &&
+        m.tool_calls?.some((tc) => tc.id === "call_ds"),
+    );
     expect(assistant).toBeDefined();
     expect(assistant!.reasoning_content).toBe("I should search the docs");
     expect(assistant!.tool_calls).toHaveLength(1);
@@ -1008,20 +1410,31 @@ describe("web-search sidecar native web_search_call emission", () => {
   test("an executed search emits a web_search_call item ahead of the assistant message", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       // sidecar /responses: return a minimal completed SSE with answer text
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "Search for current docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "Search for current docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_1", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "current docs" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "current docs" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1032,25 +1445,40 @@ describe("web-search sidecar native web_search_call emission", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    expect(output.map(item => item.type)).toEqual(["web_search_call", "message"]);
-    expect(output[0]).toMatchObject({ type: "web_search_call", action: { type: "search", query: "current docs" } });
+    expect(output.map((item) => item.type)).toEqual([
+      "web_search_call",
+      "message",
+    ]);
+    expect(output[0]).toMatchObject({
+      type: "web_search_call",
+      action: { type: "search", query: "current docs" },
+    });
   });
 
   test("empty-query and limit placeholders do NOT emit a web_search_call item", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     // First pass: an empty-query web_search call (handled by the empty-query branch, never hits the sidecar).
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "go", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "go",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_empty", name: "web_search" },
         { type: "tool_call_delta", arguments: JSON.stringify({ query: "" }) },
@@ -1064,33 +1492,47 @@ describe("web-search sidecar native web_search_call emission", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    expect(output.some(item => item.type === "web_search_call")).toBe(false);
-    expect(output.map(item => item.type)).toEqual(["message"]);
+    expect(output.some((item) => item.type === "web_search_call")).toBe(false);
+    expect(output.map((item) => item.type)).toEqual(["message"]);
   });
 });
 
 /** Adapter that records the messages handed to it on each pass (forced-answer nudge assertion). */
-function capturingAdapter(firstPass: AdapterEvent[]): { adapter: ProviderAdapter; messagesPerPass: OcxMessage[][] } {
+function capturingAdapter(firstPass: AdapterEvent[]): {
+  adapter: ProviderAdapter;
+  messagesPerPass: OcxMessage[][];
+} {
   const messagesPerPass: OcxMessage[][] = [];
   let pass = 0;
   const adapter: ProviderAdapter = {
     name: "mock",
     buildRequest: (parsed: OcxParsedRequest) => {
       messagesPerPass.push(parsed.context.messages);
-      return { url: "https://routed.test/v1/chat/completions", method: "POST", headers: {}, body: "{}" };
+      return {
+        url: "https://routed.test/v1/chat/completions",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      };
     },
     async *parseStream() {
-      const events: AdapterEvent[] = pass++ === 0
-        ? firstPass
-        : [{ type: "text_delta", text: "final answer" }, { type: "done" }];
+      const events: AdapterEvent[] =
+        pass++ === 0
+          ? firstPass
+          : [{ type: "text_delta", text: "final answer" }, { type: "done" }];
       for (const event of events) yield event;
-      if (!events.some(event => event.type === "done" || event.type === "error")) {
+      if (
+        !events.some((event) => event.type === "done" || event.type === "error")
+      ) {
         yield { type: "done" };
       }
     },
-    async parseResponse() { throw new Error("parseResponse must be unreachable"); },
+    async parseResponse() {
+      throw new Error("parseResponse must be unreachable");
+    },
   };
   return { adapter, messagesPerPass };
 }
@@ -1105,25 +1547,38 @@ async function drain(stream: ReadableStream<Uint8Array>): Promise<void> {
 }
 
 describe("web-search forced-answer nudge", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("forced pass appends exactly one developer nudge after a real search, without mutating shared messages", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const { adapter, messagesPerPass } = capturingAdapter([
       { type: "tool_call_start", id: "call_1", name: "web_search" },
-      { type: "tool_call_delta", arguments: JSON.stringify({ query: "current docs" }) },
+      {
+        type: "tool_call_delta",
+        arguments: JSON.stringify({ query: "current docs" }),
+      },
       { type: "tool_call_end" },
     ]);
-    const parsed = parseRequest({ model: "routed/model", input: "Search for current docs", stream: true, tools: [{ type: "web_search" }] });
+    const parsed = parseRequest({
+      model: "routed/model",
+      input: "Search for current docs",
+      stream: true,
+      tools: [{ type: "web_search" }],
+    });
     const baselineUserMessages = parsed.context.messages.length;
 
     const response = await runWithWebSearch({
@@ -1140,24 +1595,29 @@ describe("web-search forced-answer nudge", () => {
 
     // Pass 1 (search) has no nudge; pass 2 (forced answer) ends with exactly one developer nudge.
     expect(messagesPerPass.length).toBe(2);
-    expect(messagesPerPass[0].some(m => m.role === "developer")).toBe(false);
+    expect(messagesPerPass[0].some((m) => m.role === "developer")).toBe(false);
     const forced = messagesPerPass[1];
-    const developerMsgs = forced.filter(m => m.role === "developer");
+    const developerMsgs = forced.filter((m) => m.role === "developer");
     expect(developerMsgs.length).toBe(1);
     expect(forced[forced.length - 1].role).toBe("developer");
     // The nudge is iteration-local: the shared/persisted message list is never grown by it.
     expect(parsed.context.messages.length).toBe(baselineUserMessages);
-    expect(parsed.context.messages.some(m => m.role === "developer")).toBe(false);
+    expect(parsed.context.messages.some((m) => m.role === "developer")).toBe(
+      false,
+    );
   });
 
   test("a run with only an empty-query placeholder gets NO forced-answer nudge", async () => {
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response(
-        'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const { adapter, messagesPerPass } = capturingAdapter([
@@ -1166,7 +1626,12 @@ describe("web-search forced-answer nudge", () => {
       { type: "tool_call_end" },
     ]);
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "go", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "go",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter,
       forwardProvider,
       hostedTool: { type: "web_search" },
@@ -1178,34 +1643,50 @@ describe("web-search forced-answer nudge", () => {
 
     // Every pass is nudge-free because no real sidecar search ran (executedSearches stayed empty).
     for (const msgs of messagesPerPass) {
-      expect(msgs.some(m => m.role === "developer")).toBe(false);
+      expect(msgs.some((m) => m.role === "developer")).toBe(false);
     }
   });
 });
 
 describe("web-search live spinner ordering", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("the in_progress added frame is emitted BEFORE the sidecar search resolves", async () => {
     // Gate the sidecar response so the search stays pending until we choose to release it.
     let releaseSidecar: () => void = () => {};
-    const sidecarGate = new Promise<void>(resolve => { releaseSidecar = resolve; });
+    const sidecarGate = new Promise<void>((resolve) => {
+      releaseSidecar = resolve;
+    });
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       // sidecar: resolve only after the gate opens.
-      return sidecarGate.then(() => new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return sidecarGate.then(
+        () =>
+          new Response(
+            'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs say X"}\n\n' +
+              'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+            { headers: { "Content-Type": "text/event-stream" } },
+          ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "Search for current docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "Search for current docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_1", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "current docs" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "current docs" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1231,14 +1712,24 @@ describe("web-search live spinner ordering", () => {
       while ((idx = buf.indexOf("\n\n")) !== -1) {
         const frame = buf.slice(0, idx);
         buf = buf.slice(idx + 2);
-        const data = frame.split("\n").find(l => l.startsWith("data: "))?.slice(6);
+        const data = frame
+          .split("\n")
+          .find((l) => l.startsWith("data: "))
+          ?.slice(6);
         if (!data) continue;
         let parsed: Record<string, unknown>;
-        try { parsed = JSON.parse(data); } catch { continue; }
+        try {
+          parsed = JSON.parse(data);
+        } catch {
+          continue;
+        }
         const item = parsed.item as Record<string, unknown> | undefined;
         if (item?.type === "web_search_call") {
           order.push(`${parsed.type}:${item.status}`);
-          if (parsed.type === "response.output_item.added" && item.status === "in_progress") {
+          if (
+            parsed.type === "response.output_item.added" &&
+            item.status === "in_progress"
+          ) {
             sawInProgress = true;
             releasedAt = order.length;
             releaseSidecar(); // open the gate ONLY after the spinner frame is observed
@@ -1257,32 +1748,49 @@ describe("web-search live spinner ordering", () => {
 });
 
 describe("web-search batched queries", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("a single call with queries[] runs each query and emits ONE cell carrying all queries", async () => {
     const sidecarQueries: string[] = [];
     globalThis.fetch = ((input, init) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       // sidecar: capture the query the proxy asked for, return a minimal answer.
       try {
         const body = JSON.parse(String(init?.body ?? "{}"));
         // Sidecar query lives at input[0].content[0].text (see src/web-search/executor.ts).
         const text = body?.input?.[0]?.content?.[0]?.text;
         if (typeof text === "string") sidecarQueries.push(text);
-      } catch { /* ignore */ }
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"ans"}\n\n' +
-          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      } catch {
+        /* ignore */
+      }
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"ans"}\n\n' +
+            'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "compare", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "compare",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_b", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ queries: ["rust async", "tokio runtime"] }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({
+            queries: ["rust async", "tokio runtime"],
+          }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1293,50 +1801,78 @@ describe("web-search batched queries", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
     // Exactly ONE web_search_call cell, ahead of the message, carrying both queries (native plural).
-    const cells = output.filter(item => item.type === "web_search_call");
+    const cells = output.filter((item) => item.type === "web_search_call");
     expect(cells.length).toBe(1);
-    expect(cells[0]).toMatchObject({ action: { type: "search", queries: ["rust async", "tokio runtime"] } });
+    expect(cells[0]).toMatchObject({
+      action: { type: "search", queries: ["rust async", "tokio runtime"] },
+    });
     // Both queries actually hit the sidecar.
-    expect(sidecarQueries.some(q => q.includes("rust async"))).toBe(true);
-    expect(sidecarQueries.some(q => q.includes("tokio runtime"))).toBe(true);
+    expect(sidecarQueries.some((q) => q.includes("rust async"))).toBe(true);
+    expect(sidecarQueries.some((q) => q.includes("tokio runtime"))).toBe(true);
   });
 });
 
 describe("web-search sources -> url_citation annotations", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("a search's sources land as url_citation annotations on the assistant message", async () => {
     // Sidecar returns answer text plus a url_citation annotation in the completed output[].
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       const completed = {
         type: "response.completed",
         response: {
-          output: [{
-            type: "message", role: "assistant",
-            content: [{
-              type: "output_text", text: "Node 24 is LTS.",
-              annotations: [{ type: "url_citation", url: "https://nodejs.org/en/about/previous-releases", title: "Node.js Releases" }],
-            }],
-          }],
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [
+                {
+                  type: "output_text",
+                  text: "Node 24 is LTS.",
+                  annotations: [
+                    {
+                      type: "url_citation",
+                      url: "https://nodejs.org/en/about/previous-releases",
+                      title: "Node.js Releases",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
         },
       };
-      return Promise.resolve(new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Node 24 is LTS."}\n\n' +
-          `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Node 24 is LTS."}\n\n' +
+            `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "node lts?", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "node lts?",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_s", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "node lts" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "node lts" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1347,13 +1883,23 @@ describe("web-search sources -> url_citation annotations", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    const message = output.find(item => item.type === "message") as Record<string, unknown>;
+    const message = output.find((item) => item.type === "message") as Record<
+      string,
+      unknown
+    >;
     const part = (message.content as Record<string, unknown>[])[0];
-    expect(part.annotations).toEqual([{
-      type: "url_citation", url: "https://nodejs.org/en/about/previous-releases", title: "Node.js Releases", start_index: 0, end_index: 0,
-    }]);
+    expect(part.annotations).toEqual([
+      {
+        type: "url_citation",
+        url: "https://nodejs.org/en/about/previous-releases",
+        title: "Node.js Releases",
+        start_index: 0,
+        end_index: 0,
+      },
+    ]);
   });
 
   test("real-world: empty annotations + body Sources block still produce url_citation annotations", async () => {
@@ -1361,25 +1907,45 @@ describe("web-search sources -> url_citation annotations", () => {
     // trailing markdown Sources block in the answer text.
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      const answer = "Node 24.18.0 is the latest LTS.\n\nSources:\n" +
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      const answer =
+        "Node 24.18.0 is the latest LTS.\n\nSources:\n" +
         "- Node.js Download page: https://nodejs.org/en/download/current\n" +
         "- Node.js release archive: https://nodejs.org/en/download/archive/current";
       const completed = {
         type: "response.completed",
-        response: { output: [{ type: "message", role: "assistant", content: [{ type: "output_text", annotations: [], text: answer }] }] },
+        response: {
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", annotations: [], text: answer }],
+            },
+          ],
+        },
       };
-      return Promise.resolve(new Response(
-        `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "node lts?", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "node lts?",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_s2", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "node lts" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "node lts" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1390,25 +1956,55 @@ describe("web-search sources -> url_citation annotations", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    const message = output.find(item => item.type === "message") as Record<string, unknown>;
+    const message = output.find((item) => item.type === "message") as Record<
+      string,
+      unknown
+    >;
     const part = (message.content as Record<string, unknown>[])[0];
     expect(part.annotations).toEqual([
-      { type: "url_citation", url: "https://nodejs.org/en/download/current", title: "Node.js Download page", start_index: 0, end_index: 0 },
-      { type: "url_citation", url: "https://nodejs.org/en/download/archive/current", title: "Node.js release archive", start_index: 0, end_index: 0 },
+      {
+        type: "url_citation",
+        url: "https://nodejs.org/en/download/current",
+        title: "Node.js Download page",
+        start_index: 0,
+        end_index: 0,
+      },
+      {
+        type: "url_citation",
+        url: "https://nodejs.org/en/download/archive/current",
+        title: "Node.js release archive",
+        start_index: 0,
+        end_index: 0,
+      },
     ]);
   });
 
   test("a turn with no search keeps empty annotations", async () => {
     globalThis.fetch = ((input) => {
       const u = String(input);
-      if (u.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.resolve(new Response('event: response.completed\ndata: {"type":"response.completed"}\n\n', { headers: { "Content-Type": "text/event-stream" } }));
+      if (u.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(
+        new Response(
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "hi", stream: true, tools: [{ type: "web_search" }] }),
-      adapter: scriptedAdapter([{ type: "text_delta", text: "no search needed" }, { type: "done" }]),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "hi",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
+      adapter: scriptedAdapter([
+        { type: "text_delta", text: "no search needed" },
+        { type: "done" },
+      ]),
       forwardProvider,
       hostedTool: { type: "web_search" },
       selectedForwardHeaders: new Headers({ authorization: "Bearer token" }),
@@ -1416,40 +2012,66 @@ describe("web-search sources -> url_citation annotations", () => {
       maxSearches: 1,
     });
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    const message = output.find(item => item.type === "message") as Record<string, unknown>;
+    const message = output.find((item) => item.type === "message") as Record<
+      string,
+      unknown
+    >;
     const part = (message.content as Record<string, unknown>[])[0];
     expect(part.annotations).toEqual([]);
   });
 });
 
 describe("web-search batched sources -> url_citation annotations", () => {
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
   test("a batched call dedupes duplicate sources across queries by URL", async () => {
     // Both queries' sidecar answers cite the SAME url; only one url_citation must survive.
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
-      const answer = "Shared finding.\n\nSources:\n" +
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      const answer =
+        "Shared finding.\n\nSources:\n" +
         "- Shared doc: https://shared.test/doc\n" +
         "- Unique: https://shared.test/uniqueA";
       const completed = {
         type: "response.completed",
-        response: { output: [{ type: "message", role: "assistant", content: [{ type: "output_text", annotations: [], text: answer }] }] },
+        response: {
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", annotations: [], text: answer }],
+            },
+          ],
+        },
       };
-      return Promise.resolve(new Response(
-        `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "compare", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "compare",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_dup", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ queries: ["q one", "q two"] }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ queries: ["q one", "q two"] }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1460,14 +2082,30 @@ describe("web-search batched sources -> url_citation annotations", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    const message = output.find(item => item.type === "message") as Record<string, unknown>;
+    const message = output.find((item) => item.type === "message") as Record<
+      string,
+      unknown
+    >;
     const part = (message.content as Record<string, unknown>[])[0];
     // Both queries returned the same shared.test/doc, so it appears exactly once.
     expect(part.annotations).toEqual([
-      { type: "url_citation", url: "https://shared.test/doc", title: "Shared doc", start_index: 0, end_index: 0 },
-      { type: "url_citation", url: "https://shared.test/uniqueA", title: "Unique", start_index: 0, end_index: 0 },
+      {
+        type: "url_citation",
+        url: "https://shared.test/doc",
+        title: "Shared doc",
+        start_index: 0,
+        end_index: 0,
+      },
+      {
+        type: "url_citation",
+        url: "https://shared.test/uniqueA",
+        title: "Unique",
+        start_index: 0,
+        end_index: 0,
+      },
     ]);
   });
 
@@ -1477,25 +2115,47 @@ describe("web-search batched sources -> url_citation annotations", () => {
     let sidecarCall = 0;
     globalThis.fetch = ((input) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       sidecarCall++;
-      if (sidecarCall === 1) return Promise.resolve(new Response("upstream boom", { status: 500 }));
+      if (sidecarCall === 1)
+        return Promise.resolve(new Response("upstream boom", { status: 500 }));
       const answer = "Recovered.\n\nSources:\n- Good doc: https://ok.test/doc";
       const completed = {
         type: "response.completed",
-        response: { output: [{ type: "message", role: "assistant", content: [{ type: "output_text", annotations: [], text: answer }] }] },
+        response: {
+          output: [
+            {
+              type: "message",
+              role: "assistant",
+              content: [{ type: "output_text", annotations: [], text: answer }],
+            },
+          ],
+        },
       };
-      return Promise.resolve(new Response(
-        `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
-        { headers: { "Content-Type": "text/event-stream" } },
-      ));
+      return Promise.resolve(
+        new Response(
+          `event: response.completed\ndata: ${JSON.stringify(completed)}\n\n`,
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "compare", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "compare",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_partial", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ queries: ["fails first", "works second"] }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({
+            queries: ["fails first", "works second"],
+          }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1506,15 +2166,27 @@ describe("web-search batched sources -> url_citation annotations", () => {
     });
 
     const frames = await collectSse(response.body!);
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
     // The cell is still "completed" because one query succeeded.
-    const cell = output.find(item => item.type === "web_search_call") as Record<string, unknown>;
+    const cell = output.find(
+      (item) => item.type === "web_search_call",
+    ) as Record<string, unknown>;
     expect(cell.status).toBe("completed");
-    const message = output.find(item => item.type === "message") as Record<string, unknown>;
+    const message = output.find((item) => item.type === "message") as Record<
+      string,
+      unknown
+    >;
     const part = (message.content as Record<string, unknown>[])[0];
     expect(part.annotations).toEqual([
-      { type: "url_citation", url: "https://ok.test/doc", title: "Good doc", start_index: 0, end_index: 0 },
+      {
+        type: "url_citation",
+        url: "https://ok.test/doc",
+        title: "Good doc",
+        start_index: 0,
+        end_index: 0,
+      },
     ]);
   });
 });
@@ -1524,17 +2196,38 @@ describe("web-search stall deadline", () => {
     const parsed = parsedWithWebSearch();
     const auth = new Headers({ authorization: "Bearer chatgpt" });
     // defaults: max(300 bridge, connect 200s, sidecar 200s) + 30 margin
-    expect(planWebSearch(config(), parsed, false, auth, routedProvider, "model")?.stallTimeoutSec).toBe(330);
+    expect(
+      planWebSearch(config(), parsed, false, auth, routedProvider, "model")
+        ?.stallTimeoutSec,
+    ).toBe(330);
     // a larger user-configured stallTimeoutSec dominates
-    expect(planWebSearch(config({ stallTimeoutSec: 600 }), parsed, false, auth, routedProvider, "model")?.stallTimeoutSec).toBe(630);
+    expect(
+      planWebSearch(
+        config({ stallTimeoutSec: 600 }),
+        parsed,
+        false,
+        auth,
+        routedProvider,
+        "model",
+      )?.stallTimeoutSec,
+    ).toBe(630);
     // small unit budgets -> the bridge's 300s default dominates
-    expect(planWebSearch(
-      config({
-        connectTimeoutMs: 30_000,
-        webSearchSidecar: { timeoutMs: 30_000, routedModelStallTimeoutMs: 30_000 },
-      }),
-      parsed, false, auth, routedProvider, "model",
-    )?.stallTimeoutSec).toBe(330);
+    expect(
+      planWebSearch(
+        config({
+          connectTimeoutMs: 30_000,
+          webSearchSidecar: {
+            timeoutMs: 30_000,
+            routedModelStallTimeoutMs: 30_000,
+          },
+        }),
+        parsed,
+        false,
+        auth,
+        routedProvider,
+        "model",
+      )?.stallTimeoutSec,
+    ).toBe(330);
   });
 
   test("webSearchStallTimeoutSec helper covers the largest bounded unit plus margin", () => {
@@ -1549,12 +2242,23 @@ describe("web-search stall deadline", () => {
     const auth = new Headers({ authorization: "Bearer chatgpt" });
     // With no explicit webSearchSidecar.timeoutMs, the plan must carry the lowered 60s default so
     // an unavailable/limit-exhausted backend degrades within ~1 min instead of the old 200s hang.
-    const plan = planWebSearch(config(), parsed, false, auth, routedProvider, "model");
+    const plan = planWebSearch(
+      config(),
+      parsed,
+      false,
+      auth,
+      routedProvider,
+      "model",
+    );
     expect(plan?.settings.timeoutMs).toBe(60_000);
     // An explicit override still wins.
     const overridden = planWebSearch(
       config({ webSearchSidecar: { timeoutMs: 90_000 } }),
-      parsed, false, auth, routedProvider, "model",
+      parsed,
+      false,
+      auth,
+      routedProvider,
+      "model",
     );
     expect(overridden?.settings.timeoutMs).toBe(90_000);
   });
@@ -1562,18 +2266,31 @@ describe("web-search stall deadline", () => {
   test("threaded stallTimeoutSec reaches the bridge: a hung sidecar trips upstream_stall_timeout", async () => {
     globalThis.fetch = ((input: unknown, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       // sidecar /responses hangs until aborted (stall must fire first: sidecar budget is 600s)
       return new Promise<Response>((_, reject) => {
-        (init?.signal as AbortSignal | undefined)?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        (init?.signal as AbortSignal | undefined)?.addEventListener(
+          "abort",
+          () => reject(new Error("aborted")),
+          { once: true },
+        );
       });
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "Search for current docs", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "Search for current docs",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_1", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "current docs" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "current docs" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1586,9 +2303,11 @@ describe("web-search stall deadline", () => {
       stallTimeoutSec: 1,
     });
     const frames = await collectSse(response.body!);
-    const incomplete = frames.find(f => f.event === "response.incomplete");
+    const incomplete = frames.find((f) => f.event === "response.incomplete");
     expect(incomplete).toBeDefined();
-    const resp = incomplete!.data.response as { incomplete_details?: { reason?: string } };
+    const resp = incomplete!.data.response as {
+      incomplete_details?: { reason?: string };
+    };
     expect(resp.incomplete_details?.reason).toBe("upstream_stall_timeout");
   }, 15_000);
 });
@@ -1599,16 +2318,25 @@ describe("#398 sidecar failure degradation", () => {
     // sidecar becomes a failed tool result and the routed model still answers (no 499/502).
     globalThis.fetch = ((input: unknown) => {
       const url = String(input);
-      if (url.startsWith("https://routed.test/")) return Promise.resolve(new Response("{}", { status: 200 }));
+      if (url.startsWith("https://routed.test/"))
+        return Promise.resolve(new Response("{}", { status: 200 }));
       // sidecar /responses throws synchronously (simulates an unexpected executor throw carrying a secret)
       throw new Error("boom LEAKMARKER_should_not_appear");
     }) as typeof fetch;
 
     const response = await runWithWebSearch({
-      parsed: parseRequest({ model: "routed/model", input: "search please", stream: true, tools: [{ type: "web_search" }] }),
+      parsed: parseRequest({
+        model: "routed/model",
+        input: "search please",
+        stream: true,
+        tools: [{ type: "web_search" }],
+      }),
       adapter: scriptedAdapter([
         { type: "tool_call_start", id: "call_boom", name: "web_search" },
-        { type: "tool_call_delta", arguments: JSON.stringify({ query: "anything" }) },
+        {
+          type: "tool_call_delta",
+          arguments: JSON.stringify({ query: "anything" }),
+        },
         { type: "tool_call_end" },
       ]),
       forwardProvider,
@@ -1620,15 +2348,17 @@ describe("#398 sidecar failure degradation", () => {
 
     const frames = await collectSse(response.body!);
     // The turn completes normally — no response.failed.
-    expect(frames.find(f => f.event === "response.completed")).toBeDefined();
-    expect(frames.find(f => f.event === "response.failed")).toBeUndefined();
+    expect(frames.find((f) => f.event === "response.completed")).toBeDefined();
+    expect(frames.find((f) => f.event === "response.failed")).toBeUndefined();
     // The failed search cell is present and marked failed.
-    const completed = frames.find(f => f.event === "response.completed")?.data.response as Record<string, unknown>;
+    const completed = frames.find((f) => f.event === "response.completed")?.data
+      .response as Record<string, unknown>;
     const output = completed.output as Record<string, unknown>[];
-    const cell = output.find(item => item.type === "web_search_call") as Record<string, unknown> | undefined;
+    const cell = output.find((item) => item.type === "web_search_call") as
+      Record<string, unknown> | undefined;
     expect(cell?.status).toBe("failed");
     // The raw thrown message (fake secret) must never leak into any SSE frame.
-    const raw = frames.map(f => JSON.stringify(f.data)).join("");
+    const raw = frames.map((f) => JSON.stringify(f.data)).join("");
     expect(raw.includes("LEAKMARKER_should_not_appear")).toBe(false);
   });
 });

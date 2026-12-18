@@ -36,16 +36,38 @@ describe("Claude Desktop configLibrary resolution", () => {
   });
 
   test("the macOS default stays Claude-3p (regression guard for existing users)", () => {
-    const dir = resolveConfigLibraryDir({ env: {}, platform: "darwin", home: HOME });
-    expect(dir).toBe(posix.join(HOME, "Library", "Application Support", "Claude-3p", "configLibrary"));
+    const dir = resolveConfigLibraryDir({
+      env: {},
+      platform: "darwin",
+      home: HOME,
+    });
+    expect(dir).toBe(
+      posix.join(
+        HOME,
+        "Library",
+        "Application Support",
+        "Claude-3p",
+        "configLibrary",
+      ),
+    );
   });
 
   test("win32 with LOCALAPPDATA resolves under LOCALAPPDATA, not the macOS tree", () => {
     const env = { LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local" };
     const win = resolveConfigLibraryDir({ env, platform: "win32", home: HOME });
-    const mac = resolveConfigLibraryDir({ env, platform: "darwin", home: HOME });
+    const mac = resolveConfigLibraryDir({
+      env,
+      platform: "darwin",
+      home: HOME,
+    });
 
-    expect(win).toBe(win32.join("C:\\Users\\tester\\AppData\\Local", "Claude-3p", "configLibrary"));
+    expect(win).toBe(
+      win32.join(
+        "C:\\Users\\tester\\AppData\\Local",
+        "Claude-3p",
+        "configLibrary",
+      ),
+    );
     // The defect was returning the macOS path on Windows: prove the branch diverges.
     expect(win).not.toBe(mac);
     expect(win).not.toContain("Application Support");
@@ -57,14 +79,22 @@ describe("Claude Desktop configLibrary resolution", () => {
       platform: "win32",
       home: HOME,
     });
-    expect(dir).toBe(`${win32.join("C:\\Users\\tester\\AppData\\Roaming", "Claude")}-3p`);
+    expect(dir).toBe(
+      `${win32.join("C:\\Users\\tester\\AppData\\Roaming", "Claude")}-3p`,
+    );
   });
 
   test("linux uses XDG_CONFIG_HOME when set, otherwise ~/.config", () => {
-    expect(resolveElectronUserData({ env: { XDG_CONFIG_HOME: "/xdg" }, platform: "linux", home: HOME }))
-      .toBe(posix.join("/xdg", "Claude"));
-    expect(resolveConfigLibraryDir({ env: {}, platform: "linux", home: HOME }))
-      .toBe(posix.join(HOME, ".config", "Claude-3p", "configLibrary"));
+    expect(
+      resolveElectronUserData({
+        env: { XDG_CONFIG_HOME: "/xdg" },
+        platform: "linux",
+        home: HOME,
+      }),
+    ).toBe(posix.join("/xdg", "Claude"));
+    expect(
+      resolveConfigLibraryDir({ env: {}, platform: "linux", home: HOME }),
+    ).toBe(posix.join(HOME, ".config", "Claude-3p", "configLibrary"));
   });
 
   test("a userData root already ending in -3p is not double-suffixed", () => {
@@ -95,7 +125,11 @@ describe("Claude Desktop configLibrary resolution", () => {
     // Without this, the pure functions could pass while the wrapper kept the old
     // hardcoded path.
     expect(claudeDesktopConfigLibraryDir()).toBe(
-      resolveConfigLibraryDir({ env: process.env, platform: process.platform, home: homedir() }),
+      resolveConfigLibraryDir({
+        env: process.env,
+        platform: process.platform,
+        home: homedir(),
+      }),
     );
   });
 });
@@ -107,18 +141,24 @@ describe("Claude Desktop configLibrary resolution", () => {
  * while Desktop served someone else's profile.
  */
 describe("Claude Desktop status reports whether our profile is the active one", () => {
-  async function statusWithMeta(meta: unknown): Promise<{ activeProfile: boolean | null }> {
+  async function statusWithMeta(
+    meta: unknown,
+  ): Promise<{ activeProfile: boolean | null }> {
     const dir = mkdtempSync(join(tmpdir(), "ocx-desktop-active-"));
     const previous = process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
     process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = dir;
-    if (meta !== undefined) writeFileSync(join(dir, "_meta.json"), JSON.stringify(meta));
+    if (meta !== undefined)
+      writeFileSync(join(dir, "_meta.json"), JSON.stringify(meta));
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/claude-desktop/status", server.url));
-      return await res.json() as { activeProfile: boolean | null };
+      const res = await fetch(
+        new URL("/api/claude-desktop/status", server.url),
+      );
+      return (await res.json()) as { activeProfile: boolean | null };
     } finally {
       server.stop(true);
-      if (previous === undefined) delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
+      if (previous === undefined)
+        delete process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR;
       else process.env.OPENCODEX_CLAUDE_DESKTOP_CONFIG_DIR = previous;
       rmSync(dir, { recursive: true, force: true });
     }
@@ -151,7 +191,9 @@ describe("Claude Desktop status reports whether our profile is the active one", 
     // would preserve the silent false report this change exists to remove.
     const body = await statusWithMeta({
       appliedId: "11111111-1111-4111-8111-111111111111",
-      entries: [{ id: "11111111-1111-4111-8111-111111111111", name: "Default" }],
+      entries: [
+        { id: "11111111-1111-4111-8111-111111111111", name: "Default" },
+      ],
     });
     expect(body.activeProfile).toBe(false);
   });
@@ -162,7 +204,9 @@ describe("Claude Desktop status reports whether our profile is the active one", 
 
   test("metadata without appliedId leaves activeProfile undeterminable", async () => {
     const body = await statusWithMeta({
-      entries: [{ id: "22222222-2222-4222-8222-222222222222", name: "opencodex" }],
+      entries: [
+        { id: "22222222-2222-4222-8222-222222222222", name: "opencodex" },
+      ],
     });
     expect(body.activeProfile).toBe(null);
   });

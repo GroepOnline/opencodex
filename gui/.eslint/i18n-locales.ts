@@ -2,7 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const I18N_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "i18n");
+const I18N_DIR = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "src",
+  "i18n",
+);
 
 /** Source locale / `TKey` definition (`src/i18n/en.ts`). */
 export const I18N_SOURCE_LOCALE = "en";
@@ -46,4 +51,3 @@ export function formatHardcodedSnippet(value: string, maxLen = 56): string {
   if (oneLine.length <= maxLen) return oneLine;
   return `${oneLine.slice(0, maxLen - 1)}…`;
 }
-

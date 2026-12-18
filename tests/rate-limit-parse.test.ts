@@ -22,7 +22,10 @@ describe("parseAnthropicRateLimit", () => {
   test("429 with anthropic-ratelimit-* remaining is retryable, not a hard cap", () => {
     const info = parseAnthropicRateLimit(
       429,
-      headersOf({ "anthropic-ratelimit-requests-remaining": "5", "anthropic-ratelimit-tokens-remaining": "1000" }),
+      headersOf({
+        "anthropic-ratelimit-requests-remaining": "5",
+        "anthropic-ratelimit-tokens-remaining": "1000",
+      }),
     );
     expect(info).not.toBeNull();
     expect(info!.retryable).toBe(true);
@@ -34,7 +37,10 @@ describe("parseAnthropicRateLimit", () => {
   test("429 with requests-remaining 0 and NO retry-after is a hard spend cap — must NOT rotate-retry", () => {
     const info = parseAnthropicRateLimit(
       429,
-      headersOf({ "anthropic-ratelimit-requests-remaining": "0", "anthropic-ratelimit-tokens-remaining": "0" }),
+      headersOf({
+        "anthropic-ratelimit-requests-remaining": "0",
+        "anthropic-ratelimit-tokens-remaining": "0",
+      }),
     );
     expect(info).not.toBeNull();
     expect(info!.retryable).toBe(false);
@@ -45,7 +51,10 @@ describe("parseAnthropicRateLimit", () => {
   test("429 with both a retry-after and remaining 0 is a window exhaustion (retryable)", () => {
     const info = parseAnthropicRateLimit(
       429,
-      headersOf({ "retry-after": "30", "anthropic-ratelimit-requests-remaining": "0" }),
+      headersOf({
+        "retry-after": "30",
+        "anthropic-ratelimit-requests-remaining": "0",
+      }),
     );
     expect(info!.retryable).toBe(true);
     expect(info!.hardCap).toBeUndefined();
@@ -53,7 +62,10 @@ describe("parseAnthropicRateLimit", () => {
   });
 
   test("529 overload is retryable + overload-flagged", () => {
-    const info = parseAnthropicRateLimit(529, headersOf({ "retry-after": "5" }));
+    const info = parseAnthropicRateLimit(
+      529,
+      headersOf({ "retry-after": "5" }),
+    );
     expect(info!.retryable).toBe(true);
     expect(info!.overload).toBe(true);
     expect(info!.retryAfterSec).toBe(5);
@@ -77,7 +89,10 @@ describe("parseAnthropicRateLimit", () => {
 
 describe("parseOpenAIRateLimit", () => {
   test("429 with retry-after is retryable and parses the window", () => {
-    const info = parseOpenAIRateLimit(429, headersOf({ "retry-after": "12", "x-ratelimit-remaining-requests": "0" }));
+    const info = parseOpenAIRateLimit(
+      429,
+      headersOf({ "retry-after": "12", "x-ratelimit-remaining-requests": "0" }),
+    );
     expect(info!.retryable).toBe(true);
     expect(info!.retryAfterSec).toBe(12);
     expect(info!.requestsRemaining).toBe(0);
@@ -105,7 +120,10 @@ describe("parseGenericRateLimit", () => {
 
   test("429 with HTTP-date retry-after parses to a positive delta", () => {
     const future = new Date(Date.now() + 90_000).toUTCString();
-    const info = parseGenericRateLimit(429, headersOf({ "retry-after": future }));
+    const info = parseGenericRateLimit(
+      429,
+      headersOf({ "retry-after": future }),
+    );
     expect(info!.retryAfterSec).toBeGreaterThan(0);
     expect(info!.retryable).toBe(true);
   });
@@ -120,14 +138,21 @@ describe("parseProviderRateLimit dispatch", () => {
     const info = parseProviderRateLimit(
       "anthropic",
       429,
-      headersOf({ "anthropic-ratelimit-requests-remaining": "0", "anthropic-ratelimit-tokens-remaining": "0" }),
+      headersOf({
+        "anthropic-ratelimit-requests-remaining": "0",
+        "anthropic-ratelimit-tokens-remaining": "0",
+      }),
     );
     expect(info!.hardCap).toBe(true);
   });
 
   test("openai / openrouter / azure ids route to OpenAI parser", () => {
     for (const id of ["openai", "openrouter", "azure"]) {
-      const info = parseProviderRateLimit(id, 429, headersOf({ "retry-after": "7" }));
+      const info = parseProviderRateLimit(
+        id,
+        429,
+        headersOf({ "retry-after": "7" }),
+      );
       expect(info!.retryAfterSec).toBe(7);
     }
   });

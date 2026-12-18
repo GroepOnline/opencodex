@@ -1,10 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 
 export type RateLimitPrincipalKind =
-  | "admission-key"
-  | "management"
-  | "remote-address"
-  | "anonymous";
+  "admission-key" | "management" | "remote-address" | "anonymous";
 
 const principalBrand: unique symbol = Symbol("opencodex.rate-limit-principal");
 
@@ -29,7 +26,9 @@ function byteLength(value: string): number {
 
 function validateSecret(secret: Uint8Array): Buffer {
   if (secret.byteLength < MIN_SECRET_BYTES) {
-    throw new RangeError(`rate-limit fingerprint secret must be at least ${MIN_SECRET_BYTES} bytes`);
+    throw new RangeError(
+      `rate-limit fingerprint secret must be at least ${MIN_SECRET_BYTES} bytes`,
+    );
   }
   return Buffer.from(secret);
 }
@@ -37,12 +36,17 @@ function validateSecret(secret: Uint8Array): Buffer {
 function validatePrincipalValue(value: string): string {
   if (!value) throw new Error("rate-limit principal value must not be empty");
   if (byteLength(value) > MAX_PRINCIPAL_BYTES) {
-    throw new RangeError(`rate-limit principal exceeds ${MAX_PRINCIPAL_BYTES} bytes`);
+    throw new RangeError(
+      `rate-limit principal exceeds ${MAX_PRINCIPAL_BYTES} bytes`,
+    );
   }
   return value;
 }
 
-function createPrincipal(kind: RateLimitPrincipalKind, digest: string): RateLimitPrincipal {
+function createPrincipal(
+  kind: RateLimitPrincipalKind,
+  digest: string,
+): RateLimitPrincipal {
   return Object.freeze({
     kind,
     fingerprint: `${kind}:${digest}`,
@@ -64,7 +68,10 @@ export class PrincipalFingerprinter {
     this.secret = validateSecret(secret);
   }
 
-  fingerprint(kind: Exclude<RateLimitPrincipalKind, "anonymous">, value: string): RateLimitPrincipal {
+  fingerprint(
+    kind: Exclude<RateLimitPrincipalKind, "anonymous">,
+    value: string,
+  ): RateLimitPrincipal {
     const normalized = validatePrincipalValue(value);
     const digest = createHmac("sha256", this.secret)
       .update(DOMAIN)

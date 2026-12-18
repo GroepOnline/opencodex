@@ -114,6 +114,7 @@ injects summary generation into a request, and config validation rejects a deliv
 conflicts with `modelSupportsReasoningSummaries: false` for the same model.
 
 [Decision Log]
+
 - 목적과 의도: Preserve Codex Desktop reasoning summaries while adapting only the delivery enum rejected by a specific Responses-compatible upstream.
 - 기존 구현 및 제약 조건: The existing boolean capability either passed Codex's enum unchanged or disabled summaries entirely; stale running clients can keep sending the old enum after a catalog refresh.
 - 검토한 주요 대안: Disable summaries; rewrite the enum globally; inject a delivery field when absent; configure a provider-wide value.
@@ -130,6 +131,7 @@ ordinary `Claude` profile. The writer and status probe use the same cross-platfo
 No directories are scanned, renamed or migrated implicitly.
 
 [Decision Log]
+
 - 목적과 의도: Make the generated Claude Desktop profile land in the directory the installed Desktop application actually reads and keep dashboard status consistent with that write target.
 - 기존 구현 및 제약 조건: Desktop's 3P mode derives a separate `Claude-3p` root; ordinary Electron `Claude` state is not its active 3P library. Users may set explicit profile roots.
 - 검토한 주요 대안: Rename only the CLI fallback; scan both directories; move or delete legacy files automatically; centralize a cross-platform resolver.
@@ -146,6 +148,7 @@ local experiments; `off` and the backwards-compatible `codex-sandbox` spelling b
 MCP, screen recording, and computer-use stay on their separate explicit executor/MCP config paths.
 
 [Decision Log]
+
 - 목적과 의도: prevent caller-controlled Responses text from authorizing Cursor native local shell, filesystem, or fetch execution.
 - 기존 구현 및 제약 조건: the adapter preserved top-level `instructions`, system messages, and developer messages, then treated a `sandbox_mode ... danger-full-access` prose marker as an exec allow signal in `codex-sandbox` mode.
 - 검토한 주요 대안: keep marker-based authorization, require a future trustworthy attestation channel, or restrict authorization to server-local config.
@@ -215,6 +218,7 @@ the original user/tool-result turn for reasoning-only attempts, supplies neutral
 for empty tool output, and validates role alternation plus tool-use/result pairing before transport.
 
 [Decision Log]
+
 - 목적과 의도: Prevent Kiro progress from becoming a false final answer, reject invalid empty completion retries, and stop concurrent transient 429s from consuming independent retry budgets.
 - 기존 구현 및 제약 조건: Kiro text has no trustworthy phase; stop metadata arrives only at stream end; the private completion tool is adapter-owned; normal parallel tool traffic must remain parallel; client cancellation must interrupt all waits.
 - 검토한 주요 대안: Trust native `END_TURN`; infer completion from wording; serialize every Kiro request; leave throttling entirely to the client; manufacture empty assistant turns to preserve alternation.
@@ -440,9 +444,9 @@ exists and the main request needs that capability.
 There is one deterministic `openai` sidecar candidate; its current account mode owns credential
 selection. API-key OpenAI is not a ChatGPT forward sidecar candidate.
 
-| Sidecar | Default model | Activation |
-| --- | --- | --- |
+| Sidecar       | Default model  | Activation                                                       |
+| ------------- | -------------- | ---------------------------------------------------------------- |
 | `web-search/` | `gpt-5.6-luna` | Hosted `web_search` requested by a non-passthrough routed model. |
-| `vision/` | `gpt-5.4-mini` | Input contains images for a model listed in `noVisionModels`. |
+| `vision/`     | `gpt-5.4-mini` | Input contains images for a model listed in `noVisionModels`.    |
 
 Sidecar failures must degrade to text markers or skipped capability, not abort the main request.

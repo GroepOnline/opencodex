@@ -1,17 +1,30 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const TEST_DIR = join(import.meta.dir, ".tmp-codex-accounts-test");
 const ACCOUNTS_PATH = join(TEST_DIR, "codex-accounts.json");
 
 function refreshGrantFingerprint(refreshToken: string): string {
-  return createHash("sha256").update(`codex-refresh-grant:${refreshToken}`).digest("hex");
+  return createHash("sha256")
+    .update(`codex-refresh-grant:${refreshToken}`)
+    .digest("hex");
 }
 
 function refreshLockPathForToken(refreshToken: string): string {
-  const digest = createHash("sha256").update(refreshGrantFingerprint(refreshToken)).digest("hex").slice(0, 32);
+  const digest = createHash("sha256")
+    .update(refreshGrantFingerprint(refreshToken))
+    .digest("hex")
+    .slice(0, 32);
   return join(TEST_DIR, `codex-refresh-${digest}.lock`);
 }
 
@@ -28,8 +41,14 @@ describe("codex-account-store CRUD", () => {
   });
 
   test("save and load credential round-trip", async () => {
-    const { saveCodexAccountCredential, getCodexAccountCredential } = await import("../src/codex/account-store");
-    const cred = { accessToken: "tk_a", refreshToken: "rf_a", expiresAt: Date.now() + 3600_000, chatgptAccountId: "acc_a" };
+    const { saveCodexAccountCredential, getCodexAccountCredential } =
+      await import("../src/codex/account-store");
+    const cred = {
+      accessToken: "tk_a",
+      refreshToken: "rf_a",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "acc_a",
+    };
     saveCodexAccountCredential("work", cred);
     expect(existsSync(ACCOUNTS_PATH)).toBe(true);
     const loaded = getCodexAccountCredential("work");
@@ -37,17 +56,30 @@ describe("codex-account-store CRUD", () => {
   });
 
   test("legacy flat credential JSON loads through the compatibility projection", async () => {
-    const { getCodexAccountCredential, loadCodexAccountStore, readCodexAccountRecord } = await import("../src/codex/account-store");
-    const cred = { accessToken: "legacy_tk", refreshToken: "legacy_rf", expiresAt: Date.now() + 3600_000, chatgptAccountId: "legacy_acc" };
+    const {
+      getCodexAccountCredential,
+      loadCodexAccountStore,
+      readCodexAccountRecord,
+    } = await import("../src/codex/account-store");
+    const cred = {
+      accessToken: "legacy_tk",
+      refreshToken: "legacy_rf",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "legacy_acc",
+    };
     writeFileSync(ACCOUNTS_PATH, JSON.stringify({ legacy: cred }, null, 2));
 
     expect(getCodexAccountCredential("legacy")).toEqual(cred);
     expect(loadCodexAccountStore()).toEqual({ legacy: cred });
-    expect(readCodexAccountRecord("legacy")).toMatchObject({ credential: cred, generation: 0 });
+    expect(readCodexAccountRecord("legacy")).toMatchObject({
+      credential: cred,
+      generation: 0,
+    });
   });
 
   test("malformed credential store is backed up before a new save overwrites it", async () => {
-    const { saveCodexAccountCredential } = await import("../src/codex/account-store");
+    const { saveCodexAccountCredential } =
+      await import("../src/codex/account-store");
     writeFileSync(ACCOUNTS_PATH, "{not valid json", "utf8");
 
     saveCodexAccountCredential("fresh", {
@@ -57,24 +89,51 @@ describe("codex-account-store CRUD", () => {
       chatgptAccountId: "new-account",
     });
 
-    const backups = readdirSync(TEST_DIR).filter(name => name.startsWith("codex-accounts.json.invalid-"));
+    const backups = readdirSync(TEST_DIR).filter((name) =>
+      name.startsWith("codex-accounts.json.invalid-"),
+    );
     expect(backups).toHaveLength(1);
-    expect(readFileSync(join(TEST_DIR, backups[0]), "utf8")).toBe("{not valid json");
+    expect(readFileSync(join(TEST_DIR, backups[0]), "utf8")).toBe(
+      "{not valid json",
+    );
   });
 
   test("new saves write generation wrapper records", async () => {
-    const { readCodexAccountRecord, saveCodexAccountCredential } = await import("../src/codex/account-store");
-    const cred = { accessToken: "tk_a", refreshToken: "rf_a", expiresAt: Date.now() + 3600_000, chatgptAccountId: "acc_a" };
+    const { readCodexAccountRecord, saveCodexAccountCredential } =
+      await import("../src/codex/account-store");
+    const cred = {
+      accessToken: "tk_a",
+      refreshToken: "rf_a",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "acc_a",
+    };
     saveCodexAccountCredential("wrapped", cred);
 
-    const raw = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf-8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(ACCOUNTS_PATH, "utf-8")) as Record<
+      string,
+      unknown
+    >;
     expect(raw.wrapped).toMatchObject({ credential: cred, generation: 1 });
-    expect(readCodexAccountRecord("wrapped")).toMatchObject({ credential: cred, generation: 1 });
+    expect(readCodexAccountRecord("wrapped")).toMatchObject({
+      credential: cred,
+      generation: 1,
+    });
   });
 
   test("remove credential deletes entry", async () => {
-    const { saveCodexAccountCredential, removeCodexAccountCredential, getCodexAccountCredential, listCodexAccountIds, readCodexAccountRecord } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("temp", { accessToken: "t", refreshToken: "r", expiresAt: 0, chatgptAccountId: "c" });
+    const {
+      saveCodexAccountCredential,
+      removeCodexAccountCredential,
+      getCodexAccountCredential,
+      listCodexAccountIds,
+      readCodexAccountRecord,
+    } = await import("../src/codex/account-store");
+    saveCodexAccountCredential("temp", {
+      accessToken: "t",
+      refreshToken: "r",
+      expiresAt: 0,
+      chatgptAccountId: "c",
+    });
     removeCodexAccountCredential("temp");
     expect(getCodexAccountCredential("temp")).toBeNull();
     expect(listCodexAccountIds()).not.toContain("temp");
@@ -83,11 +142,27 @@ describe("codex-account-store CRUD", () => {
   });
 
   test("tokenful tombstone is treated as absent", async () => {
-    const { getCodexAccountCredential, listCodexAccountIds, loadCodexAccountStore } = await import("../src/codex/account-store");
-    const cred = { accessToken: "deleted_tk", refreshToken: "deleted_rf", expiresAt: Date.now() + 3600_000, chatgptAccountId: "deleted_acc" };
-    writeFileSync(ACCOUNTS_PATH, JSON.stringify({
-      deleted: { credential: cred, generation: 2, deletedAt: Date.now() },
-    }, null, 2));
+    const {
+      getCodexAccountCredential,
+      listCodexAccountIds,
+      loadCodexAccountStore,
+    } = await import("../src/codex/account-store");
+    const cred = {
+      accessToken: "deleted_tk",
+      refreshToken: "deleted_rf",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "deleted_acc",
+    };
+    writeFileSync(
+      ACCOUNTS_PATH,
+      JSON.stringify(
+        {
+          deleted: { credential: cred, generation: 2, deletedAt: Date.now() },
+        },
+        null,
+        2,
+      ),
+    );
 
     expect(getCodexAccountCredential("deleted")).toBeNull();
     expect(loadCodexAccountStore()).toEqual({});
@@ -95,17 +170,34 @@ describe("codex-account-store CRUD", () => {
   });
 
   test("listCodexAccountIds returns stored ids", async () => {
-    const { saveCodexAccountCredential, listCodexAccountIds } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("a", { accessToken: "1", refreshToken: "1", expiresAt: 0, chatgptAccountId: "1" });
-    saveCodexAccountCredential("b", { accessToken: "2", refreshToken: "2", expiresAt: 0, chatgptAccountId: "2" });
+    const { saveCodexAccountCredential, listCodexAccountIds } =
+      await import("../src/codex/account-store");
+    saveCodexAccountCredential("a", {
+      accessToken: "1",
+      refreshToken: "1",
+      expiresAt: 0,
+      chatgptAccountId: "1",
+    });
+    saveCodexAccountCredential("b", {
+      accessToken: "2",
+      refreshToken: "2",
+      expiresAt: 0,
+      chatgptAccountId: "2",
+    });
     expect(listCodexAccountIds()).toContain("a");
     expect(listCodexAccountIds()).toContain("b");
   });
 
   test("getValidCodexToken returns cached token when not expired", async () => {
-    const { saveCodexAccountCredential, getValidCodexToken } = await import("../src/codex/account-store");
+    const { saveCodexAccountCredential, getValidCodexToken } =
+      await import("../src/codex/account-store");
     const future = Date.now() + 3600_000;
-    saveCodexAccountCredential("fresh", { accessToken: "valid_tk", refreshToken: "rf", expiresAt: future, chatgptAccountId: "acc_id" });
+    saveCodexAccountCredential("fresh", {
+      accessToken: "valid_tk",
+      refreshToken: "rf",
+      expiresAt: future,
+      chatgptAccountId: "acc_id",
+    });
     const result = await getValidCodexToken("fresh");
     expect(result.accessToken).toBe("valid_tk");
     expect(result.chatgptAccountId).toBe("acc_id");
@@ -137,10 +229,15 @@ describe("codex-account-store CRUD", () => {
       chatgptAccountId: "sensitive-account-id",
     });
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      error: "invalid_grant",
-      error_description: "sensitive-refresh-token was revoked for sensitive-account-id",
-    }), { status: 400 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: "invalid_grant",
+          error_description:
+            "sensitive-refresh-token was revoked for sensitive-account-id",
+        }),
+        { status: 400 },
+      )) as typeof fetch;
 
     try {
       await getValidCodexToken("sensitive-local-alias");
@@ -167,15 +264,29 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       saveCodexAccountCredentialIfGeneration,
     } = await import("../src/codex/account-store");
-    const first = { accessToken: "first", refreshToken: "first-r", expiresAt: 1, chatgptAccountId: "acc" };
-    const second = { accessToken: "second", refreshToken: "second-r", expiresAt: 2, chatgptAccountId: "acc" };
+    const first = {
+      accessToken: "first",
+      refreshToken: "first-r",
+      expiresAt: 1,
+      chatgptAccountId: "acc",
+    };
+    const second = {
+      accessToken: "second",
+      refreshToken: "second-r",
+      expiresAt: 2,
+      chatgptAccountId: "acc",
+    };
     saveCodexAccountCredential("cas", first);
     const generation = readCodexAccountRecord("cas")!.generation;
 
-    expect(saveCodexAccountCredentialIfGeneration("cas", generation, second)).toBe(true);
+    expect(
+      saveCodexAccountCredentialIfGeneration("cas", generation, second),
+    ).toBe(true);
     expect(getCodexAccountCredential("cas")).toEqual(second);
     expect(readCodexAccountRecord("cas")!.generation).toBe(generation + 1);
-    expect(saveCodexAccountCredentialIfGeneration("cas", generation, first)).toBe(false);
+    expect(
+      saveCodexAccountCredentialIfGeneration("cas", generation, first),
+    ).toBe(false);
     expect(getCodexAccountCredential("cas")).toEqual(second);
   });
 
@@ -186,9 +297,24 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       saveCodexAccountCredentialIfGeneration,
     } = await import("../src/codex/account-store");
-    const first = { accessToken: "first", refreshToken: "first-r", expiresAt: 1, chatgptAccountId: "acc" };
-    const second = { accessToken: "second", refreshToken: "second-r", expiresAt: 2, chatgptAccountId: "acc" };
-    const third = { accessToken: "third", refreshToken: "third-r", expiresAt: 3, chatgptAccountId: "acc" };
+    const first = {
+      accessToken: "first",
+      refreshToken: "first-r",
+      expiresAt: 1,
+      chatgptAccountId: "acc",
+    };
+    const second = {
+      accessToken: "second",
+      refreshToken: "second-r",
+      expiresAt: 2,
+      chatgptAccountId: "acc",
+    };
+    const third = {
+      accessToken: "third",
+      refreshToken: "third-r",
+      expiresAt: 3,
+      chatgptAccountId: "acc",
+    };
 
     saveCodexAccountCredential("validated", first);
     markCodexAccountValidated("validated", 1234);
@@ -200,7 +326,9 @@ describe("codex-account-store CRUD", () => {
     });
 
     const generation = readCodexAccountRecord("validated")!.generation;
-    expect(saveCodexAccountCredentialIfGeneration("validated", generation, third)).toBe(true);
+    expect(
+      saveCodexAccountCredentialIfGeneration("validated", generation, third),
+    ).toBe(true);
     expect(readCodexAccountRecord("validated")).toMatchObject({
       credential: third,
       lastCodexValidatedAt: 1234,
@@ -215,7 +343,12 @@ describe("codex-account-store CRUD", () => {
       readCodexAccountRecord,
       saveCodexAccountCredential,
     } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("failed-warmup", { accessToken: "sensitive-access", refreshToken: "sensitive-refresh", expiresAt: 1, chatgptAccountId: "sensitive-account" });
+    saveCodexAccountCredential("failed-warmup", {
+      accessToken: "sensitive-access",
+      refreshToken: "sensitive-refresh",
+      expiresAt: 1,
+      chatgptAccountId: "sensitive-account",
+    });
     markCodexAccountValidated("failed-warmup", 1234);
     markCodexAccountValidationFailed("failed-warmup", "http_status:401");
 
@@ -234,22 +367,44 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       refreshGrantFingerprintForToken,
     } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("refresh-success", { accessToken: "old", refreshToken: "old-r", expiresAt: 0, chatgptAccountId: "acc" });
-    const startGeneration = readCodexAccountRecord("refresh-success")!.generation;
-    const startFingerprint = readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint;
+    saveCodexAccountCredential("refresh-success", {
+      accessToken: "old",
+      refreshToken: "old-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
+    const startGeneration =
+      readCodexAccountRecord("refresh-success")!.generation;
+    const startFingerprint =
+      readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({
-      access_token: "new",
-      refresh_token: "new-r",
-      expires_in: 3600,
-    }), { status: 200 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          access_token: "new",
+          refresh_token: "new-r",
+          expires_in: 3600,
+        }),
+        { status: 200 },
+      )) as typeof fetch;
 
     try {
       const result = await getValidCodexToken("refresh-success");
-      expect(result).toEqual({ accessToken: "new", chatgptAccountId: "acc", generation: startGeneration + 1 });
-      expect(getCodexAccountCredential("refresh-success")).toMatchObject({ accessToken: "new", refreshToken: "new-r" });
-      expect(readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint).not.toBe(startFingerprint);
-      expect(readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint).toBe(refreshGrantFingerprintForToken("new-r"));
+      expect(result).toEqual({
+        accessToken: "new",
+        chatgptAccountId: "acc",
+        generation: startGeneration + 1,
+      });
+      expect(getCodexAccountCredential("refresh-success")).toMatchObject({
+        accessToken: "new",
+        refreshToken: "new-r",
+      });
+      expect(
+        readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint,
+      ).not.toBe(startFingerprint);
+      expect(
+        readCodexAccountRecord("refresh-success")!.refreshGrantFingerprint,
+      ).toBe(refreshGrantFingerprintForToken("new-r"));
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -262,18 +417,37 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       saveCodexAccountCredentialIfGeneration,
     } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("refresh-wait", { accessToken: "old", refreshToken: "old-r", expiresAt: 0, chatgptAccountId: "acc" });
+    saveCodexAccountCredential("refresh-wait", {
+      accessToken: "old",
+      refreshToken: "old-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
     const generation = readCodexAccountRecord("refresh-wait")!.generation;
     const lockPath = refreshLockPathForToken("old-r");
-    writeFileSync(lockPath, JSON.stringify({ acquiredAt: Date.now(), pid: 12345 }) + "\n");
-    const refreshed = { accessToken: "other-process", refreshToken: "other-r", expiresAt: Date.now() + 3600_000, chatgptAccountId: "acc" };
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ acquiredAt: Date.now(), pid: 12345 }) + "\n",
+    );
+    const refreshed = {
+      accessToken: "other-process",
+      refreshToken: "other-r",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "acc",
+    };
     const release = setTimeout(() => {
-      saveCodexAccountCredentialIfGeneration("refresh-wait", generation, refreshed);
+      saveCodexAccountCredentialIfGeneration(
+        "refresh-wait",
+        generation,
+        refreshed,
+      );
       unlinkSync(lockPath);
     }, 20);
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
-      throw new Error("fetch should not be called after another process refreshed");
+      throw new Error(
+        "fetch should not be called after another process refreshed",
+      );
     }) as typeof fetch;
 
     try {
@@ -288,11 +462,23 @@ describe("codex-account-store CRUD", () => {
   });
 
   test("stale refresh lock is reclaimed", async () => {
-    const { getValidCodexToken, saveCodexAccountCredential } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("refresh-stale-lock", { accessToken: "old", refreshToken: "old-r", expiresAt: 0, chatgptAccountId: "acc" });
-    writeFileSync(refreshLockPathForToken("old-r"), JSON.stringify({ acquiredAt: Date.now() - 61_000, pid: 12345 }) + "\n");
+    const { getValidCodexToken, saveCodexAccountCredential } =
+      await import("../src/codex/account-store");
+    saveCodexAccountCredential("refresh-stale-lock", {
+      accessToken: "old",
+      refreshToken: "old-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
+    writeFileSync(
+      refreshLockPathForToken("old-r"),
+      JSON.stringify({ acquiredAt: Date.now() - 61_000, pid: 12345 }) + "\n",
+    );
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async () => new Response(JSON.stringify({ access_token: "new", expires_in: 3600 }), { status: 200 })) as typeof fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ access_token: "new", expires_in: 3600 }), {
+        status: 200,
+      })) as typeof fetch;
 
     try {
       const result = await getValidCodexToken("refresh-stale-lock");
@@ -309,18 +495,31 @@ describe("codex-account-store CRUD", () => {
       getValidCodexToken,
       saveCodexAccountCredential,
     } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("alias-a", { accessToken: "old-a", refreshToken: "shared-r", expiresAt: 0, chatgptAccountId: "acc" });
-    saveCodexAccountCredential("alias-b", { accessToken: "old-b", refreshToken: "shared-r", expiresAt: 0, chatgptAccountId: "acc" });
+    saveCodexAccountCredential("alias-a", {
+      accessToken: "old-a",
+      refreshToken: "shared-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
+    saveCodexAccountCredential("alias-b", {
+      accessToken: "old-b",
+      refreshToken: "shared-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
     let fetchCalls = 0;
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
       fetchCalls += 1;
-      await new Promise(resolve => setTimeout(resolve, 10));
-      return new Response(JSON.stringify({
-        access_token: "shared-new",
-        refresh_token: "shared-rotated",
-        expires_in: 3600,
-      }), { status: 200 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return new Response(
+        JSON.stringify({
+          access_token: "shared-new",
+          refresh_token: "shared-rotated",
+          expires_in: 3600,
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     try {
@@ -331,8 +530,14 @@ describe("codex-account-store CRUD", () => {
       expect(fetchCalls).toBe(1);
       expect(first.accessToken).toBe("shared-new");
       expect(second.accessToken).toBe("shared-new");
-      expect(getCodexAccountCredential("alias-a")).toMatchObject({ accessToken: "shared-new", refreshToken: "shared-rotated" });
-      expect(getCodexAccountCredential("alias-b")).toMatchObject({ accessToken: "shared-new", refreshToken: "shared-rotated" });
+      expect(getCodexAccountCredential("alias-a")).toMatchObject({
+        accessToken: "shared-new",
+        refreshToken: "shared-rotated",
+      });
+      expect(getCodexAccountCredential("alias-b")).toMatchObject({
+        accessToken: "shared-new",
+        refreshToken: "shared-rotated",
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -345,14 +550,31 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       saveCodexAccountCredentialIfGeneration,
     } = await import("../src/codex/account-store");
-    const original = { accessToken: "original", refreshToken: "original-r", expiresAt: 1, chatgptAccountId: "acc" };
-    const replacement = { accessToken: "replacement", refreshToken: "replacement-r", expiresAt: 2, chatgptAccountId: "acc" };
-    const stale = { accessToken: "stale", refreshToken: "stale-r", expiresAt: 3, chatgptAccountId: "acc" };
+    const original = {
+      accessToken: "original",
+      refreshToken: "original-r",
+      expiresAt: 1,
+      chatgptAccountId: "acc",
+    };
+    const replacement = {
+      accessToken: "replacement",
+      refreshToken: "replacement-r",
+      expiresAt: 2,
+      chatgptAccountId: "acc",
+    };
+    const stale = {
+      accessToken: "stale",
+      refreshToken: "stale-r",
+      expiresAt: 3,
+      chatgptAccountId: "acc",
+    };
     saveCodexAccountCredential("replace-race", original);
     const generation = readCodexAccountRecord("replace-race")!.generation;
     saveCodexAccountCredential("replace-race", replacement);
 
-    expect(saveCodexAccountCredentialIfGeneration("replace-race", generation, stale)).toBe(false);
+    expect(
+      saveCodexAccountCredentialIfGeneration("replace-race", generation, stale),
+    ).toBe(false);
     expect(getCodexAccountCredential("replace-race")).toEqual(replacement);
   });
 
@@ -364,13 +586,25 @@ describe("codex-account-store CRUD", () => {
       saveCodexAccountCredential,
       saveCodexAccountCredentialIfGeneration,
     } = await import("../src/codex/account-store");
-    const original = { accessToken: "original", refreshToken: "original-r", expiresAt: 1, chatgptAccountId: "acc" };
-    const stale = { accessToken: "stale", refreshToken: "stale-r", expiresAt: 2, chatgptAccountId: "acc" };
+    const original = {
+      accessToken: "original",
+      refreshToken: "original-r",
+      expiresAt: 1,
+      chatgptAccountId: "acc",
+    };
+    const stale = {
+      accessToken: "stale",
+      refreshToken: "stale-r",
+      expiresAt: 2,
+      chatgptAccountId: "acc",
+    };
     saveCodexAccountCredential("delete-race", original);
     const generation = readCodexAccountRecord("delete-race")!.generation;
     removeCodexAccountCredential("delete-race");
 
-    expect(saveCodexAccountCredentialIfGeneration("delete-race", generation, stale)).toBe(false);
+    expect(
+      saveCodexAccountCredentialIfGeneration("delete-race", generation, stale),
+    ).toBe(false);
     expect(getCodexAccountCredential("delete-race")).toBeNull();
     expect(readCodexAccountRecord("delete-race")?.deletedAt).toBeNumber();
   });
@@ -384,15 +618,25 @@ describe("codex-account-store CRUD", () => {
       removeCodexAccountCredential,
       saveCodexAccountCredential,
     } = await import("../src/codex/account-store");
-    saveCodexAccountCredential("refresh-delete", { accessToken: "old", refreshToken: "old-r", expiresAt: 0, chatgptAccountId: "acc" });
+    saveCodexAccountCredential("refresh-delete", {
+      accessToken: "old",
+      refreshToken: "old-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
       removeCodexAccountCredential("refresh-delete");
-      return new Response(JSON.stringify({ access_token: "stale", expires_in: 3600 }), { status: 200 });
+      return new Response(
+        JSON.stringify({ access_token: "stale", expires_in: 3600 }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     try {
-      await expect(getValidCodexToken("refresh-delete")).rejects.toBeInstanceOf(CodexCredentialGenerationConflictError);
+      await expect(getValidCodexToken("refresh-delete")).rejects.toBeInstanceOf(
+        CodexCredentialGenerationConflictError,
+      );
       expect(getCodexAccountCredential("refresh-delete")).toBeNull();
       expect(readCodexAccountRecord("refresh-delete")?.deletedAt).toBeNumber();
     } finally {
@@ -407,16 +651,31 @@ describe("codex-account-store CRUD", () => {
       getValidCodexToken,
       saveCodexAccountCredential,
     } = await import("../src/codex/account-store");
-    const replacement = { accessToken: "replacement", refreshToken: "replacement-r", expiresAt: Date.now() + 3600_000, chatgptAccountId: "acc" };
-    saveCodexAccountCredential("refresh-replace", { accessToken: "old", refreshToken: "old-r", expiresAt: 0, chatgptAccountId: "acc" });
+    const replacement = {
+      accessToken: "replacement",
+      refreshToken: "replacement-r",
+      expiresAt: Date.now() + 3600_000,
+      chatgptAccountId: "acc",
+    };
+    saveCodexAccountCredential("refresh-replace", {
+      accessToken: "old",
+      refreshToken: "old-r",
+      expiresAt: 0,
+      chatgptAccountId: "acc",
+    });
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => {
       saveCodexAccountCredential("refresh-replace", replacement);
-      return new Response(JSON.stringify({ access_token: "stale", expires_in: 3600 }), { status: 200 });
+      return new Response(
+        JSON.stringify({ access_token: "stale", expires_in: 3600 }),
+        { status: 200 },
+      );
     }) as typeof fetch;
 
     try {
-      await expect(getValidCodexToken("refresh-replace")).rejects.toBeInstanceOf(CodexCredentialGenerationConflictError);
+      await expect(
+        getValidCodexToken("refresh-replace"),
+      ).rejects.toBeInstanceOf(CodexCredentialGenerationConflictError);
       expect(getCodexAccountCredential("refresh-replace")).toEqual(replacement);
     } finally {
       globalThis.fetch = originalFetch;

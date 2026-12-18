@@ -3,7 +3,9 @@ import { maskAccountId } from "../src/lib/privacy";
 
 describe("maskAccountId", () => {
   test("redacts long account ids to account-…suffix", () => {
-    expect(maskAccountId("acct_abcdefghijklmnopqrstuvwxyz")).toBe("account-…wxyz");
+    expect(maskAccountId("acct_abcdefghijklmnopqrstuvwxyz")).toBe(
+      "account-…wxyz",
+    );
   });
 
   test("returns null for empty", () => {

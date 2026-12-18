@@ -14,14 +14,32 @@ test("the controller is the single data owner and exposes the agreed contract", 
 
   // Data layer (Q6): list / active / loading / switching plus the mutating actions.
   for (const member of [
-    "accounts", "activeId", "loadState", "switchingId", "pauseUpdatingId", "pausingExhausted", "activeNeedsReauth",
-    "load", "switchAccount", "setAccountPaused", "pauseExhaustedAccounts", "saveAlias", "removeAccount", "syncAfterAccountAdded",
+    "accounts",
+    "activeId",
+    "loadState",
+    "switchingId",
+    "pauseUpdatingId",
+    "pausingExhausted",
+    "activeNeedsReauth",
+    "load",
+    "switchAccount",
+    "setAccountPaused",
+    "pauseExhaustedAccounts",
+    "saveAlias",
+    "removeAccount",
+    "syncAfterAccountAdded",
   ]) {
     expect(hook).toContain(member);
   }
 
   // Presentation state must NOT have migrated into the hook.
-  for (const presentation of ["setConfirm", "setShowAdd", "resetPopup", "creditDetails", "toastError"]) {
+  for (const presentation of [
+    "setConfirm",
+    "setShowAdd",
+    "resetPopup",
+    "creditDetails",
+    "toastError",
+  ]) {
     expect(hook).not.toContain(presentation);
   }
 
@@ -33,8 +51,12 @@ test("the controller is the single data owner and exposes the agreed contract", 
 
 test("main and added account cards expose the same persisted pause control", async () => {
   const pool = await read("../src/components/CodexAccountPool.tsx");
-  const mainCard = await read("../src/components/codex-account-pool-main-card.tsx");
-  const addedCards = await read("../src/components/codex-account-pool-cards.tsx");
+  const mainCard = await read(
+    "../src/components/codex-account-pool-main-card.tsx",
+  );
+  const addedCards = await read(
+    "../src/components/codex-account-pool-cards.tsx",
+  );
 
   expect(pool).toContain("controller.setAccountPaused(account.id, paused)");
   expect(mainCard).toContain("onTogglePause(mainSwitchEntry)");
@@ -47,7 +69,9 @@ test("main and added account cards expose the same persisted pause control", asy
 
 test("the pool header exposes one bulk action backed by the atomic endpoint", async () => {
   const pool = await read("../src/components/CodexAccountPool.tsx");
-  const mainCard = await read("../src/components/codex-account-pool-main-card.tsx");
+  const mainCard = await read(
+    "../src/components/codex-account-pool-main-card.tsx",
+  );
   const hook = await read("../src/hooks/useCodexAccountPool.ts");
 
   expect(pool).toContain("controller.pauseExhaustedAccounts()");
@@ -67,8 +91,12 @@ test("pause is a token lease, so two holders cannot cancel each other", async ()
 
 test("Providers owns exactly one controller and shares it with both surfaces", async () => {
   const providers = await read("../src/pages/Providers.tsx");
-  const details = await read("../src/components/provider-workspace/ProviderDetails.tsx");
-  const panel = await read("../src/components/provider-workspace/ProviderAuthPanel.tsx");
+  const details = await read(
+    "../src/components/provider-workspace/ProviderDetails.tsx",
+  );
+  const panel = await read(
+    "../src/components/provider-workspace/ProviderAuthPanel.tsx",
+  );
 
   // Exactly one instantiation on the page.
   expect(providers.match(/useCodexAccountPool\(/g)?.length).toBe(1);
@@ -103,5 +131,7 @@ test("CodexAccountEntry is defined once, by the controller", async () => {
   expect(hook).toContain("export interface CodexAccountEntry");
   // The component re-exports rather than declaring a rival shape.
   expect(pool).not.toContain("export interface CodexAccountEntry");
-  expect(pool).toContain('export type { CodexAccountEntry } from "../hooks/useCodexAccountPool";');
+  expect(pool).toContain(
+    'export type { CodexAccountEntry } from "../hooks/useCodexAccountPool";',
+  );
 });

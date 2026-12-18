@@ -6,7 +6,10 @@
  * then bridge the Responses output back to Chat Completions SSE/JSON.
  */
 import { FORWARD_HEADERS } from "../adapters/openai-responses";
-import { ChatCompletionsRequestError, chatCompletionsToResponsesBody } from "../chat/inbound";
+import {
+  ChatCompletionsRequestError,
+  chatCompletionsToResponsesBody,
+} from "../chat/inbound";
 import {
   chatCompletionsErrorResponse,
   collectChatCompletion,
@@ -14,8 +17,16 @@ import {
   responsesJsonToChatCompletion,
   responsesSseToChatCompletionsSse,
 } from "../chat/outbound";
-import { readBoundedErrorText, readCappedResponseJson, UpstreamBodyTooLargeError } from "../lib/bounded-body";
-import { classifyError, CYBER_POLICY_ERROR_CODE, isCyberPolicyCode } from "../lib/errors";
+import {
+  readBoundedErrorText,
+  readCappedResponseJson,
+  UpstreamBodyTooLargeError,
+} from "../lib/bounded-body";
+import {
+  classifyError,
+  CYBER_POLICY_ERROR_CODE,
+  isCyberPolicyCode,
+} from "../lib/errors";
 import { redactSecretString } from "../lib/redact";
 import { resolveClientRetryAfter } from "../lib/retry-after";
 import { estimateTokens } from "../lib/token-estimate";
@@ -42,7 +53,9 @@ async function readChatBody(req: Request): Promise<unknown> {
   try {
     return await readJsonRequestBody(req);
   } catch (err) {
-    throw new ChatCompletionsRequestError(err instanceof Error && err.message ? err.message : "Invalid JSON body");
+    throw new ChatCompletionsRequestError(
+      err instanceof Error && err.message ? err.message : "Invalid JSON body",
+    );
   }
 }
 
@@ -59,8 +72,14 @@ export async function handleChatCompletions(
     internalBody = chatCompletionsToResponsesBody(chatBody);
   } catch (err) {
     const status = err instanceof ChatCompletionsRequestError ? 400 : 500;
-    if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, status, { closeReason: "non_stream" });
-    return chatCompletionsErrorResponse(status, err instanceof Error ? err.message : String(err));
+    if (logIds)
+      addFinalRequestLog(logIds.requestId, logIds.start, logCtx, status, {
+        closeReason: "non_stream",
+      });
+    return chatCompletionsErrorResponse(
+      status,
+      err instanceof Error ? err.message : String(err),
+    );
   }
 
   const requestedModel = (chatBody as Rec).model as string;
@@ -80,7 +99,11 @@ export async function handleChatCompletions(
     const route = routeModel(config, internalBody.model as string);
     // Settle the wire once so every branch below reads the adapter this model will
     // actually use, not the provider-wide default (#404).
-    route.provider = resolveWireProtocolOverride(route.providerName, route.modelId, route.provider);
+    route.provider = resolveWireProtocolOverride(
+      route.providerName,
+      route.modelId,
+      route.provider,
+    );
     logCtx.model = route.modelId;
     logCtx.providerAdapter = route.provider.adapter;
     logCtx.requestedModel = requestedModel;
@@ -98,21 +121,40 @@ export async function handleChatCompletions(
     } else if (internalBody.store === undefined) {
       internalBody.store = false;
     }
-    if (route.provider.adapter === "openai-chat" && internalBody.text !== undefined) {
-      if (logIds) addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, { closeReason: "non_stream" });
-      return chatCompletionsErrorResponse(400, "response_format is not supported for routed openai-chat models");
+    if (
+      route.provider.adapter === "openai-chat" &&
+      internalBody.text !== undefined
+    ) {
+      if (logIds)
+        addFinalRequestLog(logIds.requestId, logIds.start, logCtx, 400, {
+          closeReason: "non_stream",
+        });
+      return chatCompletionsErrorResponse(
+        400,
+        "response_format is not supported for routed openai-chat models",
+      );
     }
-    if (route.provider.adapter === "cursor" || route.provider.adapter === "kiro") {
+    if (
+      route.provider.adapter === "cursor" ||
+      route.provider.adapter === "kiro"
+    ) {
       const raw = chatBody as Rec;
       const parts: string[] = [];
       if (raw.messages !== undefined) parts.push(JSON.stringify(raw.messages));
       if (raw.tools !== undefined) parts.push(JSON.stringify(raw.tools));
-      logCtx.usageLogInputTokens = Math.max(1, estimateTokens(parts.join("\n"), requestedModel));
+      logCtx.usageLogInputTokens = Math.max(
+        1,
+        estimateTokens(parts.join("\n"), requestedModel),
+      );
     }
     if (internalBody.reasoning !== undefined) {
       const { supportedLadderFor } = await import("./effort-policy");
-      const ladder = supportedLadderFor({ provider: route.provider, modelId: route.modelId });
-      if (ladder !== undefined && ladder.length === 0) delete internalBody.reasoning;
+      const ladder = supportedLadderFor({
+        provider: route.provider,
+        modelId: route.modelId,
+      });
+      if (ladder !== undefined && ladder.length === 0)
+        delete internalBody.reasoning;
     }
   } catch {
     /* unknown model: let handleResponses shape the 404 */
@@ -126,16 +168,17 @@ export async function handleChatCompletions(
     if (value) headers.set(name, value);
   }
   // Prefer main ChatGPT auth so OpenAI-backed sidecars remain reachable on routed turns.
-  if (!directRoute) try {
-    const { getMainAccountToken } = await import("../codex/main-account");
-    const token = getMainAccountToken();
-    if (token) {
-      headers.set("authorization", `Bearer ${token.accessToken}`);
-      headers.set("chatgpt-account-id", token.chatgptAccountId);
+  if (!directRoute)
+    try {
+      const { getMainAccountToken } = await import("../codex/main-account");
+      const token = getMainAccountToken();
+      if (token) {
+        headers.set("authorization", `Bearer ${token.accessToken}`);
+        headers.set("chatgpt-account-id", token.chatgptAccountId);
+      }
+    } catch {
+      /* optional */
     }
-  } catch {
-    /* optional */
-  }
 
   const internalReq = new Request("http://localhost/v1/responses", {
     method: "POST",
@@ -144,16 +187,29 @@ export async function handleChatCompletions(
   });
 
   let nativeLogged = false;
-  const finalizeNativeLog = (status: number, meta: { terminalStatus?: RequestLogEntry["terminalStatus"]; closeReason: "terminal" | "client_cancel" }) => {
+  const finalizeNativeLog = (
+    status: number,
+    meta: {
+      terminalStatus?: RequestLogEntry["terminalStatus"];
+      closeReason: "terminal" | "client_cancel";
+    },
+  ) => {
     if (!logIds || nativeLogged) return;
     nativeLogged = true;
     addFinalRequestLog(logIds.requestId, logIds.start, logCtx, status, meta);
   };
   const upstream = await handleResponses(internalReq, config, logCtx, {
     abortSignal: req.signal,
-    ...(logIds ? { onFirstOutput: () => recordFirstOutput(logCtx, logIds.start) } : {}),
-    onNativePassthroughTerminal: status => finalizeNativeLog(httpStatusForTerminalStatus(status), { terminalStatus: status, closeReason: "terminal" }),
-    onNativePassthroughCancel: () => finalizeNativeLog(499, { closeReason: "client_cancel" }),
+    ...(logIds
+      ? { onFirstOutput: () => recordFirstOutput(logCtx, logIds.start) }
+      : {}),
+    onNativePassthroughTerminal: (status) =>
+      finalizeNativeLog(httpStatusForTerminalStatus(status), {
+        terminalStatus: status,
+        closeReason: "terminal",
+      }),
+    onNativePassthroughCancel: () =>
+      finalizeNativeLog(499, { closeReason: "client_cancel" }),
   });
 
   // Rewrite non-2xx before deferred logging so /api/logs records the client-facing status
@@ -163,26 +219,35 @@ export async function handleChatCompletions(
     let upstreamCode: string | null | undefined;
     let upstreamType: string | undefined;
     try {
-      const text = await readBoundedErrorText(upstream, req.signal) ?? "";
+      const text = (await readBoundedErrorText(upstream, req.signal)) ?? "";
       try {
         const parsed = JSON.parse(text) as {
-          error?: { message?: string; type?: string; code?: string | null } | string;
+          error?:
+            { message?: string; type?: string; code?: string | null } | string;
           message?: string;
         };
-        const nested = typeof parsed?.error === "object" && parsed.error ? parsed.error : undefined;
-        const flat = typeof parsed?.error === "string" ? parsed.error : parsed?.message;
+        const nested =
+          typeof parsed?.error === "object" && parsed.error
+            ? parsed.error
+            : undefined;
+        const flat =
+          typeof parsed?.error === "string" ? parsed.error : parsed?.message;
         const rawFallback = text
           ? `upstream error (${upstream.status}): ${redactSecretString(text).slice(0, 400)}`
           : message;
         message = nested?.message || flat || rawFallback;
         if (nested) {
           if (typeof nested.type === "string") upstreamType = nested.type;
-          if (nested.code === null || typeof nested.code === "string") upstreamCode = nested.code;
+          if (nested.code === null || typeof nested.code === "string")
+            upstreamCode = nested.code;
         }
       } catch {
-        if (text) message = `upstream error (${upstream.status}): ${redactSecretString(text).slice(0, 400)}`;
+        if (text)
+          message = `upstream error (${upstream.status}): ${redactSecretString(text).slice(0, 400)}`;
       }
-    } catch { /* keep fallback */ }
+    } catch {
+      /* keep fallback */
+    }
     const retryAfter = resolveClientRetryAfter({
       status: upstream.status,
       message,
@@ -190,11 +255,14 @@ export async function handleChatCompletions(
     });
     const classified = classifyError(
       upstream.status,
-      upstreamType
-        ?? (upstream.status === 401 ? "authentication_error"
-          : upstream.status === 429 ? "rate_limit_error"
-          : upstream.status >= 500 ? "server_error"
-          : "invalid_request_error"),
+      upstreamType ??
+        (upstream.status === 401
+          ? "authentication_error"
+          : upstream.status === 429
+            ? "rate_limit_error"
+            : upstream.status >= 500
+              ? "server_error"
+              : "invalid_request_error"),
       message,
     );
     if (isCyberPolicyCode(upstreamCode)) {
@@ -204,36 +272,56 @@ export async function handleChatCompletions(
       // Structured model_not_found must win over classifyError's generic remaps.
       classified.code = "model_not_found";
       classified.type = "invalid_request_error";
-    } else if (upstreamCode !== undefined && upstreamCode !== null && classified.code == null) {
+    } else if (
+      upstreamCode !== undefined &&
+      upstreamCode !== null &&
+      classified.code == null
+    ) {
       classified.code = upstreamCode;
     }
     const status = isCyberPolicyCode(classified.code) ? 400 : upstream.status;
-    const rewritten = new Response(JSON.stringify({
-      error: {
-        message: classified.message,
-        type: classified.type,
-        param: null,
-        code: classified.code,
+    const rewritten = new Response(
+      JSON.stringify({
+        error: {
+          message: classified.message,
+          type: classified.type,
+          param: null,
+          code: classified.code,
+        },
+      }),
+      {
+        status,
+        headers: {
+          "Content-Type": "application/json",
+          ...(retryAfter ? { "Retry-After": retryAfter } : {}),
+        },
       },
-    }), {
-      status,
-      headers: {
-        "Content-Type": "application/json",
-        ...(retryAfter ? { "Retry-After": retryAfter } : {}),
-      },
-    });
+    );
     return logIds
-      ? responseWithDeferredRequestLog(rewritten, logIds.requestId, logIds.start, logCtx)
+      ? responseWithDeferredRequestLog(
+          rewritten,
+          logIds.requestId,
+          logIds.start,
+          logCtx,
+        )
       : rewritten;
   }
 
   const response = logIds
-    ? responseWithDeferredRequestLog(upstream, logIds.requestId, logIds.start, logCtx)
+    ? responseWithDeferredRequestLog(
+        upstream,
+        logIds.requestId,
+        logIds.start,
+        logCtx,
+      )
     : upstream;
 
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("text/event-stream") && response.body) {
-    const chatSse = responsesSseToChatCompletionsSse(response.body, requestedModel);
+    const chatSse = responsesSseToChatCompletionsSse(
+      response.body,
+      requestedModel,
+    );
     if (stream) {
       // Stream failures surface as an error SSE frame then abort the body — never a
       // success completion that embeds `[error] ...` + clean [DONE].
@@ -254,7 +342,12 @@ export async function handleChatCompletions(
       });
     } catch (err) {
       if (isChatCompletionsStreamError(err)) {
-        return chatCompletionsErrorResponse(err.status, err.message, err.type, err.code);
+        return chatCompletionsErrorResponse(
+          err.status,
+          err.message,
+          err.type,
+          err.code,
+        );
       }
       return chatCompletionsErrorResponse(
         502,
@@ -269,14 +362,31 @@ export async function handleChatCompletions(
   try {
     json = await readCappedResponseJson(response, { signal: req.signal });
   } catch (error) {
-    if (error instanceof UpstreamBodyTooLargeError) return chatCompletionsErrorResponse(error.status, error.message, "server_error");
-    return chatCompletionsErrorResponse(502, "internal replay returned a non-JSON response", "server_error");
+    if (error instanceof UpstreamBodyTooLargeError)
+      return chatCompletionsErrorResponse(
+        error.status,
+        error.message,
+        "server_error",
+      );
+    return chatCompletionsErrorResponse(
+      502,
+      "internal replay returned a non-JSON response",
+      "server_error",
+    );
   }
   const status = (json as Rec)?.status;
   if (status === "failed") {
-    const error = (json as { error?: { message?: string; type?: string; code?: string | null } }).error;
+    const error = (
+      json as {
+        error?: { message?: string; type?: string; code?: string | null };
+      }
+    ).error;
     const message = error?.message ?? "upstream request failed";
-    const classified = classifyError(502, error?.type ?? "server_error", message);
+    const classified = classifyError(
+      502,
+      error?.type ?? "server_error",
+      message,
+    );
     if (isCyberPolicyCode(error?.code)) {
       classified.code = CYBER_POLICY_ERROR_CODE;
       classified.type = "invalid_request_error";
@@ -302,16 +412,25 @@ export async function handleChatCompletions(
 
   // Streaming client + JSON upstream: synthesize a minimal Chat Completions stream.
   const encoder = new TextEncoder();
-  const id = typeof completion.id === "string" ? completion.id : `chatcmpl-${Date.now()}`;
-  const created = typeof completion.created === "number" ? completion.created : Math.floor(Date.now() / 1000);
+  const id =
+    typeof completion.id === "string"
+      ? completion.id
+      : `chatcmpl-${Date.now()}`;
+  const created =
+    typeof completion.created === "number"
+      ? completion.created
+      : Math.floor(Date.now() / 1000);
   const message = isRec((completion.choices as Rec[] | undefined)?.[0])
-    ? ((completion.choices as Rec[])[0] as Rec).message as Rec | undefined
+    ? (((completion.choices as Rec[])[0] as Rec).message as Rec | undefined)
     : undefined;
-  const content = message && typeof message.content === "string" ? message.content : "";
+  const content =
+    message && typeof message.content === "string" ? message.content : "";
   const frames = [
     `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: requestedModel, choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }] })}\n\n`,
     ...(content
-      ? [`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: requestedModel, choices: [{ index: 0, delta: { content }, finish_reason: null }] })}\n\n`]
+      ? [
+          `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: requestedModel, choices: [{ index: 0, delta: { content }, finish_reason: null }] })}\n\n`,
+        ]
       : []),
     `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: requestedModel, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: completion.usage })}\n\n`,
     "data: [DONE]\n\n",

@@ -22,18 +22,19 @@ Bovendien: **stabiliteit, kwaliteit, volledigheid** als rode draad over alles he
 
 ## Huidige staat (audit-snapshot 2026-08-21)
 
-| Laag | Staat | Bevinding |
-| --- | --- | --- |
-| Availability-module (`src/availability/`) | Actieve branch | Echte hop/fallback-laag bestaat (`chain/select/resolve/classify`), maar ge-orienteerd op Codex-pools + OAuth-pools. `codex-pool.ts` + `oauth-pool.ts` domineren. |
-| Usage-logging (`src/usage/log.ts`) | Bestaat | Append-only `usage.jsonl` (655 regels), mét status/latency/TTFT/cache-tokens. Gat zit in **aggregatie + API + dashboard**. |
-| Usage-summary (`src/usage/summary.ts`) | Bestaat | `UsageSummaryTotals` met `cacheRead/ cacheCreation` + surfaces `codex\|claude\|grok`. Niet geknoopt aan een live API/dashboard. |
-| Observability (`src/observability/`) | Partial | Prometheus-achtige metrics bridge, maar "process restart = counters op nul". Geen持久 inzicht. |
-| Key-pooling (`src/providers/key-failover.ts`) | Bestaat | Per-provider key-pool + cooldown, gekopieerd van `codex/routing.ts`. **In-memory**, geen persistentie over restarts. |
-| Cap-cooldown (`src/providers/cap-cooldown.ts`) | Bestaat | Persisteert op live server-config. OK, maar Codex-quota-gedreven. |
-| Caching | **Afwezig** | Geen response/KV-cache. Anthropic `cache_control` gaat wel door (pass-through) maar wordt niet benut voor proxy-level cache-hits. |
-| Router | **Afwezig** | Geen auto-router. Alleen combo/fallback-ketens (statisch). |
+| Laag                                           | Staat          | Bevinding                                                                                                                                                        |
+| ---------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Availability-module (`src/availability/`)      | Actieve branch | Echte hop/fallback-laag bestaat (`chain/select/resolve/classify`), maar ge-orienteerd op Codex-pools + OAuth-pools. `codex-pool.ts` + `oauth-pool.ts` domineren. |
+| Usage-logging (`src/usage/log.ts`)             | Bestaat        | Append-only `usage.jsonl` (655 regels), mét status/latency/TTFT/cache-tokens. Gat zit in **aggregatie + API + dashboard**.                                       |
+| Usage-summary (`src/usage/summary.ts`)         | Bestaat        | `UsageSummaryTotals` met `cacheRead/ cacheCreation` + surfaces `codex\|claude\|grok`. Niet geknoopt aan een live API/dashboard.                                  |
+| Observability (`src/observability/`)           | Partial        | Prometheus-achtige metrics bridge, maar "process restart = counters op nul". Geen持久 inzicht.                                                                   |
+| Key-pooling (`src/providers/key-failover.ts`)  | Bestaat        | Per-provider key-pool + cooldown, gekopieerd van `codex/routing.ts`. **In-memory**, geen persistentie over restarts.                                             |
+| Cap-cooldown (`src/providers/cap-cooldown.ts`) | Bestaat        | Persisteert op live server-config. OK, maar Codex-quota-gedreven.                                                                                                |
+| Caching                                        | **Afwezig**    | Geen response/KV-cache. Anthropic `cache_control` gaat wel door (pass-through) maar wordt niet benut voor proxy-level cache-hits.                                |
+| Router                                         | **Afwezig**    | Geen auto-router. Alleen combo/fallback-ketens (statisch).                                                                                                       |
 
 ### Concurrentie-patronen om te lenen (zie research-agent rapport)
+
 - **LiteLLM**: weighted round-robin + per-deployment cooldown; append-only usage-log + aggregates; LRU+file response cache; provider-registry adapter interface.
 - **Anthropic rate-limits**: 429 met `retry-after` + `anthropic-ratelimit-*` headers; spend-cap 429 heeft **geen** `retry-after` (niet retrien!); `529` is transient overload (wel failover).
 - **OpenRouter**: `provider/model` slugs + sticky session routing voor cache-warmth.
@@ -67,18 +68,20 @@ via de registry. Codex-account-pools worden een **losse module** achter een feat
 ## Fasering
 
 ### Fase A — Stabiliteit & decoupling-groundwork (NU)
+
 - [ ] Typecheck/lint/test-baseline groen op `feat/availability-module`; registreer falende tests.
 - [ ] Provider-registry interface expliciet maken (`translate/call/normalizeUsage/parseRateLimit`).
-  Bestaande adapters (anthropic, openai-responses, openai-chat, google, azure) achter de interface schuiven.
+      Bestaande adapters (anthropic, openai-responses, openai-chat, google, azure) achter de interface schuiven.
 - [ ] Codex-account-pool + OAuth-pool achter feature-flag; default OFF voor verse configs.
-  Claude Code/Desktop worden de default surfaced clients in docs + CLI.
+      Claude Code/Desktop worden de default surfaced clients in docs + CLI.
 - [ ] `feat/availability-module` afronden/merged naar `dev` zodat we vanaf schone basis bouwen.
 
 **Exit gate:** `bun run prepush` groen; Codex-pools zijn opt-in; geen regressie in Claude-routing.
 
 ### Fase B — Usage-insight (hoogste waarde, minst invasief)
+
 - [ ] Usage-record schema vastzetten (provider, model, key, route, latency, tokens in/out,
-  cacheCreation/cacheRead, costEur, status, cacheHit, requestId, ts).
+      cacheCreation/cacheRead, costEur, status, cacheHit, requestId, ts).
 - [ ] Append-only `usage.jsonl` + rolling aggregates (per-provider/per-model/per-key, per uur/dag).
 - [ ] Management API: `GET /api/v1/usage/summary`, `/aggregate?dim=`, `/records?`, `/realtime`.
 - [ ] GUI "Verkeer"-pagina: requests, tokens, cache-hit%, cost, latency p95, per provider.
@@ -87,30 +90,33 @@ via de registry. Codex-account-pools worden een **losse module** achter een feat
 **Exit gate:** operator ziet in <10s per-provider usage + cache-hit% + cost vanaf GUI/API.
 
 ### Fase C — Per-provider key-pooling robuust
+
 - [ ] Key-pool cooldown-state **persisteren** (niet alleen in-memory) — crash-safe.
 - [ ] Weighted round-robin + `least-busy` tiebreaker (LiteLLM-model).
 - [ ] Provider-specifieke rate-limit parsing: OpenAI `retry-after`/`x-ratelimit-*`,
-  Anthropic `anthropic-ratelimit-*` + spend-cap-429-detectie (geen retry), `529` failover.
+      Anthropic `anthropic-ratelimit-*` + spend-cap-429-detectie (geen retry), `529` failover.
 - [ ] Failover-keten: bij 429/5xx/529 → volgende key, daarna surface originele fout.
 - [ ] Live key-pool view in GUI (al deels in `availability/management.ts`) uitbreiden.
 
 **Exit gate:** multi-key provider overleeft 429's zonder handmatige interventie; state overleeft restart.
 
 ### Fase D — KV / response caching
+
 - [ ] Cache-laag: `Map` + LRU + TTL, write-through naar file voor warme restart.
-  Key = SHA-256(provider, model, endpoint, genormaliseerde body). Redis opt-in voor multi-proc.
-  `/v1/responses` blijft buiten de body-cache zolang cache-entries geen volledige
-  `previous_response_id` + provider-continuation state kunnen reconstrueren; Messages/Chat zijn veilig.
+      Key = SHA-256(provider, model, endpoint, genormaliseerde body). Redis opt-in voor multi-proc.
+      `/v1/responses` blijft buiten de body-cache zolang cache-entries geen volledige
+      `previous_response_id` + provider-continuation state kunnen reconstrueren; Messages/Chat zijn veilig.
 - [ ] `x-cache: HIT|MISS` + `x-cache-key` response-headers. `x-skip-cache` / `no-store` controls.
 - [ ] Streaming: cache eerst na volledige SSE-close (nooit mid-stream).
 - [ ] Anthropic prompt caching benutten: `cache_control` pass-through + cache-token-counts in usage.
-  Optioneel sticky session routing per `session_id` voor upstream cache-warmth.
+      Optioneel sticky session routing per `session_id` voor upstream cache-warmth.
 - [ ] TTL/eviction defaults (600s TTL, LRU by size + sweep).
 
 **Exit gate:** identieke requests == cache HIT; Anthropic cache-tokens zichtbaar in usage; geen
 correctheidsregressie op streaming.
 
 ### Fase E — Auto-router (LATER, opt-in/fuzz)
+
 - [x] Config-gedreven scoring: `score = w1*cost + w2*latency + w3*quality`, weights in config.
 - [x] `quality` uit static tier-table (kost-map); later verfijnd met eigen latency/error-history.
 - [x] Fallback-ketens hergebruiken `allowed_fails`/`cooldown_time` uit Fase C.
@@ -119,6 +125,7 @@ correctheidsregressie op streaming.
 **Exit gate:** auto-router kiest meetbaar goedkoper/sneller zonder correctheidsregressie; opt-in.
 
 ### Fase F — Kwaliteit & volledigheid (parallel, doorlopend)
+
 - [ ] e2e smoke: start proxy + fixture Claude Messages + Responses turn in CI.
 - [ ] Doctor --fix voor top-5 failure modes (shim, catalog inject, port conflict, vault degraded).
 - [ ] Privacy-scan groen (geen prompts/keys/account-ids in logs).
@@ -126,21 +133,24 @@ correctheidsregressie op streaming.
 - [ ] Performance budget: p95 TTFT regression gate na baseline.
 
 ## Niet-doelen (explicit)
+
 - Geen dynamic plugin loading van arbitrary paths.
 - Geen logs van prompts, API-keys, of account-identifiers.
 - Geen fork-afhankelijkheid van upstream release-tempo.
 - Auto-router NIET de default maken in Fase E.
 
 ## Risico's & mitigatie
-| Risico | Mitigatie |
-| --- | --- |
-| availability-module half-af op huidige branch | Eerst afronden/merge naar `dev` (Fase A) voor we bouwen. |
-| Codex-decoupling breekt bestaande Codex-gebruikers | Feature-flag; bestaande configs behouden oude gedrag tot opt-out. |
-| KV-cache vervuilt streaming-correctheid | Alleen cache na volledige SSE-close; `no-store` default voor niet-deterministisch. |
-| Usage-aggregates drift bij restart | Append-only log = source of truth; aggregates recomputebaar. |
-| Spend-cap 429 oneindige retry-loop | Explicit niet-retryen; alleen cooldown + surface. |
+
+| Risico                                             | Mitigatie                                                                          |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| availability-module half-af op huidige branch      | Eerst afronden/merge naar `dev` (Fase A) voor we bouwen.                           |
+| Codex-decoupling breekt bestaande Codex-gebruikers | Feature-flag; bestaande configs behouden oude gedrag tot opt-out.                  |
+| KV-cache vervuilt streaming-correctheid            | Alleen cache na volledige SSE-close; `no-store` default voor niet-deterministisch. |
+| Usage-aggregates drift bij restart                 | Append-only log = source of truth; aggregates recomputebaar.                       |
+| Spend-cap 429 oneindige retry-loop                 | Explicit niet-retryen; alleen cooldown + surface.                                  |
 
 ## Success criteria (wanneer is dit "klaar")
+
 1. Proxy draait standalone zonder Codex-account-pools (opt-in), Claude Code/Desktop first-class.
 2. Operator ziet live per-provider usage + cache-hit% + cost via GUI én API.
 3. Multi-key providers failoveren automatisch met persisterende cooldowns.

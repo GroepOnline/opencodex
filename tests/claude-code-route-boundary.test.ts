@@ -13,8 +13,12 @@ const route = readFileSync(
 test("Claude Code management remains delegated through the authenticated handler", () => {
   expect(parent).toContain("await handleClaudeCodeRoutes(ctx)");
   expect(parent).not.toContain('url.pathname === "/api/claude-code"');
-  expect(route).toContain('url.pathname === "/api/claude-code" && req.method === "GET"');
-  expect(route).toContain('url.pathname === "/api/claude-code" && req.method === "PUT"');
+  expect(route).toContain(
+    'url.pathname === "/api/claude-code" && req.method === "GET"',
+  );
+  expect(route).toContain(
+    'url.pathname === "/api/claude-code" && req.method === "PUT"',
+  );
 });
 
 test("Claude auth-mode migrations and agent registry sync remain paired to persistence", () => {

@@ -26,14 +26,16 @@ const openAiSidecar = {
 };
 const request = parseRequest({
   model: "routed/text-model",
-  input: [{
-    type: "message",
-    role: "user",
-    content: [
-      { type: "input_text", text: "Search and inspect this image" },
-      { type: "input_image", image_url: "data:image/png;base64,aGVsbG8=" },
-    ],
-  }],
+  input: [
+    {
+      type: "message",
+      role: "user",
+      content: [
+        { type: "input_text", text: "Search and inspect this image" },
+        { type: "input_image", image_url: "data:image/png;base64,aGVsbG8=" },
+      ],
+    },
+  ],
   tools: [{ type: "web_search" }],
 });
 
@@ -83,8 +85,21 @@ test("Claude replay overrides both sidecars while preserving global-only setting
     maxDescriptionsPerTurn: 4,
   });
 
-  const webPlan = planWebSearch(effective, request, false, routed, "text-model", openAiSidecar);
-  const visionPlan = planVisionSidecar(effective, routed, "text-model", request, openAiSidecar);
+  const webPlan = planWebSearch(
+    effective,
+    request,
+    false,
+    routed,
+    "text-model",
+    openAiSidecar,
+  );
+  const visionPlan = planVisionSidecar(
+    effective,
+    routed,
+    "text-model",
+    request,
+    openAiSidecar,
+  );
   expect(webPlan).toMatchObject({
     backend: "openai",
     settings: { model: "claude-search", reasoning: "high", timeoutMs: 12_345 },
@@ -115,11 +130,22 @@ test("unset Claude overrides inherit the global sidecar backend and model", () =
   };
   const effective = buildClaudeReplayConfig(config);
 
-  expect(planWebSearch(effective, request, false, routed, "text-model", openAiSidecar)).toMatchObject({
+  expect(
+    planWebSearch(
+      effective,
+      request,
+      false,
+      routed,
+      "text-model",
+      openAiSidecar,
+    ),
+  ).toMatchObject({
     backend: "openai",
     settings: { model: "global-search" },
   });
-  expect(planVisionSidecar(effective, routed, "text-model", request, openAiSidecar)).toMatchObject({
+  expect(
+    planVisionSidecar(effective, routed, "text-model", request, openAiSidecar),
+  ).toMatchObject({
     backend: "openai",
     settings: { model: "global-vision" },
   });

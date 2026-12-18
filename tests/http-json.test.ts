@@ -5,8 +5,12 @@ import { stringifyHttpJson } from "../src/lib/http-json";
 describe("stringifyHttpJson", () => {
   test("omits Error.stack and stack-frame tails from the HTTP body", () => {
     const err = new Error("boom");
-    err.stack = "Error: boom\n    at go (/abs/src/server.ts:120:13)\n    at processTicksAndRejections (native:7:39)";
-    const body = stringifyHttpJson({ error: err, nested: { stack: "secret-frames" } });
+    err.stack =
+      "Error: boom\n    at go (/abs/src/server.ts:120:13)\n    at processTicksAndRejections (native:7:39)";
+    const body = stringifyHttpJson({
+      error: err,
+      nested: { stack: "secret-frames" },
+    });
     expect(body).not.toContain("/abs/src/server.ts");
     expect(body).not.toContain("processTicksAndRejections");
     expect(body).not.toContain("secret-frames");
@@ -22,8 +26,14 @@ describe("stringifyHttpJson", () => {
   });
 
   test("keeps ordinary multiline text that is not a stack frame", () => {
-    const body = stringifyHttpJson({ text: "Meet\n    at 9:00", note: "look at this" });
-    expect(JSON.parse(body)).toEqual({ text: "Meet\n    at 9:00", note: "look at this" });
+    const body = stringifyHttpJson({
+      text: "Meet\n    at 9:00",
+      note: "look at this",
+    });
+    expect(JSON.parse(body)).toEqual({
+      text: "Meet\n    at 9:00",
+      note: "look at this",
+    });
   });
 });
 
@@ -34,7 +44,7 @@ describe("formatErrorResponse", () => {
       "upstream_error",
       "Provider exploded\n    at adapter (/abs/src/adapters/x.ts:9:1)",
     );
-    const payload = await response.json() as { error: { message: string } };
+    const payload = (await response.json()) as { error: { message: string } };
     expect(payload.error.message).toBe("Provider exploded");
     expect(JSON.stringify(payload)).not.toContain("adapters/x.ts");
   });

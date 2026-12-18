@@ -56,8 +56,12 @@ describe("token-bucket policy transitions", () => {
     const limiter = new TokenBucketLimiter({ now: () => 0 });
     const { a } = testPrincipals();
 
-    expect(limiter.consume("images", a, { requestsPerMinute: 60, burst: 1 }).allowed).toBe(true);
-    expect(limiter.consume("images", a, { requestsPerMinute: 60, burst: 10 })).toMatchObject({
+    expect(
+      limiter.consume("images", a, { requestsPerMinute: 60, burst: 1 }).allowed,
+    ).toBe(true);
+    expect(
+      limiter.consume("images", a, { requestsPerMinute: 60, burst: 10 }),
+    ).toMatchObject({
       allowed: false,
       limit: 10,
       remaining: 0,
@@ -68,11 +72,15 @@ describe("token-bucket policy transitions", () => {
     const limiter = new TokenBucketLimiter({ now: () => 0 });
     const { a } = testPrincipals();
 
-    expect(limiter.consume("search", a, { requestsPerMinute: 60, burst: 10 })).toMatchObject({
+    expect(
+      limiter.consume("search", a, { requestsPerMinute: 60, burst: 10 }),
+    ).toMatchObject({
       allowed: true,
       remaining: 9,
     });
-    expect(limiter.consume("search", a, { requestsPerMinute: 60, burst: 2 })).toMatchObject({
+    expect(
+      limiter.consume("search", a, { requestsPerMinute: 60, burst: 2 }),
+    ).toMatchObject({
       allowed: true,
       limit: 2,
       remaining: 1,
@@ -90,7 +98,9 @@ describe("token-bucket policy transitions", () => {
     const low = { requestsPerMinute: 1, burst: 1 };
     const high = { requestsPerMinute: 600, burst: 10 };
 
-    expect(limiter.consume("chat-completions", a, low).source).toBe("principal");
+    expect(limiter.consume("chat-completions", a, low).source).toBe(
+      "principal",
+    );
     expect(limiter.consume("chat-completions", b, low)).toMatchObject({
       allowed: true,
       source: "overflow",

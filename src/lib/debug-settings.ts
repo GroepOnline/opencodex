@@ -37,7 +37,7 @@ function envFlag(name: string): boolean {
 }
 
 function legacyDebugEnvEnabled(): boolean {
-  return LEGACY_DEBUG_ENV.some(name => envFlag(name));
+  return LEGACY_DEBUG_ENV.some((name) => envFlag(name));
 }
 
 export function isDebugEnabled(): boolean {
@@ -83,7 +83,9 @@ export function getDebugSettings(): DebugSettingsView {
   };
 }
 
-export function setDebugSettings(partial: Partial<Record<DebugFlag, boolean>>): DebugSettingsView {
+export function setDebugSettings(
+  partial: Partial<Record<DebugFlag, boolean>>,
+): DebugSettingsView {
   for (const key of ["debug", "usage", "injection", "claude"] as const) {
     if (partial[key] !== undefined) runtimeOverride[key] = partial[key];
   }

@@ -13,7 +13,9 @@ await seedDicts();
 let previousLanguage: unknown;
 
 beforeEach(() => {
-  previousLanguage = (globalThis.navigator as { language?: unknown } | undefined)?.language;
+  previousLanguage = (
+    globalThis.navigator as { language?: unknown } | undefined
+  )?.language;
   Object.defineProperty(globalThis.navigator, "language", {
     configurable: true,
     value: "en-US",
@@ -30,20 +32,28 @@ afterEach(() => {
 function renderAutoConnect(supported: boolean, checked: boolean): string {
   return renderToStaticMarkup(
     <LanguageProvider>
-      <AutoConnectSetting supported={supported} checked={checked} onChange={() => {}} />
+      <AutoConnectSetting
+        supported={supported}
+        checked={checked}
+        onChange={() => {}}
+      />
     </LanguageProvider>,
   );
 }
 
 test("Auto-connect reconciliation preserves a supported stored true", () => {
-  expect(reconcileAutoConnectState({ autoConnectSupported: true, systemEnv: true })).toEqual({
+  expect(
+    reconcileAutoConnectState({ autoConnectSupported: true, systemEnv: true }),
+  ).toEqual({
     autoConnectSupported: true,
     systemEnv: true,
   });
 });
 
 test("Auto-connect reconciliation forces an unsupported stored true off", () => {
-  expect(reconcileAutoConnectState({ autoConnectSupported: false, systemEnv: true })).toEqual({
+  expect(
+    reconcileAutoConnectState({ autoConnectSupported: false, systemEnv: true }),
+  ).toEqual({
     autoConnectSupported: false,
     systemEnv: false,
   });

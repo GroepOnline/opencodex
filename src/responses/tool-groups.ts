@@ -11,7 +11,11 @@ export function collectResponsesToolGroups(body: unknown): unknown[][] {
   if (!Array.isArray(body.input)) return groups;
 
   for (const item of body.input) {
-    if (isPlainObject(item) && item.type === "additional_tools" && Array.isArray(item.tools)) {
+    if (
+      isPlainObject(item) &&
+      item.type === "additional_tools" &&
+      Array.isArray(item.tools)
+    ) {
       groups.push(item.tools);
     }
   }

@@ -200,7 +200,9 @@ test("missing or mismatched expected release identity is rejected before network
     const result = await run({ env });
     assert.deepEqual(result.errors, ["release_identity_mismatch"]);
     assert.equal(
-      result.githubCalls.length + result.requests.length + result.audiences.length,
+      result.githubCalls.length +
+        result.requests.length +
+        result.audiences.length,
       0,
     );
   }

@@ -14,7 +14,12 @@
  */
 import type { OcxConfig, OcxParsedRequest, OcxProviderConfig } from "../types";
 import { modelInList } from "../types";
-import { codexEffortRank, configuredReasoningEfforts, isCodexReasoningEffort, modelRecordValue } from "../reasoning-effort";
+import {
+  codexEffortRank,
+  configuredReasoningEfforts,
+  isCodexReasoningEffort,
+  modelRecordValue,
+} from "../reasoning-effort";
 import { catalogModelEfforts } from "../codex/catalog";
 
 /**
@@ -43,14 +48,24 @@ export function isThreadSpawnRequest(headers: Headers): boolean {
 }
 
 /** The effective ceiling for this turn, or undefined when no configured cap applies. */
-export function effortCapFor(config: OcxConfig, subagent: boolean): string | undefined {
+export function effortCapFor(
+  config: OcxConfig,
+  subagent: boolean,
+): string | undefined {
   const caps: string[] = [];
-  if (config.effortCap && isCodexReasoningEffort(config.effortCap)) caps.push(config.effortCap);
-  if (subagent && config.subagentEffortCap && isCodexReasoningEffort(config.subagentEffortCap)) {
+  if (config.effortCap && isCodexReasoningEffort(config.effortCap))
+    caps.push(config.effortCap);
+  if (
+    subagent &&
+    config.subagentEffortCap &&
+    isCodexReasoningEffort(config.subagentEffortCap)
+  ) {
     caps.push(config.subagentEffortCap);
   }
   if (caps.length === 0) return undefined;
-  return caps.reduce((low, cap) => (codexEffortRank(cap) < codexEffortRank(low) ? cap : low));
+  return caps.reduce((low, cap) =>
+    codexEffortRank(cap) < codexEffortRank(low) ? cap : low,
+  );
 }
 
 /**
@@ -98,16 +113,24 @@ export function effortCapAppliesTo(
  * validates against that backend. A custom responses provider (key mode) serving a
  * native-looking bare id must NOT inherit the unrelated native ladder.
  */
-export function supportedLadderFor(route: { provider: OcxProviderConfig; modelId: string }): string[] | undefined {
+export function supportedLadderFor(route: {
+  provider: OcxProviderConfig;
+  modelId: string;
+}): string[] | undefined {
   const { provider, modelId } = route;
   if (modelInList(provider.noReasoningModels, modelId)) return [];
-  const raw = modelRecordValue(provider.modelReasoningEfforts, modelId) ?? provider.reasoningEfforts;
+  const raw =
+    modelRecordValue(provider.modelReasoningEfforts, modelId) ??
+    provider.reasoningEfforts;
   if (raw !== undefined) {
     const sanitized = configuredReasoningEfforts(provider, modelId) ?? [];
     if (sanitized.length === 0 && raw.length > 0) return undefined;
     return sanitized;
   }
-  if (provider.adapter === "openai-responses" && provider.authMode === "forward") {
+  if (
+    provider.adapter === "openai-responses" &&
+    provider.authMode === "forward"
+  ) {
     const efforts = catalogModelEfforts([modelId]).get(modelId);
     if (efforts && efforts.length > 0) return efforts;
   }
@@ -121,7 +144,10 @@ export function supportedLadderFor(route: { provider: OcxProviderConfig; modelId
  * cannot run within the ceiling, so the effort is stripped and the provider default
  * applies (never a rung above the cap).
  */
-export function resolveCappedEffort(cap: string, supported: readonly string[] | undefined): string | null {
+export function resolveCappedEffort(
+  cap: string,
+  supported: readonly string[] | undefined,
+): string | null {
   if (supported === undefined) return cap;
   const rankable = supported.filter(isCodexReasoningEffort);
   if (rankable.length === 0) {
@@ -133,7 +159,8 @@ export function resolveCappedEffort(cap: string, supported: readonly string[] | 
   let best: string | null = null;
   for (const rung of rankable) {
     const rank = codexEffortRank(rung);
-    if (rank <= capRank && (best === null || rank > codexEffortRank(best))) best = rung;
+    if (rank <= capRank && (best === null || rank > codexEffortRank(best)))
+      best = rung;
   }
   return best;
 }
@@ -157,16 +184,19 @@ export function applyEffortCap(
   if (!cap) return null;
   const resolved = resolveCappedEffort(cap, supported);
   const requested = parsed.options.reasoning;
-  const raw = parsed._rawBody as { reasoning?: { effort?: string } } | undefined;
+  const raw = parsed._rawBody as
+    { reasoning?: { effort?: string } } | undefined;
   if (resolved === null) {
     if (!requested) return null;
     parsed.options.reasoning = undefined;
-    if (raw?.reasoning && typeof raw.reasoning === "object") delete raw.reasoning.effort;
+    if (raw?.reasoning && typeof raw.reasoning === "object")
+      delete raw.reasoning.effort;
     return { from: requested, to: "none", subagent };
   }
   if (!requested || !isCodexReasoningEffort(requested)) return null;
   if (codexEffortRank(requested) <= codexEffortRank(resolved)) return null;
   parsed.options.reasoning = resolved;
-  if (raw?.reasoning && typeof raw.reasoning === "object") raw.reasoning.effort = resolved;
+  if (raw?.reasoning && typeof raw.reasoning === "object")
+    raw.reasoning.effort = resolved;
   return { from: requested, to: resolved, subagent };
 }

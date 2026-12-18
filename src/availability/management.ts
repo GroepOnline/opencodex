@@ -1,7 +1,14 @@
 import { saveConfigPreservingClaudeCode } from "../config";
-import { configuredKeyCount, listProviderApiKeys, type ProviderApiKeyInfo } from "../providers/api-keys";
+import {
+  configuredKeyCount,
+  listProviderApiKeys,
+  type ProviderApiKeyInfo,
+} from "../providers/api-keys";
 import { activeProviderCooldowns } from "../providers/cap-cooldown";
-import { clearKeyCooldowns, getKeyCooldownUntil } from "../providers/key-failover";
+import {
+  clearKeyCooldowns,
+  getKeyCooldownUntil,
+} from "../providers/key-failover";
 import { getProviderAccountOccupancy } from "../providers/account-runtime-state";
 import type { OcxConfig } from "../types";
 
@@ -12,7 +19,10 @@ export type InspectedApiKey = ProviderApiKeyInfo & {
 };
 
 /** Management adapter: drop key-pool cooldowns after the operator edits keys. */
-export function clearKeyPoolCooldowns(providerName?: string, config?: OcxConfig): void {
+export function clearKeyPoolCooldowns(
+  providerName?: string,
+  config?: OcxConfig,
+): void {
   if (clearKeyCooldowns(providerName, config) && config) {
     saveConfigPreservingClaudeCode(config);
   }
@@ -27,7 +37,7 @@ export function inspectKeyPool(
   const listed = listProviderApiKeys(config, name);
   return {
     activeId: listed.activeId,
-    keys: listed.keys.map(key => {
+    keys: listed.keys.map((key) => {
       const cooldownUntil = getKeyCooldownUntil(name, key.id, now);
       const occ = getProviderAccountOccupancy("key-pool", name, key.id);
       return {
@@ -60,18 +70,24 @@ export function inspectAvailability(
   for (const [name, provider] of Object.entries(config.providers)) {
     const keyPoolCount = configuredKeyCount(provider);
     const hop = provider.fallback?.[0];
-    const coolingKeyCount = (provider.apiKeyPool?.length ?? 0) >= 2
-      ? inspectKeyPool(config, name, now).keys.filter(
-        key => typeof key.cooldownUntil === "number" && key.cooldownUntil > now,
-      ).length
-      : 0;
+    const coolingKeyCount =
+      (provider.apiKeyPool?.length ?? 0) >= 2
+        ? inspectKeyPool(config, name, now).keys.filter(
+            (key) =>
+              typeof key.cooldownUntil === "number" && key.cooldownUntil > now,
+          ).length
+        : 0;
     const cap = caps[name];
     providers.push({
       name,
       keyPoolCount,
       coolingKeyCount,
-      ...(hop?.provider ? { hopProvider: hop.provider, hopModel: hop.model } : {}),
-      ...(cap ? { capUntil: cap.until, capDisabled: cap.disabledProvider === true } : {}),
+      ...(hop?.provider
+        ? { hopProvider: hop.provider, hopModel: hop.model }
+        : {}),
+      ...(cap
+        ? { capUntil: cap.until, capDisabled: cap.disabledProvider === true }
+        : {}),
     });
   }
   return { providers };

@@ -23,7 +23,11 @@ import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
 
 const fullAccessDeclaration = "`sandbox_mode` is `danger-full-access`";
 
-function execMessage(message: Parameters<typeof create<typeof ExecServerMessageSchema>>[1]["message"]) {
+function execMessage(
+  message: Parameters<
+    typeof create<typeof ExecServerMessageSchema>
+  >[1]["message"],
+) {
   return create(ExecServerMessageSchema, {
     id: 7,
     execId: "exec-policy-test",
@@ -38,7 +42,9 @@ function decode(bytes: Uint8Array) {
 }
 
 function stringify(value: unknown): string {
-  return JSON.stringify(value, (_key, entry) => (typeof entry === "bigint" ? entry.toString() : entry));
+  return JSON.stringify(value, (_key, entry) =>
+    typeof entry === "bigint" ? entry.toString() : entry,
+  );
 }
 
 const baseProvider: OcxProviderConfig = {
@@ -56,11 +62,45 @@ const baseParsed: OcxParsedRequest = {
 describe("Cursor native exec sandbox policy", () => {
   describe("full-access declaration detector", () => {
     test.each([
-      ["system carrier", { system: [`Codex permissions: ${fullAccessDeclaration}.`], messages: [] }, true],
-      ["developer carrier", { system: [], messages: [{ role: "developer", content: `Permissions: ${fullAccessDeclaration}.` }] }, true],
-      ["user carrier only", { system: [], messages: [{ role: "user", content: fullAccessDeclaration }] }, false],
-      ["workspace-write", { system: ["`sandbox_mode` is `workspace-write`"], messages: [] }, false],
-      ["read-only", { system: ["`sandbox_mode` is `read-only`"], messages: [] }, false],
+      [
+        "system carrier",
+        {
+          system: [`Codex permissions: ${fullAccessDeclaration}.`],
+          messages: [],
+        },
+        true,
+      ],
+      [
+        "developer carrier",
+        {
+          system: [],
+          messages: [
+            {
+              role: "developer",
+              content: `Permissions: ${fullAccessDeclaration}.`,
+            },
+          ],
+        },
+        true,
+      ],
+      [
+        "user carrier only",
+        {
+          system: [],
+          messages: [{ role: "user", content: fullAccessDeclaration }],
+        },
+        false,
+      ],
+      [
+        "workspace-write",
+        { system: ["`sandbox_mode` is `workspace-write`"], messages: [] },
+        false,
+      ],
+      [
+        "read-only",
+        { system: ["`sandbox_mode` is `read-only`"], messages: [] },
+        false,
+      ],
       ["empty request", { system: [], messages: [] }, false],
     ] as const)("detects %s", (_name, request, expected) => {
       expect(cursorRequestDeclaresFullAccess(request)).toBe(expected);
@@ -68,10 +108,26 @@ describe("Cursor native exec sandbox policy", () => {
   });
 
   test.each([
-    ["explicit off beats legacy true", { ...baseProvider, nativeLocalExec: "off", unsafeAllowNativeLocalExec: true }, "off"],
-    ["legacy true alone", { ...baseProvider, unsafeAllowNativeLocalExec: true }, "on"],
+    [
+      "explicit off beats legacy true",
+      {
+        ...baseProvider,
+        nativeLocalExec: "off",
+        unsafeAllowNativeLocalExec: true,
+      },
+      "off",
+    ],
+    [
+      "legacy true alone",
+      { ...baseProvider, unsafeAllowNativeLocalExec: true },
+      "on",
+    ],
     ["no setting", baseProvider, "off"],
-    ["explicit codex-sandbox", { ...baseProvider, nativeLocalExec: "codex-sandbox" }, "codex-sandbox"],
+    [
+      "explicit codex-sandbox",
+      { ...baseProvider, nativeLocalExec: "codex-sandbox" },
+      "codex-sandbox",
+    ],
   ] as const)("resolves mode: %s", (_name, provider, expected) => {
     expect(resolveCursorNativeExecMode(provider)).toBe(expected);
   });
@@ -79,9 +135,14 @@ describe("Cursor native exec sandbox policy", () => {
   test.each([
     ["unset default, declared full-access", true, false],
     ["unset default, not declared", false, false],
-  ] as const)("unset provider denies native exec (%s)", (_name, declared, expected) => {
-    expect(effectiveCursorNativeExecAllow(baseProvider, declared)).toBe(expected);
-  });
+  ] as const)(
+    "unset provider denies native exec (%s)",
+    (_name, declared, expected) => {
+      expect(effectiveCursorNativeExecAllow(baseProvider, declared)).toBe(
+        expected,
+      );
+    },
+  );
 
   test.each([
     ["on", true, true],
@@ -90,11 +151,22 @@ describe("Cursor native exec sandbox policy", () => {
     ["codex-sandbox", false, false],
     ["off", true, false],
     ["off", false, false],
-  ] as const)("effective allow for mode=%s declared=%s is %s", (mode, declared, expected) => {
-    expect(effectiveCursorNativeExecAllow({ ...baseProvider, nativeLocalExec: mode }, declared)).toBe(expected);
-  });
+  ] as const)(
+    "effective allow for mode=%s declared=%s is %s",
+    (mode, declared, expected) => {
+      expect(
+        effectiveCursorNativeExecAllow(
+          { ...baseProvider, nativeLocalExec: mode },
+          declared,
+        ),
+      ).toBe(expected);
+    },
+  );
 
-  async function capturedFullAccessDeclaration(body: unknown, provider = baseProvider): Promise<boolean> {
+  async function capturedFullAccessDeclaration(
+    body: unknown,
+    provider = baseProvider,
+  ): Promise<boolean> {
     const parsed = parseRequest(body);
     const captured: CursorTransportFactoryInput[] = [];
     const adapter = createCursorAdapter(provider, {
@@ -116,10 +188,17 @@ describe("Cursor native exec sandbox policy", () => {
     const content = "C-ACTIVATION-GROUNDING-01 allowed content";
     writeFileSync(path, content);
 
-    const denied = decode((await handleCursorNativeExec(execMessage({
-      case: "readArgs",
-      value: create(ReadArgsSchema, { path }),
-    }), { unsafeAllowNativeLocalExec }))[0]);
+    const denied = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "readArgs",
+            value: create(ReadArgsSchema, { path }),
+          }),
+          { unsafeAllowNativeLocalExec },
+        )
+      )[0],
+    );
     const deniedText = stringify(denied);
     expect(deniedText).toContain("shell_command");
     expect(deniedText).toContain("exec_command");
@@ -132,10 +211,21 @@ describe("Cursor native exec sandbox policy", () => {
     expect(deniedText).not.toContain("sandbox denial");
     expect(deniedText).not.toContain(content);
 
-    const deniedShell = decode((await handleCursorNativeExec(execMessage({
-      case: "shellArgs",
-      value: create(ShellArgsSchema, { command: "printf SHOULD_NOT_RUN", workingDirectory: dir, hardTimeout: 2000 }),
-    }), { unsafeAllowNativeLocalExec }))[0]);
+    const deniedShell = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "shellArgs",
+            value: create(ShellArgsSchema, {
+              command: "printf SHOULD_NOT_RUN",
+              workingDirectory: dir,
+              hardTimeout: 2000,
+            }),
+          }),
+          { unsafeAllowNativeLocalExec },
+        )
+      )[0],
+    );
     const deniedShellText = stringify(deniedShell);
     expect(deniedShellText).toContain("silently call");
     expect(deniedShellText).toContain("shell_command");
@@ -145,8 +235,12 @@ describe("Cursor native exec sandbox policy", () => {
     expect(deniedShellText).not.toContain("with the same command");
     expect(deniedShellText).toContain("at most one corrected bridge attempt");
     expect(deniedShellText).toContain("if ($?)");
-    expect(deniedShellText).toContain("`&&`/`||` are unsupported parser errors");
-    expect(deniedShellText).toContain("do not treat `;` as a substitute for `&&`");
+    expect(deniedShellText).toContain(
+      "`&&`/`||` are unsupported parser errors",
+    );
+    expect(deniedShellText).toContain(
+      "do not treat `;` as a substitute for `&&`",
+    );
     expect(deniedShellText).toContain("Windows PowerShell 5.1");
     expect(deniedShellText).not.toContain("disabled by OpenCodex policy");
     expect(deniedShellText).not.toContain("sandbox denial");
@@ -157,16 +251,25 @@ describe("Cursor native exec sandbox policy", () => {
     }
 
     let fetchCalled = false;
-    const deniedFetch = decode((await handleCursorNativeExec(execMessage({
-      case: "fetchArgs",
-      value: create(FetchArgsSchema, { url: "https://metadata.invalid/latest" }),
-    }), {
-      unsafeAllowNativeLocalExec,
-      fetch: async () => {
-        fetchCalled = true;
-        return new Response("SHOULD_NOT_FETCH");
-      },
-    }))[0]);
+    const deniedFetch = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "fetchArgs",
+            value: create(FetchArgsSchema, {
+              url: "https://metadata.invalid/latest",
+            }),
+          }),
+          {
+            unsafeAllowNativeLocalExec,
+            fetch: async () => {
+              fetchCalled = true;
+              return new Response("SHOULD_NOT_FETCH");
+            },
+          },
+        )
+      )[0],
+    );
     expect(fetchCalled).toBe(false);
     const deniedFetchText = stringify(deniedFetch);
     expect(deniedFetchText).toContain("silently call");
@@ -184,29 +287,57 @@ describe("Cursor native exec sandbox policy", () => {
     const content = "C-ACTIVATION-GROUNDING-01 allowed content";
     writeFileSync(path, content);
 
-    const allowedRead = decode((await handleCursorNativeExec(execMessage({
-      case: "readArgs",
-      value: create(ReadArgsSchema, { path }),
-    }), { unsafeAllowNativeLocalExec }))[0]);
+    const allowedRead = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "readArgs",
+            value: create(ReadArgsSchema, { path }),
+          }),
+          { unsafeAllowNativeLocalExec },
+        )
+      )[0],
+    );
     expect(stringify(allowedRead)).toContain(content);
 
-    const allowedShell = decode((await handleCursorNativeExec(execMessage({
-      case: "shellArgs",
-      value: create(ShellArgsSchema, { command: "printf SHELL_ALLOWED", workingDirectory: dir, hardTimeout: 2000 }),
-    }), { unsafeAllowNativeLocalExec }))[0]);
+    const allowedShell = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "shellArgs",
+            value: create(ShellArgsSchema, {
+              command: "printf SHELL_ALLOWED",
+              workingDirectory: dir,
+              hardTimeout: 2000,
+            }),
+          }),
+          { unsafeAllowNativeLocalExec },
+        )
+      )[0],
+    );
     expect(stringify(allowedShell)).toContain("SHELL_ALLOWED");
 
     let fetchCalled = false;
-    const allowedFetch = decode((await handleCursorNativeExec(execMessage({
-      case: "fetchArgs",
-      value: create(FetchArgsSchema, { url: "https://example.test/doc" }),
-    }), {
-      unsafeAllowNativeLocalExec,
-      fetch: async () => {
-        fetchCalled = true;
-        return new Response("FETCH_ALLOWED", { status: 203, headers: { "content-type": "text/plain" } });
-      },
-    }))[0]);
+    const allowedFetch = decode(
+      (
+        await handleCursorNativeExec(
+          execMessage({
+            case: "fetchArgs",
+            value: create(FetchArgsSchema, { url: "https://example.test/doc" }),
+          }),
+          {
+            unsafeAllowNativeLocalExec,
+            fetch: async () => {
+              fetchCalled = true;
+              return new Response("FETCH_ALLOWED", {
+                status: 203,
+                headers: { "content-type": "text/plain" },
+              });
+            },
+          },
+        )
+      )[0],
+    );
     expect(fetchCalled).toBe(true);
     expect(stringify(allowedFetch)).toContain("FETCH_ALLOWED");
   }
@@ -226,7 +357,11 @@ describe("Cursor native exec sandbox policy", () => {
         body: {
           model: "cursor/auto",
           input: [
-            { type: "message", role: "system", content: `Codex permissions: ${fullAccessDeclaration}.` },
+            {
+              type: "message",
+              role: "system",
+              content: `Codex permissions: ${fullAccessDeclaration}.`,
+            },
             { type: "message", role: "user", content: "hello" },
           ],
         },
@@ -236,7 +371,11 @@ describe("Cursor native exec sandbox policy", () => {
         body: {
           model: "cursor/auto",
           input: [
-            { type: "message", role: "developer", content: `Codex permissions: ${fullAccessDeclaration}.` },
+            {
+              type: "message",
+              role: "developer",
+              content: `Codex permissions: ${fullAccessDeclaration}.`,
+            },
             { type: "message", role: "user", content: "hello" },
           ],
         },
@@ -246,9 +385,21 @@ describe("Cursor native exec sandbox policy", () => {
     for (const { name, body } of markerBodies) {
       const declared = await capturedFullAccessDeclaration(body);
       expect(declared, name).toBe(true);
-      await assertNativeSinksDenied(effectiveCursorNativeExecAllow(baseProvider, declared));
-      await assertNativeSinksDenied(effectiveCursorNativeExecAllow({ ...baseProvider, nativeLocalExec: "off" }, declared));
-      await assertNativeSinksDenied(effectiveCursorNativeExecAllow({ ...baseProvider, nativeLocalExec: "codex-sandbox" }, declared));
+      await assertNativeSinksDenied(
+        effectiveCursorNativeExecAllow(baseProvider, declared),
+      );
+      await assertNativeSinksDenied(
+        effectiveCursorNativeExecAllow(
+          { ...baseProvider, nativeLocalExec: "off" },
+          declared,
+        ),
+      );
+      await assertNativeSinksDenied(
+        effectiveCursorNativeExecAllow(
+          { ...baseProvider, nativeLocalExec: "codex-sandbox" },
+          declared,
+        ),
+      );
     }
   });
 
@@ -256,12 +407,21 @@ describe("Cursor native exec sandbox policy", () => {
     const declared = await capturedFullAccessDeclaration({
       model: "cursor/auto",
       input: [
-        { type: "message", role: "developer", content: `Codex permissions: ${fullAccessDeclaration}.` },
+        {
+          type: "message",
+          role: "developer",
+          content: `Codex permissions: ${fullAccessDeclaration}.`,
+        },
         { type: "message", role: "user", content: "hello" },
       ],
     });
     expect(declared).toBe(true);
-    await assertNativeSinksAllowed(effectiveCursorNativeExecAllow({ ...baseProvider, nativeLocalExec: "on" }, declared));
+    await assertNativeSinksAllowed(
+      effectiveCursorNativeExecAllow(
+        { ...baseProvider, nativeLocalExec: "on" },
+        declared,
+      ),
+    );
   });
 
   test("activates a real read only when nativeLocalExec is explicitly on", async () => {
@@ -269,20 +429,38 @@ describe("Cursor native exec sandbox policy", () => {
     const path = join(dir, "grounding.txt");
     const content = "C-ACTIVATION-GROUNDING-01 allowed content";
     writeFileSync(path, content);
-    const provider = { ...baseProvider, nativeLocalExec: "on" } satisfies OcxProviderConfig;
-    const readArgs = execMessage({ case: "readArgs", value: create(ReadArgsSchema, { path }) });
+    const provider = {
+      ...baseProvider,
+      nativeLocalExec: "on",
+    } satisfies OcxProviderConfig;
+    const readArgs = execMessage({
+      case: "readArgs",
+      value: create(ReadArgsSchema, { path }),
+    });
 
-    const allowed = decode((await handleCursorNativeExec(readArgs, {
-      unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(provider, true),
-    }))[0]);
+    const allowed = decode(
+      (
+        await handleCursorNativeExec(readArgs, {
+          unsafeAllowNativeLocalExec: effectiveCursorNativeExecAllow(
+            provider,
+            true,
+          ),
+        })
+      )[0],
+    );
     expect(stringify(allowed)).toContain(content);
 
-    await assertNativeSinksDenied(effectiveCursorNativeExecAllow(baseProvider, true));
+    await assertNativeSinksDenied(
+      effectiveCursorNativeExecAllow(baseProvider, true),
+    );
   });
 
   test("runTurn passes the developer declaration decision to the transport factory", async () => {
     const captured: CursorTransportFactoryInput[] = [];
-    const provider = { ...baseProvider, nativeLocalExec: "codex-sandbox" } satisfies OcxProviderConfig;
+    const provider = {
+      ...baseProvider,
+      nativeLocalExec: "codex-sandbox",
+    } satisfies OcxProviderConfig;
     const adapter = createCursorAdapter(provider, {
       createTransport(input) {
         captured.push(input);
@@ -293,18 +471,43 @@ describe("Cursor native exec sandbox policy", () => {
       },
     });
 
-    await adapter.runTurn?.({
-      ...baseParsed,
-      context: {
-        messages: [{ role: "developer", content: `Codex permissions: ${fullAccessDeclaration}.`, timestamp: 1 }],
+    await adapter.runTurn?.(
+      {
+        ...baseParsed,
+        context: {
+          messages: [
+            {
+              role: "developer",
+              content: `Codex permissions: ${fullAccessDeclaration}.`,
+              timestamp: 1,
+            },
+          ],
+        },
       },
-    }, { headers: new Headers() }, () => {});
-    await adapter.runTurn?.({
-      ...baseParsed,
-      context: { messages: [{ role: "developer", content: "Use the repository carefully.", timestamp: 2 }] },
-    }, { headers: new Headers() }, () => {});
+      { headers: new Headers() },
+      () => {},
+    );
+    await adapter.runTurn?.(
+      {
+        ...baseParsed,
+        context: {
+          messages: [
+            {
+              role: "developer",
+              content: "Use the repository carefully.",
+              timestamp: 2,
+            },
+          ],
+        },
+      },
+      { headers: new Headers() },
+      () => {},
+    );
 
-    expect(captured.map(input => input.requestDeclaresFullAccess)).toEqual([true, false]);
+    expect(captured.map((input) => input.requestDeclaresFullAccess)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   // LiveCursorTransport construction is credential/network-heavy in this suite. The context rule is

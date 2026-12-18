@@ -23,7 +23,7 @@ export function SettingToggle({
         disabled={disabled}
         aria-label={label}
         aria-describedby={describedBy}
-        onChange={event => onChange(event.target.checked)}
+        onChange={(event) => onChange(event.target.checked)}
       />
       <span className="slider" aria-hidden="true" />
     </label>
@@ -40,7 +40,9 @@ export function AutoConnectSetting({
   onChange: (value: boolean) => void;
 }) {
   const t = useT();
-  const unsupportedDescriptionId = supported ? undefined : "claude-system-env-unsupported";
+  const unsupportedDescriptionId = supported
+    ? undefined
+    : "claude-system-env-unsupported";
 
   return (
     <div className="setting-row">

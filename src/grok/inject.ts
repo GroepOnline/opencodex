@@ -1,8 +1,19 @@
-import { constants, copyFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { atomicWriteFile } from "../config";
-import { applyEol, dominantEol, isLoopbackHostname, providerBaseHost } from "../codex/inject";
+import {
+  applyEol,
+  dominantEol,
+  isLoopbackHostname,
+  providerBaseHost,
+} from "../codex/inject";
 
 export interface GrokInjectModel {
   id: string;
@@ -17,7 +28,8 @@ export interface GrokInjectResult {
   skippedReason?: "no-grok-home" | "orphaned-marker" | "non-loopback";
 }
 
-const BEGIN_MARKER = "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
+const BEGIN_MARKER =
+  "# >>> opencodex managed block — do not edit (removed by `ocx stop`) >>>";
 const END_MARKER = "# <<< opencodex managed block <<<";
 // grok 0.2.101 verified live (2026-07-23): [model_providers.<id>] inheritance parses but the
 // inherited base_url is NOT applied to inference routing — the turn falls through to the default
@@ -49,8 +61,12 @@ function isDirectory(path: string): boolean {
 function findManagedRegion(content: string): ManagedRegion | null {
   const start = content.indexOf(BEGIN_MARKER);
   if (start === -1) return null;
-  const endMarkerStart = content.indexOf(END_MARKER, start + BEGIN_MARKER.length);
-  if (endMarkerStart === -1) return { start, end: content.length, orphaned: true };
+  const endMarkerStart = content.indexOf(
+    END_MARKER,
+    start + BEGIN_MARKER.length,
+  );
+  if (endMarkerStart === -1)
+    return { start, end: content.length, orphaned: true };
   return { start, end: endMarkerStart + END_MARKER.length, orphaned: false };
 }
 
@@ -83,7 +99,8 @@ const MODEL_TABLE_HEADER = new RegExp(
  * remove a whole table instead of a guessed line range (a partial removal would re-parent
  * the leftover keys onto the preceding table).
  */
-const ANY_TABLE_HEADER = /^[ \t]*\[\[?[ \t]*([^\]\r\n]*?)[ \t]*\]\]?[ \t]*(?:#.*)?$/gm;
+const ANY_TABLE_HEADER =
+  /^[ \t]*\[\[?[ \t]*([^\]\r\n]*?)[ \t]*\]\]?[ \t]*(?:#.*)?$/gm;
 
 /** Resolve a header key segment (bare / basic / literal) to the key it actually addresses. */
 function canonicalKeySegment(raw: string): string {
@@ -98,7 +115,10 @@ function canonicalKeySegment(raw: string): string {
  * `['model'.ocx-mine]`, `[ model . ocx-mine ]`); all of them redefine the same table, so each
  * form is canonicalized before it is reserved.
  */
-function userModelAliases(content: string, region: ManagedRegion | null): Set<string> {
+function userModelAliases(
+  content: string,
+  region: ManagedRegion | null,
+): Set<string> {
   const outsideManagedRegion = region
     ? content.slice(0, region.start) + content.slice(region.end)
     : content;
@@ -133,9 +153,10 @@ function tableBodyKeys(body: string): Map<string, string> {
     const match = /^[ \t]*([A-Za-z0-9_-]+)[ \t]*=[ \t]*(.*?)[ \t]*$/.exec(line);
     if (!match) continue;
     const raw = match[2]!;
-    const value = raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2
-      ? decodeTomlBasicString(raw.slice(1, -1))
-      : raw;
+    const value =
+      raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2
+        ? decodeTomlBasicString(raw.slice(1, -1))
+        : raw;
     if (!keys.has(match[1]!)) keys.set(match[1]!, value);
   }
   return keys;
@@ -170,7 +191,10 @@ function isLoopbackBaseUrl(value: string | undefined): boolean {
  * A loopback base_url ALONE is not enough: aiming your own model at the local proxy is a
  * legitimate thing to do.
  */
-function findOpencodexOrphans(content: string, region: ManagedRegion | null): OrphanTable[] {
+function findOpencodexOrphans(
+  content: string,
+  region: ManagedRegion | null,
+): OrphanTable[] {
   const orphans: OrphanTable[] = [];
   // A pre-fence orphan's body must stop AT the fence. The managed block opens with a
   // COMMENT, not a table header, so a span that runs to "the next table header" swallows
@@ -183,21 +207,39 @@ function findOpencodexOrphans(content: string, region: ManagedRegion | null): Or
   const clampEnd = (start: number, end: number): number =>
     fenceStart >= 0 && start < fenceStart ? Math.min(end, fenceStart) : end;
   // Collect every table header first: a table body runs to the NEXT header, whatever it is.
-  const headers: Array<{ index: number; length: number; segments: string[]; array: boolean }> = [];
+  const headers: Array<{
+    index: number;
+    length: number;
+    segments: string[];
+    array: boolean;
+  }> = [];
   for (const match of content.matchAll(ANY_TABLE_HEADER)) {
     headers.push({
       index: match.index!,
       length: match[0].length,
-      segments: match[1]!.split(".").map(part => canonicalKeySegment(part.trim())),
+      segments: match[1]!
+        .split(".")
+        .map((part) => canonicalKeySegment(part.trim())),
       array: match[0].trimStart().startsWith("[["),
     });
   }
   for (const [position, header] of headers.entries()) {
-    if (header.array || header.segments.length !== 2 || header.segments[0] !== "model") continue;
+    if (
+      header.array ||
+      header.segments.length !== 2 ||
+      header.segments[0] !== "model"
+    )
+      continue;
     // Inside the fence the regular splice already owns it.
-    if (region && header.index >= region.start && header.index < region.end) continue;
-    const bodyEnd = clampEnd(header.index, headers[position + 1]?.index ?? content.length);
-    const keys = tableBodyKeys(content.slice(header.index + header.length, bodyEnd));
+    if (region && header.index >= region.start && header.index < region.end)
+      continue;
+    const bodyEnd = clampEnd(
+      header.index,
+      headers[position + 1]?.index ?? content.length,
+    );
+    const keys = tableBodyKeys(
+      content.slice(header.index + header.length, bodyEnd),
+    );
     if (keys.get("api_key") !== OPENCODEX_API_KEY) continue;
     if (!isLoopbackBaseUrl(keys.get("base_url"))) continue;
     // Swallow the entry's OWN sub-tables (`[model.<alias>.extra_headers]`). Grok writes
@@ -210,12 +252,26 @@ function findOpencodexOrphans(content: string, region: ManagedRegion | null): Or
       // Only a PRE-fence parent may be cut short by the fence. Without the parent test a
       // below-fence orphan would break on its first child (every index is past the fence),
       // leaving the sub-table behind to keep the alias reserved — the -2 loop again.
-      if (fenceStart >= 0 && header.index < fenceStart && child.index >= fenceStart) break;
+      if (
+        fenceStart >= 0 &&
+        header.index < fenceStart &&
+        child.index >= fenceStart
+      )
+        break;
       if (child.segments.length <= 2) break;
-      if (child.segments[0] !== "model" || child.segments[1] !== header.segments[1]) break;
+      if (
+        child.segments[0] !== "model" ||
+        child.segments[1] !== header.segments[1]
+      )
+        break;
       end = clampEnd(header.index, headers[next + 1]?.index ?? content.length);
     }
-    orphans.push({ alias: header.segments[1]!, modelId: keys.get("model"), start: header.index, end });
+    orphans.push({
+      alias: header.segments[1]!,
+      modelId: keys.get("model"),
+      start: header.index,
+      end,
+    });
   }
   return orphans;
 }
@@ -236,7 +292,10 @@ function removeOrphanTables(content: string, orphans: OrphanTable[]): string {
  * a model that no longer exists — and on a real machine `default` DOES name one, so this
  * is the common path rather than an edge case.
  */
-function rewriteAliasReferences(content: string, renames: Map<string, string>): string {
+function rewriteAliasReferences(
+  content: string,
+  renames: Map<string, string>,
+): string {
   if (renames.size === 0) return content;
   return content.replace(
     /^([ \t]*(?:default|fork_secondary_model)[ \t]*=[ \t]*")([^"]*)(")/gm,
@@ -251,9 +310,10 @@ function orphanedMarkerResult(action: string): GrokInjectResult {
   return {
     ok: false,
     changed: false,
-    message: `Grok config ${action} refused: found the opencodex begin marker without its end marker. `
-      + "The managed region boundary is ambiguous, so nothing was modified. "
-      + "Repair ~/.grok/config.toml manually (see config.toml.bak-opencodex) and re-run.",
+    message:
+      `Grok config ${action} refused: found the opencodex begin marker without its end marker. ` +
+      "The managed region boundary is ambiguous, so nothing was modified. " +
+      "Repair ~/.grok/config.toml manually (see config.toml.bak-opencodex) and re-run.",
     skippedReason: "orphaned-marker",
   };
 }
@@ -263,13 +323,18 @@ function copyBackupOnce(configPath: string, backupPath: string): void {
   try {
     copyFileSync(configPath, backupPath, constants.COPYFILE_EXCL);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST"))
+      throw error;
   }
 }
 
 function errorResult(action: string, error: unknown): GrokInjectResult {
   const detail = error instanceof Error ? error.message : String(error);
-  return { ok: false, changed: false, message: `Could not ${action} Grok config: ${detail}` };
+  return {
+    ok: false,
+    changed: false,
+    message: `Could not ${action} Grok config: ${detail}`,
+  };
 }
 
 export function buildGrokManagedBlock(
@@ -286,9 +351,7 @@ export function buildGrokManagedBlock(
 ): string {
   const host = providerBaseHost(hostname);
   const baseUrl = `http://${host}:${port}/v1`;
-  const lines = [
-    BEGIN_MARKER,
-  ];
+  const lines = [BEGIN_MARKER];
   const aliasCounts = new Map<string, number>();
   const taken = new Set(reservedAliases ?? []);
 
@@ -321,7 +384,10 @@ export function buildGrokManagedBlock(
       // security boundary — any loopback client could send the same header.
       'extra_headers = { "x-opencodex-grok" = "1" }',
     );
-    if (Number.isFinite(model.contextWindow) && (model.contextWindow ?? 0) > 0) {
+    if (
+      Number.isFinite(model.contextWindow) &&
+      (model.contextWindow ?? 0) > 0
+    ) {
       lines.push(`context_window = ${model.contextWindow}`);
     }
   }
@@ -333,7 +399,11 @@ export function buildGrokManagedBlock(
 export function injectGrokConfig(
   port: number,
   models: GrokInjectModel[],
-  opts: { grokHome?: string; hostname?: string; excluded?: ReadonlySet<string> } = {},
+  opts: {
+    grokHome?: string;
+    hostname?: string;
+    excluded?: ReadonlySet<string>;
+  } = {},
 ): GrokInjectResult {
   const grokHome = resolveGrokHome(opts.grokHome);
   if (!isDirectory(grokHome)) {
@@ -354,7 +424,9 @@ export function injectGrokConfig(
   // at all here; the user configures models manually, outside our fence, where nothing we do
   // can clobber their credential.
   if (!isLoopbackHostname(opts.hostname)) {
-    const removed = stripGrokConfig({ ...(opts.grokHome !== undefined ? { grokHome: opts.grokHome } : {}) });
+    const removed = stripGrokConfig({
+      ...(opts.grokHome !== undefined ? { grokHome: opts.grokHome } : {}),
+    });
     const cleanup = removed.changed
       ? " Removed the previously generated block, which pointed at a loopback address."
       : "";
@@ -362,10 +434,11 @@ export function injectGrokConfig(
       ok: true, // a deliberate policy skip, not a failure — it must never block startup
       changed: removed.changed,
       skippedReason: "non-loopback",
-      message: `Grok auto-registration skipped: opencodex is bound to the non-loopback host `
-        + `"${opts.hostname}", where requests need your admission token. A managed block would `
-        + `either store that secret in ~/.grok/config.toml or overwrite it on the next start, so `
-        + `add the models yourself OUTSIDE the opencodex markers (see the Grok Build guide).${cleanup}`,
+      message:
+        `Grok auto-registration skipped: opencodex is bound to the non-loopback host ` +
+        `"${opts.hostname}", where requests need your admission token. A managed block would ` +
+        `either store that secret in ~/.grok/config.toml or overwrite it on the next start, so ` +
+        `add the models yourself OUTSIDE the opencodex markers (see the Grok Build guide).${cleanup}`,
     };
   }
 
@@ -388,12 +461,20 @@ export function injectGrokConfig(
     const content = removeOrphanTables(originalContent, orphans);
     // Removing bytes above the fence MOVES it: recompute rather than adjust arithmetic,
     // so the splice below cannot cut the file in the wrong place.
-    const region = orphans.length > 0 ? findManagedRegion(content) : originalRegion;
+    const region =
+      orphans.length > 0 ? findManagedRegion(content) : originalRegion;
 
-    const block = buildGrokManagedBlock(port, models, opts.hostname, userModelAliases(content, region), opts.excluded);
+    const block = buildGrokManagedBlock(
+      port,
+      models,
+      opts.hostname,
+      userModelAliases(content, region),
+      opts.excluded,
+    );
     let nextContent: string;
     if (region) {
-      nextContent = content.slice(0, region.start) + block + content.slice(region.end);
+      nextContent =
+        content.slice(0, region.start) + block + content.slice(region.end);
     } else if (content.length === 0) {
       nextContent = `${block}\n`;
     } else {
@@ -413,26 +494,39 @@ export function injectGrokConfig(
         if (canonicalKeySegment(match[1]!) !== "model") continue;
         const alias = canonicalKeySegment(match[2]!);
         const body = nextContent.slice(match.index! + match[0].length);
-        const modelId = tableBodyKeys(body.slice(0, body.search(/^[ \t]*\[/m) + 1 || body.length)).get("model");
-        if (modelId !== undefined && !survivors.has(modelId)) survivors.set(modelId, alias);
+        const modelId = tableBodyKeys(
+          body.slice(0, body.search(/^[ \t]*\[/m) + 1 || body.length),
+        ).get("model");
+        if (modelId !== undefined && !survivors.has(modelId))
+          survivors.set(modelId, alias);
       }
       const renames = new Map<string, string>();
       for (const orphan of orphans) {
-        const replacement = orphan.modelId === undefined ? undefined : survivors.get(orphan.modelId);
-        if (replacement && replacement !== orphan.alias) renames.set(orphan.alias, replacement);
+        const replacement =
+          orphan.modelId === undefined
+            ? undefined
+            : survivors.get(orphan.modelId);
+        if (replacement && replacement !== orphan.alias)
+          renames.set(orphan.alias, replacement);
       }
       nextContent = rewriteAliasReferences(nextContent, renames);
     }
 
     const output = applyEol(nextContent, eol);
     if (output === rawContent) {
-      return { ok: true, changed: false, message: "Grok config already contains the current opencodex managed block." };
+      return {
+        ok: true,
+        changed: false,
+        message:
+          "Grok config already contains the current opencodex managed block.",
+      };
     }
     // Back up before a first-time fence write AND before any sweep, since adopting an orphan
     // deletes a table the user has in their file. Previously the adjacent-orphan layout got a
     // backup only as a side effect of the fence being destroyed (which made `region` falsy);
     // preserving the fence must not silently drop that safety net.
-    if (configExisted && (!region || orphans.length > 0)) copyBackupOnce(configPath, backupPath);
+    if (configExisted && (!region || orphans.length > 0))
+      copyBackupOnce(configPath, backupPath);
     atomicWriteFile(configPath, output);
     return {
       ok: true,
@@ -446,7 +540,9 @@ export function injectGrokConfig(
   }
 }
 
-export function stripGrokConfig(opts: { grokHome?: string } = {}): GrokInjectResult {
+export function stripGrokConfig(
+  opts: { grokHome?: string } = {},
+): GrokInjectResult {
   const grokHome = resolveGrokHome(opts.grokHome);
   if (!isDirectory(grokHome)) {
     return {
@@ -459,7 +555,11 @@ export function stripGrokConfig(opts: { grokHome?: string } = {}): GrokInjectRes
 
   const configPath = join(grokHome, "config.toml");
   if (!existsSync(configPath)) {
-    return { ok: true, changed: false, message: "Grok config not found; no managed block to remove." };
+    return {
+      ok: true,
+      changed: false,
+      message: "Grok config not found; no managed block to remove.",
+    };
   }
 
   try {
@@ -468,7 +568,11 @@ export function stripGrokConfig(opts: { grokHome?: string } = {}): GrokInjectRes
     const content = applyEol(rawContent, "\n");
     const region = findManagedRegion(content);
     if (!region) {
-      return { ok: true, changed: false, message: "No opencodex managed block found in Grok config." };
+      return {
+        ok: true,
+        changed: false,
+        message: "No opencodex managed block found in Grok config.",
+      };
     }
     if (region.orphaned) return orphanedMarkerResult("cleanup");
 
@@ -481,7 +585,8 @@ export function stripGrokConfig(opts: { grokHome?: string } = {}): GrokInjectRes
     //   "X"    -> "X"   + "\n" + block  => prefix ends "\n" at EOF, drop it.
     // A block the user has appended content after is left alone: we never shrink their bytes.
     if (prefix.endsWith("\n\n")) prefix = prefix.slice(0, -1);
-    else if (restOfFile.length === 0 && prefix.endsWith("\n")) prefix = prefix.slice(0, -1);
+    else if (restOfFile.length === 0 && prefix.endsWith("\n"))
+      prefix = prefix.slice(0, -1);
     const stripped = prefix + restOfFile;
     atomicWriteFile(configPath, applyEol(stripped, eol));
 
@@ -499,20 +604,29 @@ function decodeTomlBasicString(body: string): string {
   return body.replace(
     /\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/g,
     (whole, esc: string) => {
-      if (esc[0] === "u") return String.fromCharCode(parseInt(esc.slice(1), 16));
+      if (esc[0] === "u")
+        return String.fromCharCode(parseInt(esc.slice(1), 16));
       if (esc[0] === "U") {
         const code = parseInt(esc.slice(1), 16);
         return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
       }
       switch (esc) {
-        case "b": return "\b";
-        case "t": return "\t";
-        case "n": return "\n";
-        case "f": return "\f";
-        case "r": return "\r";
-        case '"': return '"';
-        case "\\": return "\\";
-        default: return whole; // invalid escape — keep raw, reservation stays conservative
+        case "b":
+          return "\b";
+        case "t":
+          return "\t";
+        case "n":
+          return "\n";
+        case "f":
+          return "\f";
+        case "r":
+          return "\r";
+        case '"':
+          return '"';
+        case "\\":
+          return "\\";
+        default:
+          return whole; // invalid escape — keep raw, reservation stays conservative
       }
     },
   );

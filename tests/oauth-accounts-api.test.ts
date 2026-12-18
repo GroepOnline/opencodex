@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 let testDir = "";
 let previousHome: string | undefined;
@@ -18,21 +21,47 @@ function baseConfig(): OcxConfig {
     hostname: "127.0.0.1",
     defaultProvider: "anthropic",
     providers: {
-      anthropic: { adapter: "anthropic", baseUrl: "https://api.anthropic.com", authMode: "oauth" },
+      anthropic: {
+        adapter: "anthropic",
+        baseUrl: "https://api.anthropic.com",
+        authMode: "oauth",
+      },
     },
   } as OcxConfig;
 }
 
 function writeAccounts(): void {
-  writeFileSync(join(testDir, "auth.json"), JSON.stringify({
-    anthropic: {
-      activeAccountId: "aaaa1111",
-      accounts: [
-        { id: "aaaa1111", credential: { access: "t1", refresh: "r1", expires: 9999999999999, email: "first@example.com", accountId: "acct-1" } },
-        { id: "bbbb2222", credential: { access: "t2", refresh: "r2", expires: 9999999999999, email: "second@example.com", accountId: "acct-2" } },
-      ],
-    },
-  }), { mode: 0o600 });
+  writeFileSync(
+    join(testDir, "auth.json"),
+    JSON.stringify({
+      anthropic: {
+        activeAccountId: "aaaa1111",
+        accounts: [
+          {
+            id: "aaaa1111",
+            credential: {
+              access: "t1",
+              refresh: "r1",
+              expires: 9999999999999,
+              email: "first@example.com",
+              accountId: "acct-1",
+            },
+          },
+          {
+            id: "bbbb2222",
+            credential: {
+              access: "t2",
+              refresh: "r2",
+              expires: 9999999999999,
+              email: "second@example.com",
+              accountId: "acct-2",
+            },
+          },
+        ],
+      },
+    }),
+    { mode: 0o600 },
+  );
 }
 
 beforeEach(() => {
@@ -56,14 +85,19 @@ describe("multiauth accounts API", () => {
   test("GET lists masked accounts with active flag", async () => {
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url));
+      const res = await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      );
       expect(res.status).toBe(200);
-      const body = await res.json() as { activeAccountId: string; accounts: Array<{ id: string; email?: string; active: boolean }> };
+      const body = (await res.json()) as {
+        activeAccountId: string;
+        accounts: Array<{ id: string; email?: string; active: boolean }>;
+      };
       expect(body.activeAccountId).toBe("aaaa1111");
       expect(body.accounts.length).toBe(2);
-      const emails = body.accounts.map(a => a.email ?? "");
-      expect(emails.some(e => e.includes("first@example.com"))).toBe(false); // masked
-      expect(body.accounts.find(a => a.id === "aaaa1111")?.active).toBe(true);
+      const emails = body.accounts.map((a) => a.email ?? "");
+      expect(emails.some((e) => e.includes("first@example.com"))).toBe(false); // masked
+      expect(body.accounts.find((a) => a.id === "aaaa1111")?.active).toBe(true);
       const raw = JSON.stringify(body);
       expect(raw.includes("t1")).toBe(false); // no tokens
     } finally {
@@ -74,9 +108,11 @@ describe("multiauth accounts API", () => {
   test("GET includes projected health with redacted healthSummary", async () => {
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url));
+      const res = await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      );
       expect(res.status).toBe(200);
-      const body = await res.json() as {
+      const body = (await res.json()) as {
         accounts: Array<{
           id: string;
           health?: { status: string };
@@ -95,7 +131,7 @@ describe("multiauth accounts API", () => {
         expect(account.healthSummary!.includes(account.id)).toBe(false);
         expect(account.healthSummary!).toMatch(/account-…/);
       }
-      const healthy = body.accounts.find(a => a.id === "aaaa1111");
+      const healthy = body.accounts.find((a) => a.id === "aaaa1111");
       expect(healthy?.health?.status).toBe("healthy");
       expect(healthy?.healthLabel).toBe("Healthy");
     } finally {
@@ -104,30 +140,36 @@ describe("multiauth accounts API", () => {
   });
 
   test("GET projects needsReauth health with action and redacted summary", async () => {
-    writeFileSync(join(testDir, "auth.json"), JSON.stringify({
-      anthropic: {
-        activeAccountId: "aaaa1111",
-        accounts: [
-          {
-            id: "aaaa1111",
-            needsReauth: true,
-            credential: {
-              access: "t1",
-              refresh: "r1",
-              expires: 9999999999999,
-              email: "first@example.com",
-              accountId: "acct-1",
+    writeFileSync(
+      join(testDir, "auth.json"),
+      JSON.stringify({
+        anthropic: {
+          activeAccountId: "aaaa1111",
+          accounts: [
+            {
+              id: "aaaa1111",
+              needsReauth: true,
+              credential: {
+                access: "t1",
+                refresh: "r1",
+                expires: 9999999999999,
+                email: "first@example.com",
+                accountId: "acct-1",
+              },
             },
-          },
-        ],
-      },
-    }), { mode: 0o600 });
+          ],
+        },
+      }),
+      { mode: 0o600 },
+    );
 
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url));
+      const res = await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      );
       expect(res.status).toBe(200);
-      const body = await res.json() as {
+      const body = (await res.json()) as {
         accounts: Array<{
           id: string;
           health?: { status: string; reason?: string };
@@ -151,24 +193,41 @@ describe("multiauth accounts API", () => {
   test("PUT active switches; unknown account 404; unknown provider 400", async () => {
     const server = startServer(0);
     try {
-      const ok = await fetch(new URL("/api/oauth/accounts/active", server.url), {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "anthropic", accountId: "bbbb2222" }),
-      });
+      const ok = await fetch(
+        new URL("/api/oauth/accounts/active", server.url),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "anthropic",
+            accountId: "bbbb2222",
+          }),
+        },
+      );
       expect(ok.status).toBe(200);
-      const after = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url)).then(r => r.json()) as { activeAccountId: string };
+      const after = (await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      ).then((r) => r.json())) as { activeAccountId: string };
       expect(after.activeAccountId).toBe("bbbb2222");
 
-      const missing = await fetch(new URL("/api/oauth/accounts/active", server.url), {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "anthropic", accountId: "nope" }),
-      });
+      const missing = await fetch(
+        new URL("/api/oauth/accounts/active", server.url),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "anthropic", accountId: "nope" }),
+        },
+      );
       expect(missing.status).toBe(404);
 
-      const badProvider = await fetch(new URL("/api/oauth/accounts/active", server.url), {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: "not-a-provider", accountId: "x" }),
-      });
+      const badProvider = await fetch(
+        new URL("/api/oauth/accounts/active", server.url),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "not-a-provider", accountId: "x" }),
+        },
+      );
       expect(badProvider.status).toBe(400);
     } finally {
       await server.stop(true);
@@ -179,20 +238,25 @@ describe("multiauth accounts API", () => {
     const server = startServer(0);
     try {
       const seat = Date.now() + 86_400_000;
-      const put = await fetch(new URL("/api/oauth/accounts/expiry", server.url), {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          provider: "anthropic",
-          accountId: "aaaa1111",
-          accountExpiresAt: seat,
-          autoDisableOnExpiry: true,
-        }),
-      });
+      const put = await fetch(
+        new URL("/api/oauth/accounts/expiry", server.url),
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            provider: "anthropic",
+            accountId: "aaaa1111",
+            accountExpiresAt: seat,
+            autoDisableOnExpiry: true,
+          }),
+        },
+      );
       expect(put.status).toBe(200);
-      const listed = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url));
+      const listed = await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      );
       expect(listed.status).toBe(200);
-      const body = await listed.json() as {
+      const body = (await listed.json()) as {
         accounts: Array<{
           id: string;
           expiresAt?: number;
@@ -201,7 +265,7 @@ describe("multiauth accounts API", () => {
           inFlight?: number;
         }>;
       };
-      const row = body.accounts.find(account => account.id === "aaaa1111");
+      const row = body.accounts.find((account) => account.id === "aaaa1111");
       expect(row?.accountExpiresAt).toBe(seat);
       expect(row?.autoDisableOnExpiry).toBe(true);
       expect(row?.expiresAt).not.toBe(seat);
@@ -209,12 +273,23 @@ describe("multiauth accounts API", () => {
 
       const runtime = await fetch(new URL("/api/accounts/runtime", server.url));
       expect(runtime.status).toBe(200);
-      const runtimeBody = await runtime.json() as {
-        accounts: Array<{ provider: string; accountId: string; kind: string; selectable: boolean }>;
+      const runtimeBody = (await runtime.json()) as {
+        accounts: Array<{
+          provider: string;
+          accountId: string;
+          kind: string;
+          selectable: boolean;
+        }>;
       };
-      expect(runtimeBody.accounts.some(account =>
-        account.provider === "anthropic" && account.accountId === "aaaa1111" && account.kind === "oauth" && account.selectable === true
-      )).toBe(true);
+      expect(
+        runtimeBody.accounts.some(
+          (account) =>
+            account.provider === "anthropic" &&
+            account.accountId === "aaaa1111" &&
+            account.kind === "oauth" &&
+            account.selectable === true,
+        ),
+      ).toBe(true);
     } finally {
       await server.stop(true);
     }
@@ -223,9 +298,20 @@ describe("multiauth accounts API", () => {
   test("DELETE removes one account; active removal promotes the other", async () => {
     const server = startServer(0);
     try {
-      const res = await fetch(new URL("/api/oauth/accounts?provider=anthropic&id=aaaa1111", server.url), { method: "DELETE" });
+      const res = await fetch(
+        new URL(
+          "/api/oauth/accounts?provider=anthropic&id=aaaa1111",
+          server.url,
+        ),
+        { method: "DELETE" },
+      );
       expect(res.status).toBe(200);
-      const after = await fetch(new URL("/api/oauth/accounts?provider=anthropic", server.url)).then(r => r.json()) as { activeAccountId: string; accounts: unknown[] };
+      const after = (await fetch(
+        new URL("/api/oauth/accounts?provider=anthropic", server.url),
+      ).then((r) => r.json())) as {
+        activeAccountId: string;
+        accounts: unknown[];
+      };
       expect(after.accounts.length).toBe(1);
       expect(after.activeAccountId).toBe("bbbb2222");
     } finally {

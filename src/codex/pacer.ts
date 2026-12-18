@@ -29,16 +29,27 @@ const PACE_DEFAULT_MAX_MS = 900;
 const lastSendAtByAccount = new Map<string, number>();
 
 /** Resolve the inclusive [min, max] bounds, clamping/normalizing bad input. */
-function paceBounds(pacing: NonNullable<OcxConfig["codexRequestPacing"]>): { min: number; max: number } {
-  const rawMin = typeof pacing.minMs === "number" && Number.isFinite(pacing.minMs) ? pacing.minMs : PACE_DEFAULT_MIN_MS;
-  const rawMax = typeof pacing.maxMs === "number" && Number.isFinite(pacing.maxMs) ? pacing.maxMs : PACE_DEFAULT_MAX_MS;
+function paceBounds(pacing: NonNullable<OcxConfig["codexRequestPacing"]>): {
+  min: number;
+  max: number;
+} {
+  const rawMin =
+    typeof pacing.minMs === "number" && Number.isFinite(pacing.minMs)
+      ? pacing.minMs
+      : PACE_DEFAULT_MIN_MS;
+  const rawMax =
+    typeof pacing.maxMs === "number" && Number.isFinite(pacing.maxMs)
+      ? pacing.maxMs
+      : PACE_DEFAULT_MAX_MS;
   const min = Math.max(0, Math.min(rawMin, rawMax));
   const max = Math.max(min, Math.max(rawMin, rawMax));
   return { min, max };
 }
 
 /** Randomized gap in ms within the configured [minMs, maxMs] window. */
-function paceGapMs(pacing: NonNullable<OcxConfig["codexRequestPacing"]>): number {
+function paceGapMs(
+  pacing: NonNullable<OcxConfig["codexRequestPacing"]>,
+): number {
   const { min, max } = paceBounds(pacing);
   return min + Math.random() * (max - min);
 }
@@ -52,8 +63,12 @@ export function resetCodexPacerState(): void {
  * Configured Codex pool width used for auto-enable: selectable added accounts
  * plus the main Desktop login candidate (Option A).
  */
-export function configuredCodexPoolSize(config: Pick<OcxConfig, "codexAccounts">): number {
-  const added = (config.codexAccounts ?? []).filter(isSelectableCodexPoolAccount).length;
+export function configuredCodexPoolSize(
+  config: Pick<OcxConfig, "codexAccounts">,
+): number {
+  const added = (config.codexAccounts ?? []).filter(
+    isSelectableCodexPoolAccount,
+  ).length;
   return added + 1;
 }
 
@@ -63,7 +78,11 @@ function isRoundRobinPool(
   if (config.accountPoolStrategy === "round-robin") return true;
   // Fork alias from types.ts: when accountPoolStrategy is unset, codexRotationMode
   // `"round-robin"` means the same thing.
-  if (config.accountPoolStrategy == null && config.codexRotationMode === "round-robin") return true;
+  if (
+    config.accountPoolStrategy == null &&
+    config.codexRotationMode === "round-robin"
+  )
+    return true;
   return false;
 }
 
@@ -74,19 +93,30 @@ function isRoundRobinPool(
  * Explicit config always wins.
  */
 export function resolveEffectivePacing(
-  config: Pick<OcxConfig, "codexRequestPacing" | "codexRotationMode" | "accountPoolStrategy">,
+  config: Pick<
+    OcxConfig,
+    "codexRequestPacing" | "codexRotationMode" | "accountPoolStrategy"
+  >,
   poolSize: number,
 ): NonNullable<OcxConfig["codexRequestPacing"]> | null {
   const explicit = config.codexRequestPacing;
   if (explicit) {
     // Explicit config wins — respect enabled: true OR false.
     if (!explicit.enabled) return null;
-    return { minMs: PACE_DEFAULT_MIN_MS, maxMs: PACE_DEFAULT_MAX_MS, ...explicit };
+    return {
+      minMs: PACE_DEFAULT_MIN_MS,
+      maxMs: PACE_DEFAULT_MAX_MS,
+      ...explicit,
+    };
   }
   // No explicit config: auto-enable for multi-account round-robin pools
   // (reduces ban-prone cadence alignment across accounts).
   if (isRoundRobinPool(config) && poolSize > 1) {
-    return { enabled: true, minMs: PACE_DEFAULT_MIN_MS, maxMs: PACE_DEFAULT_MAX_MS };
+    return {
+      enabled: true,
+      minMs: PACE_DEFAULT_MIN_MS,
+      maxMs: PACE_DEFAULT_MAX_MS,
+    };
   }
   return null;
 }
@@ -106,11 +136,17 @@ export async function codexPaceBeforeSend(
   poolSize?: number,
   signal?: AbortSignal,
 ): Promise<void> {
-  const effective = poolSize !== undefined
-    ? resolveEffectivePacing(config, poolSize)
-    : (config.codexRequestPacing?.enabled
-      ? { enabled: true, minMs: PACE_DEFAULT_MIN_MS, maxMs: PACE_DEFAULT_MAX_MS, ...config.codexRequestPacing }
-      : null);
+  const effective =
+    poolSize !== undefined
+      ? resolveEffectivePacing(config, poolSize)
+      : config.codexRequestPacing?.enabled
+        ? {
+            enabled: true,
+            minMs: PACE_DEFAULT_MIN_MS,
+            maxMs: PACE_DEFAULT_MAX_MS,
+            ...config.codexRequestPacing,
+          }
+        : null;
   if (!effective) return;
   if (!accountId) return;
   const now = Date.now();
@@ -119,12 +155,13 @@ export async function codexPaceBeforeSend(
   // overlapping sends for the same account serialize. Each caller paces off
   // the previous reservation; recording after the wait would let concurrent
   // callers read the same stale timestamp and proceed together with no gap.
-  const sendAt = last === undefined ? now : Math.max(now, last + paceGapMs(effective));
+  const sendAt =
+    last === undefined ? now : Math.max(now, last + paceGapMs(effective));
   lastSendAtByAccount.set(accountId, sendAt);
   const wait = sendAt - now;
   if (wait <= 0) return;
   if (signal?.aborted) return;
-  await new Promise<void>(resolve => {
+  await new Promise<void>((resolve) => {
     const onAbort = () => {
       clearTimeout(timer);
       resolve();

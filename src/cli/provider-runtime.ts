@@ -41,7 +41,10 @@ async function edit(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const apiKeyTransport = cleared(takeOption(args, "--api-key-transport"));
   const enabled = takeBooleanOption(args, "--enabled");
   const liveModels = takeBooleanOption(args, "--live-models");
-  const allowPrivateNetwork = takeBooleanOption(args, "--allow-private-network");
+  const allowPrivateNetwork = takeBooleanOption(
+    args,
+    "--allow-private-network",
+  );
   rejectArgs(args, USAGE);
   if (adapter !== undefined) patch.adapter = adapter;
   if (baseUrl !== undefined) patch.baseUrl = baseUrl;
@@ -51,24 +54,37 @@ async function edit(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   if (apiKeyTransport !== undefined) patch.apiKeyTransport = apiKeyTransport;
   if (enabled !== undefined) patch.disabled = !enabled;
   if (liveModels !== undefined) patch.liveModels = liveModels;
-  if (allowPrivateNetwork !== undefined) patch.allowPrivateNetwork = allowPrivateNetwork;
-  if (Object.keys(patch).length === 0) throw new CliUsageError("at least one edit option is required", USAGE);
-  const result = await runtimeRequest(`/api/providers?name=${encodeURIComponent(name)}`, {
-    method: "PATCH",
-    body: JSON.stringify(patch),
-  }, deps);
+  if (allowPrivateNetwork !== undefined)
+    patch.allowPrivateNetwork = allowPrivateNetwork;
+  if (Object.keys(patch).length === 0)
+    throw new CliUsageError("at least one edit option is required", USAGE);
+  const result = await runtimeRequest(
+    `/api/providers?name=${encodeURIComponent(name)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`Updated provider ${name}.`]);
 }
 
-async function testProvider(argv: string[], deps: RuntimeApiDeps): Promise<void> {
+async function testProvider(
+  argv: string[],
+  deps: RuntimeApiDeps,
+): Promise<void> {
   const args = [...argv];
   const name = args.shift()?.trim();
   const wantsJson = takeFlag(args, "--json");
   if (!name) throw new CliUsageError("provider name is required", USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest<Record<string, unknown>>(`/api/providers/test?name=${encodeURIComponent(name)}`, {
-    method: "POST",
-  }, deps);
+  const result = await runtimeRequest<Record<string, unknown>>(
+    `/api/providers/test?name=${encodeURIComponent(name)}`,
+    {
+      method: "POST",
+    },
+    deps,
+  );
   const ok = result.ok === true;
   printData(result, wantsJson, [
     `${name}: ${ok ? "connected" : "failed"}`,
@@ -83,7 +99,11 @@ async function quota(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const wantsJson = takeFlag(args, "--json");
   const refresh = takeFlag(args, "--refresh");
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest(`/api/provider-quotas${refresh ? "?refresh=1" : ""}`, {}, deps);
+  const result = await runtimeRequest(
+    `/api/provider-quotas${refresh ? "?refresh=1" : ""}`,
+    {},
+    deps,
+  );
   printData(result, wantsJson, summaryLines(result));
 }
 
@@ -91,24 +111,40 @@ async function presets(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const args = [...argv];
   const wantsJson = takeFlag(args, "--json");
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest<{ providers?: unknown[] } | unknown[]>("/api/provider-presets", {}, deps);
-  const rows = Array.isArray(result) ? result : result.providers ?? [];
-  printData(result, wantsJson, rows.map(row => {
-    const record = row as Record<string, unknown>;
-    return `${String(record.id ?? record.name ?? "?")}  ${String(record.label ?? record.adapter ?? "")}`.trimEnd();
-  }));
+  const result = await runtimeRequest<{ providers?: unknown[] } | unknown[]>(
+    "/api/provider-presets",
+    {},
+    deps,
+  );
+  const rows = Array.isArray(result) ? result : (result.providers ?? []);
+  printData(
+    result,
+    wantsJson,
+    rows.map((row) => {
+      const record = row as Record<string, unknown>;
+      return `${String(record.id ?? record.name ?? "?")}  ${String(record.label ?? record.adapter ?? "")}`.trimEnd();
+    }),
+  );
 }
 
-async function accountMode(argv: string[], deps: RuntimeApiDeps): Promise<void> {
+async function accountMode(
+  argv: string[],
+  deps: RuntimeApiDeps,
+): Promise<void> {
   const args = [...argv];
   const mode = args.shift();
   const wantsJson = takeFlag(args, "--json");
-  if (mode !== "pool" && mode !== "direct") throw new CliUsageError("mode must be pool or direct", USAGE);
+  if (mode !== "pool" && mode !== "direct")
+    throw new CliUsageError("mode must be pool or direct", USAGE);
   rejectArgs(args, USAGE);
-  const result = await runtimeRequest("/api/providers?name=openai", {
-    method: "PATCH",
-    body: JSON.stringify({ codexAccountMode: mode }),
-  }, deps);
+  const result = await runtimeRequest(
+    "/api/providers?name=openai",
+    {
+      method: "PATCH",
+      body: JSON.stringify({ codexAccountMode: mode }),
+    },
+    deps,
+  );
   printData(result, wantsJson, [`OpenAI Codex account mode: ${mode}`]);
 }
 
@@ -119,26 +155,53 @@ async function selected(argv: string[], deps: RuntimeApiDeps): Promise<void> {
   const set = csv(takeOption(args, "--set"));
   const clear = takeFlag(args, "--clear");
   if (!name) throw new CliUsageError("provider name is required", USAGE);
-  if (set !== undefined && clear) throw new CliUsageError("--set and --clear cannot be combined", USAGE);
+  if (set !== undefined && clear)
+    throw new CliUsageError("--set and --clear cannot be combined", USAGE);
   rejectArgs(args, USAGE);
   if (set === undefined && !clear) {
-    const result = await runtimeRequest<Record<string, unknown>>("/api/selected-models", {}, deps);
+    const result = await runtimeRequest<Record<string, unknown>>(
+      "/api/selected-models",
+      {},
+      deps,
+    );
     const selectedMap = (result.selected ?? {}) as Record<string, string[]>;
     const availableMap = (result.available ?? {}) as Record<string, string[]>;
-    printData({ provider: name, selected: selectedMap[name] ?? [], available: availableMap[name] ?? [] }, wantsJson,
-      [`Selected models for ${name}: ${(selectedMap[name] ?? []).join(", ") || "all"}`]);
+    printData(
+      {
+        provider: name,
+        selected: selectedMap[name] ?? [],
+        available: availableMap[name] ?? [],
+      },
+      wantsJson,
+      [
+        `Selected models for ${name}: ${(selectedMap[name] ?? []).join(", ") || "all"}`,
+      ],
+    );
     return;
   }
   const models = clear ? [] : (set ?? []);
-  const result = await runtimeRequest("/api/selected-models", {
-    method: "PUT",
-    body: JSON.stringify({ provider: name, models }),
-  }, deps);
-  printData(result, wantsJson, [`${name}: ${models.length ? models.join(", ") : "all models"}`]);
+  const result = await runtimeRequest(
+    "/api/selected-models",
+    {
+      method: "PUT",
+      body: JSON.stringify({ provider: name, models }),
+    },
+    deps,
+  );
+  printData(result, wantsJson, [
+    `${name}: ${models.length ? models.join(", ") : "all models"}`,
+  ]);
 }
 
-export async function handleProviderRuntimeCommand(sub: string, argv: string[], deps: RuntimeApiDeps = {}): Promise<number | null> {
-  const handlers: Record<string, (args: string[], deps: RuntimeApiDeps) => Promise<void>> = {
+export async function handleProviderRuntimeCommand(
+  sub: string,
+  argv: string[],
+  deps: RuntimeApiDeps = {},
+): Promise<number | null> {
+  const handlers: Record<
+    string,
+    (args: string[], deps: RuntimeApiDeps) => Promise<void>
+  > = {
     edit,
     update: edit,
     test: testProvider,

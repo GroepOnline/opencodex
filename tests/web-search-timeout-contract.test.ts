@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { AdapterFetchContext, ProviderAdapter } from "../src/adapters/base";
+import type {
+  AdapterFetchContext,
+  ProviderAdapter,
+} from "../src/adapters/base";
 import { parseRequest } from "../src/responses/parser";
-import { responseWithDeferredRequestLog, type RequestLogEntry } from "../src/server";
+import {
+  responseWithDeferredRequestLog,
+  type RequestLogEntry,
+} from "../src/server";
 import type { AdapterEvent, OcxProviderConfig } from "../src/types";
 import { runWithWebSearch } from "../src/web-search/loop";
 
@@ -26,14 +32,21 @@ function parsed() {
   });
 }
 
-function deps(adapter: ProviderAdapter, overrides: Record<string, unknown> = {}) {
+function deps(
+  adapter: ProviderAdapter,
+  overrides: Record<string, unknown> = {},
+) {
   return {
     parsed: parsed(),
     adapter,
     forwardProvider,
     hostedTool: { type: "web_search" },
     selectedForwardHeaders: new Headers({ authorization: "Bearer forwarded" }),
-    settings: { model: "gpt-5.6-luna", reasoning: "low" as const, timeoutMs: 1_000 },
+    settings: {
+      model: "gpt-5.6-luna",
+      reasoning: "low" as const,
+      timeoutMs: 1_000,
+    },
     maxSearches: 1,
     ...overrides,
   };
@@ -42,18 +55,22 @@ function deps(adapter: ProviderAdapter, overrides: Record<string, unknown> = {})
 function hangingFetch(ctx?: AdapterFetchContext): Promise<Response> {
   return new Promise((_resolve, reject) => {
     const signal = ctx?.abortSignal;
-    const rejectAbort = () => reject(signal?.reason ?? new DOMException("aborted", "AbortError"));
+    const rejectAbort = () =>
+      reject(signal?.reason ?? new DOMException("aborted", "AbortError"));
     if (signal?.aborted) rejectAbort();
     else signal?.addEventListener("abort", rejectAbort, { once: true });
   });
 }
 
 function silentResponse(onCancel?: () => void): Response {
-  return new Response(new ReadableStream<Uint8Array>({
-    cancel() {
-      onCancel?.();
-    },
-  }), { status: 200 });
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      cancel() {
+        onCancel?.();
+      },
+    }),
+    { status: 200 },
+  );
 }
 
 function parseBodyThen(events: AdapterEvent[]): ProviderAdapter["parseStream"] {
@@ -68,25 +85,29 @@ interface SseFrame {
   data: Record<string, unknown>;
 }
 
-async function collectSse(stream: ReadableStream<Uint8Array>): Promise<SseFrame[]> {
+async function collectSse(
+  stream: ReadableStream<Uint8Array>,
+): Promise<SseFrame[]> {
   const text = await new Response(stream).text();
-  return text.split("\n\n")
-    .map(block => block.trim())
-    .filter(block => block.length > 0 && block !== "data: [DONE]")
-    .map(block => {
+  return text
+    .split("\n\n")
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0 && block !== "data: [DONE]")
+    .map((block) => {
       const lines = block.split("\n");
-      const event = lines.find(line => line.startsWith("event: "))?.slice(7);
-      const data = lines.find(line => line.startsWith("data: "))?.slice(6) ?? "{}";
+      const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
+      const data =
+        lines.find((line) => line.startsWith("data: "))?.slice(6) ?? "{}";
       return { event, data: JSON.parse(data) as Record<string, unknown> };
     });
 }
 
 function terminalFrames(frames: SseFrame[]): SseFrame[] {
-  return frames.filter(frame => [
-    "response.completed",
-    "response.incomplete",
-    "response.failed",
-  ].includes(frame.event ?? ""));
+  return frames.filter((frame) =>
+    ["response.completed", "response.incomplete", "response.failed"].includes(
+      frame.event ?? "",
+    ),
+  );
 }
 
 function wrapForLog(response: Response, entries: RequestLogEntry[]): Response {
@@ -95,7 +116,7 @@ function wrapForLog(response: Response, entries: RequestLogEntry[]): Response {
     "ocx-web-search-timeout-contract",
     Date.now(),
     { model: "routed/model", provider: "routed" },
-    entry => entries.push(entry),
+    (entry) => entries.push(entry),
   );
 }
 
@@ -110,19 +131,29 @@ describe("web-search timeout runtime contracts", () => {
     }) as typeof fetch;
 
     let pullCount = 0;
-    const errorBody = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pullCount++;
-        if (pullCount === 1) {
-          controller.enqueue(new TextEncoder().encode("partial provider-secret"));
-        } else {
-          controller.error(new Error("provider-secret"));
-        }
+    const errorBody = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pullCount++;
+          if (pullCount === 1) {
+            controller.enqueue(
+              new TextEncoder().encode("partial provider-secret"),
+            );
+          } else {
+            controller.error(new Error("provider-secret"));
+          }
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const adapter: ProviderAdapter = {
       name: "erroring-error-body",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response(errorBody, { status: 418 }),
       formatErrorBody: () => {
         formatterCalls++;
@@ -142,7 +173,11 @@ describe("web-search timeout runtime contracts", () => {
     expect(response.status).toBe(418);
     const body = await response.json();
     expect(body).toEqual({
-      error: { message: "Provider error 418", type: "upstream_error", code: null },
+      error: {
+        message: "Provider error 418",
+        type: "upstream_error",
+        code: null,
+      },
     });
     expect(JSON.stringify(body)).not.toContain("provider-secret");
     expect(parserCalls).toBe(0);
@@ -154,25 +189,40 @@ describe("web-search timeout runtime contracts", () => {
     let formatterCalls = 0;
     const errorBody = new ReadableStream<Uint8Array>();
     Object.defineProperty(errorBody, "getReader", {
-      value: () => { throw new Error("synchronous-provider-secret"); },
+      value: () => {
+        throw new Error("synchronous-provider-secret");
+      },
     });
     const adapter: ProviderAdapter = {
       name: "throwing-error-body-reader",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async () => new Response(errorBody, { status: 418 }),
       formatErrorBody: () => {
         formatterCalls++;
         return "formatter must not run";
       },
-      async *parseStream() { throw new Error("parser must not run"); },
-      async parseResponse() { throw new Error("parser must not run"); },
+      async *parseStream() {
+        throw new Error("parser must not run");
+      },
+      async parseResponse() {
+        throw new Error("parser must not run");
+      },
     };
 
     const response = await runWithWebSearch(deps(adapter));
     expect(response.status).toBe(418);
     const body = await response.json();
     expect(body).toEqual({
-      error: { message: "Provider error 418", type: "upstream_error", code: null },
+      error: {
+        message: "Provider error 418",
+        type: "upstream_error",
+        code: null,
+      },
     });
     expect(JSON.stringify(body)).not.toContain("synchronous-provider-secret");
     expect(formatterCalls).toBe(0);
@@ -188,7 +238,12 @@ describe("web-search timeout runtime contracts", () => {
     }) as typeof fetch;
     const adapter: ProviderAdapter = {
       name: "header-hang",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: (_request, ctx) => hangingFetch(ctx),
       async *parseStream() {
         parserCalls++;
@@ -200,7 +255,9 @@ describe("web-search timeout runtime contracts", () => {
       },
     };
 
-    const response = await runWithWebSearch(deps(adapter, { connectTimeoutMs }));
+    const response = await runWithWebSearch(
+      deps(adapter, { connectTimeoutMs }),
+    );
     expect(response.status).toBe(504);
     expect(parserCalls).toBe(0);
     expect(sidecarCalls).toBe(0);
@@ -231,28 +288,56 @@ describe("web-search timeout runtime contracts", () => {
     }) as typeof fetch;
     const adapter: ProviderAdapter = {
       name: "silent-body",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
-      fetchResponse: async () => silentResponse(() => { sourceCancels++; }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
+      fetchResponse: async () =>
+        silentResponse(() => {
+          sourceCancels++;
+        }),
       parseStream: parseBodyThen([{ type: "done" }]),
-      async parseResponse() { return [{ type: "done" }]; },
+      async parseResponse() {
+        return [{ type: "done" }];
+      },
     };
 
-    const pending = runWithWebSearch(deps(adapter, { routedModelStallTimeoutMs: stallMs }));
+    const pending = runWithWebSearch(
+      deps(adapter, { routedModelStallTimeoutMs: stallMs }),
+    );
     const first = await Promise.race([
-      pending.then(response => ({ response })),
-      new Promise<{ timedOut: true }>(resolve => setTimeout(() => resolve({ timedOut: true }), 25)),
+      pending.then((response) => ({ response })),
+      new Promise<{ timedOut: true }>((resolve) =>
+        setTimeout(() => resolve({ timedOut: true }), 25),
+      ),
     ]);
     expect("response" in first).toBe(true);
-    if (!("response" in first)) throw new Error("runWithWebSearch waited for the routed body");
+    if (!("response" in first))
+      throw new Error("runWithWebSearch waited for the routed body");
     expect(first.response.status).toBe(200);
 
     const entries: RequestLogEntry[] = [];
     const frames = await collectSse(wrapForLog(first.response, entries).body!);
     const message = `Routed model generation timeout after ${stallMs}ms without response bytes during web-search`;
-    expect(terminalFrames(frames).map(frame => frame.event)).toEqual(["response.failed"]);
-    const failedResponse = terminalFrames(frames)[0]!.data.response as Record<string, unknown>;
-    expect(failedResponse.error).toEqual({ message, type: "server_error", code: "upstream_server_error" });
-    expect(failedResponse.last_error).toEqual({ message, type: "server_error", code: "upstream_server_error" });
+    expect(terminalFrames(frames).map((frame) => frame.event)).toEqual([
+      "response.failed",
+    ]);
+    const failedResponse = terminalFrames(frames)[0]!.data.response as Record<
+      string,
+      unknown
+    >;
+    expect(failedResponse.error).toEqual({
+      message,
+      type: "server_error",
+      code: "upstream_server_error",
+    });
+    expect(failedResponse.last_error).toEqual({
+      message,
+      type: "server_error",
+      code: "upstream_server_error",
+    });
     expect(sourceCancels).toBe(1);
     expect(sidecarCalls).toBe(0);
     expect(entries).toHaveLength(1);
@@ -271,8 +356,8 @@ describe("web-search timeout runtime contracts", () => {
     globalThis.fetch = (async () => {
       sidecarCalls++;
       return new Response(
-        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs result"}\n\n'
-          + 'event: response.completed\ndata: {"type":"response.completed"}\n\n',
+        'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"docs result"}\n\n' +
+          'event: response.completed\ndata: {"type":"response.completed"}\n\n',
         { headers: { "content-type": "text/event-stream" } },
       );
     }) as typeof fetch;
@@ -281,35 +366,71 @@ describe("web-search timeout runtime contracts", () => {
     let secondSourceCancels = 0;
     const adapter: ProviderAdapter = {
       name: "search-then-stall",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
-      fetchResponse: async () => ++pass === 1
-        ? new Response("first-pass", { status: 200 })
-        : silentResponse(() => { secondSourceCancels++; }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
+      fetchResponse: async () =>
+        ++pass === 1
+          ? new Response("first-pass", { status: 200 })
+          : silentResponse(() => {
+              secondSourceCancels++;
+            }),
       async *parseStream(response) {
         await response.text();
         if (pass === 1) {
           yield { type: "tool_call_start", id: "search_1", name: "web_search" };
-          yield { type: "tool_call_delta", arguments: JSON.stringify({ query: "current docs" }) };
+          yield {
+            type: "tool_call_delta",
+            arguments: JSON.stringify({ query: "current docs" }),
+          };
           yield { type: "tool_call_end" };
         }
         yield { type: "done" };
       },
-      async parseResponse() { return [{ type: "done" }]; },
+      async parseResponse() {
+        return [{ type: "done" }];
+      },
     };
 
     const entries: RequestLogEntry[] = [];
-    const response = await runWithWebSearch(deps(adapter, { routedModelStallTimeoutMs: stallMs }));
+    const response = await runWithWebSearch(
+      deps(adapter, { routedModelStallTimeoutMs: stallMs }),
+    );
     const frames = await collectSse(wrapForLog(response, entries).body!);
     const message = `Routed model generation timeout after ${stallMs}ms without response bytes during web-search`;
     expect(sidecarCalls).toBe(1);
     expect(secondSourceCancels).toBe(1);
-    expect(frames.filter(frame => frame.event === "response.output_item.added"
-      && (frame.data.item as { type?: string } | undefined)?.type === "web_search_call")).toHaveLength(1);
-    expect(frames.filter(frame => frame.event === "response.output_item.done"
-      && (frame.data.item as { type?: string } | undefined)?.type === "web_search_call")).toHaveLength(1);
-    expect(terminalFrames(frames).map(frame => frame.event)).toEqual(["response.failed"]);
-    const failedResponse = terminalFrames(frames)[0]!.data.response as Record<string, unknown>;
-    expect(failedResponse.error).toEqual({ message, type: "server_error", code: "upstream_server_error" });
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.event === "response.output_item.added" &&
+          (frame.data.item as { type?: string } | undefined)?.type ===
+            "web_search_call",
+      ),
+    ).toHaveLength(1);
+    expect(
+      frames.filter(
+        (frame) =>
+          frame.event === "response.output_item.done" &&
+          (frame.data.item as { type?: string } | undefined)?.type ===
+            "web_search_call",
+      ),
+    ).toHaveLength(1);
+    expect(terminalFrames(frames).map((frame) => frame.event)).toEqual([
+      "response.failed",
+    ]);
+    const failedResponse = terminalFrames(frames)[0]!.data.response as Record<
+      string,
+      unknown
+    >;
+    expect(failedResponse.error).toEqual({
+      message,
+      type: "server_error",
+      code: "upstream_server_error",
+    });
     expect(entries[0]).toMatchObject({
       status: 504,
       terminalStatus: "failed",
@@ -322,17 +443,29 @@ describe("web-search timeout runtime contracts", () => {
     let sourceCancels = 0;
     const adapter: ProviderAdapter = {
       name: "client-cancel",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
-      fetchResponse: async () => silentResponse(() => { sourceCancels++; }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
+      fetchResponse: async () =>
+        silentResponse(() => {
+          sourceCancels++;
+        }),
       parseStream: parseBodyThen([{ type: "done" }]),
-      async parseResponse() { return [{ type: "done" }]; },
+      async parseResponse() {
+        return [{ type: "done" }];
+      },
     };
 
     const entries: RequestLogEntry[] = [];
-    const response = await runWithWebSearch(deps(adapter, { routedModelStallTimeoutMs: 500 }));
+    const response = await runWithWebSearch(
+      deps(adapter, { routedModelStallTimeoutMs: 500 }),
+    );
     const reader = wrapForLog(response, entries).body!.getReader();
     await reader.cancel("client left");
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     expect(sourceCancels).toBe(1);
     expect(entries).toHaveLength(1);
@@ -351,38 +484,61 @@ describe("web-search timeout runtime contracts", () => {
     let rotations = 0;
     const firstAdapter: ProviderAdapter = {
       name: "rate-limited-never-cancelled",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: async (_request, ctx) => {
         firstSignal = ctx?.abortSignal;
-        return new Response(new ReadableStream<Uint8Array>({
-          cancel() {
-            cancelCalls++;
-            return new Promise<void>(() => {});
-          },
-        }), { status: 429 });
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            cancel() {
+              cancelCalls++;
+              return new Promise<void>(() => {});
+            },
+          }),
+          { status: 429 },
+        );
       },
-      async *parseStream() { yield { type: "done" }; },
-      async parseResponse() { return [{ type: "done" }]; },
+      async *parseStream() {
+        yield { type: "done" };
+      },
+      async parseResponse() {
+        return [{ type: "done" }];
+      },
     };
     const rotatedAdapter: ProviderAdapter = {
       name: "rotated-header-hang",
-      buildRequest: () => ({ url: "https://routed.test/v1", method: "POST", headers: {}, body: "{}" }),
+      buildRequest: () => ({
+        url: "https://routed.test/v1",
+        method: "POST",
+        headers: {},
+        body: "{}",
+      }),
       fetchResponse: (_request, ctx) => {
         expect(ctx?.abortSignal).toBe(firstSignal);
         return hangingFetch(ctx);
       },
-      async *parseStream() { yield { type: "done" }; },
-      async parseResponse() { return [{ type: "done" }]; },
+      async *parseStream() {
+        yield { type: "done" };
+      },
+      async parseResponse() {
+        return [{ type: "done" }];
+      },
     };
 
     const started = performance.now();
-    const response = await runWithWebSearch(deps(firstAdapter, {
-      connectTimeoutMs,
-      on429: () => {
-        rotations++;
-        return rotatedAdapter;
-      },
-    }));
+    const response = await runWithWebSearch(
+      deps(firstAdapter, {
+        connectTimeoutMs,
+        on429: () => {
+          rotations++;
+          return rotatedAdapter;
+        },
+      }),
+    );
 
     expect(performance.now() - started).toBeLessThan(500);
     expect(cancelCalls).toBe(1);

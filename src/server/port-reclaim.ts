@@ -12,8 +12,7 @@ import { isPortAvailable, type WaitForPortOptions } from "./ports";
 import { dropWindowsTcpRowsForLocalPort } from "./windows-tcp-drop";
 
 export type ListenPidScan =
-  | { ok: true; pids: number[] }
-  | { ok: false; error?: string };
+  { ok: true; pids: number[] } | { ok: false; error?: string };
 
 export type ReclaimListenPortOptions = WaitForPortOptions & {
   /**
@@ -39,7 +38,9 @@ export type ReclaimListenPortOptions = WaitForPortOptions & {
   isAliveFn?: (pid: number) => boolean;
   verifyOcxFn?: (pid: number) => number | null;
   killFn?: (pid: number) => void;
-  dropTcpFn?: (port: number) => number | { dropped: number; skippedIpv6: number };
+  dropTcpFn?: (
+    port: number,
+  ) => number | { dropped: number; skippedIpv6: number };
   isAvailableFn?: (port: number, hostname?: string) => Promise<boolean>;
   sleepMs?: (ms: number) => Promise<void>;
 };
@@ -48,7 +49,10 @@ export type ReclaimListenPortOptions = WaitForPortOptions & {
  * Parse `netstat -ano` (Windows) / `netstat -anlp` listen lines for a port.
  * Exported for unit tests.
  */
-export function parseListenPidsFromNetstat(output: string, port: number): number[] {
+export function parseListenPidsFromNetstat(
+  output: string,
+  port: number,
+): number[] {
   const pids = new Set<number>();
   const portSuffix = `:${port}`;
   for (const rawLine of output.split(/\r?\n/)) {
@@ -56,28 +60,34 @@ export function parseListenPidsFromNetstat(output: string, port: number): number
     if (!/^TCP\b/i.test(line) && !/^tcp\b/i.test(line)) continue;
     const parts = line.split(/\s+/);
     // Prefer the first address token that ends with :port (local), not a later foreign one.
-    const localIdx = parts.findIndex(part => part.endsWith(portSuffix) || part.endsWith(`]:${port}`));
+    const localIdx = parts.findIndex(
+      (part) => part.endsWith(portSuffix) || part.endsWith(`]:${port}`),
+    );
     if (localIdx < 0) continue;
     const foreign = parts[localIdx + 1] ?? "";
     // Locale-safe listen detection: English LISTEN*, or unbound foreign wildcard
     // (German ABHÖREN still shows 0.0.0.0:0 / *:*).
     const listenWord = /\bLISTEN/i.test(line);
-    const wildcardForeign = /^(0\.0\.0\.0|::|\*|\[::\]):0$/.test(foreign) || foreign === "*:*";
+    const wildcardForeign =
+      /^(0\.0\.0\.0|::|\*|\[::\]):0$/.test(foreign) || foreign === "*:*";
     if (!listenWord && !wildcardForeign) continue;
     const last = parts[parts.length - 1] ?? "";
     const winPid = /^\d+$/.test(last) ? Number(last) : NaN;
     const unixPid = /^(\d+)(?:\/\S*)?$/.exec(last);
-    const pid = Number.isSafeInteger(winPid) && winPid > 0
-      ? winPid
-      : unixPid
-        ? Number(unixPid[1])
-        : NaN;
+    const pid =
+      Number.isSafeInteger(winPid) && winPid > 0
+        ? winPid
+        : unixPid
+          ? Number(unixPid[1])
+          : NaN;
     if (Number.isSafeInteger(pid) && pid > 0) pids.add(pid);
   }
   return [...pids];
 }
 
-function normalizeListenPidScan(result: ListenPidScan | number[]): ListenPidScan {
+function normalizeListenPidScan(
+  result: ListenPidScan | number[],
+): ListenPidScan {
   if (Array.isArray(result)) return { ok: true, pids: result };
   return result;
 }
@@ -88,12 +98,16 @@ function readWindowsNetstatAno(): string {
   const cmd = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\cmd.exe`;
   try {
     // chcp 437 forces English LISTENING/ESTABLISHED labels on localized Windows.
-    return execFileSync(cmd, ["/d", "/c", `chcp 437>nul & "${netstat}" -ano -p tcp`], {
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-      windowsHide: true,
-    });
+    return execFileSync(
+      cmd,
+      ["/d", "/c", `chcp 437>nul & "${netstat}" -ano -p tcp`],
+      {
+        encoding: "utf-8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000,
+        windowsHide: true,
+      },
+    );
   } catch {
     return execFileSync(netstat, ["-ano", "-p", "tcp"], {
       encoding: "utf-8",
@@ -114,20 +128,27 @@ export function scanListenPids(port: number): ListenPidScan {
   }
   try {
     if (process.platform === "win32") {
-      return { ok: true, pids: parseListenPidsFromNetstat(readWindowsNetstatAno(), port) };
+      return {
+        ok: true,
+        pids: parseListenPidsFromNetstat(readWindowsNetstatAno(), port),
+      };
     }
     try {
-      const output = execFileSync("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], {
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 3000,
-      });
+      const output = execFileSync(
+        "lsof",
+        ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
+        {
+          encoding: "utf-8",
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: 3000,
+        },
+      );
       return {
         ok: true,
         pids: output
           .split(/\r?\n/)
-          .map(line => Number(line.trim()))
-          .filter(pid => Number.isSafeInteger(pid) && pid > 0),
+          .map((line) => Number(line.trim()))
+          .filter((pid) => Number.isSafeInteger(pid) && pid > 0),
       };
     } catch (lsofErr) {
       try {
@@ -136,7 +157,10 @@ export function scanListenPids(port: number): ListenPidScan {
           stdio: ["ignore", "pipe", "ignore"],
           timeout: 3000,
         });
-        return { ok: true, pids: parseListenPidsFromNetstat(output, Math.trunc(port)) };
+        return {
+          ok: true,
+          pids: parseListenPidsFromNetstat(output, Math.trunc(port)),
+        };
       } catch (netstatErr) {
         return {
           ok: false,
@@ -172,7 +196,9 @@ export async function reclaimListenPort(
   const intervalMs = opts.intervalMs ?? 100;
   const scanIntervalMs = opts.scanIntervalMs ?? 500;
   const allowedKillPids = new Set(
-    (opts.onlyKillPids ?? []).filter(pid => Number.isSafeInteger(pid) && pid > 0),
+    (opts.onlyKillPids ?? []).filter(
+      (pid) => Number.isSafeInteger(pid) && pid > 0,
+    ),
   );
   const mayKill = opts.killOcxHolders === true && allowedKillPids.size > 0;
   const dropTcpRows = opts.dropTcpRows ?? process.platform === "win32";
@@ -182,7 +208,9 @@ export async function reclaimListenPort(
   const killFn = opts.killFn ?? killProxy;
   const dropTcpFn = opts.dropTcpFn ?? dropWindowsTcpRowsForLocalPort;
   const isAvailableFn = opts.isAvailableFn ?? isPortAvailable;
-  const sleep = opts.sleepMs ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+  const sleep =
+    opts.sleepMs ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   const deadline = Date.now() + timeoutMs;
   let lastScan = 0;
@@ -220,7 +248,11 @@ export async function reclaimListenPort(
         }
         if (!killed.has(pid)) {
           // Revalidate immediately before termination.
-          if (isAliveFn(pid) && verifyOcxFn(pid) === pid && allowedKillPids.has(pid)) {
+          if (
+            isAliveFn(pid) &&
+            verifyOcxFn(pid) === pid &&
+            allowedKillPids.has(pid)
+          ) {
             try {
               killFn(pid);
               killed.add(pid);

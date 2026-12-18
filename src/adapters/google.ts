@@ -1,8 +1,21 @@
-import type { AdapterFetchContext, AdapterRequest, ProviderAdapter } from "./base";
+import type {
+  AdapterFetchContext,
+  AdapterRequest,
+  ProviderAdapter,
+} from "./base";
 import { debugDroppedFrame } from "../lib/debug";
-import { createServerSentEventParser, jsonDataPayloads, SseFrameTooLargeError } from "../lib/sse-decoder";
+import {
+  createServerSentEventParser,
+  jsonDataPayloads,
+  SseFrameTooLargeError,
+} from "../lib/sse-decoder";
 import { createHash } from "node:crypto";
-import { createImageBudget, materializeInlineImage, MAX_ENCODED_BYTES_PER_IMAGE, artifactHttpUrl } from "../images/artifacts";
+import {
+  createImageBudget,
+  materializeInlineImage,
+  MAX_ENCODED_BYTES_PER_IMAGE,
+  artifactHttpUrl,
+} from "../images/artifacts";
 import type {
   AdapterEvent,
   OcxAssistantMessage,
@@ -14,16 +27,36 @@ import type {
   OcxToolCall,
   OcxUsage,
 } from "../types";
-import { isAllowedToolChoice, namespacedToolName, toolAllowedByChoice } from "../types";
+import {
+  isAllowedToolChoice,
+  namespacedToolName,
+  toolAllowedByChoice,
+} from "../types";
 import { contentPartsToText, parseDataUrl } from "./image";
 import { getVertexAccessToken } from "../lib/gcp-adc";
 import { fetchAntigravityWithRetry, fetchVertexWithRetry } from "./google-http";
-import { safeAntigravityHttpErrorMessage, safeVertexHttpErrorMessage } from "./google-errors";
-import { isVertexTruncationReason, vertexTruncationErrorMessage } from "./google-truncation";
-import { ANTIGRAVITY_REQUEST_UA, antigravitySessionId, isLikelyRealThoughtSignature, sanitizeAntigravityClaudeSignatures } from "./google-antigravity-wire";
+import {
+  safeAntigravityHttpErrorMessage,
+  safeVertexHttpErrorMessage,
+} from "./google-errors";
+import {
+  isVertexTruncationReason,
+  vertexTruncationErrorMessage,
+} from "./google-truncation";
+import {
+  ANTIGRAVITY_REQUEST_UA,
+  antigravitySessionId,
+  isLikelyRealThoughtSignature,
+  sanitizeAntigravityClaudeSignatures,
+} from "./google-antigravity-wire";
 import { compileGoogleWireBody } from "./google-wire-compiler";
 import { neutralizeIdentity } from "./identity";
-import { antigravityUsesReplayCache, applyAntigravityReplay, clearAntigravityReplay, observeAntigravityReplay } from "./google-antigravity-replay";
+import {
+  antigravityUsesReplayCache,
+  applyAntigravityReplay,
+  clearAntigravityReplay,
+  observeAntigravityReplay,
+} from "./google-antigravity-replay";
 import { resolveAntigravityEffortWireModel } from "../providers/antigravity-models";
 import { buildNonOpenAIToolCatalogNudgeForTools } from "./tool-catalog-nudge";
 import { mapReasoningEffort } from "../reasoning-effort";
@@ -43,7 +76,8 @@ const GOOGLE_BREVITY_INSTRUCTION = [
 
 /** Vertex API key: provider.apiKey if it looks real (not a sentinel), else GOOGLE_CLOUD_API_KEY env. */
 function resolveVertexApiKey(optKey?: string): string | undefined {
-  const realKey = optKey && !optKey.startsWith("<") && optKey !== "N/A" ? optKey : undefined;
+  const realKey =
+    optKey && !optKey.startsWith("<") && optKey !== "N/A" ? optKey : undefined;
   return realKey || process.env.GOOGLE_CLOUD_API_KEY;
 }
 
@@ -85,7 +119,10 @@ function toolResultImageParts(content: string | OcxContentPart[]): unknown[] {
   for (const p of content) {
     if (p.type !== "image") continue;
     const data = parseDataUrl(p.imageUrl);
-    if (data) parts.push({ inline_data: { mime_type: data.mediaType, data: data.base64 } });
+    if (data)
+      parts.push({
+        inline_data: { mime_type: data.mediaType, data: data.base64 },
+      });
   }
   return parts;
 }
@@ -114,20 +151,34 @@ function geminiTextPart(text: unknown): { text: string } | undefined {
  * has something representable.
  */
 function geminiToolResultText(content: string | OcxContentPart[]): string {
-  if (typeof content === "string") return content || GEMINI_EMPTY_TOOL_OUTPUT_PLACEHOLDER;
-  const hasContent = content.some(p => p.type === "image" || (typeof p.text === "string" && p.text.length > 0));
-  return hasContent ? contentPartsToText(content) : GEMINI_EMPTY_TOOL_OUTPUT_PLACEHOLDER;
+  if (typeof content === "string")
+    return content || GEMINI_EMPTY_TOOL_OUTPUT_PLACEHOLDER;
+  const hasContent = content.some(
+    (p) =>
+      p.type === "image" || (typeof p.text === "string" && p.text.length > 0),
+  );
+  return hasContent
+    ? contentPartsToText(content)
+    : GEMINI_EMPTY_TOOL_OUTPUT_PLACEHOLDER;
 }
 
-function messagesToGeminiFormat(parsed: OcxParsedRequest): { systemInstruction?: unknown; contents: unknown[] } {
+function messagesToGeminiFormat(parsed: OcxParsedRequest): {
+  systemInstruction?: unknown;
+  contents: unknown[];
+} {
   // Neutralize Codex's GPT-5 identity line (Gemini/Antigravity share this path) so a routed model
   // never misreports as GPT-5/OpenAI, and never leaks the proxy identity upstream.
-  const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeForTools(parsed.context.tools, parsed.options.toolChoice);
-  const systemText = neutralizeIdentity([
-    ...(parsed.context.systemPrompt ?? []),
-    ...(toolCatalogNudge ? [toolCatalogNudge] : []),
-    GOOGLE_BREVITY_INSTRUCTION,
-  ].join("\n\n"));
+  const toolCatalogNudge = buildNonOpenAIToolCatalogNudgeForTools(
+    parsed.context.tools,
+    parsed.options.toolChoice,
+  );
+  const systemText = neutralizeIdentity(
+    [
+      ...(parsed.context.systemPrompt ?? []),
+      ...(toolCatalogNudge ? [toolCatalogNudge] : []),
+      GOOGLE_BREVITY_INSTRUCTION,
+    ].join("\n\n"),
+  );
   const systemInstruction = { parts: [{ text: systemText }] };
 
   const contents: unknown[] = [];
@@ -137,7 +188,10 @@ function messagesToGeminiFormat(parsed: OcxParsedRequest): { systemInstruction?:
       case "user":
       case "developer": {
         if (typeof msg.content === "string") {
-          contents.push({ role: "user", parts: [{ text: msg.content || GEMINI_EMPTY_PLACEHOLDER }] });
+          contents.push({
+            role: "user",
+            parts: [{ text: msg.content || GEMINI_EMPTY_PLACEHOLDER }],
+          });
         } else {
           const parts: unknown[] = [];
           for (const p of msg.content as OcxContentPart[]) {
@@ -145,14 +199,27 @@ function messagesToGeminiFormat(parsed: OcxParsedRequest): { systemInstruction?:
               const data = parseDataUrl(p.imageUrl);
               // Gemini takes base64 via inline_data; a remote URL needs a mime type we don't have, so
               // fall back to a short marker rather than inlining the URL as a huge text blob.
-              parts.push(data ? { inline_data: { mime_type: data.mediaType, data: data.base64 } } : { text: `[image: ${p.imageUrl}]` });
+              parts.push(
+                data
+                  ? {
+                      inline_data: {
+                        mime_type: data.mediaType,
+                        data: data.base64,
+                      },
+                    }
+                  : { text: `[image: ${p.imageUrl}]` },
+              );
               continue;
             }
             // Drop empty/malformed text instead of emitting `{ text: "" }` or a bare `{}` part.
             const textPart = geminiTextPart(p.text);
             if (textPart) parts.push(textPart);
           }
-          contents.push({ role: "user", parts: parts.length > 0 ? parts : [{ text: GEMINI_EMPTY_PLACEHOLDER }] });
+          contents.push({
+            role: "user",
+            parts:
+              parts.length > 0 ? parts : [{ text: GEMINI_EMPTY_PLACEHOLDER }],
+          });
         }
         break;
       }
@@ -171,12 +238,16 @@ function messagesToGeminiFormat(parsed: OcxParsedRequest): { systemInstruction?:
             // Responses parser also stashes synthetic item ids (`fc_...`) on this field, and sending
             // those as a thoughtSignature breaks continuity (the replay cache supplies the real one).
             const callId = geminiToolCallId(tc.id);
-            const functionCall: Record<string, unknown> = { name: namespacedToolName(tc.namespace, tc.name), args: tc.arguments };
+            const functionCall: Record<string, unknown> = {
+              name: namespacedToolName(tc.namespace, tc.name),
+              args: tc.arguments,
+            };
             // Claude-on-Antigravity maps this id to Anthropic `tool_use.id`; without it the upstream
             // conversion 400s. Gemini accepts the optional id and pairs call/response by it.
             if (callId !== undefined) functionCall.id = callId;
             const part: Record<string, unknown> = { functionCall };
-            if (isLikelyRealThoughtSignature(tc.thoughtSignature)) part.thoughtSignature = tc.thoughtSignature;
+            if (isLikelyRealThoughtSignature(tc.thoughtSignature))
+              part.thoughtSignature = tc.thoughtSignature;
             parts.push(part);
           }
         }
@@ -193,7 +264,10 @@ function messagesToGeminiFormat(parsed: OcxParsedRequest): { systemInstruction?:
         // tool-result screenshots (e.g. Computer Use) ride along as inline_data instead of being
         // flattened to a "[image]" marker the model can't actually see.
         const responseId = geminiToolCallId(msg.toolCallId);
-        const functionResponse: Record<string, unknown> = { name: namespacedToolName(msg.toolNamespace, msg.toolName), response: { result: geminiToolResultText(msg.content) } };
+        const functionResponse: Record<string, unknown> = {
+          name: namespacedToolName(msg.toolNamespace, msg.toolName),
+          response: { result: geminiToolResultText(msg.content) },
+        };
         // Mirror the matching functionCall id so Claude-on-Antigravity can pair this result with its
         // `tool_use` block (-> Anthropic `tool_result.tool_use_id`).
         if (responseId !== undefined) functionResponse.id = responseId;
@@ -214,32 +288,40 @@ function selectedGeminiTools(parsed: OcxParsedRequest): OcxTool[] {
     ? new Set(parsed.options.toolChoice.allowedTools)
     : undefined;
   return allowed
-    ? parsed.context.tools.filter(t => toolAllowedByChoice(t, allowed))
+    ? parsed.context.tools.filter((t) => toolAllowedByChoice(t, allowed))
     : parsed.context.tools;
 }
 
 function toolsToGeminiFormat(tools: readonly OcxTool[]): unknown[] | undefined {
   if (tools.length === 0) return undefined;
-  return [{
-    functionDeclarations: tools.map(t => ({
-      name: namespacedToolName(t.namespace, t.name),
-      description: t.description,
-      parameters: t.parameters,
-    })),
-  }];
+  return [
+    {
+      functionDeclarations: tools.map((t) => ({
+        name: namespacedToolName(t.namespace, t.name),
+        description: t.description,
+        parameters: t.parameters,
+      })),
+    },
+  ];
 }
 
 function supportsValidatedFunctionCalling(modelId: string): boolean {
   return /^gemini-3(?:[.-]|$)/i.test(modelId) || modelId === "gemini-pro-agent";
 }
 
-function usageFromGemini(usage: Record<string, number> | undefined): OcxUsage | undefined {
+function usageFromGemini(
+  usage: Record<string, number> | undefined,
+): OcxUsage | undefined {
   if (!usage) return undefined;
   return {
     inputTokens: usage.promptTokenCount ?? 0,
     outputTokens: usage.candidatesTokenCount ?? 0,
-    ...(usage.cachedContentTokenCount !== undefined ? { cachedInputTokens: usage.cachedContentTokenCount } : {}),
-    ...(usage.thoughtsTokenCount !== undefined ? { reasoningOutputTokens: usage.thoughtsTokenCount } : {}),
+    ...(usage.cachedContentTokenCount !== undefined
+      ? { cachedInputTokens: usage.cachedContentTokenCount }
+      : {}),
+    ...(usage.thoughtsTokenCount !== undefined
+      ? { reasoningOutputTokens: usage.thoughtsTokenCount }
+      : {}),
   };
 }
 
@@ -283,7 +365,9 @@ type GooglePart = {
   functionCall?: { name: string; args: unknown };
 };
 
-export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapter {
+export function createGoogleAdapter(
+  provider: OcxProviderConfig,
+): ProviderAdapter {
   // Per-request closure: resolveAdapter builds a fresh adapter per request (server.ts), so buildRequest
   // can stash the CCA model/session for parseStream's reasoning-replay observation.
   let antigravityModel: string | undefined;
@@ -294,12 +378,24 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
 
     // Vertex + Antigravity get Kiro-style retry/timeout + classified, redacted errors. AI-Studio
     // Gemini keeps the default server fetch path (fetchResponse stays undefined so server.ts falls back).
-    ...(provider.googleMode === "vertex" || provider.googleMode === "cloud-code-assist"
+    ...(provider.googleMode === "vertex" ||
+    provider.googleMode === "cloud-code-assist"
       ? {
-          fetchResponse: (request: AdapterRequest, ctx?: AdapterFetchContext): Promise<Response> =>
-            (provider.googleMode === "cloud-code-assist" ? fetchAntigravityWithRetry : fetchVertexWithRetry)(request, ctx),
-          formatErrorBody: (status: number, _headers: Headers, payloadText: string): string =>
-            (provider.googleMode === "cloud-code-assist" ? safeAntigravityHttpErrorMessage : safeVertexHttpErrorMessage)(status, payloadText),
+          fetchResponse: (
+            request: AdapterRequest,
+            ctx?: AdapterFetchContext,
+          ): Promise<Response> =>
+            (provider.googleMode === "cloud-code-assist"
+              ? fetchAntigravityWithRetry
+              : fetchVertexWithRetry)(request, ctx),
+          formatErrorBody: (
+            status: number,
+            _headers: Headers,
+            payloadText: string,
+          ): string =>
+            (provider.googleMode === "cloud-code-assist"
+              ? safeAntigravityHttpErrorMessage
+              : safeVertexHttpErrorMessage)(status, payloadText),
         }
       : {}),
 
@@ -311,43 +407,80 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
       const body: Record<string, unknown> = { contents };
       if (systemInstruction) body.systemInstruction = systemInstruction;
       if (tools) body.tools = tools;
-      if (tools && selectedTools.some(tool => tool.strict === true) && supportsValidatedFunctionCalling(parsed.modelId)) {
+      if (
+        tools &&
+        selectedTools.some((tool) => tool.strict === true) &&
+        supportsValidatedFunctionCalling(parsed.modelId)
+      ) {
         body.toolConfig = { functionCallingConfig: { mode: "VALIDATED" } };
       }
 
       const generationConfig: Record<string, unknown> = {};
-      if (parsed.options.maxOutputTokens) generationConfig.maxOutputTokens = parsed.options.maxOutputTokens;
-      if (parsed.options.temperature !== undefined) generationConfig.temperature = parsed.options.temperature;
-      if (parsed.options.topP !== undefined) generationConfig.topP = parsed.options.topP;
-      if (parsed.options.stopSequences) generationConfig.stopSequences = parsed.options.stopSequences;
-      const directFlashThinking = provider.googleMode !== "vertex"
-        && provider.googleMode !== "cloud-code-assist"
-        && (parsed.modelId === "gemini-3.5-flash" || parsed.modelId === "gemini-3.6-flash")
-        ? mapReasoningEffort(provider, parsed.modelId, parsed.options.reasoning)
-        : undefined;
-      if (directFlashThinking) generationConfig.thinkingConfig = { thinkingLevel: directFlashThinking };
-      if (!generationConfig.thinkingConfig && isImageCapableModel(parsed.modelId)) {
+      if (parsed.options.maxOutputTokens)
+        generationConfig.maxOutputTokens = parsed.options.maxOutputTokens;
+      if (parsed.options.temperature !== undefined)
+        generationConfig.temperature = parsed.options.temperature;
+      if (parsed.options.topP !== undefined)
+        generationConfig.topP = parsed.options.topP;
+      if (parsed.options.stopSequences)
+        generationConfig.stopSequences = parsed.options.stopSequences;
+      const directFlashThinking =
+        provider.googleMode !== "vertex" &&
+        provider.googleMode !== "cloud-code-assist" &&
+        (parsed.modelId === "gemini-3.5-flash" ||
+          parsed.modelId === "gemini-3.6-flash")
+          ? mapReasoningEffort(
+              provider,
+              parsed.modelId,
+              parsed.options.reasoning,
+            )
+          : undefined;
+      if (directFlashThinking)
+        generationConfig.thinkingConfig = {
+          thinkingLevel: directFlashThinking,
+        };
+      if (
+        !generationConfig.thinkingConfig &&
+        isImageCapableModel(parsed.modelId)
+      ) {
         generationConfig.responseModalities = ["TEXT", "IMAGE"];
       }
-      if (Object.keys(generationConfig).length > 0) body.generationConfig = generationConfig;
+      if (Object.keys(generationConfig).length > 0)
+        body.generationConfig = generationConfig;
 
-      const method = parsed.stream ? "streamGenerateContent" : "generateContent";
+      const method = parsed.stream
+        ? "streamGenerateContent"
+        : "generateContent";
       const streamParam = parsed.stream ? "?alt=sse" : "";
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
       if (provider.headers) Object.assign(headers, provider.headers);
 
       if (provider.googleMode === "cloud-code-assist") {
         // Google Antigravity (Cloud Code Assist): wrap the flat Gemini body in the CCA envelope.
         const token = provider.apiKey?.trim();
-        if (!token) throw new Error("google-antigravity oauth token missing — run ocx login google-antigravity");
+        if (!token)
+          throw new Error(
+            "google-antigravity oauth token missing — run ocx login google-antigravity",
+          );
         const base = provider.baseUrl?.trim();
-        if (!base) throw new Error("google-antigravity requires a non-empty baseUrl");
+        if (!base)
+          throw new Error("google-antigravity requires a non-empty baseUrl");
         const url = `${base}/v1internal:${method}${streamParam}`;
         const project = provider.project;
-        if (!project) throw new Error("Antigravity requires a discovered Cloud Code Assist project id (re-run `ocx login google-antigravity`).");
+        if (!project)
+          throw new Error(
+            "Antigravity requires a discovered Cloud Code Assist project id (re-run `ocx login google-antigravity`).",
+          );
         const sessionId = antigravitySessionId(parsed);
-        const mappedEffort = mapReasoningEffort(provider, parsed.modelId, parsed.options.reasoning);
-        const { wireModelId, thinkingLevel } = resolveAntigravityEffortWireModel(parsed.modelId, mappedEffort);
+        const mappedEffort = mapReasoningEffort(
+          provider,
+          parsed.modelId,
+          parsed.options.reasoning,
+        );
+        const { wireModelId, thinkingLevel } =
+          resolveAntigravityEffortWireModel(parsed.modelId, mappedEffort);
         antigravityModel = wireModelId;
         antigravitySession = sessionId;
         // Effort → thinkingConfig for CCA (CLIProxyAPI proven: request.generationConfig.thinkingConfig).
@@ -365,9 +498,18 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         const draftRequest: Record<string, unknown> = { ...body, sessionId };
         // Claude-on-Antigravity forces VALIDATED function calling (the real client always sets it).
         if (/claude/i.test(wireModelId)) {
-          const existing = (draftRequest.toolConfig ?? {}) as Record<string, unknown>;
-          const fcc = (existing.functionCallingConfig ?? {}) as Record<string, unknown>;
-          draftRequest.toolConfig = { ...existing, functionCallingConfig: { ...fcc, mode: "VALIDATED" } };
+          const existing = (draftRequest.toolConfig ?? {}) as Record<
+            string,
+            unknown
+          >;
+          const fcc = (existing.functionCallingConfig ?? {}) as Record<
+            string,
+            unknown
+          >;
+          draftRequest.toolConfig = {
+            ...existing,
+            functionCallingConfig: { ...fcc, mode: "VALIDATED" },
+          };
         }
         const compiled = compileGoogleWireBody(draftRequest);
         const request = compiled.body;
@@ -405,28 +547,56 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         if (apiKey) {
           const url = `https://aiplatform.googleapis.com/v1/publishers/google/models/${parsed.modelId}:${method}${streamParam}`;
           headers["x-goog-api-key"] = apiKey;
-          return { url, method: "POST", headers, body: JSON.stringify(compiled.body) };
+          return {
+            url,
+            method: "POST",
+            headers,
+            body: JSON.stringify(compiled.body),
+          };
         }
-        const project = provider.project || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
-        if (!project) throw new Error("Vertex AI requires a project id (provider.project or GOOGLE_CLOUD_PROJECT/GCLOUD_PROJECT).");
+        const project =
+          provider.project ||
+          process.env.GOOGLE_CLOUD_PROJECT ||
+          process.env.GCLOUD_PROJECT;
+        if (!project)
+          throw new Error(
+            "Vertex AI requires a project id (provider.project or GOOGLE_CLOUD_PROJECT/GCLOUD_PROJECT).",
+          );
         const location = provider.location || process.env.GOOGLE_CLOUD_LOCATION;
-        if (!location) throw new Error("Vertex AI requires a location (provider.location or GOOGLE_CLOUD_LOCATION).");
-        const host = location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
+        if (!location)
+          throw new Error(
+            "Vertex AI requires a location (provider.location or GOOGLE_CLOUD_LOCATION).",
+          );
+        const host =
+          location === "global"
+            ? "aiplatform.googleapis.com"
+            : `${location}-aiplatform.googleapis.com`;
         const url = `https://${host}/v1/projects/${project}/locations/${location}/publishers/google/models/${parsed.modelId}:${method}${streamParam}`;
         const token = await getVertexAccessToken();
         headers["Authorization"] = `Bearer ${token}`;
-        return { url, method: "POST", headers, body: JSON.stringify(compiled.body) };
+        return {
+          url,
+          method: "POST",
+          headers,
+          body: JSON.stringify(compiled.body),
+        };
       }
 
       // ai-studio (default): Generative Language API + x-goog-api-key.
       const url = `${provider.baseUrl}/v1beta/models/${parsed.modelId}:${method}${streamParam}`;
       const apiKey = provider.apiKey?.trim();
-      if (!apiKey) throw new Error("google (AI Studio) requires a non-empty API key");
+      if (!apiKey)
+        throw new Error("google (AI Studio) requires a non-empty API key");
       headers["x-goog-api-key"] = apiKey;
 
       const compiled = compileGoogleWireBody(body);
       restoreGoogleToolName = compiled.restoreToolName;
-      return { url, method: "POST", headers, body: JSON.stringify(compiled.body) };
+      return {
+        url,
+        method: "POST",
+        headers,
+        body: JSON.stringify(compiled.body),
+      };
     },
 
     async *parseStream(response: Response): AsyncGenerator<AdapterEvent> {
@@ -450,7 +620,7 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         // Gemini streams JSON per `data:` line; emit each as soon as it completes even when the
         // upstream omits the blank line between events.
         dispatchCompleteJsonData: true,
-        onUnknownLine: line => {
+        onUnknownLine: (line) => {
           if (!line.trim()) return;
           if (atEof) residualGarbage = true;
           else debugDroppedFrame("google", line);
@@ -467,53 +637,88 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         const err = error as { message?: string } | undefined;
         // Clear-on-invalid: a signature rejection means our replayed thoughtSignatures are stale.
         // Drop the cache entry so the next turn starts clean instead of re-injecting a bad sig.
-        if (provider.googleMode === "cloud-code-assist" && antigravityModel && antigravitySession
-          && /signature|invalid_argument|invalid argument/i.test(err?.message ?? "")) {
+        if (
+          provider.googleMode === "cloud-code-assist" &&
+          antigravityModel &&
+          antigravitySession &&
+          /signature|invalid_argument|invalid argument/i.test(
+            err?.message ?? "",
+          )
+        ) {
           clearAntigravityReplay(antigravityModel, antigravitySession);
         }
         return { type: "error", message: err?.message ?? "upstream error" };
       };
       // Inline images are materialized to artifacts; per-image size is capped before decoding.
-      const emitInlineImage = async function* (data: string): AsyncGenerator<AdapterEvent, boolean> {
+      const emitInlineImage = async function* (
+        data: string,
+      ): AsyncGenerator<AdapterEvent, boolean> {
         if (data.length > MAX_ENCODED_BYTES_PER_IMAGE) {
-          yield { type: "error", message: "inline image exceeds per-image size cap" };
+          yield {
+            type: "error",
+            message: "inline image exceeds per-image size cap",
+          };
           return false;
         }
         let escapedPath: string;
         try {
-          escapedPath = artifactMarkdownUrl(await materializeInlineImage(data, imageBudget));
+          escapedPath = artifactMarkdownUrl(
+            await materializeInlineImage(data, imageBudget),
+          );
         } catch {
-          yield { type: "error", message: "failed to materialize inline image" };
+          yield {
+            type: "error",
+            message: "failed to materialize inline image",
+          };
           return false;
         }
         yield { type: "text_delta", text: `\n![image](${escapedPath})\n` };
         return true;
       };
       // Emits the events for one candidate part; returns whether any content event was emitted.
-      const emitPart = async function* (part: GooglePart): AsyncGenerator<AdapterEvent, boolean> {
+      const emitPart = async function* (
+        part: GooglePart,
+      ): AsyncGenerator<AdapterEvent, boolean> {
         let emitted = false;
         if (part.text) {
           emitted = true;
           yield { type: "text_delta", text: part.text };
         }
         const inline = part.inlineData;
-        if (inline && typeof inline.data === "string" && (yield* emitInlineImage(inline.data))) emitted = true;
+        if (
+          inline &&
+          typeof inline.data === "string" &&
+          (yield* emitInlineImage(inline.data))
+        )
+          emitted = true;
         if (part.functionCall) {
           const id = `call_${crypto.randomUUID().slice(0, 8)}`;
           toolCallsStarted++;
           emitted = true;
-          yield { type: "tool_call_start", id, name: restoreGoogleToolName(part.functionCall.name) };
-          yield { type: "tool_call_delta", arguments: JSON.stringify(part.functionCall.args ?? {}) };
+          yield {
+            type: "tool_call_start",
+            id,
+            name: restoreGoogleToolName(part.functionCall.name),
+          };
+          yield {
+            type: "tool_call_delta",
+            arguments: JSON.stringify(part.functionCall.args ?? {}),
+          };
           yield { type: "tool_call_end" };
         }
         return emitted;
       };
 
-      const handleDataPayload = async function* (data: string): AsyncGenerator<AdapterEvent, "continue" | "content" | "terminate"> {
+      const handleDataPayload = async function* (
+        data: string,
+      ): AsyncGenerator<AdapterEvent, "continue" | "content" | "terminate"> {
         const payload = data.trim();
         if (!payload) return "continue";
         if (payload.length > MAX_SSE_FRAME_BYTES) {
-          yield { type: "error", message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes` };
+          yield {
+            type: "error",
+            message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes`,
+          };
           return "terminate";
         }
         let chunk: Record<string, unknown>;
@@ -536,25 +741,38 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         let root = chunk;
         if (provider.googleMode === "cloud-code-assist") {
           const wrapped = chunk.response;
-          if (!wrapped || typeof wrapped !== "object" || Array.isArray(wrapped)) {
-            yield { type: "error", message: "google-antigravity response missing response wrapper" };
+          if (
+            !wrapped ||
+            typeof wrapped !== "object" ||
+            Array.isArray(wrapped)
+          ) {
+            yield {
+              type: "error",
+              message: "google-antigravity response missing response wrapper",
+            };
             return "terminate";
           }
           root = wrapped as Record<string, unknown>;
         }
         // usageMetadata is a top-level field independent of candidates; read it BEFORE the
         // candidates guard so a usage-only final chunk is not dropped.
-        const usageMeta = root.usageMetadata as Record<string, number> | undefined;
+        const usageMeta = root.usageMetadata as
+          Record<string, number> | undefined;
         if (usageMeta) {
           // Accumulate usage; emit a single terminal `done` post-loop so usage is never
           // dropped on EOF and the stream never yields two `done` events.
           pendingUsage = usageFromGemini(usageMeta);
           sawTerminalSignal = true;
         }
-        const candidates = root.candidates as { content?: { parts?: unknown[] }; finishReason?: string }[] | undefined;
+        const candidates = root.candidates as
+          | { content?: { parts?: unknown[] }; finishReason?: string }[]
+          | undefined;
         if (!candidates?.length) return "continue";
 
-        if (typeof candidates[0].finishReason === "string" && candidates[0].finishReason) {
+        if (
+          typeof candidates[0].finishReason === "string" &&
+          candidates[0].finishReason
+        ) {
           lastFinishReason = candidates[0].finishReason;
           sawTerminalSignal = true;
         }
@@ -562,8 +780,16 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         const parts = candidates[0].content?.parts as GooglePart[] | undefined;
         if (!parts) return "continue";
         // Antigravity reasoning-replay: record thoughtSignatures from the model parts for the next turn.
-        if (provider.googleMode === "cloud-code-assist" && antigravityModel && antigravitySession) {
-          observeAntigravityReplay(antigravityModel, antigravitySession, parts as unknown[]);
+        if (
+          provider.googleMode === "cloud-code-assist" &&
+          antigravityModel &&
+          antigravitySession
+        ) {
+          observeAntigravityReplay(
+            antigravityModel,
+            antigravitySession,
+            parts as unknown[],
+          );
         }
         let emittedContentEvent = false;
         for (const part of parts) {
@@ -571,7 +797,9 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         }
         return emittedContentEvent ? "content" : "continue";
       };
-      const handleEventData = async function* (data: string): AsyncGenerator<AdapterEvent, "continue" | "content" | "terminate"> {
+      const handleEventData = async function* (
+        data: string,
+      ): AsyncGenerator<AdapterEvent, "continue" | "content" | "terminate"> {
         let result: "continue" | "content" = "continue";
         for (const payload of jsonDataPayloads(data)) {
           const payloadResult = yield* handleDataPayload(payload);
@@ -613,30 +841,59 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
           // Cap incomplete frames before waiting for a line break; otherwise a single
           // unterminated data: payload can grow without bound.
           if (!(err instanceof SseFrameTooLargeError)) throw err;
-          yield { type: "error", message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes` };
-          try { await reader.cancel(); } catch { /* ignore */ }
+          yield {
+            type: "error",
+            message: `upstream SSE data frame exceeds ${MAX_SSE_FRAME_BYTES} bytes`,
+          };
+          try {
+            await reader.cancel();
+          } catch {
+            /* ignore */
+          }
           return;
         }
         if (residualGarbage) {
-          yield { type: "error", message: "upstream stream ended with an incomplete SSE frame — possible truncation" };
+          yield {
+            type: "error",
+            message:
+              "upstream stream ended with an incomplete SSE frame — possible truncation",
+          };
           return;
         }
         // Fail-closed: a turn cut off mid tool call (MAX_TOKENS / MALFORMED_FUNCTION_CALL) surfaces
         // an error instead of a silently-incomplete done. Mirrors kiro-truncation.
-        if ((provider.googleMode === "vertex" || provider.googleMode === "cloud-code-assist")
-          && toolCallsStarted > 0 && isVertexTruncationReason(lastFinishReason)) {
-          yield { type: "error", message: vertexTruncationErrorMessage(lastFinishReason) };
+        if (
+          (provider.googleMode === "vertex" ||
+            provider.googleMode === "cloud-code-assist") &&
+          toolCallsStarted > 0 &&
+          isVertexTruncationReason(lastFinishReason)
+        ) {
+          yield {
+            type: "error",
+            message: vertexTruncationErrorMessage(lastFinishReason),
+          };
           return;
         }
         if (!sawAnyFrame || !sawTerminalSignal) {
-          yield { type: "error", message: "upstream stream ended without a terminal signal — possible truncation" };
+          yield {
+            type: "error",
+            message:
+              "upstream stream ended without a terminal signal — possible truncation",
+          };
           return;
         }
-        const stopReason = lastFinishReason === "MAX_TOKENS"
-          ? "max_tokens"
-          : ["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].includes(lastFinishReason ?? "")
-            ? "content_filter"
-            : undefined;
+        const stopReason =
+          lastFinishReason === "MAX_TOKENS"
+            ? "max_tokens"
+            : [
+                  "SAFETY",
+                  "RECITATION",
+                  "BLOCKLIST",
+                  "PROHIBITED_CONTENT",
+                  "SPII",
+                ].includes(lastFinishReason ?? "")
+              ? "content_filter"
+              : undefined;
         yield {
           type: "done",
           usage: pendingUsage,
@@ -652,14 +909,27 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
       // present and truthful; always stream-read with a hard byte cap so a missing
       // or lying Content-Length cannot force a full in-memory buffer + parse.
       const contentLength = Number(response.headers.get("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
-        try { await response.body?.cancel(); } catch { /* ignore */ }
-        return [{ type: "error", message: `google response too large (content-length ${contentLength} exceeds ${MAX_RESPONSE_BYTES} bytes)` }];
+      if (
+        Number.isFinite(contentLength) &&
+        contentLength > MAX_RESPONSE_BYTES
+      ) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          /* ignore */
+        }
+        return [
+          {
+            type: "error",
+            message: `google response too large (content-length ${contentLength} exceeds ${MAX_RESPONSE_BYTES} bytes)`,
+          },
+        ];
       }
       let rawText: string;
       try {
         const reader = response.body?.getReader();
-        if (!reader) return [{ type: "error", message: "google response had no body" }];
+        if (!reader)
+          return [{ type: "error", message: "google response had no body" }];
         const chunks: Uint8Array[] = [];
         let total = 0;
         try {
@@ -669,12 +939,21 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
             total += value.byteLength;
             if (total > MAX_RESPONSE_BYTES) {
               await reader.cancel().catch(() => {});
-              return [{ type: "error", message: `google response too large (exceeded ${MAX_RESPONSE_BYTES} bytes)` }];
+              return [
+                {
+                  type: "error",
+                  message: `google response too large (exceeded ${MAX_RESPONSE_BYTES} bytes)`,
+                },
+              ];
             }
             chunks.push(value);
           }
         } finally {
-          try { await reader.cancel(); } catch { /* ignore */ }
+          try {
+            await reader.cancel();
+          } catch {
+            /* ignore */
+          }
           reader.releaseLock();
         }
         const bytes = new Uint8Array(total);
@@ -685,13 +964,23 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
         }
         rawText = new TextDecoder().decode(bytes);
       } catch (err) {
-        return [{ type: "error", message: err instanceof Error ? err.message : "failed to read google response body" }];
+        return [
+          {
+            type: "error",
+            message:
+              err instanceof Error
+                ? err.message
+                : "failed to read google response body",
+          },
+        ];
       }
       let raw: Record<string, unknown>;
       try {
         raw = JSON.parse(rawText) as Record<string, unknown>;
       } catch {
-        return [{ type: "error", message: "google response was not valid JSON" }];
+        return [
+          { type: "error", message: "google response was not valid JSON" },
+        ];
       }
       if (raw.error) {
         const err = raw.error as { message?: string };
@@ -702,44 +991,90 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
       if (provider.googleMode === "cloud-code-assist") {
         const wrapped = raw.response;
         if (!wrapped || typeof wrapped !== "object" || Array.isArray(wrapped)) {
-          return [{ type: "error", message: "google-antigravity response missing response wrapper" }];
+          return [
+            {
+              type: "error",
+              message: "google-antigravity response missing response wrapper",
+            },
+          ];
         }
         json = wrapped as Record<string, unknown>;
       }
       const events: AdapterEvent[] = [];
 
-      const candidates = json.candidates as { content?: { parts?: { text?: string; functionCall?: { name: string; args: unknown } }[] }; finishReason?: string }[] | undefined;
+      const candidates = json.candidates as
+        | {
+            content?: {
+              parts?: {
+                text?: string;
+                functionCall?: { name: string; args: unknown };
+              }[];
+            };
+            finishReason?: string;
+          }[]
+        | undefined;
       if (!candidates?.length) {
-        return [{ type: "error", message: "google response contained no candidates" }];
+        return [
+          { type: "error", message: "google response contained no candidates" },
+        ];
       }
       let toolCallsStarted = 0;
       const imageBudget = createImageBudget();
       if (candidates?.[0]?.content?.parts) {
         // Non-streaming CCA: observe thoughtSignatures for the next turn, same as the stream path.
-        if (provider.googleMode === "cloud-code-assist" && antigravityModel && antigravitySession) {
-          observeAntigravityReplay(antigravityModel, antigravitySession, candidates[0].content.parts as unknown[]);
+        if (
+          provider.googleMode === "cloud-code-assist" &&
+          antigravityModel &&
+          antigravitySession
+        ) {
+          observeAntigravityReplay(
+            antigravityModel,
+            antigravitySession,
+            candidates[0].content.parts as unknown[],
+          );
         }
         for (const part of candidates[0].content.parts) {
           if (part.text) events.push({ type: "text_delta", text: part.text });
-          const inline = (part as { inlineData?: { mimeType?: string; data?: string } }).inlineData;
+          const inline = (
+            part as { inlineData?: { mimeType?: string; data?: string } }
+          ).inlineData;
           if (inline && typeof inline.data === "string") {
             if (inline.data.length > MAX_ENCODED_BYTES_PER_IMAGE) {
-              events.push({ type: "error", message: "inline image exceeds per-image size cap" });
+              events.push({
+                type: "error",
+                message: "inline image exceeds per-image size cap",
+              });
             } else {
               try {
-                const filePath = await materializeInlineImage(inline.data, imageBudget);
+                const filePath = await materializeInlineImage(
+                  inline.data,
+                  imageBudget,
+                );
                 const escapedPath = artifactMarkdownUrl(filePath);
-                events.push({ type: "text_delta", text: `\n![image](${escapedPath})\n` });
+                events.push({
+                  type: "text_delta",
+                  text: `\n![image](${escapedPath})\n`,
+                });
               } catch {
-                events.push({ type: "error", message: "failed to materialize inline image" });
+                events.push({
+                  type: "error",
+                  message: "failed to materialize inline image",
+                });
               }
             }
           }
           if (part.functionCall) {
             const id = `call_${crypto.randomUUID().slice(0, 8)}`;
             toolCallsStarted++;
-            events.push({ type: "tool_call_start", id, name: restoreGoogleToolName(part.functionCall.name) });
-            events.push({ type: "tool_call_delta", arguments: JSON.stringify(part.functionCall.args ?? {}) });
+            events.push({
+              type: "tool_call_start",
+              id,
+              name: restoreGoogleToolName(part.functionCall.name),
+            });
+            events.push({
+              type: "tool_call_delta",
+              arguments: JSON.stringify(part.functionCall.args ?? {}),
+            });
             events.push({ type: "tool_call_end" });
           }
         }
@@ -747,9 +1082,20 @@ export function createGoogleAdapter(provider: OcxProviderConfig): ProviderAdapte
 
       // Fail-closed truncation, same as the stream path: a non-stream turn cut off mid tool call
       // (MAX_TOKENS / MALFORMED_FUNCTION_CALL) surfaces an error instead of a silent done.
-      if ((provider.googleMode === "vertex" || provider.googleMode === "cloud-code-assist")
-        && toolCallsStarted > 0 && isVertexTruncationReason(candidates?.[0]?.finishReason)) {
-        return [{ type: "error", message: vertexTruncationErrorMessage(candidates?.[0]?.finishReason) }];
+      if (
+        (provider.googleMode === "vertex" ||
+          provider.googleMode === "cloud-code-assist") &&
+        toolCallsStarted > 0 &&
+        isVertexTruncationReason(candidates?.[0]?.finishReason)
+      ) {
+        return [
+          {
+            type: "error",
+            message: vertexTruncationErrorMessage(
+              candidates?.[0]?.finishReason,
+            ),
+          },
+        ];
       }
 
       const usage = json.usageMetadata as Record<string, number> | undefined;

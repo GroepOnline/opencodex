@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, resolve, win32 } from "node:path";
 import { expandUserPath } from "../config";
@@ -19,7 +25,10 @@ export type CodexHomeDeps = {
   realpathSync?: (path: string) => string;
 };
 
-function windowsUserProfileToWslPath(value: string | undefined, automountRoot = DEFAULT_WSL_AUTOMOUNT_ROOT): string | null {
+function windowsUserProfileToWslPath(
+  value: string | undefined,
+  automountRoot = DEFAULT_WSL_AUTOMOUNT_ROOT,
+): string | null {
   if (!value) return null;
   const normalized = value.replaceAll("\\", "/");
   const match = normalized.match(/^([A-Za-z]):\/Users\/([^/]+)$/);
@@ -102,7 +111,13 @@ export function listWslWindowsCodexHomes(deps: CodexHomeDeps = {}): string[] {
   const candidates = [];
   try {
     for (const user of readdir(usersRoot)) {
-      if (user === "Default" || user === "Default User" || user === "Public" || user === "All Users") continue;
+      if (
+        user === "Default" ||
+        user === "Default User" ||
+        user === "Public" ||
+        user === "All Users"
+      )
+        continue;
       const home = posix.join(usersRoot, user, ".codex");
       const config = posix.join(home, "config.toml");
       if (!exists(config)) continue;
@@ -118,15 +133,24 @@ export function listWslWindowsCodexHomes(deps: CodexHomeDeps = {}): string[] {
   return candidates;
 }
 
-export function findWslWindowsCodexHome(deps: CodexHomeDeps = {}): string | null {
+export function findWslWindowsCodexHome(
+  deps: CodexHomeDeps = {},
+): string | null {
   const env = deps.env ?? process.env;
   const candidates = listWslWindowsCodexHomes(deps);
   if (candidates.length === 0) return null;
 
-  const explicitProfile = windowsUserProfileToWslPath(env.USERPROFILE, wslAutomountRoot(deps));
+  const explicitProfile = windowsUserProfileToWslPath(
+    env.USERPROFILE,
+    wslAutomountRoot(deps),
+  );
   if (explicitProfile) {
     const explicitHome = posix.join(explicitProfile, ".codex");
-    const match = candidates.find(candidate => candidate === explicitHome || candidate.endsWith(`/${explicitProfile.split("/").pop()}/.codex`));
+    const match = candidates.find(
+      (candidate) =>
+        candidate === explicitHome ||
+        candidate.endsWith(`/${explicitProfile.split("/").pop()}/.codex`),
+    );
     if (match) return match;
   }
   return candidates.length === 1 ? candidates[0]! : null;
@@ -136,7 +160,9 @@ export function defaultCodexHome(deps: CodexHomeDeps = {}): string {
   const home = (deps.homedir ?? homedir)();
   const defaultHome = join(home, ".codex");
   const exists = deps.existsSync ?? existsSync;
-  const detected = !exists(join(defaultHome, "config.toml")) ? findWslWindowsCodexHome(deps) : null;
+  const detected = !exists(join(defaultHome, "config.toml"))
+    ? findWslWindowsCodexHome(deps)
+    : null;
   return detected ?? defaultHome;
 }
 
@@ -170,22 +196,31 @@ function normalizedWindowsPath(path: string): string {
  * authoritative; this only explains when an Orca-owned shell targets a home the
  * Windows ChatGPT/Codex app does not read.
  */
-export function collectOrcaCodexHomeDiagnostic(deps: OrcaCodexHomeDeps = {}): OrcaCodexHomeDiagnostic {
+export function collectOrcaCodexHomeDiagnostic(
+  deps: OrcaCodexHomeDeps = {},
+): OrcaCodexHomeDiagnostic {
   const platform = deps.platform ?? process.platform;
   const env = deps.env ?? process.env;
-  const effectiveCodexHome = deps.effectiveCodexHome ?? resolveCodexHomeDir(deps);
-  const appCodexHome = deps.appCodexHome
-    ?? (platform === "win32" ? win32.join((deps.homedir ?? homedir)(), ".codex") : join((deps.homedir ?? homedir)(), ".codex"));
+  const effectiveCodexHome =
+    deps.effectiveCodexHome ?? resolveCodexHomeDir(deps);
+  const appCodexHome =
+    deps.appCodexHome ??
+    (platform === "win32"
+      ? win32.join((deps.homedir ?? homedir)(), ".codex")
+      : join((deps.homedir ?? homedir)(), ".codex"));
   const explicitHome = env.CODEX_HOME?.trim() ?? "";
   const orcaCodexHome = env.ORCA_CODEX_HOME?.trim() || null;
   const normalizedEffective = normalizedWindowsPath(effectiveCodexHome);
-  const normalizedOrca = orcaCodexHome ? normalizedWindowsPath(orcaCodexHome) : "";
+  const normalizedOrca = orcaCodexHome
+    ? normalizedWindowsPath(orcaCodexHome)
+    : "";
   const normalizedApp = normalizedWindowsPath(appCodexHome);
-  const applicable = platform === "win32"
-    && !!explicitHome
-    && !!orcaCodexHome
-    && normalizedEffective === normalizedOrca
-    && /(?:^|\\)orca\\codex-runtime-home\\home$/i.test(normalizedOrca);
+  const applicable =
+    platform === "win32" &&
+    !!explicitHome &&
+    !!orcaCodexHome &&
+    normalizedEffective === normalizedOrca &&
+    /(?:^|\\)orca\\codex-runtime-home\\home$/i.test(normalizedOrca);
   const mismatch = applicable && normalizedEffective !== normalizedApp;
   const displayEffective = redactUserPath(effectiveCodexHome);
   const displayApp = redactUserPath(appCodexHome);

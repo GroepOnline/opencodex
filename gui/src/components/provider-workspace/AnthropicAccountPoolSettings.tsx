@@ -7,5 +7,11 @@ export default function AnthropicAccountPoolSettings({
   apiBase: string;
   accountCount: number;
 }) {
-  return <OAuthAccountPoolSettings provider="anthropic" apiBase={apiBase} accountCount={accountCount} />;
+  return (
+    <OAuthAccountPoolSettings
+      provider="anthropic"
+      apiBase={apiBase}
+      accountCount={accountCount}
+    />
+  );
 }

@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, opendirSync, readFileSync, unlinkSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  opendirSync,
+  readFileSync,
+  unlinkSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteFileAsync, getConfigDir } from "../config";
 import type { OcxProviderContinuationState } from "../types";
@@ -17,7 +25,8 @@ const SNAPSHOT_TOTAL_MAX_BYTES = 24 * 1024 * 1024;
 const STALE_TEMP_GRACE_MS = 15 * 60 * 1_000;
 const STALE_TEMP_MAX_ENTRIES = 4_096;
 const STALE_TEMP_MAX_CLEANUPS = 512;
-const RESPONSE_STATE_TEMP_NAME = /^responses-state\.json\.ocx\.(\d+)\.(\d+)\.tmp$/;
+const RESPONSE_STATE_TEMP_NAME =
+  /^responses-state\.json\.ocx\.(\d+)\.(\d+)\.tmp$/;
 
 interface StoredResponseState {
   createdAt: number;
@@ -50,7 +59,9 @@ export function getStoredResponseBytesForTests(): number {
 }
 
 /** The ONLY size computation: approximate entry weight from its items payload. */
-function measuredEntry(entry: Omit<StoredResponseState, "sizeBytes">): StoredResponseState {
+function measuredEntry(
+  entry: Omit<StoredResponseState, "sizeBytes">,
+): StoredResponseState {
   let sizeBytes = 0;
   try {
     sizeBytes = JSON.stringify(entry.items).length;
@@ -61,7 +72,10 @@ function measuredEntry(entry: Omit<StoredResponseState, "sizeBytes">): StoredRes
 }
 
 /** The ONLY insertion point: keeps the byte counter consistent on replacement. */
-function setEntry(id: string, entry: Omit<StoredResponseState, "sizeBytes">): void {
+function setEntry(
+  id: string,
+  entry: Omit<StoredResponseState, "sizeBytes">,
+): void {
   deleteEntry(id);
   const measured = measuredEntry(entry);
   storedResponseBytes += measured.sizeBytes ?? 0;
@@ -131,14 +145,19 @@ const responseStateTempRecoveryIO: ResponseStateTempRecoveryIO = {
   list: function* list(dir) {
     const handle = opendirSync(dir);
     try {
-      for (let entry = handle.readSync(); entry; entry = handle.readSync()) yield entry.name;
+      for (let entry = handle.readSync(); entry; entry = handle.readSync())
+        yield entry.name;
     } finally {
       handle.closeSync();
     }
   },
-  inspect: path => {
+  inspect: (path) => {
     const stat = lstatSync(path);
-    return { isFile: stat.isFile() && !stat.isSymbolicLink(), mtimeMs: stat.mtimeMs, size: stat.size };
+    return {
+      isFile: stat.isFile() && !stat.isSymbolicLink(),
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+    };
   },
   isProcessAlive: processIsAlive,
   unlink: unlinkSync,
@@ -154,7 +173,11 @@ export function recoverStaleResponseStateTemps(
   dir = getConfigDir(),
   options: ResponseStateTempRecoveryOptions = {},
 ): ResponseStateTempRecoveryResult {
-  const { maxEntries = STALE_TEMP_MAX_ENTRIES, maxCleanups = STALE_TEMP_MAX_CLEANUPS, ...overrides } = options;
+  const {
+    maxEntries = STALE_TEMP_MAX_ENTRIES,
+    maxCleanups = STALE_TEMP_MAX_CLEANUPS,
+    ...overrides
+  } = options;
   const io = { ...responseStateTempRecoveryIO, ...overrides };
   const result: ResponseStateTempRecoveryResult = {
     matched: 0,
@@ -163,26 +186,49 @@ export function recoverStaleResponseStateTemps(
     bytesRemoved: 0,
   };
   let names: Iterable<string>;
-  try { names = io.list(dir); } catch { return result; }
+  try {
+    names = io.list(dir);
+  } catch {
+    return result;
+  }
   let iterator: Iterator<string>;
-  try { iterator = names[Symbol.iterator](); } catch { return result; }
+  try {
+    iterator = names[Symbol.iterator]();
+  } catch {
+    return result;
+  }
   let scanned = 0;
   for (;;) {
     let next: IteratorResult<string>;
-    try { next = iterator.next(); } catch { return result; }
+    try {
+      next = iterator.next();
+    } catch {
+      return result;
+    }
     if (next.done) break;
     const name = next.value;
     scanned += 1;
-    if (scanned > maxEntries || result.removed + result.failed >= maxCleanups) break;
+    if (scanned > maxEntries || result.removed + result.failed >= maxCleanups)
+      break;
     const match = RESPONSE_STATE_TEMP_NAME.exec(name);
     if (!match) continue;
     result.matched += 1;
     const pid = Number(match[1]);
     const sequence = Number(match[2]);
-    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(sequence) || sequence <= 0) continue;
+    if (
+      !Number.isSafeInteger(pid) ||
+      pid <= 0 ||
+      !Number.isSafeInteger(sequence) ||
+      sequence <= 0
+    )
+      continue;
     const path = join(dir, name);
     let file: ReturnType<ResponseStateTempRecoveryIO["inspect"]>;
-    try { file = io.inspect(path); } catch { continue; }
+    try {
+      file = io.inspect(path);
+    } catch {
+      continue;
+    }
     if (!file.isFile || io.now() - file.mtimeMs < STALE_TEMP_GRACE_MS) continue;
     if (pid === process.pid || io.isProcessAlive(pid)) continue;
 
@@ -217,24 +263,32 @@ function ensureLoaded(): void {
   }
   try {
     if (!existsSync(path)) return;
-    const raw = JSON.parse(readFileSync(path, "utf-8")) as { version?: unknown; states?: unknown };
-    if ((raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.states)) return;
+    const raw = JSON.parse(readFileSync(path, "utf-8")) as {
+      version?: unknown;
+      states?: unknown;
+    };
+    if ((raw.version !== 1 && raw.version !== 2) || !Array.isArray(raw.states))
+      return;
     for (const entry of raw.states) {
       if (!Array.isArray(entry) || entry.length !== 2) continue;
       const [id, state] = entry as [unknown, unknown];
-      if (typeof id !== "string" || !state || typeof state !== "object") continue;
+      if (typeof id !== "string" || !state || typeof state !== "object")
+        continue;
       const rec = state as StoredResponseState;
-      if (typeof rec.createdAt !== "number" || !Array.isArray(rec.items)) continue;
-      const providers = rec.providers ?? (rec.conversationId
-        ? {
-            cursor: {
-              conversationId: rec.conversationId,
-              ...(rec.cursorCheckpointUsable !== undefined
-                ? { checkpointUsable: rec.cursorCheckpointUsable }
-                : {}),
-            },
-          }
-        : undefined);
+      if (typeof rec.createdAt !== "number" || !Array.isArray(rec.items))
+        continue;
+      const providers =
+        rec.providers ??
+        (rec.conversationId
+          ? {
+              cursor: {
+                conversationId: rec.conversationId,
+                ...(rec.cursorCheckpointUsable !== undefined
+                  ? { checkpointUsable: rec.cursorCheckpointUsable }
+                  : {}),
+              },
+            }
+          : undefined);
       // Recompute sizes locally while loading — persisted sizeBytes (absent in v1/v2
       // snapshots anyway) is never trusted.
       setEntry(id, {
@@ -259,7 +313,9 @@ async function persistNow(path: string): Promise<void> {
   // Serialize writers so concurrent flush + debounce cannot race on temps / ACL (#612).
   const previous = persistGate;
   let release!: () => void;
-  persistGate = new Promise<void>(resolve => { release = resolve; });
+  persistGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   await previous;
   try {
     const entries: [string, StoredResponseState][] = [];
@@ -280,8 +336,15 @@ async function persistNow(path: string): Promise<void> {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     // mkdirSync's mode only applies on creation — re-harden an existing config dir so the
     // conversation-content snapshot never lands in a group/world-readable directory.
-    try { chmodSync(dirname(path), 0o700); } catch { /* best-effort (e.g. Windows) */ }
-    await atomicWriteFileAsync(path, JSON.stringify({ version: 2, states: entries }));
+    try {
+      chmodSync(dirname(path), 0o700);
+    } catch {
+      /* best-effort (e.g. Windows) */
+    }
+    await atomicWriteFileAsync(
+      path,
+      JSON.stringify({ version: 2, states: entries }),
+    );
   } catch {
     /* best-effort: disk trouble must never affect request handling */
   } finally {
@@ -295,7 +358,9 @@ function schedulePersist(): void {
   // debounce fires, and a late write must land in the home that owned the recorded state.
   pendingPersistPath = snapshotPath();
   const path = pendingPersistPath;
-  persistTimer = setTimeout(() => { void persistNow(path); }, SNAPSHOT_DEBOUNCE_MS);
+  persistTimer = setTimeout(() => {
+    void persistNow(path);
+  }, SNAPSHOT_DEBOUNCE_MS);
   (persistTimer as { unref?: () => void }).unref?.();
 }
 
@@ -336,7 +401,10 @@ function pruneResponses(at = now()): void {
 export function expandPreviousResponseInput(body: unknown): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const request = body as Record<string, unknown>;
-  const previousId = typeof request.previous_response_id === "string" ? request.previous_response_id : undefined;
+  const previousId =
+    typeof request.previous_response_id === "string"
+      ? request.previous_response_id
+      : undefined;
   if (!previousId) return body;
   ensureLoaded();
   pruneResponses();
@@ -356,11 +424,15 @@ export function previousResponseReplayPrefixLength(body: unknown): number {
   return replayedInputPrefixLengths.get(body) ?? 0;
 }
 
-export function previousResponseConversationId(responseId: string | undefined): string | undefined {
+export function previousResponseConversationId(
+  responseId: string | undefined,
+): string | undefined {
   return previousResponseProviderState(responseId)?.cursor?.conversationId;
 }
 
-export function previousResponseProviderState(responseId: string | undefined): OcxProviderContinuationState | undefined {
+export function previousResponseProviderState(
+  responseId: string | undefined,
+): OcxProviderContinuationState | undefined {
   if (!responseId) return undefined;
   ensureLoaded();
   pruneResponses();
@@ -414,11 +486,21 @@ export function responseStateMetrics(): ResponseStateMetrics {
  */
 export function rememberResponseState(
   requestBody: unknown,
-  response: { id?: unknown; output?: unknown; status?: unknown; incomplete_details?: unknown },
+  response: {
+    id?: unknown;
+    output?: unknown;
+    status?: unknown;
+    incomplete_details?: unknown;
+  },
   providerState?: OcxProviderContinuationState | string,
   opts?: { force?: boolean },
 ): void {
-  if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) return;
+  if (
+    !requestBody ||
+    typeof requestBody !== "object" ||
+    Array.isArray(requestBody)
+  )
+    return;
   const request = requestBody as Record<string, unknown>;
   // `force` bypasses only the store:false skip: Codex sends `store:false` on every non-Azure
   // HTTP request (and WS inherits it), yet its WS turns still chain with previous_response_id.
@@ -426,20 +508,34 @@ export function rememberResponseState(
   // store stays in-memory with a 1h TTL, so this is a proxy-internal continuation cache, not
   // real server-side response storage.
   if (request.store === false && !opts?.force) return;
-  if (typeof response.id !== "string" || !Array.isArray(response.output)) return;
+  if (typeof response.id !== "string" || !Array.isArray(response.output))
+    return;
   if (response.status === "incomplete") {
     const details = response.incomplete_details;
-    if (!details || typeof details !== "object" || Array.isArray(details)
-      || (details as { reason?: unknown }).reason !== "max_output_tokens") return;
-  } else if (response.status !== undefined && response.status !== "completed") return;
+    if (
+      !details ||
+      typeof details !== "object" ||
+      Array.isArray(details) ||
+      (details as { reason?: unknown }).reason !== "max_output_tokens"
+    )
+      return;
+  } else if (response.status !== undefined && response.status !== "completed")
+    return;
   ensureLoaded();
-  const normalizedProviderState: OcxProviderContinuationState = typeof providerState === "string"
-    ? { cursor: { conversationId: providerState } }
-    : structuredClone(providerState ?? {});
+  const normalizedProviderState: OcxProviderContinuationState =
+    typeof providerState === "string"
+      ? { cursor: { conversationId: providerState } }
+      : structuredClone(providerState ?? {});
   if (normalizedProviderState.cursor?.conversationId) {
-    normalizedProviderState.cursor.checkpointUsable = !response.output.some(item => {
-      return !!item && typeof item === "object" && (item as { type?: unknown }).type === "function_call";
-    });
+    normalizedProviderState.cursor.checkpointUsable = !response.output.some(
+      (item) => {
+        return (
+          !!item &&
+          typeof item === "object" &&
+          (item as { type?: unknown }).type === "function_call"
+        );
+      },
+    );
   }
   setEntry(response.id, {
     createdAt: now(),
@@ -449,7 +545,9 @@ export function rememberResponseState(
     // checkpoint/cache is safe to reuse: a turn that ended with a pending client tool call produced an
     // incomplete agent turn on the Cursor side (we suspended without a real mcpResult), so its
     // checkpoint must not be reused — but the conversation id string itself is still valid.
-    ...(Object.keys(normalizedProviderState).length > 0 ? { providers: normalizedProviderState } : {}),
+    ...(Object.keys(normalizedProviderState).length > 0
+      ? { providers: normalizedProviderState }
+      : {}),
   });
   pruneResponses();
   schedulePersist();

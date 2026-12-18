@@ -25,7 +25,11 @@ describe("windows elevation helpers", () => {
   test("detects English and German access-denied text", () => {
     expect(isWindowsAccessDenied("FEHLER: Zugriff verweigert")).toBe(true);
     expect(isWindowsAccessDenied("ERROR: Access is denied.")).toBe(true);
-    expect(isWindowsAccessDenied("Windows denied access while running Task Scheduler.")).toBe(true);
+    expect(
+      isWindowsAccessDenied(
+        "Windows denied access while running Task Scheduler.",
+      ),
+    ).toBe(true);
     expect(isWindowsAccessDenied("service installed")).toBe(false);
   });
 
@@ -52,8 +56,12 @@ describe("windows elevation helpers", () => {
       "task.xml",
       "/f",
     ]);
-    expect(message).toContain("Windows access denied while running Task Scheduler.");
-    expect(message).toContain("schtasks /create /tn opencodex-proxy /xml task.xml /f");
+    expect(message).toContain(
+      "Windows access denied while running Task Scheduler.",
+    );
+    expect(message).toContain(
+      "schtasks /create /tn opencodex-proxy /xml task.xml /f",
+    );
     expect(message).toContain("UAC prompt");
     expect(message).toContain(WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER);
     expect(isWindowsSchtasksCreateAccessDenied(message)).toBe(true);
@@ -64,20 +72,38 @@ describe("windows elevation helpers", () => {
       stderr: "Access is denied.",
       stdout: "",
     });
-    const message = formatWindowsSchtasksError(error, ["/run", "/tn", "opencodex-proxy"]);
-    expect(message).toContain("Windows access denied while running Task Scheduler.");
+    const message = formatWindowsSchtasksError(error, [
+      "/run",
+      "/tn",
+      "opencodex-proxy",
+    ]);
+    expect(message).toContain(
+      "Windows access denied while running Task Scheduler.",
+    );
     expect(message).not.toContain(WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER);
     expect(isWindowsSchtasksCreateAccessDenied(message)).toBe(false);
   });
 
   test("generic access-denied text alone does not classify as create denial", () => {
-    expect(isWindowsSchtasksCreateAccessDenied("Access is denied.")).toBe(false);
-    expect(isWindowsSchtasksCreateAccessDenied("Cannot remove the native service: Access is denied.")).toBe(false);
-    expect(isWindowsSchtasksCreateAccessDenied("EACCES: permission denied, open 'token'")).toBe(false);
+    expect(isWindowsSchtasksCreateAccessDenied("Access is denied.")).toBe(
+      false,
+    );
+    expect(
+      isWindowsSchtasksCreateAccessDenied(
+        "Cannot remove the native service: Access is denied.",
+      ),
+    ).toBe(false);
+    expect(
+      isWindowsSchtasksCreateAccessDenied(
+        "EACCES: permission denied, open 'token'",
+      ),
+    ).toBe(false);
   });
 
   test("toWindowsSchtasksError preserves operation and reason", () => {
-    const error = Object.assign(new Error("Command failed"), { stderr: "Access is denied." });
+    const error = Object.assign(new Error("Command failed"), {
+      stderr: "Access is denied.",
+    });
     const structured = toWindowsSchtasksError(error, [
       "/create",
       "/tn",
@@ -89,7 +115,9 @@ describe("windows elevation helpers", () => {
     expect(structured).toBeInstanceOf(WindowsSchtasksError);
     expect(structured.operation).toBe("create");
     expect(structured.reason).toBe("access-denied");
-    expect(structured.machineMarker).toBe(WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER);
+    expect(structured.machineMarker).toBe(
+      WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER,
+    );
     expect(schtasksOperationFromArgs(["/delete", "/tn", "x"])).toBe("delete");
   });
 
@@ -111,8 +139,12 @@ describe("windows elevation helpers", () => {
         "/f",
       ]);
       expect(structured.reason).toBe("access-denied");
-      expect(structured.message).toContain("Windows access denied while running Task Scheduler.");
-      expect(structured.machineMarker).toBe(WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER);
+      expect(structured.message).toContain(
+        "Windows access denied while running Task Scheduler.",
+      );
+      expect(structured.machineMarker).toBe(
+        WINDOWS_SCHTASKS_CREATE_ACCESS_DENIED_MARKER,
+      );
     } finally {
       setWindowsElevationProbeForTests(null);
     }
@@ -125,22 +157,32 @@ describe("windows elevation helpers", () => {
     });
     setWindowsElevationProbeForTests(() => false);
     try {
-      expect(toWindowsSchtasksError(error, ["/query", "/tn", "opencodex-proxy"]).reason).toBe("other");
-      expect(toWindowsSchtasksError(error, [
-        "/create",
-        "/tn",
-        "someone-elses-task",
-        "/xml",
-        "task.xml",
-        "/f",
-      ]).reason).toBe("other");
+      expect(
+        toWindowsSchtasksError(error, ["/query", "/tn", "opencodex-proxy"])
+          .reason,
+      ).toBe("other");
+      expect(
+        toWindowsSchtasksError(error, [
+          "/create",
+          "/tn",
+          "someone-elses-task",
+          "/xml",
+          "task.xml",
+          "/f",
+        ]).reason,
+      ).toBe("other");
 
       const foreignDenied = toWindowsSchtasksError(
-        Object.assign(new Error("Command failed"), { stderr: "Access is denied.", status: 1 }),
+        Object.assign(new Error("Command failed"), {
+          stderr: "Access is denied.",
+          status: 1,
+        }),
         ["/create", "/tn", "someone-elses-task", "/xml", "task.xml", "/f"],
       );
       expect(foreignDenied.reason).toBe("other");
-      expect(foreignDenied.message).toContain("Windows access denied while running Task Scheduler.");
+      expect(foreignDenied.message).toContain(
+        "Windows access denied while running Task Scheduler.",
+      );
       expect(foreignDenied.machineMarker).toBeNull();
     } finally {
       setWindowsElevationProbeForTests(null);
@@ -148,42 +190,48 @@ describe("windows elevation helpers", () => {
 
     setWindowsElevationProbeForTests(() => null);
     try {
-      expect(toWindowsSchtasksError(error, [
-        "/create",
-        "/tn",
-        "opencodex-proxy",
-        "/xml",
-        "task.xml",
-        "/f",
-      ]).reason).toBe("other");
+      expect(
+        toWindowsSchtasksError(error, [
+          "/create",
+          "/tn",
+          "opencodex-proxy",
+          "/xml",
+          "task.xml",
+          "/f",
+        ]).reason,
+      ).toBe("other");
     } finally {
       setWindowsElevationProbeForTests(null);
     }
 
     setWindowsElevationProbeForTests(() => true);
     try {
-      expect(toWindowsSchtasksError(error, [
-        "/create",
-        "/tn",
-        "opencodex-proxy",
-        "/xml",
-        "task.xml",
-        "/f",
-      ]).reason).toBe("other");
+      expect(
+        toWindowsSchtasksError(error, [
+          "/create",
+          "/tn",
+          "opencodex-proxy",
+          "/xml",
+          "task.xml",
+          "/f",
+        ]).reason,
+      ).toBe("other");
     } finally {
       setWindowsElevationProbeForTests(null);
     }
   });
 
   test("builds one Win32-quoted argument list for spaced paths", () => {
-    expect(buildWindowsElevatedArgumentList([
-      "/create",
-      "/tn",
-      "opencodex-proxy",
-      "/xml",
-      "C:\\Users\\Jane Doe\\.opencodex\\opencodex-service-task.xml",
-      "/f",
-    ])).toBe(
+    expect(
+      buildWindowsElevatedArgumentList([
+        "/create",
+        "/tn",
+        "opencodex-proxy",
+        "/xml",
+        "C:\\Users\\Jane Doe\\.opencodex\\opencodex-service-task.xml",
+        "/f",
+      ]),
+    ).toBe(
       '/create /tn opencodex-proxy /xml "C:\\Users\\Jane Doe\\.opencodex\\opencodex-service-task.xml" /f',
     );
   });
@@ -195,33 +243,52 @@ describe("windows elevation helpers", () => {
     // Unquoted paths keep a single trailing backslash; only quoted args double it.
     expect(windowsCmdQuote("C:\\temp\\")).toBe("C:\\temp\\");
     expect(windowsCmdQuote("C:\\temp dir\\")).toBe('"C:\\temp dir\\\\"');
-    expect(windowsCmdQuote("C:\\Users\\한글\\task")).toBe("C:\\Users\\한글\\task");
-    expect(windowsCmdQuote("task name with spaces")).toBe('"task name with spaces"');
-    expect(buildWindowsElevatedArgumentList(["/tn", "Open Codex Proxy", ""])).toBe(
-      '/tn "Open Codex Proxy" ""',
+    expect(windowsCmdQuote("C:\\Users\\한글\\task")).toBe(
+      "C:\\Users\\한글\\task",
     );
+    expect(windowsCmdQuote("task name with spaces")).toBe(
+      '"task name with spaces"',
+    );
+    expect(
+      buildWindowsElevatedArgumentList(["/tn", "Open Codex Proxy", ""]),
+    ).toBe('/tn "Open Codex Proxy" ""');
   });
 
   test("passes through non-access-denied errors unchanged", () => {
     const error = new Error("schtasks is unavailable");
-    expect(formatWindowsSchtasksError(error, ["/query"])).toBe("schtasks is unavailable");
+    expect(formatWindowsSchtasksError(error, ["/query"])).toBe(
+      "schtasks is unavailable",
+    );
   });
 
   test("elevated executables ignore a hostile SystemRoot and enforce path containment", () => {
     const originalPlatform = process.platform;
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "win32",
+    });
 
     const trustedRoot = mkdtempSync(join(tmpdir(), "ocx-trusted-sys-"));
     const trustedSystem32 = join(trustedRoot, "System32");
-    mkdirSync(join(trustedSystem32, "WindowsPowerShell", "v1.0"), { recursive: true });
+    mkdirSync(join(trustedSystem32, "WindowsPowerShell", "v1.0"), {
+      recursive: true,
+    });
     writeFileSync(join(trustedSystem32, "schtasks.exe"), "");
-    writeFileSync(join(trustedSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"), "");
+    writeFileSync(
+      join(trustedSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"),
+      "",
+    );
 
     const evilRoot = mkdtempSync(join(tmpdir(), "ocx-evil-sys-"));
     const evilSystem32 = join(evilRoot, "System32");
-    mkdirSync(join(evilSystem32, "WindowsPowerShell", "v1.0"), { recursive: true });
+    mkdirSync(join(evilSystem32, "WindowsPowerShell", "v1.0"), {
+      recursive: true,
+    });
     writeFileSync(join(evilSystem32, "schtasks.exe"), "evil");
-    writeFileSync(join(evilSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"), "evil");
+    writeFileSync(
+      join(evilSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"),
+      "evil",
+    );
 
     const previousSystemRoot = process.env.SystemRoot;
     const previousWindir = process.env.WINDIR;
@@ -240,16 +307,25 @@ describe("windows elevation helpers", () => {
 
       // Containment must reject an existing executable outside the trusted system directory
       // (not merely a missing-file failure).
-      expect(() => assertTrustedSystemExecutableForTests(join(evilSystem32, "schtasks.exe"), "schtasks.exe"))
-        .toThrow(/outside the trusted/i);
-      expect(() => assertTrustedSystemExecutableForTests(
-        join(evilSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"),
-        "PowerShell",
-      )).toThrow(/outside the trusted/i);
+      expect(() =>
+        assertTrustedSystemExecutableForTests(
+          join(evilSystem32, "schtasks.exe"),
+          "schtasks.exe",
+        ),
+      ).toThrow(/outside the trusted/i);
+      expect(() =>
+        assertTrustedSystemExecutableForTests(
+          join(evilSystem32, "WindowsPowerShell", "v1.0", "powershell.exe"),
+          "PowerShell",
+        ),
+      ).toThrow(/outside the trusted/i);
     } finally {
       setTrustedWindowsSystemDirectoryResolverForTests(null);
       setTrustedWindowsElevationExecutablesForTests(null);
-      Object.defineProperty(process, "platform", { configurable: true, value: originalPlatform });
+      Object.defineProperty(process, "platform", {
+        configurable: true,
+        value: originalPlatform,
+      });
       if (previousSystemRoot === undefined) delete process.env.SystemRoot;
       else process.env.SystemRoot = previousSystemRoot;
       if (previousWindir === undefined) delete process.env.WINDIR;

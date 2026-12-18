@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { FORWARD_HEADERS, createResponsesPassthroughAdapter } from "../src/adapters/openai-responses";
+import {
+  FORWARD_HEADERS,
+  createResponsesPassthroughAdapter,
+} from "../src/adapters/openai-responses";
 import { headersForCodexAuthContext } from "../src/codex/auth-context";
 import type { OcxParsedRequest, OcxProviderConfig } from "../src/types";
 

@@ -24,7 +24,14 @@ const INTL_ID = "alibaba-token-plan-intl";
  * the one matching the destination's registry contract.
  * `defaultModel` and `note` are user-editable too and are handled below.
  */
-const USER_OWNED_FIELDS = ["apiKey", "apiKeyPool", "disabled", "baseUrl", "allowPrivateNetwork", "liveModels"] as const;
+const USER_OWNED_FIELDS = [
+  "apiKey",
+  "apiKeyPool",
+  "disabled",
+  "baseUrl",
+  "allowPrivateNetwork",
+  "liveModels",
+] as const;
 
 export interface AlibabaRegionMigrationProjection {
   config: OcxConfig;
@@ -32,12 +39,14 @@ export interface AlibabaRegionMigrationProjection {
   warnings: string[];
 }
 
-const normalize = (url: string): string => url.trim().replace(/\/+$/, "").toLowerCase();
+const normalize = (url: string): string =>
+  url.trim().replace(/\/+$/, "").toLowerCase();
 
 /** True when the saved URL is one the international entry actually serves. */
 function isInternationalEndpoint(baseUrl: string): boolean {
   return ALIBABA_INTL_BASE_URL_CHOICES.some(
-    choice => choice.baseUrl && normalize(choice.baseUrl) === normalize(baseUrl),
+    (choice) =>
+      choice.baseUrl && normalize(choice.baseUrl) === normalize(baseUrl),
   );
 }
 
@@ -48,10 +57,13 @@ function isInternationalEndpoint(baseUrl: string): boolean {
  * against the international provider directly.
  */
 function buildIntlRow(source: OcxProviderConfig): OcxProviderConfig {
-  const entry = PROVIDER_REGISTRY.find(e => e.id === INTL_ID);
+  const entry = PROVIDER_REGISTRY.find((e) => e.id === INTL_ID);
   // Fail fast rather than fabricate a row: a missing registry entry means the
   // destination this migration targets no longer exists.
-  if (!entry) throw new Error(`registry entry "${INTL_ID}" not found; cannot migrate "${BEIJING_ID}"`);
+  if (!entry)
+    throw new Error(
+      `registry entry "${INTL_ID}" not found; cannot migrate "${BEIJING_ID}"`,
+    );
   const seeded = providerConfigSeed(entry);
   const writable = seeded as unknown as Record<string, unknown>;
   const readable = source as unknown as Record<string, unknown>;
@@ -62,10 +74,11 @@ function buildIntlRow(source: OcxProviderConfig): OcxProviderConfig {
   const servable = new Set(entry.models ?? []);
   // A user-chosen default survives only when the destination can actually serve
   // it; otherwise the international default already on the seed stands.
-  if (source.defaultModel && servable.has(source.defaultModel)) seeded.defaultModel = source.defaultModel;
+  if (source.defaultModel && servable.has(source.defaultModel))
+    seeded.defaultModel = source.defaultModel;
   // Same rule for the allowlist, handled here where the destination catalog is
   // known — never by the generic reference rewriter.
-  const selected = source.selectedModels?.filter(id => servable.has(id));
+  const selected = source.selectedModels?.filter((id) => servable.has(id));
   if (selected && selected.length > 0) seeded.selectedModels = selected;
   else delete seeded.selectedModels;
 
@@ -73,7 +86,7 @@ function buildIntlRow(source: OcxProviderConfig): OcxProviderConfig {
   // note explicitly, then let a genuinely user-authored note win. Comparing
   // against the SOURCE registry note is what distinguishes "the user typed this"
   // from "the Beijing entry's stock note came along for the ride".
-  const beijingNote = PROVIDER_REGISTRY.find(e => e.id === BEIJING_ID)?.note;
+  const beijingNote = PROVIDER_REGISTRY.find((e) => e.id === BEIJING_ID)?.note;
   if (entry.note) seeded.note = entry.note;
   if (source.note && source.note !== beijingNote) seeded.note = source.note;
 
@@ -97,20 +110,28 @@ function buildIntlRow(source: OcxProviderConfig): OcxProviderConfig {
  * land on — because choosing which setting wins is a user decision, not a
  * migration's.
  */
-export function projectAlibabaRegionMigration(config: OcxConfig): AlibabaRegionMigrationProjection {
+export function projectAlibabaRegionMigration(
+  config: OcxConfig,
+): AlibabaRegionMigrationProjection {
   const beijing = config.providers[BEIJING_ID];
-  const savedBaseUrl = typeof beijing?.baseUrl === "string" ? beijing.baseUrl : "";
+  const savedBaseUrl =
+    typeof beijing?.baseUrl === "string" ? beijing.baseUrl : "";
   if (!beijing || !savedBaseUrl || !isInternationalEndpoint(savedBaseUrl)) {
     return { config, changed: false, warnings: [] };
   }
-  if (codexAccountNamespaceProviderCollisionError(config.codexAccountNamespaces, INTL_ID)) {
+  if (
+    codexAccountNamespaceProviderCollisionError(
+      config.codexAccountNamespaces,
+      INTL_ID,
+    )
+  ) {
     return {
       config,
       changed: false,
       warnings: [
-        `provider "${BEIJING_ID}" needs to move to "${INTL_ID}", but that destination is reserved `
-        + `by a configured Codex account namespace. Nothing was changed. Rename the account `
-        + `selector or move the provider manually, then restart.`,
+        `provider "${BEIJING_ID}" needs to move to "${INTL_ID}", but that destination is reserved ` +
+          `by a configured Codex account namespace. Nothing was changed. Rename the account ` +
+          `selector or move the provider manually, then restart.`,
       ],
     };
   }
@@ -119,9 +140,9 @@ export function projectAlibabaRegionMigration(config: OcxConfig): AlibabaRegionM
       config,
       changed: false,
       warnings: [
-        `provider "${BEIJING_ID}" is configured with an international endpoint, but "${INTL_ID}" `
-        + `already exists. Both were left untouched: merging two credential sets is not a decision `
-        + `this migration can make. Move the key to "${INTL_ID}" and delete the unused entry.`,
+        `provider "${BEIJING_ID}" is configured with an international endpoint, but "${INTL_ID}" ` +
+          `already exists. Both were left untouched: merging two credential sets is not a decision ` +
+          `this migration can make. Move the key to "${INTL_ID}" and delete the unused entry.`,
       ],
     };
   }
@@ -129,7 +150,11 @@ export function projectAlibabaRegionMigration(config: OcxConfig): AlibabaRegionM
   const projected = structuredClone(config);
   delete projected.providers[BEIJING_ID];
   projected.providers[INTL_ID] = buildIntlRow(beijing);
-  const { changed: rewritten, collisions } = rewriteProviderReferences(projected, BEIJING_ID, INTL_ID);
+  const { changed: rewritten, collisions } = rewriteProviderReferences(
+    projected,
+    BEIJING_ID,
+    INTL_ID,
+  );
   // The rewriter is not transactional, so the clone is already partly rewritten
   // here. Returning the ORIGINAL config discards it.
   if (collisions.length > 0) {
@@ -137,9 +162,9 @@ export function projectAlibabaRegionMigration(config: OcxConfig): AlibabaRegionM
       config,
       changed: false,
       warnings: [
-        `provider "${BEIJING_ID}" needs to move to "${INTL_ID}", but ${collisions.join(", ")} `
-        + `already hold values for the destination. Nothing was changed: choosing which value `
-        + `survives is not a decision this migration can make. Resolve those entries and restart.`,
+        `provider "${BEIJING_ID}" needs to move to "${INTL_ID}", but ${collisions.join(", ")} ` +
+          `already hold values for the destination. Nothing was changed: choosing which value ` +
+          `survives is not a decision this migration can make. Resolve those entries and restart.`,
       ],
     };
   }
@@ -148,9 +173,9 @@ export function projectAlibabaRegionMigration(config: OcxConfig): AlibabaRegionM
     config: projected,
     changed: true,
     warnings: [
-      `moved provider "${BEIJING_ID}" to "${INTL_ID}": its saved endpoint is the international one, `
-      + `which the Beijing entry cannot serve. ${rewritten} reference(s) were re-pointed; the `
-      + `international model catalog now applies.`,
+      `moved provider "${BEIJING_ID}" to "${INTL_ID}": its saved endpoint is the international one, ` +
+        `which the Beijing entry cannot serve. ${rewritten} reference(s) were re-pointed; the ` +
+        `international model catalog now applies.`,
     ],
   };
 }

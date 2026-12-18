@@ -4,7 +4,8 @@ const crypto = require("crypto");
 
 const MARKER = "<!-- opencodex-issue-inline-translator -->";
 const END_MARKER = "<!-- /opencodex-issue-inline-translator -->";
-const LEGACY_STATE_RE = /<!-- opencodex-issue-inline-translator-state:([\s\S]*?) -->\s*/;
+const LEGACY_STATE_RE =
+  /<!-- opencodex-issue-inline-translator-state:([\s\S]*?) -->\s*/;
 const CONTROL_MARKER = "<!-- opencodex-issue-inline-translator-control -->";
 const CONTROL_STATE_V2_RE =
   /<!-- opencodex-issue-inline-translator-control-state-v2:([A-Za-z0-9_-]+) -->/;
@@ -38,7 +39,11 @@ function hashTranslationSource({ title = "", body = "" } = {}) {
     "\nbody:\n",
     String(body || ""),
   ].join("");
-  return crypto.createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 16);
+  return crypto
+    .createHash("sha256")
+    .update(payload, "utf8")
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /**
@@ -51,7 +56,9 @@ function findTranslationBlockRange(text) {
 
   let cursor = markerIdx + MARKER.length;
   const afterMarker = String(text).slice(cursor);
-  const legacyState = afterMarker.match(/^\s*<!-- opencodex-issue-inline-translator-state:[\s\S]*? -->\s*/);
+  const legacyState = afterMarker.match(
+    /^\s*<!-- opencodex-issue-inline-translator-state:[\s\S]*? -->\s*/,
+  );
   if (legacyState) {
     cursor += legacyState.index + legacyState[0].length;
   }
@@ -147,7 +154,10 @@ function isEnglishDetectedLanguage(value) {
  * `requires_translation: false`). Incomplete AI/parse/action failures always
  * record `unknown` — never retain a language label that could look confirmed.
  */
-function detectedLanguageForControlPersist({ detectedLanguage, sourceComplete } = {}) {
+function detectedLanguageForControlPersist({
+  detectedLanguage,
+  sourceComplete,
+} = {}) {
   if (sourceComplete !== true) return "unknown";
   return scrubDetectedLanguage(detectedLanguage || "English");
 }
@@ -158,7 +168,8 @@ function detectedLanguageForControlPersist({ detectedLanguage, sourceComplete } 
  * Missing language is `unknown` — never invent a confirmed English label.
  */
 function bookkeepingLanguageLabel(state) {
-  if (state?.detectedLanguage) return scrubDetectedLanguage(state.detectedLanguage);
+  if (state?.detectedLanguage)
+    return scrubDetectedLanguage(state.detectedLanguage);
   return "unknown";
 }
 
@@ -178,14 +189,18 @@ function stripOrphanBodyControlState(body) {
 }
 
 function isValidControlTimestamp(ts, now = Date.now()) {
-  return typeof ts === "number"
-    && Number.isFinite(ts)
-    && ts <= now + MAX_CLOCK_SKEW_MS;
+  return (
+    typeof ts === "number" &&
+    Number.isFinite(ts) &&
+    ts <= now + MAX_CLOCK_SKEW_MS
+  );
 }
 
 function findAllControlComments(comments) {
   return (Array.isArray(comments) ? comments : []).filter(
-    (comment) => comment?.user?.login === BOT_LOGIN && comment?.body?.includes(CONTROL_MARKER),
+    (comment) =>
+      comment?.user?.login === BOT_LOGIN &&
+      comment?.body?.includes(CONTROL_MARKER),
   );
 }
 
@@ -194,7 +209,9 @@ function encodeControlState(state) {
 }
 
 function isValidSourceKey(key) {
-  return key === ISSUE_SOURCE_KEY || /^comment:[1-9][0-9]*$/.test(String(key || ""));
+  return (
+    key === ISSUE_SOURCE_KEY || /^comment:[1-9][0-9]*$/.test(String(key || ""))
+  );
 }
 
 /**
@@ -203,18 +220,26 @@ function isValidSourceKey(key) {
 function migrateSourceHashes(state) {
   if (!state || typeof state !== "object") return {};
   const out = {};
-  if (state.sourceHashes && typeof state.sourceHashes === "object" && !Array.isArray(state.sourceHashes)) {
+  if (
+    state.sourceHashes &&
+    typeof state.sourceHashes === "object" &&
+    !Array.isArray(state.sourceHashes)
+  ) {
     for (const [key, value] of Object.entries(state.sourceHashes)) {
-      if (isValidSourceKey(key) && typeof value === "string" && SOURCE_HASH_RE.test(value)) {
+      if (
+        isValidSourceKey(key) &&
+        typeof value === "string" &&
+        SOURCE_HASH_RE.test(value)
+      ) {
         out[key] = value;
       }
     }
     return out;
   }
   if (
-    typeof state.sourceHash === "string"
-    && SOURCE_HASH_RE.test(state.sourceHash)
-    && state.sourceHash !== "0000000000000000"
+    typeof state.sourceHash === "string" &&
+    SOURCE_HASH_RE.test(state.sourceHash) &&
+    state.sourceHash !== "0000000000000000"
   ) {
     out[ISSUE_SOURCE_KEY] = state.sourceHash;
   }
@@ -229,7 +254,11 @@ function completedHashFor(state, sourceKey) {
 
 function withCompletedSourceHash(hashes, sourceKey, sourceHash) {
   const next = { ...hashes };
-  if (isValidSourceKey(sourceKey) && typeof sourceHash === "string" && SOURCE_HASH_RE.test(sourceHash)) {
+  if (
+    isValidSourceKey(sourceKey) &&
+    typeof sourceHash === "string" &&
+    SOURCE_HASH_RE.test(sourceHash)
+  ) {
     next[sourceKey] = sourceHash;
   }
   const keys = Object.keys(next);
@@ -243,9 +272,13 @@ function withCompletedSourceHash(hashes, sourceKey, sourceHash) {
 }
 
 function validateControlState(parsed, now = Date.now()) {
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return null;
   if (parsed.v !== 2) return null;
-  if (typeof parsed.sourceHash !== "string" || !SOURCE_HASH_RE.test(parsed.sourceHash)) {
+  if (
+    typeof parsed.sourceHash !== "string" ||
+    !SOURCE_HASH_RE.test(parsed.sourceHash)
+  ) {
     return null;
   }
   if (!isValidControlTimestamp(parsed.attemptedAt, now)) {
@@ -276,7 +309,9 @@ function validateControlState(parsed, now = Date.now()) {
 
 function decodeControlState(encoded, now = Date.now()) {
   try {
-    const json = Buffer.from(String(encoded || ""), "base64url").toString("utf8");
+    const json = Buffer.from(String(encoded || ""), "base64url").toString(
+      "utf8",
+    );
     return validateControlState(JSON.parse(json), now);
   } catch {
     return null;
@@ -384,7 +419,11 @@ function pruneRecent(recent, now, windowMs = 3_600_000) {
   const cutoff = now - windowMs;
   const maxTs = now + MAX_CLOCK_SKEW_MS;
   return (Array.isArray(recent) ? recent : []).filter(
-    (ts) => typeof ts === "number" && Number.isFinite(ts) && ts > cutoff && ts <= maxTs,
+    (ts) =>
+      typeof ts === "number" &&
+      Number.isFinite(ts) &&
+      ts > cutoff &&
+      ts <= maxTs,
   );
 }
 
@@ -396,14 +435,20 @@ function countRecentAttempts(recent, now, windowMs = 3_600_000) {
  * Merge bounded recent-attempt histories from every valid bot control comment
  * so canonicalisation does not drop hourly-limit evidence.
  */
-function collectMergedRecentFromComments(comments, priorState = null, now = Date.now()) {
+function collectMergedRecentFromComments(
+  comments,
+  priorState = null,
+  now = Date.now(),
+) {
   const collected = [];
   if (Array.isArray(priorState?.recent)) collected.push(...priorState.recent);
   for (const comment of findAllControlComments(comments)) {
     const state = parseControlStateFromCommentBody(comment.body, now);
     if (state?.recent) collected.push(...state.recent);
   }
-  return [...new Set(pruneRecent(collected, now))].sort((a, b) => a - b).slice(-MAX_RECENT);
+  return [...new Set(pruneRecent(collected, now))]
+    .sort((a, b) => a - b)
+    .slice(-MAX_RECENT);
 }
 
 /**
@@ -417,12 +462,18 @@ function collectMergedRecentFromComments(comments, priorState = null, now = Date
  * successful issue/comment translation apply — never for invalid/empty model
  * output or GitHub update failures (those must remain retryable after cooldown).
  */
-function mergeTranslationAttemptState({ priorState = null, attempt, now = Date.now() }) {
+function mergeTranslationAttemptState({
+  priorState = null,
+  attempt,
+  now = Date.now(),
+}) {
   let prior = null;
   if (priorState && isValidControlTimestamp(priorState.attemptedAt, now)) {
     prior = {
       ...priorState,
-      recent: (priorState.recent || []).filter((ts) => isValidControlTimestamp(ts, now)),
+      recent: (priorState.recent || []).filter((ts) =>
+        isValidControlTimestamp(ts, now),
+      ),
       sourceHashes: migrateSourceHashes(priorState),
     };
   }
@@ -430,18 +481,25 @@ function mergeTranslationAttemptState({ priorState = null, attempt, now = Date.n
   const priorRecent = pruneRecent(prior?.recent, now);
   const recent = pruneRecent([...priorRecent, now], now);
   const sourceComplete = attempt?.sourceComplete === true;
-  const sourceKey = isValidSourceKey(attempt?.sourceKey) ? attempt.sourceKey : ISSUE_SOURCE_KEY;
+  const sourceKey = isValidSourceKey(attempt?.sourceKey)
+    ? attempt.sourceKey
+    : ISSUE_SOURCE_KEY;
   let sourceHashes = migrateSourceHashes(prior);
-  let completedHash = prior?.sourceHash && SOURCE_HASH_RE.test(prior.sourceHash)
-    ? prior.sourceHash
-    : "0000000000000000";
+  let completedHash =
+    prior?.sourceHash && SOURCE_HASH_RE.test(prior.sourceHash)
+      ? prior.sourceHash
+      : "0000000000000000";
 
   if (
-    sourceComplete
-    && typeof attempt.sourceHash === "string"
-    && SOURCE_HASH_RE.test(attempt.sourceHash)
+    sourceComplete &&
+    typeof attempt.sourceHash === "string" &&
+    SOURCE_HASH_RE.test(attempt.sourceHash)
   ) {
-    sourceHashes = withCompletedSourceHash(sourceHashes, sourceKey, attempt.sourceHash);
+    sourceHashes = withCompletedSourceHash(
+      sourceHashes,
+      sourceKey,
+      attempt.sourceHash,
+    );
     completedHash = attempt.sourceHash;
   }
 
@@ -452,9 +510,10 @@ function mergeTranslationAttemptState({ priorState = null, attempt, now = Date.n
     attemptedAt: now,
     recent,
     requiresTranslation: Boolean(attempt.requiresTranslation),
-    detectedLanguage: attempt.detectedLanguage == null
-      ? null
-      : scrubDetectedLanguage(attempt.detectedLanguage),
+    detectedLanguage:
+      attempt.detectedLanguage == null
+        ? null
+        : scrubDetectedLanguage(attempt.detectedLanguage),
   };
 }
 
@@ -472,14 +531,17 @@ async function deleteVerifiedControlComments({
   comments = null,
   keepCommentId = null,
 }) {
-  const keepId = Number.isSafeInteger(keepCommentId) && keepCommentId > 0
-    ? keepCommentId
-    : null;
-  const ids = [...new Set(
-    (Array.isArray(commentIds) ? commentIds : [])
-      .map((id) => Number(id))
-      .filter((id) => Number.isSafeInteger(id) && id > 0 && id !== keepId),
-  )];
+  const keepId =
+    Number.isSafeInteger(keepCommentId) && keepCommentId > 0
+      ? keepCommentId
+      : null;
+  const ids = [
+    ...new Set(
+      (Array.isArray(commentIds) ? commentIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isSafeInteger(id) && id > 0 && id !== keepId),
+    ),
+  ];
   if (!ids.length) {
     return { deleted: [], skipped: [], failed: [] };
   }
@@ -505,9 +567,9 @@ async function deleteVerifiedControlComments({
   for (const id of ids) {
     const comment = byId.get(id);
     if (
-      !comment
-      || comment.user?.login !== BOT_LOGIN
-      || !String(comment.body || "").includes(CONTROL_MARKER)
+      !comment ||
+      comment.user?.login !== BOT_LOGIN ||
+      !String(comment.body || "").includes(CONTROL_MARKER)
     ) {
       skipped.push(id);
       continue;
@@ -589,21 +651,26 @@ async function persistTranslationControlState({
   attempt,
   now = Date.now(),
 }) {
-  const mergedRecent = collectMergedRecentFromComments(comments, priorState, now);
-  const effectivePrior = priorState && isValidControlTimestamp(priorState.attemptedAt, now)
-    ? { ...priorState, recent: mergedRecent }
-    : (mergedRecent.length
-      ? {
-        v: 2,
-        // Incomplete synthetic prior: do not treat the current attempt hash as completed.
-        sourceHash: "0000000000000000",
-        sourceHashes: {},
-        attemptedAt: Math.min(...mergedRecent),
-        recent: mergedRecent,
-        requiresTranslation: false,
-        detectedLanguage: null,
-      }
-      : null);
+  const mergedRecent = collectMergedRecentFromComments(
+    comments,
+    priorState,
+    now,
+  );
+  const effectivePrior =
+    priorState && isValidControlTimestamp(priorState.attemptedAt, now)
+      ? { ...priorState, recent: mergedRecent }
+      : mergedRecent.length
+        ? {
+            v: 2,
+            // Incomplete synthetic prior: do not treat the current attempt hash as completed.
+            sourceHash: "0000000000000000",
+            sourceHashes: {},
+            attemptedAt: Math.min(...mergedRecent),
+            recent: mergedRecent,
+            requiresTranslation: false,
+            detectedLanguage: null,
+          }
+        : null;
 
   let upserted;
   try {
@@ -704,7 +771,8 @@ function shouldTranslateComment({
   }
 
   const sourceBody = stripTranslationBlock(comment.body || "");
-  const minChars = rateLimit.minSourceChars ?? DEFAULT_RATE_LIMIT.minSourceChars;
+  const minChars =
+    rateLimit.minSourceChars ?? DEFAULT_RATE_LIMIT.minSourceChars;
   if (String(sourceBody).trim().length < minChars) {
     return { ok: false, reason: "source_too_short" };
   }
@@ -730,7 +798,11 @@ function shouldTranslateComment({
 /**
  * Build the in-place comment body: original + folded English translation.
  */
-function buildTranslatedCommentBody(sourceBody, translatedBody, detectedLanguage) {
+function buildTranslatedCommentBody(
+  sourceBody,
+  translatedBody,
+  detectedLanguage,
+) {
   const lang = scrubDetectedLanguage(detectedLanguage);
   const translationText = [
     `*Original language: ${lang}*`,
@@ -752,7 +824,10 @@ function missingRequiredTranslationFields({
   translatedBody = "",
 } = {}) {
   const missing = [];
-  if (String(sourceTitle || "").trim() && !String(translatedTitle || "").trim()) {
+  if (
+    String(sourceTitle || "").trim() &&
+    !String(translatedTitle || "").trim()
+  ) {
     missing.push("title");
   }
   if (String(sourceBody || "").trim() && !String(translatedBody || "").trim()) {
@@ -772,7 +847,8 @@ function shouldTranslate({
   const title = String(sourceTitle || "").trim();
   const body = String(sourceBody || "").trim();
   const combined = `${title}\n${body}`.trim();
-  const minChars = rateLimit.minSourceChars ?? DEFAULT_RATE_LIMIT.minSourceChars;
+  const minChars =
+    rateLimit.minSourceChars ?? DEFAULT_RATE_LIMIT.minSourceChars;
 
   if (combined.length < minChars) {
     return { ok: false, reason: "source_too_short" };
@@ -784,9 +860,11 @@ function shouldTranslate({
     return { ok: false, reason: "unchanged_source" };
   }
 
-  const minInterval = rateLimit.minIntervalMs ?? DEFAULT_RATE_LIMIT.minIntervalMs;
+  const minInterval =
+    rateLimit.minIntervalMs ?? DEFAULT_RATE_LIMIT.minIntervalMs;
   const maxPerHour = rateLimit.maxPerHour ?? DEFAULT_RATE_LIMIT.maxPerHour;
-  const attemptedAt = typeof priorState?.attemptedAt === "number" ? priorState.attemptedAt : 0;
+  const attemptedAt =
+    typeof priorState?.attemptedAt === "number" ? priorState.attemptedAt : 0;
   const recent = pruneRecent(priorState?.recent, now);
 
   if (attemptedAt && now - attemptedAt < minInterval) {
@@ -801,17 +879,21 @@ function shouldTranslate({
 }
 
 function sanitizeTranslationBody(raw, maxChars = 60000) {
-  return String(raw || "")
-    .split(MARKER).join("")
-    .split(END_MARKER).join("")
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
-    // Defuse pings only: @login / @org/team — not emails, scopes, or decorators.
-    .replace(
-      /(^|[\s(])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\/[A-Za-z0-9._-]+)?)/g,
-      "$1@\u200b$2",
-    )
-    .trim()
-    .slice(0, maxChars);
+  return (
+    String(raw || "")
+      .split(MARKER)
+      .join("")
+      .split(END_MARKER)
+      .join("")
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+      // Defuse pings only: @login / @org/team — not emails, scopes, or decorators.
+      .replace(
+        /(^|[\s(])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\/[A-Za-z0-9._-]+)?)/g,
+        "$1@\u200b$2",
+      )
+      .trim()
+      .slice(0, maxChars)
+  );
 }
 
 function buildTranslationBlock(translatedBody) {
@@ -852,7 +934,9 @@ function appendTranslationBlock(sourceBody, translatedBody) {
   const fitted = fitTranslationBody(base, translatedBody);
   const next = base + buildTranslationBlock(fitted);
   if (next.length > ISSUE_BODY_MAX) {
-    throw new Error("Translated issue body exceeds GitHub limit after truncation.");
+    throw new Error(
+      "Translated issue body exceeds GitHub limit after truncation.",
+    );
   }
   return next;
 }

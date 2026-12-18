@@ -1,7 +1,19 @@
-import { decodeServerSentEvents, MAX_SSE_FRAME_LENGTH, SseFrameTooLargeError } from "../lib/sse-decoder";
+import {
+  decodeServerSentEvents,
+  MAX_SSE_FRAME_LENGTH,
+  SseFrameTooLargeError,
+} from "../lib/sse-decoder";
 
 export class CodexWarmupError extends Error {
-  code: "http_status" | "missing_body" | "stream_failed" | "stream_incomplete" | "stream_error" | "invalid_sse" | "no_terminal" | "transport";
+  code:
+    | "http_status"
+    | "missing_body"
+    | "stream_failed"
+    | "stream_incomplete"
+    | "stream_error"
+    | "invalid_sse"
+    | "no_terminal"
+    | "transport";
   status?: number;
   /** Upstream error detail extracted from the response body (truncated to 512 chars). */
   upstreamDetail?: string;
@@ -42,11 +54,19 @@ async function readErrorDetail(res: Response): Promise<string | undefined> {
       const json = JSON.parse(trimmed) as Record<string, unknown>;
       // ChatGPT backend error shape: { error: { message: "..." } } or { detail: "..." }
       const nested = json.error;
-      if (nested && typeof nested === "object" && typeof (nested as Record<string, unknown>).message === "string") {
-        return ((nested as Record<string, unknown>).message as string).slice(0, 512);
+      if (
+        nested &&
+        typeof nested === "object" &&
+        typeof (nested as Record<string, unknown>).message === "string"
+      ) {
+        return ((nested as Record<string, unknown>).message as string).slice(
+          0,
+          512,
+        );
       }
       if (typeof json.detail === "string") return json.detail.slice(0, 512);
-      if (typeof json.error === "string") return (json.error as string).slice(0, 512);
+      if (typeof json.error === "string")
+        return (json.error as string).slice(0, 512);
       if (typeof json.message === "string") return json.message.slice(0, 512);
     } catch {
       // Non-JSON response body may contain sensitive data (tokens, credentials).
@@ -82,30 +102,48 @@ function parseSseData(raw: string): unknown | null {
   try {
     return JSON.parse(data) as unknown;
   } catch (err) {
-    throw new CodexWarmupError("invalid_sse", "Codex warmup received invalid SSE", { cause: err });
+    throw new CodexWarmupError(
+      "invalid_sse",
+      "Codex warmup received invalid SSE",
+      { cause: err },
+    );
   }
 }
 
 async function drainWarmupSse(body: ReadableStream<Uint8Array>): Promise<void> {
   try {
-    for await (const event of decodeServerSentEvents(body, { maxFrameLength: MAX_SSE_FRAME_LENGTH })) {
+    for await (const event of decodeServerSentEvents(body, {
+      maxFrameLength: MAX_SSE_FRAME_LENGTH,
+    })) {
       const type = eventTypeFromData(parseSseData(event.data));
       if (type === "response.completed") return;
-      if (type === "response.failed") throw new CodexWarmupError("stream_failed");
-      if (type === "response.incomplete") throw new CodexWarmupError("stream_incomplete");
+      if (type === "response.failed")
+        throw new CodexWarmupError("stream_failed");
+      if (type === "response.incomplete")
+        throw new CodexWarmupError("stream_incomplete");
       if (type === "error") throw new CodexWarmupError("stream_error");
     }
   } catch (err) {
     if (err instanceof SseFrameTooLargeError) {
-      throw new CodexWarmupError("invalid_sse", "Codex warmup received invalid SSE", { cause: err });
+      throw new CodexWarmupError(
+        "invalid_sse",
+        "Codex warmup received invalid SSE",
+        { cause: err },
+      );
     }
     throw err;
   }
 
-  throw new CodexWarmupError("no_terminal", "Codex warmup ended before completion");
+  throw new CodexWarmupError(
+    "no_terminal",
+    "Codex warmup ended before completion",
+  );
 }
 
-async function tryWarmup(options: CodexWarmupOptions, model: string): Promise<void> {
+async function tryWarmup(
+  options: CodexWarmupOptions,
+  model: string,
+): Promise<void> {
   let res: Response;
   try {
     res = await fetch(CODEX_RESPONSES_URL, {
@@ -118,14 +156,22 @@ async function tryWarmup(options: CodexWarmupOptions, model: string): Promise<vo
       body: JSON.stringify({
         model,
         instructions: "Reply with OK.",
-        input: [{ type: "message", role: "user", content: [{ type: "input_text", text: "hi" }] }],
+        input: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "hi" }],
+          },
+        ],
         stream: true,
         store: false,
       }),
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new CodexWarmupError("transport", "Codex warmup request failed", { cause: err });
+    throw new CodexWarmupError("transport", "Codex warmup request failed", {
+      cause: err,
+    });
   }
 
   if (!res.ok) {
@@ -144,7 +190,9 @@ async function tryWarmup(options: CodexWarmupOptions, model: string): Promise<vo
   }
 }
 
-export async function warmCodexAccount(options: CodexWarmupOptions): Promise<void> {
+export async function warmCodexAccount(
+  options: CodexWarmupOptions,
+): Promise<void> {
   const primaryModel = options.model?.trim() || DEFAULT_MODEL;
   try {
     await tryWarmup(options, primaryModel);

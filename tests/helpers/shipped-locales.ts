@@ -11,8 +11,10 @@ import { DICTS, type Locale, type TKey } from "../../gui/src/i18n/dicts";
 export const SHIPPED_LOCALES: Record<Locale, Record<TKey, string>> = DICTS;
 
 /** Asserts every shipped locale resolves `keys` to non-empty copy. */
-export function localizedCopy(keys: readonly TKey[]): { locale: string; key: TKey; value: string }[] {
+export function localizedCopy(
+  keys: readonly TKey[],
+): { locale: string; key: TKey; value: string }[] {
   return Object.entries(SHIPPED_LOCALES).flatMap(([locale, dict]) =>
-    keys.map(key => ({ locale, key, value: dict[key] })),
+    keys.map((key) => ({ locale, key, value: dict[key] })),
   );
 }

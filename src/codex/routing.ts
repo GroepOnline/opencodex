@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { saveConfigPreservingClaudeCode } from "../config";
-import { isCodexAccountGenerationLive, readCodexAccountRecord } from "./account-store";
+import {
+  isCodexAccountGenerationLive,
+  readCodexAccountRecord,
+} from "./account-store";
 import { codexAccountLogLabel } from "./account-label";
 import { isCodexAccountPaused } from "./account-pause";
 import { isCodexAccountUsable } from "./account-usability";
@@ -60,8 +63,12 @@ export type CodexThreadResolution =
  * there selects round-robin, while `"failover"` / unset normalize to the default quota
  * sticky path. Without this the alias would silently become inert.
  */
-function resolveCodexPoolStrategy(config: OcxConfig): OcxAccountPoolRotationStrategy {
-  return normalizeAccountPoolStrategy(config.accountPoolStrategy ?? config.codexRotationMode);
+function resolveCodexPoolStrategy(
+  config: OcxConfig,
+): OcxAccountPoolRotationStrategy {
+  return normalizeAccountPoolStrategy(
+    config.accountPoolStrategy ?? config.codexRotationMode,
+  );
 }
 
 /**
@@ -151,10 +158,14 @@ const upstreamHealth = new Map<string, CodexUpstreamHealth>();
  * rather than the whole ChatGPT account. Keep those advisory cooldowns apart
  * from account-wide Retry-After/default throttles and transient health.
  */
-const quotaScopedHealth = new Map<string, Map<CodexQuotaScope, CodexUpstreamHealth>>();
+const quotaScopedHealth = new Map<
+  string,
+  Map<CodexQuotaScope, CodexUpstreamHealth>
+>();
 
 export type CodexUpstreamOutcome = number | "connect_error" | "timeout";
-export type CodexUpstreamOutcomeClass = "success" | "credential" | "quota" | "transient" | "caller" | "unknown";
+export type CodexUpstreamOutcomeClass =
+  "success" | "credential" | "quota" | "transient" | "caller" | "unknown";
 export type CodexCooldownSource = "retry-after" | "reset-derived" | "default";
 /**
  * Native Codex quota groups known to be independent upstream. Keep the mapping
@@ -172,7 +183,10 @@ export type CodexQuotaScope = "shared" | "spark";
  */
 type ThreadAffinityScope = CodexQuotaScope | "legacy";
 const LEGACY_THREAD_AFFINITY_SCOPE = "legacy" as const;
-const threadAccountMap = new Map<string, Map<ThreadAffinityScope, ThreadAffinityEntry>>();
+const threadAccountMap = new Map<
+  string,
+  Map<ThreadAffinityScope, ThreadAffinityEntry>
+>();
 
 const NATIVE_MODEL_QUOTA_SCOPES: Readonly<Record<string, CodexQuotaScope>> = {
   "gpt-5.3-codex-spark": "spark",
@@ -194,7 +208,11 @@ function persistCodexCooldownRecord(
   health: CodexUpstreamHealth,
   now: number,
 ): void {
-  if (typeof health.cooldownUntil !== "number" || !Number.isFinite(health.cooldownUntil)) return;
+  if (
+    typeof health.cooldownUntil !== "number" ||
+    !Number.isFinite(health.cooldownUntil)
+  )
+    return;
   const identityHash = codexRuntimeIdentityHashForAccount(accountId);
   persistRuntimeHealthCooldown({
     provider: CODEX_RUNTIME_PROVIDER,
@@ -228,19 +246,25 @@ function clearAllCodexCooldownRecords(
   accountId: string,
   options: { allIdentities?: boolean } = {},
 ): boolean {
-  let persistenceApplied = clearCodexCooldownRecord(accountId, undefined, options);
+  let persistenceApplied = clearCodexCooldownRecord(
+    accountId,
+    undefined,
+    options,
+  );
   const scopes = new Set<CodexQuotaScope>([
     "shared",
     ...Object.values(NATIVE_MODEL_QUOTA_SCOPES),
   ]);
   for (const scope of scopes) {
-    if (!clearCodexCooldownRecord(accountId, scope, options)) persistenceApplied = false;
+    if (!clearCodexCooldownRecord(accountId, scope, options))
+      persistenceApplied = false;
   }
   return persistenceApplied;
 }
 
 function hydrateCodexRuntimeHealth(record: RuntimeHealthRecord): void {
-  if (!codexRuntimeIdentityMatches(record.accountId, record.identityHash)) return;
+  if (!codexRuntimeIdentityMatches(record.accountId, record.identityHash))
+    return;
   if (record.kind === "auth-failed") {
     if (!record.scope) hydrateAccountNeedsReauth(record.accountId);
     return;
@@ -273,7 +297,9 @@ export function hydrateCodexRuntimeHealthForCurrentIdentity(): void {
   }
 }
 
-export function codexQuotaScopeForModel(modelId: string | undefined): CodexQuotaScope | undefined {
+export function codexQuotaScopeForModel(
+  modelId: string | undefined,
+): CodexQuotaScope | undefined {
   if (!modelId?.trim()) return undefined;
   return NATIVE_MODEL_QUOTA_SCOPES[modelId.trim().toLowerCase()] ?? "shared";
 }
@@ -284,7 +310,9 @@ function isIndependentCodexQuotaScope(quotaScope?: CodexQuotaScope): boolean {
 }
 
 function codexPoolKeyForScope(quotaScope?: CodexQuotaScope): string {
-  return isIndependentCodexQuotaScope(quotaScope) ? `${POOL_KEY_CODEX}:${quotaScope}` : POOL_KEY_CODEX;
+  return isIndependentCodexQuotaScope(quotaScope)
+    ? `${POOL_KEY_CODEX}:${quotaScope}`
+    : POOL_KEY_CODEX;
 }
 
 export type CodexUpstreamOutcomeMeta = {
@@ -299,7 +327,7 @@ export type CodexUpstreamOutcomeMeta = {
    * Probe lease held by this request, when it was admitted through an active
    * quota cooldown. Only the outcome carrying the current lease may clear the
    * cooldown (#433).
-  */
+   */
   probeLeaseId?: string;
   /** Scope of `probeLeaseId` when it was granted against a model-scoped cooldown. */
   probeQuotaScope?: CodexQuotaScope;
@@ -311,10 +339,16 @@ export type CodexUpstreamOutcomeMeta = {
   promoteAccountId?: string;
 };
 
-function hasConfiguredPoolAccount(config: OcxConfig, accountId: string): boolean {
-  if (accountId === MAIN_CODEX_ACCOUNT_ID) return isCodexAccountUsable(config, accountId);
-  return (config.codexAccounts ?? [])
-    .some(account => isSelectableCodexPoolAccount(account) && account.id === accountId);
+function hasConfiguredPoolAccount(
+  config: OcxConfig,
+  accountId: string,
+): boolean {
+  if (accountId === MAIN_CODEX_ACCOUNT_ID)
+    return isCodexAccountUsable(config, accountId);
+  return (config.codexAccounts ?? []).some(
+    (account) =>
+      isSelectableCodexPoolAccount(account) && account.id === accountId,
+  );
 }
 
 export function clearThreadAccountMap(): void {
@@ -354,11 +388,18 @@ export function getCodexUpstreamHealth(
   return upstreamHealth.get(accountId) ?? null;
 }
 
-function scopedHealthFor(accountId: string, scope: CodexQuotaScope): CodexUpstreamHealth | undefined {
+function scopedHealthFor(
+  accountId: string,
+  scope: CodexQuotaScope,
+): CodexUpstreamHealth | undefined {
   return quotaScopedHealth.get(accountId)?.get(scope);
 }
 
-function setScopedHealth(accountId: string, scope: CodexQuotaScope, health: CodexUpstreamHealth): void {
+function setScopedHealth(
+  accountId: string,
+  scope: CodexQuotaScope,
+  health: CodexUpstreamHealth,
+): void {
   let scopes = quotaScopedHealth.get(accountId);
   if (!scopes) {
     scopes = new Map();
@@ -374,24 +415,36 @@ function deleteScopedHealth(accountId: string, scope: CodexQuotaScope): void {
   if (scopes.size === 0) quotaScopedHealth.delete(accountId);
 }
 
-export function computeCodexUsageScore(quota: {
-  fiveHourPercent?: number;
-  weeklyPercent?: number;
-  monthlyPercent?: number;
-} | null, plan?: string | null): number {
+export function computeCodexUsageScore(
+  quota: {
+    fiveHourPercent?: number;
+    weeklyPercent?: number;
+    monthlyPercent?: number;
+  } | null,
+  plan?: string | null,
+): number {
   if (!quota) return CODEX_UNKNOWN_USAGE_SCORE;
   const normalizedPlan = plan?.trim().toLowerCase();
   if (normalizedPlan === "go" || normalizedPlan === "free") {
-    return typeof quota.monthlyPercent === "number" && Number.isFinite(quota.monthlyPercent)
+    return typeof quota.monthlyPercent === "number" &&
+      Number.isFinite(quota.monthlyPercent)
       ? quota.monthlyPercent
       : CODEX_UNKNOWN_USAGE_SCORE;
   }
-  const values = [quota.fiveHourPercent, quota.weeklyPercent, quota.monthlyPercent]
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  const values = [
+    quota.fiveHourPercent,
+    quota.weeklyPercent,
+    quota.monthlyPercent,
+  ].filter(
+    (value): value is number =>
+      typeof value === "number" && Number.isFinite(value),
+  );
   return values.length > 0 ? Math.max(...values) : CODEX_UNKNOWN_USAGE_SCORE;
 }
 
-export function classifyCodexUpstreamOutcome(outcome: CodexUpstreamOutcome): CodexUpstreamOutcomeClass {
+export function classifyCodexUpstreamOutcome(
+  outcome: CodexUpstreamOutcome,
+): CodexUpstreamOutcomeClass {
   if (outcome === "connect_error" || outcome === "timeout") return "transient";
   if (!Number.isFinite(outcome)) return "unknown";
   if (outcome >= 200 && outcome < 300) return "success";
@@ -408,12 +461,16 @@ function clampCooldownMs(ms: number): number {
   return Math.min(Math.max(ms, 1), CODEX_MAX_QUOTA_COOLDOWN_MS);
 }
 
-export function parseRetryAfterMs(value: string | null | undefined, now = Date.now()): number | undefined {
+export function parseRetryAfterMs(
+  value: string | null | undefined,
+  now = Date.now(),
+): number | undefined {
   const text = value?.trim();
   if (!text) return undefined;
   if (/^\d+(?:\.\d+)?$/.test(text)) {
     const seconds = Number(text);
-    if (Number.isFinite(seconds) && seconds > 0) return clampCooldownMs(Math.ceil(seconds * 1000));
+    if (Number.isFinite(seconds) && seconds > 0)
+      return clampCooldownMs(Math.ceil(seconds * 1000));
   }
   const timestamp = Date.parse(text);
   if (!Number.isFinite(timestamp)) return undefined;
@@ -422,16 +479,21 @@ export function parseRetryAfterMs(value: string | null | undefined, now = Date.n
 }
 
 function resetTimestampMs(value: unknown): number | undefined {
-  const numeric = typeof value === "number"
-    ? value
-    : typeof value === "string" && value.trim() !== ""
-      ? Number(value)
-      : undefined;
-  if (typeof numeric !== "number" || !Number.isFinite(numeric) || numeric <= 0) return undefined;
+  const numeric =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : undefined;
+  if (typeof numeric !== "number" || !Number.isFinite(numeric) || numeric <= 0)
+    return undefined;
   return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
 }
 
-export function parseResetCooldownMs(resetAt: unknown | unknown[] | undefined, now = Date.now()): number | undefined {
+export function parseResetCooldownMs(
+  resetAt: unknown | unknown[] | undefined,
+  now = Date.now(),
+): number | undefined {
   const values = Array.isArray(resetAt) ? resetAt : [resetAt];
   let best: number | undefined;
   for (const value of values) {
@@ -441,7 +503,10 @@ export function parseResetCooldownMs(resetAt: unknown | unknown[] | undefined, n
     if (delay <= 0) continue;
     // A far-future reset must not pin the account for the full Retry-After
     // ceiling: quota usually frees up well before the advertised window (#433).
-    const clamped = Math.min(clampCooldownMs(delay), CODEX_MAX_RESET_DERIVED_COOLDOWN_MS);
+    const clamped = Math.min(
+      clampCooldownMs(delay),
+      CODEX_MAX_RESET_DERIVED_COOLDOWN_MS,
+    );
     if (best === undefined || clamped < best) best = clamped;
   }
   return best;
@@ -453,13 +518,17 @@ export function computeQuotaCooldown(meta: CodexUpstreamOutcomeMeta = {}): {
 } {
   const now = meta.now ?? Date.now();
   const retryAfterMs = parseRetryAfterMs(meta.retryAfter, now);
-  if (retryAfterMs !== undefined) return { until: now + retryAfterMs, source: "retry-after" };
+  if (retryAfterMs !== undefined)
+    return { until: now + retryAfterMs, source: "retry-after" };
   const resetCooldownMs = parseResetCooldownMs(meta.resetAt, now);
-  if (resetCooldownMs !== undefined) return { until: now + resetCooldownMs, source: "reset-derived" };
+  if (resetCooldownMs !== undefined)
+    return { until: now + resetCooldownMs, source: "reset-derived" };
   return { until: now + CODEX_DEFAULT_QUOTA_COOLDOWN_MS, source: "default" };
 }
 
-export function computeQuotaCooldownUntil(meta: CodexUpstreamOutcomeMeta = {}): number {
+export function computeQuotaCooldownUntil(
+  meta: CodexUpstreamOutcomeMeta = {},
+): number {
   return computeQuotaCooldown(meta).until;
 }
 
@@ -474,7 +543,10 @@ export function computeQuotaCooldownUntil(meta: CodexUpstreamOutcomeMeta = {}): 
  *
  * Returns the lease id, or null when no probe may go out right now.
  */
-export function tryAcquireCodexQuotaProbeLease(accountId: string, now = Date.now()): string | null {
+export function tryAcquireCodexQuotaProbeLease(
+  accountId: string,
+  now = Date.now(),
+): string | null {
   if (!canAcquireCodexQuotaProbeLease(accountId, now)) return null;
   const health = upstreamHealth.get(accountId)!;
   const probeLeaseId = randomUUID();
@@ -488,14 +560,25 @@ export function tryAcquireCodexQuotaProbeLease(accountId: string, now = Date.now
 }
 
 /** Side-effect-free check mirroring {@link tryAcquireCodexQuotaProbeLease} eligibility. */
-export function canAcquireCodexQuotaProbeLease(accountId: string, now = Date.now()): boolean {
+export function canAcquireCodexQuotaProbeLease(
+  accountId: string,
+  now = Date.now(),
+): boolean {
   return canAcquireQuotaProbeLease(upstreamHealth.get(accountId), now);
 }
 
-function canAcquireQuotaProbeLease(health: CodexUpstreamHealth | undefined, now: number): boolean {
+function canAcquireQuotaProbeLease(
+  health: CodexUpstreamHealth | undefined,
+  now: number,
+): boolean {
   if (!health) return false;
   const cooldownUntil = health.cooldownUntil;
-  if (typeof cooldownUntil !== "number" || !Number.isFinite(cooldownUntil) || cooldownUntil <= now) return false;
+  if (
+    typeof cooldownUntil !== "number" ||
+    !Number.isFinite(cooldownUntil) ||
+    cooldownUntil <= now
+  )
+    return false;
   if (health.cooldownSource === "retry-after") return false;
   if (health.probeLeaseId !== undefined) return false;
   const origin = health.lastProbeAt ?? health.cooldownSince ?? cooldownUntil;
@@ -524,7 +607,11 @@ export function tryAcquireCodexQuotaScopeProbeLease(
  * Hand a probe lease back without recording an upstream outcome. Used by paths
  * that take a lease and then fail before any request reaches upstream.
  */
-export function releaseCodexQuotaProbeLease(accountId: string, leaseId: string, now = Date.now()): void {
+export function releaseCodexQuotaProbeLease(
+  accountId: string,
+  leaseId: string,
+  now = Date.now(),
+): void {
   const health = upstreamHealth.get(accountId);
   if (!health || health.probeLeaseId !== leaseId) return;
   upstreamHealth.set(accountId, withProbeLeaseReleased(health, now));
@@ -547,8 +634,14 @@ export function releaseCodexQuotaScopeProbeLease(
  * undefined-id guard matters: without it an outcome carrying no lease would match
  * an account holding no lease and be mistaken for the probe owner.
  */
-function ownsProbeLease(health: CodexUpstreamHealth | undefined, meta: CodexUpstreamOutcomeMeta): boolean {
-  return meta.probeLeaseId !== undefined && meta.probeLeaseId === health?.probeLeaseId;
+function ownsProbeLease(
+  health: CodexUpstreamHealth | undefined,
+  meta: CodexUpstreamOutcomeMeta,
+): boolean {
+  return (
+    meta.probeLeaseId !== undefined &&
+    meta.probeLeaseId === health?.probeLeaseId
+  );
 }
 
 /**
@@ -556,13 +649,21 @@ function ownsProbeLease(health: CodexUpstreamHealth | undefined, meta: CodexUpst
  * generation, so a probe that started under an older cooldown must not erase the
  * newer restriction (which may carry an explicit Retry-After).
  */
-function probeMayClearCooldown(health: CodexUpstreamHealth | undefined, meta: CodexUpstreamOutcomeMeta): boolean {
-  return ownsProbeLease(health, meta)
-    && (health!.probeLeaseGeneration ?? 0) === (health!.cooldownGeneration ?? 0);
+function probeMayClearCooldown(
+  health: CodexUpstreamHealth | undefined,
+  meta: CodexUpstreamOutcomeMeta,
+): boolean {
+  return (
+    ownsProbeLease(health, meta) &&
+    (health!.probeLeaseGeneration ?? 0) === (health!.cooldownGeneration ?? 0)
+  );
 }
 
 /** Strip the in-flight lease while preserving every hard-cooldown field. */
-function withProbeLeaseReleased(health: CodexUpstreamHealth, now: number): CodexUpstreamHealth {
+function withProbeLeaseReleased(
+  health: CodexUpstreamHealth,
+  now: number,
+): CodexUpstreamHealth {
   const { probeLeaseId: _id, probeLeaseGeneration: _gen, ...rest } = health;
   return { ...rest, lastProbeAt: now };
 }
@@ -572,9 +673,18 @@ function withProbeLeaseReleased(health: CodexUpstreamHealth, now: number): Codex
  * their health object from. Dropping these would let one late unrelated response
  * erase a Retry-After source, a cooldown generation, or someone else's live probe.
  */
-function preservedCooldownFields(health: CodexUpstreamHealth | undefined): Partial<CodexUpstreamHealth> {
+function preservedCooldownFields(
+  health: CodexUpstreamHealth | undefined,
+): Partial<CodexUpstreamHealth> {
   if (!health) return {};
-  const { consecutiveFailures: _f, consecutiveSuccesses: _s, lastFailureStatus: _st, lastFailureAt: _at, softAvoidUntil: _sa, ...cooldownFields } = health;
+  const {
+    consecutiveFailures: _f,
+    consecutiveSuccesses: _s,
+    lastFailureStatus: _st,
+    lastFailureAt: _at,
+    softAvoidUntil: _sa,
+    ...cooldownFields
+  } = health;
   return cooldownFields;
 }
 
@@ -599,13 +709,23 @@ export function resetCodexRoutingForManualSelection(accountId: string): void {
   else upstreamHealth.set(accountId, { consecutiveFailures: 0, ...preserved });
 }
 
-export function getCodexAccountCooldownUntil(accountId: string, now = Date.now()): number | null {
+export function getCodexAccountCooldownUntil(
+  accountId: string,
+  now = Date.now(),
+): number | null {
   const cooldownUntil = upstreamHealth.get(accountId)?.cooldownUntil;
-  return typeof cooldownUntil === "number" && Number.isFinite(cooldownUntil) && cooldownUntil > now ? cooldownUntil : null;
+  return typeof cooldownUntil === "number" &&
+    Number.isFinite(cooldownUntil) &&
+    cooldownUntil > now
+    ? cooldownUntil
+    : null;
 }
 
 /** Read-only cooldown snapshot for shared OAuth health projection (no write side effects). */
-export function getCodexAccountHealthSnapshot(accountId: string, now = Date.now()): {
+export function getCodexAccountHealthSnapshot(
+  accountId: string,
+  now = Date.now(),
+): {
   cooldownUntil?: number;
   cooldownSource?: CodexCooldownSource;
 } | null {
@@ -637,15 +757,25 @@ export function getCodexQuotaHealthSnapshot(
   if (!quotaScope) return null;
   const scoped = scopedHealthFor(accountId, quotaScope);
   const cooldownUntil = scoped?.cooldownUntil;
-  if (typeof cooldownUntil !== "number" || !Number.isFinite(cooldownUntil) || cooldownUntil <= now) return null;
+  if (
+    typeof cooldownUntil !== "number" ||
+    !Number.isFinite(cooldownUntil) ||
+    cooldownUntil <= now
+  )
+    return null;
   return {
     cooldownUntil,
-    ...(scoped?.cooldownSource ? { cooldownSource: scoped.cooldownSource } : {}),
+    ...(scoped?.cooldownSource
+      ? { cooldownSource: scoped.cooldownSource }
+      : {}),
     quotaScope,
   };
 }
 
-export function isCodexAccountInCooldown(accountId: string, now = Date.now()): boolean {
+export function isCodexAccountInCooldown(
+  accountId: string,
+  now = Date.now(),
+): boolean {
   return getCodexAccountCooldownUntil(accountId, now) !== null;
 }
 
@@ -680,7 +810,12 @@ export function clearCodexAccountCooldownDetailed(
 ): CodexCooldownClearResult {
   const clear = (health: CodexUpstreamHealth): CodexUpstreamHealth | null => {
     const cooldownUntil = health.cooldownUntil;
-    if (typeof cooldownUntil !== "number" || !Number.isFinite(cooldownUntil) || cooldownUntil <= now) return null;
+    if (
+      typeof cooldownUntil !== "number" ||
+      !Number.isFinite(cooldownUntil) ||
+      cooldownUntil <= now
+    )
+      return null;
     const {
       cooldownUntil: _until,
       cooldownSince: _since,
@@ -716,18 +851,29 @@ export function clearCodexAccountCooldownDetailed(
   return { cleared, persistenceApplied };
 }
 
-export function clearCodexAccountCooldown(accountId: string, now = Date.now()): boolean {
+export function clearCodexAccountCooldown(
+  accountId: string,
+  now = Date.now(),
+): boolean {
   return clearCodexAccountCooldownDetailed(accountId, now).cleared;
 }
 
-export function getCodexAccountSoftAvoidUntil(accountId: string, now = Date.now()): number | null {
+export function getCodexAccountSoftAvoidUntil(
+  accountId: string,
+  now = Date.now(),
+): number | null {
   const softAvoidUntil = upstreamHealth.get(accountId)?.softAvoidUntil;
-  return typeof softAvoidUntil === "number" && Number.isFinite(softAvoidUntil) && softAvoidUntil > now
+  return typeof softAvoidUntil === "number" &&
+    Number.isFinite(softAvoidUntil) &&
+    softAvoidUntil > now
     ? softAvoidUntil
     : null;
 }
 
-export function isCodexAccountSoftAvoided(accountId: string, now = Date.now()): boolean {
+export function isCodexAccountSoftAvoided(
+  accountId: string,
+  now = Date.now(),
+): boolean {
   return getCodexAccountSoftAvoidUntil(accountId, now) !== null;
 }
 
@@ -737,21 +883,31 @@ function isCodexAccountSelectable(
   now: number,
   quotaScope?: CodexQuotaScope,
 ): boolean {
-  return !isCodexAccountPaused(config, accountId)
-    && getCodexQuotaHealthSnapshot(accountId, quotaScope, now) === null
-    && !isCodexAccountSoftAvoided(accountId, now)
-    && isCodexAccountUsable(config, accountId);
+  return (
+    !isCodexAccountPaused(config, accountId) &&
+    getCodexQuotaHealthSnapshot(accountId, quotaScope, now) === null &&
+    !isCodexAccountSoftAvoided(accountId, now) &&
+    isCodexAccountUsable(config, accountId)
+  );
 }
 
-function threadAffinityScope(quotaScope?: CodexQuotaScope): ThreadAffinityScope {
+function threadAffinityScope(
+  quotaScope?: CodexQuotaScope,
+): ThreadAffinityScope {
   return quotaScope ?? LEGACY_THREAD_AFFINITY_SCOPE;
 }
 
-function getThreadAffinity(threadId: string, quotaScope?: CodexQuotaScope): ThreadAffinityEntry | undefined {
+function getThreadAffinity(
+  threadId: string,
+  quotaScope?: CodexQuotaScope,
+): ThreadAffinityEntry | undefined {
   return threadAccountMap.get(threadId)?.get(threadAffinityScope(quotaScope));
 }
 
-function deleteThreadAffinity(threadId: string, quotaScope?: CodexQuotaScope): void {
+function deleteThreadAffinity(
+  threadId: string,
+  quotaScope?: CodexQuotaScope,
+): void {
   const affinities = threadAccountMap.get(threadId);
   if (!affinities) return;
   affinities.delete(threadAffinityScope(quotaScope));
@@ -759,7 +915,10 @@ function deleteThreadAffinity(threadId: string, quotaScope?: CodexQuotaScope): v
 }
 
 /** Remove only the matching failed account's affinities for one thread. */
-function deleteThreadAffinitiesForAccount(threadId: string, accountId: string): void {
+function deleteThreadAffinitiesForAccount(
+  threadId: string,
+  accountId: string,
+): void {
   const affinities = threadAccountMap.get(threadId);
   if (!affinities) return;
   for (const [scope, entry] of affinities) {
@@ -774,7 +933,10 @@ function threadAffinityEntryCount(): number {
   return count;
 }
 
-function isThreadAffinityExpired(entry: ThreadAffinityEntry, now: number): boolean {
+function isThreadAffinityExpired(
+  entry: ThreadAffinityEntry,
+  now: number,
+): boolean {
   return now - entry.lastUsedAt > CODEX_THREAD_AFFINITY_IDLE_TTL_MS;
 }
 
@@ -793,7 +955,11 @@ function pruneExpiredThreadAffinities(now: number): void {
 }
 
 function pruneLruThreadAffinities(): void {
-  if (threadAccountMap.size * MAX_THREAD_AFFINITY_SCOPES <= CODEX_THREAD_AFFINITY_MAX_ENTRIES) return;
+  if (
+    threadAccountMap.size * MAX_THREAD_AFFINITY_SCOPES <=
+    CODEX_THREAD_AFFINITY_MAX_ENTRIES
+  )
+    return;
   while (threadAffinityEntryCount() > CODEX_THREAD_AFFINITY_MAX_ENTRIES) {
     let oldestThreadId: string | null = null;
     let oldestScope: ThreadAffinityScope | null = null;
@@ -808,7 +974,10 @@ function pruneLruThreadAffinities(): void {
       }
     }
     if (!oldestThreadId || !oldestScope) return;
-    deleteThreadAffinity(oldestThreadId, oldestScope === LEGACY_THREAD_AFFINITY_SCOPE ? undefined : oldestScope);
+    deleteThreadAffinity(
+      oldestThreadId,
+      oldestScope === LEGACY_THREAD_AFFINITY_SCOPE ? undefined : oldestScope,
+    );
   }
 }
 
@@ -818,11 +987,20 @@ function bindThreadAffinity(
   now: number,
   quotaScope?: CodexQuotaScope,
 ): void {
-  const record = accountId === MAIN_CODEX_ACCOUNT_ID ? undefined : readCodexAccountRecord(accountId);
-  if (accountId !== MAIN_CODEX_ACCOUNT_ID && (!record?.credential || record.deletedAt != null)) return;
+  const record =
+    accountId === MAIN_CODEX_ACCOUNT_ID
+      ? undefined
+      : readCodexAccountRecord(accountId);
+  if (
+    accountId !== MAIN_CODEX_ACCOUNT_ID &&
+    (!record?.credential || record.deletedAt != null)
+  )
+    return;
   pruneExpiredThreadAffinities(now);
   const scope = threadAffinityScope(quotaScope);
-  const affinities = threadAccountMap.get(threadId) ?? new Map<ThreadAffinityScope, ThreadAffinityEntry>();
+  const affinities =
+    threadAccountMap.get(threadId) ??
+    new Map<ThreadAffinityScope, ThreadAffinityEntry>();
   const previous = affinities.get(scope);
   affinities.set(scope, {
     accountId,
@@ -842,23 +1020,30 @@ function getEligiblePoolAccounts(
   quotaScope?: CodexQuotaScope,
 ): string[] {
   const ids = (config.codexAccounts ?? [])
-    .filter(account => isSelectableCodexPoolAccount(account)
-      && account.id !== excludeId
-      && !isCodexAccountPaused(config, account.id)
-      && !isAccountNeedsReauth(account.id))
-    .filter(account => getCodexQuotaHealthSnapshot(account.id, quotaScope, now) === null)
-    .filter(account => !isCodexAccountSoftAvoided(account.id, now))
-    .filter(account => isCodexAccountUsable(config, account.id))
-    .map(account => account.id);
+    .filter(
+      (account) =>
+        isSelectableCodexPoolAccount(account) &&
+        account.id !== excludeId &&
+        !isCodexAccountPaused(config, account.id) &&
+        !isAccountNeedsReauth(account.id),
+    )
+    .filter(
+      (account) =>
+        getCodexQuotaHealthSnapshot(account.id, quotaScope, now) === null,
+    )
+    .filter((account) => !isCodexAccountSoftAvoided(account.id, now))
+    .filter((account) => isCodexAccountUsable(config, account.id))
+    .map((account) => account.id);
   // The main Codex account is not stored in config.codexAccounts; include it as a
   // first-class rotation candidate when its read-only token is usable (Option A).
   if (
-    excludeId !== MAIN_CODEX_ACCOUNT_ID
-    && !isCodexAccountPaused(config, MAIN_CODEX_ACCOUNT_ID)
-    && !isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID)
-    && getCodexQuotaHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, quotaScope, now) === null
-    && !isCodexAccountSoftAvoided(MAIN_CODEX_ACCOUNT_ID, now)
-    && isCodexAccountUsable(config, MAIN_CODEX_ACCOUNT_ID)
+    excludeId !== MAIN_CODEX_ACCOUNT_ID &&
+    !isCodexAccountPaused(config, MAIN_CODEX_ACCOUNT_ID) &&
+    !isAccountNeedsReauth(MAIN_CODEX_ACCOUNT_ID) &&
+    getCodexQuotaHealthSnapshot(MAIN_CODEX_ACCOUNT_ID, quotaScope, now) ===
+      null &&
+    !isCodexAccountSoftAvoided(MAIN_CODEX_ACCOUNT_ID, now) &&
+    isCodexAccountUsable(config, MAIN_CODEX_ACCOUNT_ID)
   ) {
     ids.unshift(MAIN_CODEX_ACCOUNT_ID);
   }
@@ -877,10 +1062,16 @@ function stickyLimitForConfig(config: OcxConfig): number {
   return normalizeAccountPoolStickyLimit(config.accountPoolStickyLimit);
 }
 
-function isActiveUnderFillFirstThreshold(config: OcxConfig, accountId: string): boolean {
+function isActiveUnderFillFirstThreshold(
+  config: OcxConfig,
+  accountId: string,
+): boolean {
   const threshold = config.autoSwitchThreshold ?? 80;
   if (threshold <= 0) return true;
-  const usage = computeCodexUsageScore(getAccountQuota(accountId), getPoolAccountPlan(config, accountId));
+  const usage = computeCodexUsageScore(
+    getAccountQuota(accountId),
+    getPoolAccountPlan(config, accountId),
+  );
   // Unknown usage must not force fill-first to abandon the active account.
   if (isUnknownUsage(usage)) return true;
   return usage < threshold;
@@ -899,7 +1090,11 @@ function pickFillFirstCodexAccount(
   if (eligible.length === 0) return null;
 
   const active = getEffectiveActiveCodexAccountId(config);
-  if (active && eligible.includes(active) && isActiveUnderFillFirstThreshold(config, active)) {
+  if (
+    active &&
+    eligible.includes(active) &&
+    isActiveUnderFillFirstThreshold(config, active)
+  ) {
     return active;
   }
 
@@ -924,12 +1119,17 @@ function pickNextFillFirstCodexAccount(
   }
 
   const allConfigured = [
-    ...(isCodexAccountUsable(config, MAIN_CODEX_ACCOUNT_ID) || afterId === MAIN_CODEX_ACCOUNT_ID
+    ...(isCodexAccountUsable(config, MAIN_CODEX_ACCOUNT_ID) ||
+    afterId === MAIN_CODEX_ACCOUNT_ID
       ? [MAIN_CODEX_ACCOUNT_ID]
       : []),
-    ...(config.codexAccounts ?? []).filter(account => !account.isMain).map(account => account.id),
+    ...(config.codexAccounts ?? [])
+      .filter((account) => !account.isMain)
+      .map((account) => account.id),
   ];
-  const stableAll = [...new Set(allConfigured)].sort((a, b) => a.localeCompare(b));
+  const stableAll = [...new Set(allConfigured)].sort((a, b) =>
+    a.localeCompare(b),
+  );
   const startIdx = stableAll.indexOf(afterId);
   if (startIdx < 0) {
     for (const id of ordered) {
@@ -984,7 +1184,8 @@ function pickUnboundStrategyAccount(
     }
     picked = pickRoundRobinAccount(poolKey, eligible, limit);
     if (!picked) return null;
-    if (!isIndependentCodexQuotaScope(quotaScope)) rememberActiveCodexAccount(config, picked);
+    if (!isIndependentCodexQuotaScope(quotaScope))
+      rememberActiveCodexAccount(config, picked);
     if (threadId) bindThreadAffinity(threadId, picked, now, quotaScope);
     notePoolRotationSuccess(poolKey, picked, limit);
     return picked;
@@ -994,7 +1195,8 @@ function pickUnboundStrategyAccount(
     picked = pickFillFirstCodexAccount(config, now, quotaScope);
     if (!picked) return null;
     if (commit) {
-      if (!isIndependentCodexQuotaScope(quotaScope)) rememberActiveCodexAccount(config, picked);
+      if (!isIndependentCodexQuotaScope(quotaScope))
+        rememberActiveCodexAccount(config, picked);
       if (threadId) bindThreadAffinity(threadId, picked, now, quotaScope);
     }
     return picked;
@@ -1003,10 +1205,15 @@ function pickUnboundStrategyAccount(
   return null;
 }
 
-export function getPoolAccountPlan(config: OcxConfig, accountId: string): string | undefined {
+export function getPoolAccountPlan(
+  config: OcxConfig,
+  accountId: string,
+): string | undefined {
   if (accountId === MAIN_CODEX_ACCOUNT_ID) return getMainAccountPlan();
-  return (config.codexAccounts ?? [])
-    .find(account => isSelectableCodexPoolAccount(account) && account.id === accountId)?.plan;
+  return (config.codexAccounts ?? []).find(
+    (account) =>
+      isSelectableCodexPoolAccount(account) && account.id === accountId,
+  )?.plan;
 }
 
 function pickLowerUsageAccount(
@@ -1019,7 +1226,10 @@ function pickLowerUsageAccount(
   let best = active;
   let bestUsage = activeUsage;
   for (const id of getEligiblePoolAccounts(config, active, now, quotaScope)) {
-    const usage = computeCodexUsageScore(getAccountQuota(id), getPoolAccountPlan(config, id));
+    const usage = computeCodexUsageScore(
+      getAccountQuota(id),
+      getPoolAccountPlan(config, id),
+    );
     if (usage < bestUsage) {
       best = id;
       bestUsage = usage;
@@ -1036,8 +1246,16 @@ export function pickLowestUsageCodexAccount(
 ): string | null {
   let best: string | null = null;
   let bestUsage = Number.POSITIVE_INFINITY;
-  for (const id of getEligiblePoolAccounts(config, excludeId, now, quotaScope)) {
-    const usage = computeCodexUsageScore(getAccountQuota(id), getPoolAccountPlan(config, id));
+  for (const id of getEligiblePoolAccounts(
+    config,
+    excludeId,
+    now,
+    quotaScope,
+  )) {
+    const usage = computeCodexUsageScore(
+      getAccountQuota(id),
+      getPoolAccountPlan(config, id),
+    );
     if (usage < bestUsage) {
       best = id;
       bestUsage = usage;
@@ -1059,18 +1277,32 @@ export function pickAlternateCodexAccount(
 ): string | null {
   const strategy = resolveCodexPoolStrategy(config);
   if (strategy === "round-robin") {
-    const eligible = listEligibleCodexAccountIds(config, now, quotaScope).filter(id => id !== excludeId);
-    return pickRoundRobinAccount(codexPoolKeyForScope(quotaScope), eligible, stickyLimitForConfig(config));
+    const eligible = listEligibleCodexAccountIds(
+      config,
+      now,
+      quotaScope,
+    ).filter((id) => id !== excludeId);
+    return pickRoundRobinAccount(
+      codexPoolKeyForScope(quotaScope),
+      eligible,
+      stickyLimitForConfig(config),
+    );
   }
   if (strategy === "fill-first") {
-    const eligible = listEligibleCodexAccountIds(config, now, quotaScope).filter(id => id !== excludeId);
+    const eligible = listEligibleCodexAccountIds(
+      config,
+      now,
+      quotaScope,
+    ).filter((id) => id !== excludeId);
     return pickNextFillFirstCodexAccount(config, excludeId, eligible, now);
   }
   return pickLowestUsageCodexAccount(config, excludeId, now, quotaScope);
 }
 
 /** Effective active: automatic runtime cursor, else operator/persisted selection. */
-export function getEffectiveActiveCodexAccountId(config: OcxConfig): string | undefined {
+export function getEffectiveActiveCodexAccountId(
+  config: OcxConfig,
+): string | undefined {
   return runtimeActiveCodexAccountId ?? config.activeCodexAccountId;
 }
 
@@ -1078,7 +1310,10 @@ export function getEffectiveActiveCodexAccountId(config: OcxConfig): string | un
  * Automatic strategy / failover cursor only — never mutates `config.activeCodexAccountId`
  * so an unrelated `saveConfig` cannot persist transient rotation as operator selection.
  */
-function rememberActiveCodexAccount(_config: OcxConfig, accountId: string): void {
+function rememberActiveCodexAccount(
+  _config: OcxConfig,
+  accountId: string,
+): void {
   runtimeActiveCodexAccountId = accountId;
 }
 
@@ -1110,7 +1345,9 @@ export function reconcileCodexActiveAfterExclusion(
   excludedAccountId: string,
   now = Date.now(),
 ): string | null {
-  const wasEffective = (getEffectiveActiveCodexAccountId(config) ?? MAIN_CODEX_ACCOUNT_ID) === excludedAccountId;
+  const wasEffective =
+    (getEffectiveActiveCodexAccountId(config) ?? MAIN_CODEX_ACCOUNT_ID) ===
+    excludedAccountId;
   if (config.activeCodexAccountId === excludedAccountId) {
     config.activeCodexAccountId = undefined;
   }
@@ -1135,29 +1372,51 @@ function applyQuotaAutoSwitch(
   const threshold = config.autoSwitchThreshold ?? 80;
   if (threshold <= 0) return active;
   const quota = getAccountQuota(active);
-  const activeUsage = computeCodexUsageScore(quota, getPoolAccountPlan(config, active));
+  const activeUsage = computeCodexUsageScore(
+    quota,
+    getPoolAccountPlan(config, active),
+  );
   // Unknown usage is not evidence that a user's explicit selection crossed the
   // threshold. Wait for quota priming instead of rotating among guesses.
   if (isUnknownUsage(activeUsage)) return active;
   if (activeUsage < threshold) return active;
-  const best = pickLowerUsageAccount(config, active, activeUsage, now, quotaScope);
+  const best = pickLowerUsageAccount(
+    config,
+    active,
+    activeUsage,
+    now,
+    quotaScope,
+  );
   if (best !== active) {
-    if (!isIndependentCodexQuotaScope(quotaScope)) setActiveCodexAccount(config, best);
+    if (!isIndependentCodexQuotaScope(quotaScope))
+      setActiveCodexAccount(config, best);
     return best;
   }
 
   return active;
 }
 
-function shouldFailover(config: OcxConfig, accountId: string, now: number): boolean {
+function shouldFailover(
+  config: OcxConfig,
+  accountId: string,
+  now: number,
+): boolean {
   const threshold = config.upstreamFailoverThreshold ?? 3;
   if (threshold <= 0) return false;
   const health = upstreamHealth.get(accountId);
-  if (health?.lastFailureAt && now - health.lastFailureAt > CODEX_FAILURE_WINDOW_MS) return false;
+  if (
+    health?.lastFailureAt &&
+    now - health.lastFailureAt > CODEX_FAILURE_WINDOW_MS
+  )
+    return false;
   return !!health && health.consecutiveFailures >= threshold;
 }
 
-function applyFailureFailover(config: OcxConfig, active: string, now: number): string {
+function applyFailureFailover(
+  config: OcxConfig,
+  active: string,
+  now: number,
+): string {
   if (!shouldFailover(config, active, now)) return active;
   const best = pickAlternateCodexAccount(config, active, now);
   if (best) {
@@ -1173,7 +1432,12 @@ export function resolveCodexAccountForThread(
   now = Date.now(),
   quotaScope?: CodexQuotaScope,
 ): string | null {
-  const resolution = resolveCodexAccountForThreadDetailed(threadId, config, now, quotaScope);
+  const resolution = resolveCodexAccountForThreadDetailed(
+    threadId,
+    config,
+    now,
+    quotaScope,
+  );
   return resolution.status === "selected" ? resolution.accountId : null;
 }
 
@@ -1194,10 +1458,10 @@ export function previewCodexAccountForRequest(
   const entry = threadId ? getThreadAffinity(threadId, quotaScope) : undefined;
   if (threadId && entry) {
     if (
-      !isThreadAffinityExpired(entry, now)
-      && isThreadAffinityGenerationLive(entry)
-      && isCodexAccountSelectable(config, entry.accountId, now, quotaScope)
-      && !shouldFailover(config, entry.accountId, now)
+      !isThreadAffinityExpired(entry, now) &&
+      isThreadAffinityGenerationLive(entry) &&
+      isCodexAccountSelectable(config, entry.accountId, now, quotaScope) &&
+      !shouldFailover(config, entry.accountId, now)
     ) {
       // Quota strategy only: non-quota strategies keep affinity for ongoing threads
       // (new-session-only rotation — docs / affinity policy A).
@@ -1210,7 +1474,13 @@ export function previewCodexAccountForRequest(
             getPoolAccountPlan(config, entry.accountId),
           );
           if (!isUnknownUsage(usage) && usage >= threshold) {
-            const best = pickLowerUsageAccount(config, entry.accountId, usage, now, quotaScope);
+            const best = pickLowerUsageAccount(
+              config,
+              entry.accountId,
+              usage,
+              now,
+              quotaScope,
+            );
             if (best !== entry.accountId) return best;
           }
         }
@@ -1220,7 +1490,13 @@ export function previewCodexAccountForRequest(
     // Stale/unusable affinity is ignored for preview (no map mutation).
   }
 
-  const strategyPick = pickUnboundStrategyAccount(config, threadId, now, false, quotaScope);
+  const strategyPick = pickUnboundStrategyAccount(
+    config,
+    threadId,
+    now,
+    false,
+    quotaScope,
+  );
   if (strategyPick) return strategyPick;
 
   let active = getEffectiveActiveCodexAccountId(config) ?? null;
@@ -1228,15 +1504,27 @@ export function previewCodexAccountForRequest(
     return pickLowestUsageCodexAccount(config, undefined, now, quotaScope);
   }
   if (!isCodexAccountSelectable(config, active, now, quotaScope)) {
-    const fallback = pickLowestUsageCodexAccount(config, active, now, quotaScope);
+    const fallback = pickLowestUsageCodexAccount(
+      config,
+      active,
+      now,
+      quotaScope,
+    );
     if (fallback) active = fallback;
-    else if (hasConfiguredPoolAccount(config, active) && !isCodexAccountPaused(config, active)) return active;
+    else if (
+      hasConfiguredPoolAccount(config, active) &&
+      !isCodexAccountPaused(config, active)
+    )
+      return active;
     else return null;
   }
 
   const threshold = config.autoSwitchThreshold ?? 80;
   if (threshold > 0) {
-    const usage = computeCodexUsageScore(getAccountQuota(active), getPoolAccountPlan(config, active));
+    const usage = computeCodexUsageScore(
+      getAccountQuota(active),
+      getPoolAccountPlan(config, active),
+    );
     if (!isUnknownUsage(usage) && usage >= threshold) {
       active = pickLowerUsageAccount(config, active, usage, now, quotaScope);
     }
@@ -1268,11 +1556,11 @@ export function resolveCodexAccountForThreadDetailed(
       return { status: "expired", accountId: entry.accountId };
     }
     if (
-      isThreadAffinityGenerationLive(entry)
-      && isCodexAccountSelectable(config, entry.accountId, now, quotaScope)
+      isThreadAffinityGenerationLive(entry) &&
+      isCodexAccountSelectable(config, entry.accountId, now, quotaScope) &&
       // Affined threads must leave a failing account once the streak trips failover
       // (soft-avoid covers the first-hit case; this catches post-avoid residual streaks).
-      && !shouldFailover(config, entry.accountId, now)
+      !shouldFailover(config, entry.accountId, now)
     ) {
       entry.lastUsedAt = now;
       // Periodic quota re-eval: a long-lived bound thread must still switch when
@@ -1286,19 +1574,31 @@ export function resolveCodexAccountForThreadDetailed(
       const strategy = resolveCodexPoolStrategy(config);
       if (strategy === "quota") {
         const threshold = config.autoSwitchThreshold ?? 80;
-        const usage = threshold > 0
-          ? computeCodexUsageScore(
-            getAccountQuota(entry.accountId),
-            getPoolAccountPlan(config, entry.accountId),
-          )
-          : 0;
-        const overThreshold = threshold > 0 && !isUnknownUsage(usage) && usage >= threshold;
-        if (overThreshold || now - entry.lastReevalAt >= CODEX_THREAD_AFFINITY_REEVAL_INTERVAL_MS) {
+        const usage =
+          threshold > 0
+            ? computeCodexUsageScore(
+                getAccountQuota(entry.accountId),
+                getPoolAccountPlan(config, entry.accountId),
+              )
+            : 0;
+        const overThreshold =
+          threshold > 0 && !isUnknownUsage(usage) && usage >= threshold;
+        if (
+          overThreshold ||
+          now - entry.lastReevalAt >= CODEX_THREAD_AFFINITY_REEVAL_INTERVAL_MS
+        ) {
           entry.lastReevalAt = now;
           if (overThreshold) {
-            const best = pickLowerUsageAccount(config, entry.accountId, usage, now, quotaScope);
+            const best = pickLowerUsageAccount(
+              config,
+              entry.accountId,
+              usage,
+              now,
+              quotaScope,
+            );
             if (best !== entry.accountId) {
-              if (!isIndependentCodexQuotaScope(quotaScope)) setActiveCodexAccount(config, best);
+              if (!isIndependentCodexQuotaScope(quotaScope))
+                setActiveCodexAccount(config, best);
               bindThreadAffinity(threadId, best, now, quotaScope); // rebinds + resets clocks
               return { status: "selected", accountId: best };
             }
@@ -1310,22 +1610,43 @@ export function resolveCodexAccountForThreadDetailed(
     deleteThreadAffinity(threadId, quotaScope);
   }
 
-  const strategyPick = pickUnboundStrategyAccount(config, threadId, now, true, quotaScope);
+  const strategyPick = pickUnboundStrategyAccount(
+    config,
+    threadId,
+    now,
+    true,
+    quotaScope,
+  );
   if (strategyPick) return { status: "selected", accountId: strategyPick };
 
   let active = getEffectiveActiveCodexAccountId(config);
   if (!active) {
-    const selected = pickLowestUsageCodexAccount(config, undefined, now, quotaScope);
+    const selected = pickLowestUsageCodexAccount(
+      config,
+      undefined,
+      now,
+      quotaScope,
+    );
     if (!selected) return { status: "none" };
-    if (!isIndependentCodexQuotaScope(quotaScope)) setActiveCodexAccount(config, selected);
+    if (!isIndependentCodexQuotaScope(quotaScope))
+      setActiveCodexAccount(config, selected);
     active = selected;
   }
   if (!isCodexAccountSelectable(config, active, now, quotaScope)) {
-    const fallback = pickLowestUsageCodexAccount(config, active, now, quotaScope);
+    const fallback = pickLowestUsageCodexAccount(
+      config,
+      active,
+      now,
+      quotaScope,
+    );
     if (fallback) {
-      if (!isIndependentCodexQuotaScope(quotaScope)) setActiveCodexAccount(config, fallback);
+      if (!isIndependentCodexQuotaScope(quotaScope))
+        setActiveCodexAccount(config, fallback);
       active = fallback;
-    } else if (hasConfiguredPoolAccount(config, active) && !isCodexAccountPaused(config, active)) {
+    } else if (
+      hasConfiguredPoolAccount(config, active) &&
+      !isCodexAccountPaused(config, active)
+    ) {
       return { status: "selected", accountId: active };
     } else {
       return { status: "none" };
@@ -1334,11 +1655,15 @@ export function resolveCodexAccountForThreadDetailed(
   active = applyQuotaAutoSwitch(config, active, now, quotaScope);
   active = applyFailureFailover(config, active, now);
   if (!isCodexAccountUsable(config, active)) {
-    return hasConfiguredPoolAccount(config, active) ? { status: "selected", accountId: active } : { status: "none" };
+    return hasConfiguredPoolAccount(config, active)
+      ? { status: "selected", accountId: active }
+      : { status: "none" };
   }
   if (isCodexAccountPaused(config, active)) return { status: "none" };
   if (getCodexQuotaHealthSnapshot(active, quotaScope, now)) {
-    return hasConfiguredPoolAccount(config, active) ? { status: "selected", accountId: active } : { status: "none" };
+    return hasConfiguredPoolAccount(config, active)
+      ? { status: "selected", accountId: active }
+      : { status: "none" };
   }
   if (threadId) bindThreadAffinity(threadId, active, now, quotaScope);
   return { status: "selected", accountId: active };
@@ -1359,11 +1684,18 @@ export function recordCodexUpstreamOutcome(
       ? scopedHealthFor(accountId, meta.probeQuotaScope)
       : undefined;
     if (scopedProbe && meta.probeQuotaScope) {
-      if (scopedProbe.cooldownUntil && probeMayClearCooldown(scopedProbe, meta)) {
+      if (
+        scopedProbe.cooldownUntil &&
+        probeMayClearCooldown(scopedProbe, meta)
+      ) {
         deleteScopedHealth(accountId, meta.probeQuotaScope);
         clearCodexCooldownRecord(accountId, meta.probeQuotaScope);
       } else if (ownsProbeLease(scopedProbe, meta)) {
-        setScopedHealth(accountId, meta.probeQuotaScope, withProbeLeaseReleased(scopedProbe, now));
+        setScopedHealth(
+          accountId,
+          meta.probeQuotaScope,
+          withProbeLeaseReleased(scopedProbe, now),
+        );
       }
     }
     const current = upstreamHealth.get(accountId);
@@ -1378,7 +1710,9 @@ export function recordCodexUpstreamOutcome(
     // Owning probe on a stale generation: the lease is done, but a newer 429
     // replaced the cooldown in the meantime, so only give the lease back.
     // Non-owners keep every hard-cooldown field, including someone else's live lease.
-    const base = ownsProbeLease(current, meta) ? withProbeLeaseReleased(current!, now) : current;
+    const base = ownsProbeLease(current, meta)
+      ? withProbeLeaseReleased(current!, now)
+      : current;
     const preserved = preservedCooldownFields(base);
     const failoverEnabled = (config.upstreamFailoverThreshold ?? 3) > 0;
     if (failoverEnabled && current && current.consecutiveFailures >= 2) {
@@ -1394,7 +1728,8 @@ export function recordCodexUpstreamOutcome(
     }
     // Level 1 clears immediately; escalated accounts need two consecutive healthy terminals.
     // Hard quota cooldown intentionally survives either recovery path.
-    if (cooldownUntil) upstreamHealth.set(accountId, { consecutiveFailures: 0, ...preserved });
+    if (cooldownUntil)
+      upstreamHealth.set(accountId, { consecutiveFailures: 0, ...preserved });
     else upstreamHealth.delete(accountId);
     return;
   }
@@ -1405,8 +1740,16 @@ export function recordCodexUpstreamOutcome(
     const scopedProbe = meta.probeQuotaScope
       ? scopedHealthFor(accountId, meta.probeQuotaScope)
       : undefined;
-    if (scopedProbe && meta.probeQuotaScope && ownsProbeLease(scopedProbe, meta)) {
-      setScopedHealth(accountId, meta.probeQuotaScope, withProbeLeaseReleased(scopedProbe, now));
+    if (
+      scopedProbe &&
+      meta.probeQuotaScope &&
+      ownsProbeLease(scopedProbe, meta)
+    ) {
+      setScopedHealth(
+        accountId,
+        meta.probeQuotaScope,
+        withProbeLeaseReleased(scopedProbe, now),
+      );
     }
     if (ownsProbeLease(current, meta)) {
       upstreamHealth.set(accountId, withProbeLeaseReleased(current!, now));
@@ -1439,7 +1782,8 @@ export function recordCodexUpstreamOutcome(
     if (source === "reset-derived" && quotaScope) {
       const prior = scopedHealthFor(accountId, quotaScope);
       const cooldownGeneration = (prior?.cooldownGeneration ?? 0) + 1;
-      const ownsLease = meta.probeQuotaScope === quotaScope && ownsProbeLease(prior, meta);
+      const ownsLease =
+        meta.probeQuotaScope === quotaScope && ownsProbeLease(prior, meta);
       setScopedHealth(accountId, quotaScope, {
         consecutiveFailures: 0,
         lastFailureStatus,
@@ -1451,12 +1795,23 @@ export function recordCodexUpstreamOutcome(
         ...(ownsLease
           ? { lastProbeAt: now }
           : {
-            ...(prior?.probeLeaseId !== undefined ? { probeLeaseId: prior.probeLeaseId } : {}),
-            ...(prior?.probeLeaseGeneration !== undefined ? { probeLeaseGeneration: prior.probeLeaseGeneration } : {}),
-            ...(prior?.lastProbeAt !== undefined ? { lastProbeAt: prior.lastProbeAt } : {}),
-        }),
+              ...(prior?.probeLeaseId !== undefined
+                ? { probeLeaseId: prior.probeLeaseId }
+                : {}),
+              ...(prior?.probeLeaseGeneration !== undefined
+                ? { probeLeaseGeneration: prior.probeLeaseGeneration }
+                : {}),
+              ...(prior?.lastProbeAt !== undefined
+                ? { lastProbeAt: prior.lastProbeAt }
+                : {}),
+            }),
       });
-      persistCodexCooldownRecord(accountId, quotaScope, scopedHealthFor(accountId, quotaScope)!, now);
+      persistCodexCooldownRecord(
+        accountId,
+        quotaScope,
+        scopedHealthFor(accountId, quotaScope)!,
+        now,
+      );
       // The shared native scope is the existing account-wide native behavior:
       // threads must leave it and new requests should prefer an eligible account.
       // Spark remains isolated so a same-account Terra/Luna combo fallback can run.
@@ -1466,10 +1821,13 @@ export function recordCodexUpstreamOutcome(
         if (getEffectiveActiveCodexAccountId(config) === accountId) {
           // Same-request 429 retry already picked via excludeAccountId — reuse it so
           // round-robin does not advance the ring a second time.
-          const reused = meta.promoteAccountId && meta.promoteAccountId !== accountId
-            ? meta.promoteAccountId
-            : null;
-          const fallback = reused ?? pickAlternateCodexAccount(config, accountId, now, quotaScope);
+          const reused =
+            meta.promoteAccountId && meta.promoteAccountId !== accountId
+              ? meta.promoteAccountId
+              : null;
+          const fallback =
+            reused ??
+            pickAlternateCodexAccount(config, accountId, now, quotaScope);
           if (fallback) promoteActiveCodexAccount(config, fallback);
         }
       }
@@ -1480,8 +1838,16 @@ export function recordCodexUpstreamOutcome(
     const scopedProbe = meta.probeQuotaScope
       ? scopedHealthFor(accountId, meta.probeQuotaScope)
       : undefined;
-    if (scopedProbe && meta.probeQuotaScope && ownsProbeLease(scopedProbe, meta)) {
-      setScopedHealth(accountId, meta.probeQuotaScope, withProbeLeaseReleased(scopedProbe, now));
+    if (
+      scopedProbe &&
+      meta.probeQuotaScope &&
+      ownsProbeLease(scopedProbe, meta)
+    ) {
+      setScopedHealth(
+        accountId,
+        meta.probeQuotaScope,
+        withProbeLeaseReleased(scopedProbe, now),
+      );
     }
     const prior = upstreamHealth.get(accountId);
     // Every cooldown write bumps the generation so a probe issued against the
@@ -1500,22 +1866,35 @@ export function recordCodexUpstreamOutcome(
       ...(ownsLease
         ? { lastProbeAt: now }
         : {
-          ...(prior?.probeLeaseId !== undefined ? { probeLeaseId: prior.probeLeaseId } : {}),
-          ...(prior?.probeLeaseGeneration !== undefined ? { probeLeaseGeneration: prior.probeLeaseGeneration } : {}),
-          ...(prior?.lastProbeAt !== undefined ? { lastProbeAt: prior.lastProbeAt } : {}),
-        }),
+            ...(prior?.probeLeaseId !== undefined
+              ? { probeLeaseId: prior.probeLeaseId }
+              : {}),
+            ...(prior?.probeLeaseGeneration !== undefined
+              ? { probeLeaseGeneration: prior.probeLeaseGeneration }
+              : {}),
+            ...(prior?.lastProbeAt !== undefined
+              ? { lastProbeAt: prior.lastProbeAt }
+              : {}),
+          }),
     });
-    persistCodexCooldownRecord(accountId, undefined, upstreamHealth.get(accountId)!, now);
+    persistCodexCooldownRecord(
+      accountId,
+      undefined,
+      upstreamHealth.get(accountId)!,
+      now,
+    );
     clearThreadAccountMapForAccount(accountId);
     notePoolRotationFailure(POOL_KEY_CODEX, accountId);
     const effectiveActive = getEffectiveActiveCodexAccountId(config);
     if (effectiveActive === accountId) {
       // Same-request 429 retry already picked via excludeAccountId — reuse it so
       // round-robin does not advance the ring a second time.
-      const reused = meta.promoteAccountId && meta.promoteAccountId !== accountId
-        ? meta.promoteAccountId
-        : null;
-      const fallback = reused ?? pickAlternateCodexAccount(config, accountId, now);
+      const reused =
+        meta.promoteAccountId && meta.promoteAccountId !== accountId
+          ? meta.promoteAccountId
+          : null;
+      const fallback =
+        reused ?? pickAlternateCodexAccount(config, accountId, now);
       if (fallback) promoteActiveCodexAccount(config, fallback);
     }
     return;
@@ -1526,27 +1905,47 @@ export function recordCodexUpstreamOutcome(
   const scopedProbe = meta.probeQuotaScope
     ? scopedHealthFor(accountId, meta.probeQuotaScope)
     : undefined;
-  if (scopedProbe && meta.probeQuotaScope && ownsProbeLease(scopedProbe, meta)) {
-    setScopedHealth(accountId, meta.probeQuotaScope, withProbeLeaseReleased(scopedProbe, now));
+  if (
+    scopedProbe &&
+    meta.probeQuotaScope &&
+    ownsProbeLease(scopedProbe, meta)
+  ) {
+    setScopedHealth(
+      accountId,
+      meta.probeQuotaScope,
+      withProbeLeaseReleased(scopedProbe, now),
+    );
   }
   // A transient failure concludes an owning probe; an unrelated 5xx must not
   // consume someone else's live lease or drop hard-cooldown bookkeeping (#433).
-  const transientBase = ownsProbeLease(current, meta) ? withProbeLeaseReleased(current!, now) : current;
-  const stale = current?.lastFailureAt ? now - current.lastFailureAt > CODEX_FAILURE_WINDOW_MS : false;
-  const hardCooldownUntil = getCodexAccountCooldownUntil(accountId, now) ?? undefined;
+  const transientBase = ownsProbeLease(current, meta)
+    ? withProbeLeaseReleased(current!, now)
+    : current;
+  const stale = current?.lastFailureAt
+    ? now - current.lastFailureAt > CODEX_FAILURE_WINDOW_MS
+    : false;
+  const hardCooldownUntil =
+    getCodexAccountCooldownUntil(accountId, now) ?? undefined;
   // Soft avoid + affinity clears are part of failover. When threshold is 0, leave
   // sticky sessions alone (same as shouldFailover / applyFailureFailover no-ops).
   const failoverThreshold = config.upstreamFailoverThreshold ?? 3;
-  const consecutiveFailures = stale ? 1 : (current?.consecutiveFailures ?? 0) + 1;
-  const failoverReady = failoverThreshold > 0 && consecutiveFailures >= failoverThreshold;
-  const escalationMs = CODEX_TRANSIENT_SOFT_AVOID_ESCALATION_MS[
-    Math.min(Math.max(consecutiveFailures - failoverThreshold, 0), CODEX_TRANSIENT_SOFT_AVOID_ESCALATION_MS.length - 1)
-  ]!;
+  const consecutiveFailures = stale
+    ? 1
+    : (current?.consecutiveFailures ?? 0) + 1;
+  const failoverReady =
+    failoverThreshold > 0 && consecutiveFailures >= failoverThreshold;
+  const escalationMs =
+    CODEX_TRANSIENT_SOFT_AVOID_ESCALATION_MS[
+      Math.min(
+        Math.max(consecutiveFailures - failoverThreshold, 0),
+        CODEX_TRANSIENT_SOFT_AVOID_ESCALATION_MS.length - 1,
+      )
+    ]!;
   const softAvoidUntil = failoverReady
     ? Math.max(
-      getCodexAccountSoftAvoidUntil(accountId, now) ?? 0,
-      now + escalationMs,
-    )
+        getCodexAccountSoftAvoidUntil(accountId, now) ?? 0,
+        now + escalationMs,
+      )
     : undefined;
   upstreamHealth.set(accountId, {
     ...preservedCooldownFields(transientBase),
@@ -1569,20 +1968,29 @@ export function recordCodexUpstreamOutcome(
   if (shouldFailover(config, accountId, now)) {
     clearThreadAccountMapForAccount(accountId);
   }
-  if (getEffectiveActiveCodexAccountId(config) === accountId) applyFailureFailover(config, accountId, now);
+  if (getEffectiveActiveCodexAccountId(config) === accountId)
+    applyFailureFailover(config, accountId, now);
 }
 
-export function formatCodexProviderForLog(providerName: string, accountId: string | null, config: OcxConfig): string {
+export function formatCodexProviderForLog(
+  providerName: string,
+  accountId: string | null,
+  config: OcxConfig,
+): string {
   if (!accountId) return providerName;
   // The main Codex login participates in rotation as "main-pool" (MAIN_CODEX_ACCOUNT_ID) but is the
   // same physical account as the "main" passthrough (null accountId). Log both under the base provider
   // name so usage/tokens aggregate into a single row instead of splitting into `chatgpt` + `chatgpt-main`.
   if (accountId === MAIN_CODEX_ACCOUNT_ID) return providerName;
-  const account = (config.codexAccounts ?? [])
-    .find(candidate => isSelectableCodexPoolAccount(candidate) && candidate.id === accountId);
-  return account ? `${providerName}-${codexAccountLogLabel(account)}` : providerName;
+  const account = (config.codexAccounts ?? []).find(
+    (candidate) =>
+      isSelectableCodexPoolAccount(candidate) && candidate.id === accountId,
+  );
+  return account
+    ? `${providerName}-${codexAccountLogLabel(account)}`
+    : providerName;
 }
 
-registerRuntimeHealthHydrator(CODEX_RUNTIME_PROVIDER, record => {
+registerRuntimeHealthHydrator(CODEX_RUNTIME_PROVIDER, (record) => {
   hydrateCodexRuntimeHealth(record);
 });

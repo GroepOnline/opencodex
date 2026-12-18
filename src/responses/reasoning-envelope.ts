@@ -27,15 +27,26 @@ export interface ReasoningEnvelope {
 }
 
 export function encodeReasoningEnvelope(envelope: ReasoningEnvelope): string {
-  return OCX_REASONING_PREFIX + Buffer.from(JSON.stringify(envelope), "utf-8").toString("base64");
+  return (
+    OCX_REASONING_PREFIX +
+    Buffer.from(JSON.stringify(envelope), "utf-8").toString("base64")
+  );
 }
 
 /** Decode an ocxr1 envelope; returns null for native (OpenAI-encrypted) blobs or garbage. */
-export function decodeReasoningEnvelope(encryptedContent: string): ReasoningEnvelope | null {
+export function decodeReasoningEnvelope(
+  encryptedContent: string,
+): ReasoningEnvelope | null {
   if (!encryptedContent.startsWith(OCX_REASONING_PREFIX)) return null;
   try {
-    const parsed: unknown = JSON.parse(Buffer.from(encryptedContent.slice(OCX_REASONING_PREFIX.length), "base64").toString("utf-8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const parsed: unknown = JSON.parse(
+      Buffer.from(
+        encryptedContent.slice(OCX_REASONING_PREFIX.length),
+        "base64",
+      ).toString("utf-8"),
+    );
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return null;
     const obj = parsed as { sig?: unknown; red?: unknown };
     const envelope: ReasoningEnvelope = {};
     if (typeof obj.sig === "string") envelope.sig = obj.sig;

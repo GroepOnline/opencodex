@@ -22,10 +22,18 @@ describe("kv-cache key normalization", () => {
   });
 
   test("user and metadata remain in the cache key while stream is transport-only", () => {
-    const base = normalizeRequestBody(JSON.stringify({ model: "x", messages: [] }))!;
-    const withUser = normalizeRequestBody(JSON.stringify({ model: "x", messages: [], user: "abc123" }))!;
-    const withMetadata = normalizeRequestBody(JSON.stringify({ model: "x", messages: [], metadata: { tenant: "a" } }))!;
-    const withStream = normalizeRequestBody(JSON.stringify({ model: "x", messages: [], stream: true }))!;
+    const base = normalizeRequestBody(
+      JSON.stringify({ model: "x", messages: [] }),
+    )!;
+    const withUser = normalizeRequestBody(
+      JSON.stringify({ model: "x", messages: [], user: "abc123" }),
+    )!;
+    const withMetadata = normalizeRequestBody(
+      JSON.stringify({ model: "x", messages: [], metadata: { tenant: "a" } }),
+    )!;
+    const withStream = normalizeRequestBody(
+      JSON.stringify({ model: "x", messages: [], stream: true }),
+    )!;
     expect(base).not.toBe(withUser);
     expect(base).not.toBe(withMetadata);
     expect(base).toBe(withStream);
@@ -40,15 +48,21 @@ describe("kv-cache key normalization", () => {
 
   test("different providers/models yield different keys", () => {
     const body = normalizeRequestBody(JSON.stringify({ messages: [] }))!;
-    expect(cacheKeyFor("responses", "anthropic", "m", body)).not.toBe(cacheKeyFor("responses", "openai", "m", body));
+    expect(cacheKeyFor("responses", "anthropic", "m", body)).not.toBe(
+      cacheKeyFor("responses", "openai", "m", body),
+    );
   });
 
   test("endpoint is part of the key: same body on two endpoints never collides", () => {
-    const body = normalizeRequestBody(JSON.stringify({ model: "m", messages: [] }))!;
-    expect(cacheKeyFor("responses", "p", "m", body))
-      .not.toBe(cacheKeyFor("messages", "p", "m", body));
-    expect(cacheKeyFor("messages", "p", "m", body))
-      .not.toBe(cacheKeyFor("chat-completions", "p", "m", body));
+    const body = normalizeRequestBody(
+      JSON.stringify({ model: "m", messages: [] }),
+    )!;
+    expect(cacheKeyFor("responses", "p", "m", body)).not.toBe(
+      cacheKeyFor("messages", "p", "m", body),
+    );
+    expect(cacheKeyFor("messages", "p", "m", body)).not.toBe(
+      cacheKeyFor("chat-completions", "p", "m", body),
+    );
   });
 });
 
@@ -69,7 +83,13 @@ describe("ResponseCache lifecycle", () => {
   });
 
   test("store then hit returns the body + contentType", () => {
-    cache.set("anthropic", "claude-opus-4-8", "req", '{"ok":true}', "application/json");
+    cache.set(
+      "anthropic",
+      "claude-opus-4-8",
+      "req",
+      '{"ok":true}',
+      "application/json",
+    );
     const hit = cache.get("anthropic", "claude-opus-4-8", "req");
     expect(hit).not.toBeNull();
     expect(hit!.body).toBe('{"ok":true}');
@@ -101,29 +121,54 @@ describe("ResponseCache lifecycle", () => {
 
   test("responseCacheFromConfig is off unless enabled:true", () => {
     expect(responseCacheFromConfig({}).enabled).toBe(false);
-    expect(responseCacheFromConfig({ responseCache: { enabled: true } }).enabled).toBe(true);
-    expect(responseCacheFromConfig({ responseCache: { ttlMs: 5000 } }).enabled).toBe(false);
+    expect(
+      responseCacheFromConfig({ responseCache: { enabled: true } }).enabled,
+    ).toBe(true);
+    expect(
+      responseCacheFromConfig({ responseCache: { ttlMs: 5000 } }).enabled,
+    ).toBe(false);
   });
 
   test("default ttl is applied when unset", () => {
     const c = responseCacheFromConfig({ responseCache: { enabled: true } });
-    expect((c as unknown as { opts: { ttlMs: number } }).opts.ttlMs).toBe(DEFAULT_CACHE_TTL_MS);
+    expect((c as unknown as { opts: { ttlMs: number } }).opts.ttlMs).toBe(
+      DEFAULT_CACHE_TTL_MS,
+    );
   });
 });
 
 describe("ResponseCache observability + guards (Fase D quality round)", () => {
   test("stats count hits, misses, stores, evictions, expired, tooLarge", () => {
-    const cache = new ResponseCache({ enabled: true, ttlMs: 1000, maxEntries: 2 });
+    const cache = new ResponseCache({
+      enabled: true,
+      ttlMs: 1000,
+      maxEntries: 2,
+    });
     // Miss.
     expect(cache.get("p", "m", "a")).toBeNull();
     // Store three into capacity-2 → one eviction.
-    for (const k of ["a", "b", "c"]) cache.set("p", "m", k, "{}", "application/json");
+    for (const k of ["a", "b", "c"])
+      cache.set("p", "m", k, "{}", "application/json");
     // Hit + expired-miss.
     cache.get("p", "m", "c");
-    cache.set("p", "m", "old", "{}", "application/json", undefined, Date.now() - 60_000);
+    cache.set(
+      "p",
+      "m",
+      "old",
+      "{}",
+      "application/json",
+      undefined,
+      Date.now() - 60_000,
+    );
     cache.get("p", "m", "old");
     // Too-large store rejected.
-    cache.set("p", "m", "huge", "x".repeat(3 * 1024 * 1024), "application/json");
+    cache.set(
+      "p",
+      "m",
+      "huge",
+      "x".repeat(3 * 1024 * 1024),
+      "application/json",
+    );
 
     const s = cache.cacheStats;
     expect(s.misses).toBeGreaterThanOrEqual(2);
@@ -135,7 +180,12 @@ describe("ResponseCache observability + guards (Fase D quality round)", () => {
   });
 
   test("bodies above maxBodyBytes are never stored", () => {
-    const cache = new ResponseCache({ enabled: true, ttlMs: 1000, maxEntries: 8, maxBodyBytes: 64 });
+    const cache = new ResponseCache({
+      enabled: true,
+      ttlMs: 1000,
+      maxEntries: 8,
+      maxBodyBytes: 64,
+    });
     cache.set("p", "m", "big", "x".repeat(65), "application/json");
     expect(cache.size).toBe(0);
     expect(cache.cacheStats.tooLarge).toBe(1);
@@ -144,11 +194,24 @@ describe("ResponseCache observability + guards (Fase D quality round)", () => {
   });
 
   test("same normalized body under different endpoints does not cross-hit", () => {
-    const cache = new ResponseCache({ enabled: true, ttlMs: 1000, maxEntries: 8 });
-    cache.set("p", "m", "req", '{"via":"responses"}', "application/json", "responses");
+    const cache = new ResponseCache({
+      enabled: true,
+      ttlMs: 1000,
+      maxEntries: 8,
+    });
+    cache.set(
+      "p",
+      "m",
+      "req",
+      '{"via":"responses"}',
+      "application/json",
+      "responses",
+    );
     expect(cache.get("p", "m", "req", "messages")).toBeNull();
     expect(cache.get("p", "m", "req", "chat-completions")).toBeNull();
-    expect(cache.get("p", "m", "req", "responses")!.body).toBe('{"via":"responses"}');
+    expect(cache.get("p", "m", "req", "responses")!.body).toBe(
+      '{"via":"responses"}',
+    );
   });
 
   test("compactPersisted rewrites only live entries and clear() truncates the file", () => {
@@ -160,7 +223,15 @@ describe("ResponseCache observability + guards (Fase D quality round)", () => {
         dir,
       );
       cache.set("p", "m", "live", '{"v":1}', "application/json");
-      cache.set("p", "m", "dead", '{"v":2}', "application/json", undefined, Date.now() - 120_000);
+      cache.set(
+        "p",
+        "m",
+        "dead",
+        '{"v":2}',
+        "application/json",
+        undefined,
+        Date.now() - 120_000,
+      );
       // Two lines appended; compact must drop the expired one.
       const raw = readFileSync(path, "utf8").trim().split("\n");
       expect(raw.length).toBe(2);

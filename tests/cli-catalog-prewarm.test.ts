@@ -10,7 +10,11 @@ async function readText(path: string): Promise<string> {
 
 describe("catalog prewarm on handleStart bind", () => {
   test("scheduleCatalogPrewarm calls gatherRoutedModels(loadConfig()) once", async () => {
-    const config = { port: 9_001, providers: {}, defaultProvider: "fixture" } as OcxConfig;
+    const config = {
+      port: 9_001,
+      providers: {},
+      defaultProvider: "fixture",
+    } as OcxConfig;
     const gatherRoutedModels = mock(async (_config: OcxConfig) => []);
     const load = mock(() => config);
     const importCatalog = mock(async () => ({ gatherRoutedModels }));
@@ -29,7 +33,12 @@ describe("catalog prewarm on handleStart bind", () => {
       throw new Error("discovery failed");
     });
     scheduleCatalogPrewarm({
-      loadConfig: () => ({ port: 9_002, providers: {}, defaultProvider: "fixture" }) as OcxConfig,
+      loadConfig: () =>
+        ({
+          port: 9_002,
+          providers: {},
+          defaultProvider: "fixture",
+        }) as OcxConfig,
       importCatalog: async () => ({ gatherRoutedModels }),
     });
     await Bun.sleep(0);
@@ -48,7 +57,8 @@ describe("catalog prewarm on handleStart bind", () => {
     expect(breakIdx).toBeGreaterThan(prewarmIdx);
     // Must stay inside the successful-bind try path, not only on a later sync.
     expect(cli.slice(bindIdx, breakIdx)).toContain("scheduleCatalogPrewarm()");
-    expect(cli).not.toContain('void import("../codex/catalog").then(({ gatherRoutedModels })');
+    expect(cli).not.toContain(
+      'void import("../codex/catalog").then(({ gatherRoutedModels })',
+    );
   });
 });
-

@@ -1,5 +1,14 @@
-import { isHardCapMessage, recordProviderCapCooldown, type ProviderCapCooldown } from "../providers/cap-cooldown";
-import { coolAttemptedKey, hasKeyPoolFailover, pickUncooledApiKey, rotateProviderTransportOn429 } from "../providers/key-failover";
+import {
+  isHardCapMessage,
+  recordProviderCapCooldown,
+  type ProviderCapCooldown,
+} from "../providers/cap-cooldown";
+import {
+  coolAttemptedKey,
+  hasKeyPoolFailover,
+  pickUncooledApiKey,
+  rotateProviderTransportOn429,
+} from "../providers/key-failover";
 import type { AdapterRateLimitInfo } from "../adapters/base";
 import type { OcxConfig, OcxProviderConfig } from "../types";
 import { resolveEnvValue, saveConfigPreservingClaudeCode } from "../config";
@@ -45,11 +54,19 @@ export function recordCapOutcome(input: {
   allowPooled?: boolean;
 }): ProviderCapCooldown | null {
   try {
-    return recordProviderCapCooldown(input.config, input.providerName, input.status, input.message, {
-      now: input.now,
-      save: capPersistSave(input),
-      ...(input.allowPooled !== undefined ? { allowPooled: input.allowPooled } : {}),
-    });
+    return recordProviderCapCooldown(
+      input.config,
+      input.providerName,
+      input.status,
+      input.message,
+      {
+        now: input.now,
+        save: capPersistSave(input),
+        ...(input.allowPooled !== undefined
+          ? { allowPooled: input.allowPooled }
+          : {}),
+      },
+    );
   } catch {
     console.warn("[opencodex] Failed to persist provider cap cooldown");
     return null;
@@ -57,7 +74,9 @@ export function recordCapOutcome(input: {
 }
 
 /** True when this provider has a key pool that Availability may hop. Does not read the body. */
-export function keyPoolCanHop(provider: OcxProviderConfig | OcxProviderTransport): boolean {
+export function keyPoolCanHop(
+  provider: OcxProviderConfig | OcxProviderTransport,
+): boolean {
   return hasKeyPoolFailover(provider);
 }
 
@@ -101,7 +120,9 @@ function pausePooledProviderIfHardCapped(input: ResolveOutcomeInput): void {
  * Record a key-pool outcome and return the next fetch-ready provider, or null to surface.
  * Combo/Codex hops still go through their own loops; this is the apiKeyPool adapter.
  */
-export function resolveOutcome(input: ResolveOutcomeInput): OcxProviderTransport | null {
+export function resolveOutcome(
+  input: ResolveOutcomeInput,
+): OcxProviderTransport | null {
   if (hasKeyPoolFailover(input.routedProvider)) {
     if (isAccountPoolHopStatus(input.status)) {
       const rotated = rotateProviderTransportOn429(

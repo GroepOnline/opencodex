@@ -37,7 +37,11 @@ function crashLogPath(): string {
   return join(dir, "crash.log");
 }
 
-export function formatCrashEntry(kind: string, err: unknown, promise?: unknown): string {
+export function formatCrashEntry(
+  kind: string,
+  err: unknown,
+  promise?: unknown,
+): string {
   const ts = new Date().toISOString();
   const detail =
     err instanceof Error
@@ -58,28 +62,41 @@ export function formatCrashEntry(kind: string, err: unknown, promise?: unknown):
 function diagnose(err: unknown): string {
   const lines: string[] = [];
   try {
-    const ctor = (err as { constructor?: { name?: string } } | null)?.constructor?.name;
-    if (ctor && ctor !== "Error" && ctor !== "Object") lines.push(`  ctor: ${ctor}`);
+    const ctor = (err as { constructor?: { name?: string } } | null)
+      ?.constructor?.name;
+    if (ctor && ctor !== "Error" && ctor !== "Object")
+      lines.push(`  ctor: ${ctor}`);
     if (err && typeof err === "object") {
       const e = err as Record<string, unknown>;
       const cause = e.cause;
       if (cause !== undefined) {
-        lines.push(`  cause: ${redactDiagnosticText(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause))}`);
+        lines.push(
+          `  cause: ${redactDiagnosticText(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause))}`,
+        );
       }
-      if (e.code !== undefined) lines.push(`  code: ${redactDiagnosticText(String(e.code))}`);
+      if (e.code !== undefined)
+        lines.push(`  code: ${redactDiagnosticText(String(e.code))}`);
       // JSC hidden throw-site fields survive even when the stack is native-only.
       const sourceURL = e.sourceURL;
       const line = e.line ?? e.originalLine;
       const column = e.column ?? e.originalColumn;
       if (typeof sourceURL === "string" && sourceURL) {
-        lines.push(`  origin: ${redactUrlForLog(sourceURL)}${line !== undefined ? `:${String(line)}` : ""}${column !== undefined ? `:${String(column)}` : ""}`);
+        lines.push(
+          `  origin: ${redactUrlForLog(sourceURL)}${line !== undefined ? `:${String(line)}` : ""}${column !== undefined ? `:${String(column)}` : ""}`,
+        );
       }
     }
-    const stack = err instanceof Error ? err.stack ?? "" : "";
+    const stack = err instanceof Error ? (err.stack ?? "") : "";
     const hasUsableStack = /\((?!native:)[^)]*:\d+:\d+\)/.test(stack);
     if (!hasUsableStack) {
       const snippet = inspectErr(err);
-      if (snippet) lines.push(`  inspect:\n${snippet.split("\n").map(l => `    ${l}`).join("\n")}`);
+      if (snippet)
+        lines.push(
+          `  inspect:\n${snippet
+            .split("\n")
+            .map((l) => `    ${l}`)
+            .join("\n")}`,
+        );
     }
   } catch {
     /* diagnosis must never throw */
@@ -93,7 +110,9 @@ function diagnose(err: unknown): string {
  */
 function inspectErr(err: unknown): string {
   try {
-    const bun = (globalThis as { Bun?: { inspect?: (v: unknown, o?: unknown) => string } }).Bun;
+    const bun = (
+      globalThis as { Bun?: { inspect?: (v: unknown, o?: unknown) => string } }
+    ).Bun;
     if (!bun?.inspect) return "";
     return redactDiagnosticText(bun.inspect(err, { depth: 2 }).trim());
   } catch {
@@ -108,8 +127,12 @@ function inspectErr(err: unknown): string {
 function diagnosePromise(promise: unknown): string {
   if (promise === undefined) return "";
   try {
-    const bun = (globalThis as { Bun?: { inspect?: (v: unknown, o?: unknown) => string } }).Bun;
-    const rendered = bun?.inspect ? bun.inspect(promise, { depth: 1 }).trim() : String(promise);
+    const bun = (
+      globalThis as { Bun?: { inspect?: (v: unknown, o?: unknown) => string } }
+    ).Bun;
+    const rendered = bun?.inspect
+      ? bun.inspect(promise, { depth: 1 }).trim()
+      : String(promise);
     if (!rendered || rendered === "Promise { <rejected> }") return "";
     return `\n  promise: ${redactDiagnosticText(rendered.split("\n").join(" "))}`;
   } catch {
@@ -127,7 +150,9 @@ function breadcrumb(): string {
     const lines: string[] = [];
     const b = sidecarBreadcrumb();
     if (b.inFlight > 0 || b.lastLabel) {
-      lines.push(`  sidecar: inFlight=${b.inFlight} last=${b.lastLabel || "-"} sinceMs=${b.sinceMs}`);
+      lines.push(
+        `  sidecar: inFlight=${b.inFlight} last=${b.lastLabel || "-"} sinceMs=${b.sinceMs}`,
+      );
     }
     const a = activityBreadcrumb();
     if (a.note) lines.push(`  activity: ${a.note} sinceMs=${a.sinceMs}`);
@@ -172,8 +197,9 @@ const BENIGN_LOG_INTERVAL_MS = 5 * 60_000;
 export function isBenignAbortTeardown(err: unknown): boolean {
   if (!(err instanceof TypeError)) return false;
   const bareNullTeardown = err.message === "null is not an object"; // bare form only (no `(evaluating …)`)
-  const lockedStreamTeardown = err.message === "Invalid state: ReadableStream is locked"
-    && (err as { code?: unknown }).code === "ERR_INVALID_STATE";
+  const lockedStreamTeardown =
+    err.message === "Invalid state: ReadableStream is locked" &&
+    (err as { code?: unknown }).code === "ERR_INVALID_STATE";
   if (!bareNullTeardown && !lockedStreamTeardown) return false;
   const stack = err.stack ?? "";
   // Native-only: no JS source frame. A real app TypeError would carry a `(file:line:col)` frame.
@@ -186,10 +212,15 @@ function record(kind: string, err: unknown, promise?: unknown): void {
     const now = Date.now();
     if (now - benignLastLoggedAt < BENIGN_LOG_INTERVAL_MS) return; // fold repeats silently
     benignLastLoggedAt = now;
-    const summary = `\n[${new Date(now).toISOString()}] benign-abort-teardown x${benignSuppressed}`
-      + ` (Bun fetch-body abort; proxy unaffected)${diagnose(err)}${diagnosePromise(promise)}${breadcrumb()}\n`;
+    const summary =
+      `\n[${new Date(now).toISOString()}] benign-abort-teardown x${benignSuppressed}` +
+      ` (Bun fetch-body abort; proxy unaffected)${diagnose(err)}${diagnosePromise(promise)}${breadcrumb()}\n`;
     benignSuppressed = 0;
-    try { appendFileSync(crashLogPath(), summary); } catch { /* logging must never throw */ }
+    try {
+      appendFileSync(crashLogPath(), summary);
+    } catch {
+      /* logging must never throw */
+    }
     return; // no stderr banner — this is expected noise, not a crash
   }
   captureServerFailure(err);
@@ -205,7 +236,13 @@ function record(kind: string, err: unknown, promise?: unknown): void {
   }
 }
 
-interface FetchTrace { url: string; at: number; origin: string; settled: boolean; rejected?: string }
+interface FetchTrace {
+  url: string;
+  at: number;
+  origin: string;
+  settled: boolean;
+  rejected?: string;
+}
 const FETCH_RING_MAX = 12;
 const fetchRing: FetchTrace[] = [];
 let fetchInstrumented = false;
@@ -223,14 +260,33 @@ function instrumentFetch(): void {
   const original = g.fetch;
   if (typeof original !== "function") return;
   fetchInstrumented = true;
-  g.fetch = function instrumentedFetch(this: unknown, ...args: Parameters<typeof fetch>): ReturnType<typeof fetch> {
+  g.fetch = function instrumentedFetch(
+    this: unknown,
+    ...args: Parameters<typeof fetch>
+  ): ReturnType<typeof fetch> {
     let url = "";
     try {
       const input = args[0];
-      url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request)?.url ?? "";
-    } catch { /* best-effort */ }
-    const origin = (new Error().stack ?? "").split("\n").slice(2, 5).map(l => l.trim()).join(" <- ");
-    const trace: FetchTrace = { url: redactUrlForLog(url), at: Date.now(), origin, settled: false };
+      url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : ((input as Request)?.url ?? "");
+    } catch {
+      /* best-effort */
+    }
+    const origin = (new Error().stack ?? "")
+      .split("\n")
+      .slice(2, 5)
+      .map((l) => l.trim())
+      .join(" <- ");
+    const trace: FetchTrace = {
+      url: redactUrlForLog(url),
+      at: Date.now(),
+      origin,
+      settled: false,
+    };
     fetchRing.push(trace);
     if (fetchRing.length > FETCH_RING_MAX) fetchRing.shift();
     let p: ReturnType<typeof fetch>;
@@ -238,12 +294,23 @@ function instrumentFetch(): void {
       p = original.apply(this, args);
     } catch (e) {
       trace.settled = true;
-      trace.rejected = redactDiagnosticText(e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+      trace.rejected = redactDiagnosticText(
+        e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+      );
       throw e;
     }
     return p.then(
-      r => { trace.settled = true; return r; },
-      e => { trace.settled = true; trace.rejected = redactDiagnosticText(e instanceof Error ? `${e.name}: ${e.message}` : String(e)); throw e; },
+      (r) => {
+        trace.settled = true;
+        return r;
+      },
+      (e) => {
+        trace.settled = true;
+        trace.rejected = redactDiagnosticText(
+          e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+        );
+        throw e;
+      },
     );
   } as typeof fetch;
 }
@@ -253,8 +320,12 @@ function recentFetches(): string {
   try {
     if (fetchRing.length === 0) return "";
     const now = Date.now();
-    const rows = fetchRing.slice(-6).map(f => {
-      const state = !f.settled ? "PENDING" : f.rejected ? `REJECTED(${f.rejected})` : "ok";
+    const rows = fetchRing.slice(-6).map((f) => {
+      const state = !f.settled
+        ? "PENDING"
+        : f.rejected
+          ? `REJECTED(${f.rejected})`
+          : "ok";
       return `    [${state}] ${f.url} ageMs=${now - f.at}${!f.settled ? ` origin=${f.origin}` : ""}`;
     });
     return `  fetches:\n${rows.join("\n")}`;
@@ -280,7 +351,7 @@ export function installCrashGuards(): void {
     record("unhandledRejection", reason, promise);
   });
 
-  process.on("uncaughtException", err => {
+  process.on("uncaughtException", (err) => {
     record("uncaughtException", err);
   });
 }

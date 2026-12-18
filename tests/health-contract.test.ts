@@ -10,7 +10,9 @@ import type { OcxConfig, OcxProviderConfig } from "../src/types";
 const previousHome = process.env.OPENCODEX_HOME;
 let testHome = "";
 
-function oauthProvider(over: Partial<OcxProviderConfig> = {}): OcxProviderConfig {
+function oauthProvider(
+  over: Partial<OcxProviderConfig> = {},
+): OcxProviderConfig {
   return {
     adapter: "openai-chat",
     baseUrl: "https://example.test/v1",
@@ -55,13 +57,16 @@ afterEach(() => {
 
 describe("buildHealthContract provider credentials", () => {
   test("oauth provider with no auth.json is degraded (missing credentials)", () => {
-    const health = buildHealthContract(configWith({
-      "google-antigravity": oauthProvider(),
-      "github-copilot": oauthProvider(),
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    const health = buildHealthContract(
+      configWith({
+        "google-antigravity": oauthProvider(),
+        "github-copilot": oauthProvider(),
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      },
+    );
 
     expect(health.components.providers).toEqual([
       expect.objectContaining({
@@ -77,26 +82,39 @@ describe("buildHealthContract provider credentials", () => {
         message: expect.stringMatching(/missing credentials/i),
       }),
     ]);
-    expect(health.causality.some(entry =>
-      entry.component === "provider:google-antigravity" && /missing credentials/i.test(entry.reason),
-    )).toBe(true);
+    expect(
+      health.causality.some(
+        (entry) =>
+          entry.component === "provider:google-antigravity" &&
+          /missing credentials/i.test(entry.reason),
+      ),
+    ).toBe(true);
     expect(health.status).toBe("degraded");
   });
 
   test("oauth provider with empty auth.json accounts is degraded", () => {
-    writeFileSync(join(testHome, "auth.json"), JSON.stringify({
-      "google-antigravity": { activeAccountId: "", accounts: [] },
-      "github-copilot": { accounts: [] },
-    }), "utf8");
+    writeFileSync(
+      join(testHome, "auth.json"),
+      JSON.stringify({
+        "google-antigravity": { activeAccountId: "", accounts: [] },
+        "github-copilot": { accounts: [] },
+      }),
+      "utf8",
+    );
 
-    const health = buildHealthContract(configWith({
-      "google-antigravity": oauthProvider(),
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    const health = buildHealthContract(
+      configWith({
+        "google-antigravity": oauthProvider(),
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      },
+    );
 
-    const provider = health.components.providers.find(p => p.name === "google-antigravity");
+    const provider = health.components.providers.find(
+      (p) => p.name === "google-antigravity",
+    );
     expect(provider).toMatchObject({
       status: "degraded",
       message: expect.stringMatching(/missing credentials/i),
@@ -111,28 +129,38 @@ describe("buildHealthContract provider credentials", () => {
       accountId: "acct-1",
     });
 
-    const health = buildHealthContract(configWith({
-      "google-antigravity": oauthProvider(),
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    const health = buildHealthContract(
+      configWith({
+        "google-antigravity": oauthProvider(),
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      },
+    );
 
     expect(health.components.providers[0]).toMatchObject({
       name: "google-antigravity",
       status: "ok",
       message: "configured",
     });
-    expect(health.causality.some(entry => entry.component === "provider:google-antigravity")).toBe(false);
+    expect(
+      health.causality.some(
+        (entry) => entry.component === "provider:google-antigravity",
+      ),
+    ).toBe(false);
   });
 
   test("apiKey provider still reports ok without oauth store", () => {
-    const health = buildHealthContract(configWith({
-      demo: keyProvider(),
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    const health = buildHealthContract(
+      configWith({
+        demo: keyProvider(),
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      },
+    );
 
     expect(health.components.providers[0]).toMatchObject({
       name: "demo",
@@ -142,17 +170,20 @@ describe("buildHealthContract provider credentials", () => {
   });
 
   test("forward authMode still counts as configured without apiKey or auth.json", () => {
-    const health = buildHealthContract(configWith({
-      openai: {
-        adapter: "openai-responses",
-        baseUrl: "https://api.openai.com/v1",
-        authMode: "forward",
-        models: ["gpt-5"],
+    const health = buildHealthContract(
+      configWith({
+        openai: {
+          adapter: "openai-responses",
+          baseUrl: "https://api.openai.com/v1",
+          authMode: "forward",
+          models: ["gpt-5"],
+        },
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
       },
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    );
 
     expect(health.components.providers[0]).toMatchObject({
       name: "openai",
@@ -162,16 +193,23 @@ describe("buildHealthContract provider credentials", () => {
   });
 
   test("oauth authMode is not itself a credential even when an apiKey sibling is ok", () => {
-    const health = buildHealthContract(configWith({
-      demo: keyProvider(),
-      "github-copilot": oauthProvider(),
-    }), {
-      managementAuthAvailable: true,
-      contractVersion: MANAGEMENT_CONTRACT_VERSION,
-    });
+    const health = buildHealthContract(
+      configWith({
+        demo: keyProvider(),
+        "github-copilot": oauthProvider(),
+      }),
+      {
+        managementAuthAvailable: true,
+        contractVersion: MANAGEMENT_CONTRACT_VERSION,
+      },
+    );
 
-    expect(health.components.providers.find(p => p.name === "demo")?.status).toBe("ok");
-    expect(health.components.providers.find(p => p.name === "github-copilot")).toMatchObject({
+    expect(
+      health.components.providers.find((p) => p.name === "demo")?.status,
+    ).toBe("ok");
+    expect(
+      health.components.providers.find((p) => p.name === "github-copilot"),
+    ).toMatchObject({
       status: "degraded",
       message: expect.stringMatching(/missing credentials/i),
     });

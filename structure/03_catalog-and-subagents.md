@@ -62,11 +62,11 @@ user explicitly enables that capability. Detailed invariants live in
 
 `OcxConfig.multiAgentMode` controls the `multi_agent_version` field stamped on catalog entries:
 
-| Mode | Behavior |
-| --- | --- |
-| `"v1"` | Force ALL entries to `multi_agent_version = "v1"` — overrides upstream pins (sol/terra included). |
+| Mode                          | Behavior                                                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"v1"`                        | Force ALL entries to `multi_agent_version = "v1"` — overrides upstream pins (sol/terra included).                                                                   |
 | `"default"` (install default) | Respect upstream model pins (sol/terra=v2, luna=v1, others=null → codex feature flag decides). On sync, stale forced values are cleared and upstream pins restored. |
-| `"v2"` | Force ALL entries to `multi_agent_version = "v2"` — overrides upstream pins (luna included). |
+| `"v2"`                        | Force ALL entries to `multi_agent_version = "v2"` — overrides upstream pins (luna included).                                                                        |
 
 The override is applied as a final pass in both `buildCatalogEntries` (live `/v1/models` path) and
 `mergeCatalogEntriesForSync` (on-disk sync), AFTER all normalization and visibility processing. This
@@ -83,6 +83,7 @@ controls only the multi-agent collab surface, not ultra visibility. The `nativeE
 wire-clamps ultra/max to each model's real top rung (e.g. gpt-5.5 ultra → xhigh on the wire).
 
 [Decision Log]
+
 - 목적과 의도: bare `defaultModel` selectors that route into third-party providers must keep their
   adapter-owned effort ladder; only true ChatGPT-native requests should receive the mock-max repair.
 - 기존 구현 및 제약 조건: `nativeEffortClamp` already needed the original request id because

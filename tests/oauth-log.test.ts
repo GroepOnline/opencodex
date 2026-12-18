@@ -5,7 +5,9 @@ describe("logOAuthEvent", () => {
   test("emits redacted account and never prints a token-looking field value", () => {
     const lines: string[] = [];
     const original = console.info;
-    console.info = (msg?: unknown) => { lines.push(String(msg)); };
+    console.info = (msg?: unknown) => {
+      lines.push(String(msg));
+    };
     try {
       logOAuthEvent("OAuth refresh started", {
         provider: "kiro",
@@ -25,7 +27,9 @@ describe("logOAuthEvent", () => {
   test("omits forbidden token-like field keys from output", () => {
     const lines: string[] = [];
     const original = console.info;
-    console.info = (msg?: unknown) => { lines.push(String(msg)); };
+    console.info = (msg?: unknown) => {
+      lines.push(String(msg));
+    };
     try {
       logOAuthEvent("OAuth refresh started", {
         provider: "kiro",

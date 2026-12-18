@@ -29,27 +29,41 @@ Preserve:
 Distinguish observed facts from inference. Do not claim unfinished work is complete, invent missing details, expose secrets, or include hidden reasoning. Keep the summary self-contained, structured, concise, and detailed enough to continue safely without repeating completed work.`;
 
 /** Mirrors codex-rs core/templates/compact/summary_prefix.md (framing for a replayed summary). */
-export const SUMMARY_PREFIX = "Another language model started to solve this problem and produced a summary of its thinking process. You also have access to the state of the tools that were used by that language model. Use this to build on the work that has already been done and avoid duplicating work. Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:";
+export const SUMMARY_PREFIX =
+  "Another language model started to solve this problem and produced a summary of its thinking process. You also have access to the state of the tools that were used by that language model. Use this to build on the work that has already been done and avoid duplicating work. Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:";
 
-export const OPAQUE_COMPACTION_NOTE = "[earlier conversation was compacted; the summary is stored in a format this model cannot read]";
+export const OPAQUE_COMPACTION_NOTE =
+  "[earlier conversation was compacted; the summary is stored in a format this model cannot read]";
 
 export function encodeCompactionSummary(summary: string): string {
-  return OCX_COMPACTION_PREFIX + Buffer.from(summary, "utf-8").toString("base64");
+  return (
+    OCX_COMPACTION_PREFIX + Buffer.from(summary, "utf-8").toString("base64")
+  );
 }
 
 /** Decode an `ocx1:` envelope; returns null for real (OpenAI-encrypted) blobs or garbage. */
-export function decodeCompactionSummary(encryptedContent: string): string | null {
+export function decodeCompactionSummary(
+  encryptedContent: string,
+): string | null {
   if (!encryptedContent.startsWith(OCX_COMPACTION_PREFIX)) return null;
   try {
-    return Buffer.from(encryptedContent.slice(OCX_COMPACTION_PREFIX.length), "base64").toString("utf-8");
+    return Buffer.from(
+      encryptedContent.slice(OCX_COMPACTION_PREFIX.length),
+      "base64",
+    ).toString("utf-8");
   } catch {
     return null;
   }
 }
 
 /** Render a replayed compaction item as plain user-visible text for a routed model. */
-export function compactionItemToText(encryptedContent: string | undefined): string {
-  const decoded = typeof encryptedContent === "string" ? decodeCompactionSummary(encryptedContent) : null;
+export function compactionItemToText(
+  encryptedContent: string | undefined,
+): string {
+  const decoded =
+    typeof encryptedContent === "string"
+      ? decodeCompactionSummary(encryptedContent)
+      : null;
   return decoded ? `${SUMMARY_PREFIX}\n\n${decoded}` : OPAQUE_COMPACTION_NOTE;
 }
 
@@ -78,10 +92,13 @@ export function extractCompactUserMessages(input: unknown): string[] {
     if (typeof rec.content === "string") text = rec.content;
     else if (Array.isArray(rec.content)) {
       text = rec.content
-        .map(b => {
+        .map((b) => {
           if (!b || typeof b !== "object") return "";
           const block = b as { type?: string; text?: string };
-          return (block.type === "input_text" || block.type === "text") && typeof block.text === "string" ? block.text : "";
+          return (block.type === "input_text" || block.type === "text") &&
+            typeof block.text === "string"
+            ? block.text
+            : "";
         })
         .join("");
     }
@@ -91,11 +108,18 @@ export function extractCompactUserMessages(input: unknown): string[] {
 }
 
 function compactUserMessageItem(text: string): Record<string, unknown> {
-  return { type: "message", role: "user", content: [{ type: "input_text", text }] };
+  return {
+    type: "message",
+    role: "user",
+    content: [{ type: "input_text", text }],
+  };
 }
 
 /** Build the v1 compact `output` array: retained recent user messages + the summary message. */
-export function buildCompactV1Output(userMessages: string[], summary: string): Record<string, unknown>[] {
+export function buildCompactV1Output(
+  userMessages: string[],
+  summary: string,
+): Record<string, unknown>[] {
   const selected: string[] = [];
   let remaining = COMPACT_V1_RETAINED_CHAR_BUDGET;
   for (let i = userMessages.length - 1; i >= 0 && remaining > 0; i--) {
@@ -112,6 +136,12 @@ export function buildCompactV1Output(userMessages: string[], summary: string): R
   selected.reverse();
   // codex-rs compact.rs uses "{SUMMARY_PREFIX}\n{summary}" (single newline) and detects stored
   // summaries by that exact prefix — keep the same shape.
-  const summaryText = summary.trim().length > 0 ? `${SUMMARY_PREFIX}\n${summary}` : "(no summary available)";
-  return [...selected.map(compactUserMessageItem), compactUserMessageItem(summaryText)];
+  const summaryText =
+    summary.trim().length > 0
+      ? `${SUMMARY_PREFIX}\n${summary}`
+      : "(no summary available)";
+  return [
+    ...selected.map(compactUserMessageItem),
+    compactUserMessageItem(summaryText),
+  ];
 }

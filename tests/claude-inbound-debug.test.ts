@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { captureClaudeInbound, clearClaudeInboundDebug, getClaudeInboundDebugEntries } from "../src/claude/inbound-debug";
-import { resetDebugSettingsForTests, setDebugSettings } from "../src/lib/debug-settings";
+import {
+  captureClaudeInbound,
+  clearClaudeInboundDebug,
+  getClaudeInboundDebugEntries,
+} from "../src/claude/inbound-debug";
+import {
+  resetDebugSettingsForTests,
+  setDebugSettings,
+} from "../src/lib/debug-settings";
 
 afterEach(() => {
   resetDebugSettingsForTests();
@@ -30,7 +37,7 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
     captureClaudeInbound("count_tokens", body);
     const entries = getClaudeInboundDebugEntries();
     expect(entries).toHaveLength(2);
-    const messagesEntry = entries.find(e => e.endpoint === "messages")!;
+    const messagesEntry = entries.find((e) => e.endpoint === "messages")!;
     expect(messagesEntry.model).toBe("claude-opus-4-8-ncb");
     expect(messagesEntry.resolvedModel).toBe("cursor/gpt-5.6-luna");
     expect(messagesEntry.thinkingType).toBe("adaptive");
@@ -51,7 +58,10 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
     setDebugSettings({ claude: true });
     captureClaudeInbound("messages", body);
     captureClaudeInbound("messages", body);
-    captureClaudeInbound("messages", { ...body, metadata: { user_id: "session-uuid-2" } });
+    captureClaudeInbound("messages", {
+      ...body,
+      metadata: { user_id: "session-uuid-2" },
+    });
     const [c, b2, a] = getClaudeInboundDebugEntries(); // newest first
     expect(a!.userIdTag).toBe(b2!.userIdTag as string);
     expect(c!.userIdTag).not.toBe(a!.userIdTag as string);
@@ -68,7 +78,11 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
 
   test("budget_tokens wire is captured when present", () => {
     setDebugSettings({ claude: true });
-    captureClaudeInbound("messages", { ...body, thinking: { type: "enabled", budget_tokens: 10000 }, output_config: undefined });
+    captureClaudeInbound("messages", {
+      ...body,
+      thinking: { type: "enabled", budget_tokens: 10000 },
+      output_config: undefined,
+    });
     const [entry] = getClaudeInboundDebugEntries();
     expect(entry!.thinkingType).toBe("enabled");
     expect(entry!.thinkingBudgetTokens).toBe(10000);
@@ -77,9 +91,16 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
 
   test("anthropic-beta header is captured verbatim (context-1m / effort betas)", () => {
     setDebugSettings({ claude: true });
-    captureClaudeInbound("messages", body, undefined, "context-1m-2025-08-07,effort-2025-11-24");
+    captureClaudeInbound(
+      "messages",
+      body,
+      undefined,
+      "context-1m-2025-08-07,effort-2025-11-24",
+    );
     const [entry] = getClaudeInboundDebugEntries();
-    expect(entry!.anthropicBeta).toBe("context-1m-2025-08-07,effort-2025-11-24");
+    expect(entry!.anthropicBeta).toBe(
+      "context-1m-2025-08-07,effort-2025-11-24",
+    );
   });
 
   test("same-millisecond captures get unique monotonic ids", () => {
@@ -96,8 +117,8 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
     }
     const entries = getClaudeInboundDebugEntries();
     expect(entries).toHaveLength(3);
-    expect(entries.every(e => e.at === now)).toBe(true);
-    const ids = entries.map(e => e.id);
+    expect(entries.every((e) => e.at === now)).toBe(true);
+    const ids = entries.map((e) => e.id);
     expect(new Set(ids).size).toBe(3);
     // Newest-first snapshot; ids remain monotonic in capture order.
     expect(ids[0]!).toBeGreaterThan(ids[1]!);
@@ -119,7 +140,7 @@ describe("claude inbound debug capture (devlog 130 B1)", () => {
     const entries = getClaudeInboundDebugEntries();
     expect(entries).toHaveLength(20);
 
-    const ids = entries.map(e => e.id);
+    const ids = entries.map((e) => e.id);
     // Eviction must not recycle ids: a counter reset would resurrect a discarded id and
     // reintroduce the duplicate-key collision this field exists to prevent.
     expect(new Set(ids).size).toBe(20);

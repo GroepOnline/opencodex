@@ -15,12 +15,21 @@ export function isThirtyDayOnlyPlan(plan: string | null | undefined): boolean {
   return normalized === "go" || normalized === "free";
 }
 
-export function normalizeQuotaForPlan(quota: AccountQuota | null, plan: string | null | undefined): AccountQuota | null {
+export function normalizeQuotaForPlan(
+  quota: AccountQuota | null,
+  plan: string | null | undefined,
+): AccountQuota | null {
   if (!quota || !isThirtyDayOnlyPlan(plan)) return quota;
   return {
-    ...(quota.monthlyPercent !== undefined ? { monthlyPercent: quota.monthlyPercent } : {}),
-    ...(quota.monthlyResetAt !== undefined ? { monthlyResetAt: quota.monthlyResetAt } : {}),
-    ...(quota.resetCredits !== undefined ? { resetCredits: quota.resetCredits } : {}),
+    ...(quota.monthlyPercent !== undefined
+      ? { monthlyPercent: quota.monthlyPercent }
+      : {}),
+    ...(quota.monthlyResetAt !== undefined
+      ? { monthlyResetAt: quota.monthlyResetAt }
+      : {}),
+    ...(quota.resetCredits !== undefined
+      ? { resetCredits: quota.resetCredits }
+      : {}),
     updatedAt: quota.updatedAt,
   };
 }

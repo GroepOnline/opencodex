@@ -7,13 +7,22 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { saveCodexAccountCredential } from "../src/codex/account-store";
-import { clearAccountNeedsReauth, clearAccountQuota } from "../src/codex/auth-api";
-import { clearCodexUpstreamHealth, clearThreadAccountMap } from "../src/codex/routing";
+import {
+  clearAccountNeedsReauth,
+  clearAccountQuota,
+} from "../src/codex/auth-api";
+import {
+  clearCodexUpstreamHealth,
+  clearThreadAccountMap,
+} from "../src/codex/routing";
 import { saveConfig } from "../src/config";
 import { startServer } from "../src/server";
 import type { OcxConfig } from "../src/types";
 import { fakeChatGptJwt } from "./helpers/fake-chatgpt-jwt";
-import { installIsolatedCodexHome, type IsolatedCodexHome } from "./helpers/isolated-codex-home";
+import {
+  installIsolatedCodexHome,
+  type IsolatedCodexHome,
+} from "./helpers/isolated-codex-home";
 
 const previousApiToken = process.env.OPENCODEX_API_AUTH_TOKEN;
 const previousOpencodexHome = process.env.OPENCODEX_HOME;
@@ -37,7 +46,8 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (previousApiToken === undefined) delete process.env.OPENCODEX_API_AUTH_TOKEN;
+  if (previousApiToken === undefined)
+    delete process.env.OPENCODEX_API_AUTH_TOKEN;
   else process.env.OPENCODEX_API_AUTH_TOKEN = previousApiToken;
   if (previousOpencodexHome === undefined) delete process.env.OPENCODEX_HOME;
   else process.env.OPENCODEX_HOME = previousOpencodexHome;
@@ -56,7 +66,11 @@ interface CapturedRequest {
   body: unknown;
 }
 
-function fakeSearchUpstream(captured: CapturedRequest[], status = 200, payload?: unknown) {
+function fakeSearchUpstream(
+  captured: CapturedRequest[],
+  status = 200,
+  payload?: unknown,
+) {
   const upstream = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -72,11 +86,19 @@ function fakeSearchUpstream(captured: CapturedRequest[], status = 200, payload?:
     },
   });
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
     const prefix = "/backend-api/codex";
     if (url.hostname === "chatgpt.com" && url.pathname.startsWith(prefix)) {
-      const target = new URL(`${url.pathname.slice(prefix.length)}${url.search}`, upstream.url);
+      const target = new URL(
+        `${url.pathname.slice(prefix.length)}${url.search}`,
+        upstream.url,
+      );
       return originalFetch(target, init);
     }
     return originalFetch(input, init);
@@ -121,13 +143,21 @@ test("POST /v1/alpha/search relays to the ChatGPT forward provider with forwarde
       }),
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ encrypted_output: "ciphertext", output: "search result" });
+    expect(await response.json()).toEqual({
+      encrypted_output: "ciphertext",
+      output: "search result",
+    });
 
     expect(captured).toHaveLength(1);
     expect(captured[0].path).toBe("/alpha/search");
-    expect(captured[0].headers.get("authorization")).toBe(`Bearer ${DIRECT_CHATGPT_TOKEN}`);
+    expect(captured[0].headers.get("authorization")).toBe(
+      `Bearer ${DIRECT_CHATGPT_TOKEN}`,
+    );
     expect(captured[0].headers.get("chatgpt-account-id")).toBe("acct-123");
-    expect(captured[0].body).toMatchObject({ id: "search-session", model: "gpt-test" });
+    expect(captured[0].body).toMatchObject({
+      id: "search-session",
+      model: "gpt-test",
+    });
   } finally {
     await server.stop(true);
     await upstream.stop(true);
@@ -141,11 +171,21 @@ test("a routed pool account's token overrides the caller bearer on the search re
     ...forwardConfig(upstream.url.toString().replace(/\/$/, "")),
     defaultProvider: "openai",
     providers: {
-      openai: { adapter: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex", authMode: "forward", codexAccountMode: "pool" },
+      openai: {
+        adapter: "openai-responses",
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        authMode: "forward",
+        codexAccountMode: "pool",
+      },
     },
     codexAccounts: [
       { id: "main", email: "main@example.test", isMain: true },
-      { id: "pool-a", email: "pool@example.test", isMain: false, chatgptAccountId: "acct-pool-a" },
+      {
+        id: "pool-a",
+        email: "pool@example.test",
+        isMain: false,
+        chatgptAccountId: "acct-pool-a",
+      },
     ],
     activeCodexAccountId: "pool-a",
   } as OcxConfig);
@@ -160,12 +200,17 @@ test("a routed pool account's token overrides the caller bearer on the search re
   try {
     const response = await fetch(new URL("/v1/alpha/search", server.url), {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer caller-token" },
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer caller-token",
+      },
       body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
     });
     expect(response.status).toBe(200);
     expect(captured).toHaveLength(1);
-    expect(captured[0].headers.get("authorization")).toBe("Bearer pool-access-token");
+    expect(captured[0].headers.get("authorization")).toBe(
+      "Bearer pool-access-token",
+    );
     expect(captured[0].headers.get("chatgpt-account-id")).toBe("acct-pool-a");
   } finally {
     await server.stop(true);
@@ -194,7 +239,10 @@ test("zstd-compressed search request bodies are decoded before the relay", async
     expect(response.status).toBe(200);
     expect(captured).toHaveLength(1);
     expect(captured[0].headers.get("content-encoding")).toBeNull();
-    expect(captured[0].body).toMatchObject({ id: "compressed-search", model: "gpt-test" });
+    expect(captured[0].body).toMatchObject({
+      id: "compressed-search",
+      model: "gpt-test",
+    });
   } finally {
     await server.stop(true);
     await upstream.stop(true);
@@ -212,7 +260,7 @@ test("an unauthenticated search request gets 401", async () => {
       body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
     });
     expect(response.status).toBe(401);
-    const json = await response.json() as { error: { message: string } };
+    const json = (await response.json()) as { error: { message: string } };
     expect(json.error.message).toContain("ChatGPT auth");
   } finally {
     await server.stop(true);
@@ -225,7 +273,11 @@ test("returns an honest 400 when no ChatGPT forward provider is configured", asy
     defaultProvider: "groq",
     openaiProviderTierVersion: 2,
     providers: {
-      groq: { adapter: "openai-chat", baseUrl: "https://api.groq.example/v1", apiKey: "gsk-x" },
+      groq: {
+        adapter: "openai-chat",
+        baseUrl: "https://api.groq.example/v1",
+        apiKey: "gsk-x",
+      },
     },
   } as OcxConfig);
 
@@ -237,7 +289,7 @@ test("returns an honest 400 when no ChatGPT forward provider is configured", asy
       body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
     });
     expect(response.status).toBe(400);
-    const json = await response.json() as { error: { message: string } };
+    const json = (await response.json()) as { error: { message: string } };
     expect(json.error.message).toContain("ChatGPT forward provider");
     expect(json.error.message).toContain("/v1/alpha/search");
   } finally {
@@ -248,7 +300,10 @@ test("returns an honest 400 when no ChatGPT forward provider is configured", asy
 test("relays search upstream error status and body verbatim", async () => {
   const captured: CapturedRequest[] = [];
   const upstream = fakeSearchUpstream(captured, 403, {
-    error: { message: "Search is not available for this account.", type: "forbidden" },
+    error: {
+      message: "Search is not available for this account.",
+      type: "forbidden",
+    },
   });
   saveConfig(forwardConfig(upstream.url.toString().replace(/\/$/, "")));
 
@@ -264,8 +319,10 @@ test("relays search upstream error status and body verbatim", async () => {
       body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
     });
     expect(response.status).toBe(403);
-    const json = await response.json() as { error: { message: string } };
-    expect(json.error.message).toBe("Search is not available for this account.");
+    const json = (await response.json()) as { error: { message: string } };
+    expect(json.error.message).toBe(
+      "Search is not available for this account.",
+    );
   } finally {
     await server.stop(true);
     await upstream.stop(true);
@@ -277,15 +334,30 @@ test("a hung search upstream times out with 504 after config.search.timeoutMs", 
     port: 0,
     fetch(req) {
       return new Promise<Response>((_, reject) => {
-        req.signal.addEventListener("abort", () => reject(new Error("client aborted")), { once: true });
+        req.signal.addEventListener(
+          "abort",
+          () => reject(new Error("client aborted")),
+          { once: true },
+        );
       });
     },
   });
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
-    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
-      return originalFetch(new URL(url.pathname.slice("/backend-api/codex".length), upstream.url), init);
+    if (
+      url.hostname === "chatgpt.com" &&
+      url.pathname.startsWith("/backend-api/codex")
+    ) {
+      return originalFetch(
+        new URL(url.pathname.slice("/backend-api/codex".length), upstream.url),
+        init,
+      );
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -306,7 +378,7 @@ test("a hung search upstream times out with 504 after config.search.timeoutMs", 
       body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
     });
     expect(response.status).toBe(504);
-    const json = await response.json() as { error: { message: string } };
+    const json = (await response.json()) as { error: { message: string } };
     expect(json.error.message).toContain("timed out");
   } finally {
     await server.stop(true);
@@ -321,15 +393,26 @@ test("a short connectTimeoutMs does NOT cut a slow search (total deadline is sea
   const upstream = Bun.serve({
     port: 0,
     async fetch() {
-      await new Promise(resolve => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 300));
       return Response.json({ output: "slow but fine" });
     },
   });
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     const url = new URL(requestUrl);
-    if (url.hostname === "chatgpt.com" && url.pathname.startsWith("/backend-api/codex")) {
-      return originalFetch(new URL(url.pathname.slice("/backend-api/codex".length), upstream.url), init);
+    if (
+      url.hostname === "chatgpt.com" &&
+      url.pathname.startsWith("/backend-api/codex")
+    ) {
+      return originalFetch(
+        new URL(url.pathname.slice("/backend-api/codex".length), upstream.url),
+        init,
+      );
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -410,13 +493,19 @@ test("the proxy admission secret is never relayed to the search upstream", async
 
   const server = startServer(0);
   try {
-    const response = await fetch(`http://127.0.0.1:${server.port}/v1/alpha/search`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer local-secret" },
-      body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
-    });
+    const response = await fetch(
+      `http://127.0.0.1:${server.port}/v1/alpha/search`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer local-secret",
+        },
+        body: JSON.stringify({ id: "search-session", model: "gpt-test" }),
+      },
+    );
     expect(response.status).toBe(401);
-    const json = await response.json() as { error: { message: string } };
+    const json = (await response.json()) as { error: { message: string } };
     expect(json.error.message).toContain("admission credentials");
     expect(captured).toHaveLength(0);
   } finally {

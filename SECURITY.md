@@ -6,12 +6,12 @@ issues privately so affected users have time to update before details become pub
 
 ## Supported versions
 
-| Release line | Security fixes |
-| --- | --- |
-| `main` (development) | Best-effort fixes for verified issues |
-| Latest stable `@groeponline/opencodex` release on npm | Best-effort fixes |
-| Current npm `preview` release | Evaluated case by case; update to the latest build |
-| Older releases | Not maintained |
+| Release line                                          | Security fixes                                     |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| `main` (development)                                  | Best-effort fixes for verified issues              |
+| Latest stable `@groeponline/opencodex` release on npm | Best-effort fixes                                  |
+| Current npm `preview` release                         | Evaluated case by case; update to the latest build |
+| Older releases                                        | Not maintained                                     |
 
 A fix on `main` does not mean an npm package or running deployment has been
 updated. Check the published version and its release notes before assuming a

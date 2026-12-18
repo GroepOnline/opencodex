@@ -33,7 +33,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  if (testDir && existsSync(testDir)) rmSync(testDir, { recursive: true, force: true });
+  if (testDir && existsSync(testDir))
+    rmSync(testDir, { recursive: true, force: true });
   testDir = "";
 });
 
@@ -46,7 +47,9 @@ describe("hardenSecretPath – non-fatal mode (required: false)", () => {
     const filePath = join(testDir, "secret.json");
     writeFileSync(filePath, "data", "utf-8");
 
-    const result: HardenResult = hardenSecretPath(filePath, { required: false });
+    const result: HardenResult = hardenSecretPath(filePath, {
+      required: false,
+    });
 
     expect(result.ok).toBe(true);
   });
@@ -54,7 +57,9 @@ describe("hardenSecretPath – non-fatal mode (required: false)", () => {
   test("returns ok:true for a missing file without throwing and without creating it", () => {
     const filePath = join(testDir, "nonexistent.json");
 
-    const result: HardenResult = hardenSecretPath(filePath, { required: false });
+    const result: HardenResult = hardenSecretPath(filePath, {
+      required: false,
+    });
 
     expect(result.ok).toBe(true);
     expect(existsSync(filePath)).toBe(false);
@@ -122,7 +127,9 @@ describe("hardenSecretDir", () => {
 
   test("returns ok:true for a missing directory without creating it", () => {
     const missingDir = join(testDir, "does-not-exist");
-    const result: HardenResult = hardenSecretDir(missingDir, { required: false });
+    const result: HardenResult = hardenSecretDir(missingDir, {
+      required: false,
+    });
     expect(result.ok).toBe(true);
     expect(existsSync(missingDir)).toBe(false);
   });
@@ -211,7 +218,9 @@ describe("diagnostics sanitization contract", () => {
     if (result.diagnostics !== undefined) {
       expect(typeof result.diagnostics).toBe("string");
       // Must contain "ACL" as a hint (per contract)
-      expect(result.diagnostics.toLowerCase()).toMatch(/acl|permission|access/i);
+      expect(result.diagnostics.toLowerCase()).toMatch(
+        /acl|permission|access/i,
+      );
     }
   });
 });
@@ -223,9 +232,24 @@ describe("diagnostics sanitization contract", () => {
 // ---------------------------------------------------------------------------
 
 describe("icacls failure paths (injected seams)", () => {
-  const ok: IcaclsResult = { success: true, exitCode: 0, timedOut: false, stdout: "" };
-  const timeout: IcaclsResult = { success: false, exitCode: null, timedOut: true, stdout: "" };
-  const denied: IcaclsResult = { success: false, exitCode: 5, timedOut: false, stdout: "" };
+  const ok: IcaclsResult = {
+    success: true,
+    exitCode: 0,
+    timedOut: false,
+    stdout: "",
+  };
+  const timeout: IcaclsResult = {
+    success: false,
+    exitCode: null,
+    timedOut: true,
+    stdout: "",
+  };
+  const denied: IcaclsResult = {
+    success: false,
+    exitCode: 5,
+    timedOut: false,
+    stdout: "",
+  };
   let warnings: string[] = [];
   const realWarn = console.warn;
 
@@ -234,7 +258,9 @@ describe("icacls failure paths (injected seams)", () => {
     resetHardenedStateForTests();
     process.env.USERNAME ??= "tester";
     warnings = [];
-    console.warn = (...args: unknown[]) => { warnings.push(args.join(" ")); };
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.join(" "));
+    };
   });
 
   afterEach(() => {
@@ -259,35 +285,45 @@ describe("icacls failure paths (injected seams)", () => {
 
     expect(result.ok).toBe(false);
     expect(result.diagnostics).toContain("ETIMEDOUT");
-    expect(warnings.some(w => w.includes("continuing without NTFS ACL harden"))).toBe(true);
+    expect(
+      warnings.some((w) => w.includes("continuing without NTFS ACL harden")),
+    ).toBe(true);
   });
 
   test("a real permission failure on a required path still throws (no blanket soft-fail)", () => {
     setIcaclsRunnerForTests(() => denied);
     const filePath = secretFile();
 
-    expect(() => hardenSecretPath(filePath, { required: true })).toThrow(/EICACLS/);
+    expect(() => hardenSecretPath(filePath, { required: true })).toThrow(
+      /EICACLS/,
+    );
     expect(warnings).toEqual([]);
   });
 
   test("a /remove:g failure with the SID still present propagates; a clean /findsid succeeds", () => {
     const filePath = secretFile();
     // Case A: removal fails and /findsid still echoes the path → error propagates.
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       if (args.includes("/remove:g")) return denied;
-      if (args.includes("/findsid")) return { ...ok, stdout: `SID Found: ${filePath}\n` };
+      if (args.includes("/findsid"))
+        return { ...ok, stdout: `SID Found: ${filePath}\n` };
       return ok;
     });
-    expect(() => hardenSecretPath(filePath, { required: true })).toThrow(/EICACLS/);
+    expect(() => hardenSecretPath(filePath, { required: true })).toThrow(
+      /EICACLS/,
+    );
 
     // Case B: removal fails but no SID remains (ACE was already absent) → harden succeeds.
     resetHardenedStateForTests();
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       if (args.includes("/remove:g")) return denied;
-      if (args.includes("/findsid")) return { ...ok, stdout: "Successfully processed 1 files\n" };
+      if (args.includes("/findsid"))
+        return { ...ok, stdout: "Successfully processed 1 files\n" };
       return ok;
     });
-    expect(hardenSecretPath(filePath, { required: true })).toEqual({ ok: true });
+    expect(hardenSecretPath(filePath, { required: true })).toEqual({
+      ok: true,
+    });
   });
 
   test("all icacls steps share one deadline and a timed-out path is not retried this process", () => {
@@ -320,7 +356,9 @@ describe("icacls failure paths (injected seams)", () => {
     expect(result.ok).toBe(false);
     expect(result.diagnostics).toContain("timed out");
     expect(result.diagnostics).toContain("transient icacls stall");
-    expect(result.diagnostics).not.toContain("may not support per-user NTFS ACLs");
+    expect(result.diagnostics).not.toContain(
+      "may not support per-user NTFS ACLs",
+    );
   });
 
   test("one timeout retry within the same total budget can still succeed", () => {
@@ -328,7 +366,7 @@ describe("icacls failure paths (injected seams)", () => {
     let now = 0;
     let inheritanceCalls = 0;
     setNowForTests(() => now);
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       if (args.includes("/inheritance:r")) {
         inheritanceCalls += 1;
         if (inheritanceCalls === 1) {
@@ -345,14 +383,17 @@ describe("icacls failure paths (injected seams)", () => {
     expect(inheritanceCalls).toBe(2); // exactly one retry
     // A successful retry enters the hardened cache: no further runner calls.
     const before = inheritanceCalls;
-    expect(hardenSecretPath(filePath, { required: true })).toEqual({ ok: true });
+    expect(hardenSecretPath(filePath, { required: true })).toEqual({
+      ok: true,
+    });
     expect(inheritanceCalls).toBe(before);
   });
 
   test("a clean post-timeout probe annotates the diagnostic but never promotes to ok:true", () => {
     const filePath = secretFile();
-    setIcaclsRunnerForTests(args => {
-      if (args.includes("/findsid")) return { ...ok, stdout: "Successfully processed 1 files\n" };
+    setIcaclsRunnerForTests((args) => {
+      if (args.includes("/findsid"))
+        return { ...ok, stdout: "Successfully processed 1 files\n" };
       return timeout; // both harden attempts time out
     });
 
@@ -362,13 +403,16 @@ describe("icacls failure paths (injected seams)", () => {
     expect(result.diagnostics).toContain("hardening still incomplete");
 
     // And the path landed in the timed-out cache, not the hardened cache.
-    expect(hardenSecretPath(filePath, { required: true }).diagnostics).toContain("skipped");
+    expect(
+      hardenSecretPath(filePath, { required: true }).diagnostics,
+    ).toContain("skipped");
   });
 
   test("a dirty post-timeout probe reports the remaining broad grants", () => {
     const filePath = secretFile();
-    setIcaclsRunnerForTests(args => {
-      if (args.includes("/findsid")) return { ...ok, stdout: `SID Found: ${filePath}\n` };
+    setIcaclsRunnerForTests((args) => {
+      if (args.includes("/findsid"))
+        return { ...ok, stdout: `SID Found: ${filePath}\n` };
       return timeout;
     });
 
@@ -414,10 +458,11 @@ describe("icacls failure paths (injected seams)", () => {
   test("a thrown EPERM error on a required path still fails closed (no retry)", () => {
     let calls = 0;
     const steps: string[] = [];
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       calls += 1;
       if (args.includes("/grant:r")) steps.push("grant-owner");
-      else if (args.includes("/inheritance:r")) steps.push("remove-inheritance");
+      else if (args.includes("/inheritance:r"))
+        steps.push("remove-inheritance");
       else if (args.includes("/remove:g")) steps.push("remove-broad");
       else if (args.includes("/findsid")) steps.push("findsid");
       else steps.push("other");
@@ -426,7 +471,9 @@ describe("icacls failure paths (injected seams)", () => {
       throw err;
     });
 
-    expect(() => hardenSecretPath(secretFile(), { required: true })).toThrow(/permission denied/);
+    expect(() => hardenSecretPath(secretFile(), { required: true })).toThrow(
+      /permission denied/,
+    );
     // Grant runs first: a grant failure must not have already mutated inheritance (#596).
     expect(calls).toBe(1);
     expect(steps).toEqual(["grant-owner"]);
@@ -434,16 +481,23 @@ describe("icacls failure paths (injected seams)", () => {
 
   test("successful harden runs grant-owner before inheritance removal (#596)", () => {
     const steps: string[] = [];
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       if (args.includes("/grant:r")) steps.push("grant-owner");
-      else if (args.includes("/inheritance:r")) steps.push("remove-inheritance");
+      else if (args.includes("/inheritance:r"))
+        steps.push("remove-inheritance");
       else if (args.includes("/remove:g")) steps.push("remove-broad");
       else if (args.includes("/findsid")) steps.push("findsid");
       return ok;
     });
 
-    expect(hardenSecretPath(secretFile(), { required: true })).toEqual({ ok: true });
-    expect(steps).toEqual(["grant-owner", "remove-inheritance", "remove-broad"]);
+    expect(hardenSecretPath(secretFile(), { required: true })).toEqual({
+      ok: true,
+    });
+    expect(steps).toEqual([
+      "grant-owner",
+      "remove-inheritance",
+      "remove-broad",
+    ]);
   });
 
   test("remove:g timeout after owner grant leaves explicit Full Control (#596)", () => {
@@ -457,7 +511,7 @@ describe("icacls failure paths (injected seams)", () => {
       timedOut: true,
       stdout: "",
     };
-    setIcaclsRunnerForTests(args => {
+    setIcaclsRunnerForTests((args) => {
       if (args.includes("/grant:r")) {
         ownerHasExplicitAce = true;
         return ok;
@@ -483,9 +537,24 @@ describe("icacls failure paths (injected seams)", () => {
 // ---------------------------------------------------------------------------
 
 describe("async hardenSecretPath (issue #612)", () => {
-  const ok: IcaclsResult = { success: true, exitCode: 0, timedOut: false, stdout: "" };
-  const timeout: IcaclsResult = { success: false, exitCode: null, timedOut: true, stdout: "" };
-  const denied: IcaclsResult = { success: false, exitCode: 5, timedOut: false, stdout: "" };
+  const ok: IcaclsResult = {
+    success: true,
+    exitCode: 0,
+    timedOut: false,
+    stdout: "",
+  };
+  const timeout: IcaclsResult = {
+    success: false,
+    exitCode: null,
+    timedOut: true,
+    stdout: "",
+  };
+  const denied: IcaclsResult = {
+    success: false,
+    exitCode: 5,
+    timedOut: false,
+    stdout: "",
+  };
   let warnings: string[] = [];
   const realWarn = console.warn;
 
@@ -494,7 +563,9 @@ describe("async hardenSecretPath (issue #612)", () => {
     resetHardenedStateForTests();
     process.env.USERNAME ??= "tester";
     warnings = [];
-    console.warn = (...args: unknown[]) => { warnings.push(args.join(" ")); };
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.join(" "));
+    };
   });
 
   afterEach(() => {
@@ -514,15 +585,21 @@ describe("async hardenSecretPath (issue #612)", () => {
 
   test("async timeout soft-fails with the same policy as sync", async () => {
     setAsyncIcaclsRunnerForTests(async () => timeout);
-    const result = await hardenSecretPathAsync(secretFile(), { required: true });
+    const result = await hardenSecretPathAsync(secretFile(), {
+      required: true,
+    });
     expect(result.ok).toBe(false);
     expect(result.diagnostics).toContain("ETIMEDOUT");
-    expect(warnings.some(w => w.includes("continuing without NTFS ACL harden"))).toBe(true);
+    expect(
+      warnings.some((w) => w.includes("continuing without NTFS ACL harden")),
+    ).toBe(true);
   });
 
   test("async permission failure still throws on required paths", async () => {
     setAsyncIcaclsRunnerForTests(async () => denied);
-    await expect(hardenSecretPathAsync(secretFile(), { required: true })).rejects.toThrow(/EICACLS/);
+    await expect(
+      hardenSecretPathAsync(secretFile(), { required: true }),
+    ).rejects.toThrow(/EICACLS/);
   });
 
   test("timeoutMemoKey shares the timeout cache across distinct temp paths", async () => {
@@ -533,7 +610,10 @@ describe("async hardenSecretPath (issue #612)", () => {
     writeFileSync(tempA, "a", "utf-8");
     writeFileSync(tempB, "b", "utf-8");
 
-    const first = await hardenSecretPathAsync(tempA, { required: true, timeoutMemoKey: dest });
+    const first = await hardenSecretPathAsync(tempA, {
+      required: true,
+      timeoutMemoKey: dest,
+    });
     expect(first.ok).toBe(false);
     expect(first.diagnostics).toContain("ETIMEDOUT");
 
@@ -542,7 +622,10 @@ describe("async hardenSecretPath (issue #612)", () => {
       calls += 1;
       return timeout;
     });
-    const second = await hardenSecretPathAsync(tempB, { required: true, timeoutMemoKey: dest });
+    const second = await hardenSecretPathAsync(tempB, {
+      required: true,
+      timeoutMemoKey: dest,
+    });
     expect(second.ok).toBe(false);
     expect(second.diagnostics).toContain("skipped");
     expect(calls).toBe(0); // destination-keyed memo; not a parent-directory shortcut
@@ -550,13 +633,20 @@ describe("async hardenSecretPath (issue #612)", () => {
 
   test("async harden still grants owner before inheritance removal", async () => {
     const steps: string[] = [];
-    setAsyncIcaclsRunnerForTests(async args => {
+    setAsyncIcaclsRunnerForTests(async (args) => {
       if (args.includes("/grant:r")) steps.push("grant-owner");
-      else if (args.includes("/inheritance:r")) steps.push("remove-inheritance");
+      else if (args.includes("/inheritance:r"))
+        steps.push("remove-inheritance");
       else if (args.includes("/remove:g")) steps.push("remove-broad");
       return ok;
     });
-    expect(await hardenSecretPathAsync(secretFile(), { required: true })).toEqual({ ok: true });
-    expect(steps).toEqual(["grant-owner", "remove-inheritance", "remove-broad"]);
+    expect(
+      await hardenSecretPathAsync(secretFile(), { required: true }),
+    ).toEqual({ ok: true });
+    expect(steps).toEqual([
+      "grant-owner",
+      "remove-inheritance",
+      "remove-broad",
+    ]);
   });
 });

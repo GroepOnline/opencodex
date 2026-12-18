@@ -14,7 +14,10 @@ import type { OcxConfig, OcxProviderConfig } from "../src/types";
 const PINNED_PROVIDER = "anthropic";
 const PINNED_REGISTRY_BASE_URL = "https://api.anthropic.com";
 
-function configFor(providerName: string, provider: OcxProviderConfig): OcxConfig {
+function configFor(
+  providerName: string,
+  provider: OcxProviderConfig,
+): OcxConfig {
   return {
     port: 10100,
     defaultProvider: providerName,
@@ -23,10 +26,16 @@ function configFor(providerName: string, provider: OcxProviderConfig): OcxConfig
 }
 
 /** Route once, capturing anything the router writes to `console.warn`. */
-function routeCapturingWarnings(config: OcxConfig, model: string, times = 1): string[] {
+function routeCapturingWarnings(
+  config: OcxConfig,
+  model: string,
+  times = 1,
+): string[] {
   const warnings: string[] = [];
   const originalWarn = console.warn;
-  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(" "));
+  };
   try {
     for (let i = 0; i < times; i++) routeModel(config, model);
   } finally {
@@ -37,7 +46,10 @@ function routeCapturingWarnings(config: OcxConfig, model: string, times = 1): st
 
 function routePinned(baseUrl: unknown, times = 1): string[] {
   return routeCapturingWarnings(
-    configFor(PINNED_PROVIDER, { adapter: "anthropic", baseUrl } as OcxProviderConfig),
+    configFor(PINNED_PROVIDER, {
+      adapter: "anthropic",
+      baseUrl,
+    } as OcxProviderConfig),
     `${PINNED_PROVIDER}/claude-sonnet-5`,
     times,
   );
@@ -63,8 +75,9 @@ test("routing is unchanged by the warning", () => {
   const originalWarn = console.warn;
   console.warn = () => {};
   try {
-    expect(routeModel(config, `${PINNED_PROVIDER}/claude-sonnet-5`).provider.baseUrl)
-      .toBe(PINNED_REGISTRY_BASE_URL);
+    expect(
+      routeModel(config, `${PINNED_PROVIDER}/claude-sonnet-5`).provider.baseUrl,
+    ).toBe(PINNED_REGISTRY_BASE_URL);
   } finally {
     console.warn = originalWarn;
   }
@@ -75,7 +88,9 @@ test("warns once per provider and URL pair across repeated routing", () => {
 });
 
 test("redacts credentials in the discarded URL", () => {
-  const warnings = routePinned("https://user:hunter2@redacted.example.test/v1?api_key=sk-live-abcdefgh");
+  const warnings = routePinned(
+    "https://user:hunter2@redacted.example.test/v1?api_key=sk-live-abcdefgh",
+  );
 
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("redacted.example.test");
@@ -84,7 +99,9 @@ test("redacts credentials in the discarded URL", () => {
 });
 
 test("redacts a token embedded in the URL path, which redactUrlForLog keeps", () => {
-  const warnings = routePinned("https://path-secret.example.test/v1/sk-live-ijklmnop/chat");
+  const warnings = routePinned(
+    "https://path-secret.example.test/v1/sk-live-ijklmnop/chat",
+  );
 
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("path-secret.example.test");
@@ -105,7 +122,9 @@ test("withholds an opaque high-entropy path credential with no recognizable pref
 });
 
 test("withholds every path segment, not just the credential-looking one", () => {
-  const warnings = routePinned("https://segments.example.test/tenant-42/v1/route/Zx9Qw");
+  const warnings = routePinned(
+    "https://segments.example.test/tenant-42/v1/route/Zx9Qw",
+  );
 
   expect(warnings).toHaveLength(1);
   for (const segment of ["tenant-42", "route", "Zx9Qw"]) {
@@ -131,8 +150,14 @@ for (const [label, baseUrl] of [
   ["a whitespace-only baseUrl", "   \t"],
   ["an unresolved placeholder", "https://{region}.anthropic.example/v1"],
   ["the registry endpoint itself", PINNED_REGISTRY_BASE_URL],
-  ["the registry endpoint with a trailing slash", `${PINNED_REGISTRY_BASE_URL}/`],
-  ["the registry endpoint with surrounding space", `  ${PINNED_REGISTRY_BASE_URL}  `],
+  [
+    "the registry endpoint with a trailing slash",
+    `${PINNED_REGISTRY_BASE_URL}/`,
+  ],
+  [
+    "the registry endpoint with surrounding space",
+    `  ${PINNED_REGISTRY_BASE_URL}  `,
+  ],
 ] as const) {
   test(`stays silent for ${label}`, () => {
     expect(routePinned(baseUrl)).toEqual([]);
@@ -150,15 +175,20 @@ test("stays silent for a non-string baseUrl (control: unchanged pre-existing beh
  * the international Team Edition is a separate provider that honors its configured endpoint.
  * Locking it here means a change to either registry entry has to face this test.
  */
-const ALIBABA_BEIJING_BASE_URL = "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1";
-const ALIBABA_INTL_BASE_URL = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
+const ALIBABA_BEIJING_BASE_URL =
+  "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1";
+const ALIBABA_INTL_BASE_URL =
+  "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1";
 
 test("alibaba-token-plan is pinned to Beijing and warns about a saved international URL", () => {
   const config = configFor("alibaba-token-plan", {
     adapter: "openai-chat",
     baseUrl: ALIBABA_INTL_BASE_URL,
   });
-  const warnings = routeCapturingWarnings(config, "alibaba-token-plan/qwen3.8-max-preview");
+  const warnings = routeCapturingWarnings(
+    config,
+    "alibaba-token-plan/qwen3.8-max-preview",
+  );
 
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("token-plan.ap-southeast-1.maas.aliyuncs.com");
@@ -167,8 +197,10 @@ test("alibaba-token-plan is pinned to Beijing and warns about a saved internatio
   const originalWarn = console.warn;
   console.warn = () => {};
   try {
-    expect(routeModel(config, "alibaba-token-plan/qwen3.8-max-preview").provider.baseUrl)
-      .toBe(ALIBABA_BEIJING_BASE_URL);
+    expect(
+      routeModel(config, "alibaba-token-plan/qwen3.8-max-preview").provider
+        .baseUrl,
+    ).toBe(ALIBABA_BEIJING_BASE_URL);
   } finally {
     console.warn = originalWarn;
   }
@@ -180,17 +212,27 @@ test("alibaba-token-plan-intl honors its configured international endpoint silen
     baseUrl: ALIBABA_INTL_BASE_URL,
   });
 
-  expect(routeCapturingWarnings(config, "alibaba-token-plan-intl/qwen3.7-max")).toEqual([]);
-  expect(routeModel(config, "alibaba-token-plan-intl/qwen3.7-max").provider.baseUrl)
-    .toBe(ALIBABA_INTL_BASE_URL);
+  expect(
+    routeCapturingWarnings(config, "alibaba-token-plan-intl/qwen3.7-max"),
+  ).toEqual([]);
+  expect(
+    routeModel(config, "alibaba-token-plan-intl/qwen3.7-max").provider.baseUrl,
+  ).toBe(ALIBABA_INTL_BASE_URL);
 });
 
 test("alibaba-token-plan-intl honors its pay-as-you-go choice too", () => {
   const payg = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
-  const config = configFor("alibaba-token-plan-intl", { adapter: "openai-chat", baseUrl: payg });
+  const config = configFor("alibaba-token-plan-intl", {
+    adapter: "openai-chat",
+    baseUrl: payg,
+  });
 
-  expect(routeCapturingWarnings(config, "alibaba-token-plan-intl/qwen3.7-max")).toEqual([]);
-  expect(routeModel(config, "alibaba-token-plan-intl/qwen3.7-max").provider.baseUrl).toBe(payg);
+  expect(
+    routeCapturingWarnings(config, "alibaba-token-plan-intl/qwen3.7-max"),
+  ).toEqual([]);
+  expect(
+    routeModel(config, "alibaba-token-plan-intl/qwen3.7-max").provider.baseUrl,
+  ).toBe(payg);
 });
 
 for (const { label, id, adapter, baseUrl } of [
