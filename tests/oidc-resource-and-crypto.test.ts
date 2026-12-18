@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -204,9 +205,11 @@ describe("OIDC session crypto hardening", () => {
     const persisted = readFileSync(keyPath, "utf8").trim();
     expect(Buffer.from(persisted, "base64url").equals(key)).toBe(true);
 
-    // Subsequent call reads the same key even if linkFn would fail
+    // Subsequent call reads the same key without attempting another publication.
+    let secondLinkCalls = 0;
     const secondRead = loadOrCreateSessionKey(keyPath, {
       linkFn: () => {
+        secondLinkCalls += 1;
         const err = new Error(
           "hard links not supported",
         ) as NodeJS.ErrnoException;
@@ -215,6 +218,7 @@ describe("OIDC session crypto hardening", () => {
       },
     });
     expect(secondRead.equals(key)).toBe(true);
+    expect(secondLinkCalls).toBe(0);
   });
 
   test("hard-link fallback publishes a complete temporary key atomically", () => {
@@ -247,6 +251,92 @@ describe("OIDC session crypto hardening", () => {
       ),
     ).toBe(true);
     expect(existsSync(`${keyPath}.publish-lock`)).toBe(false);
+  });
+
+  test("hard-link publication happens inside the shared publish lock", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    let lockVisibleDuringPublish = false;
+
+    const key = loadOrCreateSessionKey(keyPath, {
+      linkFn: (temporary, destination) => {
+        lockVisibleDuringPublish = existsSync(`${destination}.publish-lock`);
+        linkSync(temporary, destination);
+      },
+    });
+
+    expect(key.length).toBe(32);
+    expect(lockVisibleDuringPublish).toBe(true);
+    expect(existsSync(`${keyPath}.publish-lock`)).toBe(false);
+  });
+
+  test("fallback never overwrites a key published concurrently by a link-capable process", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    const foreignKey = Buffer.alloc(32, 7);
+    let renameAttempts = 0;
+
+    const key = loadOrCreateSessionKey(keyPath, {
+      linkFn: () => {
+        writeFileSync(keyPath, `${foreignKey.toString("base64url")}\n`, {
+          mode: 0o600,
+        });
+        const err = new Error(
+          "hard links not supported",
+        ) as NodeJS.ErrnoException;
+        err.code = "ENOTSUP";
+        throw err;
+      },
+      renameFn: () => {
+        renameAttempts += 1;
+        throw new Error("rename must not overwrite the concurrent key");
+      },
+    });
+
+    expect(key.equals(foreignKey)).toBe(true);
+    expect(renameAttempts).toBe(0);
+    expect(
+      Buffer.from(readFileSync(keyPath, "utf8").trim(), "base64url").equals(
+        foreignKey,
+      ),
+    ).toBe(true);
+  });
+
+  test("post-publish hardening failure keeps the published key for subsequent readers", () => {
+    const dir = makeTempDir();
+    const keyPath = join(dir, "oidc-session-key");
+    const previousUser = process.env.USERNAME;
+    const previousDomain = process.env.USERDOMAIN;
+    process.env.USERNAME = "testuser";
+    delete process.env.USERDOMAIN;
+    setPlatformForTests("win32");
+    setIcaclsRunnerForTests((args) => {
+      if (args[0] === keyPath) {
+        return { success: false, exitCode: 5, timedOut: false, stdout: "" };
+      }
+      return { success: true, exitCode: 0, timedOut: false, stdout: "" };
+    });
+
+    try {
+      expect(() => loadOrCreateSessionKey(keyPath)).toThrow();
+      expect(existsSync(keyPath)).toBe(true);
+      const persisted = readFileSync(keyPath, "utf8").trim();
+      expect(Buffer.from(persisted, "base64url").length).toBe(32);
+
+      setIcaclsRunnerForTests(() => ({
+        success: true,
+        exitCode: 0,
+        timedOut: false,
+        stdout: "",
+      }));
+      const reread = loadOrCreateSessionKey(keyPath);
+      expect(reread.equals(Buffer.from(persisted, "base64url"))).toBe(true);
+    } finally {
+      if (previousUser === undefined) delete process.env.USERNAME;
+      else process.env.USERNAME = previousUser;
+      if (previousDomain === undefined) delete process.env.USERDOMAIN;
+      else process.env.USERDOMAIN = previousDomain;
+    }
   });
 
   test("hard-link fallback leaves no partial key or publish lock after a rename failure", () => {

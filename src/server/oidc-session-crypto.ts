@@ -32,7 +32,6 @@ const ENC_PREFIX = "v1:";
 const ORPHAN_KEY_TMP_MAX_AGE_MS = 60_000;
 const ORPHAN_KEY_TMP_RE = /^\..+\.oidc-key\.tmp$/;
 const KEY_PUBLISH_LOCK_TIMEOUT_MS = 5_000;
-const KEY_PUBLISH_LOCK_STALE_MS = 30_000;
 const LINK_FALLBACK_CODES = new Set([
   "ENOTSUP",
   "EOPNOTSUPP",
@@ -75,6 +74,10 @@ function sleepSync(ms: number): void {
  * Hard-link publication is atomic and exclusive. Where links are unsupported,
  * this lock directory preserves the same invariant around an atomic rename:
  * one publisher completes a fully written temporary key before it becomes visible.
+ * Every publisher uses the lock, including hard-link capable ones, so mixed
+ * filesystems/processes cannot overwrite each other's published key. The lock is
+ * never broken while held: after a crash startup fails closed instead of racing a
+ * publisher that is still alive.
  */
 function acquireKeyPublishLock(path: string): () => void {
   const lockPath = `${path}.publish-lock`;
@@ -85,16 +88,6 @@ function acquireKeyPublishLock(path: string): () => void {
       return () => removeDirBestEffort(lockPath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      try {
-        const stat = lstatSync(lockPath);
-        if (Date.now() - stat.mtimeMs >= KEY_PUBLISH_LOCK_STALE_MS) {
-          removeDirBestEffort(lockPath);
-          continue;
-        }
-      } catch (statError) {
-        if ((statError as NodeJS.ErrnoException).code === "ENOENT") continue;
-        throw statError;
-      }
       if (Date.now() - startedMs >= KEY_PUBLISH_LOCK_TIMEOUT_MS) {
         throw new Error("OIDC session key publish lock timed out");
       }
@@ -180,7 +173,6 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
   const key = randomBytes(KEY_BYTES);
   const temporary = join(directory, `.${randomUUID()}.oidc-key.tmp`);
   const publishLink = options?.linkFn ?? linkSync;
-  let linked = false;
   let fd: number | null = null;
   try {
     fd = openSync(temporary, "wx", 0o600);
@@ -195,19 +187,27 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
         "OIDC session key temporary ACL hardening did not complete",
       );
     }
+
+    const releasePublishLock = acquireKeyPublishLock(path);
     try {
-      publishLink(temporary, path);
-      linked = true;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? "";
-      if (code === "EEXIST") {
-        return readExistingKey(path);
-      }
-      if (!LINK_FALLBACK_CODES.has(code)) {
-        throw error;
-      }
-      const releasePublishLock = acquireKeyPublishLock(path);
       try {
+        return readExistingKey(path);
+      } catch (readError) {
+        if ((readError as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw readError;
+        }
+      }
+
+      try {
+        publishLink(temporary, path);
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "";
+        if (code === "EEXIST") {
+          return readExistingKey(path);
+        }
+        if (!LINK_FALLBACK_CODES.has(code)) {
+          throw error;
+        }
         try {
           return readExistingKey(path);
         } catch (readError) {
@@ -216,19 +216,16 @@ function createKeyFile(path: string, options?: LoadOrCreateKeyOptions): Buffer {
           }
         }
         (options?.renameFn ?? renameSync)(temporary, path);
-        linked = true;
-      } finally {
-        releasePublishLock();
       }
+
+      const finalHardened = hardenSecretPath(path, { required: true });
+      if (!finalHardened.ok) {
+        throw new Error("OIDC session key ACL hardening did not complete");
+      }
+      return key;
+    } finally {
+      releasePublishLock();
     }
-    const finalHardened = hardenSecretPath(path, { required: true });
-    if (!finalHardened.ok) {
-      throw new Error("OIDC session key ACL hardening did not complete");
-    }
-    return key;
-  } catch (error) {
-    if (linked) removeBestEffort(path);
-    throw error;
   } finally {
     if (fd !== null) {
       try {
