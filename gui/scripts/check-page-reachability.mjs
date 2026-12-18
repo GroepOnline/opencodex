@@ -189,7 +189,7 @@ function isImportMetaGlobCall(node) {
   );
 }
 
-function extractSpecifiers(filePath) {
+function parseTypeScriptModule(filePath) {
   const sourceText = readFileSync(filePath, "utf8");
   const extension = extname(filePath);
   const scriptKind = [".tsx", ".jsx", ".js", ".mjs", ".cjs"].includes(extension)
@@ -213,30 +213,66 @@ function extractSpecifiers(filePath) {
       `Could not parse ${relative(GUI_ROOT, filePath)}:${position.line + 1}:${position.character + 1}: ${ts.flattenDiagnosticMessageText(first.messageText, " ")}`,
     );
   }
+  return sourceFile;
+}
+
+function importHasRuntimeBinding(node) {
+  const clause = node.importClause;
+  if (!clause) return true; // side-effect import
+  if (clause.isTypeOnly) return false;
+  if (clause.name) return true;
+  if (!clause.namedBindings) return false;
+  if (ts.isNamespaceImport(clause.namedBindings)) return true;
+  return clause.namedBindings.elements.some(
+    (specifier) => !specifier.isTypeOnly,
+  );
+}
+
+function exportHasRuntimeBinding(node) {
+  if (node.isTypeOnly) return false;
+  if (!node.exportClause) return true; // export * from
+  if (ts.isNamespaceExport(node.exportClause)) return true;
+  return node.exportClause.elements.some((specifier) => !specifier.isTypeOnly);
+}
+
+function hasDeclareModifier(node) {
+  if (!ts.canHaveModifiers(node)) return false;
+  return (ts.getModifiers(node) ?? []).some(
+    (modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword,
+  );
+}
+
+function isTypeOnlyStatement(statement) {
+  if (ts.isImportDeclaration(statement)) {
+    return !importHasRuntimeBinding(statement);
+  }
+  if (ts.isExportDeclaration(statement)) {
+    return !exportHasRuntimeBinding(statement);
+  }
+  if (ts.isImportEqualsDeclaration(statement)) {
+    return statement.isTypeOnly;
+  }
+  if (
+    ts.isInterfaceDeclaration(statement) ||
+    ts.isTypeAliasDeclaration(statement) ||
+    statement.kind === ts.SyntaxKind.EmptyStatement
+  ) {
+    return true;
+  }
+  return hasDeclareModifier(statement);
+}
+
+function moduleIsTypeOnly(filePath) {
+  return parseTypeScriptModule(filePath).statements.every((statement) =>
+    isTypeOnlyStatement(statement),
+  );
+}
+
+function extractSpecifiers(filePath) {
+  const sourceFile = parseTypeScriptModule(filePath);
   const specifiers = [];
   const typeSpecifiers = [];
   const importMetaGlobs = [];
-
-  function importHasRuntimeBinding(node) {
-    const clause = node.importClause;
-    if (!clause) return true; // side-effect import
-    if (clause.isTypeOnly) return false;
-    if (clause.name) return true;
-    if (!clause.namedBindings) return false;
-    if (ts.isNamespaceImport(clause.namedBindings)) return true;
-    return clause.namedBindings.elements.some(
-      (specifier) => !specifier.isTypeOnly,
-    );
-  }
-
-  function exportHasRuntimeBinding(node) {
-    if (node.isTypeOnly) return false;
-    if (!node.exportClause) return true; // export * from
-    if (ts.isNamespaceExport(node.exportClause)) return true;
-    return node.exportClause.elements.some(
-      (specifier) => !specifier.isTypeOnly,
-    );
-  }
 
   function visit(node) {
     if (
@@ -415,10 +451,19 @@ const { runtimeReachable, typeReachable } =
   collectReachableModules(ENTRY_POINTS);
 const allReachable = new Set([...runtimeReachable, ...typeReachable]);
 const srcModules = walkProductionModules(SRC_ROOT).sort();
+function isReachableProductionModule(filePath) {
+  if (runtimeReachable.has(filePath)) return true;
+  if (!typeReachable.has(filePath)) return false;
+  // Type-only imports erase their target at runtime. They satisfy this gate
+  // only for modules that are themselves erased type contracts; a runtime
+  // export or side effect must still be reachable through a runtime import.
+  return moduleIsTypeOnly(filePath);
+}
+
 const unreachable = srcModules.filter((filePath) =>
   isPageModule(filePath)
     ? !runtimeReachable.has(filePath)
-    : !allReachable.has(filePath),
+    : !isReachableProductionModule(filePath),
 );
 
 console.log("GUI src reachability check");

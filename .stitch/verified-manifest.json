@@ -3,20 +3,26 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "d00099e0d48b904b15e2a0657dfeabe339623c72",
-  "treeSha": "20c7edeed98bb631878cf005942b9253c4302834",
+  "headSha": "fbb7ec696137172eb745b15b4d396296648408f6",
+  "treeSha": "583cdb8739f8f216465223df398df48d167ea524",
   "changedFiles": [
     {
       "path": "gui/scripts/check-page-reachability.mjs",
       "status": "modified",
-      "sha256": "9f1ca00b50919ba12da64c1a1ed55d1184519a886e88f8d48e9eed594ed65029",
-      "sizeBytes": 13546
+      "sha256": "476fe9e85ea5da9a7b3703e03ebaa4a2a024d74e7e0ae1dce1013784ec65bd3e",
+      "sizeBytes": 14943
     },
     {
       "path": "gui/src/app-routing.ts",
       "status": "modified",
       "sha256": "12c9fcd101205804ca4cfe28354ed4329b37a2b4b6034b1af9ce4fc812c611d9",
       "sizeBytes": 4717
+    },
+    {
+      "path": "gui/src/codex-multi-state.ts",
+      "status": "modified",
+      "sha256": "885910c5f2aca6393c696085595e09d88f73b50ab0c82ae3ff39cc049de450bd",
+      "sizeBytes": 79
     },
     {
       "path": "gui/src/components/MatrixMark.tsx",
@@ -47,6 +53,12 @@
       "status": "deleted",
       "sha256": null,
       "sizeBytes": 0
+    },
+    {
+      "path": "gui/src/i18n/index.ts",
+      "status": "modified",
+      "sha256": "a4ced1267d47a1e2dc47b1f2b1439c6101a8d275c118db406b809a0aa55c9b74",
+      "sizeBytes": 51
     },
     {
       "path": "gui/src/icons.tsx",
@@ -93,8 +105,14 @@
     {
       "path": "gui/tests/add-provider-oauth-url-leak.test.tsx",
       "status": "modified",
-      "sha256": "9cf5d1a038fbcc2302a0742e99f4a48b4fee000f6e13fe11213cce793aabc241",
-      "sizeBytes": 8874
+      "sha256": "06272fbeced58dad9a2da80fb52b539e4f90357189fa534b516957cfb0a0ac76",
+      "sizeBytes": 8881
+    },
+    {
+      "path": "gui/tests/admin-token-dialog.test.tsx",
+      "status": "modified",
+      "sha256": "8aa181a85f7beb4e22791be8550697ce8d6214f048742f438b471610fa388cdf",
+      "sizeBytes": 8988
     },
     {
       "path": "gui/tests/matrix-mark.test.tsx",
@@ -105,8 +123,20 @@
     {
       "path": "gui/tests/page-reachability.test.ts",
       "status": "modified",
-      "sha256": "80cbfd8562e4be7b215190a0a1fa0675e77579bd030bf264a8f4a6db376a3f23",
-      "sizeBytes": 18066
+      "sha256": "1cb34cc482875fec6cc8736fa7165627d76428652b1ec2367c7088ec2c3a68b9",
+      "sizeBytes": 18663
+    },
+    {
+      "path": "gui/tests/session-account-menu.test.tsx",
+      "status": "modified",
+      "sha256": "1ab0a9a9462b2e5970d1f0cb7c357820cfc05652726d2af6b0c7377cfe548554",
+      "sizeBytes": 9167
+    },
+    {
+      "path": "tests/codex-account-mode-state.test.ts",
+      "status": "deleted",
+      "sha256": null,
+      "sizeBytes": 0
     }
   ],
   "proofArtifacts": [],

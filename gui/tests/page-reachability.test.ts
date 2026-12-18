@@ -542,7 +542,7 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).toBe(0);
   });
 
-  it("treats non-page modules imported via type-only imports as reachable", () => {
+  it("treats pure type-only modules imported via type-only imports as reachable", () => {
     const fixture = writeFixture([
       ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
       [
@@ -557,6 +557,23 @@ describe("check-page-reachability", () => {
 
     expect(fixture.output).toContain("PASS");
     expect(fixture.exitCode).toBe(0);
+  });
+
+  it("does not let a type-only import hide runtime-bearing module code", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      [
+        "src/App.tsx",
+        'import type { SharedContract } from "./types/contract";\nexport type { SharedContract };\n',
+      ],
+      [
+        "src/types/contract.ts",
+        "export interface SharedContract { id: string }\nexport const runtimeMarker = true;\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("src/types/contract.ts");
+    expect(fixture.exitCode).not.toBe(0);
   });
 
   it("allows explicitly allowlisted non-runtime modules without production imports", () => {

@@ -140,7 +140,7 @@ async function mountModal(onAdded: (name: string) => void = () => {}) {
           apiBase=""
           existingNames={[]}
           initialTier="paid"
-          onClose={() => {}}
+          onClose={() => undefined}
           onAdded={onAdded}
         />
       </LanguageProvider>,
