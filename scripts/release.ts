@@ -50,7 +50,6 @@ const CI_WORKFLOW = "ci.yml";
 const SERVICE_WORKFLOW = "service-lifecycle.yml";
 const CI_WAIT_TIMEOUT_MS = 45 * 60 * 1000;
 const CI_POLL_MS = 10 * 1000;
-const RELEASE_DISPATCH_CLOCK_SKEW_MS = 5_000;
 
 async function runQuiet(
   command: string[],
@@ -343,13 +342,13 @@ async function watchRun(id: string | number): Promise<void> {
  *
  * @param sha - The commit SHA associated with the workflow run
  * @param branch - The branch containing the commit
- * @param createdAfterIso - The earliest allowed workflow creation timestamp in ISO format
+ * @param createdAfterRunId - The pre-dispatch provider run-id watermark; only newer runs validate
  * @returns The matching GitHub Actions workflow run
  */
 async function waitForReleaseWorkflowRun(
   sha: string,
   branch: string,
-  createdAfterIso: string,
+  createdAfterRunId: number,
 ): Promise<GhRun> {
   const deadline = Date.now() + 2 * 60 * 1000;
   let attempt = 1;
@@ -358,10 +357,8 @@ async function waitForReleaseWorkflowRun(
       await $`gh run list --workflow release.yml --branch ${branch} --commit ${sha} --limit 20 --json createdAt,databaseId,headSha,status,url`.text();
     const runs = (JSON.parse(raw) as GhRun[])
       .filter((run) => run.headSha === sha)
-      .filter((run) => !run.createdAt || run.createdAt >= createdAfterIso)
-      .sort((a, b) =>
-        String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")),
-      );
+      .filter((run) => run.databaseId > createdAfterRunId)
+      .sort((a, b) => b.databaseId - a.databaseId);
     const run = runs[0];
     if (run) {
       console.log(`→ Release workflow run found: ${run.url}`);
@@ -761,16 +758,17 @@ if (liveOriginSha !== releaseSha) {
 }
 
 console.log(`→ dispatch Release (tag=${tag}, dry-run=${dryRun})`);
-const dispatchStartedAt = new Date(
-  Date.now() - RELEASE_DISPATCH_CLOCK_SKEW_MS,
-).toISOString();
+const releaseRunWatermark = await workflowRunWatermark(
+  releaseSha,
+  "release.yml",
+);
 await $`gh workflow run release.yml --ref ${branch} -f version=${version} -f tag=${tag} -f expected-sha=${releaseSha} -f dry-run=${String(dryRun)}`;
 
 // 5. Watch it.
 const releaseRun = await waitForReleaseWorkflowRun(
   releaseSha,
   branch,
-  dispatchStartedAt,
+  releaseRunWatermark,
 );
 await watchRun(releaseRun.databaseId);
 console.log(

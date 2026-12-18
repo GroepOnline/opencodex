@@ -319,7 +319,20 @@ if (args[0] === "run" && args[1] === "list") {
     process.exit(0);
   }
   if (args.includes("release.yml")) {
-    stdout(JSON.stringify([{ createdAt: new Date().toISOString(), databaseId: 9, headSha, status: "queued", url: "https://example.test/release" }]));
+    const releaseDispatchCount = state.releaseDispatchCount ?? 0;
+    const releaseRuns = [
+      { createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 9, headSha, status: "completed", url: "https://example.test/stale-release" },
+    ];
+    for (let dispatch = 0; dispatch < releaseDispatchCount; dispatch += 1) {
+      releaseRuns.push({
+        createdAt: new Date().toISOString(),
+        databaseId: 10 + dispatch,
+        headSha,
+        status: "queued",
+        url: "https://example.test/release-" + (10 + dispatch),
+      });
+    }
+    stdout(JSON.stringify(releaseRuns));
     process.exit(0);
   }
 }
@@ -329,6 +342,9 @@ if (args[0] === "workflow" && args[1] === "run") {
   }
   if (args.includes("service-lifecycle.yml")) {
     state.serviceDispatchCount = (state.serviceDispatchCount ?? 0) + 1;
+  }
+  if (args.includes("release.yml")) {
+    state.releaseDispatchCount = (state.releaseDispatchCount ?? 0) + 1;
   }
   writeState(state);
   process.exit(0);
@@ -758,6 +774,32 @@ describe("release helper", () => {
       ];
     expect(jsonFields?.split(",")).toContain("event");
     expect(jsonFields?.split(",")).toContain("databaseId");
+
+    const releaseDispatchIndex = findCallIndex(
+      calls,
+      "gh",
+      (call) =>
+        call.args[0] === "workflow" &&
+        call.args[1] === "run" &&
+        call.args.includes("release.yml"),
+    );
+    const releaseListIndexes = calls.flatMap((call, index) =>
+      call.name === "gh" &&
+      call.args[0] === "run" &&
+      call.args[1] === "list" &&
+      call.args.includes("release.yml")
+        ? [index]
+        : [],
+    );
+    const releaseWatermarkIndex = releaseListIndexes
+      .filter((index) => index < releaseDispatchIndex)
+      .at(-1);
+    const postReleaseDispatchListIndex = releaseListIndexes.find(
+      (index) => index > releaseDispatchIndex,
+    );
+    expect(releaseDispatchIndex).toBeGreaterThanOrEqual(0);
+    expect(releaseWatermarkIndex).toBeGreaterThanOrEqual(0);
+    expect(postReleaseDispatchListIndex).toBeGreaterThan(releaseDispatchIndex);
   });
 
   test("a newer failed exact CI run is not hidden by an older successful run", () => {

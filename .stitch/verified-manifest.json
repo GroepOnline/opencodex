@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "de0f0602a7d879a1ed57753e9cec12a7421fc094",
-  "treeSha": "c7141e4cb57b4cc0b1cfd84069d7ca190cbe786c",
+  "headSha": "264e763a82d21bdcd99a92887bbcff8fae56c493",
+  "treeSha": "6d2a09088c09d54e4e7520524347b6725726558c",
   "changedFiles": [
     {
       "path": "scripts/release-pr.ts",
@@ -15,14 +15,14 @@
     {
       "path": "scripts/release.ts",
       "status": "modified",
-      "sha256": "6a6509f3c76d5a14928640e40737ed8a64775ab629847d9058e67e26b6f96ddd",
-      "sizeBytes": 25608
+      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
+      "sizeBytes": 25493
     },
     {
       "path": "tests/release-helper.test.ts",
       "status": "modified",
-      "sha256": "d6f12b005fa775dbb03f2bcf7697930578799dfaa60f80f37937afb233105f98",
-      "sizeBytes": 36964
+      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
+      "sizeBytes": 38416
     },
     {
       "path": "tests/release-pr.test.ts",
