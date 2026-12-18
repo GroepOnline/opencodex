@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "5ebccecdd2d301c68a2717ebb41d283d4dbfc093",
-  "treeSha": "bd888cd9fcee2e7e484ea41761d790d2ee00e96c",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "4467cd48542b663bc59eb5addf82071ddad5f5eb",
+  "treeSha": "2bef63475602f5aa5482042a754410f866760c3c",
   "changedFiles": [
     {
       "path": "tests/client-artifact.test.ts",
