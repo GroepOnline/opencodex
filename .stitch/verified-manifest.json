@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "53fc3b8968959c0d968b6f92d306c3edd7e5d957",
-  "treeSha": "f3ada8c3dd1c6217ccc3c0cb255896663d639714",
+  "headSha": "30e5ceb79594890cbfc6da91a80b4f431a62c9af",
+  "treeSha": "6a35945b86ad3ce67b89c5b18dce8b754492eba8",
   "changedFiles": [
     {
       "path": ".compound-engineering/README.md",
@@ -159,8 +159,8 @@
     {
       "path": "Dockerfile",
       "status": "modified",
-      "sha256": "b5edf05847a9ddff2005dcb1260cabf26808fa1b6d0a2ab71e8cfc952e99e648",
-      "sizeBytes": 3078
+      "sha256": "b0ae9436b014e8abd07bf52abde10d16f0ca26f60a5e33eb8d19e22e2e003ba8",
+      "sizeBytes": 3162
     },
     {
       "path": "docs-site/src/content/docs/benchmarks/coding.mdx",
@@ -4581,8 +4581,8 @@
     {
       "path": "tests/container-image.test.ts",
       "status": "modified",
-      "sha256": "809a61824062e443964b3e8015c0735f146310d18e38a36c8a4a660a18464a1c",
-      "sizeBytes": 9476
+      "sha256": "89034978e270780944214f15610d28c9653eec70d0256e591f46bbea016fd227",
+      "sizeBytes": 9601
     },
     {
       "path": "tests/container-smoke.test.ts",
