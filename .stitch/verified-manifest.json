@@ -2,33 +2,45 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "02e3a19253b79e3173df9debd3ae257cabcc7c8e",
-  "treeSha": "1f3f4d4df8f0bd549ae735d7d8da91543bad13bb",
+  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
+  "headSha": "d66894465f0b7510ce308816e53ea9c591043aca",
+  "treeSha": "06019b93015ae8cf9ebabe9ec983f6f3b685801e",
   "changedFiles": [
     {
-      "path": "scripts/release-pr.ts",
+      "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "3af1ed7a67cc60e57cf7e0e0d01a56f5f02d5b4be558723a16afb9ef180ecdbc",
-      "sizeBytes": 24114
+      "sha256": "2c69649016850affb47c9b09381039262aa3edfb984960cffdaab2bf7c568fd7",
+      "sizeBytes": 7848
     },
     {
-      "path": "scripts/release.ts",
-      "status": "modified",
-      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
-      "sizeBytes": 25493
+      "path": "src/cli/init-sync.ts",
+      "status": "added",
+      "sha256": "dd87551bf77d9b3ee427cc69b170529b10c6c9ee3b032e5a94c96edf351f0f44",
+      "sizeBytes": 5621
     },
     {
-      "path": "tests/release-helper.test.ts",
+      "path": "src/cli/init.ts",
       "status": "modified",
-      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
-      "sizeBytes": 38416
+      "sha256": "9b4805b9fab58a564c611c5514f2894e2efc89fd0cb652982799f2cc505fe6bc",
+      "sizeBytes": 20523
     },
     {
-      "path": "tests/release-pr.test.ts",
+      "path": "src/config/reconcile.ts",
       "status": "modified",
-      "sha256": "0567fd8276f90129df3055f6eda4444be7c003de7a004a3daab401a7af091dbd",
-      "sizeBytes": 33459
+      "sha256": "26a8055b9909278efbcfe9786e9a9102a815c6333deba757517d8e316eb99c88",
+      "sizeBytes": 13452
+    },
+    {
+      "path": "tests/config-user-edits.test.ts",
+      "status": "modified",
+      "sha256": "8252be1e99f18e68ec5e73a0f737947b333b3d1244b2b688523085fbe0fe2b93",
+      "sizeBytes": 13744
+    },
+    {
+      "path": "tests/init-safe-merge.test.ts",
+      "status": "modified",
+      "sha256": "d95e6da34422cd2b6415516fedb4dff58386464835b47087c6643ce35bda181b",
+      "sizeBytes": 37230
     }
   ],
   "proofArtifacts": [

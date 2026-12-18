@@ -5,6 +5,8 @@ import {
   readConfigDiagnostics,
 } from "./diagnostics";
 import { getConfigPath } from "./paths";
+import { providerConfigSchema } from "./schemas";
+import { hasOwnProvider, isValidProviderName } from "./validators";
 
 // ---------------------------------------------------------------------------
 // Hand-edit protection for the `claudeCode` subtree (devlog 260726_claude_auth_auto/040 H1).
@@ -23,6 +25,8 @@ import { getConfigPath } from "./paths";
  * against, or a later stale save would masquerade as "our own change".
  */
 const claudeCodeBaseline = new WeakMap<OcxConfig, unknown>();
+const providersBaseline = new WeakMap<OcxConfig, Record<string, unknown>>();
+const defaultProviderBaseline = new WeakMap<OcxConfig, string>();
 
 /**
  * The live config retains the address of the socket Bun actually opened, while
@@ -44,6 +48,11 @@ const persistedLiveServerBinding = new WeakMap<
  */
 export function armClaudeCodeBaseline(config: OcxConfig): void {
   claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
+  providersBaseline.set(
+    config,
+    structuredClone(config.providers ?? {}) as Record<string, unknown>,
+  );
+  defaultProviderBaseline.set(config, config.defaultProvider);
 }
 
 /** Test seam only: is this instance armed? */
@@ -219,6 +228,15 @@ export function reconcileLiveConfigFromDisk(
     else config.claudeCode = structuredClone(persisted.claudeCode);
     claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
   }
+  if (providersBaseline.has(config)) {
+    providersBaseline.set(
+      config,
+      structuredClone(persisted.providers ?? {}) as Record<string, unknown>,
+    );
+  }
+  if (defaultProviderBaseline.has(config)) {
+    defaultProviderBaseline.set(config, persisted.defaultProvider);
+  }
 }
 
 /** The literal file, with no schema merge or default injection. */
@@ -263,16 +281,46 @@ function readPersistedServerBinding(
   return { port, ...(hostname !== undefined ? { hostname } : {}) };
 }
 
+function readPersistedProviders(
+  raw: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (!isPlainConfigRecord(raw.providers)) return undefined;
+  const validated: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(raw.providers)) {
+    if (FORBIDDEN_CONFIG_KEYS.has(name) || !isValidProviderName(name)) {
+      return undefined;
+    }
+    const parsed = providerConfigSchema.safeParse(value);
+    if (!parsed.success) return undefined;
+    validated[name] = parsed.data;
+  }
+  return validated;
+}
+
+function readPersistedDefaultProvider(
+  raw: Record<string, unknown>,
+): string | undefined {
+  return typeof raw.defaultProvider === "string" &&
+    raw.defaultProvider.length > 0
+    ? raw.defaultProvider
+    : undefined;
+}
+
 /**
- * Reconcile claudeCode and persisted server binding prior to saving a LIVE server config.
+ * Reconcile claudeCode, providers, defaultProvider, and persisted server binding prior to saving a LIVE server config.
  */
 export function saveConfigWithLiveGuards(
   config: OcxConfig,
   writeConfig: (value: OcxConfig) => void,
 ): void {
   const bindingBaseline = persistedLiveServerBinding.get(config);
+  const providersGuardArmed = providersBaseline.has(config);
+  const defaultProviderGuardArmed = defaultProviderBaseline.has(config);
   const onDisk =
-    claudeCodeBaseline.has(config) || bindingBaseline
+    claudeCodeBaseline.has(config) ||
+    providersGuardArmed ||
+    defaultProviderGuardArmed ||
+    bindingBaseline
       ? readRawConfigJson()
       : undefined;
   if (claudeCodeBaseline.has(config)) {
@@ -285,6 +333,34 @@ export function saveConfigWithLiveGuards(
       const weChanged = !deepEqual(config.claudeCode, baseline);
       if (diskChanged && !weChanged) {
         config.claudeCode = persistedClaudeCode;
+      }
+    }
+  }
+  if (providersGuardArmed && onDisk !== undefined) {
+    const persistedProviders = readPersistedProviders(onDisk);
+    if (persistedProviders !== undefined) {
+      if (!isPlainConfigRecord(config.providers)) {
+        config.providers = {};
+      }
+      reconcileConfigRecord(
+        config.providers as unknown as Record<string, unknown>,
+        providersBaseline.get(config)!,
+        persistedProviders,
+      );
+    }
+  }
+  if (defaultProviderGuardArmed && onDisk !== undefined) {
+    const persistedDefaultProvider = readPersistedDefaultProvider(onDisk);
+    if (persistedDefaultProvider !== undefined) {
+      const baseline = defaultProviderBaseline.get(config)!;
+      const diskChanged = persistedDefaultProvider !== baseline;
+      const weChanged = config.defaultProvider !== baseline;
+      if (
+        diskChanged &&
+        !weChanged &&
+        hasOwnProvider(config.providers, persistedDefaultProvider)
+      ) {
+        config.defaultProvider = persistedDefaultProvider;
       }
     }
   }
@@ -307,5 +383,14 @@ export function saveConfigWithLiveGuards(
   }
   if (claudeCodeBaseline.has(config)) {
     claudeCodeBaseline.set(config, structuredClone(config.claudeCode));
+  }
+  if (providersGuardArmed) {
+    providersBaseline.set(
+      config,
+      structuredClone(config.providers ?? {}) as Record<string, unknown>,
+    );
+  }
+  if (defaultProviderGuardArmed) {
+    defaultProviderBaseline.set(config, config.defaultProvider);
   }
 }

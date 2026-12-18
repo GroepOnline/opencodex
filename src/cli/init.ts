@@ -1,21 +1,13 @@
 import * as readline from "node:readline";
 import { StringDecoder } from "node:string_decoder";
-import {
-  constants as fsConstants,
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  unlinkSync,
-} from "node:fs";
+import { existsSync } from "node:fs";
 import { injectCodexConfig } from "../codex/inject";
 import {
-  classifyOpenAiTierBackup,
   getConfigPath,
   getDefaultConfig,
   hasOwnProvider,
   isValidProviderName,
   loadConfig,
-  saveConfig,
 } from "../config";
 import { enrichProviderFromCatalog } from "../oauth/key-providers";
 import {
@@ -23,13 +15,22 @@ import {
   type ProviderConnectivityResult,
 } from "../providers/connectivity";
 import { deriveInitProviders } from "../providers/derive";
+import type { LiveProxy } from "../server/proxy-liveness";
 import type { OcxConfig, OcxProviderConfig } from "../types";
+import {
+  cleanupOpenAiTierBackupAfterInit,
+  createConfigBackup,
+  formatInitCompletionMessage,
+  persistInitConfig,
+} from "./init-sync";
+export { cleanupOpenAiTierBackupAfterInit, createConfigBackup };
 import {
   CliUsageError,
   PromptCancelledError,
   promptSecret,
   type CliStdin,
   type CliStdout,
+  type RuntimeApiDeps,
 } from "./runtime-api";
 
 export interface InitPrompt {
@@ -58,6 +59,12 @@ export interface InitDeps {
     config: OcxConfig,
   ) => Promise<{ success: boolean; message: string }>;
   installShim?: () => { installed: boolean; message: string };
+  findLiveProxy?: () => Promise<LiveProxy | null>;
+  runtimeRequest?: (
+    path: string,
+    init?: RequestInit,
+    deps?: RuntimeApiDeps,
+  ) => Promise<unknown>;
 }
 
 const INIT_USAGE = "Usage: ocx init [--reset] [--skip-test]";
@@ -299,54 +306,6 @@ function printMenu(providers: InitProvider[]): void {
 
 const envKeyFor = (id: string) =>
   `${id.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_API_KEY`;
-
-/** Create a collision-safe `.bak` copy of an existing config before `--reset` overwrites it. */
-export function createConfigBackup(configPath = getConfigPath()): string {
-  for (let attempt = 0; attempt < 16; attempt++) {
-    const backupPath = `${configPath}.${Date.now()}${attempt ? `-${attempt}` : ""}.bak`;
-    try {
-      copyFileSync(configPath, backupPath, fsConstants.COPYFILE_EXCL);
-      return backupPath;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-      throw error;
-    }
-  }
-  throw new Error(`Unable to allocate a backup file for ${configPath}`);
-}
-
-/** Post-init cleanup of `.pre-openai-tiers-v2.bak` with rollback preservation (issue #257). */
-export function cleanupOpenAiTierBackupAfterInit(
-  configPath = getConfigPath(),
-): void {
-  const backup = `${configPath}.pre-openai-tiers-v2.bak`;
-  try {
-    if (!existsSync(backup)) return;
-    if (classifyOpenAiTierBackup(readFileSync(backup)) === "stale") {
-      unlinkSync(backup);
-      return;
-    }
-    // Publish the preserved snapshot with a no-replace copy (COPYFILE_EXCL) so a
-    // destination collision (frozen/rolled-back clock, pre-created file) can never
-    // silently overwrite another rollback snapshot; retry with a sequence suffix.
-    for (let attempt = 0; attempt < 16; attempt++) {
-      const preserved = `${configPath}.pre-openai-tiers-v1-rollback.${Date.now()}${attempt ? `-${attempt}` : ""}.bak`;
-      try {
-        copyFileSync(backup, preserved, fsConstants.COPYFILE_EXCL);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-        throw error;
-      }
-      unlinkSync(backup);
-      writeErrorLine(
-        `⚠️  Kept your pre-migration config rollback snapshot at ${preserved}`,
-      );
-      return;
-    }
-  } catch {
-    /* cleanup is best-effort; never block init on backup housekeeping */
-  }
-}
 
 export async function runInit(
   argv: string[] = [],
@@ -621,20 +580,20 @@ export async function runInit(
           defaultProvider,
         };
 
-    if (options.reset && existsSync(configPath)) {
-      const backupPath = createConfigBackup(configPath);
-      writeLine(`📦 Backed up previous config to ${backupPath}`);
-    }
-
-    saveConfig(config);
-    // Init writes a fresh config, so a stale pre-migration backup from a previous
-    // installation would make the next `ocx start` crash on a stale-backup
-    // collision (issue #257). But only a STALE backup (unparseable, or already a
-    // post-migration v2 snapshot) may be deleted; a backup that still parses as a
-    // valid pre-migration (v1) config is a user-intentional rollback point and is
-    // preserved by renaming it out of the collision path (sol review 260722).
-    cleanupOpenAiTierBackupAfterInit();
-    writeLine(`\n✅ Config saved to ${configPath}`);
+    const syncResult = await persistInitConfig({
+      config,
+      configPath,
+      latestConfig,
+      providerName,
+      providerConfig,
+      defaultProvider,
+      reset: options.reset,
+      deps,
+      createBackup: createConfigBackup,
+      cleanupTierBackup: cleanupOpenAiTierBackupAfterInit,
+      writeLine,
+      writeErrorLine,
+    });
     if (oauthHint)
       writeLine(
         `🔐 Authenticate this provider with:  ocx login ${providerName}`,
@@ -699,9 +658,7 @@ export async function runInit(
       }
     }
 
-    writeLine(
-      `\n🚀 Setup complete! Run 'ocx start' (or 'ocx claude') to start the proxy.`,
-    );
+    writeLine(formatInitCompletionMessage(providerName, syncResult));
   } catch (err) {
     if (err instanceof PromptCancelledError) {
       writeLine("\nSetup cancelled.");
