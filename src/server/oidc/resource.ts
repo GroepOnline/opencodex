@@ -21,9 +21,14 @@ export function parseGroupsFromPayload(payload: {
 function normalizeResourceUrl(value: string): string {
   const trimmed = value.trim();
   try {
-    return new URL(trimmed).toString();
+    const parsed = new URL(trimmed);
+    const normalized = parsed.toString();
+    if (!parsed.search && !parsed.hash && normalized.endsWith("/")) {
+      return normalized.replace(/\/+$/, "");
+    }
+    return normalized;
   } catch {
-    return trimmed;
+    return trimmed.replace(/\/+$/, "");
   }
 }
 
@@ -126,4 +131,29 @@ export function introspectionResourceValid(
     return resourceClaimMatches(result.aud, expectedResource);
   }
   return false;
+}
+
+export function idTokenHasMatchingResource(
+  idToken: string | undefined,
+  expectedResource: string,
+): boolean {
+  if (!idToken) return false;
+  const payload = decodeJwtPayload(idToken);
+  if (!payload || !cgPlaneValid(payload.cg_plane)) return false;
+  return (
+    payload.resource !== undefined &&
+    resourceClaimMatches(payload.resource, expectedResource)
+  );
+}
+
+export function userinfoResourceValid(
+  info: { resource?: unknown },
+  expectedResource: string | null,
+  requireResource: boolean,
+): boolean {
+  if (!expectedResource) return true;
+  if (info.resource !== undefined) {
+    return resourceClaimMatches(info.resource, expectedResource);
+  }
+  return !requireResource;
 }

@@ -2,33 +2,69 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "02e3a19253b79e3173df9debd3ae257cabcc7c8e",
-  "treeSha": "1f3f4d4df8f0bd549ae735d7d8da91543bad13bb",
+  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
+  "headSha": "fb7b5e306b8fc315ec1363447596c0939f26a424",
+  "treeSha": "2b20e7d753e5f2cfe7f3be1743628d9e16673cfb",
   "changedFiles": [
     {
-      "path": "scripts/release-pr.ts",
+      "path": "ci/source-quality.json",
       "status": "modified",
-      "sha256": "3af1ed7a67cc60e57cf7e0e0d01a56f5f02d5b4be558723a16afb9ef180ecdbc",
-      "sizeBytes": 24114
+      "sha256": "cc7c9a5a107eac05fb52bb9dc76792572dee45da94b7aab3ece4984118ca73cb",
+      "sizeBytes": 7848
     },
     {
-      "path": "scripts/release.ts",
-      "status": "modified",
-      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
-      "sizeBytes": 25493
+      "path": "src/server/oidc-session-crypto.ts",
+      "status": "added",
+      "sha256": "ede8e6563095d6b4b1ce66d5d41cd785422a19d878ce6ac15d7012a2d259cd00",
+      "sizeBytes": 5979
     },
     {
-      "path": "tests/release-helper.test.ts",
+      "path": "src/server/oidc-session-store.ts",
       "status": "modified",
-      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
-      "sizeBytes": 38416
+      "sha256": "23df9ad306ab985e87af4633b1f14b43cf933d31ab287172ac93326c77b4ea45",
+      "sizeBytes": 18887
     },
     {
-      "path": "tests/release-pr.test.ts",
+      "path": "src/server/oidc/callback-helpers.ts",
       "status": "modified",
-      "sha256": "0567fd8276f90129df3055f6eda4444be7c003de7a004a3daab401a7af091dbd",
-      "sizeBytes": 33459
+      "sha256": "2b881480490185d388df25580705194cfef0fc4b3b9108a789c41ed19b8f23d9",
+      "sizeBytes": 9587
+    },
+    {
+      "path": "src/server/oidc/config.ts",
+      "status": "modified",
+      "sha256": "2eda1e758724ebfb4af29311ccf33a41c1de5c58ef7c25c8be04d5cce915823b",
+      "sizeBytes": 11376
+    },
+    {
+      "path": "src/server/oidc/handlers.ts",
+      "status": "modified",
+      "sha256": "cce31cfbec5474b740b70a003fb9231ec3610f3ad0072ea58edbb8a6a3d6ae2d",
+      "sizeBytes": 11631
+    },
+    {
+      "path": "src/server/oidc/resource.ts",
+      "status": "modified",
+      "sha256": "46fe65d0081fe3eccef6612b6eb81babdd4d8b995cb1dd15c40d763f077735d4",
+      "sizeBytes": 4589
+    },
+    {
+      "path": "src/server/oidc/session-active.ts",
+      "status": "modified",
+      "sha256": "4546b6a88957748e488fae24733fd36e2fed2a70b5182dce33403c77080625b6",
+      "sizeBytes": 7229
+    },
+    {
+      "path": "src/server/oidc/session-refresh.ts",
+      "status": "modified",
+      "sha256": "5cdf972483236dab26bf9d649c3af33ebc6d19c32d86743a6dae97c221a07ade",
+      "sizeBytes": 13091
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "55cb202a88ac2132a9977ad62d3cd46d02cdfc90770055be35d9fedc29028853",
+      "sizeBytes": 173391
     }
   ],
   "proofArtifacts": [
@@ -41,8 +77,44 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-src",
+      "command": "bun run lint:src",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "source-quality",
+      "command": "bun run check:source-quality",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "oidc-tests",
+      "command": "bun test tests/oidc-auth.test.ts tests/oidc-introspection-client-auth.test.ts",
       "exitCode": 0,
       "skipped": 0
     },
