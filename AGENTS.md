@@ -113,9 +113,12 @@ these invariants covered by focused regression tests.
 
 ```bash
 bun install
-bun run typecheck      # bun x tsc --noEmit (strict)
+bun run typecheck      # tsc --noEmit + tsconfig.check.json (strict)
 bun run test           # full tests/ suite
+bun run lint:root      # root ESLint (src/, scripts/, tests/, bin/)
 bun run lint:gui       # GUI eslint
+bun run format:check   # changed-file Prettier check (shared with CI & verify:gate)
+bun run setup:hooks    # activate .husky/pre-commit and .husky/pre-push hooks
 bun run privacy:scan   # credential/privacy scan used by CI
 bun run build:gui      # Vite GUI build
 ```

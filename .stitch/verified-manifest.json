@@ -2,22 +2,101 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "headSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "treeSha": "ea6f84dbcb6229f05df716eff5eee10b3977f230",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "a532e18c1cb03bc20b084e2b59a5c198a59d0cb3",
+  "treeSha": "21e1e2bd5314dc2d8296443488698dadfd3f9994",
   "changedFiles": [
     {
-      "path": "tests/oidc-auth.test.ts",
+      "path": ".cursor/environment.json",
       "status": "modified",
-      "sha256": "0b6f41237549ff7d7161db96a7928c578a20ee5f5286d4774ce987609e1250a0",
-      "sizeBytes": 161390
+      "sha256": "2aae287d8833d0b400d33619f4c6a2e9eec9b474e1482777d7d9197f1771211b",
+      "sizeBytes": 1172
+    },
+    {
+      "path": ".devcontainer/post-create.sh",
+      "status": "modified",
+      "sha256": "90c1fed679016218eea08eb6e8ecc617d19c8a8790b6fb5b7981f8e03db1b94d",
+      "sizeBytes": 343
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "status": "modified",
+      "sha256": "47cc5ce8b88f54a2ef9b8762bb25bd595b2bfa1153c3be35a10f0f59555c17c0",
+      "sizeBytes": 15657
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "status": "modified",
+      "sha256": "11633590e7312095b2ddf8bcd4312866ef84812407061bb746551b24569da4ea",
+      "sizeBytes": 47178
+    },
+    {
+      "path": "AGENTS.md",
+      "status": "modified",
+      "sha256": "d23471827a78ece45fd524fb69dc1b29013935a7fb184c532389a76f52ccbe12",
+      "sizeBytes": 13113
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "sha256": "9a79e88bcfab1626378f56222f1852c7d3b28b093d715a7a06e0944cb722f96d",
+      "sizeBytes": 4401
+    },
+    {
+      "path": "scripts/check-changed-format.ts",
+      "status": "added",
+      "sha256": "c49ad01e693b809530ba88e58af6de09b780d68f42f58de2e34fa3d3fce8a6cf",
+      "sizeBytes": 4287
+    },
+    {
+      "path": "scripts/verify-gate.sh",
+      "status": "modified",
+      "sha256": "2c5bba9e1823d492d8408bfc410a6af61f3daa41ca0a9343905c211976de7c8d",
+      "sizeBytes": 4299
+    },
+    {
+      "path": "tests/ci-workflows.test.ts",
+      "status": "modified",
+      "sha256": "53bfc80dafbc5a562f1e91b89fc95cf27209976baf0b00e2b12c7d66f55bc2f7",
+      "sizeBytes": 189145
+    },
+    {
+      "path": "tests/hooks-setup-docs.test.ts",
+      "status": "modified",
+      "sha256": "fec1515163109b9c2e6732b803236cfd381dfe3ea8e58cc66231b4914c11cfe8",
+      "sizeBytes": 5952
+    },
+    {
+      "path": "tests/local-dev-contract.test.ts",
+      "status": "modified",
+      "sha256": "b11ee8842cd533adf79f74d7c3812ef04e3fe2f77f4d7d15e56825f6e8a266bc",
+      "sizeBytes": 14146
+    },
+    {
+      "path": "tests/root-quality-gates.test.ts",
+      "status": "modified",
+      "sha256": "4d00018786828ffcf5925f3ed5c6cdf826c15cc00c880056e005a640dd9522d0",
+      "sizeBytes": 10585
     }
   ],
-  "proofArtifacts": [],
+  "proofArtifacts": [
+    {
+      "ruleId": "opencodex-domain-proof",
+      "path": ".stitch/system-prompt.md",
+      "sha256": "0fa153e2fc2df824eebef88be52e8a742034c80cf9934e1b87418037708c2a2f",
+      "sizeBytes": 2155
+    }
+  ],
   "checks": [
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "domain-proof:opencodex-domain-proof",
+      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }

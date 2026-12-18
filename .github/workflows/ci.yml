@@ -49,6 +49,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: ${{ matrix.run_quality && '0' || '1' }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -76,7 +78,7 @@ jobs:
 
       - name: Typecheck
         if: ${{ matrix.run_typecheck }}
-        run: bun x tsc --noEmit
+        run: bun run typecheck
 
       - name: Test
         if: ${{ matrix.run_tests }}
@@ -146,6 +148,16 @@ jobs:
       - name: Src lint
         if: ${{ matrix.run_quality }}
         run: bun run lint:src
+
+      - name: Root lint
+        if: ${{ matrix.run_quality }}
+        run: bun run lint:root
+
+      - name: Format check (changed files)
+        if: ${{ matrix.run_quality }}
+        env:
+          OCX_FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bun run format:check
 
       - name: GUI lint
         if: ${{ matrix.run_quality }}
@@ -346,10 +358,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          command -v shellcheck >/dev/null 2>&1 || { echo "::error::shellcheck is required for actionlint"; exit 1; }
+          shellcheck --version
           ACTIONLINT_VERSION=1.7.8
           curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar xzf -
           ./actionlint -version
-          ./actionlint -config-file .github/actionlint.yaml -shellcheck=
+          ./actionlint -config-file .github/actionlint.yaml
 
       - name: Ensure yamllint CLI
         shell: bash

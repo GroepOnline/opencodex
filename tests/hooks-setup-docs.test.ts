@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PREPUSH_TIMEOUT_MS, prePushFailureMessage } from "../scripts/pre-push";
 
@@ -11,7 +12,9 @@ test("husky hook wiring and verify:gate are committed and documented", () => {
   ) as {
     scripts: Record<string, string>;
   };
-  expect(pkg.scripts.prepare).toBe("husky || true");
+  expect(pkg.scripts.prepare).not.toContain("|| true");
+  expect(pkg.scripts.prepare).toContain("existsSync('.git')");
+  expect(pkg.scripts.prepare).toContain("husky");
   expect(pkg.scripts["verify:domain-proof"]).toBe(
     "bun scripts/domain-proof.ts",
   );
@@ -113,4 +116,37 @@ test("pre-push enforces fail-closed timeout and error reporting", () => {
   expect(prePushScript).toContain("prePushFailureMessage(result.error)");
   expect(prePushScript).toContain("orphaned child processes");
   expect(prePushScript).not.toContain("OCX_RUN_LOCAL_PREPUSH");
+});
+
+test("prepare script skips cleanly outside git repos and fails closed when husky fails inside a git repo", () => {
+  const pkg = JSON.parse(
+    readFileSync(join(repoRoot, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const prepareCmd = pkg.scripts.prepare!;
+  const noGitDir = mkdtempSync(join(tmpdir(), "ocx-prepare-no-git-"));
+  const gitDir = mkdtempSync(join(tmpdir(), "ocx-prepare-git-"));
+  try {
+    const bunBinDir = join(repoRoot, "node_modules/.bin");
+    const outsideGit = Bun.spawnSync(["sh", "-c", prepareCmd], {
+      cwd: noGitDir,
+      env: { ...process.env, PATH: `${bunBinDir}:${process.env.PATH ?? ""}` },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(outsideGit.exitCode).toBe(0);
+
+    mkdirSync(join(gitDir, ".git"));
+    // Point PATH only to bun (excluding husky) so husky spawn fails inside a git dir.
+    const bunDirOnly = join(process.execPath, "..");
+    const insideGitMissingHusky = Bun.spawnSync(["sh", "-c", prepareCmd], {
+      cwd: gitDir,
+      env: { PATH: `${bunDirOnly}:/usr/bin:/bin` },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(insideGitMissingHusky.exitCode).not.toBe(0);
+  } finally {
+    rmSync(noGitDir, { recursive: true, force: true });
+    rmSync(gitDir, { recursive: true, force: true });
+  }
 });

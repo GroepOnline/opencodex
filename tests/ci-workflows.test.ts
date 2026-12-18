@@ -624,6 +624,14 @@ describe("GitHub Actions hardening", () => {
     expect(workflow).toContain(
       "./actionlint -config-file .github/actionlint.yaml",
     );
+    expect(workflow).not.toContain("-shellcheck=");
+    expect(workflow).toContain("command -v shellcheck");
+    expect(workflow).toContain("run: bun run typecheck");
+    expect(workflow).toContain("run: bun run lint:root");
+    expect(workflow).toContain("run: bun run format:check");
+    expect(workflow).toContain(
+      "fetch-depth: ${{ matrix.run_quality && '0' || '1' }}",
+    );
     expect(workflow).toContain("bun audit --audit-level=high");
     expect(workflow).not.toMatch(/uses:\s+\S+@(?:v\d+|main|master)\b/);
   });

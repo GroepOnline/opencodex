@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  buildBaseCandidates,
+  chunkFiles,
+  filterExistingFiles,
+  parseFileList,
+} from "../scripts/check-changed-format";
 import {
   evaluateCoverageThreshold,
   parseLcovSummary,
@@ -200,6 +207,53 @@ describe("root quality gates contract", () => {
 
     const verifyGate = readText("scripts/verify-gate.sh");
     expect(verifyGate).toContain('run_step "root-lint" bun run lint:root');
+    expect(verifyGate).toContain("bun run format:check");
+  });
+
+  test("changed-file Prettier helper resolves base candidates, filters missing files, and fails on unformatted files", () => {
+    expect(buildBaseCandidates(undefined)).toEqual(["origin/main", "main"]);
+    expect(
+      buildBaseCandidates("0000000000000000000000000000000000000000"),
+    ).toEqual(["origin/main", "main"]);
+    expect(buildBaseCandidates("abc1234")).toEqual([
+      "abc1234",
+      "origin/main",
+      "main",
+    ]);
+    expect(parseFileList("a.ts\r\n\n  b.ts  \n")).toEqual(["a.ts", "b.ts"]);
+    expect(chunkFiles(["a", "b", "c"], 2)).toEqual([["a", "b"], ["c"]]);
+
+    const tempDir = mkdtempSync(join(tmpdir(), "ocx-format-check-"));
+    try {
+      const formatted = join(tempDir, "formatted.ts");
+      const unformatted = join(tempDir, "unformatted.ts");
+      writeFileSync(formatted, "export const value = 1;\n", "utf8");
+      writeFileSync(unformatted, "export const value=1\n", "utf8");
+
+      expect(
+        filterExistingFiles(tempDir, ["formatted.ts", "deleted.ts"]),
+      ).toEqual(["formatted.ts"]);
+
+      const scriptPath = join(repoRoot, "scripts/check-changed-format.ts");
+      const passRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: { ...process.env, OCX_FORMAT_FILES: formatted },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(passRun.exitCode).toBe(0);
+
+      const failRun = Bun.spawnSync([process.execPath, scriptPath], {
+        cwd: repoRoot,
+        env: { ...process.env, OCX_FORMAT_FILES: unformatted },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(failRun.exitCode).not.toBe(0);
+      expect(failRun.stderr.toString()).toContain("prettier --write");
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   test("root and GUI ESLint configs enforce Datadog-parity static rules", () => {

@@ -227,8 +227,14 @@ describe("local/dev complete path", () => {
     expect(await readRepo(".cursor/environment.json")).toMatch(
       pinnedVersion("bun-v"),
     );
+    expect(await readRepo(".cursor/environment.json")).toContain(
+      "bun run setup:hooks",
+    );
     expect(await readRepo(".devcontainer/post-create.sh")).toContain(
       "bun install --frozen-lockfile",
+    );
+    expect(await readRepo(".devcontainer/post-create.sh")).toContain(
+      "bun run setup:hooks",
     );
   });
 
