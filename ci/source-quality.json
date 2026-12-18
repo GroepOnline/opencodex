@@ -13,7 +13,7 @@
     "gui/src/pages/ClaudeDesktop.tsx": 1038,
     "gui/src/pages/Grok.tsx": 562,
     "gui/src/pages/Models.tsx": 1360,
-    "gui/src/pages/Providers.tsx": 577,
+    "gui/src/pages/Providers.tsx": 574,
     "gui/src/pages/startup-sections.tsx": 514,
     "gui/src/pages/Verkeer.tsx": 706,
     "src/adapters/anthropic.ts": 1172,

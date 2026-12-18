@@ -71,6 +71,7 @@ export const en = {
   "session.signedInViaChefGroep": "Signed in via ChefGroep Auth",
   "session.signedInViaCloudflare": "Signed in via Cloudflare Access",
   "session.accountMenu": "Account menu for {email}",
+  "session.accountMenuWithRole": "Account menu for {email} ({role})",
   "session.signOut": "Sign out",
   "session.expiredBanner":
     "Your ChefGroep Auth session expired. Sign in again to continue.",
@@ -1575,6 +1576,8 @@ export const en = {
   "codexAuth.enableOpenaiFailed": "Failed to enable the OpenAI provider.",
   "codexAuth.ownerRoleRequired":
     "Enabling the OpenAI provider requires the owner role.",
+  "codexAuth.oidcForbidden":
+    "Your group access for OpenCodex was revoked or denied. Sign out and switch accounts or ask an owner for access.",
   "codexAuth.openaiPresetLoadFailed":
     "Failed to load the OpenAI provider preset.",
   "codexAuth.openaiPresetUnavailable": "OpenAI provider preset is unavailable.",

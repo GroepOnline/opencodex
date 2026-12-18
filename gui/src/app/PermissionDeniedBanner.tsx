@@ -1,14 +1,14 @@
 import type { PermissionDeniedState } from "../api";
 import { useT } from "../i18n/shared";
 import { IconLock, IconX } from "../icons";
-import type { ManagementRole } from "../management-role";
 
 function roleLabelKey(
-  role: ManagementRole,
-): "role.viewer" | "role.operator" | "role.owner" {
+  role: unknown,
+): "role.viewer" | "role.operator" | "role.owner" | null {
   if (role === "owner") return "role.owner";
   if (role === "operator") return "role.operator";
-  return "role.viewer";
+  if (role === "viewer") return "role.viewer";
+  return null;
 }
 
 export default function PermissionDeniedBanner({
@@ -22,16 +22,18 @@ export default function PermissionDeniedBanner({
   if (!state.denied) return null;
 
   const isOidcForbidden = state.code === "oidc_forbidden";
+  const requiredRoleKey = roleLabelKey(state.requiredRole);
+  const activeRoleKey = roleLabelKey(state.role);
   const copy = isOidcForbidden
     ? t("session.oidcForbiddenBanner")
-    : state.requiredRole && state.role
+    : requiredRoleKey && activeRoleKey
       ? t("session.insufficientRoleBanner", {
-          requiredRole: t(roleLabelKey(state.requiredRole)),
-          role: t(roleLabelKey(state.role)),
+          requiredRole: t(requiredRoleKey),
+          role: t(activeRoleKey),
         })
-      : state.requiredRole
+      : requiredRoleKey
         ? t("session.insufficientRoleBannerFallback", {
-            requiredRole: t(roleLabelKey(state.requiredRole)),
+            requiredRole: t(requiredRoleKey),
           })
         : t("session.insufficientRoleGeneric");
 

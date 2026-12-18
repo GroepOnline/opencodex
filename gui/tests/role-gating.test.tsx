@@ -60,8 +60,11 @@ afterEach(() => {
 });
 
 describe("roleSatisfies hierarchy", () => {
-  test("enforces viewer < operator < owner and keeps null unrestricted", () => {
+  test("enforces viewer < operator < owner, keeps loopback null unrestricted, and denies unresolved OIDC null role", () => {
     expect(roleSatisfies(null, "owner")).toBe(true);
+    expect(roleSatisfies(null, "owner", "none")).toBe(true);
+    expect(roleSatisfies(null, "viewer", "oidc")).toBe(false);
+    expect(roleSatisfies(null, "owner", "oidc")).toBe(false);
     expect(roleSatisfies("viewer", "viewer")).toBe(true);
     expect(roleSatisfies("viewer", "operator")).toBe(false);
     expect(roleSatisfies("viewer", "owner")).toBe(false);
@@ -157,6 +160,102 @@ describe("Role-gated controls", () => {
       expect(stopBtn?.disabled).toBe(false);
     }
   });
+
+  test("does not show clear-failed error when cache clear succeeds and follow-up refresh fails", async () => {
+    let refreshCount = 0;
+    let clearedCount = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/response-cache/clear")) {
+        return new Response(null, { status: 200 });
+      }
+      refreshCount += 1;
+      if (refreshCount === 1) {
+        return Response.json({
+          enabled: true,
+          size: 3,
+          ttlMs: 60_000,
+          maxEntries: 100,
+          maxBodyBytes: 65_536,
+          persist: false,
+          stats: {
+            hits: 4,
+            misses: 2,
+            stores: 2,
+            evictions: 0,
+            expired: 0,
+            tooLarge: 0,
+          },
+        });
+      }
+      return new Response("upstream error", { status: 500 });
+    }) as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <ManagementRoleContext value={{ role: "operator", source: "oidc" }}>
+            <ResponseCachePanel
+              apiBase=""
+              onCleared={() => {
+                clearedCount += 1;
+              }}
+            />
+          </ManagementRoleContext>
+        </LanguageProvider>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const clearBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Clear cache"),
+    );
+    await act(async () => {
+      clearBtn?.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(clearedCount).toBe(1);
+    expect(host.textContent).not.toContain("Failed to clear");
+  });
+
+  test("DangerZone reports actual HTTP 500 status when stop fails without server message", async () => {
+    globalThis.fetch = (async () =>
+      new Response("", { status: 500 })) as typeof fetch;
+
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <ManagementRoleContext value={{ role: "owner", source: "oidc" }}>
+            <DangerZone />
+          </ManagementRoleContext>
+        </LanguageProvider>,
+      );
+    });
+
+    const stopBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Stop"),
+    );
+    await act(async () => {
+      stopBtn?.click();
+    });
+    const confirmBtn = Array.from(document.querySelectorAll("button")).find(
+      (btn) => btn !== stopBtn && btn.textContent?.includes("Stop"),
+    );
+    await act(async () => {
+      confirmBtn?.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(host.textContent).toContain("HTTP 500");
+    expect(host.textContent).not.toContain("HTTP 403");
+  });
 });
 
 describe("PermissionDeniedBanner", () => {
@@ -203,7 +302,9 @@ describe("PermissionDeniedBanner", () => {
               requiredRole: null,
               role: null,
             }}
-            onDismiss={() => {}}
+            onDismiss={() => {
+              /* noop */
+            }}
           />
         </LanguageProvider>,
       );
@@ -214,5 +315,31 @@ describe("PermissionDeniedBanner", () => {
     );
     expect(link).not.toBeNull();
     expect(link?.textContent).toBe("Sign out and switch account");
+  });
+
+  test("does not label an unrecognized runtime role as Viewer", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PermissionDeniedBanner
+            state={{
+              denied: true,
+              code: "insufficient_role",
+              requiredRole: "owner",
+              role: "auditor" as unknown as ManagementRole,
+            }}
+            onDismiss={() => {
+              /* noop */
+            }}
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const banner = host.querySelector('[role="alert"]');
+    expect(banner?.textContent).toContain(
+      "This action requires the Owner role.",
+    );
+    expect(banner?.textContent).not.toContain("Viewer");
   });
 });

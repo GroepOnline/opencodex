@@ -15,14 +15,17 @@ export function isManagementRole(value: unknown): value is ManagementRole {
 
 /**
  * Mirrors backend `viewer < operator < owner` hierarchy (`src/server/management-rbac.ts`).
- * When `actual` is `null` (loopback, admin-token, or unresolved identity), returns `true`
- * so local/admin flows are never blocked client-side; backend RBAC remains authoritative.
+ * When `actual` is `null`:
+ * - OIDC sessions (`source === "oidc"`) with an unresolved/missing role are denied (`false`).
+ * - Loopback / admin-token sessions (`source !== "oidc"`) remain unrestricted (`true`);
+ *   backend RBAC remains authoritative.
  */
 export function roleSatisfies(
   actual: ManagementRole | null,
   required: ManagementRole,
+  source?: SessionIdentitySource,
 ): boolean {
-  if (actual === null) return true;
+  if (actual === null) return source !== "oidc";
   return ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 

@@ -122,7 +122,12 @@ function AccountMenu({
 
   const triggerAriaLabel = expired
     ? t("session.expiredAccountMenu")
-    : t("session.accountMenu", { email: email ?? "" });
+    : roleLabel
+      ? t("session.accountMenuWithRole", {
+          email: email ?? "",
+          role: roleLabel,
+        })
+      : t("session.accountMenu", { email: email ?? "" });
   const triggerTitle = expired
     ? t("session.expiredStatus")
     : t("session.signedInAs", { email: email ?? "" });
@@ -163,7 +168,7 @@ function AccountMenu({
         {!expired && roleLabel && role && (
           <span
             className={`session-role-badge session-role-badge--${role}`}
-            aria-label={t("role.badgeAria", { role: roleLabel })}
+            aria-hidden="true"
           >
             {roleLabel}
           </span>
@@ -184,7 +189,7 @@ function AccountMenu({
         >
           <div className="session-popover-header">
             {email && <p className="session-popover-email">{email}</p>}
-            {roleLabel && role && (
+            {!expired && roleLabel && role && (
               <span
                 className={`session-role-badge session-role-badge--${role} session-popover-role`}
               >

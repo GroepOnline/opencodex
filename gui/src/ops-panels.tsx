@@ -66,8 +66,8 @@ export function ResponseCachePanel({
   onCleared?: () => void;
 }) {
   const { locale, t } = useI18n();
-  const { role } = useManagementRole();
-  const canClear = roleSatisfies(role, "operator");
+  const { role, source } = useManagementRole();
+  const canClear = roleSatisfies(role, "operator", source);
   const clearTooltip = !canClear
     ? t("role.requiresRole", { role: t("role.operator") })
     : undefined;
@@ -115,10 +115,15 @@ export function ResponseCachePanel({
         );
         return;
       }
-      const res = await fetch(`${apiBase}/api/response-cache`);
-      if (!res.ok) throw new Error(String(res.status));
-      setView((await res.json()) as ResponseCacheView);
       onCleared?.();
+      try {
+        const res = await fetch(`${apiBase}/api/response-cache`);
+        if (res.ok) {
+          setView((await res.json()) as ResponseCacheView);
+        }
+      } catch {
+        /* cache was cleared; keep last-good stats until next poll */
+      }
     } catch {
       setClearError(t("ops.cacheClearFailed"));
     } finally {

@@ -49,7 +49,6 @@ export function dismissPermissionDenied(): void {
 
 export function resetPermissionDeniedForTests(): void {
   setPermissionDeniedState(EMPTY_PERMISSION_DENIED);
-  permissionDeniedListeners.clear();
 }
 
 export async function inspectForbiddenResponse(

@@ -40,6 +40,7 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "session.signedInViaChefGroep": "Ingelogd via ChefGroep Auth",
   "session.signedInViaCloudflare": "Ingelogd via Cloudflare Access",
   "session.accountMenu": "Accountmenu voor {email}",
+  "session.accountMenuWithRole": "Accountmenu voor {email} ({role})",
   "session.signOut": "Uitloggen",
   "session.expiredBanner":
     "Je ChefGroep Auth-sessie is verlopen. Log opnieuw in om door te gaan.",
@@ -63,6 +64,8 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "role.badgeAria": "Rol: {role}",
   "codexAuth.ownerRoleRequired":
     "Het inschakelen van de OpenAI-provider vereist de rol eigenaar.",
+  "codexAuth.oidcForbidden":
+    "Je groepstoegang voor OpenCodex is ingetrokken of geweigerd. Log uit en wissel van account of vraag een eigenaar om toegang.",
   "auth.adminDialogTitle": "Beheerderstoegang vereist",
   "auth.adminDialogBody":
     "Voer je OpenCodex-beheerderstoken in om door te gaan.",

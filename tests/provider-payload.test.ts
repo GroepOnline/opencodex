@@ -75,8 +75,7 @@ describe("provider dashboard payload", () => {
   });
 
   test("enables OpenAI through the existing provider preset and provider POST", async () => {
-    const requests: Array<{ path: string; method: string; body?: unknown }> =
-      [];
+    const requests: { path: string; method: string; body?: unknown }[] = [];
     const preset = deriveProviderPresets().find((row) => row.id === "openai")!;
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -109,8 +108,7 @@ describe("provider dashboard payload", () => {
   });
 
   test("re-enables OpenAI without replacing its existing provider config", async () => {
-    const requests: Array<{ path: string; method: string; body?: unknown }> =
-      [];
+    const requests: { path: string; method: string; body?: unknown }[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       requests.push({
@@ -197,6 +195,32 @@ describe("provider dashboard payload", () => {
       expect(error).toBeInstanceOf(OpenAiEnableError);
       expect((error as OpenAiEnableError).i18nKey).toBe(
         "codexAuth.ownerRoleRequired",
+      );
+    }
+  });
+
+  test("maps HTTP 403 oidc_forbidden on provider write to oidcForbidden i18n key", async () => {
+    const fetchImpl = (async () =>
+      Response.json(
+        {
+          error: "OIDC access denied",
+          code: "oidc_forbidden",
+          auth: "oidc",
+        },
+        { status: 403 },
+      )) as typeof fetch;
+
+    try {
+      await ensureOpenAiProvider(
+        "http://localhost:10100",
+        "disabled",
+        fetchImpl,
+      );
+      expect.unreachable("expected OpenAiEnableError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(OpenAiEnableError);
+      expect((error as OpenAiEnableError).i18nKey).toBe(
+        "codexAuth.oidcForbidden",
       );
     }
   });

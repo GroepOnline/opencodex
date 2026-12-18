@@ -40,6 +40,7 @@ import {
   buildAddModalAccountRows,
 } from "./providers-page-utils";
 import { AddProviderButton } from "./providers-page-header";
+import { roleSatisfies, useManagementRole } from "../management-role";
 
 function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
   const t = useT();
@@ -55,6 +56,8 @@ function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
 
 export default function Providers({ apiBase }: { apiBase: string }) {
   const t = useT();
+  const { role, source } = useManagementRole();
+  const canManageProviders = roleSatisfies(role, "owner", source);
   const configCacheKey = `ocx.providers.config.v1:${apiBase}`;
   const [config, setConfig] = useState<ProvidersConfig | null>(() =>
     readSessionListCache<ProvidersConfig>(configCacheKey),
@@ -408,8 +411,10 @@ export default function Providers({ apiBase }: { apiBase: string }) {
         selectedName={workspaceSelected}
         onSelect={setWorkspaceSelected}
         onAddProvider={(intent) => {
-          setAddIntent(intent ?? null);
-          setAdding(true);
+          if (canManageProviders) {
+            setAddIntent(intent ?? null);
+            setAdding(true);
+          }
         }}
         onEditConfig={openJsonEditor}
         providerCooldowns={config.providerCooldowns}
@@ -506,7 +511,7 @@ export default function Providers({ apiBase }: { apiBase: string }) {
       <ProvidersPageModals
         apiBase={apiBase}
         config={config}
-        adding={adding}
+        adding={canManageProviders && adding}
         addIntent={addIntent}
         busy={busy}
         addModalAccountRows={addModalAccountRows}
@@ -531,12 +536,8 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           bumpModelsRefresh();
         }}
         onAccountLogin={onAccountLogin}
-        onAccountCancelLogin={(provider) => {
-          void cancelLoginOAuth(provider);
-        }}
-        onAccountLogout={(provider) => {
-          void logoutOAuth(provider);
-        }}
+        onAccountCancelLogin={(provider) => void cancelLoginOAuth(provider)}
+        onAccountLogout={(provider) => void logoutOAuth(provider)}
         onOpenAdd={fetchOauth}
         onCloseCodexLogin={() => setCodexLoginOpen(false)}
         onCodexAdded={() => {
@@ -554,16 +555,12 @@ export default function Providers({ apiBase }: { apiBase: string }) {
           bumpModelsRefresh();
         }}
         onCancelRemove={() => setRemoveConfirmName(null)}
-        onConfirmRemove={() => {
-          void confirmRemoveProvider(removeConfirmName);
-        }}
+        onConfirmRemove={() => void confirmRemoveProvider(removeConfirmName)}
         onCancelJsonLeave={() => {
           if (!jsonSaving) setJsonLeaveOpen(false);
         }}
         onDiscardJson={discardJsonEditor}
-        onSaveJson={() => {
-          void saveConfig();
-        }}
+        onSaveJson={() => void saveConfig()}
         onCancelOauthTos={() => setOauthTosPending(null)}
         onContinueOauthTos={() => {
           const pending = oauthTosPending;

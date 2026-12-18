@@ -804,3 +804,29 @@ test("installApiAuthFetch publishes and dismisses permission-denied state on 403
   expect(seen.length).toBeGreaterThanOrEqual(3);
   unsubscribe();
 });
+
+test("resetApiAuthFetchForTests keeps mounted permission-denied subscribers notified on subsequent denials", async () => {
+  const seen: ReturnType<typeof getPermissionDeniedState>[] = [];
+  const unsubscribe = subscribePermissionDenied(() => {
+    seen.push(getPermissionDeniedState());
+  });
+
+  resetApiAuthFetchForTests();
+
+  const mockFetch = (async () =>
+    Response.json(
+      {
+        error: "OIDC access denied",
+        code: "oidc_forbidden",
+      },
+      { status: 403 },
+    )) as typeof fetch;
+
+  await installMockAuthFetch(mockFetch);
+  const res = await fetch("/api/usage");
+  expect(res.status).toBe(403);
+  expect(
+    seen.some((entry) => entry.denied && entry.code === "oidc_forbidden"),
+  ).toBe(true);
+  unsubscribe();
+});

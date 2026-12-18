@@ -4,8 +4,8 @@ import { roleSatisfies, useManagementRole } from "../management-role";
 
 export function AddProviderButton({ onClick }: { onClick: () => void }) {
   const t = useT();
-  const { role } = useManagementRole();
-  const canManage = roleSatisfies(role, "owner");
+  const { role, source } = useManagementRole();
+  const canManage = roleSatisfies(role, "owner", source);
   return (
     <button
       type="button"

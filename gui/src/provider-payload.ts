@@ -150,6 +150,7 @@ function buildReservedProviderPostBody(preset: ProviderPostPreset): {
 export type OpenAiEnableErrorKey =
   | "codexAuth.enableOpenaiFailed"
   | "codexAuth.ownerRoleRequired"
+  | "codexAuth.oidcForbidden"
   | "codexAuth.openaiPresetLoadFailed"
   | "codexAuth.openaiPresetUnavailable";
 
@@ -161,6 +162,26 @@ export class OpenAiEnableError extends Error {
     this.name = "OpenAiEnableError";
     this.i18nKey = i18nKey;
   }
+}
+
+async function forbiddenOpenAiErrorKey(
+  response: Response,
+): Promise<OpenAiEnableErrorKey> {
+  try {
+    const payload = (await response.clone().json()) as {
+      code?: unknown;
+    } | null;
+    if (
+      payload &&
+      typeof payload === "object" &&
+      payload.code === "oidc_forbidden"
+    ) {
+      return "codexAuth.oidcForbidden";
+    }
+  } catch {
+    /* non-JSON 403 falls back to owner role guidance */
+  }
+  return "codexAuth.ownerRoleRequired";
 }
 
 export async function ensureOpenAiProvider(
@@ -176,7 +197,7 @@ export async function ensureOpenAiProvider(
     });
     if (response.ok) return;
     if (response.status === 403) {
-      throw new OpenAiEnableError("codexAuth.ownerRoleRequired");
+      throw new OpenAiEnableError(await forbiddenOpenAiErrorKey(response));
     }
     throw new OpenAiEnableError("codexAuth.enableOpenaiFailed");
   }
@@ -198,7 +219,7 @@ export async function ensureOpenAiProvider(
   });
   if (response.ok) return;
   if (response.status === 403) {
-    throw new OpenAiEnableError("codexAuth.ownerRoleRequired");
+    throw new OpenAiEnableError(await forbiddenOpenAiErrorKey(response));
   }
   throw new OpenAiEnableError("codexAuth.enableOpenaiFailed");
 }

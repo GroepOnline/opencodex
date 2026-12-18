@@ -80,8 +80,8 @@ function StopProxyDialog({
 
 export default function DangerZone() {
   const t = useT();
-  const { role } = useManagementRole();
-  const canStop = roleSatisfies(role, "owner");
+  const { role, source } = useManagementRole();
+  const canStop = roleSatisfies(role, "owner", source);
   const stopTooltip = !canStop
     ? t("role.requiresRole", { role: t("role.owner") })
     : undefined;
@@ -103,7 +103,7 @@ export default function DangerZone() {
     if (!outcome.accepted) {
       setStopping(false);
       setConfirming(false);
-      setStopError(outcome.message ?? t("dash.stopFailed", { status: "403" }));
+      setStopError(outcome.message);
     }
   };
 
