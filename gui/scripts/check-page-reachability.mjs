@@ -250,7 +250,10 @@ function isTypeOnlyStatement(statement) {
     return !exportHasRuntimeBinding(statement);
   }
   if (ts.isImportEqualsDeclaration(statement)) {
-    return statement.isTypeOnly;
+    if (statement.isTypeOnly) return true;
+    // Internal aliases (`import X = Namespace.Member`) are erased; only
+    // `require(...)` import-equals edges reference another runtime module.
+    return !ts.isExternalModuleReference(statement.moduleReference);
   }
   if (
     ts.isInterfaceDeclaration(statement) ||

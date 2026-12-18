@@ -584,6 +584,23 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).toBe(0);
   });
 
+  it("treats internal import-equals aliases as erased type-only statements", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      [
+        "src/App.tsx",
+        'import type { SharedContract } from "./types/contract";\nexport type { SharedContract };\n',
+      ],
+      [
+        "src/types/contract.ts",
+        "declare namespace Contracts { export interface SharedContract { id: string } }\nimport SharedContract = Contracts.SharedContract;\nexport type { SharedContract };\n",
+      ],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
   it("does not let a type-only import hide runtime-bearing module code", () => {
     const fixture = writeFixture([
       ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
