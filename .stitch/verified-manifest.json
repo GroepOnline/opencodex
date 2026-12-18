@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "9d59f2eae0b00f078b1db6b3b4da74646da2a534",
-  "treeSha": "97aa639003bcab24c7fe90bc0e7038ba3acbf085",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "52a131b16dfdb6f4144f1edfbf98805d0b53bf86",
+  "treeSha": "4ee4d66c550bb1f3a0018c1898d380c8b8d01ade",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -67,12 +67,6 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
