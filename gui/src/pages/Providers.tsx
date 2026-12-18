@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProviderWorkspaceShell from "../components/provider-workspace/ProviderWorkspaceShell";
 import ProviderDetails from "../components/provider-workspace/ProviderDetails";
 import type { WorkspaceProvider } from "../provider-workspace/catalog";
@@ -17,7 +10,6 @@ import {
 import { oauthTosRisk } from "../oauth-tos-risk";
 import { Notice } from "../ui";
 import { useT } from "../i18n/shared";
-import { PageHeader } from "../components/primitives/page-header";
 import { Spinner } from "../components/primitives/spinner";
 import { formatProviderDisplayName } from "../provider-icons";
 import { useProviderAccountPools } from "../hooks/useProviderAccountPools";
@@ -37,21 +29,10 @@ import {
   buildAddModalAccountRows,
 } from "./providers-page-utils";
 import { AddProviderButton } from "./providers-page-header";
+import { ProvidersPageHeader } from "./providers-page-header";
 import { useProviderAddModalState } from "./use-provider-add-modal-state";
 import { useWarmAddProviderCatalog } from "./use-warm-add-provider-catalog";
 import { roleSatisfies, useManagementRole } from "../management-role";
-
-function ProvidersPageHeader({ actions }: { actions?: ReactNode }) {
-  const t = useT();
-  return (
-    <PageHeader
-      title={t("nav.providers")}
-      description={t("prov.subtitle")}
-      actions={actions}
-      actionsClassName="row"
-    />
-  );
-}
 
 function ProvidersWorkspace({
   apiBase,
@@ -374,29 +355,41 @@ function ProvidersWorkspace({
   return (
     <div className="providers-page ocx-page-root">
       <ProvidersPageHeader
-        actions={<AddProviderButton onClick={() => openAddModal()} />}
+        actions={
+          canManageProviders ? (
+            <AddProviderButton onClick={() => openAddModal()} />
+          ) : undefined
+        }
       />
       {status && <Notice tone={statusOk ? "ok" : "err"}>{status}</Notice>}
       <ProviderWorkspaceShell
-        onRemoveProvider={removeProvider}
+        onRemoveProvider={canManageProviders ? removeProvider : undefined}
         providers={config.providers as Record<string, WorkspaceProvider>}
         apiBase={apiBase}
         defaultProvider={config.defaultProvider}
         selectedName={workspaceSelected}
         onSelect={setWorkspaceSelected}
-        onAddProvider={(intent) => openAddModal(intent ?? null)}
-        onEditConfig={openJsonEditor}
+        onAddProvider={
+          canManageProviders
+            ? (intent) => openAddModal(intent ?? null)
+            : undefined
+        }
+        onEditConfig={canManageProviders ? openJsonEditor : undefined}
         providerCooldowns={config.providerCooldowns}
         availability={availability}
-        jsonEditor={{
-          open: jsonEditorOpen,
-          draft,
-          isDirty: jsonIsDirty,
-          onDraftChange: setDraft,
-          onSave: () => saveConfig(),
-          onClose: requestCloseJsonEditor,
-          onRestore: restoreJsonEditor,
-        }}
+        jsonEditor={
+          canManageProviders
+            ? {
+                open: jsonEditorOpen,
+                draft,
+                isDirty: jsonIsDirty,
+                onDraftChange: setDraft,
+                onSave: () => saveConfig(),
+                onClose: requestCloseJsonEditor,
+                onRestore: restoreJsonEditor,
+              }
+            : undefined
+        }
         jsonSaving={jsonSaving}
         modelsRefreshToken={modelsRefreshToken}
         activeAccountNeedsReauth={activeAccountNeedsReauth}
@@ -447,31 +440,38 @@ function ProvidersWorkspace({
               }
               busyProvider={busy}
               loginHint={loginInfo}
-              authHandlers={{
-                onLogin: requestLoginOAuth,
-                onCancelLogin: cancelLoginOAuth,
-                manualCode,
-                manualCodeBusy,
-                manualCodeFeedback,
-                onManualCodeChange: setManualCode,
-                onSubmitManualCode: submitManualCode,
-                onLogout: logoutOAuth,
-                onReauth: (provider, accountId) =>
-                  loginOAuth(provider, true, accountId),
-                onSwitchAccount: switchAccount,
-                onRemoveAccount: removeAccount,
-                onRetryAccounts: async (provider) => {
-                  await fetchAccountSets([provider]);
-                },
-                onAddApiKey: addApiKeyValue,
-                onSwitchApiKey: switchApiKey,
-                onRemoveApiKey: removeApiKey,
-                onEditAlias: editCredentialAlias,
-              }}
+              authHandlers={
+                canManageProviders
+                  ? {
+                      onLogin: requestLoginOAuth,
+                      onCancelLogin: cancelLoginOAuth,
+                      manualCode,
+                      manualCodeBusy,
+                      manualCodeFeedback,
+                      onManualCodeChange: setManualCode,
+                      onSubmitManualCode: submitManualCode,
+                      onLogout: logoutOAuth,
+                      onReauth: (provider, accountId) =>
+                        loginOAuth(provider, true, accountId),
+                      onSwitchAccount: switchAccount,
+                      onRemoveAccount: removeAccount,
+                      onRetryAccounts: async (provider) => {
+                        await fetchAccountSets([provider]);
+                      },
+                      onAddApiKey: addApiKeyValue,
+                      onSwitchApiKey: switchApiKey,
+                      onRemoveApiKey: removeApiKey,
+                      onEditAlias: editCredentialAlias,
+                    }
+                  : undefined
+              }
               isDefault={item.name === config.defaultProvider}
-              onRemoveProvider={removeProvider}
-              onSetDisabled={setProviderDisabled}
-              onUpdateProvider={updateProvider}
+              readOnly={!canManageProviders}
+              onRemoveProvider={canManageProviders ? removeProvider : undefined}
+              onSetDisabled={
+                canManageProviders ? setProviderDisabled : undefined
+              }
+              onUpdateProvider={canManageProviders ? updateProvider : undefined}
               codexController={codexPool}
             />
           );
@@ -485,11 +485,11 @@ function ProvidersWorkspace({
         busy={busy}
         addModalAccountRows={addModalAccountRows}
         accountLoginStatus={accountLoginStatus}
-        removeConfirmName={removeConfirmName}
-        codexLoginOpen={codexLoginOpen}
-        jsonLeaveOpen={jsonLeaveOpen}
+        removeConfirmName={canManageProviders ? removeConfirmName : null}
+        codexLoginOpen={canManageProviders && codexLoginOpen}
+        jsonLeaveOpen={canManageProviders && jsonLeaveOpen}
         jsonSaving={jsonSaving}
-        oauthTosPending={oauthTosPending}
+        oauthTosPending={canManageProviders ? oauthTosPending : null}
         onCloseAdd={() => {
           if (oauthBusyProvider) void cancelLoginOAuth(oauthBusyProvider);
           closeAddModal();
@@ -545,7 +545,6 @@ export default function Providers({ apiBase }: { apiBase: string }) {
   const canManageProviders = roleSatisfies(role, "owner", source);
   return (
     <ProvidersWorkspace
-      key={canManageProviders ? "manage" : "read-only"}
       apiBase={apiBase}
       canManageProviders={canManageProviders}
     />

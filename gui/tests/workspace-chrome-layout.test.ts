@@ -4,6 +4,9 @@ test("workspace chrome composes from PageHeader and PageSubtitle", async () => {
   const providers = await Bun.file(
     new URL("../src/pages/Providers.tsx", import.meta.url),
   ).text();
+  const providersHeader = await Bun.file(
+    new URL("../src/pages/providers-page-header.tsx", import.meta.url),
+  ).text();
   const apiKeys = await Bun.file(
     new URL("../src/pages/ApiKeys.tsx", import.meta.url),
   ).text();
@@ -21,8 +24,8 @@ test("workspace chrome composes from PageHeader and PageSubtitle", async () => {
   ).text();
 
   expect(providers).toContain("<ProvidersPageHeader");
-  expect(providers).toContain("<PageHeader");
-  expect(providers).toContain('actionsClassName="row"');
+  expect(providersHeader).toContain("<PageHeader");
+  expect(providersHeader).toContain('actionsClassName="row"');
   expect(providers).not.toContain('className="page-head"');
 
   expect(apiKeys).toContain("<PageHeader");

@@ -16,7 +16,10 @@ import {
   subscribeOidcSessionExpired,
   subscribePermissionDenied,
 } from "../src/api";
-import { inspectForbiddenResponse } from "../src/api-permission-denied";
+import {
+  capturePermissionDeniedInspection,
+  inspectForbiddenResponse,
+} from "../src/api-permission-denied";
 
 function bindTokenDialogResponder(respond: () => string | null): () => void {
   return subscribeAdminTokenRequest(() => {
@@ -826,6 +829,82 @@ test("dismissing the permission banner suppresses a 403 inspection already in fl
     role: "operator",
   });
   await inspection;
+
+  expect(getPermissionDeniedState()).toEqual({
+    denied: false,
+    code: null,
+    requiredRole: null,
+    role: null,
+  });
+});
+
+test("an older concurrent 403 cannot overwrite the newer 403 banner state", async () => {
+  let resolveOlder: ((payload: object) => void) | null = null;
+  let resolveNewer: ((payload: object) => void) | null = null;
+  const olderJson = new Promise<object>((resolve) => {
+    resolveOlder = resolve;
+  });
+  const newerJson = new Promise<object>((resolve) => {
+    resolveNewer = resolve;
+  });
+  const responseFor = (promise: Promise<object>) =>
+    ({
+      status: 403,
+      clone: () => ({ json: () => promise }),
+    }) as unknown as Response;
+
+  const olderToken = capturePermissionDeniedInspection();
+  const newerToken = capturePermissionDeniedInspection();
+  const olderInspection = inspectForbiddenResponse(
+    responseFor(olderJson),
+    olderToken,
+  );
+  const newerInspection = inspectForbiddenResponse(
+    responseFor(newerJson),
+    newerToken,
+  );
+
+  resolveNewer?.({
+    code: "insufficient_role",
+    requiredRole: "owner",
+    role: "viewer",
+  });
+  await newerInspection;
+  expect(getPermissionDeniedState()).toMatchObject({
+    denied: true,
+    requiredRole: "owner",
+    role: "viewer",
+  });
+
+  resolveOlder?.({
+    code: "insufficient_role",
+    requiredRole: "operator",
+    role: "owner",
+  });
+  await olderInspection;
+  expect(getPermissionDeniedState()).toMatchObject({
+    denied: true,
+    requiredRole: "owner",
+    role: "viewer",
+  });
+});
+
+test("a token captured before dismissal suppresses its late 403 even when inspection starts later", async () => {
+  const inspectionToken = capturePermissionDeniedInspection();
+  dismissPermissionDenied();
+  await inspectForbiddenResponse(
+    {
+      status: 403,
+      clone: () => ({
+        json: async () => ({
+          code: "insufficient_role",
+          requiredRole: "owner",
+          role: "operator",
+        }),
+      }),
+    } as unknown as Response,
+    inspectionToken,
+  );
 
   expect(getPermissionDeniedState()).toEqual({
     denied: false,

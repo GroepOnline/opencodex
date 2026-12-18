@@ -18,7 +18,14 @@ const EMPTY_PERMISSION_DENIED: PermissionDeniedState = {
 
 let permissionDeniedState: PermissionDeniedState = EMPTY_PERMISSION_DENIED;
 let permissionDeniedGeneration = 0;
+let permissionDeniedRequestSequence = 0;
+let newestAppliedPermissionSequence = 0;
 const permissionDeniedListeners = new Set<() => void>();
+
+export type PermissionDeniedInspectionToken = {
+  generation: number;
+  sequence: number;
+};
 
 function setPermissionDeniedState(next: PermissionDeniedState): void {
   if (
@@ -44,6 +51,14 @@ export function subscribePermissionDenied(listener: () => void): () => void {
   };
 }
 
+export function capturePermissionDeniedInspection(): PermissionDeniedInspectionToken {
+  permissionDeniedRequestSequence += 1;
+  return {
+    generation: permissionDeniedGeneration,
+    sequence: permissionDeniedRequestSequence,
+  };
+}
+
 function invalidatePermissionDeniedInspections(): void {
   permissionDeniedGeneration += 1;
 }
@@ -55,23 +70,27 @@ export function dismissPermissionDenied(): void {
 
 export function resetPermissionDeniedForTests(): void {
   invalidatePermissionDeniedInspections();
+  permissionDeniedRequestSequence = 0;
+  newestAppliedPermissionSequence = 0;
   setPermissionDeniedState(EMPTY_PERMISSION_DENIED);
 }
 
 export async function inspectForbiddenResponse(
   response: Response,
+  inspection: PermissionDeniedInspectionToken = capturePermissionDeniedInspection(),
 ): Promise<void> {
   if (response.status !== 403) return;
-  const generation = permissionDeniedGeneration;
   try {
     const payload = (await response.clone().json()) as {
       code?: unknown;
       requiredRole?: unknown;
       role?: unknown;
     } | null;
-    if (generation !== permissionDeniedGeneration) return;
+    if (inspection.generation !== permissionDeniedGeneration) return;
+    if (inspection.sequence < newestAppliedPermissionSequence) return;
     if (!payload || typeof payload !== "object") return;
     if (payload.code === "insufficient_role") {
+      newestAppliedPermissionSequence = inspection.sequence;
       setPermissionDeniedState({
         denied: true,
         code: "insufficient_role",
@@ -81,6 +100,7 @@ export async function inspectForbiddenResponse(
         role: isManagementRole(payload.role) ? payload.role : null,
       });
     } else if (payload.code === "oidc_forbidden") {
+      newestAppliedPermissionSequence = inspection.sequence;
       setPermissionDeniedState({
         denied: true,
         code: "oidc_forbidden",

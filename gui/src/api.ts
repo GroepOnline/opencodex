@@ -1,4 +1,5 @@
 import {
+  capturePermissionDeniedInspection,
   inspectForbiddenResponse,
   resetPermissionDeniedForTests,
 } from "./api-permission-denied";
@@ -405,10 +406,11 @@ export function installApiAuthFetch(): void {
       ? withToken(input, init, token)
       : [input, init];
     const firstExpiryGeneration = oidcSessionExpiredGeneration;
+    const firstPermissionInspection = capturePermissionDeniedInspection();
     const response = await originalFetch(firstInput, firstInit);
     if (response.status !== 401) {
       if (response.status === 403) {
-        await inspectForbiddenResponse(response);
+        await inspectForbiddenResponse(response, firstPermissionInspection);
       } else if (
         response.ok &&
         oidcSessionExpired.expired &&
@@ -431,10 +433,11 @@ export function installApiAuthFetch(): void {
     if (refreshed && refreshed !== token) {
       const [retryInput, retryInit] = withToken(input, init, refreshed);
       const retryExpiryGeneration = oidcSessionExpiredGeneration;
+      const retryPermissionInspection = capturePermissionDeniedInspection();
       const retry = await originalFetch(retryInput, retryInit);
       if (retry.status !== 401) {
         if (retry.status === 403) {
-          await inspectForbiddenResponse(retry);
+          await inspectForbiddenResponse(retry, retryPermissionInspection);
         } else if (
           retry.ok &&
           oidcSessionExpired.expired &&
@@ -459,13 +462,14 @@ export function installApiAuthFetch(): void {
 
     const [retryInput, retryInit] = withToken(input, init, nextToken);
     const finalRetryExpiryGeneration = oidcSessionExpiredGeneration;
+    const finalPermissionInspection = capturePermissionDeniedInspection();
     const retry = await originalFetch(retryInput, retryInit);
     if (retry.status === 401) {
       clearTokenIfCurrent(nextToken);
       const retryOidcLoginUrl = await readOidcExpiredLoginUrl(retry);
       if (retryOidcLoginUrl) setOidcSessionExpired(true, retryOidcLoginUrl);
     } else if (retry.status === 403) {
-      await inspectForbiddenResponse(retry);
+      await inspectForbiddenResponse(retry, finalPermissionInspection);
     } else if (
       retry.ok &&
       oidcSessionExpired.expired &&

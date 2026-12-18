@@ -12,8 +12,12 @@ import { expect, test } from "bun:test";
 const read = (p: string) => Bun.file(new URL(p, import.meta.url)).text();
 
 test("the delete control is a sibling of the row, never a child", async () => {
-  const shell = await read("../src/components/provider-workspace/ProviderWorkspaceShell.tsx");
-  const rail = await read("../src/components/provider-workspace/ProviderRail.tsx");
+  const shell = await read(
+    "../src/components/provider-workspace/ProviderWorkspaceRailList.tsx",
+  );
+  const rail = await read(
+    "../src/components/provider-workspace/ProviderRail.tsx",
+  );
 
   // Wrapper exists and holds both the row and the control.
   expect(shell).toContain('className="pws-rail-row-wrap"');
@@ -28,10 +32,15 @@ test("the delete control is a sibling of the row, never a child", async () => {
 });
 
 test("the accelerator stays out of the tab order and the accessibility tree", async () => {
-  const shell = await read("../src/components/provider-workspace/ProviderWorkspaceShell.tsx");
+  const shell = await read(
+    "../src/components/provider-workspace/ProviderWorkspaceRailList.tsx",
+  );
   const removeButton = shell.slice(
     shell.indexOf('className="pws-rail-row-remove"'),
-    shell.indexOf("</button>", shell.indexOf('className="pws-rail-row-remove"')),
+    shell.indexOf(
+      "</button>",
+      shell.indexOf('className="pws-rail-row-remove"'),
+    ),
   );
 
   // Keyboard and screen-reader users already have the labelled control in the detail
@@ -41,14 +50,18 @@ test("the accelerator stays out of the tab order and the accessibility tree", as
 });
 
 test("deleting routes through the existing confirmation dialog", async () => {
-  const shell = await read("../src/components/provider-workspace/ProviderWorkspaceShell.tsx");
+  const railList = await read(
+    "../src/components/provider-workspace/ProviderWorkspaceRailList.tsx",
+  );
   const providers = await read("../src/pages/Providers.tsx");
   const crud = await read("../src/pages/use-providers-crud.ts");
   const modals = await read("../src/pages/providers-page-modals.tsx");
 
   // Providers hands the rail the same callback the detail header uses...
-  expect(providers).toContain("onRemoveProvider={removeProvider}");
-  expect(shell).toContain("onRemoveProvider(item.name)");
+  expect(providers.replace(/\s+/g, "")).toContain(
+    "onRemoveProvider={canManageProviders?removeProvider:undefined}",
+  );
+  expect(railList).toContain("onRemoveProvider(item.name)");
 
   // ...and that callback only opens the dialog; it never deletes directly.
   // CRUD lives in the extracted hook after the Providers split.
@@ -57,13 +70,14 @@ test("deleting routes through the existing confirmation dialog", async () => {
     crud.indexOf("const confirmRemoveProvider"),
   );
   expect(handler).toContain("setRemoveConfirmName(name)");
-  expect(handler).not.toContain("method: \"DELETE\"");
+  expect(handler).not.toContain('method: "DELETE"');
   expect(modals).toContain("<RemoveConfirmDialog");
 });
 
 test("the accelerator is hidden where hover does not exist", async () => {
   const css = await read("../src/styles/provider-workspace-shell.css");
-  const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+  const rule = (selector: string) =>
+    css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
 
   expect(css).toContain(".pws-rail-row-wrap {");
   expect(css).toContain("position: relative;");
@@ -76,9 +90,13 @@ test("the accelerator is hidden where hover does not exist", async () => {
   // that the selectors exist.
   expect(rule(".pws-rail-row-remove {")).toContain("opacity: 0;");
   expect(rule(".pws-rail-row-remove {")).toContain("pointer-events: none;");
-  expect(rule(".pws-rail-row-wrap:hover .pws-rail-row-remove")).toContain("opacity: 1;");
+  expect(rule(".pws-rail-row-wrap:hover .pws-rail-row-remove")).toContain(
+    "opacity: 1;",
+  );
 
   // Touch devices have no hover, so it would otherwise be permanently visible.
   expect(css).toContain("@media (hover: none)");
-  expect(css.slice(css.indexOf("@media (hover: none)"))).toContain("display: none;");
+  expect(css.slice(css.indexOf("@media (hover: none)"))).toContain(
+    "display: none;",
+  );
 });

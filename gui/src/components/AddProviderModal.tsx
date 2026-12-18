@@ -122,7 +122,7 @@ export default function AddProviderModal({
     [apiBase],
     async (signal) => {
       const res = await fetch(`${apiBase}/api/usage?range=30d`, { signal });
-      if (!res.ok) return {} as Record<string, number>;
+      if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as {
         providers?: Array<{ provider: string; requests: number }>;
       };

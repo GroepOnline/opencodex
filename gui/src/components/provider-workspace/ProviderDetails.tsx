@@ -19,6 +19,8 @@ import ProviderUsage from "./ProviderUsage";
 import ProviderAuthPanel from "./ProviderAuthPanel";
 import type { CodexAccountPoolController } from "../../hooks/useCodexAccountPool";
 import ProviderSettings from "./ProviderSettings";
+import { buildProviderDetailTabs } from "./provider-detail-tabs";
+import { providerFetchModelsNotice } from "./provider-models-notice";
 import { UnsavedLeaveDialog } from "./ProviderDialogs";
 import type { ProviderQuotaReportView } from "../../provider-workspace/report";
 import { refreshProviderModels } from "../../provider-workspace/refresh-models";
@@ -61,6 +63,7 @@ export default function ProviderDetails({
   busyProvider,
   loginHint,
   authHandlers,
+  readOnly = false,
   onCodexActiveNeedsReauthChange,
   codexController,
   onUpdateProvider,
@@ -100,6 +103,8 @@ export default function ProviderDetails({
   busyProvider?: string | null;
   loginHint?: LoginHint | null;
   authHandlers?: ProviderAuthHandlers;
+  /** Hide and inert provider/account mutation controls for non-owner roles. */
+  readOnly?: boolean;
   onCodexActiveNeedsReauthChange?: (needs: boolean) => void;
   /** Shared Codex account state owned by Providers (WP3). */
   codexController?: CodexAccountPoolController;
@@ -137,27 +142,12 @@ export default function ProviderDetails({
     [],
   );
   const isDisabled = item.disabled === true;
+  const effectiveAuthHandlers = readOnly ? undefined : authHandlers;
   const free = useMemo(() => isFreeProvider(item), [item]);
   const local = useMemo(() => isLocalProvider(item), [item]);
   const authSurface = useMemo(() => providerAuthSurface(item), [item]);
-  const tabs = useMemo<{ id: Tab; label: string }[]>(
-    () => [
-      { id: "overview", label: t("pws.tab.overview") },
-      { id: "models", label: t("pws.tab.models") },
-      { id: "usage", label: t("pws.tab.usage") },
-      ...(authSurface
-        ? [
-            {
-              id: "accounts" as const,
-              label:
-                authSurface === "api-keys"
-                  ? t("pws.apiKeys")
-                  : t("pws.tab.accounts"),
-            },
-          ]
-        : []),
-      { id: "settings", label: t("pws.tab.settings") },
-    ],
+  const tabs = useMemo(
+    () => buildProviderDetailTabs(t, authSurface),
     [authSurface, t],
   );
 
@@ -180,31 +170,7 @@ export default function ProviderDetails({
     setFetchModelsNotice(null);
     try {
       const result = await refreshProviderModels(apiBase, provider);
-      if (!result.ok) {
-        setFetchModelsNotice({
-          provider,
-          ok: false,
-          text: t("pws.fetchModelsFailed", { error: result.error }),
-        });
-      } else if (result.source === "static") {
-        setFetchModelsNotice({
-          provider,
-          ok: true,
-          text: t("pws.fetchModelsStatic", { count: result.count }),
-        });
-      } else if (result.source === "passthrough") {
-        setFetchModelsNotice({
-          provider,
-          ok: true,
-          text: t("pws.fetchModelsPassthrough"),
-        });
-      } else {
-        setFetchModelsNotice({
-          provider,
-          ok: true,
-          text: t("pws.fetchModelsOk", { count: result.count, provider }),
-        });
-      }
+      setFetchModelsNotice(providerFetchModelsNotice(t, provider, result));
       onRetryModels?.();
     } catch {
       setFetchModelsNotice({
@@ -283,23 +249,27 @@ export default function ProviderDetails({
           </h2>
         </div>
         <div className="pws-detail-actions">
-          {item.name !== "openai" && item.authMode !== "forward" && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                if (settingsDirty && tab === "settings") {
-                  setPendingLeave("fetch-models");
-                  return;
-                }
-                void fetchThisProviderModels();
-              }}
-              disabled={fetchingModels || isDisabled}
-            >
-              {fetchingModels ? t("pws.fetchingModels") : t("pws.fetchModels")}
-            </button>
-          )}
-          {onRemoveProvider && (
+          {!readOnly &&
+            item.name !== "openai" &&
+            item.authMode !== "forward" && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (settingsDirty && tab === "settings") {
+                    setPendingLeave("fetch-models");
+                    return;
+                  }
+                  void fetchThisProviderModels();
+                }}
+                disabled={fetchingModels || isDisabled}
+              >
+                {fetchingModels
+                  ? t("pws.fetchingModels")
+                  : t("pws.fetchModels")}
+              </button>
+            )}
+          {!readOnly && onRemoveProvider && (
             <button
               type="button"
               className="btn btn-ghost btn-sm btn-icon-only"
@@ -310,7 +280,7 @@ export default function ProviderDetails({
               <IconTrash style={{ width: 15, height: 15 }} aria-hidden="true" />
             </button>
           )}
-          {onSetDisabled && (
+          {!readOnly && onSetDisabled && (
             <div className="pws-detail-toggle">
               <span className="pws-detail-toggle-label">
                 {t("pws.enabledLabel")}
@@ -356,10 +326,18 @@ export default function ProviderDetails({
         ))}
       </PageTabs>
       {/* Inactive panels remain addressable without starting hidden account polls. */}
-      {tabs.filter(candidate => candidate.id !== tab).map(candidate => (
-        <PageTabPanel key={candidate.id} id={`pws-panel-${candidate.id}`}
-          labelledBy={`pws-tab-${candidate.id}`} hidden>{null}</PageTabPanel>
-      ))}
+      {tabs
+        .filter((candidate) => candidate.id !== tab)
+        .map((candidate) => (
+          <PageTabPanel
+            key={candidate.id}
+            id={`pws-panel-${candidate.id}`}
+            labelledBy={`pws-tab-${candidate.id}`}
+            hidden
+          >
+            {null}
+          </PageTabPanel>
+        ))}
       <PageTabPanel
         className="pws-detail-panel"
         id={activePanelId}
@@ -380,7 +358,8 @@ export default function ProviderDetails({
                   switchingAccountId={switchingAccountId}
                   busy={busyProvider === item.name}
                   loginHint={loginHint}
-                  authHandlers={authHandlers}
+                  authHandlers={effectiveAuthHandlers}
+                  readOnly={readOnly}
                   onCodexActiveNeedsReauthChange={
                     onCodexActiveNeedsReauthChange
                   }
@@ -395,22 +374,25 @@ export default function ProviderDetails({
             capCooldown={capCooldown}
             onEditSettings={() => switchTab("settings")}
             onViewUsage={() => switchTab("usage")}
-            onUpdateProvider={onUpdateProvider}
+            onUpdateProvider={readOnly ? undefined : onUpdateProvider}
             reauthBusy={busyProvider === item.name}
             onCancelLogin={
-              authHandlers?.onCancelLogin
-                ? () => void authHandlers.onCancelLogin?.(item.name)
+              effectiveAuthHandlers?.onCancelLogin
+                ? () => void effectiveAuthHandlers.onCancelLogin?.(item.name)
                 : undefined
             }
             onReauthenticate={
-              item.activeNeedsReauth
+              !readOnly && item.activeNeedsReauth
                 ? () => {
                     if (item.authMode === "oauth") {
                       const rows = accounts ?? [];
                       const active =
                         rows.find((a) => a.active && a.needsReauth) ??
                         rows.find((a) => a.needsReauth);
-                      void authHandlers?.onReauth(item.name, active?.id);
+                      void effectiveAuthHandlers?.onReauth(
+                        item.name,
+                        active?.id,
+                      );
                       return;
                     }
                     // Codex / forward: Accounts tab owns the pool reauth CTA.
@@ -440,6 +422,7 @@ export default function ProviderDetails({
             onOpenAccounts={
               authSurface ? () => switchTab("accounts") : undefined
             }
+            readOnly={readOnly}
           />
         )}
         {tab === "usage" && (
@@ -464,7 +447,8 @@ export default function ProviderDetails({
             switchingAccountId={switchingAccountId}
             busy={busyProvider === item.name}
             loginHint={loginHint}
-            authHandlers={authHandlers}
+            authHandlers={effectiveAuthHandlers}
+            readOnly={readOnly}
             onCodexActiveNeedsReauthChange={onCodexActiveNeedsReauthChange}
             codexController={codexController}
           />
@@ -476,7 +460,8 @@ export default function ProviderDetails({
             apiBase={apiBase}
             availableModels={availableModels}
             peerProviders={peerProviders}
-            onUpdateProvider={onUpdateProvider}
+            onUpdateProvider={readOnly ? undefined : onUpdateProvider}
+            readOnly={readOnly}
             onDirtyChange={setSettingsDirty}
             onRegisterSave={registerSettingsSave}
           />

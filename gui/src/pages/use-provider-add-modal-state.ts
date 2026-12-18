@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { AddProviderIntent } from "../components/provider-workspace/ProviderWorkspaceShell";
+import type { AddProviderIntent } from "../components/provider-workspace/types";
 
 export function useProviderAddModalState(canManageProviders: boolean) {
   const [adding, setAdding] = useState(false);

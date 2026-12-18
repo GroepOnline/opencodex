@@ -10,6 +10,11 @@ import type { AccountQuota } from "../../codex-quota-utils";
 
 export type { ProviderSortMode, WorkspaceItem };
 
+export type AddProviderIntent = {
+  tier?: "accounts" | "free" | "paid";
+  custom?: boolean;
+};
+
 /** Rail status facets (all on by default). */
 export type StatusFilter = {
   ready: boolean;
@@ -36,6 +41,13 @@ export interface ProviderUsageTotals {
   requests?: number;
   totalTokens?: number;
 }
+
+export type ProviderCatalogRow = {
+  provider: string;
+  id: string;
+  namespaced: string;
+  disabled?: boolean;
+};
 
 /** Per-model usage row from /api/usage, filtered by provider. */
 export interface ProviderModelUsageRow {
