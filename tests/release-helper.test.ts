@@ -42,6 +42,7 @@ interface LoggedCall {
 interface ReleaseScenario {
   extraArgs?: string[];
   fullCiFails?: boolean;
+  freshCiFailsAfterStaleSuccess?: boolean;
   denyPrCreate?: boolean;
   denyPrMerge?: boolean;
   publish?: boolean;
@@ -255,17 +256,17 @@ if (args[0] === "api") {
     stdout(JSON.stringify(pull()));
   } else if (method === "GET" && path.endsWith("/42")) {
     stdout(JSON.stringify(pull()));
-  } else if (method === "PUT" && path.endsWith("/42/merge")) {
+  } else if (method === "PUT" && path.endsWith("/42/merge-async")) {
     if (process.env.FAKE_DENY_PR_MERGE === "1") {
       console.error("HTTP 405: protected merge denied");
       process.exit(1);
     }
-    if (input.sha !== state.topicSha || input.merge_method !== "merge") {
-      throw new Error("fixture rejected unpinned merge");
+    if (input.sha !== state.topicSha || input.merge_method !== "merge" || input.merge_action !== "direct_merge" || input.bypass_rules !== false) {
+      throw new Error("fixture rejected unpinned or bypassing merge");
     }
     state.mainSha = mergedSha;
     writeState(state);
-    stdout(JSON.stringify({ merged: true, sha: mergedSha }));
+    stdout(JSON.stringify({ status: "merged", details: { message: "Pull request was merged.", sha: mergedSha } }));
   } else {
     throw new Error("unexpected gh api args: " + args.join(" "));
   }
@@ -277,22 +278,77 @@ if (args[0] === "run" && args[1] === "list") {
       state.mainCi = true;
       writeState(state);
     }
-    stdout(JSON.stringify([
-      { conclusion: "success", event: "push", databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
-      { conclusion: process.env.FAKE_FULL_CI_FAILS === "1" ? "failure" : "success", event: "workflow_dispatch", databaseId: 7, headSha, status: "completed", url: "https://example.test/ci" },
-    ]));
+    const freshCiFails =
+      process.env.FAKE_FULL_CI_FAILS === "1" ||
+      process.env.FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS === "1";
+    const ciDispatchCount = state.ciDispatchCount ?? 0;
+    const ciRuns = [
+      { conclusion: "success", event: "push", createdAt: new Date(Date.now() - 2000).toISOString(), databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
+      { conclusion: "success", event: "workflow_dispatch", createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/stale-ci" },
+    ];
+    for (let dispatch = 0; dispatch < ciDispatchCount; dispatch += 1) {
+      ciRuns.push({
+        conclusion: freshCiFails ? "failure" : "success",
+        event: "workflow_dispatch",
+        createdAt: new Date().toISOString(),
+        databaseId: 8 + dispatch,
+        headSha,
+        status: "completed",
+        url: "https://example.test/fresh-ci-" + (8 + dispatch),
+      });
+    }
+    stdout(JSON.stringify(ciRuns));
     process.exit(0);
   }
   if (args.includes("service-lifecycle.yml")) {
-    stdout(JSON.stringify([{ conclusion: "success", databaseId: 8, headSha, status: "completed", url: "https://example.test/service" }]));
+    const serviceDispatchCount = state.serviceDispatchCount ?? 0;
+    const serviceRuns = [
+      { conclusion: "success", createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/stale-service" },
+    ];
+    for (let dispatch = 0; dispatch < serviceDispatchCount; dispatch += 1) {
+      serviceRuns.push({
+        conclusion: "success",
+        createdAt: new Date().toISOString(),
+        databaseId: 9 + dispatch,
+        headSha,
+        status: "completed",
+        url: "https://example.test/service-" + (9 + dispatch),
+      });
+    }
+    stdout(JSON.stringify(serviceRuns));
     process.exit(0);
   }
   if (args.includes("release.yml")) {
-    stdout(JSON.stringify([{ createdAt: new Date().toISOString(), databaseId: 9, headSha, status: "queued", url: "https://example.test/release" }]));
+    const releaseDispatchCount = state.releaseDispatchCount ?? 0;
+    const releaseRuns = [
+      { createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 9, headSha, status: "completed", url: "https://example.test/stale-release" },
+    ];
+    for (let dispatch = 0; dispatch < releaseDispatchCount; dispatch += 1) {
+      releaseRuns.push({
+        createdAt: new Date().toISOString(),
+        databaseId: 10 + dispatch,
+        headSha,
+        status: "queued",
+        url: "https://example.test/release-" + (10 + dispatch),
+      });
+    }
+    stdout(JSON.stringify(releaseRuns));
     process.exit(0);
   }
 }
-if (args[0] === "workflow" && args[1] === "run") process.exit(0);
+if (args[0] === "workflow" && args[1] === "run") {
+  if (args.includes("ci.yml")) {
+    state.ciDispatchCount = (state.ciDispatchCount ?? 0) + 1;
+  }
+  if (args.includes("service-lifecycle.yml")) {
+    state.serviceDispatchCount = (state.serviceDispatchCount ?? 0) + 1;
+  }
+  if (args.includes("release.yml")) {
+    state.releaseDispatchCount = (state.releaseDispatchCount ?? 0) + 1;
+  }
+  writeState(state);
+  process.exit(0);
+}
 if (args[0] === "run" && args[1] === "view") {
   stdout(JSON.stringify({
     conclusion: "success", jobs: [{ conclusion: "success", name: "publish" }],
@@ -383,6 +439,8 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_RELEASE_LOG: logPath,
         FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
+        FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS:
+          scenario.freshCiFailsAfterStaleSuccess ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
         FAKE_GIT_HEAD_SHA: scenario.headSha ?? "2".repeat(40),
         FAKE_GIT_REMOTE_HEAD_SHA:
@@ -491,7 +549,7 @@ describe("release helper", () => {
       runs
         .filter((call) => call.args.includes("ci.yml"))
         .map((call) => call.args[call.args.indexOf("--commit") + 1]),
-    ).toEqual(["2".repeat(40), "4".repeat(40)]);
+    ).toEqual(["2".repeat(40), "2".repeat(40), "4".repeat(40), "4".repeat(40)]);
     expect(
       runs.find((call) => call.args.includes("service-lifecycle.yml"))?.args,
     ).toContain("4".repeat(40));
@@ -666,7 +724,7 @@ describe("release helper", () => {
     expect(dispatchIndex).toBeGreaterThan(fullCiIndex);
   });
 
-  test("requests CI event metadata after dispatching the full-platform run", () => {
+  test("uses provider run metadata around the full-platform dispatch watermark", () => {
     const { calls, result } = runRelease("9.9.9");
     expect(result.status).toBe(0);
 
@@ -692,7 +750,16 @@ describe("release helper", () => {
         "workflow run ci.yml --ref release/v9.9.9-111111111111",
     );
     expect(branchDispatchIndex).toBeGreaterThanOrEqual(0);
-    expect(listIndex).toBeGreaterThan(branchDispatchIndex);
+    expect(listIndex).toBeLessThan(branchDispatchIndex);
+    const postDispatchListIndex = calls.findIndex(
+      (call, index) =>
+        index > branchDispatchIndex &&
+        call.name === "gh" &&
+        call.args[0] === "run" &&
+        call.args[1] === "list" &&
+        call.args.includes("ci.yml"),
+    );
+    expect(postDispatchListIndex).toBeGreaterThan(branchDispatchIndex);
     const mainListIndex = calls.findIndex(
       (call, index) =>
         index > dispatchIndex &&
@@ -702,8 +769,54 @@ describe("release helper", () => {
     );
     expect(mainListIndex).toBeGreaterThan(dispatchIndex);
     const jsonFields =
-      calls[listIndex]!.args[calls[listIndex]!.args.indexOf("--json") + 1];
+      calls[postDispatchListIndex]!.args[
+        calls[postDispatchListIndex]!.args.indexOf("--json") + 1
+      ];
     expect(jsonFields?.split(",")).toContain("event");
+    expect(jsonFields?.split(",")).toContain("databaseId");
+
+    const releaseDispatchIndex = findCallIndex(
+      calls,
+      "gh",
+      (call) =>
+        call.args[0] === "workflow" &&
+        call.args[1] === "run" &&
+        call.args.includes("release.yml"),
+    );
+    const releaseListIndexes = calls.flatMap((call, index) =>
+      call.name === "gh" &&
+      call.args[0] === "run" &&
+      call.args[1] === "list" &&
+      call.args.includes("release.yml")
+        ? [index]
+        : [],
+    );
+    const releaseWatermarkIndex = releaseListIndexes
+      .filter((index) => index < releaseDispatchIndex)
+      .at(-1);
+    const postReleaseDispatchListIndex = releaseListIndexes.find(
+      (index) => index > releaseDispatchIndex,
+    );
+    expect(releaseDispatchIndex).toBeGreaterThanOrEqual(0);
+    expect(releaseWatermarkIndex).toBeGreaterThanOrEqual(0);
+    expect(postReleaseDispatchListIndex).toBeGreaterThan(releaseDispatchIndex);
+  });
+
+  test("a newer failed exact CI run is not hidden by an older successful run", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      freshCiFailsAfterStaleSuccess: true,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Cross-platform CI failed");
+    expect(
+      calls.some(
+        (call) =>
+          call.name === "gh" &&
+          call.args[0] === "api" &&
+          call.args.includes("--method") &&
+          call.args.includes("PUT"),
+      ),
+    ).toBe(false);
   });
 
   test("a failed canonical test-runner preflight aborts before privacy scan or release mutations", () => {
