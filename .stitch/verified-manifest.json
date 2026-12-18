@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
-  "headSha": "74a2c281c81ee8db72c85ab75aec2e723c45a5c7",
-  "treeSha": "1472734157dc1e8750075bb792705e3118848ec7",
+  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
+  "headSha": "9c4f4be5070efee497f9e02f71c3fe1e6a21c071",
+  "treeSha": "a69a794e15bd9359413b0fc12279ecd7360fb4b7",
   "changedFiles": [
     {
       "path": ".cursor/environment.json",
@@ -21,8 +21,8 @@
     {
       "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "47cc5ce8b88f54a2ef9b8762bb25bd595b2bfa1153c3be35a10f0f59555c17c0",
-      "sizeBytes": 15657
+      "sha256": "30bae5c9f35b855a9bf9d2e09bc4aed4cdfc213f2e960455dc68a08f01bfe0bb",
+      "sizeBytes": 18658
     },
     {
       "path": ".github/workflows/release.yml",
@@ -57,8 +57,8 @@
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "93c072e6b6d43e5935e54b0828427abcc329372767a2dda8cdbe12ad199f80a7",
-      "sizeBytes": 190639
+      "sha256": "68dcdb992578d571ce9a4441288aa91edcb03f4fad3b05bd53c3046e62658a63",
+      "sizeBytes": 195487
     },
     {
       "path": "tests/hooks-setup-docs.test.ts",
