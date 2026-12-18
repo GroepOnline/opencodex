@@ -294,6 +294,16 @@ function extractSpecifiers(filePath) {
       } else {
         typeSpecifiers.push(node.moduleSpecifier.text);
       }
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      if (node.isTypeOnly) {
+        typeSpecifiers.push(node.moduleReference.expression.text);
+      } else {
+        specifiers.push(node.moduleReference.expression.text);
+      }
     } else if (isImportMetaGlobCall(node)) {
       importMetaGlobs.push(extractGlobPatterns(node, sourceFile, filePath));
     } else if (

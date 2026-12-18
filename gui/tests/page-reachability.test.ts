@@ -156,6 +156,31 @@ describe("check-page-reachability", () => {
     expect(fixture.exitCode).not.toBe(0);
   });
 
+  it("follows runtime import-equals require edges", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      ["src/App.tsx", 'import legacy = require("./legacy");\nvoid legacy;\n'],
+      ["src/legacy.ts", "export const runtimeMarker = true;\n"],
+    ]);
+
+    expect(fixture.output).toContain("PASS");
+    expect(fixture.exitCode).toBe(0);
+  });
+
+  it("does not count type-only import-equals require edges as runtime reachability", () => {
+    const fixture = writeFixture([
+      ...emptyEntries.filter(([path]) => path !== "src/App.tsx"),
+      [
+        "src/App.tsx",
+        'import type legacy = require("./legacy");\nvoid legacy;\n',
+      ],
+      ["src/legacy.ts", "export const runtimeMarker = true;\n"],
+    ]);
+
+    expect(fixture.output).toContain("src/legacy.ts");
+    expect(fixture.exitCode).not.toBe(0);
+  });
+
   it("counts pages matched by a literal import.meta.glob pattern", () => {
     const fixture = writeFixture([
       ["src/main.tsx", ""],

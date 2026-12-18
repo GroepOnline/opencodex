@@ -3,14 +3,14 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "fbb7ec696137172eb745b15b4d396296648408f6",
-  "treeSha": "583cdb8739f8f216465223df398df48d167ea524",
+  "headSha": "4bd86b93c374c56e868bb67cb382df6d1c963425",
+  "treeSha": "434282080f2325fc283a0685bc8b04feef5391d9",
   "changedFiles": [
     {
       "path": "gui/scripts/check-page-reachability.mjs",
       "status": "modified",
-      "sha256": "476fe9e85ea5da9a7b3703e03ebaa4a2a024d74e7e0ae1dce1013784ec65bd3e",
-      "sizeBytes": 14943
+      "sha256": "ea3adc502ec110b95739f5d99819e40b534c53c690b06819e86ebe2d3f206ef8",
+      "sizeBytes": 15315
     },
     {
       "path": "gui/src/app-routing.ts",
@@ -123,8 +123,8 @@
     {
       "path": "gui/tests/page-reachability.test.ts",
       "status": "modified",
-      "sha256": "1cb34cc482875fec6cc8736fa7165627d76428652b1ec2367c7088ec2c3a68b9",
-      "sizeBytes": 18663
+      "sha256": "0b4f5dbc6b8b873c5220aa05c6e52d0a1d7e35eebea0595eb132b92d84dfaf6e",
+      "sizeBytes": 19549
     },
     {
       "path": "gui/tests/session-account-menu.test.tsx",
