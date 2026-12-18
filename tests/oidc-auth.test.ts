@@ -2348,7 +2348,7 @@ describe("OIDC consumer", () => {
     }
   });
 
-  test("benchmark: parallel dashboard polls reduce upstream OIDC calls and latency vs uncached serial baseline", async () => {
+  test("parallel dashboard polls reduce upstream OIDC calls versus an uncached serial baseline", async () => {
     configureOidc(true);
     process.env.OIDC_REQUIRED_GROUPS = "operator";
     const USERINFO = "https://auth.chefgroep.online/application/o/userinfo/";
@@ -2406,13 +2406,11 @@ describe("OIDC consumer", () => {
     // Baseline: 3 waves of 6 requests with TTL=0 executed sequentially (no cache reuse across waves)
     process.env.OIDC_SESSION_REVALIDATE_TTL_MS = "0";
     upstreamCalls = 0;
-    const baselineStart = performance.now();
     for (let wave = 0; wave < 3; wave++) {
       for (let i = 0; i < 6; i++) {
         expect((await verifyOidcRequest(makeReq()))?.sub).toBe("user-1");
       }
     }
-    const baselineElapsedMs = performance.now() - baselineStart;
     const baselineCalls = upstreamCalls;
     expect(baselineCalls).toBe(36);
 
@@ -2442,20 +2440,19 @@ describe("OIDC consumer", () => {
       });
     delete process.env.OIDC_SESSION_REVALIDATE_TTL_MS;
     upstreamCalls = 0;
-    const cachedStart = performance.now();
     for (let wave = 0; wave < 3; wave++) {
       const res = await Promise.all(
         Array.from({ length: 6 }, () => verifyOidcRequest(makeCachedReq())),
       );
       expect(res.every((id) => id?.sub === "user-1")).toBe(true);
     }
-    const cachedElapsedMs = performance.now() - cachedStart;
     const cachedCalls = upstreamCalls;
 
-    // 1 parallel verification cycle (1 introspect + 1 userinfo = 2 calls) vs 36 calls
+    // Hosted CI scheduler noise makes wall-clock benchmark ratios flaky; the
+    // deterministic performance evidence is the exact upstream round-trip count.
+    // 1 parallel verification cycle (1 introspect + 1 userinfo = 2 calls) vs 36 calls.
     expect(cachedCalls).toBe(2);
     expect(cachedCalls).toBeLessThan(baselineCalls / 10);
-    expect(cachedElapsedMs).toBeLessThan(baselineElapsedMs / 3);
   });
 
   test("live server GET /api/whoami verifies OIDC at most once per request", async () => {
