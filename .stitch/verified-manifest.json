@@ -2,15 +2,15 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "headSha": "adc937fedeff63c4fd73948e7e293ccc9fe4cd5a",
-  "treeSha": "ea6f84dbcb6229f05df716eff5eee10b3977f230",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "4467cd48542b663bc59eb5addf82071ddad5f5eb",
+  "treeSha": "2bef63475602f5aa5482042a754410f866760c3c",
   "changedFiles": [
     {
-      "path": "tests/oidc-auth.test.ts",
+      "path": "tests/client-artifact.test.ts",
       "status": "modified",
-      "sha256": "0b6f41237549ff7d7161db96a7928c578a20ee5f5286d4774ce987609e1250a0",
-      "sizeBytes": 161390
+      "sha256": "0de7b7e69b2e6ef53686e24b5af8c3e779fc393abf35f79169392d678008b7bd",
+      "sizeBytes": 25642
     }
   ],
   "proofArtifacts": [],
