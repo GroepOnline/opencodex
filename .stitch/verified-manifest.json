@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
-  "headSha": "1b68d6d32a288004fdd71c8b9556c98dda9b8781",
-  "treeSha": "3c5741a8206a0859494659518b30e7d91c031a8a",
+  "baseSha": "868685ac09e62917e58612b8cdc14f54e0fb8217",
+  "headSha": "8b94ae7573b06590f460f9d75b0056a10489ea70",
+  "treeSha": "5575c0c7071326e22bbf6e9620a066f06572fc7d",
   "changedFiles": [
     {
       "path": ".compound-engineering/README.md",
@@ -105,8 +105,8 @@
     {
       "path": ".github/workflows/ci.yml",
       "status": "modified",
-      "sha256": "a8c79641f9caa4a59c17b74a9e7c63a8257a7c2b9d30a3404ee470dbe1b7b2db",
-      "sizeBytes": 16667
+      "sha256": "64be728eb09e11f86b82d902a4e97544a0700d0b207bd63a8eb51304f04d70c8",
+      "sizeBytes": 19668
     },
     {
       "path": ".github/workflows/release.yml",
@@ -4041,8 +4041,8 @@
     {
       "path": "tests/ci-workflows.test.ts",
       "status": "modified",
-      "sha256": "4fb71781e172218f2fd19a6ecc5eaeff00fcbba45388b6e2798bcfafcae7e662",
-      "sizeBytes": 190975
+      "sha256": "977880d81d1c680c05c994bc68a455cc0285e6643ca52c1fd45e7f92854b754d",
+      "sizeBytes": 195823
     },
     {
       "path": "tests/claude-529-mapping.test.ts",
