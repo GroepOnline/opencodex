@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "30e5ceb79594890cbfc6da91a80b4f431a62c9af",
-  "treeSha": "6a35945b86ad3ce67b89c5b18dce8b754492eba8",
+  "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
+  "headSha": "1b68d6d32a288004fdd71c8b9556c98dda9b8781",
+  "treeSha": "3c5741a8206a0859494659518b30e7d91c031a8a",
   "changedFiles": [
     {
       "path": ".compound-engineering/README.md",
