@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
-  "headSha": "20aa1f9f872f6e5a7654340b4739567321c05514",
-  "treeSha": "0cc72d98519237b2e2f0bf7460314323701a684b",
+  "headSha": "b5452de9a1fcbd891dc827adee693fc24d574a50",
+  "treeSha": "784115f1561bf4853d0be5175b57329ccc451d55",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -69,8 +69,8 @@
     {
       "path": "tests/oidc-resource-and-crypto.test.ts",
       "status": "added",
-      "sha256": "f007b45862a8416646d5402ac3d6f3bff5e48698a7d8888d7c2e2e3ac51e5e50",
-      "sizeBytes": 13274
+      "sha256": "3505575ae998ac12d9a114a9e72aaf44de3e18dd36d1eb68e5ee11eb30c1a572",
+      "sizeBytes": 13272
     }
   ],
   "proofArtifacts": [

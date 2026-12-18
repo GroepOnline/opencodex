@@ -187,7 +187,7 @@ describe("OIDC session crypto hardening", () => {
     expect(existsSync(freshTmp)).toBe(true);
   });
 
-  test("loadOrCreateSessionKey falls back to exclusive create when linkSync is unsupported and preserves existing key on race", () => {
+  test("loadOrCreateSessionKey falls back to exclusive create when linkSync is unsupported and later reads do not republish", () => {
     const dir = makeTempDir();
     const keyPath = join(dir, "oidc-session-key");
 
