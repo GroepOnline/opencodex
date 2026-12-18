@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
-  "headSha": "1242c1243467fd1f290a6b097327b7362e35ed90",
-  "treeSha": "cf1d0a999da70d27b30951fd9109f60804ad01c2",
+  "baseSha": "60de26cb7a2b9a252808f4e06b291b5c09a9e1f4",
+  "headSha": "58464a1c05d3aaa427a1f96ccc245e50a8103da8",
+  "treeSha": "166989652cc52b2afa14cad3818a78f2c46fb160",
   "changedFiles": [
     {
       "path": ".github/workflows/ci.yml",
