@@ -111,16 +111,22 @@ export type ProtectedFileWriteDeps = {
   close?: typeof closeSync;
 };
 
-function cleanupFailedProtectedWrite(fd: number, path: string): void {
-  try {
-    ftruncateSync(fd, 0);
-  } catch {
-    /* removal is attempted after closing the handle */
-  }
-  try {
-    closeSync(fd);
-  } catch {
-    /* best effort close before unlinking */
+function cleanupFailedProtectedWrite(
+  fd: number,
+  path: string,
+  closeWasAttempted = false,
+): void {
+  if (!closeWasAttempted) {
+    try {
+      ftruncateSync(fd, 0);
+    } catch {
+      /* removal is attempted after closing the handle */
+    }
+    try {
+      closeSync(fd);
+    } catch {
+      /* best effort close before unlinking */
+    }
   }
   try {
     unlinkSync(path);
@@ -147,7 +153,7 @@ export function writeProtectedFile(
   try {
     closeFile(fd);
   } catch (error) {
-    cleanupFailedProtectedWrite(fd, path);
+    cleanupFailedProtectedWrite(fd, path, true);
     throw error;
   }
 }
@@ -231,8 +237,15 @@ export function pruneSyncBackups(path: string, keep: string): void {
       }
     }
     backups.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs);
-    for (const old of backups.slice(KEEP_SYNC_BACKUPS)) {
+    const keepExists = backups.some((backup) => backup.path === keep);
+    const nonKeepBudget = Math.max(0, KEEP_SYNC_BACKUPS - (keepExists ? 1 : 0));
+    let retainedNonKeep = 0;
+    for (const old of backups) {
       if (old.path === keep) continue;
+      if (retainedNonKeep < nonKeepBudget) {
+        retainedNonKeep += 1;
+        continue;
+      }
       scrubAndUnlinkBackup(old.path, old.stat);
     }
   } catch {

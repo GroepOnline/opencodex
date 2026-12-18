@@ -118,6 +118,16 @@ function evictIfNeeded(): void {
   for (const [key] of heap) replayCache.delete(key);
 }
 
+function freshEntryPreservingOccurrences(entry: ReplayEntry): ReplayEntry {
+  return {
+    // Expiry invalidates signatures, not the session's occurrence ordering.
+    // Carrying the counters forward keeps compacted/full-history requests aligned.
+    byCall: new Map<string, string>(),
+    callOccurrences: new Map(entry.callOccurrences),
+    expiresAtMs: 0,
+  };
+}
+
 /** Gemini/Flash/Agent use the replay cache; Claude does not (inline sanitization instead). */
 export function antigravityUsesReplayCache(model: string): boolean {
   return !/claude/i.test(model);
@@ -143,8 +153,7 @@ export function observeAntigravityReplay(
   const key = replayKey(model, sessionId);
   let entry = replayCache.get(key);
   if (entry && entry.expiresAtMs <= Date.now()) {
-    replayCache.delete(key);
-    entry = undefined;
+    entry = freshEntryPreservingOccurrences(entry);
   }
   entry ??= {
     byCall: new Map<string, string>(),
@@ -190,8 +199,9 @@ export function applyAntigravityReplay(
   const key = replayKey(model, sessionId);
   let entry = replayCache.get(key);
   if (entry && entry.expiresAtMs <= Date.now()) {
-    replayCache.delete(key);
-    entry = undefined;
+    entry = freshEntryPreservingOccurrences(entry);
+    entry.expiresAtMs = Date.now() + REPLAY_TTL_MS;
+    replayCache.set(key, entry);
   }
   const callOccurrences = new Map<string, number>();
   if (entry) {

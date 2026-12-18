@@ -382,6 +382,44 @@ describe("antigravity reasoning-replay cache", () => {
     }
   });
 
+  test("expiry preserves occurrence ordering for repeated calls in full history", () => {
+    const realDateNow = Date.now;
+    let fakeNow = 1_000_000;
+    Date.now = () => fakeNow;
+    try {
+      observeAntigravityReplay(MODEL, SESSION, [
+        fcPart("same_call", { i: 1 }, "sig-expired-aaaaaaaa"),
+      ]);
+      fakeNow += 61 * 60_000;
+      observeAntigravityReplay(MODEL, SESSION, [
+        fcPart("same_call", { i: 1 }, "sig-after-expiry-bb"),
+      ]);
+
+      const contents = [
+        {
+          role: "model",
+          parts: [{ functionCall: { name: "same_call", args: { i: 1 } } }],
+        },
+        { role: "user", parts: [{ text: "result" }] },
+        {
+          role: "model",
+          parts: [{ functionCall: { name: "same_call", args: { i: 1 } } }],
+        },
+      ];
+      applyAntigravityReplay(MODEL, SESSION, contents);
+      expect(
+        (contents[0].parts[0] as { thoughtSignature?: string })
+          .thoughtSignature,
+      ).toBe(DUMMY_THOUGHT_SIGNATURE);
+      expect(
+        (contents[2].parts[0] as { thoughtSignature?: string })
+          .thoughtSignature,
+      ).toBe("sig-after-expiry-bb");
+    } finally {
+      Date.now = realDateNow;
+    }
+  });
+
   test("overflow evicts the oldest batch while retaining newer entries", () => {
     const realDateNow = Date.now;
     let fakeNow = 1_000_000;

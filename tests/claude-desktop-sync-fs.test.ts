@@ -77,18 +77,45 @@ describe("claude desktop-sync-fs", () => {
     expect(existsSync(created[4])).toBe(true);
   });
 
+  test("pruneSyncBackups counts an older kept snapshot toward the retention limit", () => {
+    const dir = makeTempDir();
+    const target = join(dir, "_meta.json");
+    writeFileSync(target, "{}");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const created: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const bak = join(dir, `_meta.json.before-sync-${i}.bak`);
+      writeFileSync(bak, `backup-${i}`);
+      const mtime = new Date((nowSec - (5 - i) * 10) * 1000);
+      utimesSync(bak, mtime, mtime);
+      created.push(bak);
+    }
+
+    pruneSyncBackups(target, created[0]);
+
+    expect(existsSync(created[0])).toBe(true);
+    expect(existsSync(created[1])).toBe(false);
+    expect(existsSync(created[2])).toBe(false);
+    expect(existsSync(created[3])).toBe(true);
+    expect(existsSync(created[4])).toBe(true);
+  });
+
   test("writeProtectedFile removes the file when close fails after a complete write", () => {
     const dir = makeTempDir();
     const target = join(dir, "close-failure-secret.json");
+    let closeCalls = 0;
 
     expect(() =>
       writeProtectedFile(target, "secret", () => undefined, {
         close: () => {
+          closeCalls += 1;
           throw new Error("close failed");
         },
       }),
     ).toThrow("close failed");
     expect(existsSync(target)).toBe(false);
+    expect(closeCalls).toBe(1);
   });
 
   test("pruneSyncBackups unlinks hard-linked backups without truncating the shared inode", () => {

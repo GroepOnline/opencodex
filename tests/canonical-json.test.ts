@@ -133,6 +133,15 @@ describe("canonical-json", () => {
       },
     };
     expect(canonicalJson({ custom })).toBe('{"custom":{"a":1,"z":2}}');
+
+    const keyed = {
+      toJSON(key: string) {
+        return { key };
+      },
+    };
+    expect(canonicalJson({ keyed })).toBe('{"keyed":{"key":"keyed"}}');
+    expect(canonicalJson([keyed])).toBe('[{"key":"0"}]');
+    expect(canonicalJson(keyed)).toBe('{"key":""}');
   });
 
   test("keeps circular toJSON graphs fail-closed", () => {

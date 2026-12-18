@@ -16,6 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function serializeCanonicalJson(
   value: unknown,
   seen: Set<object>,
+  key = "",
 ): string | undefined {
   if (value === null) return "null";
   if (Array.isArray(value)) {
@@ -24,9 +25,12 @@ function serializeCanonicalJson(
     }
     seen.add(value);
     try {
-      const items = value.map(
-        (item) => serializeCanonicalJson(item, seen) ?? "null",
-      );
+      const items: string[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        items.push(
+          serializeCanonicalJson(value[index], seen, String(index)) ?? "null",
+        );
+      }
       return "[" + items.join(",") + "]";
     } finally {
       seen.delete(value);
@@ -40,13 +44,13 @@ function serializeCanonicalJson(
     try {
       const toJSON = (value as { toJSON?: unknown }).toJSON;
       if (typeof toJSON === "function") {
-        return serializeCanonicalJson(toJSON.call(value), seen);
+        return serializeCanonicalJson(toJSON.call(value, key), seen, key);
       }
       const fields: string[] = [];
-      for (const key of Object.keys(value).sort()) {
-        const child = serializeCanonicalJson(value[key], seen);
+      for (const childKey of Object.keys(value).sort()) {
+        const child = serializeCanonicalJson(value[childKey], seen, childKey);
         if (child === undefined) continue;
-        fields.push(JSON.stringify(key) + ":" + child);
+        fields.push(JSON.stringify(childKey) + ":" + child);
       }
       return "{" + fields.join(",") + "}";
     } finally {

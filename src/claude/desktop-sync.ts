@@ -91,6 +91,8 @@ interface LocalDesktopMeta {
   /** Exact `_meta.json` bytes for conflict detection and backups. */
   originalMetaBytes: Buffer | null;
   localMeta: Record<string, unknown>;
+  /** Every original `entries` value, including non-object data that must not be dropped. */
+  entryValues: unknown[];
   entries: Record<string, unknown>[];
 }
 
@@ -108,10 +110,9 @@ function readLocalMeta(metaPath: string): LocalDesktopMeta {
     throw new DesktopSyncError(
       "Claude Desktop sync configuration has an invalid shape",
     );
-  const entries = Array.isArray(localMeta.entries)
-    ? localMeta.entries.filter(object)
-    : [];
-  return { originalMeta, originalMetaBytes, localMeta, entries };
+  const entryValues = Array.isArray(localMeta.entries) ? localMeta.entries : [];
+  const entries = entryValues.filter(object);
+  return { originalMeta, originalMetaBytes, localMeta, entryValues, entries };
 }
 
 async function syncLibrary(
@@ -273,6 +274,7 @@ async function syncLibrary(
       library,
       metaPath,
       fresh.localMeta,
+      fresh.entryValues,
       fresh.entries,
       fresh.originalMeta,
       fresh.originalMetaBytes,
@@ -323,6 +325,7 @@ function writeLibrary(
   library: string,
   metaPath: string,
   localMeta: Record<string, unknown>,
+  entryValues: unknown[],
   entries: Record<string, unknown>[],
   originalMeta: string | null,
   originalMetaBytes: Buffer | null,
@@ -346,7 +349,9 @@ function writeLibrary(
   const meta = {
     ...localMeta,
     entries: [
-      ...entries.filter((entry) => entry.name !== "opencodex"),
+      ...entryValues.filter(
+        (entry) => !(object(entry) && entry.name === "opencodex"),
+      ),
       { id: appliedId, name: "opencodex" },
     ],
     appliedId,
@@ -437,8 +442,10 @@ function writeLibrary(
     // Desktop may have rewritten _meta.json. Never overwrite a concurrent change.
     assertRegularFile(metaPath);
     if (
-      (existsSync(metaPath) ? readFileSync(metaPath, "utf8") : null) !==
-      originalMeta
+      !sameNullableBytes(
+        existsSync(metaPath) ? readFileSync(metaPath) : null,
+        originalMetaBytes,
+      )
     ) {
       metaConflict = true;
       throw new DesktopSyncError("Claude Desktop library changed during sync");

@@ -124,6 +124,36 @@ test("API-only sync uses apiKeyHelper, preserves profiles and backups, and is id
   expect(readdirSync(f.dir).filter((p) => p.endsWith(".bak"))).toEqual(backups);
 });
 
+test("sync preserves non-object metadata entries while replacing the opencodex object", async () => {
+  const f = fixture();
+  writeFileSync(
+    f.metaPath,
+    JSON.stringify({
+      entries: [
+        "legacy-string-entry",
+        42,
+        null,
+        { id: "old", name: "opencodex" },
+        { id: "user", name: "My profile" },
+      ],
+      appliedId: "old",
+    }),
+  );
+
+  expect(await syncClaudeDesktopLibrary(f.options)).toEqual({
+    status: "synced",
+    models: 1,
+  });
+  const meta = JSON.parse(readFileSync(f.metaPath, "utf8"));
+  expect(meta.entries).toEqual([
+    "legacy-string-entry",
+    42,
+    null,
+    { id: "user", name: "My profile" },
+    { id: "new", name: "opencodex" },
+  ]);
+});
+
 test("Desktop sync resolves settings from the injected Claude config directory", async () => {
   const f = fixture();
   const configDir = join(f.dir, "isolated-claude");
