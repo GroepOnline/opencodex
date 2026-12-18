@@ -16,7 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { renameAtomicFile } from "../config";
 import { hardenSecretPath } from "../lib/windows-secret-acl";
 
@@ -185,11 +185,13 @@ export function writeProtectedAtomic(
 /**
  * Open and inspect the backup before truncating it. `O_NOFOLLOW` rejects a symlink
  * swapped in after the initial lstat where the platform supports it, and the inode/ctime
- * comparison keeps the fd bound to the exact directory entry that was selected. Hard-linked
+ * comparison prevents a swapped entry from being scrubbed or unlinked. Hard-linked
  * files are only unlinked, never truncated, because truncation would erase every link.
  */
 function scrubAndUnlinkBackup(path: string, expected: Stats): void {
   let fd: number | null = null;
+  let shouldUnlink = false;
+  let postScrubStat: Stats | null = null;
   try {
     fd = openSync(path, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW ?? 0));
     const stat = fstatSync(fd);
@@ -197,11 +199,16 @@ function scrubAndUnlinkBackup(path: string, expected: Stats): void {
       stat.dev === expected.dev &&
       stat.ino === expected.ino &&
       stat.ctimeMs === expected.ctimeMs;
+    shouldUnlink = sameFile;
     if (sameFile && stat.isFile() && stat.nlink === 1) {
       ftruncateSync(fd, 0);
     }
+    if (sameFile) {
+      postScrubStat = fstatSync(fd);
+    }
   } catch {
-    /* best effort scrub; unlink still removes the directory entry */
+    /* If the file could not be opened, preserve the previous best-effort removal behavior. */
+    shouldUnlink = fd === null;
   } finally {
     if (fd !== null) {
       try {
@@ -211,7 +218,18 @@ function scrubAndUnlinkBackup(path: string, expected: Stats): void {
       }
     }
   }
+  if (!shouldUnlink) return;
   try {
+    if (postScrubStat !== null) {
+      const current = lstatSync(path);
+      if (
+        current.dev !== postScrubStat.dev ||
+        current.ino !== postScrubStat.ino ||
+        current.ctimeMs !== postScrubStat.ctimeMs
+      ) {
+        return;
+      }
+    }
     unlinkSync(path);
   } catch {
     /* retention is best effort and must never fail a sync */
@@ -222,7 +240,7 @@ function scrubAndUnlinkBackup(path: string, expected: Stats): void {
 export function pruneSyncBackups(path: string, keep: string): void {
   try {
     const dir = dirname(path);
-    const prefix = `${path.slice(dir.length + 1)}.before-sync-`;
+    const prefix = `${basename(path)}.before-sync-`;
     const backups: { path: string; stat: Stats }[] = [];
     for (const name of readdirSync(dir)) {
       if (!name.startsWith(prefix) || !name.endsWith(".bak")) continue;

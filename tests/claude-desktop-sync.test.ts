@@ -178,12 +178,15 @@ test("Desktop sync resolves settings from the injected Claude config directory",
   expect(
     new Headers(f.calls[1]!.init?.headers).get("authorization")?.slice(7),
   ).toBe("fixture-config-key");
-  expect(
-    await syncClaudeDesktopLibrary({
+  await expect(
+    syncClaudeDesktopLibrary({
       ...f.options,
+      settingsPath: undefined,
       env: { CLAUDE_CONFIG_DIR: join(f.dir, "missing") },
     }),
-  ).toEqual({ status: "unchanged", models: 1 });
+  ).rejects.toThrow(
+    "Claude Desktop sync requires the configured Claude Code gateway",
+  );
 });
 
 for (const source of [

@@ -144,6 +144,18 @@ describe("canonical-json", () => {
     expect(canonicalJson(keyed)).toBe('{"key":""}');
   });
 
+  test("serializes boxed primitives like JSON.stringify", () => {
+    const input = {
+      bool: new Boolean(false),
+      num: new Number(5),
+      str: new String("boxed"),
+    };
+    expect(canonicalJson(input)).toBe(JSON.stringify(input));
+    expect(canonicalJson([new Number(5), new String("boxed")])).toBe(
+      JSON.stringify([new Number(5), new String("boxed")]),
+    );
+  });
+
   test("keeps circular toJSON graphs fail-closed", () => {
     const circular: Record<string, unknown> = {};
     circular.toJSON = () => circular;

@@ -46,6 +46,13 @@ function serializeCanonicalJson(
       if (typeof toJSON === "function") {
         return serializeCanonicalJson(toJSON.call(value, key), seen, key);
       }
+      if (
+        value instanceof Number ||
+        value instanceof String ||
+        value instanceof Boolean
+      ) {
+        return serializeCanonicalJson(value.valueOf(), seen, key);
+      }
       const fields: string[] = [];
       for (const childKey of Object.keys(value).sort()) {
         const child = serializeCanonicalJson(value[childKey], seen, childKey);

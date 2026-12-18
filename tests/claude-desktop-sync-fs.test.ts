@@ -77,6 +77,34 @@ describe("claude desktop-sync-fs", () => {
     expect(existsSync(created[4])).toBe(true);
   });
 
+  test("pruneSyncBackups derives the backup prefix from the basename for relative paths", () => {
+    const dir = makeTempDir();
+    const target = join(dir, "_meta.json");
+    writeFileSync(target, "{}");
+    const backups: string[] = [];
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (let i = 0; i < 4; i++) {
+      const backup = join(dir, `_meta.json.before-sync-relative-${i}.bak`);
+      writeFileSync(backup, `backup-${i}`);
+      const mtime = new Date((nowSec - (4 - i) * 10) * 1000);
+      utimesSync(backup, mtime, mtime);
+      backups.push(backup);
+    }
+
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      pruneSyncBackups("_meta.json", "");
+    } finally {
+      process.chdir(previous);
+    }
+
+    expect(existsSync(backups[0]!)).toBe(false);
+    expect(existsSync(backups[1]!)).toBe(true);
+    expect(existsSync(backups[2]!)).toBe(true);
+    expect(existsSync(backups[3]!)).toBe(true);
+  });
+
   test("pruneSyncBackups counts an older kept snapshot toward the retention limit", () => {
     const dir = makeTempDir();
     const target = join(dir, "_meta.json");
