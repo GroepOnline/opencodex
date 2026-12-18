@@ -9,6 +9,7 @@ import {
   beginTrace,
   runWithTrace,
 } from "../../trace/capture";
+import { enforceApiKeyModelPolicy as checkModel } from "../api-key-policy";
 import { withCors } from "../auth-cors";
 import { handleChatCompletions } from "../chat-completions";
 import {
@@ -52,11 +53,14 @@ async function handleResponsesCompactRoute(
     budget: "openai",
   });
   if (!admitted.ok) return admitted.response;
+  const deny = await checkModel(req, admitted.apiKey, "openai");
+  if (deny) return withCors(deny, req, config);
   const start = Date.now();
   const requestId = nextRequestLogId(start);
   const logCtx: RequestLogContext = {
     model: "unknown",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   await beginTrace(logCtx, req);
@@ -109,6 +113,7 @@ async function handleImagesRoute(
   const logCtx: RequestLogContext = {
     model: "image_gen",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   const endpoint = url.pathname.endsWith("/edits")
@@ -202,6 +207,7 @@ async function handleSearchRoute(
   const logCtx: RequestLogContext = {
     model: "web_search",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   const response = await handleSearch(req, config, logCtx);
@@ -229,6 +235,8 @@ async function handleResponsesHttpRoute(
     budget: "openai",
   });
   if (!admitted.ok) return admitted.response;
+  const deny = await checkModel(req, admitted.apiKey, "openai");
+  if (deny) return withCors(deny, req, config);
   const responsesCacheProbe = await probeResponseCache(
     req,
     config,
@@ -247,6 +255,7 @@ async function handleResponsesHttpRoute(
   const logCtx: RequestLogContext = {
     model: "unknown",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   await beginTrace(logCtx, responsesWorkReq);
@@ -299,6 +308,8 @@ async function handleClaudeCountTokensRoute(
     checkDraining: true,
   });
   if (!admitted.ok) return admitted.response;
+  const deny = await checkModel(req, admitted.apiKey, "anthropic");
+  if (deny) return withCors(deny, req, config);
   const response = await handleClaudeCountTokens(req, config);
   return withCors(response, req, config);
 }
@@ -317,6 +328,8 @@ async function handleClaudeMessagesRoute(
     budget: "anthropic",
   });
   if (!admitted.ok) return admitted.response;
+  const deny = await checkModel(req, admitted.apiKey, "anthropic");
+  if (deny) return withCors(deny, req, config);
   const messagesCacheProbe = await probeResponseCache(req, config, "messages");
   if (messagesCacheProbe && "hit" in messagesCacheProbe) {
     await logCacheHitRequest(
@@ -331,6 +344,7 @@ async function handleClaudeMessagesRoute(
   const logCtx: RequestLogContext = {
     model: "unknown",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   await beginTrace(logCtx, messagesWorkReq);
@@ -358,6 +372,8 @@ async function handleChatCompletionsRoute(
     budget: "openai",
   });
   if (!admitted.ok) return admitted.response;
+  const deny = await checkModel(req, admitted.apiKey, "openai");
+  if (deny) return withCors(deny, req, config);
   const chatCacheProbe = await probeResponseCache(
     req,
     config,
@@ -376,6 +392,7 @@ async function handleChatCompletionsRoute(
   const logCtx: RequestLogContext = {
     model: "unknown",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   await beginTrace(logCtx, chatWorkReq);
@@ -408,6 +425,7 @@ async function handleLiveHttpRoute(
   const logCtx: RequestLogContext = {
     model: "gpt-live",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   await beginTrace(logCtx, req);

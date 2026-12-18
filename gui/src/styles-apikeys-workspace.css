@@ -422,6 +422,73 @@
   font-size: 0.8rem;
 }
 
+.api-policy-fold {
+  margin-top: 10px;
+}
+
+.api-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+
+.api-policy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.api-policy-label {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.awi-policy-hint {
+  margin: 8px 0 10px;
+}
+
+.awi-policy-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.awi-policy-feedback--ok {
+  color: var(--ok, #16a34a);
+}
+
+.awi-policy-feedback--err {
+  color: var(--err, #dc2626);
+}
+
+.awi-spend-bar {
+  margin-top: 6px;
+  height: 6px;
+  width: 100%;
+  max-width: 220px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.awi-spend-bar-fill {
+  height: 100%;
+  background: var(--accent, #2563eb);
+  border-radius: 999px;
+}
+
+.awi-badge-expired {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--err, #dc2626);
+  background: color-mix(in srgb, var(--err, #dc2626) 12%, transparent);
+}
+
 .awi-detail-head {
   display: flex;
   align-items: center;

@@ -17,6 +17,7 @@ import {
 } from "../providers/cap-cooldown";
 import { beginTrace, runWithTrace } from "../trace/capture";
 import type { OcxConfig } from "../types";
+import { isModelAllowedForApiKey } from "./api-key-policy";
 import { effectiveBindHostname, jsonResponse, withCors } from "./auth-cors";
 import {
   admitDataPlaneRequest,
@@ -173,6 +174,7 @@ async function handleLiveSidebandWsUpgrade(
   const logCtx: RequestLogContext = {
     model: "gpt-live",
     provider: "unknown",
+    ...(admitted.apiKey ? { apiKeyId: admitted.apiKey.id } : {}),
     ...captureClientAttribution(req, requestServer),
   };
   const resolved = await resolveLiveSidebandUpgrade(
@@ -233,6 +235,7 @@ async function runResponsesWsTurn(args: {
   const logCtx: RequestLogContext = {
     model: "unknown",
     provider: "unknown",
+    ...(ws.data.apiKey ? { apiKeyId: ws.data.apiKey.id } : {}),
     ...(ws.data.clientAttribution ?? {}),
   };
   let logged = false;
@@ -244,6 +247,26 @@ async function runResponsesWsTurn(args: {
     logged = true;
     addFinalRequestLog(requestId, start, logCtx, status, meta);
   };
+  const requestedWsModel =
+    typeof payload.model === "string" ? payload.model.trim() : "";
+  if (
+    requestedWsModel &&
+    ws.data.apiKey &&
+    !isModelAllowedForApiKey(ws.data.apiKey, requestedWsModel)
+  ) {
+    finalizeLog(403);
+    sendJsonFrame(
+      ws,
+      buildWsErrorFrame(403, {
+        type: "permission_error",
+        code: "model_not_allowed",
+        message: `Model '${requestedWsModel}' is not allowed for this API key`,
+      }),
+    );
+    unregisterTurn(turnAbort);
+    if (ws.data.cancel === cancelTurn) ws.data.cancel = undefined;
+    return;
+  }
   const baseHeaders = ws.data.headers ?? new Headers();
   const fwd = new Headers({ "content-type": "application/json" });
   baseHeaders.forEach((value, key) => fwd.set(key, value));
