@@ -26,9 +26,12 @@ const powershell = Bun.which("pwsh");
 const posixShell = process.platform !== "win32";
 const fixtureWorktrees = new Set<string>();
 // Frozen installs and native process startup are materially slower on Windows.
+// PowerShell cold starts can also dominate parallel Linux verification runs.
 // Build one immutable launcher fixture; keep each test's homes and commands isolated.
 const buildTimeout = process.platform === "win32" ? 120_000 : 30_000;
 const launcherTimeout = process.platform === "win32" ? 45_000 : 15_000;
+const powershellLauncherTimeout =
+  process.platform === "win32" ? 45_000 : 30_000;
 const launcherArtifact = join(scratch, "launcher-candidate");
 const cleanSourceRoot = join(scratch, "clean-source-checkout");
 let launcherManifest: Awaited<ReturnType<typeof buildClientArtifact>>;
@@ -575,7 +578,7 @@ describe("remote client artifact", () => {
         "central OCX proxy unavailable through the governed remote launcher",
       );
     },
-    launcherTimeout,
+    powershellLauncherTimeout,
   );
 
   testUnless(
@@ -609,7 +612,7 @@ describe("remote client artifact", () => {
         "native config\n",
       );
     },
-    launcherTimeout,
+    powershellLauncherTimeout,
   );
 
   testUnless(
@@ -640,7 +643,7 @@ describe("remote client artifact", () => {
         "native config\n",
       );
     },
-    launcherTimeout,
+    powershellLauncherTimeout,
   );
 
   test("refuses publication through a symlinked destination parent", async () => {
