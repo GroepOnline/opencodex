@@ -278,20 +278,44 @@ if (args[0] === "run" && args[1] === "list") {
       state.mainCi = true;
       writeState(state);
     }
-    const ciRuns = process.env.FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS === "1"
-      ? [
-        { conclusion: "success", event: "workflow_dispatch", createdAt: new Date(Date.now() - 20000).toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/stale-ci" },
-        { conclusion: "failure", event: "workflow_dispatch", createdAt: new Date().toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/fresh-ci" },
-      ]
-      : [
-        { conclusion: "success", event: "push", createdAt: new Date(Date.now() - 2000).toISOString(), databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
-        { conclusion: process.env.FAKE_FULL_CI_FAILS === "1" ? "failure" : "success", event: "workflow_dispatch", createdAt: new Date().toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/ci" },
-      ];
+    const freshCiFails =
+      process.env.FAKE_FULL_CI_FAILS === "1" ||
+      process.env.FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS === "1";
+    const ciDispatchCount = state.ciDispatchCount ?? 0;
+    const ciRuns = [
+      { conclusion: "success", event: "push", createdAt: new Date(Date.now() - 2000).toISOString(), databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
+      { conclusion: "success", event: "workflow_dispatch", createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/stale-ci" },
+    ];
+    for (let dispatch = 0; dispatch < ciDispatchCount; dispatch += 1) {
+      ciRuns.push({
+        conclusion: freshCiFails ? "failure" : "success",
+        event: "workflow_dispatch",
+        createdAt: new Date().toISOString(),
+        databaseId: 8 + dispatch,
+        headSha,
+        status: "completed",
+        url: "https://example.test/fresh-ci-" + (8 + dispatch),
+      });
+    }
     stdout(JSON.stringify(ciRuns));
     process.exit(0);
   }
   if (args.includes("service-lifecycle.yml")) {
-    stdout(JSON.stringify([{ conclusion: "success", createdAt: new Date().toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/service" }]));
+    const serviceDispatchCount = state.serviceDispatchCount ?? 0;
+    const serviceRuns = [
+      { conclusion: "success", createdAt: new Date(Date.now() - 1000).toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/stale-service" },
+    ];
+    for (let dispatch = 0; dispatch < serviceDispatchCount; dispatch += 1) {
+      serviceRuns.push({
+        conclusion: "success",
+        createdAt: new Date().toISOString(),
+        databaseId: 9 + dispatch,
+        headSha,
+        status: "completed",
+        url: "https://example.test/service-" + (9 + dispatch),
+      });
+    }
+    stdout(JSON.stringify(serviceRuns));
     process.exit(0);
   }
   if (args.includes("release.yml")) {
@@ -299,7 +323,16 @@ if (args[0] === "run" && args[1] === "list") {
     process.exit(0);
   }
 }
-if (args[0] === "workflow" && args[1] === "run") process.exit(0);
+if (args[0] === "workflow" && args[1] === "run") {
+  if (args.includes("ci.yml")) {
+    state.ciDispatchCount = (state.ciDispatchCount ?? 0) + 1;
+  }
+  if (args.includes("service-lifecycle.yml")) {
+    state.serviceDispatchCount = (state.serviceDispatchCount ?? 0) + 1;
+  }
+  writeState(state);
+  process.exit(0);
+}
 if (args[0] === "run" && args[1] === "view") {
   stdout(JSON.stringify({
     conclusion: "success", jobs: [{ conclusion: "success", name: "publish" }],
@@ -500,7 +533,7 @@ describe("release helper", () => {
       runs
         .filter((call) => call.args.includes("ci.yml"))
         .map((call) => call.args[call.args.indexOf("--commit") + 1]),
-    ).toEqual(["2".repeat(40), "4".repeat(40)]);
+    ).toEqual(["2".repeat(40), "2".repeat(40), "4".repeat(40), "4".repeat(40)]);
     expect(
       runs.find((call) => call.args.includes("service-lifecycle.yml"))?.args,
     ).toContain("4".repeat(40));
@@ -675,7 +708,7 @@ describe("release helper", () => {
     expect(dispatchIndex).toBeGreaterThan(fullCiIndex);
   });
 
-  test("requests CI event metadata after dispatching the full-platform run", () => {
+  test("uses provider run metadata around the full-platform dispatch watermark", () => {
     const { calls, result } = runRelease("9.9.9");
     expect(result.status).toBe(0);
 
@@ -701,7 +734,16 @@ describe("release helper", () => {
         "workflow run ci.yml --ref release/v9.9.9-111111111111",
     );
     expect(branchDispatchIndex).toBeGreaterThanOrEqual(0);
-    expect(listIndex).toBeGreaterThan(branchDispatchIndex);
+    expect(listIndex).toBeLessThan(branchDispatchIndex);
+    const postDispatchListIndex = calls.findIndex(
+      (call, index) =>
+        index > branchDispatchIndex &&
+        call.name === "gh" &&
+        call.args[0] === "run" &&
+        call.args[1] === "list" &&
+        call.args.includes("ci.yml"),
+    );
+    expect(postDispatchListIndex).toBeGreaterThan(branchDispatchIndex);
     const mainListIndex = calls.findIndex(
       (call, index) =>
         index > dispatchIndex &&
@@ -711,9 +753,11 @@ describe("release helper", () => {
     );
     expect(mainListIndex).toBeGreaterThan(dispatchIndex);
     const jsonFields =
-      calls[listIndex]!.args[calls[listIndex]!.args.indexOf("--json") + 1];
+      calls[postDispatchListIndex]!.args[
+        calls[postDispatchListIndex]!.args.indexOf("--json") + 1
+      ];
     expect(jsonFields?.split(",")).toContain("event");
-    expect(jsonFields?.split(",")).toContain("createdAt");
+    expect(jsonFields?.split(",")).toContain("databaseId");
   });
 
   test("a newer failed exact CI run is not hidden by an older successful run", () => {

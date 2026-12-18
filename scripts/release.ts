@@ -50,6 +50,7 @@ const CI_WORKFLOW = "ci.yml";
 const SERVICE_WORKFLOW = "service-lifecycle.yml";
 const CI_WAIT_TIMEOUT_MS = 45 * 60 * 1000;
 const CI_POLL_MS = 10 * 1000;
+const RELEASE_DISPATCH_CLOCK_SKEW_MS = 5_000;
 
 async function runQuiet(
   command: string[],
@@ -398,11 +399,21 @@ async function listCiRuns(
         run.headSha === sha &&
         (workflow !== CI_WORKFLOW || run.event === "workflow_dispatch"),
     )
-    .sort((left, right) => {
-      const timeOrder =
-        Date.parse(right.createdAt ?? "") - Date.parse(left.createdAt ?? "");
-      return timeOrder || right.databaseId - left.databaseId;
-    });
+    .sort((left, right) => right.databaseId - left.databaseId);
+}
+
+async function workflowRunWatermark(
+  sha: string,
+  workflow: string = CI_WORKFLOW,
+): Promise<number> {
+  const runs = await listCiRuns(sha, workflow);
+  return runs.reduce(
+    (highest, run) =>
+      Number.isSafeInteger(run.databaseId) && run.databaseId > highest
+        ? run.databaseId
+        : highest,
+    0,
+  );
 }
 
 /**
@@ -411,27 +422,21 @@ async function listCiRuns(
  * @param sha - The commit SHA to monitor
  * @param workflow - The workflow to monitor
  * @param label - The label used in status messages
- * @param createdAfterIso - The earliest creation timestamp accepted for a validating run
+ * @param createdAfterRunId - The pre-dispatch provider run-id watermark; only newer runs validate
  * @returns The successful workflow run
  */
 async function waitForSuccessfulCi(
   sha: string,
   workflow: string = CI_WORKFLOW,
   label = "Cross-platform CI",
-  createdAfterIso?: string,
+  createdAfterRunId?: number,
 ): Promise<GhRun> {
   const deadline = Date.now() + CI_WAIT_TIMEOUT_MS;
-  const createdAfterSeconds = createdAfterIso
-    ? Math.floor(Date.parse(createdAfterIso) / 1000)
-    : undefined;
   let attempt = 1;
   while (Date.now() < deadline) {
     const runs = (await listCiRuns(sha, workflow)).filter((run) => {
-      if (createdAfterSeconds === undefined) return true;
-      if (!run.createdAt) return false;
-      return (
-        Math.floor(Date.parse(run.createdAt) / 1000) >= createdAfterSeconds
-      );
+      if (createdAfterRunId === undefined) return true;
+      return run.databaseId > createdAfterRunId;
     });
     const latest = runs[0];
     if (latest?.status === "completed" && latest.conclusion === "success") {
@@ -697,12 +702,13 @@ if (liveOriginBeforePush === releaseSha) {
       version,
       releaseSha,
       run: runQuiet,
-      waitForCi: (sha, createdAfterIso) =>
+      readCiRunWatermark: (sha) => workflowRunWatermark(sha, CI_WORKFLOW),
+      waitForCi: (sha, createdAfterRunId) =>
         waitForSuccessfulCi(
           sha,
           CI_WORKFLOW,
           "Cross-platform CI",
-          createdAfterIso,
+          createdAfterRunId,
         ),
       // Only the trusted train pays the bounded provider-admission propagation
       // delay; local dry-run/fixture failures must surface immediately.
@@ -717,26 +723,29 @@ if (liveOriginBeforePush === releaseSha) {
   }
 }
 // 4. Manual CI covers every OS; push CI is intentionally Linux-only.
-const ciDispatchStartedAt = new Date().toISOString();
+const ciRunWatermark = await workflowRunWatermark(releaseSha, CI_WORKFLOW);
 await $`gh workflow run ${CI_WORKFLOW} --ref ${branch}`;
 console.log(`→ wait for Cross-platform CI (${releaseSha})`);
 await waitForSuccessfulCi(
   releaseSha,
   CI_WORKFLOW,
   "Cross-platform CI",
-  ciDispatchStartedAt,
+  ciRunWatermark,
 );
 
 // Token-authored version bumps cannot start push-triggered workflows.
 // Dispatch service CI explicitly on the exact release SHA.
-const serviceDispatchStartedAt = new Date().toISOString();
+const serviceRunWatermark = await workflowRunWatermark(
+  releaseSha,
+  SERVICE_WORKFLOW,
+);
 await $`gh workflow run ${SERVICE_WORKFLOW} --ref ${branch}`;
 console.log(`→ wait for Service lifecycle (${releaseSha})`);
 await waitForSuccessfulCi(
   releaseSha,
   SERVICE_WORKFLOW,
   "Service lifecycle",
-  serviceDispatchStartedAt,
+  serviceRunWatermark,
 );
 
 // Live-remote guard: re-read the actual remote head over the network immediately
@@ -752,7 +761,9 @@ if (liveOriginSha !== releaseSha) {
 }
 
 console.log(`→ dispatch Release (tag=${tag}, dry-run=${dryRun})`);
-const dispatchStartedAt = new Date(Date.now() - 5_000).toISOString();
+const dispatchStartedAt = new Date(
+  Date.now() - RELEASE_DISPATCH_CLOCK_SKEW_MS,
+).toISOString();
 await $`gh workflow run release.yml --ref ${branch} -f version=${version} -f tag=${tag} -f expected-sha=${releaseSha} -f dry-run=${String(dryRun)}`;
 
 // 5. Watch it.

@@ -69,7 +69,8 @@ interface FixtureOptions {
 function fixture(options: FixtureOptions = {}) {
   const calls: Call[] = [];
   const ciShas: string[] = [];
-  const ciCreatedAfter: (string | undefined)[] = [];
+  const ciAfterRunIds: (number | undefined)[] = [];
+  const ciEvents: string[] = [];
   const state = {
     main: BASE,
     topic: options.existingBranch ?? options.legacyBranch ?? "",
@@ -124,6 +125,11 @@ function fixture(options: FixtureOptions = {}) {
     status: "merged",
     details: { message: "Pull request was merged.", sha: MERGED },
   });
+  const markAsyncMerged = () => {
+    state.asyncAdmissionPending = false;
+    state.mergedHead = state.topic;
+    state.main = options.changedMainAfterMerge ? OTHER : MERGED;
+  };
   const makePr = () => ({
     number: 42,
     state: options.closedPr ? "closed" : "open",
@@ -145,6 +151,14 @@ function fixture(options: FixtureOptions = {}) {
     args: string[],
     input?: string,
   ): Promise<ReleasePrCommandResult> => {
+    if (
+      args[0] === "gh" &&
+      args[1] === "workflow" &&
+      args[2] === "run" &&
+      args.includes("ci.yml")
+    ) {
+      ciEvents.push("dispatch");
+    }
     const payload = input
       ? (JSON.parse(input) as Record<string, unknown>)
       : undefined;
@@ -326,9 +340,7 @@ function fixture(options: FixtureOptions = {}) {
             }),
           );
         }
-        state.asyncAdmissionPending = false;
-        state.mergedHead = state.topic;
-        state.main = options.changedMainAfterMerge ? OTHER : MERGED;
+        markAsyncMerged();
         return ok(JSON.stringify(asyncMergedResult()));
       }
       if (method === "PUT" && path.endsWith("/42/merge-async")) {
@@ -365,16 +377,15 @@ function fixture(options: FixtureOptions = {}) {
           state.asyncAdmissionPending = true;
           return ok(JSON.stringify(asyncPendingResult()));
         }
-        state.mergedHead = state.topic;
-        state.main = options.changedMainAfterMerge ? OTHER : MERGED;
+        markAsyncMerged();
         return ok(JSON.stringify(asyncMergedResult()));
       }
     }
     throw new Error("Unexpected fixture command: " + args.join(" "));
   };
-  const waitForCi = async (sha: string, createdAfterIso?: string) => {
+  const waitForCi = async (sha: string, createdAfterRunId?: number) => {
     ciShas.push(sha);
-    ciCreatedAfter.push(createdAfterIso);
+    ciAfterRunIds.push(createdAfterRunId);
     state.afterCi = true;
     if (options.ciFails) throw new Error("Exact branch CI failed");
     if (options.changedMain) state.main = OTHER;
@@ -384,6 +395,10 @@ function fixture(options: FixtureOptions = {}) {
       version: VERSION,
       releaseSha,
       run,
+      readCiRunWatermark: async () => {
+        ciEvents.push("watermark");
+        return 41;
+      },
       waitForCi,
       sleep: async () => {
         if (
@@ -396,7 +411,7 @@ function fixture(options: FixtureOptions = {}) {
         }
       },
     });
-  return { calls, ciShas, ciCreatedAfter, state, land };
+  return { calls, ciShas, ciAfterRunIds, ciEvents, state, land };
 }
 
 const pushes = (calls: Call[]) =>
@@ -422,8 +437,7 @@ describe("protected release bump PR", () => {
       ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
     ]);
     expect(f.ciShas).toEqual([LOCAL]);
-    expect(f.ciCreatedAfter).toHaveLength(1);
-    expect(typeof f.ciCreatedAfter[0]).toBe("string");
+    expect(f.ciAfterRunIds).toEqual([41]);
     const create = writes(f.calls, "POST")[0]!;
     expect(create.input).toMatchObject({
       base: "main",
@@ -452,6 +466,13 @@ describe("protected release bump PR", () => {
           c.args[0] === "git",
       ),
     ).toBe(false);
+  });
+
+  test("passes the pre-dispatch provider run-id watermark to exact CI validation", async () => {
+    const f = fixture();
+    expect(await f.land()).toBe(MERGED);
+    expect(f.ciAfterRunIds).toEqual([41]);
+    expect(f.ciEvents).toEqual(["watermark", "dispatch"]);
   });
 
   test("retries protected merge admission once without changing the exact release identity", async () => {

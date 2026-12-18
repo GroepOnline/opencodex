@@ -3,32 +3,32 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "87f1ca2bc561c7e0c4cd8a4b66f6003ff114de0a",
-  "treeSha": "cf51f26cbc8a16b99bbaa366b9004276ea47f0e6",
+  "headSha": "de0f0602a7d879a1ed57753e9cec12a7421fc094",
+  "treeSha": "c7141e4cb57b4cc0b1cfd84069d7ca190cbe786c",
   "changedFiles": [
     {
       "path": "scripts/release-pr.ts",
       "status": "modified",
-      "sha256": "509e39d0aab5a679df8172f1229659e25e78230c782147278632f4670bd469eb",
-      "sizeBytes": 23891
+      "sha256": "fae6aa035476995f8d8a084ba0346a2b513baff70098a66352a8eb71b2a446eb",
+      "sizeBytes": 24113
     },
     {
       "path": "scripts/release.ts",
       "status": "modified",
-      "sha256": "bacfb7e0a3539691319c031ebf2cbc4e5dc6ade48056f5d32b5fce6e905dcbba",
-      "sizeBytes": 25413
+      "sha256": "6a6509f3c76d5a14928640e40737ed8a64775ab629847d9058e67e26b6f96ddd",
+      "sizeBytes": 25608
     },
     {
       "path": "tests/release-helper.test.ts",
       "status": "modified",
-      "sha256": "984b86be3fd59ea68857daffb1eb86707fb7cfe39a9ddf1a7342971317fa02f7",
-      "sizeBytes": 35754
+      "sha256": "d6f12b005fa775dbb03f2bcf7697930578799dfaa60f80f37937afb233105f98",
+      "sizeBytes": 36964
     },
     {
       "path": "tests/release-pr.test.ts",
       "status": "modified",
-      "sha256": "467188453e2f94ac1fd53bacb9df770d5984da5f0b6c23276dcb6547632a9928",
-      "sizeBytes": 31962
+      "sha256": "b401c821b4e358a02c98483c2e4ef3d4daf79183c25051b3e79c8d365f8fecc9",
+      "sizeBytes": 32467
     }
   ],
   "proofArtifacts": [

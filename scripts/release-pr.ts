@@ -10,7 +10,8 @@ export interface ReleasePrOptions {
   version: string;
   releaseSha: string;
   run: (command: string[], input?: string) => Promise<ReleasePrCommandResult>;
-  waitForCi: (sha: string, createdAfterIso?: string) => Promise<unknown>;
+  readCiRunWatermark: (sha: string) => Promise<number>;
+  waitForCi: (sha: string, createdAfterRunId?: number) => Promise<unknown>;
   sleep?: (ms: number) => Promise<unknown>;
 }
 
@@ -42,6 +43,7 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const REPOSITORY = "GroepOnline/opencodex";
 const MERGE_ADMISSION_ATTEMPTS = 6;
 const MERGE_ADMISSION_DELAY_MS = 10_000;
+
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -119,6 +121,7 @@ export async function landReleasePullRequest({
   version,
   releaseSha,
   run,
+  readCiRunWatermark,
   waitForCi,
   sleep = Bun.sleep,
 }: ReleasePrOptions): Promise<string> {
@@ -425,10 +428,12 @@ export async function landReleasePullRequest({
   // GITHUB_TOKEN-created PRs do not start their own PR workflows. Dispatch
   // the existing read-only full-platform workflow explicitly on this exact ref.
   // The callback must ignore older successful runs from previous attempts so a
-  // stale green result cannot race this fresh exact-head validation.
-  const ciDispatchStartedAt = new Date().toISOString();
+  // stale green result cannot race this fresh exact-head validation. The
+  // provider's monotonically increasing run id is the freshness boundary, so
+  // the check never compares local and GitHub clocks.
+  const ciRunWatermark = await readCiRunWatermark(candidateSha);
   await command(["gh", "workflow", "run", "ci.yml", "--ref", branch]);
-  await waitForCi(candidateSha, ciDispatchStartedAt);
+  await waitForCi(candidateSha, ciRunWatermark);
   pr = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
   validatePr(pr);
   if (
