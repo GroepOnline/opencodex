@@ -2,9 +2,9 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "8569552aa21c5ede7d6a5fcc8f7e421fb6b1d8d5",
-  "treeSha": "c3fd3c8c51221434fb82b6686309901d1cd7ba52",
+  "baseSha": "3821f0703e0b2c345f33bc07e246ff74559c79d2",
+  "headSha": "765d9f504698da8fc1c62c79f00df0cdbec0c12c",
+  "treeSha": "f111e005379a44205b714715e3be640039cf4611",
   "changedFiles": [
     {
       "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
@@ -153,8 +153,8 @@
     {
       "path": "tests/oidc-auth.test.ts",
       "status": "modified",
-      "sha256": "f631e08117d9bbe51cfed7a0d0ac988c0f175d492fcaf0e6cabe90ef3bb00fc4",
-      "sizeBytes": 163647
+      "sha256": "d4947dd8ded8e7c795fe5c71a97a2fa2889540ca7d5a86e5b99f732247054fb1",
+      "sizeBytes": 163513
     }
   ],
   "proofArtifacts": [
@@ -169,12 +169,6 @@
     {
       "name": "verify-gate",
       "command": "sh scripts/verify-gate.sh",
-      "exitCode": 0,
-      "skipped": 0
-    },
-    {
-      "name": "proof:opencodex-domain-proof",
-      "command": "bun run verify:domain-proof",
       "exitCode": 0,
       "skipped": 0
     }
