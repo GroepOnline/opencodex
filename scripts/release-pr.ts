@@ -10,7 +10,7 @@ export interface ReleasePrOptions {
   version: string;
   releaseSha: string;
   run: (command: string[], input?: string) => Promise<ReleasePrCommandResult>;
-  waitForCi: (sha: string) => Promise<unknown>;
+  waitForCi: (sha: string, createdAfterIso?: string) => Promise<unknown>;
   sleep?: (ms: number) => Promise<unknown>;
 }
 
@@ -24,7 +24,21 @@ interface ReleasePullRequest {
   merge_commit_sha?: string | null;
 }
 
+interface ReleaseMergeAsyncResult {
+  status?: unknown;
+  details?: {
+    message?: unknown;
+    sha?: unknown;
+    uuid?: unknown;
+    merge_method?: unknown;
+    merge_action?: unknown;
+    expected_head_sha?: unknown;
+    bypass_rules?: unknown;
+  };
+}
+
 const SHA = /^[0-9a-f]{40}$/;
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const REPOSITORY = "GroepOnline/opencodex";
 const MERGE_ADMISSION_ATTEMPTS = 6;
 const MERGE_ADMISSION_DELAY_MS = 10_000;
@@ -410,8 +424,11 @@ export async function landReleasePullRequest({
 
   // GITHUB_TOKEN-created PRs do not start their own PR workflows. Dispatch
   // the existing read-only full-platform workflow explicitly on this exact ref.
+  // The callback must ignore older successful runs from previous attempts so a
+  // stale green result cannot race this fresh exact-head validation.
+  const ciDispatchStartedAt = new Date().toISOString();
   await command(["gh", "workflow", "run", "ci.yml", "--ref", branch]);
-  await waitForCi(candidateSha);
+  await waitForCi(candidateSha, ciDispatchStartedAt);
   pr = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);
   validatePr(pr);
   if (
@@ -426,6 +443,8 @@ export async function landReleasePullRequest({
   const mergePayload = {
     sha: candidateSha,
     merge_method: "merge",
+    merge_action: "direct_merge",
+    bypass_rules: false,
     commit_title: "release: v" + version + " (#" + pr.number + ")",
     commit_message: [
       "Mechanical version bump admitted through a normal protected pull request and exact-head CI.",
@@ -448,18 +467,101 @@ export async function landReleasePullRequest({
     }
     return null;
   };
-  const mergeOnce = async (): Promise<string> => {
-    const merged = await api<{ merged: boolean; sha?: string }>(
-      pullsPath + "/" + pr.number + "/merge",
-      "PUT",
-      mergePayload,
-    );
-    if (merged.merged !== true || !merged.sha || !SHA.test(merged.sha)) {
+  const mergedAsyncSha = (result: ReleaseMergeAsyncResult): string | null => {
+    if (result.status !== "merged") return null;
+    const sha = result.details?.sha;
+    if (typeof sha !== "string" || !SHA.test(sha)) {
       throw new Error(
-        "Release pull request was not merged; publication is blocked",
+        "Asynchronous protected merge admission returned a malformed merged result",
       );
     }
-    return merged.sha;
+    return sha;
+  };
+  const pendingAsyncUuid = (
+    result: ReleaseMergeAsyncResult,
+    expectedUuid?: string,
+  ): string => {
+    if (result.status !== "pending") {
+      const message =
+        typeof result.details?.message === "string"
+          ? result.details.message.slice(0, 240)
+          : "missing provider diagnostics";
+      throw new Error(
+        "Asynchronous protected merge admission failed before completion: " +
+          message,
+      );
+    }
+    const details = result.details;
+    if (
+      typeof details?.uuid !== "string" ||
+      !UUID.test(details.uuid) ||
+      (expectedUuid !== undefined && details.uuid !== expectedUuid) ||
+      details.merge_method !== "merge" ||
+      details.merge_action !== "direct_merge" ||
+      details.expected_head_sha !== candidateSha ||
+      details.bypass_rules === true
+    ) {
+      throw new Error(
+        "Asynchronous protected merge admission returned a mismatched pending result",
+      );
+    }
+    return details.uuid;
+  };
+  // GitHub recommends the asynchronous merge endpoint because repository-rule
+  // evaluation happens after admission instead of inside the PUT request.
+  // The exact UUID, head, method, action, and no-bypass state are therefore
+  // validated on every poll before accepting the terminal merge SHA.
+  let activeAsyncUuid = "";
+  const mergeOnce = async (): Promise<string> => {
+    if (!activeAsyncUuid) {
+      const started = await api<ReleaseMergeAsyncResult>(
+        pullsPath + "/" + pr.number + "/merge-async",
+        "PUT",
+        mergePayload,
+      );
+      const immediateSha = mergedAsyncSha(started);
+      if (immediateSha) return immediateSha;
+      activeAsyncUuid = pendingAsyncUuid(started);
+    }
+    for (let poll = 1; poll <= MERGE_ADMISSION_ATTEMPTS; poll += 1) {
+      const recoveredSha = await validateExactAdmissionState();
+      if (recoveredSha) return recoveredSha;
+      const current = await api<ReleaseMergeAsyncResult>(
+        pullsPath + "/" + pr.number + "/merge-async/" + activeAsyncUuid,
+      );
+      const merged = mergedAsyncSha(current);
+      if (merged) return merged;
+      if (current.status === "enqueued") {
+        throw new Error(
+          "Release pull request entered a merge queue; direct protected merge admission is required",
+        );
+      }
+      if (current.status === "failed") {
+        const message =
+          typeof current.details?.message === "string"
+            ? current.details.message.slice(0, 240)
+            : "missing provider diagnostics";
+        throw new Error(
+          "Asynchronous protected merge admission failed: " + message,
+        );
+      }
+      pendingAsyncUuid(current, activeAsyncUuid);
+      if (poll < MERGE_ADMISSION_ATTEMPTS) {
+        console.log(
+          "→ asynchronous protected merge admission is pending for exact release head " +
+            candidateSha.slice(0, 7) +
+            " (poll " +
+            String(poll) +
+            "/" +
+            String(MERGE_ADMISSION_ATTEMPTS) +
+            ")",
+        );
+        await sleep(MERGE_ADMISSION_DELAY_MS);
+      }
+    }
+    throw new Error(
+      "Asynchronous protected merge admission did not complete within the bounded wait",
+    );
   };
   const exactMergedAdmissionSha = async (): Promise<string | null> => {
     const current = await api<ReleasePullRequest>(pullsPath + "/" + pr.number);

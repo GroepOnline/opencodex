@@ -42,6 +42,7 @@ interface LoggedCall {
 interface ReleaseScenario {
   extraArgs?: string[];
   fullCiFails?: boolean;
+  freshCiFailsAfterStaleSuccess?: boolean;
   denyPrCreate?: boolean;
   denyPrMerge?: boolean;
   publish?: boolean;
@@ -255,17 +256,17 @@ if (args[0] === "api") {
     stdout(JSON.stringify(pull()));
   } else if (method === "GET" && path.endsWith("/42")) {
     stdout(JSON.stringify(pull()));
-  } else if (method === "PUT" && path.endsWith("/42/merge")) {
+  } else if (method === "PUT" && path.endsWith("/42/merge-async")) {
     if (process.env.FAKE_DENY_PR_MERGE === "1") {
       console.error("HTTP 405: protected merge denied");
       process.exit(1);
     }
-    if (input.sha !== state.topicSha || input.merge_method !== "merge") {
-      throw new Error("fixture rejected unpinned merge");
+    if (input.sha !== state.topicSha || input.merge_method !== "merge" || input.merge_action !== "direct_merge" || input.bypass_rules !== false) {
+      throw new Error("fixture rejected unpinned or bypassing merge");
     }
     state.mainSha = mergedSha;
     writeState(state);
-    stdout(JSON.stringify({ merged: true, sha: mergedSha }));
+    stdout(JSON.stringify({ status: "merged", details: { message: "Pull request was merged.", sha: mergedSha } }));
   } else {
     throw new Error("unexpected gh api args: " + args.join(" "));
   }
@@ -277,14 +278,20 @@ if (args[0] === "run" && args[1] === "list") {
       state.mainCi = true;
       writeState(state);
     }
-    stdout(JSON.stringify([
-      { conclusion: "success", event: "push", databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
-      { conclusion: process.env.FAKE_FULL_CI_FAILS === "1" ? "failure" : "success", event: "workflow_dispatch", databaseId: 7, headSha, status: "completed", url: "https://example.test/ci" },
-    ]));
+    const ciRuns = process.env.FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS === "1"
+      ? [
+        { conclusion: "success", event: "workflow_dispatch", createdAt: new Date(Date.now() - 20000).toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/stale-ci" },
+        { conclusion: "failure", event: "workflow_dispatch", createdAt: new Date().toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/fresh-ci" },
+      ]
+      : [
+        { conclusion: "success", event: "push", createdAt: new Date(Date.now() - 2000).toISOString(), databaseId: 6, headSha, status: "completed", url: "https://example.test/linux-only" },
+        { conclusion: process.env.FAKE_FULL_CI_FAILS === "1" ? "failure" : "success", event: "workflow_dispatch", createdAt: new Date().toISOString(), databaseId: 7, headSha, status: "completed", url: "https://example.test/ci" },
+      ];
+    stdout(JSON.stringify(ciRuns));
     process.exit(0);
   }
   if (args.includes("service-lifecycle.yml")) {
-    stdout(JSON.stringify([{ conclusion: "success", databaseId: 8, headSha, status: "completed", url: "https://example.test/service" }]));
+    stdout(JSON.stringify([{ conclusion: "success", createdAt: new Date().toISOString(), databaseId: 8, headSha, status: "completed", url: "https://example.test/service" }]));
     process.exit(0);
   }
   if (args.includes("release.yml")) {
@@ -383,6 +390,8 @@ function runRelease(version: string, scenario: ReleaseScenario = {}) {
         FAKE_RELEASE_LOG: logPath,
         FAKE_GIT_STATE: statePath,
         FAKE_FULL_CI_FAILS: scenario.fullCiFails ? "1" : "0",
+        FAKE_FRESH_CI_FAILS_AFTER_STALE_SUCCESS:
+          scenario.freshCiFailsAfterStaleSuccess ? "1" : "0",
         FAKE_GIT_BRANCH: scenario.branch ?? "main",
         FAKE_GIT_HEAD_SHA: scenario.headSha ?? "2".repeat(40),
         FAKE_GIT_REMOTE_HEAD_SHA:
@@ -704,6 +713,24 @@ describe("release helper", () => {
     const jsonFields =
       calls[listIndex]!.args[calls[listIndex]!.args.indexOf("--json") + 1];
     expect(jsonFields?.split(",")).toContain("event");
+    expect(jsonFields?.split(",")).toContain("createdAt");
+  });
+
+  test("a newer failed exact CI run is not hidden by an older successful run", () => {
+    const { calls, result } = runRelease("9.9.9", {
+      freshCiFailsAfterStaleSuccess: true,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Cross-platform CI failed");
+    expect(
+      calls.some(
+        (call) =>
+          call.name === "gh" &&
+          call.args[0] === "api" &&
+          call.args.includes("--method") &&
+          call.args.includes("PUT"),
+      ),
+    ).toBe(false);
   });
 
   test("a failed canonical test-runner preflight aborts before privacy scan or release mutations", () => {

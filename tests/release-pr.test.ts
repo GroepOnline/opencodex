@@ -39,6 +39,11 @@ interface FixtureOptions {
   completeMergeDuringSleep?: boolean;
   prReadTransportFailures?: number;
   lsRemoteTransportFailuresAfterMergeDenial?: number;
+  asyncPendingPolls?: number;
+  asyncReadTransportFailures?: number;
+  asyncFailureMessage?: string;
+  asyncPendingBypass?: boolean;
+  asyncPendingInvalidUuid?: boolean;
   ciFails?: boolean;
   changedPrHead?: boolean;
   changedPrBase?: boolean;
@@ -64,6 +69,7 @@ interface FixtureOptions {
 function fixture(options: FixtureOptions = {}) {
   const calls: Call[] = [];
   const ciShas: string[] = [];
+  const ciCreatedAfter: (string | undefined)[] = [];
   const state = {
     main: BASE,
     topic: options.existingBranch ?? options.legacyBranch ?? "",
@@ -80,6 +86,9 @@ function fixture(options: FixtureOptions = {}) {
     prReadTransportFailures: options.prReadTransportFailures ?? 0,
     lsRemoteTransportFailures:
       options.lsRemoteTransportFailuresAfterMergeDenial ?? 0,
+    asyncPendingPolls: options.asyncPendingPolls ?? 0,
+    asyncReadTransportFailures: options.asyncReadTransportFailures ?? 0,
+    asyncAdmissionPending: false,
     afterCi: false,
   };
   const ok = (stdout = ""): ReleasePrCommandResult => ({
@@ -98,6 +107,22 @@ function fixture(options: FixtureOptions = {}) {
     exitCode: 1,
     stdout: "",
     stderr: "connection reset while reading the provider response",
+  });
+  const asyncUuid = "550e8400-e29b-41d4-a716-446655440000";
+  const asyncPendingResult = () => ({
+    status: "pending",
+    details: {
+      message: "Merge request is pending.",
+      uuid: options.asyncPendingInvalidUuid ? "../" + asyncUuid : asyncUuid,
+      merge_method: "merge",
+      merge_action: "direct_merge",
+      expected_head_sha: state.topic,
+      bypass_rules: options.asyncPendingBypass ?? false,
+    },
+  });
+  const asyncMergedResult = () => ({
+    status: "merged",
+    details: { message: "Pull request was merged.", sha: MERGED },
   });
   const makePr = () => ({
     number: 42,
@@ -283,7 +308,30 @@ function fixture(options: FixtureOptions = {}) {
         if (options.changedPrBase) pr.base.sha = OTHER;
         return ok(JSON.stringify(pr));
       }
-      if (method === "PUT" && path.endsWith("/42/merge")) {
+      if (method === "GET" && path.includes("/42/merge-async/")) {
+        expect(path.endsWith("/" + asyncUuid)).toBe(true);
+        if (state.asyncReadTransportFailures > 0) {
+          state.asyncReadTransportFailures -= 1;
+          return transportReject();
+        }
+        if (state.asyncPendingPolls > 0) {
+          state.asyncPendingPolls -= 1;
+          return ok(JSON.stringify(asyncPendingResult()));
+        }
+        if (options.asyncFailureMessage) {
+          return ok(
+            JSON.stringify({
+              status: "failed",
+              details: { message: options.asyncFailureMessage },
+            }),
+          );
+        }
+        state.asyncAdmissionPending = false;
+        state.mergedHead = state.topic;
+        state.main = options.changedMainAfterMerge ? OTHER : MERGED;
+        return ok(JSON.stringify(asyncMergedResult()));
+      }
+      if (method === "PUT" && path.endsWith("/42/merge-async")) {
         if (options.denyMerge) return reject();
         if (state.mergeDenials > 0) {
           state.mergeDenials -= 1;
@@ -305,15 +353,28 @@ function fixture(options: FixtureOptions = {}) {
           return ok(JSON.stringify({ merged: "true", sha: MERGED }));
         expect(payload?.sha).toBe(state.topic);
         expect(payload?.merge_method).toBe("merge");
+        expect(payload?.merge_action).toBe("direct_merge");
+        expect(payload?.bypass_rules).toBe(false);
+        if (
+          state.asyncPendingPolls > 0 ||
+          state.asyncReadTransportFailures > 0 ||
+          options.asyncFailureMessage ||
+          options.asyncPendingBypass ||
+          options.asyncPendingInvalidUuid
+        ) {
+          state.asyncAdmissionPending = true;
+          return ok(JSON.stringify(asyncPendingResult()));
+        }
         state.mergedHead = state.topic;
         state.main = options.changedMainAfterMerge ? OTHER : MERGED;
-        return ok(JSON.stringify({ merged: true, sha: MERGED }));
+        return ok(JSON.stringify(asyncMergedResult()));
       }
     }
     throw new Error("Unexpected fixture command: " + args.join(" "));
   };
-  const waitForCi = async (sha: string) => {
+  const waitForCi = async (sha: string, createdAfterIso?: string) => {
     ciShas.push(sha);
+    ciCreatedAfter.push(createdAfterIso);
     state.afterCi = true;
     if (options.ciFails) throw new Error("Exact branch CI failed");
     if (options.changedMain) state.main = OTHER;
@@ -325,13 +386,17 @@ function fixture(options: FixtureOptions = {}) {
       run,
       waitForCi,
       sleep: async () => {
-        if (state.mergeDenied && options.completeMergeDuringSleep) {
+        if (
+          (state.mergeDenied || state.asyncAdmissionPending) &&
+          options.completeMergeDuringSleep
+        ) {
+          state.asyncAdmissionPending = false;
           state.mergedHead = state.topic;
           state.main = MERGED;
         }
       },
     });
-  return { calls, ciShas, state, land };
+  return { calls, ciShas, ciCreatedAfter, state, land };
 }
 
 const pushes = (calls: Call[]) =>
@@ -339,6 +404,14 @@ const pushes = (calls: Call[]) =>
 const writes = (calls: Call[], method: string) =>
   calls.filter(
     (c) => c.args[0] === "gh" && c.args[1] === "api" && c.args[3] === method,
+  );
+const mergeAsyncReads = (calls: Call[]) =>
+  calls.filter(
+    (c) =>
+      c.args[0] === "gh" &&
+      c.args[1] === "api" &&
+      c.args[3] === "GET" &&
+      c.args[4]?.includes("/merge-async/"),
   );
 
 describe("protected release bump PR", () => {
@@ -349,6 +422,8 @@ describe("protected release bump PR", () => {
       ["git", "push", "origin", LOCAL + ":refs/heads/" + BRANCH],
     ]);
     expect(f.ciShas).toEqual([LOCAL]);
+    expect(f.ciCreatedAfter).toHaveLength(1);
+    expect(typeof f.ciCreatedAfter[0]).toBe("string");
     const create = writes(f.calls, "POST")[0]!;
     expect(create.input).toMatchObject({
       base: "main",
@@ -396,6 +471,82 @@ describe("protected release bump PR", () => {
         (c) => c.args.includes("--admin") || c.args.includes("--force"),
       ),
     ).toBe(false);
+  });
+
+  test("polls asynchronous protected merge admission without bypassing repository rules", async () => {
+    const f = fixture({ asyncPendingPolls: 1 });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(writes(f.calls, "PUT")[0]?.input).toMatchObject({
+      sha: LOCAL,
+      merge_method: "merge",
+      merge_action: "direct_merge",
+      bypass_rules: false,
+    });
+    expect(mergeAsyncReads(f.calls)).toHaveLength(2);
+    expect(f.state.local).toBe(MERGED);
+    expect(
+      f.calls.some(
+        (c) => c.args.includes("--admin") || c.args.includes("--force"),
+      ),
+    ).toBe(false);
+  });
+
+  test("resumes the same asynchronous merge request after a transient status read failure", async () => {
+    const f = fixture({ asyncReadTransportFailures: 1 });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(2);
+    expect(f.state.local).toBe(MERGED);
+  });
+
+  test("recovers an asynchronous merge that becomes visible during polling backoff", async () => {
+    const f = fixture({
+      asyncPendingPolls: 1,
+      completeMergeDuringSleep: true,
+    });
+    expect(await f.land()).toBe(MERGED);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(1);
+    expect(f.state.local).toBe(MERGED);
+  });
+
+  test("does not retry a terminal asynchronous protected-merge failure", async () => {
+    const f = fixture({
+      asyncFailureMessage: "Required status check merge-gate is not satisfied",
+    });
+    await expect(f.land()).rejects.toThrow(
+      /Asynchronous protected merge admission failed: Required status check merge-gate is not satisfied/,
+    );
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(1);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("rejects asynchronous merge state that requests repository-rule bypass", async () => {
+    const f = fixture({ asyncPendingBypass: true });
+    await expect(f.land()).rejects.toThrow(/mismatched pending result/);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(0);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("rejects a malformed asynchronous merge UUID before using it in a provider path", async () => {
+    const f = fixture({ asyncPendingInvalidUuid: true });
+    await expect(f.land()).rejects.toThrow(/mismatched pending result/);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(0);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("bounded asynchronous merge polling remains fail-closed", async () => {
+    const f = fixture({ asyncPendingPolls: 6 });
+    await expect(f.land()).rejects.toThrow(
+      /did not complete within the bounded wait/,
+    );
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(6);
+    expect(f.state.local).toBe(LOCAL);
   });
 
   test("recovers exact merge admission when the merge response is lost after committing", async () => {
