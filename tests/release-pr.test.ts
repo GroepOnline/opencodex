@@ -42,7 +42,7 @@ interface FixtureOptions {
   asyncPendingPolls?: number;
   asyncReadTransportFailures?: number;
   asyncFailureMessage?: string;
-  asyncPendingBypass?: boolean;
+  asyncPendingBypass?: boolean | "missing" | "nonboolean";
   asyncPendingInvalidUuid?: boolean;
   ciFails?: boolean;
   changedPrHead?: boolean;
@@ -118,7 +118,14 @@ function fixture(options: FixtureOptions = {}) {
       merge_method: "merge",
       merge_action: "direct_merge",
       expected_head_sha: state.topic,
-      bypass_rules: options.asyncPendingBypass ?? false,
+      ...(options.asyncPendingBypass === "missing"
+        ? {}
+        : {
+            bypass_rules:
+              options.asyncPendingBypass === "nonboolean"
+                ? "false"
+                : (options.asyncPendingBypass ?? false),
+          }),
     },
   });
   const asyncMergedResult = () => ({
@@ -546,6 +553,22 @@ describe("protected release bump PR", () => {
 
   test("rejects asynchronous merge state that requests repository-rule bypass", async () => {
     const f = fixture({ asyncPendingBypass: true });
+    await expect(f.land()).rejects.toThrow(/mismatched pending result/);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(0);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("rejects asynchronous merge state when repository-rule bypass is missing", async () => {
+    const f = fixture({ asyncPendingBypass: "missing" });
+    await expect(f.land()).rejects.toThrow(/mismatched pending result/);
+    expect(writes(f.calls, "PUT")).toHaveLength(1);
+    expect(mergeAsyncReads(f.calls)).toHaveLength(0);
+    expect(f.state.local).toBe(LOCAL);
+  });
+
+  test("rejects asynchronous merge state when repository-rule bypass is not boolean", async () => {
+    const f = fixture({ asyncPendingBypass: "nonboolean" });
     await expect(f.land()).rejects.toThrow(/mismatched pending result/);
     expect(writes(f.calls, "PUT")).toHaveLength(1);
     expect(mergeAsyncReads(f.calls)).toHaveLength(0);

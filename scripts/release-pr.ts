@@ -504,7 +504,7 @@ export async function landReleasePullRequest({
       details.merge_method !== "merge" ||
       details.merge_action !== "direct_merge" ||
       details.expected_head_sha !== candidateSha ||
-      details.bypass_rules === true
+      details.bypass_rules !== false
     ) {
       throw new Error(
         "Asynchronous protected merge admission returned a mismatched pending result",
