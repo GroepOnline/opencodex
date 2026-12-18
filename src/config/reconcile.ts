@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { codexProviderNamespaceKey } from "../codex/account-namespace-match";
 import type { OcxConfig } from "../types";
 import {
   backupInvalidConfig,
@@ -291,6 +292,10 @@ interface PersistedProvidersRead {
 
 function readPersistedProviders(
   raw: Record<string, unknown>,
+  validationConfig?: Pick<
+    OcxConfig,
+    "codexAccountNamespaces" | "codexAccounts"
+  >,
 ): PersistedProvidersRead | undefined {
   if (!isPlainConfigRecord(raw.providers)) return undefined;
   const shapeValid: Record<string, unknown> = {};
@@ -332,17 +337,37 @@ function readPersistedProviders(
         Record<string, unknown> & { adapter: string; baseUrl: string }
       >,
       defaultProvider: providerNames[0]!,
+      ...(validationConfig?.codexAccountNamespaces !== undefined
+        ? {
+            codexAccountNamespaces: validationConfig.codexAccountNamespaces,
+          }
+        : {}),
+      ...(validationConfig?.codexAccounts !== undefined
+        ? { codexAccounts: validationConfig.codexAccounts }
+        : {}),
     },
     ctx,
   );
   const invalidProviders = new Set<string>();
   for (const issue of issues) {
+    if (!Array.isArray(issue.path)) continue;
+    if (issue.path[0] === "providers" && typeof issue.path[1] === "string") {
+      invalidProviders.add(issue.path[1]);
+      continue;
+    }
+    // Namespace collisions are reported on the namespace key, not on the
+    // provider row. Attribute them back to the colliding hand-edited provider
+    // so that row is quarantined instead of being merged into an unbootable save.
     if (
-      Array.isArray(issue.path) &&
-      issue.path[0] === "providers" &&
+      issue.path[0] === "codexAccountNamespaces" &&
       typeof issue.path[1] === "string"
     ) {
-      invalidProviders.add(issue.path[1]);
+      const namespaceKey = codexProviderNamespaceKey(issue.path[1]);
+      for (const name of Object.keys(shapeValid)) {
+        if (codexProviderNamespaceKey(name) === namespaceKey) {
+          invalidProviders.add(name);
+        }
+      }
     }
   }
   const validated: Record<string, unknown> = {};
@@ -397,7 +422,7 @@ export function saveConfigWithLiveGuards(
     }
   }
   if (providersGuardArmed && onDisk !== undefined) {
-    const persistedProviders = readPersistedProviders(onDisk);
+    const persistedProviders = readPersistedProviders(onDisk, config);
     if (persistedProviders !== undefined) {
       if (!isPlainConfigRecord(config.providers)) {
         config.providers = {};

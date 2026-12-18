@@ -31,6 +31,7 @@ import {
   type CliStdout,
 } from "../src/cli/runtime-api";
 import { getConfigPath, loadConfig, saveConfig } from "../src/config";
+import { buildInitConfigForSave } from "../src/cli/init-sync";
 import type { OcxConfig, OcxProviderConfig } from "../src/types";
 
 const repoRoot = dirname(
@@ -306,6 +307,36 @@ describe("ocx init safe merge, masked secret input, and pre-save probe", () => {
     expect(saved.providers["existing-prov"]?.apiKey).toBe("sk-updated-secret");
     expect(saved.combos?.["fast-combo"]).toBeDefined();
     expect(saved.budgets?.costDailyEur).toBe(25);
+  });
+
+  test("buildInitConfigForSave treats --reset as clean even with a stale existing config object", () => {
+    const existing = writeExistingConfig();
+    const result = buildInitConfigForSave({
+      existingConfig: existing,
+      providerName: "fresh-prov",
+      providerConfig: {
+        adapter: "openai-chat",
+        baseUrl: "https://fresh.example.test/v1",
+        apiKey: "sk-fresh",
+      },
+      defaultProvider: "fresh-prov",
+      keptExistingDefault: true,
+      port: 10123,
+      portStr: "",
+      reset: true,
+      configPath: getConfigPath(),
+    });
+
+    expect(result.latestConfig).toBeNull();
+    expect(result.config.providers["existing-prov"]).toBeUndefined();
+    expect(result.config.providers["fresh-prov"]).toMatchObject({
+      adapter: "openai-chat",
+      baseUrl: "https://fresh.example.test/v1",
+    });
+    expect(result.config.combos).toBeUndefined();
+    expect(result.config.budgets).toBeUndefined();
+    expect(result.config.port).toBe(10123);
+    expect(result.config.defaultProvider).toBe("fresh-prov");
   });
 
   test("--reset requires confirmation and creates a collision-safe .bak backup before overwriting", async () => {

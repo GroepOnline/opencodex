@@ -468,6 +468,37 @@ test("one malformed provider does not discard valid provider hand edits", () => 
   expect(providers.broken).toBeUndefined();
 });
 
+test("a hand-edited provider colliding with a Codex account namespace is quarantined before save", () => {
+  const live = loadConfig();
+  live.codexAccountNamespaces = { side: "acc-1" };
+  armClaudeCodeBaseline(live);
+
+  writeDiskConfig({
+    providers: {
+      test: {
+        adapter: "openai-chat",
+        baseUrl: "http://127.0.0.1:1/v1",
+        apiKey: "k",
+        allowPrivateNetwork: true,
+      },
+      side: {
+        adapter: "openai-chat",
+        baseUrl: "https://side.example.test/v1",
+        apiKey: "sk-side",
+      },
+    },
+  });
+
+  live.disabledModels = ["test/two"];
+  expect(() => saveConfigPreservingClaudeCode(live)).not.toThrow();
+
+  const providers = diskConfig().providers as Record<string, unknown>;
+  expect(providers.side).toBeUndefined();
+  expect(providers.test).toBeDefined();
+  expect(diskConfig().codexAccountNamespaces).toEqual({ side: "acc-1" });
+  expect(() => loadConfig()).not.toThrow();
+});
+
 test("semantically invalid provider hand edits are quarantined before save", () => {
   const live = loadConfig();
   armClaudeCodeBaseline(live);

@@ -125,8 +125,9 @@ export interface InitConfigForSave {
 export function buildInitConfigForSave(
   params: BuildInitConfigForSaveParams,
 ): InitConfigForSave {
-  const latestConfig =
-    !params.reset && existsSync(params.configPath)
+  const latestConfig = params.reset
+    ? null
+    : existsSync(params.configPath)
       ? loadConfig()
       : params.existingConfig;
   const defaultProvider = resolveInitDefaultProvider(
