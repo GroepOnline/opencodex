@@ -59,14 +59,18 @@ export function Switch({
 export function Notice({
   tone,
   children,
+  role = "status",
+  className,
 }: {
   tone: "ok" | "err";
   children: ReactNode;
+  role?: "status" | "alert";
+  className?: string;
 }) {
   return (
     <div
-      className={`notice ${tone === "ok" ? "notice-ok" : "notice-err"}`}
-      role="status"
+      className={`notice ${tone === "ok" ? "notice-ok" : "notice-err"}${className ? ` ${className}` : ""}`}
+      role={role}
     >
       {tone === "ok" ? <IconCheck /> : <IconAlert />}
       <span>{children}</span>
