@@ -3,8 +3,8 @@
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
   "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
-  "headSha": "42e12babb9fc154be88d475181ce202b6b2ce6ac",
-  "treeSha": "93b8f29b2d8ccc81fbb3705e8fcc73c7b8181411",
+  "headSha": "27e8346f38ea58443dd58c6c390c7fd9c5f19e62",
+  "treeSha": "a33896f1e3c2d470b15ff468efc2012e7cc851a3",
   "changedFiles": [
     {
       "path": "ci/source-quality.json",
@@ -87,8 +87,8 @@
     {
       "path": "src/server/api-key-admission.ts",
       "status": "added",
-      "sha256": "b512f3439393e2024465011b67d0425f4596ba47f658c634d9ff5392cffb8f43",
-      "sizeBytes": 3537
+      "sha256": "c09e6459c924153bb81b7fdfe1326e8649f0e3d93b069ca1606f1163cb88fec6",
+      "sizeBytes": 3574
     },
     {
       "path": "src/server/api-key-policy.ts",
@@ -225,8 +225,8 @@
     {
       "path": "tests/virtual-key-policies.test.ts",
       "status": "added",
-      "sha256": "97334252ab996d01909057ffa66edba1e5b26577be019814826a28491336db02",
-      "sizeBytes": 18030
+      "sha256": "98b0f08825cf46dcbc50b6d04f613bed89e5a5fb971548f80ac317672a9c2f00",
+      "sizeBytes": 18856
     }
   ],
   "proofArtifacts": [
@@ -239,8 +239,44 @@
   ],
   "checks": [
     {
-      "name": "verify-gate",
-      "command": "sh scripts/verify-gate.sh",
+      "name": "typecheck",
+      "command": "bun run typecheck",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-src",
+      "command": "bun run lint:src",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "lint-imports",
+      "command": "bun run lint:imports",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "source-quality",
+      "command": "bun run check:source-quality",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "privacy-scan",
+      "command": "bun run privacy:scan",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security-scan",
+      "command": "bun scripts/security-scan.ts",
+      "exitCode": 0,
+      "skipped": 0
+    },
+    {
+      "name": "virtual-key-and-auth-tests",
+      "command": "bun test tests/virtual-key-policies.test.ts tests/server-auth.test.ts tests/management-auth.test.ts tests/rate-limit.test.ts",
       "exitCode": 0,
       "skipped": 0
     },

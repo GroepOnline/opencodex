@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { OcxApiKeyEntry } from "../api-key-types";
 import type { OcxConfig } from "../types";
 import { expiredApiKeyResponse, isApiKeyExpired } from "./api-key-policy";
@@ -8,9 +8,13 @@ export function secretEquals(
   expected: string | undefined,
 ): boolean {
   if (!expected) return false;
-  const actualDigest = createHash("sha256").update(actual, "utf8").digest();
-  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
-  return timingSafeEqual(actualDigest, expectedDigest);
+  const actualBuf = Buffer.from(actual, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  if (actualBuf.length !== expectedBuf.length) {
+    timingSafeEqual(expectedBuf, expectedBuf);
+    return false;
+  }
+  return timingSafeEqual(actualBuf, expectedBuf);
 }
 
 export type ResolvedDataPlaneCredential =
@@ -18,7 +22,7 @@ export type ResolvedDataPlaneCredential =
 
 /**
  * Resolves `token` against the configured master data-plane token and `config.apiKeys`
- * using constant-time digest comparison (`timingSafeEqual`).
+ * using constant-time comparison (`timingSafeEqual`).
  */
 export function resolveDataPlaneAdmissionCredential(
   token: string,

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveConfig } from "../src/config";
 import { handleAccessCommand } from "../src/cli/access";
+import { secretEquals } from "../src/server/api-key-admission";
 import { startServer } from "../src/server/index";
 import { drainAndShutdown } from "../src/server/lifecycle";
 import { resetBudgetTracker } from "../src/usage/budgets";
@@ -545,5 +546,24 @@ describe("virtual key policies", () => {
     ).json()) as { keys: Record<string, unknown>[] };
     expect(listAfterUpdate.keys[0]?.budgetUsd).toBe(50);
     expect(listAfterUpdate.keys[0]?.rpmLimit).toBeUndefined();
+  });
+
+  it("compares secrets in constant time across matching, mismatched, different-length, and UTF-8 inputs", () => {
+    expect(secretEquals("ocx_data_abcdef1234", "ocx_data_abcdef1234")).toBe(
+      true,
+    );
+    expect(secretEquals("ocx_data_abcdef1234", "ocx_data_abcdef1235")).toBe(
+      false,
+    );
+    expect(secretEquals("ocx_data_short", "ocx_data_longer_secret")).toBe(
+      false,
+    );
+    expect(secretEquals("ocx_data_longer_secret", "ocx_data_short")).toBe(
+      false,
+    );
+    expect(secretEquals("anything", undefined)).toBe(false);
+    expect(secretEquals("", "")).toBe(false);
+    expect(secretEquals("key-🔑-αβγ", "key-🔑-αβγ")).toBe(true);
+    expect(secretEquals("key-🔑-αβγ", "key-🔑-αβδ")).toBe(false);
   });
 });
