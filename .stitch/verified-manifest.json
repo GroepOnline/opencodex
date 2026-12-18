@@ -2,33 +2,159 @@
   "version": 1,
   "generator": "opencodex-preflight-mcp",
   "baseRef": "origin/main",
-  "baseSha": "f49319205cb95aab833a3cb1e2ad94fafaf9565c",
-  "headSha": "02e3a19253b79e3173df9debd3ae257cabcc7c8e",
-  "treeSha": "1f3f4d4df8f0bd549ae735d7d8da91543bad13bb",
+  "baseSha": "5709f4b5eec64f52de3be01da1e790d609804c42",
+  "headSha": "8569552aa21c5ede7d6a5fcc8f7e421fb6b1d8d5",
+  "treeSha": "c3fd3c8c51221434fb82b6686309901d1cd7ba52",
   "changedFiles": [
     {
-      "path": "scripts/release-pr.ts",
+      "path": "docs-site/src/content/docs/guides/access-vs-authentik.md",
       "status": "modified",
-      "sha256": "3af1ed7a67cc60e57cf7e0e0d01a56f5f02d5b4be558723a16afb9ef180ecdbc",
-      "sizeBytes": 24114
+      "sha256": "0fc84c8fa334260de05172b7866de7f0608af623b7ad80c19436bfefe605dd16",
+      "sizeBytes": 3981
     },
     {
-      "path": "scripts/release.ts",
+      "path": "docs-site/src/content/docs/reference/configuration.md",
       "status": "modified",
-      "sha256": "9df5ce8c67dd17c4e609b41e380dc2e82e368c350674c28fa2b02cb2552b798b",
-      "sizeBytes": 25493
+      "sha256": "f4bb024ad588a16c06bd446be309afdce4a4e11125a1bb0101cfe520de38d4b0",
+      "sizeBytes": 159498
     },
     {
-      "path": "tests/release-helper.test.ts",
+      "path": "gui/src/api.ts",
       "status": "modified",
-      "sha256": "24e5cabc63e8a30dbf9d61db77fac485e47447b3563a44bcf391dc7ef921438b",
-      "sizeBytes": 38416
+      "sha256": "c91c275b336b4ca11844d5e34de36b012c2e6878b5e9a7e7fd0c65da71c7c269",
+      "sizeBytes": 15724
     },
     {
-      "path": "tests/release-pr.test.ts",
+      "path": "gui/src/app/DashboardShell.tsx",
       "status": "modified",
-      "sha256": "0567fd8276f90129df3055f6eda4444be7c003de7a004a3daab401a7af091dbd",
-      "sizeBytes": 33459
+      "sha256": "2f722cdbaf247affec1a3bb1a49ec074764d26f7e1a4fe34ad169d06a8edd074",
+      "sizeBytes": 6688
+    },
+    {
+      "path": "gui/src/app/header/ProductHeader.tsx",
+      "status": "modified",
+      "sha256": "823130901cc51f351e4488ccd14bfd4222e4e5d1010dfbbd425a645c9f813579",
+      "sizeBytes": 1811
+    },
+    {
+      "path": "gui/src/app/header/SessionIdentity.tsx",
+      "status": "modified",
+      "sha256": "56c07c45eabc52a899deb37fb29e8ff8f8423e8aed1286cbf355df976d36964d",
+      "sizeBytes": 6498
+    },
+    {
+      "path": "gui/src/app/PermissionDeniedBanner.tsx",
+      "status": "added",
+      "sha256": "36f21a4b0a1dfffc45b0a19eef453da2a9c6faf04d19a2d4de6d89af9fc9d44c",
+      "sizeBytes": 2028
+    },
+    {
+      "path": "gui/src/app/use-shell-status.ts",
+      "status": "modified",
+      "sha256": "bc2baf9489314d8b5d594be80bf8a0e24c2f56a53186d593910f949d6111c8dd",
+      "sizeBytes": 2213
+    },
+    {
+      "path": "gui/src/app/workspace-banners.ts",
+      "status": "modified",
+      "sha256": "c297ba8abe981785191f0731f7113ec92b6a6d06b8c399de1cd0950da0db35b9",
+      "sizeBytes": 671
+    },
+    {
+      "path": "gui/src/features/system/components/DangerZone.tsx",
+      "status": "modified",
+      "sha256": "b8ad1ac3dc9f08f48ab49d1f42c872addab80c46f63bc75b30628ae37bc2fe9f",
+      "sizeBytes": 3952
+    },
+    {
+      "path": "gui/src/i18n/en.ts",
+      "status": "modified",
+      "sha256": "cab7522847fcfd2d042cf7463130767506fddf0c700aebdc35a511e2b62dc188",
+      "sizeBytes": 120186
+    },
+    {
+      "path": "gui/src/i18n/nl.ts",
+      "status": "modified",
+      "sha256": "24dbec77b0b8dd66afe4b6fbb9cd777fb348d5b45b7ed5084ebcdc5775a6aecb",
+      "sizeBytes": 55048
+    },
+    {
+      "path": "gui/src/permission-denied.ts",
+      "status": "added",
+      "sha256": "a38957d0b6cb2ad73981d6b34b63cf8bc83c66de579b55bd7f5daf43d45bc23f",
+      "sizeBytes": 2316
+    },
+    {
+      "path": "gui/src/session-identity.ts",
+      "status": "modified",
+      "sha256": "6a0555b0d1e4e519b412e51880f2ea3e9f308d9f58e2fe7b20a08568c435775e",
+      "sizeBytes": 2195
+    },
+    {
+      "path": "gui/src/stop-proxy.ts",
+      "status": "modified",
+      "sha256": "4ec92d050ba6dfee8155c888f778f7e13ac000a7f2ac0a5b2634c0b6747fcfa4",
+      "sizeBytes": 2275
+    },
+    {
+      "path": "gui/src/styles.css",
+      "status": "modified",
+      "sha256": "1e48c78b0f4c1f20013d4c0e27b487b4e25d6b4409f5fb8341f441d9bfaff33a",
+      "sizeBytes": 113621
+    },
+    {
+      "path": "gui/src/styles/workspace-orbit.css",
+      "status": "modified",
+      "sha256": "4155f7eba0ba1a6edfc3cfa5d318e7cea515c78c3650c1fd8844386df8fbbe63",
+      "sizeBytes": 14672
+    },
+    {
+      "path": "gui/tests/api-auth-memory.test.ts",
+      "status": "modified",
+      "sha256": "506a1415600164985c6a265f1fe822ce4ab7c4228b34c7b25cef2d029d0b2fc7",
+      "sizeBytes": 26666
+    },
+    {
+      "path": "gui/tests/app-stop.test.ts",
+      "status": "modified",
+      "sha256": "be098baf458700193b401cdacebbfb398a4b0587d73d17bed60f1f9feff54d23",
+      "sizeBytes": 4032
+    },
+    {
+      "path": "gui/tests/session-account-menu.test.tsx",
+      "status": "modified",
+      "sha256": "f6dd1af157fc7a0494ea3e99de58d7d3e99166f7c5c63c3a87bd9062739b4756",
+      "sizeBytes": 11834
+    },
+    {
+      "path": "gui/tests/session-identity.test.ts",
+      "status": "modified",
+      "sha256": "3d0b56135c7d8f2ba1ab1ed03f7dd315118b34eba4b24ed4a42ef2c1e78655ac",
+      "sizeBytes": 3731
+    },
+    {
+      "path": "gui/tests/shell-component-contract.test.tsx",
+      "status": "modified",
+      "sha256": "54ba478324ba2ae3a5712a336156ec3ea14701a8c6248e3e7ab532099ae14b2b",
+      "sizeBytes": 2577
+    },
+    {
+      "path": "src/server/oidc/error-page.ts",
+      "status": "modified",
+      "sha256": "f8ae3711bbc54b0019ffb5e02bae98a660902970ef76f517d133ce223a2dcbc3",
+      "sizeBytes": 11044
+    },
+    {
+      "path": "src/server/oidc/handlers.ts",
+      "status": "modified",
+      "sha256": "9a47c7b9c3fe1c6f72e9e078543f415e92125a6dd10d63eb24e237b644ecc081",
+      "sizeBytes": 11772
+    },
+    {
+      "path": "tests/oidc-auth.test.ts",
+      "status": "modified",
+      "sha256": "f631e08117d9bbe51cfed7a0d0ac988c0f175d492fcaf0e6cabe90ef3bb00fc4",
+      "sizeBytes": 163647
     }
   ],
   "proofArtifacts": [

@@ -13,13 +13,16 @@ import { canonicalHashFor, type Route } from "../app-routing";
 import {
   buildOidcLoginUrl,
   cancelAdminTokenRequest,
+  dismissPermissionDenied,
   getAdminTokenRequestState,
   getOidcSessionExpired,
+  getPermissionDenied,
   reopenAdminTokenRequest,
   settleAdminTokenRequestOnUnmount,
   submitAdminToken,
   subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
+  subscribePermissionDenied,
 } from "../api";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import WorkspaceSubTabs from "../components/WorkspaceSubTabs";
@@ -27,6 +30,7 @@ import { SUB_TABS } from "./navigation";
 import { useShellStatus } from "./use-shell-status";
 import ProductHeader from "./header/ProductHeader";
 import OfflineBanner from "./OfflineBanner";
+import PermissionDeniedBanner from "./PermissionDeniedBanner";
 import SessionExpiredBanner from "./SessionExpiredBanner";
 import AdminTokenBanner from "./AdminTokenBanner";
 import AdminTokenDialog from "./AdminTokenDialog";
@@ -51,8 +55,13 @@ export default function DashboardShell({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsInstant, setSettingsInstant] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const { displayedVersion, proxyOnline, identityEmail, identitySource } =
-    useShellStatus();
+  const {
+    displayedVersion,
+    proxyOnline,
+    identityEmail,
+    identitySource,
+    identityRole,
+  } = useShellStatus();
   const oidcExpired = useSyncExternalStore(
     subscribeOidcSessionExpired,
     getOidcSessionExpired,
@@ -63,10 +72,16 @@ export default function DashboardShell({
     getAdminTokenRequestState,
     getAdminTokenRequestState,
   );
+  const permissionDenied = useSyncExternalStore(
+    subscribePermissionDenied,
+    getPermissionDenied,
+    getPermissionDenied,
+  );
   const signInHref = buildOidcLoginUrl(oidcExpired.loginUrl);
   const bannerVisibility = workspaceBannerVisibility({
     sessionExpired: oidcExpired.expired,
     adminTokenCancelled: adminTokenState.cancelled,
+    permissionDenied: permissionDenied !== null,
     proxyOffline: proxyOnline === false,
   });
 
@@ -92,6 +107,7 @@ export default function DashboardShell({
             proxyOnline={proxyOnline}
             identityEmail={identityEmail}
             identitySource={identitySource}
+            identityRole={identityRole}
             sessionExpired={oidcExpired.expired}
             signInHref={signInHref}
             settingsTriggerRef={settingsTriggerRef}
@@ -108,6 +124,12 @@ export default function DashboardShell({
               )}
               {bannerVisibility.adminLocked && (
                 <AdminTokenBanner onUnlock={reopenAdminTokenRequest} />
+              )}
+              {bannerVisibility.permissionDenied && permissionDenied && (
+                <PermissionDeniedBanner
+                  denied={permissionDenied}
+                  onDismiss={dismissPermissionDenied}
+                />
               )}
               {bannerVisibility.proxyOffline && (
                 <OfflineBanner

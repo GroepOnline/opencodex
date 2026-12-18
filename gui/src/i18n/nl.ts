@@ -47,6 +47,9 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "session.expiredChip": "Sessie verlopen",
   "session.expiredStatus": "Sessie verlopen",
   "session.expiredAccountMenu": "Sessie verlopen — open accountmenu",
+  "session.role.viewer": "Viewer",
+  "session.role.operator": "Operator",
+  "session.role.owner": "Eigenaar",
   "auth.adminDialogTitle": "Beheerderstoegang vereist",
   "auth.adminDialogBody":
     "Voer je OpenCodex-beheerderstoken in om door te gaan.",
@@ -57,6 +60,15 @@ export const nlOverrides: Partial<Record<TKey, string>> = {
   "auth.unlock": "Ontgrendelen",
   "auth.adminLockedBanner":
     "Beheerderstoegang is vergrendeld. Voer je beheerderstoken in om door te gaan.",
+  "auth.insufficientRoleBanner":
+    "Voor deze actie is de rol {requiredRole} vereist (jouw rol: {role}).",
+  "auth.insufficientRoleRequiredOnlyBanner":
+    "Voor deze actie is de rol {requiredRole} vereist.",
+  "auth.insufficientRoleGenericBanner":
+    "Je hebt geen toestemming om deze actie uit te voeren.",
+  "auth.oidcForbiddenBanner":
+    "Je account heeft geen toegang meer tot dit OpenCodex-dashboard.",
+  "auth.signOutAndSwitch": "Uitloggen en van account wisselen",
   "sub.overview": "Overzicht",
   "sub.logs": "Logs",
   "sub.debug": "Debug",

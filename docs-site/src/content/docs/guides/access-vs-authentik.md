@@ -32,8 +32,13 @@ OIDC_CLIENT_ID=opencodex
 OIDC_CLIENT_SECRET_FILE=/path/to/oidc-client-secret
 OIDC_REDIRECT_URI=http://127.0.0.1:10100/oauth/callback
 OIDC_ALLOWED_HOSTS=opencodex.example.com
-# Optional: comma-separated groups, any one of which is required.
+# Required fail-closed group-to-role policy (at least one group must be set when OIDC is enabled):
+OIDC_OWNER_GROUPS=owner
+OIDC_OPERATOR_GROUPS=operator
+OIDC_VIEWER_GROUPS=viewer
+# Legacy fallback mapped to OIDC_REQUIRED_GROUPS_ROLE (default: owner):
 # OIDC_REQUIRED_GROUPS=owner,operator
+# OIDC_REQUIRED_GROUPS_ROLE=owner
 ```
 
 Token verification needs issuer + client ID. A confidential browser authorization

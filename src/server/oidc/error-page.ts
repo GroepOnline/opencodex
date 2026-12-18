@@ -38,14 +38,46 @@ function defaultOidcErrorTitle(status: number): string {
   return "Sign-in could not be completed";
 }
 
+export type OidcErrorContext = {
+  accountEmail?: string;
+  guidance?: string;
+};
+
+export type OidcErrorResponseOptions = OidcErrorContext & {
+  isClearFlowCookie?: boolean;
+  title?: string;
+  retryAfterSeconds?: number;
+};
+
 function renderOidcErrorHtml(
   status: number,
   title: string,
   message: string,
+  context?: OidcErrorContext,
 ): string {
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
   const safeStatus = escapeHtml(String(status));
+  const email = context?.accountEmail?.trim();
+  const safeEmail = email ? escapeHtml(email) : null;
+  const guidance = context?.guidance?.trim();
+  const safeGuidance = guidance ? escapeHtml(guidance) : null;
+  const actionsHtml =
+    status === 403
+      ? `<a class="primary" href="/oauth/logout">Sign out and switch account</a>`
+      : `<a class="primary" href="/oauth/login">Sign in again</a>
+      <a class="secondary" href="/">Back to dashboard</a>`;
+  const accountHtml = safeEmail
+    ? `
+    <div class="account">
+      <span class="account-label">Signed-in account</span>
+      <span class="account-email">${safeEmail}</span>
+    </div>`
+    : "";
+  const guidanceHtml = safeGuidance
+    ? `
+    <p class="guidance">${safeGuidance}</p>`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -97,9 +129,37 @@ function renderOidcErrorHtml(
     font-weight: 600;
   }
   p {
-    margin: 0 0 20px;
+    margin: 0 0 16px;
     font-size: 14px;
     color: light-dark(#444748, #c4c7c7);
+  }
+  .account {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid light-dark(#e0e2e2, #363836);
+    background: light-dark(#faf9f5, #181917);
+  }
+  .account-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: light-dark(#5f5e5e, #a8a8a4);
+  }
+  .account-email {
+    font-size: 14px;
+    font-weight: 500;
+    color: light-dark(#1b1c1a, #f2f1ed);
+    word-break: break-word;
+  }
+  .guidance {
+    margin: 0 0 20px;
+    font-size: 13px;
+    color: light-dark(#5f5e5e, #a8a8a4);
   }
   .actions {
     display: flex;
@@ -133,10 +193,9 @@ function renderOidcErrorHtml(
       <span class="status">HTTP ${safeStatus}</span>
     </div>
     <h1>${safeTitle}</h1>
-    <p>${safeMessage}</p>
+    <p>${safeMessage}</p>${accountHtml}${guidanceHtml}
     <div class="actions">
-      <a class="primary" href="/oauth/login">Sign in again</a>
-      <a class="secondary" href="/">Back to dashboard</a>
+      ${actionsHtml}
     </div>
   </main>
 </body>
@@ -188,11 +247,7 @@ export function oidcErrorResponse(
   req: Request,
   status: number,
   message: string,
-  options?: {
-    isClearFlowCookie?: boolean;
-    title?: string;
-    retryAfterSeconds?: number;
-  },
+  options?: OidcErrorResponseOptions,
 ): Response {
   const isHtml = wantsHtmlResponse(req);
   const headers = new Headers({
@@ -219,6 +274,10 @@ export function oidcErrorResponse(
         status,
         options?.title ?? defaultOidcErrorTitle(status),
         message,
+        {
+          accountEmail: options?.accountEmail,
+          guidance: options?.guidance,
+        },
       )
     : message;
   return new Response(body, { status, headers });
@@ -228,11 +287,13 @@ export function clearFlowErrorResponse(
   req: Request,
   status: number,
   message: string,
-  retryAfterSeconds?: number,
+  options?: number | Omit<OidcErrorResponseOptions, "isClearFlowCookie">,
 ): Response {
+  const normalized =
+    typeof options === "number" ? { retryAfterSeconds: options } : options;
   return oidcErrorResponse(req, status, message, {
+    ...normalized,
     isClearFlowCookie: true,
-    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
   });
 }
 

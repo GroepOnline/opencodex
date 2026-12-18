@@ -1,12 +1,14 @@
 export interface ProxyStopOutcome {
   accepted: boolean;
   message?: string;
+  permissionDenied?: boolean;
 }
 
 interface ProxyStopPayload {
   success?: unknown;
   message?: unknown;
   error?: unknown;
+  code?: unknown;
 }
 
 const DEFAULT_STOP_TIMEOUT_MS = 15_000;
@@ -22,8 +24,10 @@ function failureMessage(
   status: number,
   formatFailure: (status: number) => string,
 ): string {
-  if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
-  if (typeof payload?.error === "string" && payload.error.trim()) return payload.error;
+  if (typeof payload?.message === "string" && payload.message.trim())
+    return payload.message;
+  if (typeof payload?.error === "string" && payload.error.trim())
+    return payload.error;
   return formatFailure(status);
 }
 
@@ -45,7 +49,7 @@ export async function requestProxyStop(
   const {
     fetchFn = fetch,
     timeoutMs = DEFAULT_STOP_TIMEOUT_MS,
-    formatFailure = status => `Failed to stop proxy (HTTP ${status}).`,
+    formatFailure = (status) => `Failed to stop proxy (HTTP ${status}).`,
   } = options;
   let response: Response;
   try {
@@ -58,9 +62,19 @@ export async function requestProxyStop(
     return { accepted: true };
   }
 
-  const payload = await response.json().catch(() => null) as ProxyStopPayload | null;
+  const payload = (await response
+    .json()
+    .catch(() => null)) as ProxyStopPayload | null;
   if (!response.ok || payload?.success === false) {
-    return { accepted: false, message: failureMessage(payload, response.status, formatFailure) };
+    const isPermissionDenied =
+      response.status === 403 &&
+      (payload?.code === "insufficient_role" ||
+        payload?.code === "oidc_forbidden");
+    return {
+      accepted: false,
+      message: failureMessage(payload, response.status, formatFailure),
+      ...(isPermissionDenied ? { permissionDenied: true } : {}),
+    };
   }
   return { accepted: true };
 }

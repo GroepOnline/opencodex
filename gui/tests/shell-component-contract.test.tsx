@@ -56,6 +56,21 @@ test("admin token recovery stays visible when the OIDC session is expired", asyn
     any: true,
     sessionExpired: true,
     adminLocked: true,
+    permissionDenied: false,
+    proxyOffline: false,
+  });
+  expect(
+    workspaceBannerVisibility({
+      sessionExpired: false,
+      adminTokenCancelled: false,
+      permissionDenied: true,
+      proxyOffline: false,
+    }),
+  ).toMatchObject({
+    any: true,
+    sessionExpired: false,
+    adminLocked: false,
+    permissionDenied: true,
     proxyOffline: false,
   });
 });

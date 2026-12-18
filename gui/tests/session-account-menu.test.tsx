@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { LanguageProvider } from "../src/i18n";
 import SessionIdentity from "../src/app/header/SessionIdentity";
 import SessionExpiredBanner from "../src/app/SessionExpiredBanner";
+import PermissionDeniedBanner from "../src/app/PermissionDeniedBanner";
 import { seedDicts } from "./helpers/locales";
 
 await seedDicts();
@@ -245,6 +246,96 @@ describe("SessionIdentity account menu", () => {
       );
     });
     expect(host.innerHTML).toBe("");
+  });
+
+  test("renders active role badge in trigger and account menu popover", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <SessionIdentity
+            email="viewer@example.test"
+            source="oidc"
+            role="viewer"
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const trigger = host.querySelector(
+      "button.session-identity-trigger",
+    ) as HTMLButtonElement | null;
+    expect(trigger?.querySelector(".session-identity-role")?.textContent).toBe(
+      "Viewer",
+    );
+
+    await act(async () => {
+      trigger?.click();
+    });
+    const menu = host.querySelector('[role="menu"]');
+    expect(menu?.querySelector(".session-identity-role")?.textContent).toBe(
+      "Viewer",
+    );
+  });
+});
+
+describe("PermissionDeniedBanner", () => {
+  test("shows active role and requiredRole for insufficient_role and dismisses on click", async () => {
+    let dismissed = 0;
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PermissionDeniedBanner
+            denied={{
+              code: "insufficient_role",
+              role: "operator",
+              requiredRole: "owner",
+            }}
+            onDismiss={() => {
+              dismissed += 1;
+            }}
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const banner = host.querySelector('[role="alert"]');
+    expect(banner?.textContent).toContain("Owner");
+    expect(banner?.textContent).toContain("Operator");
+    expect(banner?.querySelector('a[href="/oauth/logout"]')).toBeNull();
+
+    const closeBtn = banner?.querySelector(
+      "button.permission-denied-dismiss",
+    ) as HTMLButtonElement | null;
+    expect(closeBtn).not.toBeNull();
+    await act(async () => {
+      closeBtn?.click();
+    });
+    expect(dismissed).toBe(1);
+  });
+
+  test("shows sign-out recovery link to /oauth/logout for oidc_forbidden", async () => {
+    await act(async () => {
+      root.render(
+        <LanguageProvider>
+          <PermissionDeniedBanner
+            denied={{
+              code: "oidc_forbidden",
+              role: null,
+              requiredRole: null,
+            }}
+            onDismiss={() => {}}
+          />
+        </LanguageProvider>,
+      );
+    });
+
+    const banner = host.querySelector('[role="alert"]');
+    expect(banner?.textContent).toContain("no longer has access");
+    const link = banner?.querySelector(
+      'a[href="/oauth/logout"]',
+    ) as HTMLAnchorElement | null;
+    expect(link).not.toBeNull();
+    expect(link?.textContent).toBe("Sign out and switch account");
   });
 });
 

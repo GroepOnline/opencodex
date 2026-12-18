@@ -3,8 +3,10 @@ import { Window } from "happy-dom";
 import {
   buildOidcLoginUrl,
   cancelAdminTokenRequest,
+  dismissPermissionDenied,
   getAdminTokenRequestState,
   getOidcSessionExpired,
+  getPermissionDenied,
   installApiAuthFetch,
   reopenAdminTokenRequest,
   resetApiAuthFetchForTests,
@@ -12,6 +14,7 @@ import {
   settleAdminTokenRequestOnUnmount,
   subscribeAdminTokenRequest,
   subscribeOidcSessionExpired,
+  subscribePermissionDenied,
 } from "../src/api";
 
 function bindTokenDialogResponder(respond: () => string | null): () => void {
@@ -726,4 +729,76 @@ test("an older successful API response does not clear a newer OIDC expiry signal
     expired: true,
     loginUrl: "/oauth/login",
   });
+});
+
+test("403 insufficient_role publishes banner state, preserves response body for caller, and dismisses cleanly", async () => {
+  let notifyCount = 0;
+  const unsubscribe = subscribePermissionDenied(() => {
+    notifyCount += 1;
+  });
+  const mockFetch = (async () =>
+    Response.json(
+      {
+        error: "Insufficient management role",
+        code: "insufficient_role",
+        role: "viewer",
+        requiredRole: "operator",
+      },
+      { status: 403 },
+    )) as typeof fetch;
+
+  await installMockAuthFetch(mockFetch);
+  const res = await fetch("/api/response-cache/clear", { method: "POST" });
+  expect(res.status).toBe(403);
+  expect(notifyCount).toBe(1);
+  expect(getPermissionDenied()).toEqual({
+    code: "insufficient_role",
+    role: "viewer",
+    requiredRole: "operator",
+  });
+  // Caller can still read the response stream because installApiAuthFetch uses response.clone().
+  expect(await res.json()).toEqual({
+    error: "Insufficient management role",
+    code: "insufficient_role",
+    role: "viewer",
+    requiredRole: "operator",
+  });
+
+  dismissPermissionDenied();
+  expect(getPermissionDenied()).toBeNull();
+  expect(notifyCount).toBe(2);
+  unsubscribe();
+});
+
+test("403 oidc_forbidden publishes access-revoked state and ignores non-matching 403 bodies", async () => {
+  const mockFetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/api/plain-403")) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    return Response.json(
+      {
+        error: "OIDC access denied",
+        code: "oidc_forbidden",
+        auth: "oidc",
+      },
+      { status: 403 },
+    );
+  }) as typeof fetch;
+
+  await installMockAuthFetch(mockFetch);
+
+  const plainRes = await fetch("/api/plain-403");
+  expect(plainRes.status).toBe(403);
+  expect(await plainRes.text()).toBe("Forbidden");
+  expect(getPermissionDenied()).toBeNull();
+
+  const forbiddenRes = await fetch("/api/stop", { method: "POST" });
+  expect(forbiddenRes.status).toBe(403);
+  expect(getPermissionDenied()).toEqual({
+    code: "oidc_forbidden",
+    role: null,
+    requiredRole: null,
+  });
+  expect(await forbiddenRes.json()).toMatchObject({ code: "oidc_forbidden" });
 });

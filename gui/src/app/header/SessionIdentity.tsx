@@ -7,7 +7,18 @@ import {
   IconUser,
 } from "../../icons";
 import { useT } from "../../i18n/shared";
-import type { SessionIdentitySource } from "../../session-identity";
+import type {
+  ManagementRole,
+  SessionIdentitySource,
+} from "../../session-identity";
+
+function roleLabelKey(
+  role: ManagementRole,
+): "session.role.viewer" | "session.role.operator" | "session.role.owner" {
+  if (role === "owner") return "session.role.owner";
+  if (role === "operator") return "session.role.operator";
+  return "session.role.viewer";
+}
 
 function logoutHrefFor(source: SessionIdentitySource): string | null {
   if (source === "oidc") return "/oauth/logout";
@@ -18,11 +29,13 @@ function logoutHrefFor(source: SessionIdentitySource): string | null {
 export default function SessionIdentity({
   email,
   source = "oidc",
+  role = null,
   expired = false,
   signInHref = "/oauth/login",
 }: {
   email: string | null;
   source?: SessionIdentitySource;
+  role?: ManagementRole | null;
   expired?: boolean;
   signInHref?: string;
 }) {
@@ -32,6 +45,7 @@ export default function SessionIdentity({
       key={`${email ?? ""}:${expired ? "expired" : "active"}`}
       email={email}
       source={source}
+      role={role}
       expired={expired}
       signInHref={signInHref}
     />
@@ -41,11 +55,13 @@ export default function SessionIdentity({
 function AccountMenu({
   email,
   source,
+  role,
   expired,
   signInHref,
 }: {
   email: string | null;
   source: SessionIdentitySource;
+  role: ManagementRole | null;
   expired: boolean;
   signInHref: string;
 }) {
@@ -110,6 +126,8 @@ function AccountMenu({
     ? t("session.expiredStatus")
     : t("session.signedInAs", { email: email ?? "" });
 
+  const roleLabel = role ? t(roleLabelKey(role)) : null;
+
   return (
     <div className="session-identity-menu" ref={containerRef}>
       <button
@@ -143,6 +161,13 @@ function AccountMenu({
         >
           {expired ? t("session.expiredChip") : email}
         </span>
+        {!expired && roleLabel && (
+          <span
+            className={`session-identity-role session-identity-role--${role}`}
+          >
+            {roleLabel}
+          </span>
+        )}
         <IconChevronDown
           size={13}
           className={`session-identity-chevron${open ? " is-open" : ""}`}
@@ -158,7 +183,16 @@ function AccountMenu({
           className="session-popover"
         >
           <div className="session-popover-header">
-            {email && <p className="session-popover-email">{email}</p>}
+            <div className="session-popover-identity-row">
+              {email && <p className="session-popover-email">{email}</p>}
+              {roleLabel && (
+                <span
+                  className={`session-identity-role session-identity-role--${role}`}
+                >
+                  {roleLabel}
+                </span>
+              )}
+            </div>
             {statusLabel && (
               <p className="session-popover-status">{statusLabel}</p>
             )}
